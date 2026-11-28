@@ -9,8 +9,9 @@ from __future__ import annotations
 # Shared sentences, so the subjects that share a rule word it once.
 _CHALLONGE_ERRORS = (
     "Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, "
-    "503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` "
-    "when it refuses the request."
+    "429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request "
+    "is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails "
+    "(5xx), 400 `challonge_error` when it refuses the request."
 )
 _GRID_VISIBLE = (
     "A grid, version or job the caller cannot see (another workspace's, unless the caller is a member or holds "
@@ -908,6 +909,10 @@ DOCS: dict[str, dict] = {
         "summary": "Push result to Challonge",
         "description": "Permission: workspace `challonge.update` on the encounter's workspace. Pushes a confirmed encounter result to Challonge and returns a status acknowledgment. "
         + _CHALLONGE_ERRORS,
+    },
+    "rpc.tournament.challonge_budget": {
+        "summary": "Get Challonge request budget",
+        "description": "Permission: workspace `challonge.read` on the tournament's workspace. The Challonge plan's API request quota as this service counts it (`CHALLONGE_REQUEST_LIMIT` per `CHALLONGE_REQUEST_WINDOW_DAYS`, sliding): `used` calls in the window, `remaining`, `spent_until` while Challonge refuses with 429 (then `remaining` is 0), and `import_cost`, the requests one import of this tournament makes. Calls made before the count existed are not in `used`.",
     },
     "rpc.tournament.challonge_sync_log": {
         "summary": "Get Challonge sync log",

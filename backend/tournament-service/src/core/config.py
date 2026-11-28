@@ -11,6 +11,9 @@ class Settings(BaseServiceSettings):
     # Off: a free Challonge plan allows 500 API requests per 30 days, which a 5-minute pull spends in hours.
     challonge_auto_sync_enabled: bool = False
     challonge_auto_sync_interval_minutes: int = 5
+    # The Challonge plan's API request quota (the free plan: 500 per 30 days), counted by services.challonge.budget.
+    challonge_request_limit: int = 500
+    challonge_request_window_days: int = 30
 
     tournaments_cache_ttl: int = 60 * 5
     teams_cache_ttl: int = 60 * 5

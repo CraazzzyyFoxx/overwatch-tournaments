@@ -49,3 +49,7 @@ class ChallongePushConsumerTests(EncounterWriterCase):
         self.assertIsNone(await self.consume(3, AsyncMock(side_effect=refused(503))))
         with self.assertRaises(ApiHTTPException):
             await self.consume(3, AsyncMock(side_effect=refused(400)))
+        # A spent request quota is acked: a requeue would refuse (and journal) again every few seconds.
+        self.assertEqual(
+            challonge_push_events.QUOTA_EXHAUSTED, await self.consume(3, AsyncMock(side_effect=refused(429)))
+        )

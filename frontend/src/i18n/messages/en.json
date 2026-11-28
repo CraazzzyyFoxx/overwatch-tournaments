@@ -10910,7 +10910,16 @@
       "archiveTitle": "Archive the tournament?",
       "unarchiveTitle": "Unarchive the tournament?",
       "archiveDescription": "Archiving keeps the results and hides nothing from players; it only marks the tournament as closed for good.",
-      "unarchiveDescription": "The tournament goes back to completed."
+      "unarchiveDescription": "The tournament goes back to completed.",
+      "challongeSync": {
+        "label": "Sync with Challonge",
+        "done": "{count, plural, =0 {Challonge synced, nothing changed} one {Challonge synced: # match updated} other {Challonge synced: # matches updated}}",
+        "remaining": "About {remaining} of {limit} Challonge requests left in {days} days",
+        "spentUntil": "Limit used up until {date}",
+        "cost": "{count, plural, one {Syncing this tournament costs # request} other {Syncing this tournament costs # requests}}",
+        "unknown": "Requests left: unknown",
+        "lastImport": "Last sync: {date}"
+      }
     },
     "preview": {
       "added": "Added to preview allowlist",

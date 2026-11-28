@@ -44,6 +44,7 @@ import {
   StageItemInputCreateInput,
   StageItemInputUpdateInput,
   StageMergeGroupStagesInput,
+  ChallongeBudget,
   ChallongeSyncLogEntry,
   ChallongeTeamSyncPreview,
   ChallongeTeamSyncRequest,
@@ -1882,6 +1883,11 @@ class AdminService {
     const response = await apiFetch(`/api/v1/admin/challonge/sync/log/${tournamentId}`, {
       query: { limit }
     });
+    return response.json();
+  }
+
+  async challongeBudget(tournamentId: number): Promise<ChallongeBudget> {
+    const response = await apiFetch(`/api/v1/admin/challonge/sync/budget/${tournamentId}`);
     return response.json();
   }
 

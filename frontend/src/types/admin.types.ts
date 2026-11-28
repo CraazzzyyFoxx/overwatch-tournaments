@@ -1473,6 +1473,9 @@ export interface ChallongeSyncLogEntry {
   error_message: string | null;
 }
 
+/** The Challonge plan's request quota as the backend counts it; `remaining` is 0 while `spent_until` is set. */
+export type ChallongeBudget = Schema<"tournament.ChallongeBudgetRead">;
+
 // ─── Discord Channel Sync ─────────────────────────────────────────────────────
 
 export interface DiscordChannelRead {

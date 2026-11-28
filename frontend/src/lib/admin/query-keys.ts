@@ -15,6 +15,7 @@ export const adminQueryKeys = {
   auditCount: (workspaceId: KeyPart, entityType: KeyPart, entityId: KeyPart) =>
     ["admin", "audit", "count", workspaceId, entityType, entityId] as const,
   auditHistoryStart: (scope: KeyPart) => ["admin", "audit", "history-start", scope] as const,
+  challongeBudget: (tournamentId: KeyPart) => ["admin", "challonge-budget", tournamentId] as const,
   challongeSyncLog: (tournamentId: KeyPart) =>
     ["admin", "challonge-sync-log", tournamentId] as const,
   challongeTeamSyncPreview: (tournamentId: KeyPart) =>

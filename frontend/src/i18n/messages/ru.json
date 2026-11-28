@@ -10910,7 +10910,16 @@
       "archiveTitle": "Отправить турнир в архив?",
       "unarchiveTitle": "Вернуть турнир из архива?",
       "archiveDescription": "Результаты сохраняются и остаются видны игрокам; турнир лишь помечается закрытым окончательно.",
-      "unarchiveDescription": "Турнир снова станет завершённым."
+      "unarchiveDescription": "Турнир снова станет завершённым.",
+      "challongeSync": {
+        "label": "Синк с Challonge",
+        "done": "{count, plural, =0 {Синк с Challonge: изменений нет} one {Синк с Challonge: обновлён # матч} few {Синк с Challonge: обновлено # матча} other {Синк с Challonge: обновлено # матчей}}",
+        "remaining": "Осталось ≈ {remaining} из {limit} запросов Challonge за {days} дн.",
+        "spentUntil": "Лимит исчерпан до {date}",
+        "cost": "{count, plural, one {Синк этого турнира стоит # запрос} few {Синк этого турнира стоит # запроса} other {Синк этого турнира стоит # запросов}}",
+        "unknown": "Остаток запросов неизвестен",
+        "lastImport": "Последний синк: {date}"
+      }
     },
     "preview": {
       "added": "Добавлено в список предпросмотра",

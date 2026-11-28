@@ -8802,8 +8802,16 @@
       },
       "summary": "Submit team report"
     },
+    "rpc.tournament.challonge_budget": {
+      "description": "Permission: workspace `challonge.read` on the tournament's workspace. The Challonge plan's API request quota as this service counts it (`CHALLONGE_REQUEST_LIMIT` per `CHALLONGE_REQUEST_WINDOW_DAYS`, sliding): `used` calls in the window, `remaining`, `spent_until` while Challonge refuses with 429 (then `remaining` is 0), and `import_cost`, the requests one import of this tournament makes. Calls made before the count existed are not in `used`.",
+      "response": {
+        "array": false,
+        "ref": "tournament.ChallongeBudgetRead"
+      },
+      "summary": "Get Challonge request budget"
+    },
     "rpc.tournament.challonge_create_tournament": {
-      "description": "Permission: workspace `tournament.create` on the target workspace. Creates a tournament from an existing Challonge bracket -- fetches it for the name/description, links it, and imports its current structure and results in one shot. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
+      "description": "Permission: workspace `tournament.create` on the target workspace. Creates a tournament from an existing Challonge bracket -- fetches it for the name/description, links it, and imports its current structure and results in one shot. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
       "query_params": [
         {
           "name": "workspace_id",
@@ -8855,11 +8863,11 @@
       "summary": "Create tournament from Challonge"
     },
     "rpc.tournament.challonge_export": {
-      "description": "Permission: workspace `challonge.update` on the tournament's workspace. Exports a tournament's bracket to Challonge. 404 when the tournament does not exist, 422 when it has no Challonge source, 409 while an import or export of it is already running (the request waits up to 3 s for it). Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request. Metered: a 429 reports `code=rate_limited` with the exceeded limit in `details.limit_name`.",
+      "description": "Permission: workspace `challonge.update` on the tournament's workspace. Exports a tournament's bracket to Challonge. 404 when the tournament does not exist, 422 when it has no Challonge source, 409 while an import or export of it is already running (the request waits up to 3 s for it). Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request. Metered: a 429 reports `code=rate_limited` with the exceeded limit in `details.limit_name`.",
       "summary": "Export to Challonge"
     },
     "rpc.tournament.challonge_fetch_matches": {
-      "description": "Permission: global `challonge.read`. Fetches a Challonge tournament's matches from the Challonge API. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
+      "description": "Permission: global `challonge.read`. Fetches a Challonge tournament's matches from the Challonge API. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
       "response": {
         "array": true,
         "ref": "tournament.ChallongeMatch"
@@ -8867,7 +8875,7 @@
       "summary": "Fetch Challonge matches"
     },
     "rpc.tournament.challonge_fetch_participants": {
-      "description": "Permission: global `challonge.read`. Fetches a Challonge tournament's participants from the Challonge API. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
+      "description": "Permission: global `challonge.read`. Fetches a Challonge tournament's participants from the Challonge API. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
       "response": {
         "array": true,
         "ref": "tournament.ChallongeParticipant"
@@ -8875,7 +8883,7 @@
       "summary": "Fetch Challonge participants"
     },
     "rpc.tournament.challonge_fetch_tournament": {
-      "description": "Permission: global `challonge.read`. Fetches a Challonge tournament by slug from the Challonge API. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
+      "description": "Permission: global `challonge.read`. Fetches a Challonge tournament by slug from the Challonge API. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
       "response": {
         "array": false,
         "ref": "tournament.ChallongeTournament"
@@ -8883,11 +8891,11 @@
       "summary": "Fetch Challonge tournament"
     },
     "rpc.tournament.challonge_import": {
-      "description": "Permission: workspace `challonge.update` on the tournament's workspace. Imports a tournament's bracket from Challonge, optionally as a dry run. A match Challonge did not change writes nothing (no sync-log row, no recompute, no cache invalidation) and counts as skipped; `matches_synced` counts real writes only. 404 when the tournament does not exist, 422 when it has no Challonge source, 409 while an import or export of it is already running (the request waits up to 3 s for it). Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request. Metered: a 429 reports `code=rate_limited` with the exceeded limit in `details.limit_name`.",
+      "description": "Permission: workspace `challonge.update` on the tournament's workspace. Imports a tournament's bracket from Challonge, optionally as a dry run. A match Challonge did not change writes nothing (no sync-log row, no recompute, no cache invalidation) and counts as skipped; `matches_synced` counts real writes only. 404 when the tournament does not exist, 422 when it has no Challonge source, 409 while an import or export of it is already running (the request waits up to 3 s for it). Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request. Metered: a 429 reports `code=rate_limited` with the exceeded limit in `details.limit_name`.",
       "summary": "Import from Challonge"
     },
     "rpc.tournament.challonge_push_result": {
-      "description": "Permission: workspace `challonge.update` on the encounter's workspace. Pushes a confirmed encounter result to Challonge and returns a status acknowledgment. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
+      "description": "Permission: workspace `challonge.update` on the encounter's workspace. Pushes a confirmed encounter result to Challonge and returns a status acknowledgment. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
       "summary": "Push result to Challonge"
     },
     "rpc.tournament.challonge_sync_log": {
@@ -8905,7 +8913,7 @@
       "summary": "Get Challonge sync log"
     },
     "rpc.tournament.challonge_team_apply": {
-      "description": "Permission: workspace `challonge.update` on the tournament's workspace. Applies Challonge participant-to-team mappings for a tournament. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
+      "description": "Permission: workspace `challonge.update` on the tournament's workspace. Applies Challonge participant-to-team mappings for a tournament. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -8926,7 +8934,7 @@
       "summary": "Sync Challonge teams"
     },
     "rpc.tournament.challonge_team_preview": {
-      "description": "Permission: workspace `challonge.read` on the tournament's workspace. Previews the mapping of Challonge participants to teams for a tournament before syncing. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
+      "description": "Permission: workspace `challonge.read` on the tournament's workspace. Previews the mapping of Challonge participants to teams for a tournament before syncing. Challonge failures are real HTTP errors: 404 `challonge_not_found` when Challonge does not know the tournament, 429 `challonge_quota_exhausted` (with `Retry-After`) while the plan's API request quota is spent -- no request is made until then --, 503 `challonge_unavailable` when it is unreachable, times out, rate-limits or fails (5xx), 400 `challonge_error` when it refuses the request.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -44709,6 +44717,53 @@
         }
       },
       "title": "ChallengeCodeUpsert",
+      "type": "object"
+    },
+    "tournament.ChallongeBudgetRead": {
+      "description": "The Challonge plan's request quota as counted here, and what one import of the tournament costs.",
+      "properties": {
+        "import_cost": {
+          "title": "Import Cost",
+          "type": "integer"
+        },
+        "limit": {
+          "title": "Limit",
+          "type": "integer"
+        },
+        "remaining": {
+          "title": "Remaining",
+          "type": "integer"
+        },
+        "spent_until": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Spent Until"
+        },
+        "used": {
+          "title": "Used",
+          "type": "integer"
+        },
+        "window_days": {
+          "title": "Window Days",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "limit",
+        "window_days",
+        "used",
+        "remaining",
+        "spent_until",
+        "import_cost"
+      ],
+      "title": "ChallongeBudgetRead",
       "type": "object"
     },
     "tournament.ChallongeMatch": {

@@ -18,6 +18,8 @@ import { useSyncActiveWorkspace } from "@/hooks/useSyncActiveWorkspace";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { displayStatus } from "@/lib/tournament/status";
 import { FlowNodeControls } from "@/components/tournaments/FlowNodeControls";
+import { hasChallongeSource } from "@/components/admin/tournament-checklist";
+import { ChallongeSyncButton } from "./components/ChallongeSyncButton";
 import { TournamentStatusControl } from "./components/TournamentStatusControl";
 import { TOURNAMENT_STATUS_TONE } from "./components/tournamentWorkspace.helpers";
 import { getTournamentWorkspaceQueryKeys } from "@/lib/tournament/workspace-query-keys";
@@ -254,6 +256,9 @@ export function TournamentHubShell({
         actions={
           <>
             <FlowNodeControls tournament={tournament} canUpdate={canUpdateTournament} />
+            {canSyncEncounters && hasChallongeSource(tournament, stagesQuery.data ?? []) ? (
+              <ChallongeSyncButton tournamentId={tournament.id} />
+            ) : null}
             <TournamentStatusControl tournament={tournament} canUpdate={canUpdateTournament} />
           </>
         }

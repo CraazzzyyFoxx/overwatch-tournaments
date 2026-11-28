@@ -258,6 +258,7 @@ OPERATIONS: dict[str, Op] = {
     "rpc.tournament.challonge_sync_log": Op(
         query_params=(QueryParam("limit", "integer", description="Entries to return, clamped to 1..200, default 50."),)
     ),
+    "rpc.tournament.challonge_budget": Op(response=schemas.ChallongeBudgetRead),
     # ── bootstrap importers ────────────────────────────────────────────────
     "rpc.tournament.challonge_create_tournament": Op(
         response=schemas.TournamentRead,
