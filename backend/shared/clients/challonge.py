@@ -17,6 +17,7 @@ once.
 from __future__ import annotations
 
 import re
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from httpx import AsyncClient, BasicAuth, RequestError
@@ -54,12 +55,18 @@ def _check_response(resp: Any, entity: str, entity_id: Any) -> None:
     # Rate limit or Challonge's own failure: the request was fine, a later retry may land (503 ``unavailable``).
     # Anything else is Challonge refusing this request, which a retry cannot change.
     unavailable = resp.status_code == 429 or resp.status_code >= 500
+    reason = f"Challonge returned {resp.status_code}."
+    retry_after = resp.headers.get("retry-after", "")
+    if resp.status_code == 429 and retry_after.isdigit():
+        # The plan's request quota (e.g. 500 per 30 days) answers with how long until it refills.
+        until = datetime.now(UTC) + timedelta(seconds=int(retry_after))
+        reason = f"Challonge API request limit reached until {until:%Y-%m-%d %H:%M} UTC."
     raise ApiHTTPException(
         status_code=503 if unavailable else 400,
         detail=[
             ApiExc(
                 code="challonge_unavailable" if unavailable else "challonge_error",
-                msg=f"{entity} with id {entity_id} — Challonge returned {resp.status_code}.",
+                msg=f"{entity} with id {entity_id} — {reason}",
             )
         ],
     )

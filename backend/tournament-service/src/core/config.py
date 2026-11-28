@@ -8,7 +8,8 @@ class Settings(BaseServiceSettings):
     rabbitmq_url: str = "amqp://guest:guest@rabbitmq:5672"
     challonge_username: str = ""
     challonge_api_key: str = ""
-    challonge_auto_sync_enabled: bool = True
+    # Off: a free Challonge plan allows 500 API requests per 30 days, which a 5-minute pull spends in hours.
+    challonge_auto_sync_enabled: bool = False
     challonge_auto_sync_interval_minutes: int = 5
 
     tournaments_cache_ttl: int = 60 * 5

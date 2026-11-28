@@ -350,7 +350,7 @@ lands. Paused steps still never expire.
 | `pick_ban_room_sweep` | 5 min | Backstop: reconciles rooms still owing a heal (see above) |
 | `auto_transition_tournaments` | 30 s | Applies due phase transitions |
 | `registration_google_sheet_sync` | 5 min | Pulls due Google Sheets registration feeds |
-| `challonge_active_sync` | `CHALLONGE_AUTO_SYNC_INTERVAL_MINUTES` (default 5) | Pulls Challonge → local for active tournaments |
+| `challonge_active_sync` | `CHALLONGE_AUTO_SYNC_INTERVAL_MINUTES` (default 5); off unless `CHALLONGE_AUTO_SYNC_ENABLED=true` | Pulls Challonge → local for active tournaments |
 | `division_grid_import_recovery` | 5 min (plus once at startup) | Requeues import jobs still `running` 15 minutes after they started (their worker was lost to a restart) |
 | `realtime_workspace_event_purge` | daily, 04:00 | Deletes `realtime.workspace_event` rows on `tournament:%:bracket`, `%:invalidation` and `%:chat` older than 7 days |
 | `chat_purge` | daily, 04:00 | Deletes `chat_message` rows older than 90 days and `chat_mute` rows whose `muted_until` elapsed over 90 days ago |
@@ -579,7 +579,7 @@ actually change behaviour:
 | Setting | Effect |
 | --- | --- |
 | `CHALLONGE_API_KEY`, `CHALLONGE_USERNAME` | HTTP Basic credentials. Missing → Challonge answers 401, surfaced as `challonge_error`; the auto-sync job no-ops with a single warning |
-| `CHALLONGE_AUTO_SYNC_ENABLED` | Kill switch for the background Challonge pull |
+| `CHALLONGE_AUTO_SYNC_ENABLED` | Turns on the background Challonge pull (default off: a free Challonge plan allows 500 API requests per 30 days, 2 per tournament per pull). A spent quota answers 429, reported as `challonge_unavailable` "request limit reached until …" |
 | `CHALLONGE_AUTO_SYNC_INTERVAL_MINUTES` | Interval of that pull (default 5) |
 | `TWITCH_CLIENT_ID` | Twitch entitlement provider. **Missing does not fail loudly**: Twitch resolves `unknown` (`twitch_client_not_configured`), which fails open, and a Twitch-gated tournament admits everybody |
 | `WORKER_METRICS_PORT` | Prometheus scrape port (9103 in both environments) |
