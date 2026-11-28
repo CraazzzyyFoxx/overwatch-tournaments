@@ -25,6 +25,7 @@ var IntegrationsRoutes = []edge.RouteSpec{
 	{Method: "POST", Pattern: "/api/v1/admin/challonge/sync/export/{tournament_id}", Queue: "rpc.tournament.challonge_export", IDParam: "tournament_id", Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/admin/challonge/sync/push-result/{encounter_id}", Queue: "rpc.tournament.challonge_push_result", IDParam: "encounter_id", Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/admin/challonge/sync/log/{tournament_id}", Queue: "rpc.tournament.challonge_sync_log", IDParam: "tournament_id", Query: []string{"limit"}, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/admin/challonge/sync/budget/{tournament_id}", Queue: "rpc.tournament.challonge_budget", IDParam: "tournament_id", Auth: edge.AuthRequired},
 
 	// ── Bootstrap importers (formerly parser-service's rpc.parser.*; migrated
 	// here 2026-08-21 since tournament-service's own Challonge sync engine is a

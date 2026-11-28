@@ -59,6 +59,7 @@ from src.rpc._helpers import (
 from src.rpc._s3 import get_s3
 from src.services.admin import tournament as tournament_admin_service
 from src.services.challonge import sync as challonge_sync
+from src.services.challonge.budget import request_budget
 from src.services.division_grid import import_jobs as division_grid_import_jobs
 from src.services.division_grid import marketplace as division_grid_marketplace
 from src.services.division_grid import portable as division_grid_portable
@@ -258,6 +259,18 @@ def register(broker: Any, logger: Any) -> None:
             )
             await challonge_sync.sync_service.auto_push_on_confirm(session, encounter_id)
             return {"status": "ok"}
+
+        return await _run(logger, op)
+
+    @broker.subscriber("rpc.tournament.challonge_budget")
+    async def _challonge_budget(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = _identity(data)
+            tournament_id = _require_id(data)
+            await auth.require_tournament_id_permission(
+                session, user, tournament_id=tournament_id, resource="challonge", action="read"
+            )
+            return _dump(await request_budget.status(session, tournament_id))
 
         return await _run(logger, op)
 

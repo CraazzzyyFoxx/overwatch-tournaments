@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Protocol
 
 from httpx import AsyncClient, BasicAuth, RequestError
 from loguru import logger
@@ -26,7 +26,7 @@ from loguru import logger
 from shared.core.errors import ApiExc, ApiHTTPException
 from shared.schemas.challonge import ChallongeMatch, ChallongeParticipant, ChallongeTournament
 
-__all__ = ("ChallongeClient",)
+__all__ = ("ChallongeBudget", "ChallongeClient", "quota_exhausted")
 
 # Challonge tournament URLs/slugs are alphanumeric with _ and - (subdomain form
 # "sub-slug" included). Anything else (e.g. "../", "?") would let a caller build
@@ -44,6 +44,26 @@ def _validate_slug(value: str | int) -> str:
     return slug
 
 
+def quota_exhausted(until: datetime) -> ApiHTTPException:
+    """The plan's request quota is spent until ``until``: a 429 no retry before then can change."""
+    seconds = max(int((until - datetime.now(UTC)).total_seconds()), 1)
+    return ApiHTTPException(
+        status_code=429,
+        detail=[
+            ApiExc(
+                code="challonge_quota_exhausted",
+                msg=f"Challonge API request limit reached until {until:%Y-%m-%d %H:%M} UTC.",
+            )
+        ],
+        headers={"Retry-After": str(seconds)},
+    )
+
+
+def _retry_after(resp: Any) -> int | None:
+    raw = resp.headers.get("retry-after", "")
+    return int(raw) if raw.isdigit() else None
+
+
 def _check_response(resp: Any, entity: str, entity_id: Any) -> None:
     if resp.status_code in (200, 201):
         return
@@ -52,49 +72,69 @@ def _check_response(resp: Any, entity: str, entity_id: Any) -> None:
             status_code=404,
             detail=[ApiExc(code="challonge_not_found", msg=f"{entity} with id {entity_id} is not on Challonge.")],
         )
-    # Rate limit or Challonge's own failure: the request was fine, a later retry may land (503 ``unavailable``).
-    # Anything else is Challonge refusing this request, which a retry cannot change.
-    unavailable = resp.status_code == 429 or resp.status_code >= 500
-    reason = f"Challonge returned {resp.status_code}."
-    retry_after = resp.headers.get("retry-after", "")
-    if resp.status_code == 429 and retry_after.isdigit():
+    retry_after = _retry_after(resp)
+    if resp.status_code == 429 and retry_after is not None:
         # The plan's request quota (e.g. 500 per 30 days) answers with how long until it refills.
-        until = datetime.now(UTC) + timedelta(seconds=int(retry_after))
-        reason = f"Challonge API request limit reached until {until:%Y-%m-%d %H:%M} UTC."
+        raise quota_exhausted(datetime.now(UTC) + timedelta(seconds=retry_after))
+    # A bare rate limit or Challonge's own failure: the request was fine, a later retry may land (503
+    # ``unavailable``). Anything else is Challonge refusing this request, which a retry cannot change.
+    unavailable = resp.status_code == 429 or resp.status_code >= 500
     raise ApiHTTPException(
         status_code=503 if unavailable else 400,
         detail=[
             ApiExc(
                 code="challonge_unavailable" if unavailable else "challonge_error",
-                msg=f"{entity} with id {entity_id} — {reason}",
+                msg=f"{entity} with id {entity_id} — Challonge returned {resp.status_code}.",
             )
         ],
     )
 
 
+class ChallongeBudget(Protocol):
+    """Counts the calls against the plan's request quota; Challonge reports none of it until it is spent."""
+
+    async def before(self) -> None:
+        """Raise :func:`quota_exhausted` while the quota is known to be spent, before any request is made."""
+
+    async def after(self, status_code: int, retry_after: int | None) -> None:
+        """Record one answered request; a 429 with ``retry_after`` marks the quota spent for that long."""
+
+
 class ChallongeClient:
     """Thin async wrapper over the Challonge API v1, one instance per service."""
 
-    def __init__(self, *, username: str, api_key: str, proxy_url: str | None = None, timeout: float = 15) -> None:
+    def __init__(
+        self,
+        *,
+        username: str,
+        api_key: str,
+        proxy_url: str | None = None,
+        timeout: float = 15,
+        budget: ChallongeBudget | None = None,
+    ) -> None:
         self._http = AsyncClient(
             base_url="https://api.challonge.com/v1/",
             auth=BasicAuth(username=username, password=api_key),
             proxy=proxy_url,
             timeout=timeout,
         )
+        self._budget = budget
 
     @classmethod
-    def from_settings(cls, settings: Any) -> ChallongeClient:
+    def from_settings(cls, settings: Any, *, budget: ChallongeBudget | None = None) -> ChallongeClient:
         """Build a ``ChallongeClient`` from any settings object exposing
         ``challonge_username``/``challonge_api_key``/``proxy_url``."""
         return cls(
             username=settings.challonge_username,
             api_key=settings.challonge_api_key,
             proxy_url=getattr(settings, "proxy_url", None),
+            budget=budget,
         )
 
     async def _request(self, method: str, path: str, entity: str, entity_id: Any, **kwargs: Any) -> Any:
-        """One call's decoded JSON; a refusal or no answer at all is an ``ApiHTTPException`` (404, 400 or 503)."""
+        """One call's decoded JSON; a refusal or no answer at all is an ``ApiHTTPException`` (404, 400, 429 or 503)."""
+        if self._budget is not None:
+            await self._budget.before()
         try:
             resp = await self._http.request(method, path, **kwargs)
         except RequestError as exc:
@@ -108,6 +148,8 @@ class ChallongeClient:
                     )
                 ],
             ) from exc
+        if self._budget is not None:
+            await self._budget.after(resp.status_code, _retry_after(resp))
         _check_response(resp, entity, entity_id)
         return resp.json()
 
