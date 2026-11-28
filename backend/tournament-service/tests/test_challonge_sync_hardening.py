@@ -17,6 +17,7 @@ import httpx
 import sqlalchemy as sa
 
 from shared.core import enums
+from shared.core.errors import ApiExc, ApiHTTPException
 from shared.models.encounter import Encounter
 from shared.models.tournament.challonge import (
     ChallongeMatchMapping,
@@ -142,6 +143,23 @@ class ChallongeImportTests(EncounterWriterCase):
                 .select_from(ChallongeSyncLog)
                 .where(ChallongeSyncLog.tournament_id == self.ids["t"])
             )
+
+    async def test_a_spent_challonge_quota_fails_the_import_and_keeps_its_row(self) -> None:
+        refused = ApiHTTPException(
+            status_code=503,
+            detail=[ApiExc(code="challonge_unavailable", msg="Challonge API request limit reached until later.")],
+        )
+        logged = await self.log_rows()
+        with (
+            patch.object(sync_locking, "_get_redis", AsyncMock(return_value=self.redis)),
+            patch.object(challonge_sync.challonge_client, "fetch_matches", AsyncMock(side_effect=refused)),
+            patch.object(challonge_sync.challonge_client, "fetch_participants", AsyncMock(return_value=[])),
+        ):
+            async with self.Session() as s:
+                with self.assertRaises(ApiHTTPException) as caught:
+                    await challonge_sync.sync_service.import_tournament(s, self.ids["t"])
+        self.assertEqual(503, caught.exception.status_code)
+        self.assertEqual(logged + 1, await self.log_rows(), "the failure stays in the sync log")
 
     async def test_a_tick_challonge_changed_nothing_for_writes_nothing(self) -> None:
         decided = _match(9001, 1, 2)
