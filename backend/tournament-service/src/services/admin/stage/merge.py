@@ -256,4 +256,5 @@ class StageMergeMixin(StageServiceBase):
             target_stage.id,
             target_stage.tournament_id,
         )
-        return await self.get_stage(session, target_stage.id)
+        # Re-read: the loaded target still lists only its own items, the moved ones arrived under it since.
+        return await self.get_stage(session, target_stage.id, populate_existing=True)

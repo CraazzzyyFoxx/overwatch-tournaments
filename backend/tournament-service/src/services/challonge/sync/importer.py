@@ -133,6 +133,13 @@ class ImportMixin:
                             error_message=f"{type(exc).__name__}: {exc}",
                         )
 
+            fetch_errors = [result for _source, result in raw_fetches if isinstance(result, Exception)]
+            if fetch_errors and len(fetch_errors) == len(raw_fetches):
+                # Nothing reached Challonge: the caller hears why (a spent quota names its reset), not a 0-change
+                # success. The failure rows above are committed first.
+                await session.commit()
+                raise fetch_errors[0]
+
             source_ids = [source.source_id for source in sources if source.source_id is not None]
             team_lookup = await self.mapping._build_team_lookup(
                 session, tournament, fetches, source_ids=source_ids, dry_run=dry_run
