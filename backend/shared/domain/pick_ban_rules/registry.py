@@ -160,7 +160,10 @@ class History:
         actor: int | None,
         scope: str,
         round: int | None,
+        rounds: int | None = None,
     ) -> bool:
+        """``previous_round`` looks back ``rounds`` maps (default 1): a ban on map r with ``rounds=2`` still
+        counts on maps r+1 and r+2."""
         for applied in self.items:
             if applied.item_id != item_id or applied.action not in actions:
                 continue
@@ -172,7 +175,9 @@ class History:
                 continue
             if scope == "round" and applied.round != round:
                 continue
-            if scope == "previous_round" and (round is None or applied.round != round - 1):
+            if scope == "previous_round" and (
+                round is None or applied.round is None or not round - (rounds or 1) <= applied.round < round
+            ):
                 continue
             return True
         return False
@@ -214,6 +219,8 @@ _OP = ParamSpec("op", "enum", values=("==", "!=", ">=", ">", "<=", "<"))
 _VALUE = ParamSpec("value", "int", min=1)
 _BY = ParamSpec("by", "enum", values=("self", "opponent", "any"))
 _SCOPE = ParamSpec("scope", "enum", values=("series", "round", "previous_round"))
+#: How many maps ``previous_round`` looks back; unset = 1.
+_ROUNDS = ParamSpec("rounds", "int", required=False, nullable=True, min=1)
 
 _COMPARATORS: dict[str, Callable[[int, int], bool]] = {
     "==": lambda a, b: a == b,
@@ -269,7 +276,7 @@ def _target_role_match(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
     return normalize_group(ctx.group) == target_role
 
 
-@leaf(type="banned_by", contexts=("item", "pool"), params=(_BY, _SCOPE), relative=True)
+@leaf(type="banned_by", contexts=("item", "pool"), params=(_BY, _SCOPE, _ROUNDS), relative=True)
 def _banned_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
     return ctx.history.contains(
         item_id=ctx.item_id,
@@ -278,10 +285,11 @@ def _banned_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
         actor=ctx.actor,
         scope=str(params["scope"]),
         round=ctx.round,
+        rounds=params.get("rounds"),
     )
 
 
-@leaf(type="picked_by", contexts=("item", "pool"), params=(_BY, _SCOPE), relative=True)
+@leaf(type="picked_by", contexts=("item", "pool"), params=(_BY, _SCOPE, _ROUNDS), relative=True)
 def _picked_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
     return ctx.history.contains(
         item_id=ctx.item_id,
@@ -290,10 +298,11 @@ def _picked_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
         actor=ctx.actor,
         scope=str(params["scope"]),
         round=ctx.round,
+        rounds=params.get("rounds"),
     )
 
 
-@leaf(type="group_picked_by", contexts=("item", "pool"), params=(_BY, _SCOPE), relative=True)
+@leaf(type="group_picked_by", contexts=("item", "pool"), params=(_BY, _SCOPE, _ROUNDS), relative=True)
 def _group_picked_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
     """An item of this item's group (a map's gamemode) was already picked or decided."""
     group = normalize_group(ctx.group)
@@ -308,6 +317,7 @@ def _group_picked_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
             actor=ctx.actor,
             scope=str(params["scope"]),
             round=ctx.round,
+            rounds=params.get("rounds"),
         )
         for applied in ctx.history.items
     )

@@ -5959,7 +5959,8 @@
         "by": "By whom",
         "scope": "Over what",
         "max": "At most",
-        "min": "At least"
+        "min": "At least",
+        "rounds": "Maps back (default 1)"
       },
       "paramValue": {
         "by": {
@@ -5970,7 +5971,7 @@
         "scope": {
           "series": "the whole series",
           "round": "this map",
-          "previous_round": "the previous map",
+          "previous_round": "the previous maps",
           "step": "this step"
         }
       },
