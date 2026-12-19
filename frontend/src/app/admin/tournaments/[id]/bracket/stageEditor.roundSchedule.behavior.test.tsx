@@ -9,15 +9,17 @@
 // with a per-match override in the match editor for the one series that moved.
 //
 // What is pinned here:
-//  1. the rows are the rounds the stage's MATCHES carry, named the way the
-//     bracket names them (a lower-bracket round is "LB Round 1", not "-1"), and
-//     another stage's matches never leak in;
-//  2. a round time is a draft of the editor's one SaveBar: Save writes it to
-//     every match of that round — one PATCH per match — together with the
-//     stage's own fields, and refreshes the views that render it;
+//  1. the rows are every round of the stage's format, generated or not (a
+//     Swiss round paired later, a grand final), named the way the bracket names
+//     them (a lower-bracket round is "LB Round 1", not "-1"); another stage's
+//     matches never leak in;
+//  2. a round time is a draft of the editor's one SaveBar: Save sends it as the
+//     stage's round plan (`round_schedule`) — the backend moves the round's
+//     matches and stamps later ones — after the stage's own fields, and
+//     refreshes the views that render it;
 //  3. a match moved on its own is not silently overwritten: the save asks
-//     first. Confirming overwrites it; cancelling keeps it and still schedules
-//     the rest, which is the whole point of the question.
+//     first. Confirming overwrites it; cancelling keeps it (sent as
+//     `keep_encounter_ids`) and still schedules the rest.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
@@ -27,7 +29,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import { utcToZonedInput, zonedInputToUtc } from "@/lib/workspace/timezone";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import type { EncounterUpdateInput } from "@/types/admin.types";
+import type { StageUpdateInput } from "@/types/admin.types";
 import type { Encounter } from "@/types/encounter.types";
 import type { Stage } from "@/types/tournament.types";
 
@@ -351,12 +353,11 @@ function dialogButton(text: string): HTMLElement | null {
   );
 }
 
-/** `[encounterId, scheduled_at]` of every PATCH, in call order. */
-function patches(): [number, string | null][] {
-  // `vi.fn()` erases the signature; this mock stands in for
-  // `adminService.updateEncounter(id, EncounterUpdateInput)`.
-  const calls = updateEncounter.mock.calls as [number, EncounterUpdateInput][];
-  return calls.map(([id, payload]) => [id, payload.scheduled_at ?? null]);
+/** The `round_schedule` bodies the stage PATCHes carried, in call order. */
+function plans(): StageUpdateInput["round_schedule"][] {
+  // `vi.fn()` erases the signature; this mock stands in for `adminService.updateStage(id, StageUpdateInput)`.
+  const calls = updateStage.mock.calls as [number, StageUpdateInput][];
+  return calls.flatMap(([, payload]) => (payload.round_schedule ? [payload.round_schedule] : []));
 }
 
 beforeEach(() => {
@@ -366,6 +367,7 @@ beforeEach(() => {
     container.remove();
   }
   updateEncounter.mockResolvedValue(undefined);
+  updateStage.mockResolvedValue(playoffStage());
 });
 
 describe("Stage editor third-place setting", () => {
@@ -410,19 +412,37 @@ describe("Stage editor round schedule", () => {
     } as unknown as Stage;
     await mount(stage, [encounter(1, 1, null), encounter(2, 1, null), encounter(3, 2, null)]);
 
-    expect(roundLabels()).toEqual(["Round 1", "Round 2"]);
+    // Rounds 3-5 are paired later, and can be scheduled now.
+    expect(roundLabels()).toEqual(["Round 1", "Round 2", "Round 3", "Round 4", "Round 5"]);
     expect(row("Round 1").textContent).toContain("2");
+    expect(row("Round 3").textContent).toContain("not created yet");
   });
 
-  it("offers one row per round the stage's matches carry, named as the bracket names it", async () => {
+  it("offers every round of the bracket, named as the bracket names it", async () => {
     await mount();
 
-    // Round 3 has no matches, so it has no row; round -1 is the lower bracket.
-    expect(roundLabels()).toEqual(["UB Round 1", "UB Semifinal", "LB Round 1"]);
+    expect(roundLabels()).toEqual([
+      "UB Round 1",
+      "UB Semifinal",
+      "UB Final",
+      "LB Round 1",
+      "LB Round 2",
+      "LB Round 3",
+      "LB Final",
+      "Grand Final"
+    ]);
     // Four matches in round 1 — the fifth belongs to stage 20.
     expect(row("UB Round 1").textContent).toContain("4");
     // The moved match is called out where the count is.
     expect(row("UB Semifinal").textContent).toContain("1 moved");
+    expect(row("Grand Final").textContent).toContain("not created yet");
+  });
+
+  it("prefills a round not generated yet with its planned time", async () => {
+    await mount({ ...playoffStage(), round_schedule: { "4": "2026-05-03T12:00:00.000Z" } });
+
+    const local = utcToZonedInput("2026-05-03T12:00:00.000Z", VIEWER_ZONE);
+    expect(timeField("Grand Final").value).toBe(local.slice(11));
   });
 
   it("prefills a round with the time its matches already share", async () => {
@@ -438,26 +458,21 @@ describe("Stage editor round schedule", () => {
     );
   });
 
-  it("writes nothing until Save, then the chosen time to every match of the round", async () => {
+  it("writes nothing until Save, then the chosen time as the round's plan", async () => {
     await mount();
 
     // An empty picker takes today's date, so the clock alone names an instant.
     await type(timeField("UB Round 1"), "18:00");
 
-    expect(updateEncounter).not.toHaveBeenCalled();
+    expect(updateStage).not.toHaveBeenCalled();
     expect(container.textContent).toContain("Unsaved changes: Round schedule");
 
     await click(saveButton());
 
     const expected = zonedInputToUtc(todayAt("18:00"), VIEWER_ZONE);
-    expect(patches()).toEqual([
-      [1, expected],
-      [2, expected],
-      [3, expected],
-      [4, expected]
-    ]);
-    // Nothing about the stage itself changed, so it is not sent.
-    expect(updateStage).not.toHaveBeenCalled();
+    expect(plans()).toEqual([{ rounds: { 1: expected }, keep_encounter_ids: [] }]);
+    // The backend moves the matches; none is written one by one.
+    expect(updateEncounter).not.toHaveBeenCalled();
     // The bracket and the matches views render these times.
     expect(invalidateWorkspace).toHaveBeenCalled();
   });
@@ -470,12 +485,10 @@ describe("Stage editor round schedule", () => {
     await type(timeField("UB Round 1"), "18:00");
     await click(saveButton());
 
-    expect(updateStage).toHaveBeenCalledTimes(1);
+    expect(updateStage).toHaveBeenCalledTimes(2);
     expect(updateStage.mock.calls[0][1]).toMatchObject({ name: "Finals" });
-    expect(patches().map(([id]) => id)).toEqual([1, 2, 3, 4]);
-    expect(updateStage.mock.invocationCallOrder[0]).toBeLessThan(
-      updateEncounter.mock.invocationCallOrder[0]
-    );
+    expect(updateStage.mock.calls[0][1]).not.toHaveProperty("round_schedule");
+    expect(Object.keys(plans()[0]?.rounds ?? {})).toEqual(["1"]);
   });
 
   it("asks before overwriting a match that was moved on its own", async () => {
@@ -497,8 +510,9 @@ describe("Stage editor round schedule", () => {
 
     await click(dialogButton("Overwrite all"));
 
-    // Both matches of the round, the moved one included.
-    expect(patches().map(([id]) => id)).toEqual([5, 6]);
+    // The whole round, the moved match included.
+    expect(Object.keys(plans()[0]?.rounds ?? {})).toEqual(["2"]);
+    expect(plans()[0]?.keep_encounter_ids).toEqual([]);
   });
 
   it("keeps the moved match and still schedules the rest when the question is declined", async () => {
@@ -508,7 +522,7 @@ describe("Stage editor round schedule", () => {
     await click(saveButton());
     await click(dialogButton("Cancel"));
 
-    expect(patches().map(([id]) => id)).toEqual([5]);
+    expect(plans()[0]?.keep_encounter_ids).toEqual([6]);
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
   });
 });
