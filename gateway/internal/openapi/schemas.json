@@ -26444,7 +26444,7 @@
           "type": "number"
         },
         "rating_max": {
-          "description": "Highest open rating the ranker maps onto.",
+          "description": "Rating scale: with rating_min and rating_avg it sets how many points a step of skill is worth. Ratings are not capped by it.",
           "title": "Rating Max",
           "type": "number"
         },
@@ -26532,7 +26532,7 @@
           "type": "number"
         },
         "rating_max": {
-          "description": "Highest open rating the ranker maps onto.",
+          "description": "Rating scale: with rating_min and rating_avg it sets how many points a step of skill is worth. Ratings are not capped by it.",
           "maximum": 100000,
           "minimum": 0,
           "title": "Rating Max",
