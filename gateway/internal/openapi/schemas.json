@@ -59749,6 +59749,14 @@
           "default": null,
           "title": "Ranking Preset"
         },
+        "round_schedule": {
+          "additionalProperties": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": "Round Schedule",
+          "type": "object"
+        },
         "scoring": {
           "$ref": "#/components/schemas/tournament.StageScoringRead"
         },
@@ -59850,6 +59858,38 @@
         "order"
       ],
       "title": "StageRead",
+      "type": "object"
+    },
+    "tournament.StageRoundScheduleUpdate": {
+      "description": "Planned starts of the rounds named here; ``null`` drops a round's plan. The not-started matches of each named\nround take the new time, except ``keep_encounter_ids`` (matches moved on their own the organizer keeps).",
+      "properties": {
+        "keep_encounter_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Keep Encounter Ids",
+          "type": "array"
+        },
+        "rounds": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Rounds",
+          "type": "object"
+        }
+      },
+      "required": [
+        "rounds"
+      ],
+      "title": "StageRoundScheduleUpdate",
       "type": "object"
     },
     "tournament.StageScoring": {
@@ -60205,6 +60245,14 @@
           "default": null,
           "title": "Ranking Preset"
         },
+        "round_schedule": {
+          "additionalProperties": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "title": "Round Schedule",
+          "type": "object"
+        },
         "scoring": {
           "$ref": "#/components/schemas/tournament.StageScoringRead"
         },
@@ -60447,6 +60495,17 @@
           ],
           "default": null,
           "title": "Ranking Preset"
+        },
+        "round_schedule": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/tournament.StageRoundScheduleUpdate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "scoring": {
           "$ref": "#/components/schemas/tournament.StageScoring"

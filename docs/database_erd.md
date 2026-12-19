@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`factcover01`** (195 revisions in `backend/migrations/versions/`).
+Alembic head: **`mvfast01`** (197 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1418,6 +1418,11 @@ erDiagram
         int round PK
         int best_of
     }
+    TOURNAMENT_STAGE_ROUND_SCHEDULE {
+        bigint stage_id PK,FK
+        int round PK
+        timestamptz starts_at
+    }
     TOURNAMENT_STANDING {
         bigint id PK
         timestamptz created_at
@@ -1604,6 +1609,7 @@ erDiagram
     TOURNAMENT_STAGE ||--o{ TOURNAMENT_SWISS_BYE : "stage_id"
     TOURNAMENT_STAGE ||--o{ TOURNAMENT_SWISS_STOPPED_SCOPE : "stage_id"
     TOURNAMENT_STAGE ||--o| TOURNAMENT_STAGE_ROUND_BEST_OF : "stage_id"
+    TOURNAMENT_STAGE ||--o| TOURNAMENT_STAGE_ROUND_SCHEDULE : "stage_id"
     TOURNAMENT_STAGE_ITEM |o--o{ TOURNAMENT_BRACKET_ENCOUNTER : "stage_id"
     TOURNAMENT_STAGE_ITEM |o--o{ TOURNAMENT_BRACKET_ENCOUNTER : "stage_item_id"
     TOURNAMENT_STAGE_ITEM |o--o{ TOURNAMENT_CHALLONGE_SOURCE : "stage_item_id"
