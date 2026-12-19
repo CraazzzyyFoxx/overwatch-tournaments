@@ -601,13 +601,14 @@ class UserService(DisciplineQueries):
             # Population already contains the subject on the common path (global, or
             # a cohort the subject belongs to). The 1-user query is only the fallback
             # when the subject sits outside the cohort filter.
-            population_rows = await self.compare.get_compare_population(
+            population_rows = await self._compare_population_cached(
                 session,
-                role=compare_role,
-                div_min=compare_div_min,
-                div_max=compare_div_max,
-                tournament_id=params.tournament_id,
-                workspace_id=workspace_id,
+                compare_role.model_dump_json(exclude={"parent"}) if compare_role is not None else None,
+                compare_div_min,
+                compare_div_max,
+                params.tournament_id,
+                workspace_id,
+                grid.version_id if grid is not None else None,
                 grid=grid,
             )
             if not population_rows:
@@ -687,6 +688,40 @@ class UserService(DisciplineQueries):
                 div_max=resolved_div_max if mode == "cohort" else None,
             ),
             metrics=metrics,
+        )
+
+    # The whole baseline population, the same for every subject: computing it is the seconds of a compare miss, so
+    # it is cached apart from the per-subject response. Keyed like ``_get_compare_cached`` minus the subject.
+    @versioned(
+        generations=COMPARE_GENERATIONS,
+        ttl=config.settings.users_cache_ttl,
+        key=(
+            "backend:user_compare_population:v1:{self.discipline}:{role}:{div_min}:{div_max}:"
+            "{tournament_id}:{workspace_id}:{grid_version}"
+        ),
+        lock=True,
+    )
+    async def _compare_population_cached(
+        self,
+        session: AsyncSession,
+        role: str | None,
+        div_min: int | None,
+        div_max: int | None,
+        tournament_id: int | None,
+        workspace_id: int | None,
+        grid_version: int | None,
+        *,
+        grid: DivisionGrid | None,
+    ) -> list[dict[str, typing.Any]]:
+        del grid_version
+        return await self.compare.get_compare_population(
+            session,
+            role=RoleRef.model_validate_json(role) if role is not None else None,
+            div_min=div_min,
+            div_max=div_max,
+            tournament_id=tournament_id,
+            workspace_id=workspace_id,
+            grid=grid,
         )
 
     @versioned(
