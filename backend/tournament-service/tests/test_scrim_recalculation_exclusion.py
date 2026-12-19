@@ -77,6 +77,7 @@ TABLE_NAMES = (
     "tournament.tournament",
     "tournament.stage",
     "tournament.stage_round_best_of",
+    "tournament.stage_round_schedule",
     "tournament.stage_item",
     "tournament.stage_item_input",
     "tournament.team",

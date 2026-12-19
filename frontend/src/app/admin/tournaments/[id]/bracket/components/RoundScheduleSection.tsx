@@ -112,16 +112,18 @@ function modeInstant(encounters: ScheduledEncounter[]): string {
 }
 
 /**
- * One row from the matches it covers: the applied time, and what differs from it. A stage round's own plan is that
- * time when it has one; an FFA lobby round and a round scheduled before plans existed fall back to its matches.
+ * One row from the matches it covers: the applied time, and what differs from it. A stage round's time is its plan
+ * (`null`: none, even when a kept match still carries one); an FFA lobby round has no plan (`undefined`) and reads
+ * the time its lobbies share.
  */
 function scheduleRow(
   round: number,
   label: string,
   encounters: ScheduledEncounter[],
-  planned?: string
+  planned?: string | null
 ): RoundRow {
-  const baseIso = planned ? new Date(planned).toISOString() : modeInstant(encounters);
+  const baseIso =
+    planned === undefined ? modeInstant(encounters) : planned ? new Date(planned).toISOString() : "";
   const baseTs = baseIso ? new Date(baseIso).getTime() : null;
   return {
     round,
@@ -230,7 +232,7 @@ export function useRoundSchedule({
     })
       .flatMap((section) => section.rounds)
       .map((option) =>
-        scheduleRow(option.round, option.label, byRound.get(option.round) ?? [], plan[option.round])
+        scheduleRow(option.round, option.label, byRound.get(option.round) ?? [], plan[option.round] ?? null)
       );
   }, [
     isFfa,
