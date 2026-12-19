@@ -410,6 +410,8 @@ export interface StageUpdateInput extends Partial<StageRegulation> {
   rank_win_delta?: number | null;
   rank_loss_delta?: number | null;
   order?: number;
+  /** Planned starts of the rounds named (`null` drops one); their not-started matches move too, except `keep_encounter_ids`. */
+  round_schedule?: { rounds: Record<number, string | null>; keep_encounter_ids?: number[] };
 }
 
 export interface StageItemCreateInput {

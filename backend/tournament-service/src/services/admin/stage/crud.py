@@ -21,6 +21,8 @@ from shared.domain.encounter_scoring import (
 )
 from shared.domain.ffa_formula import compile_formula
 from shared.domain.flow.legacy import X_STEP, Y_STEP
+from shared.repository import TournamentRepository
+from shared.services.realtime import Resource
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.services.team_format import tournament_slot_shape
 from src import schemas
@@ -30,7 +32,11 @@ from src.services.admin.stage.base import StageServiceBase
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES
 from src.services.flow.corrections import assert_stage_correction_allowed
 from src.services.individual_swiss.standings import DEFAULT_PLAYOFF_TEAMS, stage_players
-from src.services.tournament.events import enqueue_tournament_recalculation
+from src.services.notifications.lifecycle import lifecycle_notifier
+from src.services.round_schedule import apply_round_schedule
+from src.services.tournament.events import enqueue_tournament_recalculation, publish_tournament_invalidation
+
+_tournaments = TournamentRepository()
 
 
 def _apply_stage_fields(stage: models.Stage, fields: dict[str, Any]) -> None:
@@ -320,7 +326,13 @@ class StageCrudMixin(StageServiceBase):
         bracket it already produced meaning nothing.
         """
         update_data = data.model_dump(exclude_unset=True)
+        schedule = update_data.pop("round_schedule", None)
         changes_shape = "stage_type" in update_data or "third_place_match" in update_data
+        if schedule is not None:
+            # The standings worker pairs a Swiss round under this lock (and admin generation under the stage's): a
+            # plan saved meanwhile waits for those matches, so it rewrites them too instead of missing them.
+            await _tournaments.lock_for_computation(session, await self.get_tournament_id(session, stage_id))
+            await self._lock_stage(session, stage_id)
         if changes_shape:
             # Tournament before stage: the order flow transitions and bracket jobs already use.
             tournament_id = await self.get_tournament_id(session, stage_id)
@@ -330,7 +342,7 @@ class StageCrudMixin(StageServiceBase):
                 .with_for_update(key_share=True)
             )
             await self._lock_stage(session, stage_id)
-        stage = await self.get_stage(session, stage_id, populate_existing=changes_shape)
+        stage = await self.get_stage(session, stage_id, populate_existing=changes_shape or schedule is not None)
         tournament_id = stage.tournament_id
 
         next_type = update_data.get("stage_type", stage.stage_type)
@@ -401,6 +413,15 @@ class StageCrudMixin(StageServiceBase):
             or (stage.rank_win_delta, stage.rank_loss_delta) != rank_deltas_before
         ):
             await enqueue_tournament_recalculation(session, tournament_id)
+        if schedule is not None:
+            moved = await apply_round_schedule(
+                session, stage, schedule["rounds"], keep_encounter_ids=schedule.get("keep_encounter_ids") or ()
+            )
+            if moved:
+                await session.flush()
+                # DMs only, like any bulk producer: a channel post per rescheduled match is spam.
+                await lifecycle_notifier.on_encounters_changed(session, moved, channel=False)
+                await publish_tournament_invalidation(session, tournament_id, (Resource.TOURNAMENT_ENCOUNTERS,))
         await self._publish_structure_changed(session, tournament_id)
         await session.commit()
         return await self.get_stage(session, stage.id)

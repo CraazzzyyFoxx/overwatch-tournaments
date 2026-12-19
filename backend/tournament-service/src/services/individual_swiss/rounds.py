@@ -50,6 +50,7 @@ from src.services.individual_swiss.standings import (
     stage_players,
 )
 from src.services.notifications.lifecycle import lifecycle_notifier
+from src.services.round_schedule import planned_round_starts
 
 __all__ = ("IndividualSwissRoundsService", "individual_swiss_rounds_service")
 
@@ -257,6 +258,7 @@ class IndividualSwissRoundsService:
         captains = [(round_captain(first), round_captain(second)) for first, second in pairs]
         names = [(f"Команда {a.display_name}"[:255], f"Команда {b.display_name}"[:255]) for a, b in captains]
         best_of = resolve_best_of(best_of_config(stage), round_number, is_final=False)
+        starts_at = (await planned_round_starts(session, stage.id)).get(round_number)
 
         created = [
             models.Encounter(
@@ -268,6 +270,7 @@ class IndividualSwissRoundsService:
                 slot_count=2,
                 best_of=best_of,
                 status=enums.EncounterStatus.OPEN,
+                scheduled_at=starts_at,
             )
             for seat_names in names
         ]

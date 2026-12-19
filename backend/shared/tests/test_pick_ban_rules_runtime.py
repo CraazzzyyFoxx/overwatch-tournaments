@@ -358,6 +358,20 @@ def test_banned_by_self_excludes_a_sides_own_earlier_bans():
     assert 1 in pbr.eligible_items(steps[1], AWAY, ctx(round=None, steps=steps, submissions=rows)).item_ids
 
 
+@pytest.mark.parametrize(
+    ("rounds", "round_number", "blocked"),
+    [(None, 2, True), (None, 3, False), (2, 2, True), (2, 3, True), (2, 4, False), (2, 1, False)],
+)
+def test_previous_round_window_protects_a_ban_for_the_next_maps(rounds, round_number, blocked):
+    """GNC 3.10: a hero banned on map 1 cannot be banned again on the next `rounds` maps, then frees up."""
+    ban = open_steps(("ban", [HOME], 1))[0]
+    later = open_steps(("ban", [AWAY], 1), round=round_number)[0].model_copy(update={"index": 1})
+    params = {"by": "any", "scope": "previous_round"} | ({"rounds": rounds} if rounds else {})
+    later = later.model_copy(update={"eligible": {"NOT": {"type": "banned_by", "params": params}}})
+    context = ctx(round=round_number, steps=[ban, later], submissions=[submission(0, HOME, [1])])
+    assert (1 not in pbr.eligible_items(later, AWAY, context).item_ids) is blocked
+
+
 def test_pool_filter_drops_candidates_banned_anywhere_in_the_series():
     """The v1 `no_repeat_scope=encounter` rule, as a pool filter."""
     steps = open_steps(("ban", [HOME], 1))

@@ -37,6 +37,7 @@ __all__ = (
     "StageItem",
     "StageItemInput",
     "StageRoundBestOf",
+    "StageRoundSchedule",
     "SwissBye",
     "SwissStoppedScope",
 )
@@ -176,6 +177,13 @@ class Stage(db.TimeStampIntegerMixin):
         passive_deletes=True,
         order_by="StageRoundBestOf.round",
     )
+    #: Loaded with the stage: every stage read carries ``round_schedule``.
+    round_schedule_rows: Mapped[list[StageRoundSchedule]] = relationship(
+        lazy="selectin",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="StageRoundSchedule.round",
+    )
     #: Levels 1-2 of the scoring: what one game pays and when the
     #: encounter is over. Loaded with the stage because ``scoring`` -- which
     #: every stage read carries -- is built from it.
@@ -235,6 +243,10 @@ class Stage(db.TimeStampIntegerMixin):
             "swiss_eliminate": self.best_of_swiss_eliminate,
         }
 
+    @property
+    def round_schedule(self) -> dict[int, datetime]:
+        return {row.round: row.starts_at for row in self.round_schedule_rows}
+
 
 class StageRoundBestOf(db.Base):
     """A round's own series length, overriding ``Stage.best_of_default``.
@@ -252,6 +264,18 @@ class StageRoundBestOf(db.Base):
     stage_id: Mapped[int] = mapped_column(ForeignKey(Stage.id, ondelete="CASCADE"), primary_key=True)
     round: Mapped[int] = mapped_column(Integer(), primary_key=True)
     best_of: Mapped[int] = mapped_column(Integer())
+
+
+class StageRoundSchedule(db.Base):
+    """A round's planned start: matches of the round get it when they are generated, so a Swiss round that does
+    not exist yet is scheduled ahead. ``round`` numbers like ``StageRoundBestOf.round``."""
+
+    __tablename__ = "stage_round_schedule"
+    __table_args__ = ({"schema": "tournament"},)
+
+    stage_id: Mapped[int] = mapped_column(ForeignKey(Stage.id, ondelete="CASCADE"), primary_key=True)
+    round: Mapped[int] = mapped_column(Integer(), primary_key=True)
+    starts_at: Mapped[datetime] = mapped_column(db.DateTime(timezone=True))
 
 
 class StageItem(db.TimeStampIntegerMixin):
