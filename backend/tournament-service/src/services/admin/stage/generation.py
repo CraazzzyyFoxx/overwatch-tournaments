@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -456,6 +456,70 @@ class StageGenerationMixin(StageServiceBase):
         await session.flush()
         return existing
 
+    async def check_regeneration(self, session: AsyncSession, stage_id: int, *, lock: bool = False) -> int:
+        """Preflight for the RPC, repeated under the worker's tournament → stage locks."""
+        encounter = models.Encounter
+        ids = select(models.BracketEncounter.encounter_id).where(models.BracketEncounter.stage_id == stage_id)
+        if lock:
+            # FK inserts (e.g. opening a veto) need KEY SHARE on the parent encounter. FOR UPDATE
+            # blocks them until commit. Check activity in a fresh statement after any prior writer commits.
+            await session.execute(
+                select(encounter.id).where(encounter.id.in_(ids)).order_by(encounter.id).with_for_update()
+            )
+
+        source = models.ChallongeSource
+        if await session.scalar(
+            select(source.id)
+            .where(
+                or_(
+                    source.stage_id == stage_id,
+                    source.stage_item_id.in_(select(models.StageItem.id).where(models.StageItem.stage_id == stage_id)),
+                    # A tournament-wide import links its source to individual matches, not the stage.
+                    source.id.in_(
+                        select(models.ChallongeMatchMapping.source_id).where(
+                            models.ChallongeMatchMapping.encounter_id.in_(ids)
+                        )
+                    ),
+                )
+            )
+            .limit(1)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot regenerate a stage synced from Challonge.",
+            )
+
+        activity = (
+            models.EncounterGame,
+            models.PickBanSession,
+            models.EncounterReadiness,
+            models.EncounterTeamReport,
+            models.EncounterGameClaim,
+            models.EncounterResultAudit,
+            models.StatsMatch,
+            # The journal records room actions (including ones later undone), not match creation or publication.
+            models.EncounterRoomEvent,
+        )
+        started = or_(
+            encounter.status != enums.EncounterStatus.OPEN,
+            encounter.started_at.is_not(None),
+            encounter.confirmed_at.is_not(None),
+            # A concurrent uncommitted upload fails its deferred encounter FK at commit if the rebuild wins.
+            select(1).where(models.IngestJob.hint_encounter_id == encounter.id).exists(),
+            *(select(1).where(row.encounter_id == encounter.id).exists() for row in activity),
+        )
+        total, active = (
+            await session.execute(
+                select(func.count(), func.count().filter(started)).select_from(encounter).where(encounter.id.in_(ids))
+            )
+        ).one()
+        if active:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot regenerate this stage: {active} of {total} matches have started or have activity.",
+            )
+        return total
+
     async def generate_encounters(
         self,
         session: AsyncSession,
@@ -465,10 +529,11 @@ class StageGenerationMixin(StageServiceBase):
         commit: bool = True,
         schedule_standings: bool = True,
         stage: models.Stage | None = None,
+        regenerate: bool = False,
     ) -> list[models.Encounter]:
         """Generate bracket encounters for a stage based on its type and team inputs.
 
-        Never overwrites: an item (or, for a non-grouped stage, the stage as a
+        Only explicit regeneration replaces untouched matches. Otherwise an item (or, for a non-grouped stage, the stage as a
         whole) that already has encounters is left alone rather than getting a
         second set of matches. A grouped stage (Swiss/Round Robin with multiple
         groups) lets a newly added group generate on its own once earlier groups
@@ -489,12 +554,22 @@ class StageGenerationMixin(StageServiceBase):
         else:
             await session.refresh(stage, ["stage_type", "third_place_match", "bracket_template"])
 
-        existing_by_item_result = await session.execute(
-            select(models.BracketEncounter.stage_item_id, func.count())
-            .where(models.BracketEncounter.stage_id == stage_id)
-            .group_by(models.BracketEncounter.stage_item_id)
-        )
-        existing_by_item: dict[int | None, int] = dict(existing_by_item_result.all())
+        existing_by_item: dict[int | None, int] = {}
+        if regenerate:
+            generated = await self.check_regeneration(session, stage_id, lock=True)
+            await session.execute(delete(models.SwissBye).where(models.SwissBye.stage_id == stage_id))
+            ids = select(models.BracketEncounter.encounter_id).where(models.BracketEncounter.stage_id == stage_id)
+            await session.execute(delete(models.Encounter).where(models.Encounter.id.in_(ids)))
+        else:
+            existing_by_item_result = await session.execute(
+                select(models.BracketEncounter.stage_item_id, func.count())
+                .where(models.BracketEncounter.stage_id == stage_id)
+                .group_by(models.BracketEncounter.stage_item_id)
+            )
+            existing_by_item = dict(existing_by_item_result.all())
+            generated = bool(existing_by_item)
+        if not generated:
+            await self._shape_branches(session, stage)
 
         if stage.stage_type == enums.StageType.INDIVIDUAL_SWISS:
             encounters = await self._generate_individual_swiss_encounters(session, stage, existing_by_item)

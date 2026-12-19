@@ -10,6 +10,7 @@ from shared.models.tournament.flow import FlowNode
 from shared.models.tournament.stage import Stage, StageItem, StageItemInput
 from shared.models.tournament.standings import Standing
 from src import schemas
+from src.domain.bracket import BracketTemplate
 from src.services.admin.stage import stage_service
 from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
@@ -49,6 +50,25 @@ class FlowSeatingDbTests(GroupsToPlayoffCase):
                 )
             )
         self.assertEqual(enums.StageItemType.BRACKET_LOWER, lower_type)
+
+    async def test_generated_legacy_double_bracket_can_seat_lower_starters(self) -> None:
+        setup = await self._groups_to_playoff(
+            filter_config={"mode": "per_item_top", "n": 2, "upper": 1},
+            playoff_type=enums.StageType.DOUBLE_ELIMINATION,
+        )
+        async with self.Session() as s:
+            await stage_service.generate_encounters(s, setup.playoff_stage_id)
+            # Old previews kept every match in one item, even with lower starters in the flow.
+            await s.execute(
+                sa.delete(StageItem).where(
+                    StageItem.stage_id == setup.playoff_stage_id, StageItem.type == enums.StageItemType.BRACKET_LOWER
+                )
+            )
+            await s.commit()
+        await self._ready(setup)
+        seats = await self._seats(setup.playoff_stage_id)
+        self.assertCountEqual([setup.teams["A2"], setup.teams["B2"]], [i[1] for i in seats["Lower bracket"]])
+        self.assertCountEqual([setup.teams["A1"], setup.teams["B1"]], [i[1] for i in seats["Bracket"]])
 
     async def test_admin_seeds_are_kept_and_stamped(self) -> None:
         setup = await self._groups_to_playoff(filter_config={"mode": "per_item_top", "n": 2})
@@ -163,14 +183,47 @@ class FlowSeatingDbTests(GroupsToPlayoffCase):
         self.assertIn(t["A3"], seated)
         self.assertNotIn(t["A2"], seated)
 
-    async def test_a_stage_without_items_is_refused(self) -> None:
+    async def test_a_legacy_bracket_without_items_is_seated_and_generated(self) -> None:
         setup = await self._groups_to_playoff(filter_config={"mode": "per_item_top", "n": 2})
         async with self.Session() as s:
             await s.execute(sa.delete(StageItem).where(StageItem.stage_id == setup.playoff_stage_id))
             await s.commit()
 
-        refused = await self._refused(setup)
+        await self._ready(setup)
+        seats = (await self._seats(setup.playoff_stage_id))["Bracket"]
+        self.assertCountEqual([setup.teams[t] for t in ("A1", "A2", "B1", "B2")], [s[1] for s in seats])
+        async with self.Session() as s:
+            generated = await stage_service.generate_encounters(s, setup.playoff_stage_id)
+            self.assertEqual(3, len(generated))
 
+    async def test_legacy_preview_can_be_generated_before_seating(self) -> None:
+        setup = await self._groups_to_playoff(filter_config={"mode": "per_item_top", "n": 2})
+        async with self.Session() as s:
+            await s.execute(sa.delete(StageItem).where(StageItem.stage_id == setup.playoff_stage_id))
+            layout = await stage_service.get_bracket_template(s, setup.playoff_stage_id)
+            await stage_service.set_bracket_template(
+                s, setup.playoff_stage_id, BracketTemplate.model_validate(layout["template"])
+            )
+            preview = await stage_service.generate_encounters(s, setup.playoff_stage_id)
+            (item,) = (await stage_service.get_stage(s, setup.playoff_stage_id)).items
+            self.assertEqual(enums.StageItemType.SINGLE_BRACKET, item.type)
+            self.assertEqual(3, len(preview))
+            healed = await stage_service.get_bracket_template(s, setup.playoff_stage_id)
+            self.assertTrue(healed["custom"])
+            self.assertEqual(layout["template"], healed["template"])
+        await self._ready(setup)
+        async with self.Session() as s:
+            filled = await stage_service.generate_encounters(s, setup.playoff_stage_id)
+            self.assertCountEqual([e.id for e in preview], [e.id for e in filled])
+
+    async def test_a_group_stage_without_items_is_refused(self) -> None:
+        setup = await self._groups_to_playoff(
+            filter_config={"mode": "per_item_top", "n": 2}, playoff_type=enums.StageType.SWISS
+        )
+        async with self.Session() as s:
+            await s.execute(sa.delete(StageItem).where(StageItem.stage_id == setup.playoff_stage_id))
+            await s.commit()
+        refused = await self._refused(setup)
         self.assertEqual(400, refused.status_code)
         self.assertIn("stage_has_no_items", str(refused.detail))
 

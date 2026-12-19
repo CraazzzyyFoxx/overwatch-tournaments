@@ -168,6 +168,7 @@ export function StageEditor({
 
   const progress = progressByStageId.get(stage.id);
   const hasEncounters = (progress?.total ?? 0) > 0;
+  const hasNewGroups = GROUP_STAGE_TYPES.includes(stage.stage_type) && progress?.items.some((item) => item.total === 0);
   const changes = stageFormChanges(stage, form);
   // The engine's own round list: the shape the bracket will actually be
   // generated in, including an uneven upper/lower split (and, later, a custom
@@ -372,23 +373,39 @@ export function StageEditor({
           ]}
           actions={
             <>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={generateMutation.isPending}
-                onClick={() => {
-                  if (hasEncounters) setPendingOp({ kind: "regenerate" });
-                  else generateMutation.mutate();
-                }}
-                title={t("generateTitle")}
-              >
-                {generateMutation.isPending ? (
-                  <Spinner />
-                ) : (
-                  <Wand2 className="size-4" aria-hidden />
-                )}
-                {hasEncounters ? t("regenerate") : t("generate")}
-              </Button>
+              {(!hasEncounters || hasNewGroups) && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={generateMutation.isPending}
+                  onClick={() => generateMutation.mutate("generate")}
+                  title={hasEncounters ? undefined : t("generateTitle")}
+                >
+                  {generateMutation.isPending && generateMutation.variables === "generate" ? (
+                    <Spinner />
+                  ) : (
+                    <Wand2 className="size-4" aria-hidden />
+                  )}
+                  {hasEncounters ? t("generateNewGroups") : t("generate")}
+                </Button>
+              )}
+
+              {hasEncounters && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={generateMutation.isPending}
+                  onClick={() => setPendingOp({ kind: "regenerate" })}
+                  title={t("regenerateTitle")}
+                >
+                  {generateMutation.isPending && generateMutation.variables === "regenerate" ? (
+                    <Spinner />
+                  ) : (
+                    <Wand2 className="size-4" aria-hidden />
+                  )}
+                  {t("regenerate")}
+                </Button>
+              )}
 
               {canUpdateTournament && nextMove ? (
                 <Button

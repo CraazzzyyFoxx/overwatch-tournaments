@@ -1596,8 +1596,16 @@ class AdminService {
     return response.json();
   }
 
-  async generateBracket(stageId: number): Promise<{ generated: number }> {
-    const response = await apiFetch(`/api/v1/admin/stages/${stageId}/generate`, {
+  generateBracket(stageId: number) {
+    return this.runStageGeneration(stageId, "generate");
+  }
+
+  regenerateStage(stageId: number) {
+    return this.runStageGeneration(stageId, "regenerate");
+  }
+
+  private async runStageGeneration(stageId: number, operation: "generate" | "regenerate"): Promise<{ generated: number }> {
+    const response = await apiFetch(`/api/v1/admin/stages/${stageId}/${operation}`, {
       method: "POST"
     });
     const job = (await response.json()) as TournamentComputationJob;

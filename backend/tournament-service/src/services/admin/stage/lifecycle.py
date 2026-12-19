@@ -34,6 +34,9 @@ class StageLifecycleMixin(StageServiceBase):
             return
         # Re-read under the lock: a seed writer may have committed between the hook's load and the lock.
         stage = await self.get_stage(session, stage.id, populate_existing=True)
+        generated = await self._count_stage_encounters(session, stage.id)
+        if not generated:
+            await self._shape_branches(session, stage)
         if not stage.items:
             raise ApiHTTPException(
                 status_code=400,
@@ -52,7 +55,7 @@ class StageLifecycleMixin(StageServiceBase):
         ]
         if manual:
             await self._seat_around_manual(session, stage, rows, inputs, manual)
-        elif any(inp.team_id for inp in inputs) and await self._count_stage_encounters(session, stage.id):
+        elif generated and any(inp.team_id for inp in inputs):
             # Matches already name the seats (a reverted stage): swap teams in place instead of rebuilding the seating.
             await self._reseat_stage(session, stage.id)
         else:

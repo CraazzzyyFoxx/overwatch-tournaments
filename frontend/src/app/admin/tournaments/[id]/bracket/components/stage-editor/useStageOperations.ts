@@ -69,7 +69,8 @@ export function useStageOperations({
   });
 
   const generateMutation = useMutation({
-    mutationFn: () => adminService.generateBracket(stage.id),
+    mutationFn: (operation: "generate" | "regenerate") =>
+      operation === "regenerate" ? adminService.regenerateStage(stage.id) : adminService.generateBracket(stage.id),
     onSuccess: () => {
       setPendingOp(null);
       onChanged();
@@ -167,7 +168,7 @@ export function useStageOperations({
     else if (pendingOp.kind === "seed") seedMutation.mutate(pendingOp.mode ?? "snake_sr");
     else if (pendingOp.kind === "merge") mergeMutation.mutate();
     else if (pendingOp.kind === "revert") transitionMutation.mutate("draft");
-    else generateMutation.mutate();
+    else generateMutation.mutate(pendingOp.kind);
   };
 
   return {
@@ -261,7 +262,8 @@ const INTENTS = (t: (key: string, values?: Record<string, unknown>) => string, t
   }),
   regenerate: (stage) => ({
     title: t("regenerateTitle"),
-    description: t("regenerateDescription", { name: stage.name }),
+    description: t("regenerateDescription", { name: stage.name }) +
+      (stage.is_published ? ` ${t("regeneratePublishedWarning")}` : ""),
     confirmLabel: t("regenerateConfirm"),
     tone: "warning"
   })

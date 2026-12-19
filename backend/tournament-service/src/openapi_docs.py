@@ -747,6 +747,10 @@ DOCS: dict[str, dict] = {
         "summary": "Generate stage bracket",
         "description": "Permission: workspace `stage.update` on the stage's workspace. Enqueues a bracket-generation job (202 Accepted) for the stage.",
     },
+    "rpc.tournament.stage_regenerate": {
+        "summary": "Regenerate stage bracket",
+        "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 for Challonge stages or matches with activity.",
+    },
     "rpc.tournament.stage_apply_best_of": {
         "summary": "Apply best-of to existing matches",
         "description": "Permission: workspace `stage.update` on the stage's workspace. Rewrites best_of on the stage's existing encounters from the stage's best-of config (in place, preserving scores).",

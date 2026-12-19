@@ -249,18 +249,3 @@ class StageInputsMixin(StageServiceBase):
         inp.stage_item_id = target_item_id
         inp.seat_source = "manual"
         await self._reseat_slots(session, *([target] if target is source else [source, target]))
-
-    async def _reseat_slots(self, session: AsyncSession, *items: list[models.StageItemInput]) -> None:
-        """Number each list's inputs 1..N in list order.
-
-        Through negative slots first: ``uq_stage_item_input_item_slot`` is checked
-        row by row, so renumbering in place can hand a row the slot a neighbour
-        has not given up yet.
-        """
-        for temporary, row in enumerate((row for rows in items for row in rows), 1):
-            row.slot = -temporary
-        await session.flush()
-        for rows in items:
-            for slot, row in enumerate(rows, 1):
-                row.slot = slot
-        await session.flush()

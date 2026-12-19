@@ -120,9 +120,12 @@ class StageLayerCase(IsolatedAsyncioTestCase):
                     **({"scoring": schemas.StageScoring(**scoring)} if scoring else {}),
                 ),
             )
-            item = StageItem(stage_id=stage.id, name="A", type=enums.StageItemType.GROUP, order=0)
-            s.add(item)
-            await s.flush()
+            if stage.items:
+                item = stage.items[0]
+            else:
+                item = StageItem(stage_id=stage.id, name="A", type=enums.StageItemType.GROUP, order=0)
+                s.add(item)
+                await s.flush()
             for slot, team_id in enumerate(teams or [], 1):
                 s.add(
                     StageItemInput(
@@ -742,7 +745,6 @@ class PlayoffWiringTests(StageLayerCase):
                         )
                     )
                     group_of[team_id] = item.id
-            s.add(StageItem(stage_id=playoff.id, name="Bracket", type=enums.StageItemType.SINGLE_BRACKET, order=0))
             await s.commit()
         async with self.Session() as s:
             cards = await stage_service.generate_encounters(s, groups.id, notify=False)

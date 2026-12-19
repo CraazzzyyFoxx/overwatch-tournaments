@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import sqlalchemy as sa
 from faststream.exceptions import RejectMessage
 from loguru import logger
 
@@ -28,9 +27,7 @@ async def process_bracket_job(job_id: int) -> None:
                 return
 
             await _tournaments.lock_for_computation(session, current.tournament_id)
-            await session.scalar(
-                sa.select(models.Stage.id).where(models.Stage.id == current.stage_id).with_for_update()
-            )
+            await stage_service._lock_stage(session, current.stage_id)
             generated = await _execute_bracket_operation(session, current)
             await jobs_service.request_standings_recalculation(session, current.tournament_id)
             await publish_tournament_invalidation(session, current.tournament_id, STRUCTURE_RESOURCES)
@@ -56,13 +53,14 @@ async def _execute_bracket_operation(
     job: models.TournamentComputationJob,
 ) -> list[models.Encounter]:
     payload = dict(job.payload_json or {})
-    if job.operation == "generate_stage":
+    if job.operation in ("generate_stage", "regenerate_stage"):
         return await stage_service.generate_encounters(
             session,
             int(job.stage_id),
             notify=False,
             commit=False,
             schedule_standings=False,
+            regenerate=job.operation == "regenerate_stage",
         )
     if job.operation == "generate_next_swiss_round":
         return await swiss_rounds_service.generate_next_swiss_round(

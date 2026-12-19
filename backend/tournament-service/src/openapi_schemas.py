@@ -212,6 +212,7 @@ OPERATIONS: dict[str, Op] = {
     # ── bespoke: stage workflow ────────────────────────────────────────────
     "rpc.tournament.stage_merge": Op(request=schemas.MergeGroupStagesRequest, response=schemas.StageRead),
     "rpc.tournament.stage_generate": Op(response=schemas.TournamentComputationJobRead),
+    "rpc.tournament.stage_regenerate": Op(response=schemas.TournamentComputationJobRead),
     "rpc.tournament.stage_seed": Op(request=schemas.SeedTeamsRequest, response=schemas.StageRead),
     "rpc.tournament.stage_bracket_template_get": Op(response=schemas.BracketTemplateRead),
     "rpc.tournament.stage_bracket_template_set": Op(request=BracketTemplate, response=schemas.BracketTemplateRead),
