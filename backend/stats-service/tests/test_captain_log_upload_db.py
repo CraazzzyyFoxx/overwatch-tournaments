@@ -48,40 +48,43 @@ def test_only_a_seated_captain_of_this_tournament_encounter_qualifies(stats_pari
             benched = await _account(env, env.users["IngestH0"], "cap-home")
             player = await _account(env, env.users["IngestA1"], "player-away")
 
-            async with env.sf() as session:
-                diag = {
-                    "env": {k: getattr(env, k) for k in ("tournament", "encounter", "teams", "participants")},
-                    "captain_auth": captain,
-                    "users": (
-                        await session.execute(
-                            sa.text(
-                                'select id, auth_user_id from players."user" where auth_user_id is not null order by id'
+            ok = await _captains(env, captain)
+            diag = None
+            if not ok:
+                async with env.sf() as session:
+                    diag = {
+                        "env": {k: getattr(env, k) for k in ("tournament", "encounter", "teams", "participants")},
+                        "captain_auth": captain,
+                        "users": (
+                            await session.execute(
+                                sa.text(
+                                    'select id, auth_user_id from players."user" where auth_user_id is not null order by id'
+                                )
                             )
-                        )
-                    ).all(),
-                    "teams": (
-                        await session.execute(
-                            sa.text("select id, captain_id, tournament_id from tournament.team where id = any(:t)"),
-                            {"t": list(env.teams)},
-                        )
-                    ).all(),
-                    "seats": (
-                        await session.execute(
-                            sa.text(
-                                "select id, team_id, active, encounter_id from encounter.team where encounter_id=:e"
-                            ),
-                            {"e": env.encounter},
-                        )
-                    ).all(),
-                    "enc": (
-                        await session.execute(
-                            sa.text("select id, tournament_id from encounter.encounter where id=:e"),
-                            {"e": env.encounter},
-                        )
-                    ).all(),
-                    "fn": repr(auth.captains_tournament_encounter),
-                }
-            assert await _captains(env, captain), diag
+                        ).all(),
+                        "teams": (
+                            await session.execute(
+                                sa.text("select id, captain_id, tournament_id from tournament.team where id = any(:t)"),
+                                {"t": list(env.teams)},
+                            )
+                        ).all(),
+                        "seats": (
+                            await session.execute(
+                                sa.text(
+                                    "select id, team_id, active, encounter_id from encounter.team where encounter_id=:e"
+                                ),
+                                {"e": env.encounter},
+                            )
+                        ).all(),
+                        "enc": (
+                            await session.execute(
+                                sa.text("select id, tournament_id from encounter.encounter where id=:e"),
+                                {"e": env.encounter},
+                            )
+                        ).all(),
+                        "fn": repr(auth.captains_tournament_encounter),
+                    }
+            assert ok, diag
             assert not await _captains(env, benched)
             assert not await _captains(env, player)
             assert not await _captains(env, captain, tournament_id=env.tournament + 1_000_000)
