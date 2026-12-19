@@ -19,7 +19,11 @@ def resolve_tier_for_rank(grid: DivisionGridLike, rank: int) -> DivisionTierLike
 @overload
 def resolve_tier_for_rank(grid: DivisionGridLike, rank: int | None) -> DivisionTierLike | None: ...
 def resolve_tier_for_rank(grid: DivisionGridLike, rank: int | None) -> DivisionTierLike | None:
-    """The tier holding ``rank``; ranks below every band land on the floor tier. No rank (NULL) has no tier."""
+    """The tier holding ``rank``. No rank (NULL) has no tier.
+
+    A grid only labels ranks, it does not bound them: a rank outside every band takes the nearest tier below it
+    (so a rank above a closed top band keeps the top tier), and one below every band the floor tier.
+    """
     if rank is None:
         return None
     if not grid.tiers:
@@ -31,7 +35,9 @@ def resolve_tier_for_rank(grid: DivisionGridLike, rank: int | None) -> DivisionT
         if tier.rank_max is not None and tier.rank_min <= rank <= tier.rank_max:
             return tier
 
-    return grid.tiers[-1]
+    return max(
+        (tier for tier in grid.tiers if tier.rank_min <= rank), key=lambda tier: tier.rank_min, default=grid.tiers[-1]
+    )
 
 
 @overload

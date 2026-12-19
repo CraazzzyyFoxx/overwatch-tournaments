@@ -82,8 +82,9 @@ def _grid_rank_case(ow_rank: sa.ColumnElement[int], grid: DivisionGrid) -> sa.Co
     Same two regimes as the Python helper: once *any* tier carries an explicit
     ``native_rank_min``/``native_rank_max`` the admin owns the mapping and an SR outside
     every configured range resolves to nothing; with none configured the raw SR
-    is assumed to already live on the grid's own scale and is placed by plain
-    ``rank_min``/``rank_max`` containment, which never misses.
+    is assumed to already live on the grid's own scale and is placed like
+    ``resolve_tier_for_rank`` places a rank (containment, else the nearest tier
+    below, else the floor tier), which never misses.
 
     The leading NULL guard is load-bearing: the unconfigured regime ends in an
     ``ELSE`` (nothing is out of range), and the column this wraps is an OUTER
@@ -113,6 +114,7 @@ def _grid_rank_case(ow_rank: sa.ColumnElement[int], grid: DivisionGrid) -> sa.Co
         )
         for t in grid.tiers
     ]
+    whens += [(ow_rank >= t.rank_min, t.rank_min) for t in sorted(grid.tiers, key=lambda t: t.rank_min, reverse=True)]
     return sa.case(*guard, *whens, else_=grid.tiers[-1].rank_min)
 
 

@@ -673,6 +673,13 @@ def test_normalize_history_rank_passthrough_without_mapping_inputs() -> None:
     assert rank_sources._normalize_history_rank(normalizer, 2, None, target_grid) is None
 
 
+def test_normalize_history_rank_keeps_a_rank_on_the_target_grid() -> None:
+    normalizer, target_grid = _make_normalizer()
+    # Same version: no tier snapping, so a rank above the top tier's floor keeps growing.
+    assert rank_sources._normalize_history_rank(normalizer, 1, 5300, target_grid) == 5300
+    assert rank_sources._normalize_history_rank(normalizer, 1, 1500, target_grid) == 1500
+
+
 def test_normalize_history_rank_maps_via_primary_mapping() -> None:
     normalizer, target_grid = _make_normalizer()
     # source v2 rank 150 → source tier 20 → target tier 10 (rank_min 1000).

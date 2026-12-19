@@ -67,20 +67,22 @@ export function getTierForRank(
     return null;
   }
 
+  // A grid only labels ranks: outside every band a rank takes the nearest tier below it (above a closed top band,
+  // the top tier), below every band the floor tier.
+  let below: DivisionTier | null = null;
   for (const tier of grid.tiers) {
-    if (tier.rank_max == null) {
-      if (rank >= tier.rank_min) {
-        return tier;
-      }
+    if (rank < tier.rank_min) {
       continue;
     }
-
-    if (rank >= tier.rank_min && rank <= tier.rank_max) {
+    if (tier.rank_max == null || rank <= tier.rank_max) {
       return tier;
+    }
+    if (below == null || tier.rank_min > below.rank_min) {
+      below = tier;
     }
   }
 
-  return grid.tiers.at(-1) ?? null;
+  return below ?? grid.tiers.at(-1) ?? null;
 }
 
 export function resolveDivisionFromRank(
