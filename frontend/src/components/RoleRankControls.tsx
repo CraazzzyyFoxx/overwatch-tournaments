@@ -109,22 +109,6 @@ export function useDebouncedRank(committed: number | null, commit: (rank: number
   };
 }
 
-function gridBounds(grid: DivisionGrid): { min: number; max: number | undefined } {
-  if (!grid.tiers.length) {
-    return { min: 0, max: 5000 };
-  }
-
-  const mins = grid.tiers.map((tier) => tier.rank_min);
-  const maxes = grid.tiers
-    .map((tier) => tier.rank_max)
-    .filter((value): value is number => value != null);
-
-  return {
-    min: Math.min(...mins),
-    max: grid.tiers.some((tier) => tier.rank_max == null) ? undefined : Math.max(...maxes, ...mins)
-  };
-}
-
 type RoleRankControlsProps = {
   /** The rank these controls read and write; `null` renders as unset. */
   rankValue: number | null;
@@ -166,7 +150,6 @@ export function RoleRankControls({
   const t = useTranslations("balancerTool.playerEdit.rank");
   const tCommon = useTranslations("common");
   const sliderColor = accent.color ?? "var(--aqt-teal)";
-  const bounds = useMemo(() => gridBounds(grid), [grid]);
   const tiers = useMemo(() => sortTiersAscending(grid), [grid]);
 
   const divisionNumber = resolveDivisionFromRank(grid, rankValue);
@@ -217,8 +200,8 @@ export function RoleRankControls({
         </div>
         <NumberInput
           integer
-          min={bounds.min}
-          max={bounds.max}
+          // Only a floor: a rank has no ceiling, the top tier's card labels everything above it.
+          min={tiers[0]?.rank_min ?? 0}
           disabled={disabled}
           size="sm"
           className={cn("h-7", !active && "text-[color:var(--aqt-fg-dim)]")}

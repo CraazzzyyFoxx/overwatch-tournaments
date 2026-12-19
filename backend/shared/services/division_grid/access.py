@@ -108,21 +108,20 @@ def canonical_division_expr(
     """The canonical (native-ladder) division of ``rank`` played on grid version ``version_id``.
 
     The rank resolves on that version the way :func:`shared.domain.division_rank.resolve_tier_for_rank` does
-    (the containing ``[rank_min, rank_max]`` band, highest floor first on overlap; the floor tier for a rank
-    below every band), and that tier's stored ``canonical_number`` is the division. No version at all: the raw
-    rank resolved on ``ladder``. A NULL rank has no division.
+    (the containing ``[rank_min, rank_max]`` band, highest floor first on overlap; outside every band the nearest
+    tier below the rank, so the top tier above a closed top band; the floor tier for a rank below every band), and
+    that tier's stored ``canonical_number`` is the division. No version at all: the raw rank resolved on
+    ``ladder``. A NULL rank has no division.
     """
     tier = aliased(DivisionGridTier)
-    matched = sa.and_(
-        tier.rank_min <= rank_column,
-        sa.or_(tier.rank_max.is_(None), rank_column <= tier.rank_max),
-    )
+    below = tier.rank_min <= rank_column
+    matched = sa.and_(below, sa.or_(tier.rank_max.is_(None), rank_column <= tier.rank_max))
     stored = (
         sa.select(tier.canonical_number)
         .where(tier.version_id == version_id_column)
         .order_by(
-            sa.case((matched, 0), else_=1),
-            sa.case((matched, -tier.rank_min), else_=tier.rank_min),
+            sa.case((matched, 0), (below, 1), else_=2),
+            sa.case((below, -tier.rank_min), else_=tier.rank_min),
         )
         .limit(1)
         .correlate_except(tier)

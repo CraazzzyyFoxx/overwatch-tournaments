@@ -169,13 +169,14 @@ def _normalize_history_rank(
 ) -> int | None:
     """Map a historical rank from its source tournament's grid version into the target grid.
 
-    Returns the target tier's ``rank_min``. When no normalizer/source version is available the
-    rank is returned unchanged; when a primary mapping is missing it falls back to matching the
+    Returns the target tier's ``rank_min``. A rank already on the target version, or one with no
+    normalizer/source version, is returned unchanged: a grid only labels ranks, so a rank above its
+    top tier keeps its number. When a primary mapping is missing it falls back to matching the
     division *number* (stable across grids), mirroring the frontend ``safeNormalize``.
     """
     if rank is None:
         return None
-    if normalizer is None or source_version_id is None:
+    if normalizer is None or source_version_id is None or source_version_id == normalizer.target_version_id:
         return rank
     try:
         return normalizer.normalize_division(source_version_id, rank).rank_min

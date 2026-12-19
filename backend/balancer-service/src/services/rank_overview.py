@@ -82,8 +82,9 @@ def _grid_rank_case(ow_rank: sa.ColumnElement[int], grid: DivisionGrid) -> sa.Co
     Same two regimes as the Python helper: once *any* tier carries an explicit
     ``native_rank_min``/``native_rank_max`` the admin owns the mapping and an SR outside
     every configured range resolves to nothing; with none configured the raw SR
-    is assumed to already live on the grid's own scale and is placed by plain
-    ``rank_min``/``rank_max`` containment, which never misses.
+    is assumed to already live on the grid's own scale and is placed like
+    ``resolve_tier_for_rank`` places a rank (containment, else the nearest tier
+    below, else the floor tier), which never misses.
 
     The leading NULL guard is load-bearing: the unconfigured regime ends in an
     ``ELSE`` (nothing is out of range), and the column this wraps is an OUTER
@@ -113,6 +114,7 @@ def _grid_rank_case(ow_rank: sa.ColumnElement[int], grid: DivisionGrid) -> sa.Co
         )
         for t in grid.tiers
     ]
+    whens += [(ow_rank >= t.rank_min, t.rank_min) for t in sorted(grid.tiers, key=lambda t: t.rank_min, reverse=True)]
     return sa.case(*guard, *whens, else_=grid.tiers[-1].rank_min)
 
 
@@ -130,9 +132,11 @@ def _hidden_projection(mu: Any, sigma: Any, s: RankerSettings) -> sa.ColumnEleme
     p_avg = (s.rating_avg - s.rating_min) / span
     offset = math.log(p_avg / (1.0 - p_avg))
     ordinal = mu / (1.0 + s.gravity * sigma / s.sigma_init)
-    logit = ordinal / (4.0 * s.sigma_init) + offset
-    share = 1.0 / (1.0 + sa.func.exp(-logit, type_=sa.Float))
-    return sa.cast(sa.func.round(s.rating_min + span * share), sa.Integer)
+    x = ordinal / (4.0 * s.sigma_init)
+    # The sigmoid below the average, its uncapped tangent above it.
+    below = s.rating_min + span / (1.0 + sa.func.exp(-(x + offset), type_=sa.Float))
+    above = s.rating_avg + span * p_avg * (1.0 - p_avg) * x
+    return sa.cast(sa.func.round(sa.case((x > 0, above), else_=below)), sa.Integer)
 
 
 def _at(model: Any) -> sa.ColumnElement[datetime]:

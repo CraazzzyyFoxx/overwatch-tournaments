@@ -24,6 +24,21 @@ def test_python_resolvers_give_no_division_for_no_rank() -> None:
     assert resolve_tournament_division(0, tournament_grid=GRID) == 3
 
 
+CLOSED_TOP = division_grid(11, ((1, 1, 1000, 1999), (2, 2, 500, 999), (3, 3, 1, 499)))
+
+
+def test_rank_above_a_closed_top_band_keeps_the_top_tier() -> None:
+    assert resolve_tier_for_rank(CLOSED_TOP, 5000).number == 1
+    ranks = sa.union_all(*(sa.select(sa.literal(rank, sa.Integer).label("rank")) for rank in (0, 600, 5000))).subquery()
+    with sa.create_engine("sqlite://").connect() as conn:
+        divisions = dict(conn.execute(sa.select(ranks.c.rank, division_case_expr(ranks.c.rank, CLOSED_TOP))).all())
+        top = conn.execute(
+            sa.select(ranks.c.rank).where(*division_filter_predicates(ranks.c.rank, 1, 1, CLOSED_TOP))
+        ).scalars()
+        assert list(top) == [5000]
+    assert divisions == {0: 3, 600: 2, 5000: 1}
+
+
 def _ranks() -> sa.Subquery:
     rows = [sa.select(sa.cast(sa.null(), sa.Integer).label("rank"))]
     rows += [sa.select(sa.literal(rank, sa.Integer).label("rank")) for rank in (0, 600, 1500)]

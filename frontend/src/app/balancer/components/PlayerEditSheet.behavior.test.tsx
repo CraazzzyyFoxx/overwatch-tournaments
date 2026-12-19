@@ -299,12 +299,8 @@ describe("owner-grid receiving controls", () => {
     expect(onSave).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { max: null, expected: 1500 },
-    { max: undefined, expected: 1500 },
-    { max: 600, expected: 600 }
-  ])("commits numeric rank entry using the real upper bound ($max)", async ({ max, expected }) => {
-    // Embedded tournament responses omit null maxima; tier order is not rank order.
+  it.each([null, undefined, 600])("commits a rank above the top tier's max (%s)", async (max) => {
+    // Embedded tournament responses omit null maxima; tier order is not rank order. A closed top tier caps no rank.
     const bounded = { ...lol, tiers: [{ ...lol.tiers[1], rank_max: max }, lol.tiers[0]] };
     serveWorkspace({ ...workspace, effective_division_grid_versions: { overwatch: ow, lol: bounded } });
     await render(sheet("lol"));
@@ -318,11 +314,11 @@ describe("owner-grid receiving controls", () => {
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => input.blur());
-    expect(input.value).toBe(String(expected));
+    expect(input.value).toBe("1500");
     expect(crestNames()).toContain("LoL 2");
     await clickButton("Save");
     expect(onSave.mock.calls[0][1].role_entries_json[0]).toMatchObject({
-      rank_value: expected,
+      rank_value: 1500,
       division_number: 2
     });
   });

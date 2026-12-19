@@ -25581,7 +25581,7 @@ export interface components {
             rating_avg: number;
             /**
              * Rating Max
-             * @description Highest open rating the ranker maps onto.
+             * @description Rating scale: with rating_min and rating_avg it sets how many points a step of skill is worth. Ratings are not capped by it.
              */
             rating_max: number;
             /**
@@ -25642,7 +25642,7 @@ export interface components {
             rating_avg: number;
             /**
              * Rating Max
-             * @description Highest open rating the ranker maps onto.
+             * @description Rating scale: with rating_min and rating_avg it sets how many points a step of skill is worth. Ratings are not capped by it.
              */
             rating_max: number;
             /**
