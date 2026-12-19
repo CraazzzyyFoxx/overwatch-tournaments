@@ -1,7 +1,7 @@
 """``tournament.stage_round_schedule``: a stage round's planned start, applied to its matches when they are generated.
 
 Revision ID: roundsched01
-Revises: stagemerge01
+Revises: factcover01
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "roundsched01"
-down_revision: str | Sequence[str] | None = "stagemerge01"
+down_revision: str | Sequence[str] | None = "factcover01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
