@@ -1617,7 +1617,7 @@
         "fields": {
           "rating_min": "Min rating",
           "rating_avg": "Average",
-          "rating_max": "Max rating",
+          "rating_max": "Rating scale",
           "gravity": "Gravity",
           "gate_steepness": "Gate steepness",
           "sigma_init": "Initial sigma",
@@ -1629,7 +1629,7 @@
         },
         "variantHint": "Corrected follows the hidden rating faster; reference is the original specification.",
         "hiddenCount": "{count, plural, one {# hidden rating} other {# hidden ratings}} in this workspace.",
-        "scaleNote": "Changing the min, average, max or initial sigma recalculates all of them from match history.",
+        "scaleNote": "The scale sets how many points a step of skill is worth; ratings can go above it. Changing the min, average, scale or initial sigma recalculates all of them from match history.",
         "save": "Save",
         "saving": "Saving…",
         "saved": "Ranker settings saved.",

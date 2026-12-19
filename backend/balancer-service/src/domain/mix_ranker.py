@@ -33,11 +33,16 @@ Deviations from the specification, all on purpose:
   ``[R_min - Delta_translate, R_max - Delta_translate]`` (``[-100, 4900]`` at the
   defaults), so the top of the range was unreachable. ``f(0)`` is still
   ``R_avg``.
+* The open scale has no ceiling: above ``R_avg`` the sigmoid carries on as its
+  tangent there, ``f(o) = R_avg + span * p * (1 - p) * o / s`` with
+  ``p = (R_avg - R_min) / span``, so a player who keeps winning keeps climbing
+  past ``R_max``. ``R_max`` only sets the steepness: below the average the
+  scale is the specification's sigmoid onto ``[R_min, R_max]``, unchanged.
 * In both variants the open rating never moves against the result: a win
   never lowers it and a loss never raises it. The ordinal's fading gravity
   can otherwise nudge a heavily favoured low-rated winner down. For the same
-  reason a rating already outside ``[R_min, R_max]`` is not snapped back into
-  it -- it may only move towards the range.
+  reason a rating already below ``R_min`` is not snapped back up to it -- it
+  may only move towards it.
 """
 
 from __future__ import annotations
@@ -73,6 +78,7 @@ class RankerSettings:
     """One workspace's ranker knobs; field names follow the specification."""
 
     rating_min: float = 0.0
+    #: The scale's steepness, not a cap: the sigmoid below ``rating_avg`` spans up to it, its slope there goes on above.
     rating_max: float = 5000.0
     #: The open rating an average player holds; the hidden scale is centred on it.
     rating_avg: float = 2400.0
@@ -118,6 +124,8 @@ class Ranker:
         #: Centres the sigmoid on ``rating_avg``: ``f(0) == rating_avg``.
         p_avg = (s.rating_avg - s.rating_min) / self._span
         self._offset = math.log(p_avg / (1.0 - p_avg))
+        #: Open points per logit above the average: the sigmoid's slope at ``rating_avg``.
+        self._top_slope = self._span * p_avg * (1.0 - p_avg)
         self._model = ThurstoneMostellerFull(
             mu=0.0, sigma=s.sigma_init, beta=s.sigma_init / 2.0, tau=s.sigma_init / 100.0
         )
@@ -127,25 +135,38 @@ class Ranker:
     def _ordinal_factor(self, sigma: float) -> float:
         return 1.0 + self.settings.gravity * sigma / self.settings.sigma_init
 
-    def _share(self, ordinal: float) -> float:
-        """Where ``ordinal`` lands within the open range, in ``(0, 1)``."""
-        return _sigmoid(ordinal / self._scale + self._offset)
+    def _open(self, x: float) -> float:
+        """``f`` at ``x`` logits from the average: the sigmoid below ``rating_avg``, its tangent above it."""
+        if x > 0:
+            return self.settings.rating_avg + self._top_slope * x
+        return self.settings.rating_min + self._span * _sigmoid(x + self._offset)
+
+    def _open_slope(self, x: float) -> float:
+        """``df/dx`` at ``x`` logits from the average."""
+        if x > 0:
+            return self._top_slope
+        p = _sigmoid(x + self._offset)
+        return self._span * p * (1.0 - p)
 
     def initial(self, open_rating: float) -> HiddenRating:
         """A newcomer's hidden rating seeded from the open one (``f^-1``)."""
-        share = min(max((open_rating - self.settings.rating_min) / self._span, 1e-6), 1.0 - 1e-6)
-        mu = self._scale * (math.log(share / (1.0 - share)) - self._offset)
-        return HiddenRating(mu, self.settings.sigma_init)
+        s = self.settings
+        if open_rating > s.rating_avg:
+            x = (open_rating - s.rating_avg) / self._top_slope
+        else:
+            share = max((open_rating - s.rating_min) / self._span, 1e-6)
+            x = math.log(share / (1.0 - share)) - self._offset
+        return HiddenRating(self._scale * x, s.sigma_init)
 
     def projection(self, hidden: HiddenRating) -> float:
         """The hidden rating on the open scale: ``f(o(mu, sigma))``."""
-        return self.settings.rating_min + self._span * self._share(hidden.mu / self._ordinal_factor(hidden.sigma))
+        return self._open(hidden.mu / self._ordinal_factor(hidden.sigma) / self._scale)
 
     def _uncertainty(self, hidden: HiddenRating) -> float:
         """``u = sigma * d f(o) / d mu``: the hidden rating's own spread in open points."""
         factor = self._ordinal_factor(hidden.sigma)
-        p = self._share(hidden.mu / factor)
-        return max(hidden.sigma * self._span * p * (1.0 - p) / self._scale / factor, 1e-9)
+        slope = self._open_slope(hidden.mu / factor / self._scale)
+        return max(hidden.sigma * slope / self._scale / factor, 1e-9)
 
     # --- matchmaking --------------------------------------------------------------
 
@@ -189,6 +210,5 @@ class Ranker:
             delta = max(delta, 0.0)
         elif outcome < 0:
             delta = min(delta, 0.0)
-        low = min(open_rating, self.settings.rating_min)
-        high = max(open_rating, self.settings.rating_max)
-        return min(max(open_rating + delta, low), high) - open_rating
+        # No ceiling; only the floor holds, and a rating already below it may only move towards it.
+        return max(open_rating + delta, min(open_rating, self.settings.rating_min)) - open_rating

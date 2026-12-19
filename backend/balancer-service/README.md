@@ -324,6 +324,10 @@ mixes balance on the **effective rating**. The idea and its specification are
 - **After a match** the open rating moves by the match's impulse on the hidden projection plus a pull
   towards the hidden rating, never against the result. The applied amount is frozen per seat in
   `mix.round_member.rank_delta_applied`; undo gives back exactly that.
+- **No ceiling.** Below `rating_avg` the open scale is the specification's sigmoid onto
+  `[rating_min, rating_max]`; above it the sigmoid carries on as its tangent, so a player who keeps
+  winning keeps climbing past `rating_max`. `rating_max` is the scale's steepness (shown as *Rating
+  scale*), not a cap; only `rating_min` bounds the open rating.
 - **The hidden book is derived** — a fold over the workspace's recorded mix rounds by role ID.
   Undo, a change of `rating_min`/`rating_max`/`rating_avg`/`sigma_init`, and the admin's *Recalculate
   hidden ratings* (`admin.workspace_ranker_rebuild`, beside *Ranker settings*) replay it from scratch;

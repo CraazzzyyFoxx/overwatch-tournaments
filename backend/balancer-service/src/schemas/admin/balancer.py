@@ -110,7 +110,8 @@ class WorkspaceBalancerConfigRead(BaseRead):
 
 _RANKER_DOCS = {
     "rating_min": "Lowest open rating the ranker maps onto.",
-    "rating_max": "Highest open rating the ranker maps onto.",
+    "rating_max": "Rating scale: with rating_min and rating_avg it sets how many points a step of skill is worth. "
+    "Ratings are not capped by it.",
     "rating_avg": "The open rating an average player holds; the hidden scale is centred on it.",
     "gravity": "How strongly an uncertain hidden rating is pulled towards the average (the specification's g).",
     "gate_steepness": "How sharply the correction switches from 'ignore' to 'apply' (the specification's d).",
