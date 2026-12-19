@@ -69,31 +69,32 @@ def _hero_direction_score(value_column: sa.ColumnElement[typing.Any], name_colum
 def _build_eligible_hero_stats_cte(
     *,
     discipline: str,
-    user_id: int | None,
+    user_id: int,
     stats: list[enums.LogStatsName] | None,
     cte_name: str,
     tournament_id: int | None = None,
     workspace_id: int | None = None,
 ) -> sa.CTE:
     facts = player_facts(discipline=discipline)
-    # Qualification is at observed member/entity grain, not today's roster.
-    qualified_where = [
+    # A (match, member, hero) counts once its playtime passes 60 s: observed member/entity grain, not today's
+    # roster. A window over the user's hero rows, one index-only scan of ``ix_fact_member_entity_cover``; a
+    # self-join for the qualification let the planner probe the fact heap match by match (10-17 s cold).
+    qualified = sa.func.bool_or(
+        sa.and_(facts.c.stat_code == enums.LogStatsName.HeroTimePlayed.value, facts.c.value > 60)
+    ).over(partition_by=(facts.c.match_id, facts.c.workspace_member_id, facts.c.entity_id))
+    # Every filter below is per match, so it drops whole partitions and never changes a qualification.
+    where = [
+        facts.c.player_id == user_id,
         facts.c.segment == 0,
-        # Redundant for the result (the join below matches on entity_id, which a NULL never equals), but it lets
-        # the qualification ride the partial per-member hero indexes instead of reading the fact heap per match.
         facts.c.entity_id.is_not(None),
-        facts.c.stat_code == enums.LogStatsName.HeroTimePlayed.value,
-        facts.c.value > 60,
+        # Mix stats live only inside the mix (mix encounters have no tournament).
+        facts.c.tournament_id.is_not(None),
     ]
-    if user_id is not None:
-        qualified_where.append(facts.c.player_id == user_id)
-    qualified_combos = (
-        sa.select(facts.c.match_id, facts.c.workspace_member_id, facts.c.entity_id)
-        .where(*qualified_where)
-        .distinct()
-        .cte(f"{cte_name}_qualified")
-    )
-    base_select = (
+    if tournament_id is not None:
+        where.append(facts.c.tournament_id == tournament_id)
+    if workspace_id is not None:
+        where.append(facts.c.workspace_id == workspace_id)
+    rows = (
         sa.select(
             facts.c.match_id,
             facts.c.workspace_member_id,
@@ -101,27 +102,22 @@ def _build_eligible_hero_stats_cte(
             facts.c.entity_id,
             facts.c.stat_code,
             facts.c.value,
+            qualified.label("qualified"),
         )
-        .select_from(facts)
-        .join(
-            qualified_combos,
-            sa.and_(
-                qualified_combos.c.match_id == facts.c.match_id,
-                qualified_combos.c.workspace_member_id == facts.c.workspace_member_id,
-                qualified_combos.c.entity_id == facts.c.entity_id,
-            ),
-        )
-        # Mix stats live only inside the mix (mix encounters have no tournament).
-        .where(facts.c.segment == 0, facts.c.entity_id.isnot(None), facts.c.tournament_id.is_not(None))
+        .where(*where)
+        .subquery(f"{cte_name}_rows")
     )
-    if user_id is not None:
-        base_select = base_select.where(facts.c.player_id == user_id)
+    base_select = sa.select(
+        rows.c.match_id,
+        rows.c.workspace_member_id,
+        rows.c.player_id,
+        rows.c.entity_id,
+        rows.c.stat_code,
+        rows.c.value,
+    ).where(rows.c.qualified)
+    # After the window: a stats filter must not hide the playtime rows that qualify a hero.
     if stats:
-        base_select = base_select.where(facts.c.stat_code.in_([stat.value for stat in stats]))
-    if tournament_id is not None:
-        base_select = base_select.where(facts.c.tournament_id == tournament_id)
-    if workspace_id is not None:
-        base_select = base_select.where(facts.c.workspace_id == workspace_id)
+        base_select = base_select.where(rows.c.stat_code.in_([stat.value for stat in stats]))
     return base_select.cte(cte_name)
 
 
