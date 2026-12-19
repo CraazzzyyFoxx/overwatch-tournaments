@@ -571,7 +571,11 @@ class StageCrudMixin(StageServiceBase):
         own inputs cascade (StageItemInput.stage_item_id is ON DELETE CASCADE).
         """
         item = await self.get_stage_item(session, stage_item_id)
-        tournament_id = await self.stage_repo.get_tournament_id(session, item.stage_id)
+        stage = await self.get_stage(session, item.stage_id)
+        if stage.stage_type in BRACKET_STAGE_TYPES:
+            # A lane's matches link into the other lanes; dropping one leaves the rest pointing nowhere.
+            await self._assert_no_encounters(session, stage.id)
+        tournament_id = stage.tournament_id
         workspace_id = await session.scalar(
             select(models.Tournament.workspace_id).where(models.Tournament.id == tournament_id)
         )
@@ -612,6 +616,9 @@ class StageCrudMixin(StageServiceBase):
         item = await self.get_stage_item(session, stage_item_id)
         tournament_id = await self.stage_repo.get_tournament_id(session, item.stage_id)
         update_data = data.model_dump(exclude_unset=True)
+        if "type" in update_data and update_data["type"] != item.type:
+            # The generated matches were laid out for the current lane types.
+            await self._assert_no_encounters(session, item.stage_id)
         for field, value in update_data.items():
             setattr(item, field, value)
         await self._publish_structure_changed(session, tournament_id)

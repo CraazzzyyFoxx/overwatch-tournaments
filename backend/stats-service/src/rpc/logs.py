@@ -166,9 +166,20 @@ def register(broker: Any, logger: Any) -> None:
             encounter_id = _optional_int(data, "encounter_id")
             if not raw_mix:
                 tournament_id = c.require_path_int(data, "tournament_id")
-                await auth.require_tournament_id_permission(
-                    session, user, tournament_id=tournament_id, resource="log", action="create"
-                )
+                try:
+                    await auth.require_tournament_id_permission(
+                        session, user, tournament_id=tournament_id, resource="log", action="create"
+                    )
+                except HTTPException as exc:
+                    # A captain files the logs of their own match; anything wider takes `log.create`.
+                    if (
+                        exc.status_code != 403
+                        or encounter_id is None
+                        or not await auth.captains_tournament_encounter(
+                            session, user, tournament_id=tournament_id, encounter_id=encounter_id
+                        )
+                    ):
+                        raise
                 return await upload_service.upload_batch(
                     session,
                     _clients.s3_client,

@@ -7003,7 +7003,7 @@ export interface paths {
         put?: never;
         /**
          * Upload match logs
-         * @description Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.
+         * @description Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter may upload its logs with `encounter_id` alone), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.
          *
          *     RPC subject: `rpc.stats.logs.upload`
          */
@@ -22149,6 +22149,10 @@ export interface components {
              * @default null
              */
             ranking_preset: string | null;
+            /** Round Schedule */
+            round_schedule?: {
+                [key: string]: string;
+            };
             scoring?: components["schemas"]["tournament.StageScoringRead"];
             /**
              * Seed Ranking
@@ -22300,6 +22304,10 @@ export interface components {
              * @default null
              */
             ranking_preset: string | null;
+            /** Round Schedule */
+            round_schedule?: {
+                [key: string]: string;
+            };
             scoring?: components["schemas"]["tournament.StageScoringRead"];
             /**
              * Seed Ranking
@@ -32423,6 +32431,19 @@ export interface components {
         /** StageNodeConfig */
         "tournament.StageNodeConfig": Record<string, never>;
         /**
+         * StageRoundScheduleUpdate
+         * @description Planned starts of the rounds named here; ``null`` drops a round's plan. The not-started matches of each named
+         *     round take the new time, except ``keep_encounter_ids`` (matches moved on their own the organizer keeps).
+         */
+        "tournament.StageRoundScheduleUpdate": {
+            /** Keep Encounter Ids */
+            keep_encounter_ids?: number[];
+            /** Rounds */
+            rounds: {
+                [key: string]: string | null;
+            };
+        };
+        /**
          * StageScoring
          * @description How a stage scores, at all three levels.
          *
@@ -32530,6 +32551,8 @@ export interface components {
              * @default null
              */
             ranking_preset: string | null;
+            /** @default null */
+            round_schedule: components["schemas"]["tournament.StageRoundScheduleUpdate"] | null;
             scoring?: components["schemas"]["tournament.StageScoring"];
             /**
              * Seed Ranking
