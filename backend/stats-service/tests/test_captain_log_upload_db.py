@@ -15,10 +15,12 @@ from tests.test_stats_ingest_db import environment
 
 
 async def _account(env, player_id: int, tag: str) -> int:
+    """An account linked to ``player_id``: the captain check reaches players through ``User.auth_user_id``."""
     async with env.sf() as session:
         account = models.AuthUser(email=f"{tag}@example.test", username=tag, is_active=True)
         session.add(account)
         await session.flush()
+        await session.execute(sa.update(models.User).where(models.User.id == player_id).values(auth_user_id=account.id))
         await session.commit()
         return account.id
 
