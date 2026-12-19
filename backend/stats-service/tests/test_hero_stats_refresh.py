@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from cashews import cache
+import fakeredis.aioredis
 
 backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
@@ -62,8 +62,11 @@ class _SessionMaker:
 
 class HeroGlobalStatsRefreshTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
-        cache.setup("mem://", prefix="backend:")
-        await cache.delete(hero_stats_refresh._COOLDOWN_KEY)
+        redis_patch = patch.object(
+            hero_stats_refresh, "realtime_redis", fakeredis.aioredis.FakeRedis(decode_responses=True)
+        )
+        redis_patch.start()
+        self.addCleanup(redis_patch.stop)
 
     async def test_work_mem_is_raised_transaction_locally_before_the_refresh(self) -> None:
         session = _FakeSession()
@@ -115,3 +118,19 @@ class HeroGlobalStatsRefreshTests(IsolatedAsyncioTestCase):
 
         self.assertEqual(2, refresh.await_count)
         logger.exception.assert_called_once()
+
+    async def test_startup_leaves_a_populated_view_alone(self) -> None:
+        session = _FakeSession(populated=True)
+
+        await refresher._populate_if_unpopulated(_SessionMaker(session), MagicMock())
+
+        self.assertFalse(any(s.startswith("REFRESH") for s in session.statements))
+
+    async def test_startup_builds_an_unpopulated_view_inside_the_cooldown(self) -> None:
+        await hero_stats_refresh.realtime_redis.set(hero_stats_refresh._COOLDOWN_KEY, 1)
+        session = _FakeSession(populated=False)
+
+        await refresher._populate_if_unpopulated(_SessionMaker(session), MagicMock())
+
+        self.assertIn("REFRESH MATERIALIZED VIEW stats.mv_entity_global_stats", session.statements)
+        self.assertTrue(session.committed)

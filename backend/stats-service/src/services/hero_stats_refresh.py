@@ -6,15 +6,17 @@ aggregation runs here, off the request path: inside a web request it blows past
 ``statement_timeout`` on a cache miss.
 
 Trigger model — debounced, event-driven:
-  * stats-worker startup fires a best-effort initial populate;
+  * stats-worker startup populates the view only when it is unpopulated (a rebuild ``WITH NO DATA``). A populated
+    view survives a deploy, and the events the worker missed while down are still queued; a full refresh on every
+    start cost 1.5-3 minutes of disk-bound aggregation that evicted the read caches of the fresh deploy;
   * every ``tournament.standings`` invalidation requests a refresh, throttled to at most
     one per cooldown window so a burst of events coalesces into a single refresh.
 
 The refresh is scheduled as a background task (never blocks the event consumer),
 runs with ``statement_timeout`` disabled and ``work_mem`` raised for its
 transaction, and is guarded by a Postgres advisory lock so two refreshers never
-collide. The debounce window lives in Redis (via cashews) so it holds across
-scaled-out replicas, not just inside one process.
+collide. The debounce window lives in the shared Redis so it holds across
+scaled-out replicas and across deploys.
 """
 
 from __future__ import annotations
@@ -24,7 +26,8 @@ from contextlib import suppress
 from typing import Any
 
 import sqlalchemy as sa
-from cashews import cache
+
+from src.core.clients import realtime_redis
 
 __all__ = ("HeroStatsRefresher", "hero_stats_refresh_service")
 
@@ -34,10 +37,9 @@ _ADVISORY_LOCK_KEY = 0x6865726F5F6756
 # Debounce window: collapse a burst of change events into a single refresh.
 # Global per-hero stats do not need minute-level freshness.
 _REFRESH_COOLDOWN_SECONDS = 3600
-# Cooldown marker. The ``backend:`` prefix routes to Redis (see ``core.caching``),
-# so the window is shared by every stats-worker replica — a
-# module-level timestamp would debounce inside one process only.
-_COOLDOWN_KEY = "backend:hero_global_stats:refresh_cooldown"
+# Cooldown marker, shared by every stats-worker replica. Not in the read-cache database: ``serve_rpc.py`` (and
+# app-service) FLUSHDB it on every start, which reopened the window on each deploy.
+_COOLDOWN_KEY = "stats:hero_global_stats:refresh_cooldown"
 
 # Keep references to in-flight refresh tasks so they aren't garbage-collected.
 # Process-wide on purpose: the anchor must outlive any single refresher instance.
@@ -45,11 +47,12 @@ _background_tasks: set[asyncio.Task[Any]] = set()
 
 
 class HeroStatsRefresher:
-    async def refresh(self, session: Any) -> bool:
+    async def refresh(self, session: Any, *, only_if_unpopulated: bool = False) -> bool:
         """Run ``REFRESH MATERIALIZED VIEW`` for the hero global-stats view.
 
         Returns ``True`` if this call performed the refresh, ``False`` if another
-        refresh already held the advisory lock. Uses ``CONCURRENTLY`` once the view
+        refresh already held the advisory lock, or the view is populated and
+        ``only_if_unpopulated`` asked to skip it. Uses ``CONCURRENTLY`` once the view
         is populated (no read lock). Migration populates it initially; a runtime
         rebuild marked ``WITH NO DATA`` needs a plain refresh before concurrent
         refreshes can resume. Missing views and refresh failures propagate.
@@ -76,6 +79,8 @@ class HeroStatsRefresher:
                 sa.text(f"SELECT relispopulated FROM pg_class WHERE oid = to_regclass('{_MV_QUALNAME}')")
             )
         ).scalar()
+        if populated and only_if_unpopulated:
+            return False
         concurrently = "CONCURRENTLY " if populated else ""
         await session.execute(sa.text(f"REFRESH MATERIALIZED VIEW {concurrently}{_MV_QUALNAME}"))
         await session.commit()
@@ -84,7 +89,7 @@ class HeroStatsRefresher:
     async def _run_refresh(self, session_maker: Any, logger: Any) -> None:
         try:
             # Cross-replica debounce: atomic SET NX EX, first claimant in the window wins.
-            if not await cache.set(_COOLDOWN_KEY, 1, expire=_REFRESH_COOLDOWN_SECONDS, exist=False):
+            if not await realtime_redis.set(_COOLDOWN_KEY, 1, ex=_REFRESH_COOLDOWN_SECONDS, nx=True):
                 return
             async with session_maker() as session:
                 await self.refresh(session)
@@ -93,7 +98,14 @@ class HeroStatsRefresher:
             # Release the window so a transient failure retries on the next event
             # instead of leaving the view stale for a full cooldown.
             with suppress(Exception):
-                await cache.delete(_COOLDOWN_KEY)
+                await realtime_redis.delete(_COOLDOWN_KEY)
+
+    async def _populate_if_unpopulated(self, session_maker: Any, logger: Any) -> None:
+        try:
+            async with session_maker() as session:
+                await self.refresh(session, only_if_unpopulated=True)
+        except Exception:
+            logger.exception("hero global-stats materialized view populate failed")
 
     def request_refresh(self, session_maker: Any, logger: Any) -> None:
         """Debounced, non-blocking refresh request (call on data-change events / startup).
@@ -103,7 +115,18 @@ class HeroStatsRefresher:
         across every replica — coalesces into a single refresh; the advisory lock in
         :meth:`refresh` is the final guard against overlap.
         """
-        task = asyncio.create_task(self._run_refresh(session_maker, logger))
+        self._spawn(self._run_refresh(session_maker, logger))
+
+    def request_populate(self, session_maker: Any, logger: Any) -> None:
+        """Non-blocking startup check: populate the view if it is unpopulated, else do nothing.
+
+        Bypasses the cooldown: an unpopulated view fails every read until it is built.
+        """
+        self._spawn(self._populate_if_unpopulated(session_maker, logger))
+
+    @staticmethod
+    def _spawn(coro: Any) -> None:
+        task = asyncio.create_task(coro)
         _background_tasks.add(task)
         task.add_done_callback(_background_tasks.discard)
 
