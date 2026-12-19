@@ -79,6 +79,9 @@ def _build_eligible_hero_stats_cte(
     # Qualification is at observed member/entity grain, not today's roster.
     qualified_where = [
         facts.c.segment == 0,
+        # Redundant for the result (the join below matches on entity_id, which a NULL never equals), but it lets
+        # the qualification ride the partial per-member hero indexes instead of reading the fact heap per match.
+        facts.c.entity_id.is_not(None),
         facts.c.stat_code == enums.LogStatsName.HeroTimePlayed.value,
         facts.c.value > 60,
     ]
@@ -252,22 +255,34 @@ def _apply_overview_role_filters(
 def user_has_logs(user_id: typing.Any, *, discipline: str | None) -> sa.Exists:
     """The user owns a parsed player-total row of the game (``None``: of any game).
 
-    A total row exists for every observed player of a match (``fk_fact_player`` pins facts to ``match_player``), and
-    probing totals per member rides the partial ``ix_fact_member_stat_total``. A bare ``player_facts`` EXISTS has no
-    member index to use and hash-joins every fact: 47 s on the dev dataset against 20 ms here.
+    Walks the user's observed seats (``match_player``, tens of thousands of rows) and probes each seat's total row by
+    ``(match_id, workspace_member_id)``. Joining the totals directly lets the planner hash every total row of the
+    game for a whole candidate set: 10-25 s cold on production against 25 ms here. The total-row probe stays: some
+    seats have no total row, and ``match_player`` alone would count those users as having logs.
     """
-    f, m, wm, e = models.StatsFact, models.StatsMatch, models.WorkspaceMember, models.Encounter
-    return sa.exists().where(
-        wm.player_id == user_id,
-        f.workspace_member_id == wm.id,
+    f, mp, m, wm, e = (
+        models.StatsFact,
+        models.StatsMatchPlayer,
+        models.StatsMatch,
+        models.WorkspaceMember,
+        models.Encounter,
+    )
+    total_row = sa.exists().where(
+        f.match_id == mp.match_id,
+        f.workspace_member_id == mp.workspace_member_id,
         f.segment == 0,
         f.entity_id.is_(None),
-        m.id == f.match_id,
+    )
+    return sa.exists().where(
+        wm.player_id == user_id,
+        mp.workspace_member_id == wm.id,
+        m.id == mp.match_id,
         m.workspace_id == wm.workspace_id,
         # Mix stats live only inside the mix (mix encounters have no tournament).
         e.id == m.encounter_id,
         e.tournament_id.is_not(None),
         *([m.discipline == discipline] if discipline is not None else []),
+        total_row,
     )
 
 
