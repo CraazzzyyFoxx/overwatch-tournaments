@@ -24,7 +24,7 @@ describe("notification destinations", () => {
       "registration.rejected",
       "team.kicked",
       "team.rejected",
-      "team.disbanded",
+      "team.disbanded"
     ]) {
       expect(notificationHref({ ...item, kind, payload: { tournament_id: 42 } })).toBe(
         "/tournaments/42/participants"
@@ -95,10 +95,19 @@ describe("notification destinations", () => {
     const { notificationHref: platformHref } = await import("@/lib/notifications/href");
     for (const kind of ["mix.ban_room_opened", "mix.draft_started"]) {
       expect(
-        platformHref({ ...item, kind, workspace_id: 5, payload: { custom_game_id: 12, mix_name: "Friday", lobby: "B" } })
+        platformHref({
+          ...item,
+          kind,
+          workspace_id: 5,
+          payload: { custom_game_id: 12, mix_name: "Friday", lobby: "B" }
+        })
       ).toBe("https://platform.test/balancer/mix/12/lobby/B");
-      expect(platformHref({ ...item, kind, payload: { custom_game_id: 12, lobby: "../admin" } })).toBeNull();
-      expect(platformHref({ ...item, kind, payload: { custom_game_id: "12", lobby: "B" } })).toBeNull();
+      expect(
+        platformHref({ ...item, kind, payload: { custom_game_id: 12, lobby: "../admin" } })
+      ).toBeNull();
+      expect(
+        platformHref({ ...item, kind, payload: { custom_game_id: "12", lobby: "B" } })
+      ).toBeNull();
       expect(platformHref({ ...item, kind, payload: { lobby: "B" } })).toBeNull();
     }
   });
@@ -116,6 +125,29 @@ describe("notification destinations", () => {
     ]) {
       expect(notificationHref({ ...item, payload: { tournament_id } })).toBeNull();
     }
+  });
+
+  it("opens the recap of the year in the payload and refuses a year that is not a route", () => {
+    const recap = { ...item, kind: "recap.ready" };
+    expect(notificationHref({ ...recap, payload: { year: 2026, tournaments: 3 } })).toBe(
+      "/recap/2026"
+    );
+    for (const year of [
+      "2026",
+      "../admin",
+      2026.5,
+      26,
+      20260,
+      -2026,
+      null,
+      undefined,
+      "2026/../../x"
+    ]) {
+      expect(notificationHref({ ...recap, payload: { year } })).toBeNull();
+    }
+    expect(notificationHref({ ...recap, payload: { year: 2026, href: "/admin" } })).toBe(
+      "/recap/2026"
+    );
   });
 
   it("never substitutes unrelated team routes or system-provided hrefs", () => {

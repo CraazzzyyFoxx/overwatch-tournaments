@@ -35,6 +35,8 @@ from src.render.card import DiscordCard
 from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card
 from src.render.mix_lineup_image import LineupPicture, render_png
 from src.render.notifications import DELIVERABLE_KINDS, render_discord
+from src.render.recap import KIND as RECAP_KIND
+from src.render.recap import render_recap
 
 __all__ = ("KEEP", "Rendered", "lineup_key", "render")
 
@@ -86,6 +88,9 @@ async def render(session: AsyncSession, row: models.DiscordMessage, *, broker: A
     """
     if row.kind in DELIVERABLE_KINDS:
         return await _notification(session, row)
+    if row.kind == RECAP_KIND:
+        card = render_recap(row.payload_json, site_url=settings.public_site_url)
+        return Rendered(card) if card is not None else None
     if row.kind == "mix.signup":
         return await _signup(row, broker)
     if row.kind == "mix.lineup":

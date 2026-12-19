@@ -329,6 +329,10 @@ func run() error {
 	respcache.RegisterCached(mux, statsEdge, stats.PublicReadRoutes, stats.PublicCacheableReads, respCache)
 	// achievements get surface: ambiguous (/{id}/users vs /user/{user_id}) -> subtree.
 	mux.Handle("/api/v1/achievements/", statsEdge.Subtree(stats.AchievementsSubtreeRoutes))
+	// Annual recap: ordered subtree (cards/{token} vs {year}/...); both spellings so /api/v1/recap never 301s.
+	recap := statsEdge.Subtree(stats.RecapRoutes)
+	mux.Handle("/api/v1/recap", recap)
+	mux.Handle("/api/v1/recap/", recap)
 	// Multipart match-log upload (files[] -> base64 RPC body) the JSON dispatcher
 	// can't handle.
 	statsBinary := stats.NewBinary(rpcClient, resolver.Resolve, logger)

@@ -1,0 +1,165 @@
+.root {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: clamp(24px, 5vw, 90px);
+  align-items: center;
+  width: 100%;
+  max-width: 1370px;
+  margin: auto;
+}
+.preview {
+  position: relative;
+  margin-inline: auto;
+  width: min(100%, 52vh, 470px);
+  aspect-ratio: 4/5;
+  background: rgb(10 32 55);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 25px 52px rgb(3 14 33 / 60%);
+}
+.preview canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.preview > p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+}
+.panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--gap);
+  min-width: 0;
+}
+.panel h2 {
+  font-size: clamp(36px, min(4.9vw, 8.4vh), 80px);
+  font-weight: 850;
+  line-height: 1.04;
+  letter-spacing: -0.036em;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.panel h2 em {
+  color: var(--mint);
+  font-style: normal;
+}
+.panel h2 + p {
+  color: rgb(212 229 239);
+  font-size: clamp(17px, 1.5vw, 24px);
+  line-height: 1.42;
+  letter-spacing: -0.015em;
+}
+.kinds,
+.actions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.kinds button,
+.actions button {
+  height: auto;
+  min-height: 44px;
+  background: rgb(5 24 48 / 53%);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 0 16px;
+  font-weight: 640;
+  font-size: 15px;
+  color: var(--ink);
+}
+.kinds button[aria-pressed="true"] {
+  color: var(--mint);
+  border-color: currentColor;
+}
+.actions button {
+  min-height: 54px;
+  padding: 0 22px;
+  background: rgb(18 44 72);
+  font-weight: 700;
+  font-size: 16px;
+  border-radius: 14px;
+}
+.actions button:first-child {
+  background: var(--mint);
+  color: var(--on-mint);
+  border-color: transparent;
+  padding: 0 24px;
+  font-size: 17px;
+  font-weight: 760;
+  gap: 12px;
+}
+.actions button:first-child svg {
+  width: 21px;
+  height: 21px;
+}
+.actions button:hover:not(:disabled),
+.kinds button:hover:not(:disabled) {
+  background: rgb(179 244 255 / 13%);
+  color: var(--ink);
+}
+.actions button:first-child:hover:not(:disabled) {
+  background: rgb(204 255 236);
+  color: var(--on-mint);
+}
+.hint,
+.notice {
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+.notice {
+  color: var(--mint);
+}
+.notice:empty {
+  display: none;
+}
+.notice[data-tone="error"] {
+  color: var(--loss);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .panel > *,
+  .preview {
+    animation: appear 0.3s cubic-bezier(0.23, 1, 0.32, 1) both;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(9px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+@media (max-width: 860px) {
+  .root {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 560px;
+    gap: 22px;
+  }
+  .preview {
+    width: min(100%, 36svh);
+  }
+  .panel {
+    align-items: stretch;
+    gap: 12px;
+  }
+  .kinds {
+    gap: 6px;
+  }
+  .kinds button {
+    flex: 1;
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .actions button {
+    flex: 1 1 100%;
+  }
+}

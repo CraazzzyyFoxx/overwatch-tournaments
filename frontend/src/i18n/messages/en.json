@@ -4225,6 +4225,20 @@
       }
     }
   },
+  "recapEntry": {
+    "menu": {
+      "title": "My {year}",
+      "subtitle": "Your year in review",
+      "preview": "Preview"
+    },
+    "profile": {
+      "year": "{year} recap",
+      "archive": "Recaps by year"
+    },
+    "community": {
+      "cta": "{year} community recap"
+    }
+  },
   "getWorkspace": {
     "metaTitle": "Run your tournaments on OWT — for organizers",
     "metaDescription": "Registration, the balancer, the draft, brackets and match stats — on your community's own page. It opens the moment you create it.",
@@ -8779,6 +8793,11 @@
     "loadMore": "Show older",
     "configure": "Notification settings",
     "announcementText": "<b>Announcement.</b> {title}",
+    "recap": {
+      "title": "Your {year} Recap is ready!",
+      "body": "{variant, select, tournamentsSeries {{tournaments, plural, one {# tournament} other {# tournaments}}, {series, plural, one {# series} other {# series}} and a whole year of memories. Find out which title you earned.} tournamentsOnly {{tournaments, plural, one {# tournament} other {# tournaments}} and a whole year of memories. Find out which title you earned.} seriesOnly {{series, plural, one {# series} other {# series}} and a whole year of memories. Find out which title you earned.} mixesRounds {{mixes, plural, one {# mix} other {# mixes}}, {rounds, plural, one {# round} other {# rounds}} and a whole year of memories. Find out which title you earned.} mixesOnly {{mixes, plural, one {# mix} other {# mixes}} and a whole year of memories. Find out which title you earned.} other {The year was a quiet one, but your Recap is ready. Find out which title you earned.}}",
+      "cta": "Open Recap"
+    },
     "actions": {
       "checkIn": "Check in",
       "accept": "Accept",

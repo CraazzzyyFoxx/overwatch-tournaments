@@ -1,0 +1,73 @@
+/* Standalone recap look: dark winter navy, mint highlights, snow text. */
+.page {
+  --card-mint: hsl(164 92% 71%);
+  --card-soft: hsl(204 47% 86%);
+  --card-loss: hsl(7 100% 80%);
+  --card-edge: hsl(204 100% 90% / 0.22);
+
+  display: grid;
+  min-height: 100dvh;
+  place-items: center;
+  padding: 24px 16px;
+  color: var(--card-soft);
+  background: linear-gradient(
+    180deg,
+    hsl(194 78% 20%) 0%,
+    hsl(210 63% 14%) 55%,
+    hsl(214 70% 9%) 100%
+  );
+}
+
+.view {
+  display: grid;
+  gap: 16px;
+  justify-items: center;
+  width: 100%;
+}
+
+/* 4:5, as large as the viewport allows without scrolling past the buttons. */
+.card {
+  width: min(100%, 520px, calc((100dvh - 150px) * 0.8));
+  aspect-ratio: 1080 / 1350;
+  overflow: hidden;
+  border: 1px solid var(--card-edge);
+  border-radius: 18px;
+  box-shadow: 0 28px 60px -28px hsl(214 70% 3% / 0.95);
+}
+
+.card > p {
+  margin: 0;
+  padding: 16px;
+  color: var(--card-loss);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.error {
+  min-height: 1.25em;
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--card-loss);
+}
+
+.state {
+  display: grid;
+  gap: 8px;
+  max-width: 420px;
+  text-align: center;
+}
+
+.state h1 {
+  margin: 0;
+  font-size: 1.5rem;
+  color: var(--card-mint);
+}
+
+.state p {
+  margin: 0;
+}

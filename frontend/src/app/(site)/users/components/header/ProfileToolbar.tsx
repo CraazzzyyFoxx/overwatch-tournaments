@@ -6,6 +6,7 @@ import { GitCompare } from "lucide-react";
 
 import SharePlayerCard, { type ShareCardData } from "@/app/(site)/users/components/header/SharePlayerCard";
 import FavoriteStarButton from "@/components/FavoriteStarButton";
+import { RecapEntryProfileLink } from "@/components/recap/RecapEntryProfileLink";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 
 interface ProfileToolbarProps {
@@ -26,6 +27,7 @@ const ProfileToolbar = ({ card, playerId }: ProfileToolbarProps) => {
 
   return (
     <div className="flex items-center gap-2">
+      <RecapEntryProfileLink playerId={playerId} />
       <SharePlayerCard card={card} />
       <Button asChild variant="outline" size="sm">
         <HoverPrefetchLink

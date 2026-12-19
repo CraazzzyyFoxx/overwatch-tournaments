@@ -4225,6 +4225,20 @@
       }
     }
   },
+  "recapEntry": {
+    "menu": {
+      "title": "Мой {year}",
+      "subtitle": "Ваши итоги года",
+      "preview": "Превью"
+    },
+    "profile": {
+      "year": "Итоги {year}",
+      "archive": "Итоги по годам"
+    },
+    "community": {
+      "cta": "Итоги {year} года"
+    }
+  },
   "getWorkspace": {
     "metaTitle": "Проводите турниры на OWT — для организаторов",
     "metaDescription": "Регистрация, балансировщик, драфт, сетки и статистика матчей — на странице вашего сообщества. Она открывается сразу после создания.",
@@ -8779,6 +8793,11 @@
     "loadMore": "Показать старые",
     "configure": "Настроить уведомления",
     "announcementText": "<b>Объявление.</b> {title}",
+    "recap": {
+      "title": "Ваши итоги {year} года готовы!",
+      "body": "{variant, select, tournamentsSeries {{tournaments, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}, {series, plural, one {# серия} few {# серии} many {# серий} other {# серии}} и целый год воспоминаний. Узнайте, какой титул вы получили.} tournamentsOnly {{tournaments, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}} и целый год воспоминаний. Узнайте, какой титул вы получили.} seriesOnly {{series, plural, one {# серия} few {# серии} many {# серий} other {# серии}} и целый год воспоминаний. Узнайте, какой титул вы получили.} mixesRounds {{mixes, plural, one {# микс} few {# микса} many {# миксов} other {# микса}}, {rounds, plural, one {# раунд} few {# раунда} many {# раундов} other {# раунда}} и целый год воспоминаний. Узнайте, какой титул вы получили.} mixesOnly {{mixes, plural, one {# микс} few {# микса} many {# миксов} other {# микса}} и целый год воспоминаний. Узнайте, какой титул вы получили.} other {Год выдался тихим, но ваш Recap уже готов. Узнайте, какой титул вы получили.}}",
+      "cta": "Открыть Recap"
+    },
     "actions": {
       "checkIn": "Пройти чек-ин",
       "accept": "Принять",
