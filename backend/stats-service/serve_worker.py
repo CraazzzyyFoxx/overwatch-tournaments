@@ -141,8 +141,8 @@ async def start_worker() -> None:
     # Look up the selected disciplines' mix round matches by their players (a no-op without a module searcher).
     match_search.start_scheduler(redis=realtime_redis, disciplines=[spec.code for spec in SELECTED])
     subscription_scheduler.start_scheduler()
-    # Initial build of the hero global-stats materialized view: a debounced background task that never blocks startup.
-    hero_stats_refresh.hero_stats_refresh_service.request_refresh(db.async_session_maker, logger)
+    # Build the hero global-stats materialized view if it is unpopulated: a background task that never blocks startup.
+    hero_stats_refresh.hero_stats_refresh_service.request_populate(db.async_session_maker, logger)
     _outbox_scheduler.start(drain_outbox, seconds=1, args=(db.async_session_maker, broker))
     readiness.bind()
 

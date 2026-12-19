@@ -176,12 +176,15 @@ worker re-bumps the event's generations — the writer's commit already bumped t
 on `tournament.standings`, requests the materialized-view refresh below. Worker replicas share the queue; no other
 service may consume it.
 
-**`stats.mv_entity_global_stats` refresh (worker).** `src/services/hero_stats_refresh.py`, requested at worker startup
-and on every `tournament.standings` invalidation. Debounced to one run per hour by the Redis key
-`backend:hero_global_stats:refresh_cooldown` (`SET NX EX`, shared by every replica), guarded by a Postgres advisory
-lock, executed with `statement_timeout` disabled and `work_mem` raised, as a background task that never blocks the
-consumer. `stats01` populates the view during migration; runtime refreshes use `CONCURRENTLY`, an explicitly
-unpopulated rebuild a first plain refresh. Unpopulated reads and refresh failures are errors, not empty statistics.
+**`stats.mv_entity_global_stats` refresh (worker).** `src/services/hero_stats_refresh.py`, requested on every
+`tournament.standings` invalidation. Debounced to one run per hour by the key
+`stats:hero_global_stats:refresh_cooldown` in the shared Redis (`SET NX EX`, shared by every replica; not in the
+read-cache database, which every deploy flushes), guarded by a Postgres advisory lock, executed with
+`statement_timeout` disabled and `work_mem` raised, as a background task that never blocks the consumer. Worker
+startup refreshes only an unpopulated view, bypassing the cooldown; a populated one is left as it is, so a deploy does
+not start a minutes-long refresh. `stats01` populates the view during migration; runtime refreshes use `CONCURRENTLY`,
+an explicitly unpopulated rebuild a first plain refresh. Unpopulated reads and refresh failures are errors, not empty
+statistics.
 The refresher role must own this MV and have SELECT on its native sources; ordinary readers need only SELECT on it.
 
 ### Queues consumed (worker)
