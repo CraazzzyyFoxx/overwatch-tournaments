@@ -9,9 +9,12 @@ from shared.division_grid import DivisionGrid
 from shared.repository import CatalogEntityRepository
 from shared.schemas.catalog import CatalogEntityRead
 from shared.schemas.role import RoleRef
+from shared.services.cache_generations import versioned
 from shared.services.division_grid.access import load_division_grid_version_read_payloads
 from shared.services.person_display import load_person_displays
+from shared.services.user_cache import COMPARE_GENERATIONS
 from src import schemas
+from src.core import config
 
 from .queries import HeroQueries
 
@@ -26,6 +29,17 @@ class HeroService:
         """A character row as the catalog's entity DTO (a character has no parent to load)."""
         return CatalogEntityRead.from_entity(hero, with_parent=False)
 
+    # The same board for every viewer and seconds to compute. ``grid`` stays out of the key: the workspace fixes it.
+    # Any user's edit misses it too (``COMPARE_GENERATIONS``): every row embeds a player's display.
+    @versioned(
+        generations=COMPARE_GENERATIONS,
+        ttl=config.settings.users_cache_ttl,
+        key=(
+            "backend:character_leaderboard:v1:{discipline}:{entity_id}:{workspace_id}"
+            ":{params.tournament_id}:{params.stat}:{params.page}:{params.per_page}"
+        ),
+        lock=True,
+    )
     async def get_hero_leaderboard(
         self,
         session: AsyncSession,

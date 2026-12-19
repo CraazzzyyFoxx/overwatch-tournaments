@@ -230,17 +230,31 @@ class StatsFact(db.Base):
             name="uq_fact",
             postgresql_nulls_not_distinct=True,
         ),
+        # Covering (index-only) per-member reads: a member's rows are scattered over the whole heap, and reading them
+        # there was thousands of random pages per profile on a cold cache (see migration factcover01).
         sa.Index(
-            "ix_fact_member_stat_total",
+            "ix_fact_member_stat_cover",
             "workspace_member_id",
             "stat_id",
+            postgresql_include=["match_id", "encounter_team_id", "value"],
             postgresql_where=sa.text("segment = 0 AND entity_id IS NULL"),
         ),
         sa.Index(
-            "ix_fact_member_entity_total",
+            "ix_fact_member_entity_cover",
             "workspace_member_id",
             "entity_id",
             "stat_id",
+            postgresql_include=["match_id", "encounter_team_id", "value"],
+            postgresql_where=sa.text("segment = 0 AND entity_id IS NOT NULL"),
+        ),
+        # One member's hero rows of one match: the per-(match, member, hero) probes of the profile hero reads.
+        sa.Index(
+            "ix_fact_member_match_entity",
+            "workspace_member_id",
+            "match_id",
+            "entity_id",
+            "stat_id",
+            postgresql_include=["value", "encounter_team_id"],
             postgresql_where=sa.text("segment = 0 AND entity_id IS NOT NULL"),
         ),
         sa.Index("ix_fact_match_member", "match_id", "workspace_member_id", "segment"),
