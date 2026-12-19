@@ -101,11 +101,17 @@ class HeroGlobalStatsRefreshTests(IsolatedAsyncioTestCase):
         refresh = AsyncMock(return_value=True)
         maker = _SessionMaker(_FakeSession())
 
-        with patch.object(refresher, "refresh", refresh):
+        trailing = AsyncMock()
+
+        with (
+            patch.object(refresher, "refresh", refresh),
+            patch.object(refresher, "_refresh_when_window_closes", trailing),
+        ):
             await refresher._run_refresh(maker, MagicMock())
             await refresher._run_refresh(maker, MagicMock())
 
         self.assertEqual(1, refresh.await_count)
+        trailing.assert_awaited_once()
 
     async def test_failed_refresh_releases_the_window(self) -> None:
         refresh = AsyncMock(side_effect=[RuntimeError("boom"), True])
@@ -118,6 +124,43 @@ class HeroGlobalStatsRefreshTests(IsolatedAsyncioTestCase):
 
         self.assertEqual(2, refresh.await_count)
         logger.exception.assert_called_once()
+
+    async def test_a_change_inside_the_window_is_refreshed_when_it_closes(self) -> None:
+        refresh = AsyncMock(return_value=True)
+        maker = _SessionMaker(_FakeSession())
+        redis = hero_stats_refresh.realtime_redis
+
+        async def window_closes(_seconds: float) -> None:
+            await redis.delete(hero_stats_refresh._COOLDOWN_KEY)
+
+        with (
+            patch.object(refresher, "refresh", refresh),
+            patch.object(hero_stats_refresh.asyncio, "sleep", window_closes),
+        ):
+            await refresher._run_refresh(maker, MagicMock())  # claims the window, refreshes
+            await refresher._run_refresh(maker, MagicMock())  # inside it: waits it out, then refreshes
+
+        self.assertEqual(2, refresh.await_count)
+        self.assertFalse(await redis.exists(hero_stats_refresh._PENDING_KEY))
+
+    async def test_only_one_waiter_per_window(self) -> None:
+        redis = hero_stats_refresh.realtime_redis
+        await redis.set(hero_stats_refresh._COOLDOWN_KEY, 1, ex=60)
+        await redis.set(hero_stats_refresh._PENDING_KEY, 1)
+        sleep = AsyncMock()
+
+        with patch.object(hero_stats_refresh.asyncio, "sleep", sleep):
+            await refresher._run_refresh(_SessionMaker(_FakeSession()), MagicMock())
+
+        sleep.assert_not_awaited()
+
+    async def test_startup_runs_a_refresh_left_pending(self) -> None:
+        await hero_stats_refresh.realtime_redis.set(hero_stats_refresh._PENDING_KEY, 1)
+        session = _FakeSession(populated=True)
+
+        await refresher._populate_if_unpopulated(_SessionMaker(session), MagicMock())
+
+        self.assertIn("REFRESH MATERIALIZED VIEW CONCURRENTLY stats.mv_entity_global_stats", session.statements)
 
     async def test_startup_leaves_a_populated_view_alone(self) -> None:
         session = _FakeSession(populated=True)

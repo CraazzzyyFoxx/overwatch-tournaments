@@ -10,7 +10,8 @@ Trigger model — debounced, event-driven:
     view survives a deploy, and the events the worker missed while down are still queued; a full refresh on every
     start cost 1.5-3 minutes of disk-bound aggregation that evicted the read caches of the fresh deploy;
   * every ``tournament.standings`` invalidation requests a refresh, throttled to at most
-    one per cooldown window so a burst of events coalesces into a single refresh.
+    one per cooldown window so a burst of events coalesces into a single refresh; a change
+    inside the window leaves a pending marker and is refreshed once the window closes.
 
 The refresh is scheduled as a background task (never blocks the event consumer),
 runs with ``statement_timeout`` disabled and ``work_mem`` raised for its
@@ -40,6 +41,8 @@ _REFRESH_COOLDOWN_SECONDS = 3600
 # Cooldown marker, shared by every stats-worker replica. Not in the read-cache database: ``serve_rpc.py`` (and
 # app-service) FLUSHDB it on every start, which reopened the window on each deploy.
 _COOLDOWN_KEY = "stats:hero_global_stats:refresh_cooldown"
+# Set by a change that arrived inside the cooldown: the view owes one refresh once the window closes.
+_PENDING_KEY = "stats:hero_global_stats:refresh_pending"
 
 # Keep references to in-flight refresh tasks so they aren't garbage-collected.
 # Process-wide on purpose: the anchor must outlive any single refresher instance.
@@ -90,6 +93,7 @@ class HeroStatsRefresher:
         try:
             # Cross-replica debounce: atomic SET NX EX, first claimant in the window wins.
             if not await realtime_redis.set(_COOLDOWN_KEY, 1, ex=_REFRESH_COOLDOWN_SECONDS, nx=True):
+                await self._refresh_when_window_closes(session_maker, logger)
                 return
             async with session_maker() as session:
                 await self.refresh(session)
@@ -100,10 +104,22 @@ class HeroStatsRefresher:
             with suppress(Exception):
                 await realtime_redis.delete(_COOLDOWN_KEY)
 
+    async def _refresh_when_window_closes(self, session_maker: Any, logger: Any) -> None:
+        """A change inside the cooldown is not dropped: one waiter (the ``SET NX`` winner across replicas) sleeps out
+        the window and refreshes then. The marker outlives a worker that stops while waiting; startup picks it up."""
+        if not await realtime_redis.set(_PENDING_KEY, 1, ex=2 * _REFRESH_COOLDOWN_SECONDS, nx=True):
+            return
+        await asyncio.sleep(max(await realtime_redis.pttl(_COOLDOWN_KEY), 0) / 1000 + 1)
+        await realtime_redis.delete(_PENDING_KEY)
+        await self._run_refresh(session_maker, logger)
+
     async def _populate_if_unpopulated(self, session_maker: Any, logger: Any) -> None:
         try:
             async with session_maker() as session:
                 await self.refresh(session, only_if_unpopulated=True)
+            # A trailing refresh whose waiter stopped with the previous worker.
+            if await realtime_redis.delete(_PENDING_KEY):
+                await self._run_refresh(session_maker, logger)
         except Exception:
             logger.exception("hero global-stats materialized view populate failed")
 
