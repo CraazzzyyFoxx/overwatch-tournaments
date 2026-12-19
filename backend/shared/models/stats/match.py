@@ -247,7 +247,8 @@ class StatsFact(db.Base):
             postgresql_include=["match_id", "encounter_team_id", "value"],
             postgresql_where=sa.text("segment = 0 AND entity_id IS NOT NULL"),
         ),
-        # One member's hero rows of one match: per-(match, member, hero) probes.
+        # One member's hero rows of one match, in (member, match, hero) order: the hero qualification window of
+        # ``mv_entity_global_stats`` (mvfast01) reads it presorted, and per-(match, member, hero) probes.
         sa.Index(
             "ix_fact_member_match_entity",
             "workspace_member_id",
