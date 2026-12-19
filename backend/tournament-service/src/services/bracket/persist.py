@@ -23,6 +23,7 @@ from shared.repository import BracketEncounterRepository, EncounterRepository
 from shared.services.encounter.participants import MemberSnapshot, place_team
 from src.domain.bracket import BracketSkeleton
 from src.services.bracket.advancement import persist_advancement_edges
+from src.services.round_schedule import planned_round_starts
 
 __all__ = ("SeatTeam", "persist_skeleton")
 
@@ -64,6 +65,7 @@ async def persist_skeleton(
     the name "TBD", as the display name shows it.
     """
     tournament = await session.get_one(Tournament, stage.tournament_id)
+    planned = await planned_round_starts(session, stage.id)
     names_by_id = {team_id: seat.name for team_id, seat in teams_by_id.items()}
     encounters: list[Encounter] = []
     by_local_id: dict[int, Encounter] = {}
@@ -88,6 +90,7 @@ async def persist_skeleton(
                 and pairing.local_id not in third_place_ids,
             ),
             status=enums.EncounterStatus.OPEN,
+            scheduled_at=planned.get(pairing.round_number),
         )
         encounters.append(encounter)
         by_local_id[pairing.local_id] = encounter

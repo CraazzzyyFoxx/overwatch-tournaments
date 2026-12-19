@@ -110,6 +110,11 @@ export interface StageBestOfShape {
   configuredRounds?: number[];
   /** Translates round labels for a UI; pure callers keep the English default. */
   formatRound?: RoundLabelFormatter;
+  /**
+   * Double elimination only: also offer the grand final (and its reset) as rows. The best-of editor leaves them out
+   * (`final` owns them); the round schedule needs them to be plannable before the bracket exists.
+   */
+  finals?: "grand_final" | "with_reset";
 }
 
 /**
@@ -144,7 +149,8 @@ export function stageBestOfRoundSections({
   lowerBracketTeamCount = 0,
   configuredRounds = [],
   plannedRounds,
-  formatRound = bracketRoundLabelEn
+  formatRound = bracketRoundLabelEn,
+  finals
 }: StageBestOfShape): BestOfRoundSection[] {
   const flatRounds = Math.max(1, Math.floor(maxRounds) || 1);
   // `planned-rounds` is signed the same way the generator is, so the two halves
@@ -158,8 +164,11 @@ export function stageBestOfRoundSections({
     // and a 32-team bracket carry different depths a shared planning default
     // cannot express. Swiss / round-robin play a flat `1..max_rounds` the
     // caller already knows.
-    const depth =
-      plannedUpper.length > 0
+    // A Swiss pairs one round at a time: its generated rounds are only the ones played so far.
+    const swiss = stageType === "swiss" || stageType === "individual_swiss";
+    const depth = swiss
+      ? Math.max(flatRounds, ...plannedUpper)
+      : plannedUpper.length > 0
         ? Math.max(...plannedUpper)
         : stageType === "single_elimination" && bracketTeamCount >= 2
           ? Math.ceil(Math.log2(bracketTeamCount))
@@ -183,9 +192,16 @@ export function stageBestOfRoundSections({
   // row, never a missing one.
   // Without planned rounds, `maxRounds` counts the grand final and the
   // bracket's rounds do not.
+  // With `finals: "with_reset"` a played reset is told apart by the team count: it sits two rounds past the upper
+  // bracket, where the grand final sits one past it.
+  const resetPlayed =
+    finals === "with_reset" &&
+    plannedUpper.length > 0 &&
+    bracketTeamCount >= 2 &&
+    Math.max(...plannedUpper) === Math.ceil(Math.log2(bracketTeamCount)) + 2;
   const upperRounds =
     plannedUpper.length > 0
-      ? Math.max(1, Math.max(...plannedUpper) - 1)
+      ? Math.max(1, Math.max(...plannedUpper) - (resetPlayed ? 2 : 1))
       : bracketTeamCount >= 2
         ? Math.ceil(Math.log2(bracketTeamCount))
         : Math.max(1, flatRounds - 1);
@@ -218,6 +234,10 @@ export function stageBestOfRoundSections({
   ];
   if (lowerRounds > 0) {
     sections.push({ key: "lower", label: "Lower bracket", rounds: labelRounds(lower, shape, formatRound) });
+  }
+  if (finals) {
+    const rounds = finals === "with_reset" ? [grandFinal, grandFinal + 1] : [grandFinal];
+    sections.push({ key: "final", label: "Grand final", rounds: labelRounds(rounds, shape, formatRound) });
   }
   return withUnlistedRounds(sections, configuredRounds, shape, formatRound);
 }

@@ -45,6 +45,7 @@ from shared.models.tournament.stage import Stage
 from shared.services.encounter.participants import MemberSnapshot, active_teams, place_team, vacate_slot
 from shared.services.encounter.result import lock_encounter, refresh_from_games, reopen
 from src.domain.bracket import AdvancementEdge
+from src.services.round_schedule import planned_round_starts
 
 __all__ = (
     "AdvanceOutcome",
@@ -380,6 +381,7 @@ async def _create_grand_final_reset(
         # resolves best-of, and would otherwise take the column default.
         best_of=encounter.best_of,
         status=enums.EncounterStatus.OPEN,
+        scheduled_at=(await planned_round_starts(session, position.stage_id)).get(position.round + 1),
     )
     session.add(reset)
     await session.flush()

@@ -172,6 +172,8 @@ export interface StageSummary extends StageRegulation {
   /** Rank a player gains per won / loses per lost encounter; 0 = off. */
   rank_win_delta: number | null;
   rank_loss_delta: number | null;
+  /** Planned start per round (ISO instant), stamped on the round's matches when they are generated. */
+  round_schedule?: Record<string, string>;
 }
 
 /** One player's row of an `individual_swiss` stage's personal table. */

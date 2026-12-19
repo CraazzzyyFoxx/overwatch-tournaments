@@ -78,6 +78,7 @@ interface RoundRow {
 interface ScheduleWrite {
   encounterId: number;
   iso: string | null;
+  roundNumber: number;
   round: string;
   /** The match was moved on its own: overwriting it needs the organizer's yes. */
   moved: boolean;
@@ -110,9 +111,17 @@ function modeInstant(encounters: ScheduledEncounter[]): string {
   return best ? new Date(best.ts).toISOString() : "";
 }
 
-/** One row from the matches it covers: the applied time, and what differs from it. */
-function scheduleRow(round: number, label: string, encounters: ScheduledEncounter[]): RoundRow {
-  const baseIso = modeInstant(encounters);
+/**
+ * One row from the matches it covers: the applied time, and what differs from it. A stage round's own plan is that
+ * time when it has one; an FFA lobby round and a round scheduled before plans existed fall back to its matches.
+ */
+function scheduleRow(
+  round: number,
+  label: string,
+  encounters: ScheduledEncounter[],
+  planned?: string
+): RoundRow {
+  const baseIso = planned ? new Date(planned).toISOString() : modeInstant(encounters);
   const baseTs = baseIso ? new Date(baseIso).getTime() : null;
   return {
     round,
@@ -136,12 +145,12 @@ function scheduleRow(round: number, label: string, encounters: ScheduledEncounte
  *
  * The round times are drafts of the stage editor's one `SaveBar`, like every
  * other field on the settings page, so the editor owns this state and the
- * section below only draws it. A save writes only the matches that do not
- * carry their round's new time yet.
+ * section below only draws it.
  *
- * `ponytail:` matches generated AFTER a save carry no time — the organizer
- * picks the round time again and saves. A hook on bracket generation belongs
- * on the backend, and only once doing that twice is what actually hurts.
+ * A stage saves its rounds as a plan (`round_schedule`): the backend moves the
+ * round's not-started matches and stamps the plan on matches generated later,
+ * so every round is listed, generated or not. An FFA stage's lobbies are
+ * written one by one, as before.
  */
 export function useRoundSchedule({
   stage,
@@ -203,31 +212,34 @@ export function useRoundSchedule({
       if (list) list.push(encounter);
       else byRound.set(encounter.round, [encounter]);
     }
-    if (byRound.size === 0) return [];
+    const plan = stage.round_schedule ?? {};
 
     // Labels and order come from the bracket's own round naming, so a lower
     // bracket round reads "LB Round 2" rather than "-2". Passing the rounds the
-    // matches actually carry as `configuredRounds` guarantees every one of them
-    // gets a row, even in a bracket shaped differently than the depth implies.
-    const offered = stageBestOfRoundSections({
+    // matches and the plan carry as `configuredRounds` guarantees every one of
+    // them gets a row, even in a bracket shaped differently than the depth implies.
+    return stageBestOfRoundSections({
       stageType: stage.stage_type,
       maxRounds: stage.max_rounds ?? 5,
       bracketTeamCount,
       lowerBracketTeamCount,
       plannedRounds,
-      configuredRounds: [...byRound.keys()],
-      formatRound
-    }).flatMap((section) => section.rounds);
-
-    return offered
-      .filter((option) => byRound.has(option.round))
-      .map((option) => scheduleRow(option.round, option.label, byRound.get(option.round)!));
+      configuredRounds: [...new Set([...byRound.keys(), ...Object.keys(plan).map(Number)])],
+      formatRound,
+      finals: stage.de_grand_final_type === "with_reset" ? "with_reset" : "grand_final"
+    })
+      .flatMap((section) => section.rounds)
+      .map((option) =>
+        scheduleRow(option.round, option.label, byRound.get(option.round) ?? [], plan[option.round])
+      );
   }, [
     isFfa,
     lobbiesQuery.data,
     stageEncounters,
     stage.stage_type,
     stage.max_rounds,
+    stage.round_schedule,
+    stage.de_grand_final_type,
     lowerBracketTeamCount,
     bracketTeamCount,
     plannedRounds,
@@ -250,25 +262,53 @@ export function useRoundSchedule({
           .map((encounter) => ({
             encounterId: encounter.id,
             iso,
+            roundNumber: row.round,
             round: row.label,
             moved: moved.has(encounter.id)
           }));
       }),
     [rows, drafts, timeZone]
   );
-  const moved = writes.filter((write) => write.moved);
+  /** A stage's rounds whose drafted time differs from the one they carry: what its plan save sends. */
+  const planned = useMemo(
+    () =>
+      rows.flatMap((row) => {
+        const value = drafts[row.round];
+        if (value === undefined) return [];
+        const iso = value === "" ? null : zonedInputToUtc(value, timeZone);
+        if (value !== "" && iso === null) return [];
+        const target = iso === null ? null : new Date(iso).getTime();
+        const base = row.baseIso ? new Date(row.baseIso).getTime() : null;
+        return target === base ? [] : [{ round: row.round, iso }];
+      }),
+    [rows, drafts, timeZone]
+  );
+  const changedRounds = new Set(planned.map((change) => change.round));
+  const moved = writes.filter((write) => write.moved && (isFfa || changedRounds.has(write.roundNumber)));
 
   const saveMutation = useMutation({
-    mutationFn: (batch: ScheduleWrite[]) =>
-      Promise.all(
+    mutationFn: async (overwriteMoved: boolean): Promise<number> => {
+      if (!isFfa) {
+        await adminService.updateStage(stage.id, {
+          round_schedule: {
+            rounds: Object.fromEntries(planned.map((change) => [change.round, change.iso])),
+            keep_encounter_ids: overwriteMoved ? [] : moved.map((write) => write.encounterId)
+          }
+        });
+        return planned.length;
+      }
+      const batch = overwriteMoved ? writes : writes.filter((write) => !write.moved);
+      await Promise.all(
         batch.map((write) =>
           adminService.updateEncounter(write.encounterId, { scheduled_at: write.iso })
         )
-      ),
-    onSuccess: (_result, batch) => {
+      );
+      return batch.length;
+    },
+    onSuccess: (count) => {
       setDrafts({});
-      if (batch.length === 0) return;
-      notify.success(t("applied", { count: batch.length }));
+      if (count === 0) return;
+      notify.success(isFfa ? t("applied", { count }) : t("roundsSaved", { count }));
       // Refreshes the hub's encounters query along with the public bracket and
       // matches views — those times are what they now render.
       onChanged();
@@ -297,12 +337,11 @@ export function useRoundSchedule({
     setDraft: (round: number, value: string) =>
       setDrafts((current) => ({ ...current, [round]: value })),
     discard: () => setDrafts({}),
-    dirty: writes.length > 0,
+    dirty: isFfa ? writes.length > 0 : planned.length > 0,
     /** The individually moved matches a save would overwrite, for the question before it. */
     moved,
     /** `overwriteMoved: false` keeps the moved matches and still schedules the rest. */
-    save: (overwriteMoved: boolean) =>
-      saveMutation.mutateAsync(overwriteMoved ? writes : writes.filter((write) => !write.moved)),
+    save: (overwriteMoved: boolean) => saveMutation.mutateAsync(overwriteMoved),
     saving: saveMutation.isPending
   };
 }
@@ -329,11 +368,9 @@ export function RoundScheduleSection({ schedule }: Readonly<{ schedule: RoundSch
           {t("errorBody")}
         </EmptyNote>
       ) : rows.length === 0 ? (
-        <EmptyNote
-          title={isFfa ? t("emptyTitleLobbies") : t("emptyTitle")}
-          icon={CalendarClock}
-        >
-          {isFfa ? t("emptyBodyLobbies") : t("emptyBody")}
+        // Only an FFA stage: a stage lists every round of its format, generated or not.
+        <EmptyNote title={t("emptyTitleLobbies")} icon={CalendarClock}>
+          {t("emptyBodyLobbies")}
         </EmptyNote>
       ) : (
         <AdminDetailTableShell>
@@ -369,7 +406,11 @@ export function RoundScheduleSection({ schedule }: Readonly<{ schedule: RoundSch
                     </div>
                   </TableCell>
                   <TableCell className={styles.numericCell}>
-                    {row.encounters.length}
+                    {row.encounters.length > 0 ? (
+                      row.encounters.length
+                    ) : (
+                      <span className="text-muted-foreground">{t("notCreated")}</span>
+                    )}
                     {row.overrides.length > 0 ? (
                       <span className="ml-2 text-label text-warning">
                         {t("overrides", { count: row.overrides.length })}

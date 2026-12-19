@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 from shared.core.enums import StageItemInputType, StageItemType, StagePairingMode, StageType
 from src.schemas.stage import GrandFinalType, SeedRankingValue, StageBestOf, StageScoring
@@ -8,6 +8,7 @@ from src.schemas.stage import GrandFinalType, SeedRankingValue, StageBestOf, Sta
 __all__ = (
     "StageCreate",
     "StageUpdate",
+    "StageRoundScheduleUpdate",
     "StageItemCreate",
     "StageItemUpdate",
     "StageItemInputCreate",
@@ -44,6 +45,14 @@ class StageCreate(BaseModel):
     challonge_slug: str | None = None
 
 
+class StageRoundScheduleUpdate(BaseModel):
+    """Planned starts of the rounds named here; ``null`` drops a round's plan. The not-started matches of each named
+    round take the new time, except ``keep_encounter_ids`` (matches moved on their own the organizer keeps)."""
+
+    rounds: dict[int, AwareDatetime | None]
+    keep_encounter_ids: list[int] = Field(default_factory=list)
+
+
 class StageUpdate(BaseModel):
     """A partial edit: only the fields sent change (the service reads
     ``exclude_unset``). ``scoring`` and ``best_of`` are each replaced as a
@@ -69,6 +78,7 @@ class StageUpdate(BaseModel):
     rank_win_delta: int | None = Field(default=None, ge=0, le=MAX_RANK_DELTA)
     rank_loss_delta: int | None = Field(default=None, ge=0, le=MAX_RANK_DELTA)
     best_of: StageBestOf = Field(default_factory=StageBestOf)
+    round_schedule: StageRoundScheduleUpdate | None = None
 
 
 class StageItemCreate(BaseModel):

@@ -1,4 +1,5 @@
 import re
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -269,6 +270,8 @@ class StageSummaryRead(BaseRead, _StageRegulationRead):
     challonge_id: int | None = None
     challonge_slug: str | None = None
     has_custom_bracket: bool = False
+    #: Planned start per round; matches of the round get it when generated.
+    round_schedule: dict[int, datetime] = Field(default_factory=dict)
 
 
 class StageRead(BaseRead, _StageRegulationRead):
@@ -284,4 +287,5 @@ class StageRead(BaseRead, _StageRegulationRead):
     challonge_id: int | None = None
     challonge_slug: str | None = None
     has_custom_bracket: bool = False
+    round_schedule: dict[int, datetime] = Field(default_factory=dict)
     items: list[StageItemRead] = []

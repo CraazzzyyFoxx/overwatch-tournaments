@@ -68,6 +68,35 @@ describe("stageBestOfRoundSections", () => {
     ]);
   });
 
+  it("offers a double elimination's grand final and reset for scheduling before the bracket exists", () => {
+    const shape = { stageType: "double_elimination" as const, maxRounds: 5, bracketTeamCount: 8 };
+    // 8 upper teams: rounds 1-3, grand final 4, reset 5.
+    expect(roundsOf(stageBestOfRoundSections({ ...shape, finals: "with_reset" }), "final")).toEqual([4, 5]);
+    expect(roundsOf(stageBestOfRoundSections({ ...shape, finals: "grand_final" }), "final")).toEqual([4]);
+    expect(roundsOf(stageBestOfRoundSections(shape), "final")).toBeUndefined();
+  });
+
+  it("keeps the grand final and reset rows in place once the reset is played", () => {
+    const lower = [-4, -3, -2, -1];
+    for (const plannedRounds of [[...lower, 1, 2, 3, 4], [...lower, 1, 2, 3, 4, 5]]) {
+      const sections = stageBestOfRoundSections({
+        stageType: "double_elimination",
+        maxRounds: 5,
+        bracketTeamCount: 8,
+        plannedRounds,
+        finals: "with_reset"
+      });
+      expect(roundsOf(sections, "upper")).toEqual([1, 2, 3]);
+      expect(roundsOf(sections, "final")).toEqual([4, 5]);
+      expect(roundsOf(sections, "other")).toBeUndefined();
+    }
+  });
+
+  it("keeps every Swiss round once only the first one is generated", () => {
+    const sections = stageBestOfRoundSections({ stageType: "swiss", maxRounds: 5, plannedRounds: [1] });
+    expect(roundsOf(sections, "rounds")).toEqual([1, 2, 3, 4, 5]);
+  });
+
   /**
    * Single elimination's depth is `ceil(log2(teams))`, pinned against
    * `single_elimination.generate` — the editor must not read `max_rounds` (an
