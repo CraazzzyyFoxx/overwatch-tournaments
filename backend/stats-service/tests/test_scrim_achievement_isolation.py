@@ -92,6 +92,7 @@ TABLE_NAMES = (
     "tournament.stage",
     "tournament.flow_node",
     "tournament.stage_round_best_of",
+    "tournament.stage_round_schedule",
     "tournament.stage_item",
     "tournament.team",
     "tournament.player",

@@ -138,6 +138,8 @@ function playoffStage(): Stage {
     de_grand_final_type: "no_reset",
     seed_ranking: "slot",
     best_of: { default: 3, by_round: {}, final: null, swiss_qualify: null, swiss_eliminate: null },
+    // Round 2's plan: the time its matches share, #6 moved off it.
+    round_schedule: { "2": "2026-05-02T15:00:00.000Z" },
     challonge_id: null,
     challonge_slug: null,
     items: [
@@ -438,6 +440,14 @@ describe("Stage editor round schedule", () => {
     expect(row("Grand Final").textContent).toContain("not created yet");
   });
 
+  it("shows a cleared round as unscheduled even when a kept match still carries a time", async () => {
+    // Round 2's plan was cleared while #5 and #6 kept their own times.
+    await mount({ ...playoffStage(), round_schedule: {} });
+
+    expect(timeField("UB Semifinal").value).toBe("");
+    expect(row("UB Semifinal").textContent).toContain("2 moved");
+  });
+
   it("prefills a round not generated yet with its planned time", async () => {
     await mount({ ...playoffStage(), round_schedule: { "4": "2026-05-03T12:00:00.000Z" } });
 
@@ -445,12 +455,12 @@ describe("Stage editor round schedule", () => {
     expect(timeField("Grand Final").value).toBe(local.slice(11));
   });
 
-  it("prefills a round with the time its matches already share", async () => {
+  it("prefills a round with its planned time", async () => {
     await mount();
 
     expect(timeField("UB Round 1").value).toBe("");
-    // The picker shows the instant most of round 2 carries, on the viewer's
-    // clock — derived from the same conversion, so the claim holds in any zone.
+    // The picker shows round 2's plan on the viewer's clock — derived from the
+    // same conversion, so the claim holds in any zone.
     const local = utcToZonedInput("2026-05-02T15:00:00.000Z", VIEWER_ZONE);
     expect(timeField("UB Semifinal").value).toBe(local.slice(11));
     expect(dateTrigger("UB Semifinal").textContent).toContain(
