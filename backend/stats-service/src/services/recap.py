@@ -1,18 +1,19 @@
 """Owner-scoped reads and explicitly shared projections. Never return the season export."""
 
-import secrets
 from collections import defaultdict
 from datetime import date
 from typing import Any
 
-from sqlalchemy import delete, func, select
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.models import AuthUser, RecapProfile, RecapSeason, RecapShare, User
+from shared.repository import RecapRepository
 
 from . import recap_release as release
+
+_repo = RecapRepository()
 
 
 def _missing() -> HTTPException:
@@ -64,7 +65,7 @@ async def catalog(session: AsyncSession, user: AuthUser | None) -> dict:
 
 
 async def _season(session: AsyncSession, year: int, scope: str, *, preview: bool) -> RecapSeason:
-    season = await session.get(RecapSeason, year)
+    season = await _repo.season(session, year)
     if not season or (not preview and release.phase(season, release.today_msk()) == "preview"):
         raise _missing()
     if scope not in release.visible_scopes(season.scopes, await release.public_spaces(session)):
@@ -154,29 +155,15 @@ async def publish(session: AsyncSession, user: AuthUser, year: int, scope: str, 
     player = story["player"]
     pid = int(player["id"])
     card = _card(kind, year, story["scope"]["name"], player, story["asOf"])
-    values = {"owner_id": user.id, "year": year, "scope": scope, "kind": kind}
-    stmt = insert(RecapShare).values(**values, player_id=pid, token=secrets.token_urlsafe(24), card=card)
-    # Double taps keep the original snapshot. A relinked account must never reuse the old player's URL.
-    stmt = stmt.on_conflict_do_update(
-        index_elements=list(values),
-        set_={"player_id": pid, "card": card, "token": stmt.excluded.token},
-        where=RecapShare.player_id != pid,
+    token = await _repo.publish_share(
+        session, owner_id=user.id, year=year, scope=scope, kind=kind, player_id=pid, card=card
     )
-    token = await session.scalar(stmt.returning(RecapShare.token))
-    if not token:
-        token = await session.scalar(select(RecapShare.token).filter_by(**values))
     return {"token": token}
 
 
 async def revoke(session: AsyncSession, user: AuthUser, year: int, scope: str, kind: str) -> dict:
-    stmt = (
-        delete(RecapShare)
-        .where(
-            RecapShare.owner_id == user.id, RecapShare.year == year, RecapShare.scope == scope, RecapShare.kind == kind
-        )
-        .returning(RecapShare.year)
-    )
-    return {"revoked": await session.scalar(stmt) is not None}
+    revoked = await _repo.revoke_share(session, owner_id=user.id, year=year, scope=scope, kind=kind)
+    return {"revoked": revoked}
 
 
 async def public_card(session: AsyncSession, token: str) -> dict:
