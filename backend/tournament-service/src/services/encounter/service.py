@@ -3,16 +3,16 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, with_expression
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 from shared import models
 from shared.core import enums, errors, pagination, utils
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
-from shared.domain.bracket_roles import third_place_condition
 from shared.repository import (
     EncounterRepository,
     EncounterSavedViewRepository,
@@ -65,25 +65,18 @@ def _match_encounter_options(in_entities: list[str]) -> list[_AbstractLoad]:
     )
 
 
-def join_encounter_entities(query: sa.Select, in_entities: list[str]) -> sa.Select:
-    """Join the tables ``in_entities`` filters on (``tournament``) onto an encounter query."""
-    if "tournament" in in_entities:
-        query = query.join(models.Tournament, models.Encounter.tournament_id == models.Tournament.id)
-    return query
-
-
 #: What ``status`` filters on: a stored status, or one of the two the browse derives (``live``, ``upcoming``).
 _STATUS_FILTERS = (*(item.value for item in enums.EncounterStatus), "live", "upcoming")
 
 
-def _status_predicate(value: str, now: datetime) -> sa.ColumnElement[bool]:
+def _status_predicate(value: str | None, flags: sa.Subquery) -> sa.ColumnElement[bool]:
     """The ``status`` filter: a stored status, or ``live``/``upcoming`` read the way the overview counts them."""
-    if value == "live":
-        return _live_condition(now)
-    if value == "upcoming":
-        return _upcoming_condition(now)
+    if not value:
+        return sa.true()
+    if value in ("live", "upcoming"):
+        return flags.c[value]
     try:
-        return models.Encounter.status == enums.EncounterStatus(value)
+        return flags.c.status == enums.EncounterStatus(value)
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -91,99 +84,101 @@ def _status_predicate(value: str, now: datetime) -> sa.ColumnElement[bool]:
         ) from exc
 
 
-def _is_final_condition() -> sa.ColumnElement[bool]:
-    """The last positive championship round of an elimination stage, excluding bronze.
-
-    Correlated on ``encounter`` and NULL-free, so the filter, its negation, an aggregate ``FILTER`` and the row's
-    ``is_final`` all read the same predicate. Every inner table is aliased: a caller's own join of the same table
-    must never be correlated into it.
-    """
-    position = aliased(models.BracketEncounter)
-    sibling = aliased(models.BracketEncounter)
-    stage = aliased(models.Stage)
-    last_round = (
-        sa.select(sa.func.max(sibling.round))
-        .where(
-            sibling.stage_id == position.stage_id,
-            ~third_place_condition(sibling.encounter_id, sibling.round),
-        )
-        .scalar_subquery()
+def _finals(encounter_ids: typing.Sequence[int] | None = None) -> sa.Subquery:
+    """All cards tied for the last positive championship round, not just the last visible card."""
+    position = models.BracketEncounter
+    link = models.EncounterLink
+    # Same bronze rule as third_place_condition: fed exclusively by losing places.
+    bronze = (
+        sa.select(link.target_encounter_id)
+        .group_by(link.target_encounter_id)
+        .having(sa.func.min(link.source_position) > 1)
+        .subquery()
     )
-    return sa.exists(
-        sa.select(1)
-        .select_from(position)
-        .join(stage, stage.id == position.stage_id)
+    rounds = (
+        sa.select(
+            position.encounter_id,
+            position.round,
+            sa.func.max(position.round).over(partition_by=position.stage_id).label("last_round"),
+        )
+        .join(models.Stage, models.Stage.id == position.stage_id)
+        .outerjoin(bronze, bronze.c.target_encounter_id == position.encounter_id)
         .where(
-            position.encounter_id == models.Encounter.id,
-            stage.stage_type.in_([enums.StageType.SINGLE_ELIMINATION, enums.StageType.DOUBLE_ELIMINATION]),
+            models.Stage.stage_type.in_([enums.StageType.SINGLE_ELIMINATION, enums.StageType.DOUBLE_ELIMINATION]),
             position.round > 0,
-            ~third_place_condition(position.encounter_id, position.round),
-            position.round == last_round,
+            bronze.c.target_encounter_id.is_(None),
         )
     )
+    if encounter_ids is not None:
+        stages = sa.select(position.stage_id).where(position.encounter_id.in_(encounter_ids))
+        rounds = rounds.where(position.stage_id.in_(stages))
+    ranked = rounds.subquery()
+    return sa.select(ranked.c.encounter_id).where(ranked.c.round == ranked.c.last_round).distinct().subquery("finals")
 
 
-def _is_upset_condition() -> sa.ColumnElement[bool]:
-    """A completed duel won by the seat whose standing in the same tournament, stage and stage item is numerically
-    larger (lower) than the loser's. A seat with no standing there is never an upset either way."""
-    position = aliased(models.BracketEncounter)
-    seat_one = aliased(models.EncounterTeam)
-    seat_two = aliased(models.EncounterTeam)
-    first = aliased(models.Standing)
-    second = aliased(models.Standing)
-
-    def standing(row: typing.Any, seat: typing.Any) -> sa.ColumnElement[bool]:
-        return sa.and_(
-            row.tournament_id == position.tournament_id,
-            row.team_id == seat.team_id,
-            row.stage_id == position.stage_id,
-            row.stage_item_id == position.stage_item_id,
+def _upsets() -> sa.Subquery:
+    """The lower-ranked seat won. Both standings must exist in the exact same stage item."""
+    position = models.BracketEncounter
+    seat = models.EncounterTeam
+    standing = models.Standing
+    # Bind teams to their encounters first: otherwise a custom plan can pair every standing in an item
+    # with every other standing and every bracket card before checking who actually played.
+    seats = (
+        sa.select(
+            position.encounter_id,
+            position.tournament_id,
+            position.stage_id,
+            position.stage_item_id,
+            seat.team_id,
+            seat.slot,
+            seat.score,
         )
-
-    return sa.and_(
-        models.Encounter.status == enums.EncounterStatus.COMPLETED,
-        models.Encounter.slot_count == 2,
-        sa.exists(
-            sa.select(1)
-            .select_from(position)
-            .join(seat_one, sa.and_(seat_one.encounter_id == position.encounter_id, seat_one.slot == 1))
-            .join(seat_two, sa.and_(seat_two.encounter_id == position.encounter_id, seat_two.slot == 2))
-            .join(first, standing(first, seat_one))
-            .join(second, standing(second, seat_two))
-            .where(
-                position.encounter_id == models.Encounter.id,
-                seat_one.active.is_(True),
-                seat_two.active.is_(True),
-                sa.or_(
-                    sa.and_(seat_one.score > seat_two.score, first.position > second.position),
-                    sa.and_(seat_two.score > seat_one.score, second.position > first.position),
-                ),
+        .join(seat, seat.encounter_id == position.encounter_id)
+        .where(seat.active.is_(True), seat.slot.in_((1, 2)))
+        .cte("bracket_seats")
+        .prefix_with("MATERIALIZED")
+    )
+    # One active seat per slot and one standing per team in this item. A missing side yields NULL.
+    first_score = sa.func.max(seats.c.score).filter(seats.c.slot == 1)
+    second_score = sa.func.max(seats.c.score).filter(seats.c.slot == 2)
+    first_place = sa.func.max(standing.position).filter(seats.c.slot == 1)
+    second_place = sa.func.max(standing.position).filter(seats.c.slot == 2)
+    return (
+        sa.select(seats.c.encounter_id)
+        .join(
+            standing,
+            sa.and_(
+                standing.tournament_id == seats.c.tournament_id,
+                standing.team_id == seats.c.team_id,
+                standing.stage_id == seats.c.stage_id,
+                standing.stage_item_id == seats.c.stage_item_id,
+            ),
+        )
+        .group_by(seats.c.encounter_id)
+        .having(
+            sa.or_(
+                sa.and_(first_score > second_score, first_place > second_place),
+                sa.and_(second_score > first_score, second_place > first_place),
             )
-        ),
+        )
+        .subquery("upsets")
     )
 
 
-def _my_team_condition(viewer_auth_user_id: int | None) -> sa.ColumnElement[bool]:
-    """A live seat holds a team the viewer's linked player is rostered on in that tournament; nothing for an
-    anonymous viewer."""
-    if viewer_auth_user_id is None:
-        return sa.false()
-    seat = aliased(models.EncounterTeam)
-    player = aliased(models.Player)
-    member = aliased(models.WorkspaceMember)
-    user = aliased(models.User)
-    return sa.exists(
-        sa.select(1)
+def _viewer_encounters(viewer_auth_user_id: int) -> sa.Subquery:
+    """One row per tournament and encounter, even when both seats belong to the viewer."""
+    seat = models.EncounterTeam
+    player = models.Player
+    member = models.WorkspaceMember
+    return (
+        sa.select(seat.encounter_id, player.tournament_id)
         .select_from(seat)
         .join(player, player.team_id == seat.team_id)
         .join(member, member.id == player.workspace_member_id)
-        .join(user, user.id == member.player_id)
-        .where(
-            seat.encounter_id == models.Encounter.id,
-            seat.active.is_(True),
-            player.tournament_id == models.Encounter.tournament_id,
-            user.auth_user_id == viewer_auth_user_id,
-        )
+        .join(models.User, models.User.id == member.player_id)
+        .where(seat.active.is_(True), models.User.auth_user_id == viewer_auth_user_id)
+        .distinct()
+        .subquery("viewer_encounters")
     )
 
 
@@ -204,42 +199,31 @@ def _search_condition(params: schemas.EncounterSearchParams) -> sa.ColumnElement
         player = aliased(models.Player)
         member = aliased(models.WorkspaceMember)
         user = aliased(models.User)
-        live_seat = sa.and_(seat.encounter_id == models.Encounter.id, seat.active.is_(True))
         criteria += [
             reversed_name.ilike(like),
-            sa.exists(sa.select(1).select_from(seat).where(live_seat, seat.name.ilike(like))),
-            sa.exists(
-                sa.select(1)
-                .select_from(seat)
+            models.Encounter.id.in_(sa.select(seat.encounter_id).where(seat.active.is_(True), seat.name.ilike(like))),
+            models.Encounter.id.in_(
+                sa.select(seat.encounter_id)
                 .join(player, player.team_id == seat.team_id)
                 .join(member, member.id == player.workspace_member_id)
                 .join(user, user.id == member.player_id)
-                .where(live_seat, user.name.ilike(like))
+                .where(seat.active.is_(True), user.name.ilike(like))
             ),
         ]
     return sa.or_(*criteria)
 
 
-def _toggle_clauses(
-    params: schemas.EncounterSearchParams, viewer_auth_user_id: int | None
-) -> dict[str, sa.ColumnElement[bool]]:
+def _toggle_clauses(params: schemas.EncounterSearchParams, flags: sa.Subquery) -> dict[str, sa.ColumnElement[bool]]:
     """The quick toggles that are set, by name. Each narrows the browse, and the overview counts each one with the
     others as they are, so they stay separate clauses rather than one ``WHERE``."""
     clauses: dict[str, sa.ColumnElement[bool]] = {}
-    if params.has_logs is not None:
-        clauses["has_logs"] = models.Encounter.has_logs.is_(params.has_logs)
-    if params.is_final is not None:
-        clauses["is_final"] = _is_final_condition() if params.is_final else sa.not_(_is_final_condition())
-    if params.is_upset is not None:
-        clauses["is_upset"] = _is_upset_condition() if params.is_upset else sa.not_(_is_upset_condition())
+    for name in ("has_logs", "is_final", "is_upset"):
+        value = getattr(params, name)
+        if value is not None:
+            clauses[name] = flags.c[name].is_(value)
     if params.scope == "my_team":
-        clauses["scope"] = _my_team_condition(viewer_auth_user_id)
+        clauses["scope"] = flags.c.my_team
     return clauses
-
-
-def _without_status_and_toggles(params: schemas.EncounterSearchParams) -> schemas.EncounterSearchParams:
-    """The filters the overview's counts all share; status and the toggles become per-count ``FILTER`` clauses."""
-    return replace(params, status=None, has_logs=None, is_final=None, is_upset=None, scope="all")
 
 
 def _apply_encounter_filters(
@@ -247,9 +231,8 @@ def _apply_encounter_filters(
     params: schemas.EncounterSearchParams,
     *,
     workspace_id: int | None = None,
-    viewer_auth_user_id: int | None = None,
-    joined_tournament: bool = False,
 ) -> sa.Select:
+    """Only filters shared by every count. The board applies status and toggles to the resulting flags."""
     # Every list, search and overview here renders a DUEL (two seats, a score).
     # A lobby has its own table read, so it is out unless the caller asks for a
     # wider card by slot count.
@@ -266,22 +249,19 @@ def _apply_encounter_filters(
         query = query.where(models.Encounter.tournament_id.in_(visible_tournament_ids_subquery(None)))
     if params.discipline is not None:
         query = query.where(models.Encounter.discipline == params.discipline)
+    position = models.BracketEncounter
     if params.stage_id is not None:
         query = query.where(
-            sa.exists()
-            .where(models.BracketEncounter.encounter_id == models.Encounter.id)
-            .where(models.BracketEncounter.stage_id == params.stage_id)
+            models.Encounter.id.in_(sa.select(position.encounter_id).where(position.stage_id == params.stage_id))
         )
     if params.stage_item_id is not None:
         query = query.where(
-            sa.exists()
-            .where(models.BracketEncounter.encounter_id == models.Encounter.id)
-            .where(models.BracketEncounter.stage_item_id == params.stage_item_id)
+            models.Encounter.id.in_(
+                sa.select(position.encounter_id).where(position.stage_item_id == params.stage_item_id)
+            )
         )
     if params.best_of is not None:
         query = query.where(models.Encounter.best_of == params.best_of)
-    if params.status:
-        query = query.where(_status_predicate(params.status, datetime.now(UTC)))
     if params.closeness_min is not None:
         query = query.where(models.Encounter.closeness.isnot(None), models.Encounter.closeness >= params.closeness_min)
     if params.closeness_max is not None:
@@ -293,12 +273,7 @@ def _apply_encounter_filters(
             else models.Encounter.closeness <= params.closeness_max
         )
         query = query.where(models.Encounter.closeness.isnot(None), below_max)
-    # EXISTS, never a join: no row fans out, and each composes inside the overview's aggregate FILTERs.
-    query = query.where(*_toggle_clauses(params, viewer_auth_user_id).values())
-
     if workspace_id is not None:
-        if not joined_tournament:
-            query = query.join(models.Tournament, models.Encounter.tournament_id == models.Tournament.id)
         query = query.where(*workspace_filter(workspace_id))
 
     return query
@@ -358,30 +333,35 @@ _PLAYED_EARLY_GRACE = timedelta(days=1)
 _PLAYED_LATE_GRACE = timedelta(days=3)
 
 
-def _tournament_date(column: sa.Column) -> sa.ScalarSelect:
-    return (
-        sa.select(column)
-        .where(models.Tournament.id == models.Encounter.tournament_id)
-        .correlate(models.Encounter)
-        .scalar_subquery()
+def _observations(encounter_ids: typing.Sequence[int] | None = None) -> sa.Subquery:
+    """Play time uses every map; has_logs requires a match in the owner's workspace and discipline."""
+    match = models.StatsMatch
+    encounter = models.Encounter
+    query = (
+        sa.select(
+            match.encounter_id,
+            sa.func.max(match.played_at).label("last_map"),
+            sa.func.bool_or(
+                sa.and_(match.workspace_id == encounter.workspace_id, match.discipline == encounter.discipline)
+            ).label("has_logs"),
+        )
+        .join(encounter, encounter.id == match.encounter_id)
+        .group_by(match.encounter_id)
     )
+    if encounter_ids is not None:
+        query = query.where(match.encounter_id.in_(encounter_ids))
+    return query.subquery("observations")
 
 
-def played_at_expr() -> sa.ColumnElement[datetime | None]:
+def played_at_expr(last_map: sa.ColumnElement[datetime | None]) -> sa.ColumnElement[datetime | None]:
     """When a decided series was played, or NULL when nothing trustworthy says.
 
     The first of: the hand-set end, the last parsed map, the result confirmation, the hand-set start -- kept only
     inside the tournament's ``[start - 1 day, end + 3 days]`` (each bound only when set). Readers fall back to the
     tournament's dates.
     """
-    starts = _tournament_date(models.Tournament.start_date)
-    ends = _tournament_date(models.Tournament.end_date)
-    last_map = (
-        sa.select(sa.func.max(models.StatsMatch.played_at))
-        .where(models.StatsMatch.encounter_id == models.Encounter.id)
-        .correlate(models.Encounter)
-        .scalar_subquery()
-    )
+    starts = models.Tournament.start_date
+    ends = models.Tournament.end_date
     raw = sa.func.coalesce(
         models.Encounter.ended_at, last_map, models.Encounter.confirmed_at, models.Encounter.started_at
     )
@@ -399,13 +379,64 @@ def played_at_expr() -> sa.ColumnElement[datetime | None]:
     )
 
 
-def _played_at_sort_key() -> sa.ColumnElement[datetime | None]:
+def _board_flags(
+    params: schemas.EncounterSearchParams,
+    now: datetime,
+    *,
+    workspace_id: int | None,
+    viewer_auth_user_id: int | None,
+    overview: bool = False,
+) -> sa.Subquery:
+    """One row per eligible encounter. Only the overview counts need every toggle, including unset ones."""
+    encounter = models.Encounter
+    tournament = models.Tournament
+    observations = _observations()
+    completed = encounter.status == enums.EncounterStatus.COMPLETED
+    query = (
+        sa.select(
+            encounter.id,
+            encounter.status,
+            _live_condition(now).label("live"),
+            _upcoming_condition(now).label("upcoming"),
+            completed.label("completed"),
+            observations.c.has_logs.is_(True).label("has_logs"),
+            played_at_expr(observations.c.last_map).label("played_at"),
+            tournament.start_date,
+            tournament.end_date,
+        )
+        .select_from(encounter)
+        .join(tournament, tournament.id == encounter.tournament_id, isouter=workspace_id is None)
+        .outerjoin(observations, observations.c.encounter_id == encounter.id)
+    )
+    if overview or params.is_final is not None:
+        finals = _finals()
+        query = query.outerjoin(finals, finals.c.encounter_id == encounter.id).add_columns(
+            finals.c.encounter_id.is_not(None).label("is_final")
+        )
+    if overview or params.is_upset is not None:
+        upsets = _upsets()
+        query = query.outerjoin(upsets, upsets.c.encounter_id == encounter.id).add_columns(
+            sa.and_(completed, encounter.slot_count == 2, upsets.c.encounter_id.is_not(None)).label("is_upset")
+        )
+    if overview or params.scope == "my_team":
+        if viewer_auth_user_id is None:
+            query = query.add_columns(sa.false().label("my_team"))
+        else:
+            viewer = _viewer_encounters(viewer_auth_user_id)
+            query = query.outerjoin(
+                viewer,
+                sa.and_(viewer.c.encounter_id == encounter.id, viewer.c.tournament_id == encounter.tournament_id),
+            ).add_columns(viewer.c.encounter_id.is_not(None).label("my_team"))
+    return _apply_encounter_filters(query, params, workspace_id=workspace_id).subquery("board")
+
+
+def _played_at_sort_key(flags: sa.Subquery) -> sa.ColumnElement[datetime | None]:
     """The ``played_at`` order: when it was played, else when it is due, else its tournament's dates."""
     return sa.func.coalesce(
-        played_at_expr(),
+        flags.c.played_at,
         models.Encounter.scheduled_at,
-        _tournament_date(models.Tournament.end_date),
-        _tournament_date(models.Tournament.start_date),
+        flags.c.end_date,
+        flags.c.start_date,
         models.Encounter.created_at,
     )
 
@@ -418,15 +449,16 @@ _SORT_COLUMNS: dict[str, typing.Any] = {
     "status": models.Encounter.status,
     "scheduled_at": models.Encounter.scheduled_at,
     "closeness": models.Encounter.closeness,
-    "has_logs": models.Encounter.has_logs,
     "discipline": models.Encounter.discipline,
 }
 
 
-def _encounter_order(params: schemas.EncounterSearchParams) -> list[sa.UnaryExpression]:
+def _encounter_order(params: schemas.EncounterSearchParams, flags: sa.Subquery) -> list[sa.UnaryExpression]:
     """``params.sort`` with NULLs last either way, then the id in the same direction: a page never reshuffles."""
     if params.sort == "played_at":
-        key = _played_at_sort_key()
+        key = _played_at_sort_key(flags)
+    elif params.sort == "has_logs":
+        key = flags.c.has_logs
     elif params.sort in _SORT_COLUMNS:
         key = _SORT_COLUMNS[params.sort]
     else:
@@ -495,6 +527,20 @@ class EncounterService:
         """The encounter with ``entities`` loaded, or ``None``."""
         return await self.encounter_repo.get(session, id, options=encounter_entities(entities))
 
+    def _board_rows(self, flags: sa.Subquery, entities: list[str]) -> sa.Select:
+        """Reuse the board's logs and join the scoring rule instead of loading either ORM property per row."""
+        rule = models.ScoringRule
+        return (
+            self.encounter_repo.select()
+            .join(flags, flags.c.id == models.Encounter.id)
+            .outerjoin(rule, rule.id == models.Encounter.scoring_rule_id)
+            .options(
+                *encounter_entities(entities),
+                with_expression(models.Encounter.has_logs, flags.c.has_logs),
+                with_expression(models.Encounter.scoring_preset, rule.preset),
+            )
+        )
+
     async def get_all_encounters(
         self,
         session: AsyncSession,
@@ -503,29 +549,13 @@ class EncounterService:
         viewer_auth_user_id: int | None = None,
     ) -> tuple[typing.Sequence[models.Encounter], int]:
         """One page of encounters matching ``params``, and the total count."""
-        # Analytical: entity-driven joins + the shared filter builder + a DISTINCT count,
-        # paired so the page and its total always share one predicate set.
-        query = self.encounter_repo.select().options(*encounter_entities(params.entities))
-        total_query = sa.select(sa.func.count(sa.distinct(models.Encounter.id)))
-        query = join_encounter_entities(query, params.entities)
-        total_query = join_encounter_entities(total_query, params.entities)
-
-        query = _apply_encounter_filters(
-            query,
-            params,
-            workspace_id=workspace_id,
-            viewer_auth_user_id=viewer_auth_user_id,
-            joined_tournament="tournament" in params.entities,
+        flags = _board_flags(
+            params, datetime.now(UTC), workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id
         )
-        total_query = _apply_encounter_filters(
-            total_query,
-            params,
-            workspace_id=workspace_id,
-            viewer_auth_user_id=viewer_auth_user_id,
-            joined_tournament="tournament" in params.entities,
-        )
-
-        query = params.apply_pagination(query.order_by(*_encounter_order(params)))
+        filters = (_status_predicate(params.status, flags), *_toggle_clauses(params, flags).values())
+        total_query = sa.select(sa.func.count()).select_from(flags).where(*filters)
+        query = self._board_rows(flags, params.entities).where(*filters)
+        query = params.apply_pagination(query.order_by(*_encounter_order(params, flags)))
 
         return await execute_page_with_total(
             session,
@@ -542,19 +572,27 @@ class EncounterService:
         """:func:`played_at_expr` of each encounter, in one statement."""
         if not encounter_ids:
             return {}
+        observations = _observations(encounter_ids)
         rows = await session.execute(
-            sa.select(models.Encounter.id, played_at_expr()).where(models.Encounter.id.in_(encounter_ids))
+            sa.select(models.Encounter.id, played_at_expr(observations.c.last_map))
+            .select_from(models.Encounter)
+            .outerjoin(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
+            .outerjoin(observations, observations.c.encounter_id == models.Encounter.id)
+            .where(models.Encounter.id.in_(encounter_ids))
         )
         return dict(rows.all())
 
     async def is_final_by_encounter(
         self, session: AsyncSession, encounter_ids: typing.Sequence[int]
     ) -> dict[int, bool]:
-        """:func:`_is_final_condition` of each encounter, in one statement."""
+        """The board's final flag for each encounter, in one statement."""
         if not encounter_ids:
             return {}
+        finals = _finals(encounter_ids)
         rows = await session.execute(
-            sa.select(models.Encounter.id, _is_final_condition()).where(models.Encounter.id.in_(encounter_ids))
+            sa.select(models.Encounter.id, finals.c.encounter_id.is_not(None))
+            .outerjoin(finals, finals.c.encounter_id == models.Encounter.id)
+            .where(models.Encounter.id.in_(encounter_ids))
         )
         return dict(rows.all())
 
@@ -652,57 +690,42 @@ class EncounterService:
         """The overview's ``counts`` (``EncounterCountsRead``'s keys), ``completed_with_logs``, ``recent_completed``
         and its live strip (``live``): one aggregate statement and one strip read, whatever the filters."""
         now = datetime.now(UTC)
-        status_filter = _status_predicate(params.status, now) if params.status else sa.true()
-        toggles = _toggle_clauses(params, viewer_auth_user_id)
+        flags = _board_flags(
+            params, now, workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id, overview=True
+        )
+        status_filter = _status_predicate(params.status, flags)
+        toggles = _toggle_clauses(params, flags)
 
         def toggled(but: str | None = None) -> sa.ColumnElement[bool]:
             return sa.and_(sa.true(), *(clause for name, clause in toggles.items() if name != but))
 
         every = toggled()
-        completed = models.Encounter.status == enums.EncounterStatus.COMPLETED
-        has_logs = models.Encounter.has_logs.is_(True)
-        # The filters every count shares are the WHERE; the status and the toggles are per-count FILTERs, so the
-        # search runs once for all of them. A segment ignores the status and keeps the toggles; a toggle keeps the
-        # status and the other toggles, and forces itself on.
+        board = flags.c
+        # A segment ignores status; a toggle keeps status and the other toggles, and forces itself on.
         counts = (
             await session.execute(
-                _apply_encounter_filters(
-                    sa.select(
-                        sa.func.count().filter(every).label("all"),
-                        sa.func.count().filter(every, _live_condition(now)).label("live"),
-                        sa.func.count().filter(every, _upcoming_condition(now)).label("upcoming"),
-                        sa.func.count().filter(every, completed).label("completed"),
-                        sa.func.count()
-                        .filter(status_filter, toggled("is_final"), _is_final_condition())
-                        .label("finals"),
-                        sa.func.count()
-                        .filter(status_filter, toggled("is_upset"), _is_upset_condition())
-                        .label("upsets"),
-                        sa.func.count().filter(status_filter, toggled("has_logs"), has_logs).label("with_logs"),
-                        sa.func.count()
-                        .filter(status_filter, toggled("scope"), _my_team_condition(viewer_auth_user_id))
-                        .label("my_team"),
-                        sa.func.count().filter(every, completed, has_logs).label("completed_with_logs"),
-                        # The play date last: its correlated reads only run for a completed row.
-                        sa.func.count()
-                        .filter(every, completed, played_at_expr() >= now - _RECENT)
-                        .label("recent_completed"),
-                    ).select_from(models.Encounter),
-                    _without_status_and_toggles(params),
-                    workspace_id=workspace_id,
-                    viewer_auth_user_id=viewer_auth_user_id,
-                )
+                sa.select(
+                    sa.func.count().filter(every).label("all"),
+                    sa.func.count().filter(every, board.live).label("live"),
+                    sa.func.count().filter(every, board.upcoming).label("upcoming"),
+                    sa.func.count().filter(every, board.completed).label("completed"),
+                    sa.func.count().filter(status_filter, toggled("is_final"), board.is_final).label("finals"),
+                    sa.func.count().filter(status_filter, toggled("is_upset"), board.is_upset).label("upsets"),
+                    sa.func.count().filter(status_filter, toggled("has_logs"), board.has_logs).label("with_logs"),
+                    sa.func.count().filter(status_filter, toggled("scope"), board.my_team).label("my_team"),
+                    sa.func.count().filter(every, board.completed, board.has_logs).label("completed_with_logs"),
+                    sa.func.count()
+                    .filter(every, board.completed, board.played_at >= now - _RECENT)
+                    .label("recent_completed"),
+                ).select_from(flags)
             )
         ).one()
+        strip = _board_flags(params, now, workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id)
         live = (
             (
                 await session.execute(
-                    _apply_encounter_filters(
-                        self.encounter_repo.select().options(*encounter_entities(STRIP_ENTITIES)),
-                        replace(params, status="live"),
-                        workspace_id=workspace_id,
-                        viewer_auth_user_id=viewer_auth_user_id,
-                    )
+                    self._board_rows(strip, STRIP_ENTITIES)
+                    .where(strip.c.live, *_toggle_clauses(params, strip).values())
                     .order_by(models.Encounter.started_at.desc().nulls_last(), models.Encounter.id.desc())
                     .limit(_STRIP)
                 )
@@ -729,16 +752,14 @@ class EncounterService:
     ) -> int:
         """The overview's ``my_team`` count alone -- the one count that depends on the viewer whatever the scope --
         so the rest of the overview can be cached without one. The same clauses as its ``FILTER`` there."""
-        toggles = _toggle_clauses(params, viewer_auth_user_id)
-        toggles.pop("scope", None)
-        query = _apply_encounter_filters(
-            sa.select(sa.func.count()).select_from(models.Encounter),
-            _without_status_and_toggles(params),
-            workspace_id=workspace_id,
-        ).where(
-            _status_predicate(params.status, datetime.now(UTC)) if params.status else sa.true(),
-            *toggles.values(),
-            _my_team_condition(viewer_auth_user_id),
+        params = replace(params, scope="my_team")
+        flags = _board_flags(
+            params, datetime.now(UTC), workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id
+        )
+        query = (
+            sa.select(sa.func.count())
+            .select_from(flags)
+            .where(_status_predicate(params.status, flags), *_toggle_clauses(params, flags).values())
         )
         return int(await session.scalar(query) or 0)
 
@@ -751,17 +772,31 @@ class EncounterService:
         viewer_auth_user_id: int | None = None,
     ) -> dict[str, typing.Any]:
         """The analytics of the completed encounters ``params`` match (its status is forced to ``completed``): one
-        aggregate, the score lines, the maps and the closest strip -- four statements whatever the filters."""
-        params = replace(params, status=enums.EncounterStatus.COMPLETED.value)
-
-        def scoped(query: sa.Select) -> sa.Select:
-            return _apply_encounter_filters(
-                query, params, workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id
+        aggregate including score lines, the maps and the closest strip -- three statements whatever the filters."""
+        encounter = models.Encounter
+        # The analytics already read Encounter. Don't join it back to a board just to filter on status.
+        flags = None
+        if (
+            params.is_final is not None
+            or params.is_upset is not None
+            or params.has_logs is not None
+            or params.scope == "my_team"
+        ):
+            flags = _board_flags(
+                params, datetime.now(UTC), workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id
             )
 
-        encounter = models.Encounter
+        def scoped(query: sa.Select) -> sa.Select:
+            if flags is not None:
+                return query.join_from(encounter, flags, flags.c.id == encounter.id).where(
+                    flags.c.completed, *_toggle_clauses(params, flags).values()
+                )
+            if workspace_id is not None:
+                query = query.join_from(encounter, models.Tournament, encounter.tournament_id == models.Tournament.id)
+            query = query.where(encounter.status == enums.EncounterStatus.COMPLETED)
+            return _apply_encounter_filters(query, params, workspace_id=workspace_id)
+
         # The seat metrics read SEATS -- slot 1 against slot 2 -- so only a duel has them; a lobby has no two sides.
-        duel = encounter.slot_count == 2
         seat_one = aliased(models.EncounterTeam)
         seat_two = aliased(models.EncounterTeam)
         position = aliased(models.BracketEncounter)
@@ -769,10 +804,6 @@ class EncounterService:
 
         def seat(alias: typing.Any, slot: int) -> sa.ColumnElement[bool]:
             return sa.and_(alias.encounter_id == encounter.id, alias.slot == slot, alias.active.is_(True))
-
-        # Sweeps and series that went the distance only mean something past one map: every decided Bo1 is both.
-        # ``multi_map`` is their base, so a reader's rate is ``sweeps / multi_map``.
-        series = sa.and_(duel, encounter.best_of > 1, seat_one.score.isnot(None), seat_two.score.isnot(None))
 
         series_seconds = (
             sa.select(sa.func.sum(models.StatsMatch.duration_s))
@@ -784,66 +815,80 @@ class EncounterService:
             .correlate(encounter)
             .scalar_subquery()
         )
+        # The totals and the score lines share the same seats. Group scores separately so that sorting by
+        # score cannot reorder the floating-point inputs of either average.
+        series = scoped(
+            sa.select(
+                encounter.closeness,
+                encounter.slot_count,
+                encounter.best_of,
+                seat_one.score.label("first_score"),
+                seat_two.score.label("second_score"),
+                stage.id.label("stage_id"),
+                stage.stage_type,
+                series_seconds.label("seconds"),
+            )
+            .select_from(encounter)
+            .outerjoin(seat_one, seat(seat_one, 1))
+            .outerjoin(seat_two, seat(seat_two, 2))
+            .outerjoin(position, position.encounter_id == encounter.id)
+            .outerjoin(stage, stage.id == position.stage_id)
+        ).cte("series")
+        row = series.c
+        first, second = row.first_score, row.second_score
+        paired = sa.and_(row.slot_count == 2, first.is_not(None), second.is_not(None))
+        # Sweeps and series that went the distance only mean something past one map: every decided Bo1 is both.
+        multi_map = sa.and_(paired, row.best_of > 1)
+        winner = sa.cast(sa.func.greatest(first, second), sa.Integer).label("winner")
+        loser = sa.cast(sa.func.least(first, second), sa.Integer).label("loser")
+        scores = (
+            sa.select(winner, loser, sa.func.count().label("frequency"))
+            .where(paired)
+            .group_by(winner, loser)
+            .subquery()
+        )
+        score_lines = sa.select(
+            sa.func.json_agg(
+                aggregate_order_by(
+                    sa.func.json_build_array(scores.c.winner, scores.c.loser, scores.c.frequency),
+                    scores.c.frequency.desc(),
+                    scores.c.winner.desc(),
+                    scores.c.loser.asc(),
+                )
+            )
+        ).scalar_subquery()
+
         # ``[start, end)`` tenths, the last closed at 1: the bounds ``closeness_min`` reads, so a bucket's click
         # filters the list to what it counted.
         buckets = [
-            sa.and_(encounter.closeness >= index / 10, encounter.closeness < (index + 1) / 10)
+            sa.and_(row.closeness >= index / 10, row.closeness < (index + 1) / 10)
             if index < 9
-            else encounter.closeness >= index / 10
+            else row.closeness >= index / 10
             for index in range(10)
         ]
         kinds = {
             # An FFA league's items are groups too.
-            "groups": stage.stage_type.in_([enums.StageType.ROUND_ROBIN, enums.StageType.FFA_LEAGUE]),
-            "playoffs": stage.stage_type.in_([enums.StageType.SINGLE_ELIMINATION, enums.StageType.DOUBLE_ELIMINATION]),
-            "swiss": stage.stage_type.in_([enums.StageType.SWISS, enums.StageType.INDIVIDUAL_SWISS]),
-            "unassigned": stage.id.is_(None),
+            "groups": row.stage_type.in_([enums.StageType.ROUND_ROBIN, enums.StageType.FFA_LEAGUE]),
+            "playoffs": row.stage_type.in_([enums.StageType.SINGLE_ELIMINATION, enums.StageType.DOUBLE_ELIMINATION]),
+            "swiss": row.stage_type.in_([enums.StageType.SWISS, enums.StageType.INDIVIDUAL_SWISS]),
+            "unassigned": row.stage_id.is_(None),
         }
         totals = (
             await session.execute(
-                scoped(
-                    sa.select(
-                        sa.func.count().label("completed"),
-                        sa.func.avg(encounter.closeness).label("avg_closeness"),
-                        # A series with no parsed log sums to NULL, which avg() skips.
-                        sa.func.avg(series_seconds).label("avg_series_seconds"),
-                        sa.func.count().filter(series).label("multi_map"),
-                        sa.func.count()
-                        .filter(
-                            series, sa.or_(seat_one.score == 0, seat_two.score == 0), seat_one.score != seat_two.score
-                        )
-                        .label("sweeps"),
-                        sa.func.count()
-                        .filter(series, seat_one.score + seat_two.score == encounter.best_of)
-                        .label("went_distance"),
-                        *(
-                            sa.func.count().filter(bucket).label(f"bucket_{index}")
-                            for index, bucket in enumerate(buckets)
-                        ),
-                        *(sa.func.count().filter(clause).label(f"kind_{kind}") for kind, clause in kinds.items()),
-                    )
-                    .select_from(encounter)
-                    .outerjoin(seat_one, seat(seat_one, 1))
-                    .outerjoin(seat_two, seat(seat_two, 2))
-                    .outerjoin(position, position.encounter_id == encounter.id)
-                    .outerjoin(stage, stage.id == position.stage_id)
+                sa.select(
+                    sa.func.count().label("completed"),
+                    sa.func.avg(row.closeness).label("avg_closeness"),
+                    # A series with no parsed log sums to NULL, which avg() skips.
+                    sa.func.avg(row.seconds).label("avg_series_seconds"),
+                    sa.func.count().filter(multi_map).label("multi_map"),
+                    sa.func.count().filter(multi_map, sa.or_(first == 0, second == 0), first != second).label("sweeps"),
+                    sa.func.count().filter(multi_map, first + second == row.best_of).label("went_distance"),
+                    *(sa.func.count().filter(bucket).label(f"bucket_{index}") for index, bucket in enumerate(buckets)),
+                    *(sa.func.count().filter(clause).label(f"kind_{kind}") for kind, clause in kinds.items()),
+                    score_lines.label("score_lines"),
                 )
             )
         ).one()
-
-        winner = sa.cast(sa.func.greatest(seat_one.score, seat_two.score), sa.Integer).label("winner")
-        loser = sa.cast(sa.func.least(seat_one.score, seat_two.score), sa.Integer).label("loser")
-        score_lines = await session.execute(
-            scoped(
-                sa.select(winner, loser, sa.func.count())
-                .select_from(encounter)
-                .join(seat_one, seat(seat_one, 1))
-                .join(seat_two, seat(seat_two, 2))
-                .where(duel)
-            )
-            .group_by(winner, loser)
-            .order_by(sa.func.count().desc(), winner.desc(), loser.asc())
-        )
         hot_maps = await session.execute(
             scoped(
                 sa.select(models.CatalogEntity.name, sa.func.count(models.StatsMatch.id))
@@ -905,7 +950,7 @@ class EncounterService:
             "stage_kinds": sorted(
                 ((kind, count) for kind, count in stage_kinds if count), key=lambda item: item[1], reverse=True
             ),
-            "score_lines": [tuple(row) for row in score_lines],
+            "score_lines": [tuple(line) for line in totals.score_lines or ()],
             "hot_maps": [tuple(row) for row in hot_maps],
             "closest": closest,
         }
