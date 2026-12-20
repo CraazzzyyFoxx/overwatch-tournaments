@@ -100,7 +100,7 @@ class BaseServiceSettings(BaseSettings):
     db_workload: typing.Literal["oltp", "olap"] = "oltp"
     db_oltp_work_mem: typing.Annotated[str, Field(pattern=r"^[1-9][0-9]*(kB|MB|GB)$")] = "8MB"
     db_olap_work_mem: typing.Annotated[str, Field(pattern=r"^[1-9][0-9]*(kB|MB|GB)$")] = "32MB"
-    db_olap_pool_size: typing.Annotated[int, Field(ge=1)] = 4
+    db_olap_pool_size: typing.Annotated[int, Field(ge=1)] = 8
 
     # Logging
     log_level: str = "info"
