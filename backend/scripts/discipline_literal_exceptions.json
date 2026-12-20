@@ -265,7 +265,7 @@
       "path": "backend/stats-service/src/services/user/queries/encounters.py",
       "rule": "catalog-label",
       "token": "hero_id",
-      "context": "f.entity_id.label(\"hero_id\"),",
+      "context": "facts.c.entity_id.label(\"hero_id\"),",
       "count": 1,
       "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
       "owner": "P9",
