@@ -800,61 +800,54 @@ class UserProfileQueries(DisciplineQueries):
                     )
                 ).label("winrate"),
                 sa.func.count(sa.distinct(teammate_encounters.c.tournament_id)).label("tournaments"),
+                sa.func.count().over().label("total"),
             )
             .group_by(teammate_encounters.c.teammate_id)
             .having(sa.func.count(sa.distinct(teammate_encounters.c.tournament_id)) > 1)
         ).cte("teammates_query")
 
-        # Teammate "MVP" column is the per-match ImpactRank average (a match without one does not count), same as
-        # services.user.queries.encounters.get_roster_avg_mvp_bulk. First collapse each match's rows into one
-        # (impact_rank, kda) pair via an outer join (keeps a teammate with zero stat rows in the result with
-        # NULLs), THEN average per teammate.
+        # Facts use historical team seats, not only the active seats used to compute win rate.
+        # Resolve both kinds of seat before joining facts so we only need one member/stat scan.
+        seats = sa.union_all(
+            sa.select(shared_teams.c.teammate_id, models.EncounterTeam.id.label("seat_id"))
+            .select_from(shared_teams)
+            .join(models.EncounterTeam, models.EncounterTeam.team_id == shared_teams.c.team_id),
+            sa.select(shared_lobbies.c.teammate_id, shared_lobbies.c.seat_id),
+        ).subquery("teammate_seats")
         teammate_codes = [enums.LogStatsName.ImpactRank, enums.LogStatsName.KDA]
-        facts = self._facts
-
-        def teammate_facts(units: sa.CTE, together: sa.ColumnElement[bool]) -> sa.Select:
-            """The teammate's facts in the matches played ``together`` with the user in ``units``."""
-            return (
-                sa.select(
-                    units.c.teammate_id.label("user_id"),
-                    facts.c.match_id,
-                    facts.c.stat_code,
-                    facts.c.value,
-                )
-                .select_from(units)
-                .join(teammates_query, teammates_query.c.user_id == units.c.teammate_id)
-                .outerjoin(
-                    facts,
-                    sa.and_(
-                        together,
-                        facts.c.player_id == units.c.teammate_id,
-                        facts.c.segment == 0,
-                        facts.c.entity_id.is_(None),
-                        facts.c.stat_code.in_(teammate_codes),
-                        # The same stats by id: lets the fact index probe (member, stat) directly instead of reading
-                        # every stat of each match and joining stat_def per row (44k lookups for a 950-match career).
-                        facts.c.stat_id.in_(
-                            sa.select(models.StatDef.id).where(
-                                models.StatDef.discipline == self.discipline, models.StatDef.code.in_(teammate_codes)
-                            )
-                        ),
-                    ),
-                )
+        # Probe the covering index once per (member, stat), before matching seats. Defer player_facts'
+        # match and encounter owner checks until after excluding matches played on other teams.
+        wm, f, d = models.WorkspaceMember, models.StatsFact, models.StatDef
+        facts = (
+            sa.select(
+                wm.player_id, wm.workspace_id, f.match_id, f.encounter_team_id, d.code.label("stat_code"), f.value
             )
-
-        fact_rows = sa.union_all(
-            teammate_facts(shared_teams, facts.c.tournament_team_id == shared_teams.c.team_id),
-            teammate_facts(shared_lobbies, facts.c.encounter_team_id == shared_lobbies.c.seat_id),
-        ).subquery("teammate_fact_rows")
+            .select_from(teammates_query)
+            .join(wm, wm.player_id == teammates_query.c.user_id)
+            .join(f, f.workspace_member_id == wm.id)
+            .join(d, d.id == f.stat_id)
+            .where(f.segment == 0, f.entity_id.is_(None), d.discipline == self.discipline, d.code.in_(teammate_codes))
+            .cte("teammate_facts")
+            .prefix_with("MATERIALIZED")
+        )
+        m, e = models.StatsMatch, models.Encounter
         stats_per_match = (
             sa.select(
-                fact_rows.c.user_id,
-                fact_rows.c.match_id,
-                sa.func.max(sa.case((fact_rows.c.stat_code == enums.LogStatsName.ImpactRank, fact_rows.c.value))).label(
-                    "impact_rank"
-                ),
-                sa.func.max(sa.case((fact_rows.c.stat_code == enums.LogStatsName.KDA, fact_rows.c.value))).label("kda"),
-            ).group_by(fact_rows.c.user_id, fact_rows.c.match_id)
+                facts.c.player_id.label("user_id"),
+                facts.c.match_id,
+                sa.func.max(facts.c.value)
+                .filter(facts.c.stat_code == enums.LogStatsName.ImpactRank)
+                .label("impact_rank"),
+                sa.func.max(facts.c.value).filter(facts.c.stat_code == enums.LogStatsName.KDA).label("kda"),
+            )
+            .join(
+                seats,
+                sa.and_(facts.c.encounter_team_id == seats.c.seat_id, facts.c.player_id == seats.c.teammate_id),
+            )
+            .join(m, sa.and_(m.id == facts.c.match_id, m.workspace_id == facts.c.workspace_id))
+            .join(e, sa.and_(e.id == m.encounter_id, e.workspace_id == m.workspace_id, e.discipline == m.discipline))
+            .where(m.discipline == self.discipline)
+            .group_by(facts.c.player_id, facts.c.match_id)
         ).cte("teammate_stats_per_match")
 
         mvp_placement = stats_per_match.c.impact_rank
@@ -904,8 +897,6 @@ class UserProfileQueries(DisciplineQueries):
             .prefix_with("MATERIALIZED")
         )
 
-        count_query = sa.select(sa.func.count(teammates_query.c.user_id))
-
         query = (
             sa.select(
                 models.User,
@@ -914,14 +905,19 @@ class UserProfileQueries(DisciplineQueries):
                 maps_query.c.maps,
                 stats_query.c.impact_rank,
                 stats_query.c.kda,
+                teammates_query.c.total,
             )
             .select_from(teammates_query)
             .join(models.User, models.User.id == teammates_query.c.user_id)
-            .join(stats_query, stats_query.c.user_id == teammates_query.c.user_id)
+            # A teammate with no observed stats still has a win rate and maps.
+            .outerjoin(stats_query, stats_query.c.user_id == teammates_query.c.user_id)
             .join(maps_query, maps_query.c.user_id == teammates_query.c.user_id)
         )
 
         query = params.apply_pagination_sort(query)
-        result = await session.execute(query)
-        count_result = await session.execute(count_query)
-        return result.all(), count_result.scalar_one()  # type: ignore
+        rows = (await session.execute(query)).all()
+        # An empty page has no window count (including an offset beyond the last page).
+        if not rows:
+            count_query = sa.select(sa.func.count(teammates_query.c.user_id))
+            return [], (await session.execute(count_query)).scalar_one()
+        return [row[:-1] for row in rows], rows[0].total

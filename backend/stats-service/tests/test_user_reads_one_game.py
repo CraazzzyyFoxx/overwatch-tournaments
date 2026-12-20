@@ -176,6 +176,13 @@ class UserReadsOneGameTest(IsolatedAsyncioTestCase):
         self.assertEqual(tournaments, 2)
         self.assertAlmostEqual(float(winrate), 5 / 6)
 
+    async def test_empty_teammate_page_keeps_the_total(self) -> None:
+        rows, total = await UserProfileQueries.of(OW).get_best_teammates(
+            self.session, self.users["a"].id, pagination.PaginationSortParams(page=2, per_page=1), self.ws.id
+        )
+        self.assertEqual(rows, [])
+        self.assertEqual(total, 1)
+
     async def test_overview_achievement_counts_are_the_games_rules(self) -> None:
         ids = self._ids("a", "b", "c")
         self.assertEqual(
