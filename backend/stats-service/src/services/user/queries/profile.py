@@ -559,17 +559,14 @@ class UserProfileQueries(DisciplineQueries):
                 eligible_stats.c.stat_code,
                 eligible_stats.c.match_id,
                 eligible_stats.c.value,
-                sa.func.row_number()
-                .over(
-                    partition_by=[
-                        eligible_stats.c.entity_id,
-                        eligible_stats.c.stat_code,
-                    ],
-                    order_by=[direction_score.desc(), eligible_stats.c.match_id.desc()],
-                )
-                .label("row_num"),
             )
-            .select_from(eligible_stats)
+            .ext(distinct_on(eligible_stats.c.entity_id, eligible_stats.c.stat_code))
+            .order_by(
+                eligible_stats.c.entity_id,
+                eligible_stats.c.stat_code,
+                direction_score.desc(),
+                eligible_stats.c.match_id.desc(),
+            )
             .cte("hero_stats_ranked")
         )
 
@@ -596,10 +593,8 @@ class UserProfileQueries(DisciplineQueries):
                     models.CatalogEntity.discipline == self.discipline,
                 ),
             )
-            .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
-            .join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
+            .join(models.Tournament, models.Tournament.id == self._matches.c.tournament_id)
             .where(models.Tournament.discipline == self.discipline)
-            .where(ranked_cte.c.row_num == 1)
             .cte("best_result_cte")
             .prefix_with("MATERIALIZED")
         )
