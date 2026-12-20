@@ -24,9 +24,10 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
         async def op(session: Any) -> Any:
             qp = build_query_model(schemas.AchievementListQueryParams, data.get("query"))
             params = pagination.PaginationSortParams(**qp.model_dump(exclude={"discipline"}))
-            return await achievement_service.get_all(
-                session, params, workspace_id=c.q_workspace_id(data), discipline=qp.discipline
-            )
+            async with c.olap(session) as olap:
+                return await achievement_service.get_all(
+                    olap, params, workspace_id=c.q_workspace_id(data), discipline=qp.discipline
+                )
 
         return await c.envelope(logger, "achievements.list", op, session_factory=_SF)
 
@@ -76,15 +77,16 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             # Optional: a profile reads one game's rules (earned AND locked); absent or "all" keeps every game (admin
             # hub). A code no module declares is 404 `discipline_not_installed`, never an empty list.
             discipline = c.optional_discipline(data)
-            return await achievement_service.get_user_achievements(
-                session,
-                c.require_id(data),
-                c.q(data, "entities") or [],
-                tournament_id=tournament_id,
-                without_tournament=without_tournament,
-                workspace_id=c.q_workspace_id(data),
-                include_locked=c.q1(data, "include_locked", c.qbool, False),
-                discipline=discipline,
-            )
+            async with c.olap(session) as olap:
+                return await achievement_service.get_user_achievements(
+                    olap,
+                    c.require_id(data),
+                    c.q(data, "entities") or [],
+                    tournament_id=tournament_id,
+                    without_tournament=without_tournament,
+                    workspace_id=c.q_workspace_id(data),
+                    include_locked=c.q1(data, "include_locked", c.qbool, False),
+                    discipline=discipline,
+                )
 
         return await c.envelope(logger, "achievements.user", op, session_factory=_SF)

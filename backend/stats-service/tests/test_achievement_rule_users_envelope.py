@@ -23,7 +23,7 @@ def test_rule_users_reply_carries_page_and_per_page(monkeypatch: pytest.MonkeyPa
         scalar=AsyncMock(return_value=0),
         execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [])),
     )
-    monkeypatch.setattr(achievements_rpc, "_SF", session_factory(session))
+    monkeypatch.setattr(achievements_rpc, "_OLAP_SF", session_factory(session))
     monkeypatch.setattr(
         achievements_rpc.achievement_rule_service.rule_repo,
         "get",

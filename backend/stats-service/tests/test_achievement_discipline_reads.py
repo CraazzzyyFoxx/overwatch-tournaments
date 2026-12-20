@@ -311,13 +311,18 @@ class DisciplineFilterTests(_TwoGames):
         without a game."""
         from unittest.mock import patch
 
+        from src.core import db
         from src.rpc import achievement_reads
         from tests._fakes import session_factory
         from tests.conftest import RpcHarness
 
         harness = RpcHarness().register(achievement_reads)
         query = {"per_page": ["-1"], "sort": ["rarity"], "entities": ["count"]}
-        with patch.object(achievement_reads, "_SF", session_factory(self.session)):
+        # The list runs on an olap session (``src.rpc._common.olap``): both factories hand out the test's session.
+        with (
+            patch.object(achievement_reads, "_SF", session_factory(self.session)),
+            patch.object(db, "olap_session_maker", session_factory(self.session)),
+        ):
             everything = await harness.call("rpc.stats.achievements.list", {"query": query})
             one_game = await harness.call("rpc.stats.achievements.list", {"query": {**query, "discipline": [LOL]}})
         self.assertEqual({OW, LOL}, {row["discipline"] for row in everything["data"]["results"]})

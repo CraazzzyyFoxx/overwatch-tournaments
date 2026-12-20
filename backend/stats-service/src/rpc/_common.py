@@ -8,8 +8,12 @@ single source of truth. ``require_discipline``/``optional_discipline``, ``gate_t
 
 from __future__ import annotations
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from functools import partial
 from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException
@@ -43,6 +47,7 @@ from shared.services.workspace_scope import (
     require_workspace_scope,
     resolve_workspace_context,
 )
+from src.core import db
 
 __all__ = (
     "identity_user_id",
@@ -65,9 +70,22 @@ __all__ = (
     "optional_discipline",
     "analytics_context",
     "envelope",
+    "olap",
 )
 
 envelope = partial(_envelope, service="stats")
+
+
+@asynccontextmanager
+async def olap(session: AsyncSession) -> AsyncGenerator[AsyncSession]:
+    """A session of the olap engine (``src.core.db``) for a read's large aggregate, after its checks on ``session``.
+
+    Commits ``session`` first, so the checks' transaction does not hold its pgBouncer server connection idle while the
+    aggregate runs. The olap session connects on its first statement: a cache hit never waits for an olap connection.
+    """
+    await session.commit()
+    async with db.olap_session_maker() as olap_session:
+        yield olap_session
 
 
 #: ``?discipline=all`` (old links, an explicit "every game") reads as no parameter (spec §4.1).

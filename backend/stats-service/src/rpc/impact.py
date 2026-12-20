@@ -11,7 +11,8 @@ from src.core import db
 
 from . import _common as c
 
-_SF = db.async_session_maker
+# The baseline recompute aggregates facts inline: the olap class (``src.core.db``).
+_SF = db.olap_session_maker
 
 
 def register(broker: Any, logger: Any) -> None:
