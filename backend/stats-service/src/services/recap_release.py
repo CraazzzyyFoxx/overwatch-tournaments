@@ -7,11 +7,11 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import delete, exists, insert, literal, select, text, update
-from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from shared.models import AuthUser, RecapInvitation, RecapProfile, RecapSeason, User, Workspace
+from shared.models import RecapProfile, RecapSeason, User, Workspace
+from shared.repository import RecapRepository
 from shared.services.notifications import PersonalNotification, notify_users
 
 from ..core import db
@@ -19,6 +19,7 @@ from . import recap_announcement
 from .recap_export import build_export
 
 FIRST_YEAR = 2026
+_repo = RecapRepository()
 _READY_COUNTS = ("tournaments", "series", "mixes", "rounds")
 
 
@@ -95,25 +96,7 @@ async def save_snapshot(session: AsyncSession, data: dict[str, Any], today: date
         scopes[sid] = {"name": scope["name"], "community": scope["community"]}
         for player in scope["players"]:
             profiles[int(player["id"])][sid] = player
-    values = {"built_on": today, "scopes": scopes}
-    stmt = (
-        pg_insert(RecapSeason)
-        .values(year=year, **values)
-        .on_conflict_do_update(
-            index_elements=[RecapSeason.year],
-            set_=values,
-            where=RecapSeason.built_on <= date(year, 12, 31),
-        )
-        .returning(RecapSeason.year)
-    )
-    if await session.scalar(stmt) is None:
-        return
-    await session.execute(delete(RecapProfile).where(RecapProfile.year == year))
-    if profiles:
-        await session.execute(
-            insert(RecapProfile),
-            [{"player_id": pid, "year": year, "stories": stories} for pid, stories in profiles.items()],
-        )
+    await _repo.save_season(session, year=year, built_on=today, scopes=scopes, profiles=profiles)
 
 
 async def notify_ready(session: AsyncSession, year: int, today: date) -> int:
@@ -125,30 +108,12 @@ async def notify_ready(session: AsyncSession, year: int, today: date) -> int:
     built for the launch (preview), or whose aggregate is hidden, notifies nobody, and a settled one is one cheap
     anti-join.
     """
-    season = await session.get(RecapSeason, year)
+    season = await _repo.season(session, year)
     if not season or phase(season, today) == "preview":
         return 0
     if "all" not in visible_scopes(season.scopes, await public_spaces(session)):
         return 0
-    claim = (
-        pg_insert(RecapInvitation)
-        .from_select(
-            ["owner_id", "year"],
-            select(AuthUser.id, literal(year))
-            .select_from(RecapProfile)
-            .join(User, User.id == RecapProfile.player_id)
-            .join(AuthUser, AuthUser.id == User.auth_user_id)
-            .where(
-                RecapProfile.year == year,
-                RecapProfile.stories.has_key("all"),
-                AuthUser.is_active,
-                ~exists().where(RecapInvitation.owner_id == AuthUser.id, RecapInvitation.year == year),
-            ),
-        )
-        .on_conflict_do_nothing()
-        .returning(RecapInvitation.owner_id)
-    )
-    claimed = (await session.scalars(claim)).all()
+    claimed = await _repo.claim_invitations(session, year)
     if not claimed:
         return 0
     stories = await session.execute(
@@ -191,16 +156,5 @@ async def tick() -> None:
     if today.month != 12 or today.day < 25 or not recap_announcement.is_configured():
         return
     async with db.async_session_maker.begin() as session:
-        claim = (
-            update(RecapSeason)
-            .where(
-                RecapSeason.year == today.year,
-                RecapSeason.built_on == today,
-                RecapSeason.scopes["all"].is_not(None),
-                RecapSeason.announced.is_(False),
-            )
-            .values(announced=True)
-            .returning(RecapSeason.year)
-        )
-        if await session.scalar(claim):
+        if await _repo.claim_announcement(session, today.year, today):
             await recap_announcement.announce(today.year)

@@ -80,6 +80,7 @@ from .ranks import (
     RankFetchLogRepository,
     RankSnapshotRepository,
 )
+from .recap import RecapRepository
 from .registration import (
     RegistrationEntryRepository,
     RegistrationNoteAttachmentRepository,
@@ -266,6 +267,7 @@ __all__ = (
     "QuotaPlanLimitRepository",
     "QuotaPlanRepository",
     "QuotaWorkspaceLimitRepository",
+    "RecapRepository",
     "RankAccountStateRepository",
     "RankFetchLogRepository",
     "RankSnapshotRepository",
