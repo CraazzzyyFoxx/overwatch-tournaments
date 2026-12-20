@@ -8,7 +8,6 @@ profile query with DivisionByZeroError.
 from __future__ import annotations
 
 import inspect
-from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 
 from sqlalchemy.dialects import postgresql
@@ -17,8 +16,8 @@ from src.services.statistics.queries import StatisticsQueries
 
 
 class _Capture:
-    def first(self):
-        return None
+    def all(self):
+        return []
 
 
 class _Session:
@@ -33,7 +32,7 @@ class _Session:
 class TournamentWinrateNullifTests(IsolatedAsyncioTestCase):
     async def test_winrate_sql_nullif_protects_zero_maps(self) -> None:
         session = _Session()
-        await StatisticsQueries.of("overwatch").get_tournament_winrate(session, SimpleNamespace(id=1), user_id=1)
+        await StatisticsQueries.of("overwatch").get_tournament_winrates(session, 1)
         sql = str(session.statement.compile(dialect=postgresql.dialect())).lower()
         self.assertIn("nullif", sql)
 
