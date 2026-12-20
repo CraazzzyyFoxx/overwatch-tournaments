@@ -1,0 +1,186 @@
+// @vitest-environment happy-dom
+//
+// The year-in-review row in the real inbox panel: a personal "recap.ready"
+// reads as a headline, a count-aware sentence in correct Russian plurals and a
+// CTA; clicking it marks it read and goes to /recap/{year}; a payload whose year
+// cannot be a route renders a plain, unlinked row.
+import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import en from "@/i18n/messages/en.json";
+import ru from "@/i18n/messages/ru.json";
+import type { UseNotificationsResult } from "@/hooks/useNotifications";
+import type { NotificationItem } from "@/types/notification.types";
+
+import NotificationPanel from "./NotificationPanel";
+
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/" }));
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    onClick,
+    children,
+    ...rest
+  }: {
+    href: string;
+    onClick?: () => void;
+    children: ReactNode;
+  }) => (
+    <a
+      href={href}
+      onClick={(event) => {
+        event.preventDefault();
+        onClick?.();
+        navigated.push(href);
+      }}
+      {...rest}
+    >
+      {children}
+    </a>
+  )
+}));
+vi.mock("@/hooks/useMinuteClock", () => ({ useMinuteClock: () => null }));
+vi.mock("@/components/ui/image", () => ({ default: () => null }));
+vi.mock("@/components/notifications/NotificationActions", () => ({
+  NotificationActions: () => null
+}));
+vi.mock("@/stores/workspace.store", () => ({
+  useWorkspaceStore: (select: (state: unknown) => unknown) =>
+    select({ workspaces: [], fetchWorkspaces: () => {}, hostLockedWorkspaceId: null })
+}));
+
+const navigated: string[] = [];
+const mounted: Root[] = [];
+
+const recap = (payload: Record<string, unknown>, is_read = false): NotificationItem => ({
+  id: 7,
+  audience: "user",
+  kind: "recap.ready",
+  payload,
+  workspace_id: null,
+  published_at: "2026-12-31T09:00:00Z",
+  expires_at: null,
+  is_read
+});
+
+async function render(locale: "en" | "ru", item: NotificationItem, markOneRead = vi.fn()) {
+  const inbox = {
+    items: [item],
+    unreadCount: item.is_read ? 0 : 1,
+    isLoading: false,
+    hasData: true,
+    isError: false,
+    isFetching: false,
+    retry: () => {},
+    markAllRead: () => {},
+    markOneRead,
+    isMarkingRead: false,
+    markingId: null,
+    markReadStatus: "idle",
+    retryMarkRead: () => {},
+    hasMore: false,
+    loadMore: () => {},
+    isLoadingMore: false,
+    isLoadMoreError: false,
+    deleteOne: () => {},
+    clearRead: () => {},
+    isDeleting: false,
+    deletingId: null,
+    deleteStatus: "idle",
+    retryDelete: () => {}
+  } satisfies UseNotificationsResult;
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  mounted.push(root);
+  await act(async () => {
+    root.render(
+      <NextIntlClientProvider locale={locale} messages={locale === "ru" ? ru : en} timeZone="UTC">
+        <NotificationPanel inbox={inbox} isPhone={false} onClose={() => {}} />
+      </NextIntlClientProvider>
+    );
+  });
+  return container;
+}
+
+beforeEach(() => {
+  navigated.length = 0;
+});
+
+afterEach(async () => {
+  await act(async () => {
+    for (const root of mounted.splice(0)) root.unmount();
+  });
+  document.body.innerHTML = "";
+});
+
+describe("recap.ready in the bell", () => {
+  it("greets by year with the personal counts, and opens the recap marked read", async () => {
+    const markOneRead = vi.fn();
+    const text = await render(
+      "ru",
+      recap({ year: 2026, tournaments: 14, series: 73, mixes: 2, rounds: 9 }),
+      markOneRead
+    );
+    const link = text.querySelector<HTMLAnchorElement>('a[href="/recap/2026"]');
+
+    expect(link?.textContent).toContain("Ваши итоги 2026 года готовы!");
+    expect(link?.textContent).toContain(
+      "14 турниров, 73 серии и целый год воспоминаний. Узнайте, какой титул вы получили."
+    );
+    expect(link?.textContent).toContain("Открыть Recap");
+
+    await act(async () => link?.click());
+    expect(markOneRead).toHaveBeenCalledWith(7);
+    expect(navigated).toEqual(["/recap/2026"]);
+  });
+
+  it("declines Russian counts by the number, not as a fixed plural", async () => {
+    const body = async (tournaments: number, series: number) =>
+      (await render("ru", recap({ year: 2026, tournaments, series }))).querySelector("ol a")
+        ?.textContent ?? "";
+
+    expect(await body(1, 21)).toContain("1 турнир, 21 серия и");
+    expect(await body(2, 3)).toContain("2 турнира, 3 серии и");
+    expect(await body(5, 11)).toContain("5 турниров, 11 серий и");
+  });
+
+  it("speaks English with the same stats", async () => {
+    const link = (
+      await render("en", recap({ year: 2026, tournaments: 1, series: 73 }))
+    ).querySelector("ol a");
+
+    expect(link?.textContent).toContain("Your 2026 Recap is ready!");
+    expect(link?.textContent).toContain("1 tournament, 73 series and a whole year of memories.");
+    expect(link?.textContent).toContain("Open Recap");
+  });
+
+  it("talks about mixes for a mix-only player and stays gentle when there is almost nothing", async () => {
+    const mixOnly = (
+      await render("ru", recap({ year: 2026, tournaments: 0, series: 0, mixes: 4, rounds: 31 }))
+    ).querySelector("ol a");
+    expect(mixOnly?.textContent).toContain("4 микса, 31 раунд и целый год воспоминаний.");
+    expect(mixOnly?.textContent).not.toMatch(/\b0 турнир/);
+
+    const quiet = (await render("ru", recap({ year: 2026 }))).querySelectorAll("ol a");
+    expect(quiet[quiet.length - 1]?.textContent).toContain(
+      "Год выдался тихим, но ваш Recap уже готов."
+    );
+  });
+
+  it("renders an unlinked generic row when the year is not a valid route", async () => {
+    const container = await render("en", recap({ year: "../admin", tournaments: 3 }));
+
+    expect(container.querySelector('a[href*="recap"]')).toBeNull();
+    expect(container.querySelector("ol a")).toBeNull();
+    expect(container.textContent).toContain(en.notifications.unknownKind);
+  });
+});

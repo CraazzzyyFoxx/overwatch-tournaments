@@ -58,10 +58,10 @@ class RenderDiscordTests(TestCase):
     def test_every_deliverable_kind_is_translated_in_both_locales(self) -> None:
         """A kind without a template is a notification that silently never sends.
 
-        ``announcement.published`` is the one exception: operator text already
-        carries its own copy and never leaves the app.
+        ``announcement.published`` (operator text already carries its own copy)
+        and ``recap.ready`` (bell only) never leave the app.
         """
-        deliverable = set(NOTIFICATION_KINDS) - {"announcement.published"}
+        deliverable = set(NOTIFICATION_KINDS) - {"announcement.published", "recap.ready"}
 
         for locale in ("ru", "en"):
             self.assertEqual(set(TEMPLATES[locale]), deliverable, locale)
@@ -483,3 +483,41 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
         """A publisher bug fails the same way on every retry: not a requeue loop."""
         self.assertIsNone(await self.render(payload={}))
         self.assertIsNone(await self.render(payload=[]))
+
+
+class RecapAnnouncementCardTests(TestCase):
+    PAYLOAD = {
+        "title": "Итоги 2026 года уже на сайте",
+        "text": "Откройте свои итоги.",
+        "url": f"{SITE}/recap/2026",
+        "label": "Открыть итоги года",
+    }
+
+    def test_card_carries_the_text_and_one_link_to_our_site(self) -> None:
+        from src.render.recap import render_recap
+
+        card = render_recap(self.PAYLOAD, site_url=f"{SITE}/")
+
+        self.assertIn("Итоги 2026 года", card.text)
+        self.assertEqual([[f"{SITE}/recap/2026"]], [[button.url for button in row] for row in card.rows])
+
+    def test_a_link_off_our_site_or_a_broken_payload_renders_nothing(self) -> None:
+        from src.render.recap import render_recap
+
+        for payload in (
+            {**self.PAYLOAD, "url": "https://evil.example/recap/2026"},
+            {**self.PAYLOAD, "url": f"{SITE}.evil.example/recap/2026"},
+            {**self.PAYLOAD, "url": "javascript:alert(1)"},
+            {**self.PAYLOAD, "title": ""},
+            {k: v for k, v in self.PAYLOAD.items() if k != "url"},
+            None,
+        ):
+            with self.subTest(payload=payload):
+                self.assertIsNone(render_recap(payload, site_url=SITE))
+
+    def test_text_cannot_style_the_message(self) -> None:
+        from src.render.recap import render_recap
+
+        card = render_recap({**self.PAYLOAD, "text": "[x](https://evil.example)"}, site_url=SITE)
+
+        self.assertNotIn("[x](", card.text)

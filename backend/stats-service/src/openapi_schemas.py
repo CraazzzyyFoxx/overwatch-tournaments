@@ -30,6 +30,10 @@ _DISCIPLINE = QueryParam("discipline", required=True, description="Installed dis
 # A list read's optional game (spec §8.1): absent or "all" is every game.
 _OPTIONAL_DISCIPLINE = QueryParam("discipline", description='Installed discipline code; absent or "all": every game')
 
+# Annual recap: `scope` is `all` or a numeric workspace id; `kind` is the card kind.
+_RECAP_SCOPE = QueryParam("scope", description="`all` or a numeric workspace id")
+_RECAP_KIND = QueryParam("kind", required=True, description="Card kind: `personal`, `awards` or `duo`")
+
 OPERATIONS: dict[str, Op] = {
     # ── canonical match ingest: the public request is the bare owt.match/1 document ─
     "rpc.stats.ingest.submit": Op(request=MatchDoc, response=schemas.IngestJobRead),
@@ -305,4 +309,14 @@ OPERATIONS: dict[str, Op] = {
         ),
     ),
     "rpc.stats.achievements.users": Op(response=Paginated[schemas.AchievementEarned], query=PaginationQueryParams),
+    # ── annual recap (responses are described in prose: the payloads are domain documents, not schema models) ─────
+    "rpc.stats.recap.story": Op(
+        query_params=(
+            _RECAP_SCOPE,
+            QueryParam("player_id", "integer", description="Superuser preview of another player"),
+        )
+    ),
+    "rpc.stats.recap.community": Op(query_params=(_RECAP_SCOPE,)),
+    "rpc.stats.recap.publish": Op(query_params=(_RECAP_SCOPE, _RECAP_KIND)),
+    "rpc.stats.recap.revoke": Op(query_params=(_RECAP_SCOPE, _RECAP_KIND)),
 }

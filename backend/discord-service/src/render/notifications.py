@@ -141,8 +141,8 @@ _MAP_SCOPE = {"ru": "карта {position}", "en": "map {position}"}
 #: ``kind -> (heading, sentence, detail lines)`` per locale. The heading is the
 #: kind's label from the workspace admin screen; every kind in
 #: ``NOTIFICATION_KINDS`` except ``announcement.published`` (operator text that
-#: already carries its own copy, and never leaves the app) appears in
-#: both locales -- the parity test is what keeps that true.
+#: already carries its own copy, and never leaves the app) and ``recap.ready``
+#: (bell only) appears in both locales -- the parity test is what keeps that true.
 TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
     "ru": {
         "team_invite.received": (
@@ -349,7 +349,7 @@ _ACTION_EMOJI = {
 }
 
 #: The kinds a Discord message exists for at all.
-DELIVERABLE_KINDS: frozenset[str] = frozenset(NOTIFICATION_KINDS) - {"announcement.published"}
+DELIVERABLE_KINDS: frozenset[str] = frozenset(NOTIFICATION_KINDS) - {"announcement.published", "recap.ready"}
 
 _PARTICIPANTS_KINDS = frozenset(
     {

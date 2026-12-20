@@ -71,6 +71,7 @@ __all__ = (
     "MixRoomOpenedPayload",
     "NotificationGroup",
     "PersonalNotification",
+    "RecapReadyPayload",
     "RegistrationDecisionPayload",
     "TeamInviteAnsweredPayload",
     "TeamInviteReceivedPayload",
@@ -235,6 +236,18 @@ class MixRoomOpenedPayload(_Payload):
     lobby: str = Field(pattern=r"^[A-F]$")
 
 
+class RecapReadyPayload(_Payload):
+    """``recap.ready``: the player's annual recap is open. In-app only -- the kind is in no DM group, so it is never
+    DMed. The counts are the player's own all-communities totals when the notice was written; the link is
+    ``/recap/{year}``."""
+
+    year: int
+    tournaments: int
+    series: int
+    mixes: int
+    rounds: int
+
+
 class AnnouncementText(_Payload):
     title: str = Field(min_length=1, max_length=200)
     body: str | None = Field(default=None, max_length=4000)
@@ -311,6 +324,7 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "encounter.scheduled": EncounterScheduledPayload,
     "mix.ban_room_opened": MixRoomOpenedPayload,
     "mix.draft_started": MixRoomOpenedPayload,
+    "recap.ready": RecapReadyPayload,
 }
 
 #: Kinds ``broadcast()`` may post to a workspace channel. Everything else is
@@ -326,8 +340,8 @@ NotificationGroup = Literal["tournament", "matches", "team", "staff"]
 NOTIFICATION_GROUPS: tuple[NotificationGroup, ...] = get_args(NotificationGroup)
 
 #: Every personal kind -> its DM group. ``registration.opened`` and
-#: ``announcement.published`` are never personal, so they are absent: a kind
-#: missing here is never DMed.
+#: ``announcement.published`` are never personal, and ``recap.ready`` is personal
+#: but in-app only, so they are absent: a kind missing here is never DMed.
 NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "check_in.opened": "tournament",
     "registration.approved": "tournament",

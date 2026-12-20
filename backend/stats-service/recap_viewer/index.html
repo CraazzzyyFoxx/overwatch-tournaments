@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Год в Overwatch</title>
+<link rel="stylesheet" href="style.css">
+<script src="viewer.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#stage">К содержимому</a>
+<div id="world" aria-hidden="true"><img alt="" hidden><div class="shade"></div></div>
+<canvas id="snow" aria-hidden="true"></canvas>
+
+<div id="app" data-stage="loading">
+  <header>
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M4.2 7l15.6 10M19.8 7 4.2 17M9 3.6l3 2.4 3-2.4M9 20.4l3-2.4 3 2.4"/></svg>
+      <b>OWT</b><span id="year-label"></span>
+    </div>
+    <div class="tools">
+      <label class="scope"><span class="scope-label">Выборка</span>
+        <select id="scope" aria-label="Выборка: сообщество" disabled></select></label>
+      <button id="open-search" class="tool" type="button" data-icon="search" disabled><span>Игроки</span></button>
+      <button id="share" class="tool" type="button" data-icon="link" disabled><span>Ссылка</span></button>
+      <button id="snow-toggle" class="tool" type="button" data-icon="snow" aria-pressed="true"><span>Снег</span></button>
+    </div>
+  </header>
+
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <main id="stage" tabindex="-1">
+    <p class="loading">Загружаем год…</p>
+    <noscript>Для просмотра нужен JavaScript.</noscript>
+  </main>
+
+  <footer id="controls" hidden>
+    <button id="prev" class="nav-btn" type="button" data-icon="left"><span>Назад</span></button>
+    <div class="rail-wrap">
+      <p id="counter"></p>
+      <ol id="rail" aria-label="Шаги истории"></ol>
+    </div>
+    <button id="next" class="nav-btn primary" type="button" data-icon-after="right"><span>Далее</span></button>
+  </footer>
+</div>
+
+<dialog id="finder" aria-labelledby="finder-title">
+  <div class="finder-head">
+    <h2 id="finder-title">Найти игрока</h2>
+    <button id="finder-close" class="round" type="button" data-icon="close" aria-label="Закрыть"></button>
+  </div>
+  <div id="finder-body"></div>
+</dialog>
+
+<p id="status" class="toast" role="status" aria-live="polite"></p>
+</body>
+</html>

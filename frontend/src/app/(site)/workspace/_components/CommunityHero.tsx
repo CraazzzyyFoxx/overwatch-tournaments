@@ -3,6 +3,7 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ArrowRight, ArrowUpRight, ChartColumn, Globe, TriangleAlert } from "lucide-react";
 
+import { RecapEntryCommunityLink } from "@/components/recap/RecapEntryCommunityLink";
 import { HeroFrame } from "@/components/site/PageHero";
 import { owtButton } from "@/components/site/owt-button";
 import { HERO_TITLE_SIZE_CLASS, LEDE_CLASS } from "@/components/site/open-layout";
@@ -141,6 +142,7 @@ export async function CommunityTop({
           <Suspense fallback={<HeroCtaSkeleton />}>
             <HeroCta workspace={workspace} />
           </Suspense>
+          <RecapEntryCommunityLink workspaceId={workspace.id} />
         </div>
       </HeroFrame>
     </div>

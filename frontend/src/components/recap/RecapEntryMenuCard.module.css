@@ -1,0 +1,150 @@
+/* The account menu's winter door to the yearly recap: dark navy, mint type, light snow. */
+.card {
+  --card-mint: hsl(164 92% 71%);
+  --card-soft: hsl(204 47% 86%);
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  overflow: hidden;
+  margin: 2px 2px 6px;
+  padding: 12px 14px 12px 16px;
+  border: 1px solid hsl(164 92% 71% / 0.2);
+  border-radius: 12px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, hsl(205 70% 28% / 0.65), transparent 60%),
+    linear-gradient(135deg, hsl(222 62% 10%), hsl(218 58% 16%));
+  color: var(--card-soft);
+  outline: none;
+  transition:
+    box-shadow 0.25s ease,
+    border-color 0.25s ease;
+}
+
+.card:hover,
+.card:focus-visible {
+  border-color: hsl(164 92% 71% / 0.5);
+  box-shadow:
+    0 0 0 1px hsl(164 92% 71% / 0.2),
+    0 6px 24px -8px hsl(164 92% 71% / 0.5);
+}
+
+.card:focus-visible {
+  box-shadow:
+    0 0 0 2px var(--card-mint),
+    0 6px 24px -8px hsl(164 92% 71% / 0.5);
+}
+
+.text {
+  position: relative;
+  min-width: 0;
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--card-mint);
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  text-shadow: 0 0 18px hsl(164 92% 71% / 0.35);
+}
+
+.preview {
+  border: 1px solid hsl(164 92% 71% / 0.45);
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-shadow: none;
+  text-transform: uppercase;
+}
+
+.subtitle {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--card-soft);
+  font-size: 0.8125rem;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portrait {
+  position: relative;
+  display: grid;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  place-items: center;
+  overflow: hidden;
+  border: 2px solid hsl(164 92% 71% / 0.55);
+  border-radius: 999px;
+  background: hsl(218 58% 22%);
+  color: var(--card-mint);
+  box-shadow: 0 0 18px -2px hsl(164 92% 71% / 0.35);
+}
+
+.portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+}
+
+.snow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.flake {
+  position: absolute;
+  top: var(--y);
+  left: var(--x);
+  width: var(--s);
+  height: var(--s);
+  border-radius: 50%;
+  background: hsl(0 0% 100%);
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .flake {
+    top: -6px;
+    animation: fall var(--d) linear var(--w) infinite;
+  }
+
+  .portrait img {
+    transition: transform 0.4s ease;
+  }
+
+  .card:hover .portrait img {
+    transform: scale(1.06);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
+}
+
+@keyframes fall {
+  from {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  15% {
+    opacity: 0.8;
+  }
+  to {
+    opacity: 0;
+    transform: translate(8px, 84px);
+  }
+}

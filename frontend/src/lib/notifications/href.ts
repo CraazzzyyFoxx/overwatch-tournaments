@@ -1,5 +1,6 @@
 import { SITE_URL_OBJ } from "@/config/site";
 import { announcementHref } from "@/lib/notifications/announcement-text";
+import { recapReady } from "@/lib/notifications/recap-ready";
 import { tournamentHref } from "@/lib/tournament/url";
 import type { NotificationItem } from "@/types/notification.types";
 
@@ -42,8 +43,16 @@ export function notificationHref(item: NotificationItem): string | null {
       return isId(payload.custom_game_id) &&
         typeof payload.lobby === "string" &&
         /^[A-F]$/.test(payload.lobby)
-        ? new URL(`/balancer/mix/${payload.custom_game_id}/lobby/${payload.lobby}`, SITE_URL_OBJ).toString()
+        ? new URL(
+            `/balancer/mix/${payload.custom_game_id}/lobby/${payload.lobby}`,
+            SITE_URL_OBJ
+          ).toString()
         : null;
+    // The year is a path segment: only what `recapReady` accepts becomes a route.
+    case "recap.ready": {
+      const recap = recapReady(payload);
+      return recap ? `/recap/${recap.year}` : null;
+    }
     // An answered invite has only a pre-formation team ID, not a tournament
     // reference. It cannot link to the unrelated post-balancer team routes.
     case "team_invite.answered":
