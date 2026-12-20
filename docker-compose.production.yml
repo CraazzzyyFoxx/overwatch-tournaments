@@ -718,8 +718,6 @@ services:
       - OTEL_TRACES_SAMPLER=parentbased_traceidratio
       - OTEL_TRACES_SAMPLER_ARG=0.1
       - WORKER_METRICS_PORT=9108
-      # Serves the analytics reads over the same bulk facts: the olap work_mem.
-      - DB_WORKLOAD=olap
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
