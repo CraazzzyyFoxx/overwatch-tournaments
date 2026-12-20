@@ -28,10 +28,10 @@ describe("menuSeason", () => {
     expect(menuSeason(catalog([season({ year: 2026, personal: false })]), now)).toBeNull();
   });
 
-  it("opens on Dec 25 00:00 Moscow time, not a moment before", () => {
+  it("opens on Dec 20 00:00 Moscow time, not a moment before", () => {
     const open = season({ year: 2026 });
-    expect(menuSeason(catalog([open]), at("2026-12-24T20:59:59Z"))).toBeNull();
-    expect(menuSeason(catalog([open]), at("2026-12-24T21:00:00Z"))).toBe(open);
+    expect(menuSeason(catalog([open]), at("2026-12-19T20:59:59Z"))).toBeNull();
+    expect(menuSeason(catalog([open]), at("2026-12-19T21:00:00Z"))).toBe(open);
   });
 
   it("runs through Jan 31 Moscow time inclusive and is gone at Feb 1 00:00 MSK", () => {
@@ -65,7 +65,7 @@ describe("menuSeason", () => {
 describe("nextCampaignChange", () => {
   it("names the next start, then the end, so an open menu can retire the card on time", () => {
     const years = [season({ year: 2026 })];
-    const start = at("2026-12-24T21:00:00Z");
+    const start = at("2026-12-19T21:00:00Z");
     const end = at("2027-01-31T21:00:00Z");
     expect(nextCampaignChange(catalog(years), at("2026-12-01T00:00:00Z"))).toBe(start);
     expect(nextCampaignChange(catalog(years), start)).toBe(end);
