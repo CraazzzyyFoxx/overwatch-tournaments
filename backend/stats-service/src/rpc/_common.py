@@ -13,8 +13,6 @@ from contextlib import asynccontextmanager
 from functools import partial
 from typing import Any
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException
 from shared.core.errors import BaseAPIException as HTTPException
@@ -77,7 +75,7 @@ envelope = partial(_envelope, service="stats")
 
 
 @asynccontextmanager
-async def olap(session: AsyncSession) -> AsyncGenerator[AsyncSession]:
+async def olap(session: Any) -> AsyncGenerator[Any]:
     """A session of the olap engine (``src.core.db``) for a read's large aggregate, after its checks on ``session``.
 
     Commits ``session`` first, so the checks' transaction does not hold its pgBouncer server connection idle while the
