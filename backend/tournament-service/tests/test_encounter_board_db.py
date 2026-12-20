@@ -275,6 +275,16 @@ class BoardTests(EncounterLayerCase):
                 with self.subTest(toggle=toggle, status=status):
                     self.assertEqual(len(forced), counts[count])
 
+    async def test_insights_filter_score_lines_and_totals_to_the_viewers_completed_duels(self) -> None:
+        params = self.params(scope="my_team", is_final=False, is_upset=False, has_logs=False)
+        async with self.Session() as s:
+            mine = await encounter_service.get_insights_data(s, params, viewer_auth_user_id=self.auth_user_id)
+            anonymous = await encounter_service.get_insights_data(s, params)
+            upsets = await encounter_service.get_insights_data(s, self.params(is_upset=True))
+        self.assertEqual((2, [(2, 0, 1), (2, 1, 1)]), (mine["completed"], mine["score_lines"]))
+        self.assertEqual((0, []), (anonymous["completed"], anonymous["score_lines"]))
+        self.assertEqual((1, [(2, 0, 1)]), (upsets["completed"], upsets["score_lines"]))
+
     async def test_the_insights_read_the_completed_encounters(self) -> None:
         await self.set(self.semi_one, closeness=0.8)
         await self.set(self.semi_two, closeness=0.5)

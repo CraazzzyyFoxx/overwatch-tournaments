@@ -1,7 +1,9 @@
 import typing
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, with_expression
@@ -383,12 +385,11 @@ def _board_flags(
     *,
     workspace_id: int | None,
     viewer_auth_user_id: int | None,
+    overview: bool = False,
 ) -> sa.Subquery:
-    """One row per eligible encounter. Each optional join is unique on its key, so an unused flag can drop out."""
+    """One row per eligible encounter. Only the overview counts need every toggle, including unset ones."""
     encounter = models.Encounter
     tournament = models.Tournament
-    finals = _finals()
-    upsets = _upsets()
     observations = _observations()
     completed = encounter.status == enums.EncounterStatus.COMPLETED
     query = (
@@ -398,8 +399,6 @@ def _board_flags(
             _live_condition(now).label("live"),
             _upcoming_condition(now).label("upcoming"),
             completed.label("completed"),
-            finals.c.encounter_id.is_not(None).label("is_final"),
-            sa.and_(completed, encounter.slot_count == 2, upsets.c.encounter_id.is_not(None)).label("is_upset"),
             observations.c.has_logs.is_(True).label("has_logs"),
             played_at_expr(observations.c.last_map).label("played_at"),
             tournament.start_date,
@@ -407,18 +406,27 @@ def _board_flags(
         )
         .select_from(encounter)
         .join(tournament, tournament.id == encounter.tournament_id, isouter=workspace_id is None)
-        .outerjoin(finals, finals.c.encounter_id == encounter.id)
-        .outerjoin(upsets, upsets.c.encounter_id == encounter.id)
         .outerjoin(observations, observations.c.encounter_id == encounter.id)
     )
-    if viewer_auth_user_id is None:
-        query = query.add_columns(sa.false().label("my_team"))
-    else:
-        viewer = _viewer_encounters(viewer_auth_user_id)
-        query = query.outerjoin(
-            viewer,
-            sa.and_(viewer.c.encounter_id == encounter.id, viewer.c.tournament_id == encounter.tournament_id),
-        ).add_columns(viewer.c.encounter_id.is_not(None).label("my_team"))
+    if overview or params.is_final is not None:
+        finals = _finals()
+        query = query.outerjoin(finals, finals.c.encounter_id == encounter.id).add_columns(
+            finals.c.encounter_id.is_not(None).label("is_final")
+        )
+    if overview or params.is_upset is not None:
+        upsets = _upsets()
+        query = query.outerjoin(upsets, upsets.c.encounter_id == encounter.id).add_columns(
+            sa.and_(completed, encounter.slot_count == 2, upsets.c.encounter_id.is_not(None)).label("is_upset")
+        )
+    if overview or params.scope == "my_team":
+        if viewer_auth_user_id is None:
+            query = query.add_columns(sa.false().label("my_team"))
+        else:
+            viewer = _viewer_encounters(viewer_auth_user_id)
+            query = query.outerjoin(
+                viewer,
+                sa.and_(viewer.c.encounter_id == encounter.id, viewer.c.tournament_id == encounter.tournament_id),
+            ).add_columns(viewer.c.encounter_id.is_not(None).label("my_team"))
     return _apply_encounter_filters(query, params, workspace_id=workspace_id).subquery("board")
 
 
@@ -682,7 +690,9 @@ class EncounterService:
         """The overview's ``counts`` (``EncounterCountsRead``'s keys), ``completed_with_logs``, ``recent_completed``
         and its live strip (``live``): one aggregate statement and one strip read, whatever the filters."""
         now = datetime.now(UTC)
-        flags = _board_flags(params, now, workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id)
+        flags = _board_flags(
+            params, now, workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id, overview=True
+        )
         status_filter = _status_predicate(params.status, flags)
         toggles = _toggle_clauses(params, flags)
 
@@ -710,11 +720,12 @@ class EncounterService:
                 ).select_from(flags)
             )
         ).one()
+        strip = _board_flags(params, now, workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id)
         live = (
             (
                 await session.execute(
-                    self._board_rows(flags, STRIP_ENTITIES)
-                    .where(every, board.live)
+                    self._board_rows(strip, STRIP_ENTITIES)
+                    .where(strip.c.live, *_toggle_clauses(params, strip).values())
                     .order_by(models.Encounter.started_at.desc().nulls_last(), models.Encounter.id.desc())
                     .limit(_STRIP)
                 )
@@ -741,15 +752,14 @@ class EncounterService:
     ) -> int:
         """The overview's ``my_team`` count alone -- the one count that depends on the viewer whatever the scope --
         so the rest of the overview can be cached without one. The same clauses as its ``FILTER`` there."""
+        params = replace(params, scope="my_team")
         flags = _board_flags(
             params, datetime.now(UTC), workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id
         )
-        toggles = _toggle_clauses(params, flags)
-        toggles.pop("scope", None)
         query = (
             sa.select(sa.func.count())
             .select_from(flags)
-            .where(_status_predicate(params.status, flags), *toggles.values(), flags.c.my_team)
+            .where(_status_predicate(params.status, flags), *_toggle_clauses(params, flags).values())
         )
         return int(await session.scalar(query) or 0)
 
@@ -762,20 +772,31 @@ class EncounterService:
         viewer_auth_user_id: int | None = None,
     ) -> dict[str, typing.Any]:
         """The analytics of the completed encounters ``params`` match (its status is forced to ``completed``): one
-        aggregate, the score lines, the maps and the closest strip -- four statements whatever the filters."""
+        aggregate including score lines, the maps and the closest strip -- three statements whatever the filters."""
         encounter = models.Encounter
-        flags = _board_flags(
-            params, datetime.now(UTC), workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id
-        )
-        toggles = _toggle_clauses(params, flags)
-
-        def scoped(query: sa.Select) -> sa.Select:
-            return query.join_from(encounter, flags, flags.c.id == encounter.id).where(
-                flags.c.completed, *toggles.values()
+        # The analytics already read Encounter. Don't join it back to a board just to filter on status.
+        flags = None
+        if (
+            params.is_final is not None
+            or params.is_upset is not None
+            or params.has_logs is not None
+            or params.scope == "my_team"
+        ):
+            flags = _board_flags(
+                params, datetime.now(UTC), workspace_id=workspace_id, viewer_auth_user_id=viewer_auth_user_id
             )
 
+        def scoped(query: sa.Select) -> sa.Select:
+            if flags is not None:
+                return query.join_from(encounter, flags, flags.c.id == encounter.id).where(
+                    flags.c.completed, *_toggle_clauses(params, flags).values()
+                )
+            if workspace_id is not None:
+                query = query.join_from(encounter, models.Tournament, encounter.tournament_id == models.Tournament.id)
+            query = query.where(encounter.status == enums.EncounterStatus.COMPLETED)
+            return _apply_encounter_filters(query, params, workspace_id=workspace_id)
+
         # The seat metrics read SEATS -- slot 1 against slot 2 -- so only a duel has them; a lobby has no two sides.
-        duel = encounter.slot_count == 2
         seat_one = aliased(models.EncounterTeam)
         seat_two = aliased(models.EncounterTeam)
         position = aliased(models.BracketEncounter)
@@ -783,10 +804,6 @@ class EncounterService:
 
         def seat(alias: typing.Any, slot: int) -> sa.ColumnElement[bool]:
             return sa.and_(alias.encounter_id == encounter.id, alias.slot == slot, alias.active.is_(True))
-
-        # Sweeps and series that went the distance only mean something past one map: every decided Bo1 is both.
-        # ``multi_map`` is their base, so a reader's rate is ``sweeps / multi_map``.
-        series = sa.and_(duel, encounter.best_of > 1, seat_one.score.isnot(None), seat_two.score.isnot(None))
 
         series_seconds = (
             sa.select(sa.func.sum(models.StatsMatch.duration_s))
@@ -798,66 +815,80 @@ class EncounterService:
             .correlate(encounter)
             .scalar_subquery()
         )
+        # The totals and the score lines share the same seats. Group scores separately so that sorting by
+        # score cannot reorder the floating-point inputs of either average.
+        series = scoped(
+            sa.select(
+                encounter.closeness,
+                encounter.slot_count,
+                encounter.best_of,
+                seat_one.score.label("first_score"),
+                seat_two.score.label("second_score"),
+                stage.id.label("stage_id"),
+                stage.stage_type,
+                series_seconds.label("seconds"),
+            )
+            .select_from(encounter)
+            .outerjoin(seat_one, seat(seat_one, 1))
+            .outerjoin(seat_two, seat(seat_two, 2))
+            .outerjoin(position, position.encounter_id == encounter.id)
+            .outerjoin(stage, stage.id == position.stage_id)
+        ).cte("series")
+        row = series.c
+        first, second = row.first_score, row.second_score
+        paired = sa.and_(row.slot_count == 2, first.is_not(None), second.is_not(None))
+        # Sweeps and series that went the distance only mean something past one map: every decided Bo1 is both.
+        multi_map = sa.and_(paired, row.best_of > 1)
+        winner = sa.cast(sa.func.greatest(first, second), sa.Integer).label("winner")
+        loser = sa.cast(sa.func.least(first, second), sa.Integer).label("loser")
+        scores = (
+            sa.select(winner, loser, sa.func.count().label("frequency"))
+            .where(paired)
+            .group_by(winner, loser)
+            .subquery()
+        )
+        score_lines = sa.select(
+            sa.func.json_agg(
+                aggregate_order_by(
+                    sa.func.json_build_array(scores.c.winner, scores.c.loser, scores.c.frequency),
+                    scores.c.frequency.desc(),
+                    scores.c.winner.desc(),
+                    scores.c.loser.asc(),
+                )
+            )
+        ).scalar_subquery()
+
         # ``[start, end)`` tenths, the last closed at 1: the bounds ``closeness_min`` reads, so a bucket's click
         # filters the list to what it counted.
         buckets = [
-            sa.and_(encounter.closeness >= index / 10, encounter.closeness < (index + 1) / 10)
+            sa.and_(row.closeness >= index / 10, row.closeness < (index + 1) / 10)
             if index < 9
-            else encounter.closeness >= index / 10
+            else row.closeness >= index / 10
             for index in range(10)
         ]
         kinds = {
             # An FFA league's items are groups too.
-            "groups": stage.stage_type.in_([enums.StageType.ROUND_ROBIN, enums.StageType.FFA_LEAGUE]),
-            "playoffs": stage.stage_type.in_([enums.StageType.SINGLE_ELIMINATION, enums.StageType.DOUBLE_ELIMINATION]),
-            "swiss": stage.stage_type.in_([enums.StageType.SWISS, enums.StageType.INDIVIDUAL_SWISS]),
-            "unassigned": stage.id.is_(None),
+            "groups": row.stage_type.in_([enums.StageType.ROUND_ROBIN, enums.StageType.FFA_LEAGUE]),
+            "playoffs": row.stage_type.in_([enums.StageType.SINGLE_ELIMINATION, enums.StageType.DOUBLE_ELIMINATION]),
+            "swiss": row.stage_type.in_([enums.StageType.SWISS, enums.StageType.INDIVIDUAL_SWISS]),
+            "unassigned": row.stage_id.is_(None),
         }
         totals = (
             await session.execute(
-                scoped(
-                    sa.select(
-                        sa.func.count().label("completed"),
-                        sa.func.avg(encounter.closeness).label("avg_closeness"),
-                        # A series with no parsed log sums to NULL, which avg() skips.
-                        sa.func.avg(series_seconds).label("avg_series_seconds"),
-                        sa.func.count().filter(series).label("multi_map"),
-                        sa.func.count()
-                        .filter(
-                            series, sa.or_(seat_one.score == 0, seat_two.score == 0), seat_one.score != seat_two.score
-                        )
-                        .label("sweeps"),
-                        sa.func.count()
-                        .filter(series, seat_one.score + seat_two.score == encounter.best_of)
-                        .label("went_distance"),
-                        *(
-                            sa.func.count().filter(bucket).label(f"bucket_{index}")
-                            for index, bucket in enumerate(buckets)
-                        ),
-                        *(sa.func.count().filter(clause).label(f"kind_{kind}") for kind, clause in kinds.items()),
-                    )
-                    .select_from(encounter)
-                    .outerjoin(seat_one, seat(seat_one, 1))
-                    .outerjoin(seat_two, seat(seat_two, 2))
-                    .outerjoin(position, position.encounter_id == encounter.id)
-                    .outerjoin(stage, stage.id == position.stage_id)
+                sa.select(
+                    sa.func.count().label("completed"),
+                    sa.func.avg(row.closeness).label("avg_closeness"),
+                    # A series with no parsed log sums to NULL, which avg() skips.
+                    sa.func.avg(row.seconds).label("avg_series_seconds"),
+                    sa.func.count().filter(multi_map).label("multi_map"),
+                    sa.func.count().filter(multi_map, sa.or_(first == 0, second == 0), first != second).label("sweeps"),
+                    sa.func.count().filter(multi_map, first + second == row.best_of).label("went_distance"),
+                    *(sa.func.count().filter(bucket).label(f"bucket_{index}") for index, bucket in enumerate(buckets)),
+                    *(sa.func.count().filter(clause).label(f"kind_{kind}") for kind, clause in kinds.items()),
+                    score_lines.label("score_lines"),
                 )
             )
         ).one()
-
-        winner = sa.cast(sa.func.greatest(seat_one.score, seat_two.score), sa.Integer).label("winner")
-        loser = sa.cast(sa.func.least(seat_one.score, seat_two.score), sa.Integer).label("loser")
-        score_lines = await session.execute(
-            scoped(
-                sa.select(winner, loser, sa.func.count())
-                .select_from(encounter)
-                .join(seat_one, seat(seat_one, 1))
-                .join(seat_two, seat(seat_two, 2))
-                .where(duel)
-            )
-            .group_by(winner, loser)
-            .order_by(sa.func.count().desc(), winner.desc(), loser.asc())
-        )
         hot_maps = await session.execute(
             scoped(
                 sa.select(models.CatalogEntity.name, sa.func.count(models.StatsMatch.id))
@@ -919,7 +950,7 @@ class EncounterService:
             "stage_kinds": sorted(
                 ((kind, count) for kind, count in stage_kinds if count), key=lambda item: item[1], reverse=True
             ),
-            "score_lines": [tuple(row) for row in score_lines],
+            "score_lines": [tuple(line) for line in totals.score_lines or ()],
             "hot_maps": [tuple(row) for row in hot_maps],
             "closest": closest,
         }
