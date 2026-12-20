@@ -30,13 +30,12 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             discipline = c.require_discipline(data, in_path=True)
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             qp = build_query_model(schemas.CharacterPlaytimeQueryPaginationParams, data.get("query"))
-            async with c.olap(session) as olap:
-                return await character_service.get_playtime(
-                    olap,
-                    schemas.CharacterPlaytimePaginationParams.from_query_params(qp),
-                    discipline=discipline,
-                    workspace_id=c.q_workspace_id(data),
-                )
+            return await character_service.get_playtime(
+                session,
+                schemas.CharacterPlaytimePaginationParams.from_query_params(qp),
+                discipline=discipline,
+                workspace_id=c.q_workspace_id(data),
+            )
 
         return await c.envelope(logger, "statistics.character_playtime", op, session_factory=_SF)
 
@@ -114,10 +113,9 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
     @broker.subscriber("rpc.stats.statistics.records", channel=channel)
     async def _records(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            async with c.olap(session) as olap:
-                return await statistics_service.get_records(
-                    olap, discipline=c.optional_discipline(data), workspace_id=c.q_workspace_id(data)
-                )
+            return await statistics_service.get_records(
+                session, discipline=c.optional_discipline(data), workspace_id=c.q_workspace_id(data)
+            )
 
         return await c.envelope(logger, "statistics.records", op, session_factory=_SF)
 

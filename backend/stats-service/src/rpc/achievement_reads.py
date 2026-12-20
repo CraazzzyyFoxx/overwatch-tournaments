@@ -24,10 +24,9 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
         async def op(session: Any) -> Any:
             qp = build_query_model(schemas.AchievementListQueryParams, data.get("query"))
             params = pagination.PaginationSortParams(**qp.model_dump(exclude={"discipline"}))
-            async with c.olap(session) as olap:
-                return await achievement_service.get_all(
-                    olap, params, workspace_id=c.q_workspace_id(data), discipline=qp.discipline
-                )
+            return await achievement_service.get_all(
+                session, params, workspace_id=c.q_workspace_id(data), discipline=qp.discipline
+            )
 
         return await c.envelope(logger, "achievements.list", op, session_factory=_SF)
 

@@ -98,7 +98,7 @@ class BaseServiceSettings(BaseSettings):
     # of them one process runs at once, and so their memory. A unit Postgres rejects would fail every transaction, so
     # the values are checked here, at startup.
     db_workload: typing.Literal["oltp", "olap"] = "oltp"
-    db_oltp_work_mem: typing.Annotated[str, Field(pattern=r"^[1-9][0-9]*(kB|MB|GB)$")] = "4MB"
+    db_oltp_work_mem: typing.Annotated[str, Field(pattern=r"^[1-9][0-9]*(kB|MB|GB)$")] = "8MB"
     db_olap_work_mem: typing.Annotated[str, Field(pattern=r"^[1-9][0-9]*(kB|MB|GB)$")] = "32MB"
     db_olap_pool_size: typing.Annotated[int, Field(ge=1)] = 4
 

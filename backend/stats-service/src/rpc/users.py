@@ -202,8 +202,7 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             await c.gate_tournament(session, data, tournament_id)
             stats = await UserService.for_tournament(session, tournament_id)
             grid = await get_division_grid(session, None, tournament_id)
-            async with c.olap(session) as olap:
-                return await stats.get_tournament_with_stats(olap, c.require_id(data), tournament_id, grid=grid)
+            return await stats.get_tournament_with_stats(session, c.require_id(data), tournament_id, grid=grid)
 
         return await c.envelope(logger, "users.tournament", op, session_factory=_SF)
 

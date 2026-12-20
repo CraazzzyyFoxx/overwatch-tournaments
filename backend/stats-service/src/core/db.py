@@ -9,9 +9,9 @@ __all__ = ("async_engine", "async_session_maker", "get_async_session", "olap_eng
 # one row (nested loops re-running whole subtrees, past the 30s statement timeout).
 _SESSION_SETTINGS = {"jit": "off", "plan_cache_mode": "force_custom_plan"}
 _db = create_database_from_settings(config.settings, name="stats", session_settings=_SESSION_SETTINGS)
-# The reads that spill to disk at the oltp work_mem (compare, hero compare, hero stats, the tournament card, the
-# character boards, records, achievements) and the admin recomputations run here: olap work_mem, and a pool without
-# overflow that caps how many of them this process runs at once. ``src.rpc._common.olap`` hands a read one session.
+# The reads that spill to disk at the oltp work_mem (compare, hero compare, hero stats, a hero's leaderboard, a
+# player's achievements) and the admin recomputations run here: olap work_mem, and a pool without overflow that caps
+# how many of them this process runs at once. ``src.rpc._common.olap`` hands a read one session.
 _olap = create_database_from_settings(
     config.settings,
     name="stats",
