@@ -29,7 +29,7 @@ const FLAKES = [
 ] as const;
 
 /** The clock of an open menu: it ticks at each instant the card's visibility changes, not every second. */
-function useCampaignNow(catalog: RecapCatalog | undefined): number {
+export function useCampaignNow(catalog: RecapCatalog | undefined): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const next = nextCampaignChange(catalog, now);
@@ -43,7 +43,7 @@ function useCampaignNow(catalog: RecapCatalog | undefined): number {
   return now;
 }
 
-function Portrait({ src }: Readonly<{ src?: string | null }>) {
+export function RecapPortrait({ src }: Readonly<{ src?: string | null }>) {
   const [failed, setFailed] = useState(false);
   return (
     <span className={styles.portrait} aria-hidden>
@@ -52,6 +52,21 @@ function Portrait({ src }: Readonly<{ src?: string | null }>) {
       ) : (
         <Snowflake className="size-6" />
       )}
+    </span>
+  );
+}
+
+/** Light snow over the card; its parent is the positioned, clipped box. */
+export function RecapSnow() {
+  return (
+    <span className={styles.snow} aria-hidden>
+      {FLAKES.map(([x, s, d, w, y]) => (
+        <i
+          key={x}
+          className={styles.flake}
+          style={{ "--x": x, "--s": s, "--d": d, "--w": w, "--y": y } as CSSProperties}
+        />
+      ))}
     </span>
   );
 }
@@ -72,15 +87,7 @@ export function RecapEntryMenuCard() {
   return (
     <PopoverClose asChild>
       <Link href={personalHref(season.year)} prefetch={false} className={styles.card}>
-        <span className={styles.snow} aria-hidden>
-          {FLAKES.map(([x, s, d, w, y]) => (
-            <i
-              key={x}
-              className={styles.flake}
-              style={{ "--x": x, "--s": s, "--d": d, "--w": w, "--y": y } as CSSProperties}
-            />
-          ))}
-        </span>
+        <RecapSnow />
         <span className={styles.text}>
           <span className={styles.title}>
             {t("title", { year: season.year })}
@@ -90,7 +97,7 @@ export function RecapEntryMenuCard() {
           </span>
           <span className={styles.subtitle}>{t("subtitle")}</span>
         </span>
-        <Portrait key={season.heroImage ?? ""} src={season.heroImage} />
+        <RecapPortrait key={season.heroImage ?? ""} src={season.heroImage} />
       </Link>
     </PopoverClose>
   );
