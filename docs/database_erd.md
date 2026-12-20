@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`mvfast01`** (197 revisions in `backend/migrations/versions/`).
+Alembic head: **`recap01`** (198 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -2964,6 +2964,30 @@ erDiagram
         bigint encounter_team_id PK,FK
         int source_position
     }
+    STATS_RECAP_INVITATION {
+        bigint owner_id PK,FK
+        int year PK,FK
+    }
+    STATS_RECAP_PROFILE {
+        int year PK,FK
+        bigint player_id PK
+        jsonb stories
+    }
+    STATS_RECAP_SEASON {
+        int year PK
+        date built_on
+        jsonb scopes
+        boolean announced
+    }
+    STATS_RECAP_SHARE {
+        bigint owner_id PK,FK
+        int year PK,FK
+        varchar(20) scope PK
+        varchar(8) kind PK
+        bigint player_id FK
+        varchar(32) token UK
+        jsonb card
+    }
     STATS_SEGMENT {
         bigint match_id PK,FK
         smallint segment PK
@@ -2996,6 +3020,8 @@ erDiagram
 
     AUTH_API_KEY |o--o{ STATS_INGEST_JOB : "api_key_id"
     AUTH_USER |o--o{ STATS_MATCH_FETCH : "requested_by_user_id"
+    AUTH_USER ||--o| STATS_RECAP_INVITATION : "owner_id"
+    AUTH_USER ||--o| STATS_RECAP_SHARE : "owner_id"
     CATALOG_DISCIPLINE ||--o{ STATS_EVENT_TYPE : "discipline"
     CATALOG_DISCIPLINE ||--o{ STATS_INGEST_JOB : "discipline"
     CATALOG_DISCIPLINE ||--o{ STATS_MATCH_FETCH : "discipline"
@@ -3024,6 +3050,7 @@ erDiagram
     ENCOUNTER_TEAM ||--o{ STATS_MATCH_TEAM : "encounter_id"
     ENCOUNTER_TEAM ||--o| STATS_MATCH_TEAM : "encounter_team_id"
     PLAYERS_USER |o--o{ STATS_INGEST_JOB : "uploader_user_id"
+    PLAYERS_USER ||--o{ STATS_RECAP_SHARE : "player_id"
     PUBLIC_WORKSPACE ||--o{ STATS_INGEST_JOB : "workspace_id"
     PUBLIC_WORKSPACE ||--o{ STATS_MATCH : "workspace_id"
     PUBLIC_WORKSPACE ||--o{ STATS_MATCH_FETCH : "workspace_id"
@@ -3048,6 +3075,9 @@ erDiagram
     STATS_MATCH_TEAM ||--o{ STATS_FACT : "match_id"
     STATS_MATCH_TEAM ||--o{ STATS_MATCH_PLAYER : "encounter_team_id"
     STATS_MATCH_TEAM ||--o| STATS_MATCH_PLAYER : "match_id"
+    STATS_RECAP_SEASON ||--o| STATS_RECAP_INVITATION : "year"
+    STATS_RECAP_SEASON ||--o| STATS_RECAP_PROFILE : "year"
+    STATS_RECAP_SEASON ||--o| STATS_RECAP_SHARE : "year"
     STATS_STAT_DEF ||--o{ STATS_FACT : "stat_id"
     STATS_STAT_DEF ||--o{ STATS_STAT_BASELINE : "stat_id"
     TOURNAMENT_TOURNAMENT |o--o{ STATS_INGEST_JOB : "hint_tournament_id"

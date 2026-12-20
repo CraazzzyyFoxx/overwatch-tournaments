@@ -56,6 +56,14 @@ class AppConfig(BaseServiceSettings):
 
     redis_url: RedisDsn
 
+    # Yearly recap announcement (src/services/recap_announcement.py): ONE post in ONE Discord channel. All three must
+    # be set, or the announcement is refused rather than guessed. The channel must belong to the Discord guild of the
+    # workspace (discord-service refuses any other), so the workspace names the guild that is allowed to hear it.
+    recap_announcement_workspace_id: int | None = None
+    recap_announcement_channel_id: int | None = None
+    # Absolute origin of the public site (common.env, the same value discord-service links its cards with).
+    public_site_url: str | None = None
+
     # Subscription resolution credentials (Boosty asks discord-service over the broker)
     twitch_client_id: str | None = None
 

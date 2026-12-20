@@ -38,7 +38,7 @@ from shared.services.scheduler import IntervalScheduler
 from src.core import config, db
 from src.core.clients import realtime_redis, s3_client
 from src.core.lifecycle import close_clients, create_process, start_clients, start_observability
-from src.services import hero_stats_refresh
+from src.services import hero_stats_refresh, recap_release
 from src.services.achievement.engine.consumer import (
     handle_achievement_evaluate,
     handle_achievement_evaluate_deferred,
@@ -117,6 +117,7 @@ register_invalidation_consumer(
 )
 # Publishes every committed event_outbox row (this worker's ingest requests, achievement runs, ...) once a second.
 _outbox_scheduler = IntervalScheduler(job_id="event_outbox_drain", label="Outbox drain", logger=logger)
+_recap_scheduler = IntervalScheduler(job_id="annual_recap", label="Annual recap", logger=logger)
 
 
 @app.on_startup
@@ -143,6 +144,8 @@ async def start_worker() -> None:
     subscription_scheduler.start_scheduler()
     # Build the hero global-stats materialized view if it is unpopulated: a background task that never blocks startup.
     hero_stats_refresh.hero_stats_refresh_service.request_populate(db.async_session_maker, logger)
+    if any(spec.code == "overwatch" for spec in SELECTED):
+        _recap_scheduler.start(recap_release.tick, seconds=300, run_now=True)
     _outbox_scheduler.start(drain_outbox, seconds=1, args=(db.async_session_maker, broker))
     readiness.bind()
 
@@ -162,6 +165,7 @@ async def stop_worker() -> None:
     match_fetch.shutdown_scheduler()
     match_search.shutdown_scheduler()
     subscription_scheduler.shutdown_scheduler()
+    _recap_scheduler.shutdown()
     _outbox_scheduler.shutdown()
 
 
