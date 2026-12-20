@@ -855,22 +855,7 @@ class UserService(DisciplineQueries):
             self.compare.comparable_stats
         )
 
-        left_playtime, left_stats = await self.compare.get_user_hero_compare_stats(
-            session,
-            user_id=subject.id,
-            hero_id=params.left_entity_id,
-            map_id=params.map_id,
-            stats=requested_stats,
-            role=compare_role,
-            div_min=compare_div_min,
-            div_max=compare_div_max,
-            tournament_id=params.tournament_id,
-            workspace_id=workspace_id,
-            grid=grid,
-        )
-        if left_playtime < 600:
-            left_stats = {}
-
+        left_playtime = None
         if mode == "target_user":
             target_model = await self.get(session, params.target_user_id, [])
             right_playtime, right_stats = await self.compare.get_user_hero_compare_stats(
@@ -926,6 +911,8 @@ class UserService(DisciplineQueries):
                     detail=[errors.ApiExc(code="not_found", msg="No users found for selected hero/map filters.")],
                 )
 
+            # Preserve the old merge join's reduction order across different query plans.
+            sample_user_ids.sort()
             sample_size = len(sample_user_ids)
             right_playtime = float(sum(baseline_playtime_by_user[user_id] for user_id in sample_user_ids) / sample_size)
             right_stats = {
@@ -934,6 +921,28 @@ class UserService(DisciplineQueries):
                 )
                 for stat in requested_stats
             }
+            # The baseline already read the subject unless the hero differs or
+            # the subject is outside the finished-tournament cohort.
+            if params.left_entity_id == params.right_entity_id and subject.id in baseline_playtime_by_user:
+                left_playtime = baseline_playtime_by_user[subject.id]
+                left_stats = {stat: baseline_stats_by_user.get((subject.id, stat), 0.0) for stat in requested_stats}
+
+        if left_playtime is None:
+            left_playtime, left_stats = await self.compare.get_user_hero_compare_stats(
+                session,
+                user_id=subject.id,
+                hero_id=params.left_entity_id,
+                map_id=params.map_id,
+                stats=requested_stats,
+                role=compare_role,
+                div_min=compare_div_min,
+                div_max=compare_div_max,
+                tournament_id=params.tournament_id,
+                workspace_id=workspace_id,
+                grid=grid,
+            )
+        if left_playtime < 600:
+            left_stats = {}
 
         metrics: list[schemas.UserCharacterCompareMetric] = []
         for stat in requested_stats:
