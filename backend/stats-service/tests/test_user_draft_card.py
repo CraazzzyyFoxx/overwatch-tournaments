@@ -225,7 +225,8 @@ class DraftCardQueryScopeTests(IsolatedAsyncioTestCase):
 
     async def test_hero_records_are_workspace_scoped(self) -> None:
         sql = await self._compiled(lambda session: users.encounters.get_user_hero_records(session, 7, workspace_id=2))
-        self.assertIn("tournament.workspace_id = 2", sql)
+        # The scope filters the player's facts before any join, so it names the facts' subquery, not the tournament.
+        self.assertIn("workspace_id = 2", sql)
 
     async def test_mvp_map_count_is_workspace_scoped(self) -> None:
         sql = await self._compiled(lambda session: users.encounters.count_user_mvp_maps(session, 7, workspace_id=2))
