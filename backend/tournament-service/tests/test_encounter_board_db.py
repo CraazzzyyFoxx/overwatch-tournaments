@@ -1,7 +1,7 @@
 """The browse's quick toggles, the overview's counts, the insights and the saved views (``services/encounter``).
 
-Against the real Postgres: every toggle is a correlated EXISTS that has to compose inside the overview's aggregate
-``FILTER`` clauses, and a page's serialization must cost the same statements at any page size.
+Against the real Postgres: every toggle has to compose inside the overview's aggregate ``FILTER`` clauses,
+and a page's serialization must cost the same statements at any page size.
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from sqlalchemy import event as sa_event
 
 from shared.core import enums
 from shared.core.errors import BaseAPIException
+from shared.models import CatalogEntity, StatsMatch
 from shared.models.encounter import Encounter
 from shared.models.identity.auth_user import AuthUser
 from shared.models.identity.user import User
@@ -150,6 +151,67 @@ class BoardTests(EncounterLayerCase):
             await s.execute(sa.update(Encounter).where(Encounter.id == encounter_id).values(**values))
             await s.commit()
 
+    async def test_hidden_tournaments_leave_no_counts_or_page_rows(self) -> None:
+        params = schemas.EncounterSearchParams(stage_id=self.stage_id, entities=_PAGE_ENTITIES)
+        async with self.Session() as s:
+            for hidden, expected in ((False, 3), (True, 0)):
+                await s.execute(
+                    sa.update(Tournament).where(Tournament.id == self.tournament_id).values(is_hidden=hidden)
+                )
+                for workspace_id in (None, self.workspace_id):
+                    with self.subTest(hidden=hidden, workspace_id=workspace_id):
+                        overview = await encounter_service.get_overview_data(
+                            s, params, workspace_id=workspace_id, viewer_auth_user_id=self.auth_user_id
+                        )
+                        rows, total = await encounter_service.get_all_encounters(s, params, workspace_id=workspace_id)
+                        self.assertEqual((expected, expected, expected), (overview["counts"]["all"], total, len(rows)))
+                        if hidden:
+                            self.assertFalse(any(overview["counts"].values()))
+                            self.assertEqual([], overview["live"])
+
+    async def test_played_at_breaks_ties_by_id_after_logs_and_date_fallbacks(self) -> None:
+        played = datetime.now(UTC)
+        await self.set(self.semi_one, confirmed_at=played - timedelta(hours=1))
+        await self.set(self.semi_two, confirmed_at=played)
+        # Both the unplayed final and the out-of-range import fall back to the tournament end.
+        await self.set(self.group, confirmed_at=played + timedelta(days=100))
+        ordered = [self.semi_one, self.semi_two, self.final, self.group]
+        async with self.Session() as s:
+            arena = CatalogEntity(
+                discipline="overwatch", kind="map", slug=f"board-{self.semi_one}", name="Arena", image_path="x"
+            )
+            s.add(arena)
+            await s.flush()
+            # Even an unbound observation counts. Only the last dated map beats confirmation.
+            for encounter_id, date in (
+                (self.semi_one, played - timedelta(hours=2)),
+                (self.semi_one, played),
+                (self.semi_two, None),
+            ):
+                s.add(
+                    StatsMatch(
+                        workspace_id=self.workspace_id,
+                        discipline=arena.discipline,
+                        encounter_id=encounter_id,
+                        map_entity_id=arena.id,
+                        played_at=date,
+                    )
+                )
+            await s.flush()
+            dates = await encounter_service.played_at_by_encounter(s, ordered)
+            self.assertEqual([played, played, None, None], [dates[key] for key in ordered])
+            for order, expected in (("asc", ordered), ("desc", ordered[::-1])):
+                rows, total = await encounter_service.get_all_encounters(s, self.params(sort="played_at", order=order))
+                self.assertEqual((expected, 4), ([row.id for row in rows], total))
+            rows, total = await encounter_service.get_all_encounters(
+                s, self.params(has_logs=True, is_upset=True, is_final=False)
+            )
+            self.assertEqual(([self.semi_two], 1), ([row.id for row in rows], total))
+            overview = await encounter_service.get_overview_data(s, self.params(has_logs=False))
+            self.assertEqual(
+                (2, 2, 0), (overview["counts"]["all"], overview["counts"]["with_logs"], overview["completed_with_logs"])
+            )
+
     async def test_the_final_is_the_last_positive_round_of_an_elimination_stage(self) -> None:
         self.assertEqual({self.final}, await self.ids(is_final=True))
         self.assertEqual({self.semi_one, self.semi_two, self.group}, await self.ids(is_final=False))
@@ -212,6 +274,16 @@ class BoardTests(EncounterLayerCase):
                 forced = await self.ids(status=status, **{"is_final": False, toggle: True})
                 with self.subTest(toggle=toggle, status=status):
                     self.assertEqual(len(forced), counts[count])
+
+    async def test_insights_filter_score_lines_and_totals_to_the_viewers_completed_duels(self) -> None:
+        params = self.params(scope="my_team", is_final=False, is_upset=False, has_logs=False)
+        async with self.Session() as s:
+            mine = await encounter_service.get_insights_data(s, params, viewer_auth_user_id=self.auth_user_id)
+            anonymous = await encounter_service.get_insights_data(s, params)
+            upsets = await encounter_service.get_insights_data(s, self.params(is_upset=True))
+        self.assertEqual((2, [(2, 0, 1), (2, 1, 1)]), (mine["completed"], mine["score_lines"]))
+        self.assertEqual((0, []), (anonymous["completed"], anonymous["score_lines"]))
+        self.assertEqual((1, [(2, 0, 1)]), (upsets["completed"], upsets["score_lines"]))
 
     async def test_the_insights_read_the_completed_encounters(self) -> None:
         await self.set(self.semi_one, closeness=0.8)

@@ -112,12 +112,15 @@ class UserCompareQueries(DisciplineQueries):
         grid: DivisionGrid,
         name: str = "compare_scoped_players",
         require_finished: bool = True,
+        user_ids: list[int] | None = None,
     ) -> sa.CTE:
         """Resolve eligible roster rows once for all grouped compare metrics."""
 
         filters: list[typing.Any] = [
             models.Player.is_substitution.is_(False),
         ]
+        if user_ids is not None:
+            filters.append(models.WorkspaceMember.player_id.in_(user_ids))
         if require_finished:
             filters.extend(
                 [
@@ -168,6 +171,7 @@ class UserCompareQueries(DisciplineQueries):
         """Build one set-based query instead of correlated subqueries per user."""
 
         scoped_players = self._compare_scoped_players_cte(
+            user_ids=user_ids,
             role=role,
             div_min=div_min,
             div_max=div_max,
@@ -176,6 +180,7 @@ class UserCompareQueries(DisciplineQueries):
             grid=grid,
         )
         stat_scoped_players = self._compare_scoped_players_cte(
+            user_ids=user_ids,
             role=role,
             div_min=div_min,
             div_max=div_max,
@@ -370,75 +375,78 @@ class UserCompareQueries(DisciplineQueries):
             )
         achievements = achievements_query.group_by(effective_achievements.c.user_id).cte("compare_achievement_counts")
 
-        # One pass over the per-hero stat rows: each (match, user, hero) is grouped
-        # once and kept only if that hero was played for more than a minute, then
-        # `match` is joined per group for its duration. Never join a separate
-        # "eligible hero time" set back into `statistics` row by row: the planner
-        # expects ~10 rows from that join, gets ~500k, and nested-loops the probes.
+        # Pivot before joining rosters: uq_fact gives at most one observation per
+        # stat at this grain. Keep the team until after the roster filter, since
+        # multiple eligible seats still contribute to the sums and row counts.
         per_10_metrics = (
             (enums.LogStatsName.Eliminations, "eliminations_avg_10"),
             (enums.LogStatsName.FinalBlows, "final_blows_avg_10"),
             (enums.LogStatsName.HeroDamageDealt, "hero_damage_dealt_avg_10"),
             (enums.LogStatsName.HealingDealt, "healing_dealt_avg_10"),
         )
-        hero_match_stats = (
+        fact, stat, member = models.StatsFact, models.StatDef, models.WorkspaceMember
+        hero_time = enums.LogStatsName.HeroTimePlayed.value
+        observations = (
             sa.select(
-                self._facts.c.player_id.label("user_id"),
-                self._facts.c.match_id,
-                self._facts.c.workspace_member_id,
-                self._facts.c.entity_id,
+                member.player_id.label("user_id"),
+                member.workspace_id,
+                fact.match_id,
+                fact.workspace_member_id,
+                fact.entity_id,
+                fact.encounter_team_id,
+                sa.func.max(fact.value).filter(stat.code == hero_time).label("playtime"),
                 *[
-                    column
+                    sa.func.max(fact.value).filter(stat.code == name.value).label(label)
                     for name, label in per_10_metrics
-                    for column in (
-                        sa.func.sum(
-                            aggregate_order_by(
-                                self._facts.c.value,
-                                self._facts.c.match_id,
-                                self._facts.c.workspace_member_id,
-                                self._facts.c.entity_id,
-                            )
-                        )
-                        .filter(self._facts.c.stat_code == name.value)
-                        .label(f"{label}_value"),
-                        sa.func.count().filter(self._facts.c.stat_code == name.value).label(f"{label}_rows"),
-                    )
                 ],
             )
-            .select_from(self._facts)
+            .select_from(fact)
+            .join(stat, stat.id == fact.stat_id)
+            .join(member, member.id == fact.workspace_member_id)
+            .join(candidates, candidates.c.id == member.player_id)
             .where(
-                self._facts.c.segment == 0,
-                self._facts.c.entity_id.isnot(None),
-                self._facts.c.stat_code.in_(
-                    [*(name.value for name, _label in per_10_metrics), enums.LogStatsName.HeroTimePlayed.value]
-                ),
-                self._facts.c.player_id.in_(sa.select(candidates.c.id)),
-                # Mix stats live only inside the mix (mix encounters have no tournament).
-                self._facts.c.tournament_id.is_not(None),
+                fact.segment == 0,
+                fact.entity_id.isnot(None),
+                fact.workspace_member_id.isnot(None),
+                stat.discipline == self.discipline,
+                stat.code.in_([*(name.value for name, _ in per_10_metrics), hero_time]),
             )
+            .group_by(member.id, fact.match_id, fact.workspace_member_id, fact.entity_id, fact.encounter_team_id)
+            .subquery()
         )
+        obs = observations.c
+        hero_match_stats = sa.select(
+            obs.user_id,
+            obs.workspace_id,
+            obs.match_id,
+            obs.workspace_member_id,
+            obs.entity_id,
+            *[
+                column
+                for _, label in per_10_metrics
+                for column in (
+                    sa.func.sum(
+                        aggregate_order_by(obs[label], obs.match_id, obs.workspace_member_id, obs.entity_id)
+                    ).label(f"{label}_value"),
+                    sa.func.count(obs[label]).label(f"{label}_rows"),
+                )
+            ],
+        ).select_from(observations)
         if has_roster_filter:
             hero_match_stats = hero_match_stats.join(
+                models.EncounterTeam, models.EncounterTeam.id == obs.encounter_team_id
+            ).join(
                 stat_scoped_players,
                 sa.and_(
-                    stat_scoped_players.c.user_id == self._facts.c.player_id,
-                    stat_scoped_players.c.team_id == self._facts.c.tournament_team_id,
+                    stat_scoped_players.c.user_id == obs.user_id,
+                    stat_scoped_players.c.team_id == models.EncounterTeam.team_id,
                 ),
             )
         hero_match_stats = (
             hero_match_stats.group_by(
-                self._facts.c.match_id,
-                self._facts.c.workspace_member_id,
-                self._facts.c.player_id,
-                self._facts.c.entity_id,
+                obs.workspace_id, obs.match_id, obs.workspace_member_id, obs.user_id, obs.entity_id
             )
-            .having(
-                sa.func.bool_or(
-                    sa.and_(
-                        self._facts.c.stat_code == enums.LogStatsName.HeroTimePlayed.value, self._facts.c.value > 60
-                    )
-                )
-            )
+            .having(sa.func.bool_or(obs.playtime > 60))
             .cte("compare_hero_match_stats")
         )
         reduction_order = (
@@ -467,13 +475,19 @@ class UserCompareQueries(DisciplineQueries):
                 ],
             )
             .select_from(hero_match_stats)
-            .join(self._matches, self._matches.c.id == hero_match_stats.c.match_id)
+            # Validate the same discipline, workspace ownership and tournament
+            # as player_facts, but only once per eligible hero, not per stat.
+            .join(
+                self._matches,
+                sa.and_(
+                    self._matches.c.id == hero_match_stats.c.match_id,
+                    self._matches.c.workspace_id == hero_match_stats.c.workspace_id,
+                ),
+            )
+            .where(self._matches.c.tournament_id.isnot(None))
         )
         if tournament_id is not None:
-            per_10_stats = per_10_stats.join(
-                models.Encounter,
-                models.Encounter.id == self._matches.c.encounter_id,
-            ).where(models.Encounter.tournament_id == tournament_id)
+            per_10_stats = per_10_stats.where(self._matches.c.tournament_id == tournament_id)
         per_10_stats = per_10_stats.group_by(hero_match_stats.c.user_id).cte("compare_match_stats")
 
         # MVP placement is the ImpactRank fact (a match without one does not count), the same per-match average as
@@ -670,18 +684,15 @@ class UserCompareQueries(DisciplineQueries):
             return query.where(models.User.id.in_(user_ids))
         if role is None and div_min is None and div_max is None and tournament_id is None and workspace_id is None:
             return query
-        return query.where(
-            _compare_user_scope_exists(
-                models.User.id,
-                discipline=self.discipline,
-                role=role,
-                div_min=div_min,
-                div_max=div_max,
-                tournament_id=tournament_id,
-                workspace_id=workspace_id,
-                grid=grid,
-            )
+        finished = self._compare_scoped_players_cte(
+            role=role,
+            div_min=div_min,
+            div_max=div_max,
+            tournament_id=tournament_id,
+            workspace_id=workspace_id,
+            grid=grid,
         )
+        return query.where(models.User.id.in_(sa.select(finished.c.user_id)))
 
     def _users_hero_compare_query_v2(
         self,
@@ -705,10 +716,8 @@ class UserCompareQueries(DisciplineQueries):
         cannot estimate selectivity through a list that long, and a statement whose
         text changes whenever the population size does never reuses a prepared plan.
 
-        The predicate is ``_compare_user_scope_exists``. It is NOT the same as
-        ``scoped_players`` below, which deliberately drops the finished
-        restriction (``require_finished=False``) -- reusing that CTE here
-        would silently widen the baseline.
+        Only finished tournaments establish eligibility for the baseline.
+        Stat rows themselves may also come from unfinished tournaments.
         """
 
         candidates = self.compare_hero_candidates_select(
@@ -729,6 +738,7 @@ class UserCompareQueries(DisciplineQueries):
             grid=grid,
             name="compare_hero_scoped_players",
             require_finished=False,
+            user_ids=user_ids,
         )
 
         # Same reasoning as ``_compare_metrics_query_v2``: the workspace narrows which
@@ -740,18 +750,14 @@ class UserCompareQueries(DisciplineQueries):
         # joining every player's and only then meeting ``candidates``.
         player_scope = [self._facts.c.player_id.in_(user_ids)] if user_ids is not None else []
 
-        playtime_query = (
+        # Eligibility is by member/match/hero, not by team. Share the time
+        # observations before applying the roster join to each set of values.
+        time_query = (
             sa.select(
-                self._facts.c.player_id.label("user_id"),
-                sa.func.coalesce(
-                    sa.func.sum(
-                        aggregate_order_by(
-                            self._facts.c.value,
-                            *reduction_order,
-                        )
-                    ),
-                    0.0,
-                ).label("playtime_seconds"),
+                self._facts.c.player_id,
+                *reduction_order,
+                self._facts.c.tournament_team_id,
+                self._facts.c.value,
             )
             .select_from(self._facts)
             .join(self._matches, self._matches.c.id == self._facts.c.match_id)
@@ -760,69 +766,83 @@ class UserCompareQueries(DisciplineQueries):
                 self._facts.c.segment == 0,
                 self._facts.c.stat_code == enums.LogStatsName.HeroTimePlayed,
                 self._facts.c.entity_id.isnot(None),
-                # Mix stats live only inside the mix (mix encounters have no tournament).
                 self._facts.c.tournament_id.is_not(None),
                 *player_scope,
             )
         )
-        if has_roster_filter:
-            playtime_query = playtime_query.join(
-                scoped_players,
-                sa.and_(
-                    scoped_players.c.user_id == self._facts.c.player_id,
-                    scoped_players.c.team_id == self._facts.c.tournament_team_id,
-                ),
-            )
         if tournament_id is not None:
-            playtime_query = playtime_query.join(
-                models.Encounter,
-                models.Encounter.id == self._matches.c.encounter_id,
-            ).where(models.Encounter.tournament_id == tournament_id)
+            time_query = time_query.where(self._facts.c.tournament_id == tournament_id)
         if hero_id is not None:
-            playtime_query = playtime_query.where(self._facts.c.entity_id == hero_id)
+            time_query = time_query.where(self._facts.c.entity_id == hero_id)
         if map_id is not None:
-            playtime_query = playtime_query.where(self._matches.c.map_entity_id == map_id)
-        playtime = playtime_query.group_by(self._facts.c.player_id).cte("compare_hero_playtime")
+            time_query = time_query.where(self._matches.c.map_entity_id == map_id)
+        times = time_query.cte("compare_hero_times")
+        playtime_query = sa.select(
+            times.c.player_id.label("user_id"),
+            sa.func.coalesce(
+                sa.func.sum(
+                    aggregate_order_by(times.c.value, times.c.match_id, times.c.workspace_member_id, times.c.entity_id)
+                ),
+                0.0,
+            ).label("playtime_seconds"),
+        ).select_from(times)
+        if has_roster_filter:
+            playtime_query = playtime_query.join(
+                scoped_players,
+                sa.and_(
+                    scoped_players.c.user_id == times.c.player_id,
+                    scoped_players.c.team_id == times.c.tournament_team_id,
+                ),
+            )
+        playtime = playtime_query.group_by(times.c.player_id).cte("compare_hero_playtime")
 
-        eligible_hero_time = self._facts.alias()
-        stats_query = (
-            sa.select(
-                self._facts.c.player_id.label("user_id"),
-                self._facts.c.stat_code.label("name"),
-                (
-                    sa.func.sum(aggregate_order_by(self._facts.c.value, *reduction_order))
-                    / sa.func.nullif(sa.func.sum(aggregate_order_by(self._matches.c.duration_s, *reduction_order)), 0)
-                    * 600
-                ).label("avg_10"),
-            )
-            .select_from(self._facts)
-            .join(self._matches, self._matches.c.id == self._facts.c.match_id)
-            .join(candidates, candidates.c.user_id == self._facts.c.player_id)
-            .where(
-                self._facts.c.segment == 0,
-                _hero_compare_stat_visibility_condition(
-                    self._facts.c.stat_code,
-                    self._facts.c.entity_id,
-                    hero_id=hero_id,
-                ),
-                self._facts.c.stat_code.in_(stats),
-                # Mix stats live only inside the mix (mix encounters have no tournament).
-                self._facts.c.tournament_id.is_not(None),
-                *player_scope,
-                sa.exists(
-                    sa.select(1)
-                    .select_from(eligible_hero_time)
-                    .where(
-                        eligible_hero_time.c.match_id == self._facts.c.match_id,
-                        eligible_hero_time.c.workspace_member_id == self._facts.c.workspace_member_id,
-                        eligible_hero_time.c.entity_id == self._facts.c.entity_id,
-                        eligible_hero_time.c.stat_code == enums.LogStatsName.HeroTimePlayed.value,
-                        eligible_hero_time.c.segment == 0,
-                        eligible_hero_time.c.value > 60,
-                    )
-                ),
-            )
+        eligible = (
+            sa.select(times.c.player_id, times.c.match_id, times.c.workspace_member_id, times.c.entity_id)
+            .where(times.c.value > 60)
+            .distinct()
+            .subquery()
         )
+        stats_query = sa.select(
+            eligible.c.player_id.label("user_id"),
+            self._facts.c.stat_code.label("name"),
+            (
+                sa.func.sum(aggregate_order_by(self._facts.c.value, *reduction_order))
+                / sa.func.nullif(sa.func.sum(aggregate_order_by(self._matches.c.duration_s, *reduction_order)), 0)
+                * 600
+            ).label("avg_10"),
+        ).where(
+            self._facts.c.segment == 0,
+            _hero_compare_stat_visibility_condition(self._facts.c.stat_code, self._facts.c.entity_id, hero_id=hero_id),
+            *player_scope,
+        )
+        same_hero = self._facts.c.workspace_member_id == eligible.c.workspace_member_id
+        if hero_id is None:
+            # With an explicit hero both inputs already have the same constant;
+            # joining it again makes Postgres estimate a single eligible row.
+            same_hero = sa.and_(same_hero, self._facts.c.entity_id == eligible.c.entity_id)
+        if user_ids is not None:
+            # A few members can probe the covering index once per eligible hero.
+            stats_query = (
+                stats_query.select_from(self._facts)
+                .join(eligible, sa.and_(self._facts.c.match_id == eligible.c.match_id, same_hero))
+                .join(self._matches, self._matches.c.id == self._facts.c.match_id)
+                .where(self._facts.c.stat_code.in_(stats))
+            )
+        else:
+            # Bound each ordered reduction to one stat, sharing the eligible
+            # match keys instead of sorting the population × all stats at once.
+            requested = (
+                sa.select(models.StatDef.id)
+                .where(models.StatDef.discipline == self.discipline, models.StatDef.code.in_(stats))
+                .subquery()
+            )
+            stats_query = (
+                stats_query.select_from(eligible)
+                .join(self._matches, eligible.c.match_id == self._matches.c.id)
+                .join(self._facts, sa.and_(self._facts.c.match_id == self._matches.c.id, same_hero))
+                .where(self._facts.c.stat_id == requested.c.id)
+                .correlate(requested)
+            )
         if has_roster_filter:
             stats_query = stats_query.join(
                 scoped_players,
@@ -831,17 +851,14 @@ class UserCompareQueries(DisciplineQueries):
                     scoped_players.c.team_id == self._facts.c.tournament_team_id,
                 ),
             )
-        if tournament_id is not None:
-            stats_query = stats_query.join(
-                models.Encounter,
-                models.Encounter.id == self._matches.c.encounter_id,
-            ).where(models.Encounter.tournament_id == tournament_id)
-        if map_id is not None:
-            stats_query = stats_query.where(self._matches.c.map_entity_id == map_id)
-        hero_stats = stats_query.group_by(
-            self._facts.c.player_id,
-            self._facts.c.stat_code,
-        ).cte("compare_hero_stats")
+        aggregate = stats_query.group_by(eligible.c.player_id, self._facts.c.stat_code).cte(
+            "compare_hero_stats", nesting=True
+        )
+        if user_ids is None:
+            per_stat = sa.select(aggregate).lateral()
+            hero_stats = sa.select(per_stat).select_from(requested).join(per_stat, sa.true()).subquery()
+        else:
+            hero_stats = aggregate
 
         return (
             sa.select(

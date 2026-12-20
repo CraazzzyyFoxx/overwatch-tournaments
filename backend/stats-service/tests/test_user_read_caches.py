@@ -36,9 +36,9 @@ from shared.services.realtime.consumer import invalidate_from_event  # noqa: E40
 from shared.testing.cache import configure_test_cache  # noqa: E402
 
 
-async def _tournament_write(*resources: Resource) -> None:
+async def _tournament_write(*resources: Resource, tournament_id: int = 42) -> None:
     await invalidate_from_event(
-        CacheInvalidatedEvent(scope_kind="tournament", scope_id=42, resources=[str(r) for r in resources])
+        CacheInvalidatedEvent(scope_kind="tournament", scope_id=tournament_id, resources=[str(r) for r in resources])
     )
 
 
@@ -99,6 +99,50 @@ class UserCacheInvalidationTests(_SummaryReads):
         self.assertEqual(3, await self.read(7, 9, 11))
         await user_cache.invalidate_user_caches(7, 9)
         self.assertEqual(2, await self.read(7, 9, 11))
+
+
+class TournamentRanksCacheTests(_CacheTestBase):
+    """One ranking per tournament serves every player's card, and only that tournament's writes rebuild it."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.compute = AsyncMock(return_value={"stats": {}, "mvp": {}, "winrate": {}})
+        patcher = patch.object(users.statistics_queries, "get_tournament_ranks", self.compute)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def read(self, tournament_id: int = 42) -> int:
+        """Read the tournament's ranking; how many times it was computed."""
+        before = self.compute.await_count
+        await users._tournament_ranks_cached(object(), tournament_id)
+        return self.compute.await_count - before
+
+    async def test_every_card_of_a_tournament_shares_one_ranking(self) -> None:
+        self.assertEqual((1, 0), (await self.read(), await self.read()))
+
+    async def test_a_publication_a_score_report_or_a_roster_change_reranks_the_tournament(self) -> None:
+        # A parsed log emits encounters + standings; a score report or an admin match edit only encounters.
+        for resources in (
+            (Resource.TOURNAMENT_ENCOUNTERS, Resource.TOURNAMENT_STANDINGS),
+            (Resource.TOURNAMENT_ENCOUNTERS,),
+            (Resource.TOURNAMENT_STRUCTURE,),
+            (Resource.TOURNAMENT_TEAMS,),
+        ):
+            await self.read()
+            await _tournament_write(*resources)
+            self.assertEqual(1, await self.read(), resources)
+
+    async def test_another_tournaments_writes_keep_the_ranking(self) -> None:
+        await self.read()
+        await _tournament_write(*(r for r in Resource if r.startswith("tournament.")), tournament_id=43)
+        self.assertEqual(0, await self.read())
+
+    async def test_an_identity_edit_reranks_every_tournament(self) -> None:
+        # A merge moves a workspace member to another player, and the ranking is keyed by player.
+        await self.read(42)
+        await self.read(43)
+        await user_cache.invalidate_user_caches(5)
+        self.assertEqual(2, await self.read(42) + await self.read(43))
 
 
 class CharactersCacheTests(_CacheTestBase):

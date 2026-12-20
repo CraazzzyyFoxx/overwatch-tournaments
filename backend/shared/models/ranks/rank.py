@@ -202,13 +202,16 @@ class CareerSnapshot(db.Base):
 
     __tablename__ = "career_snapshot"
     __table_args__ = (
+        # The newest row of every series, sort-free; the collector's poll reads it index-only (rankcareer03).
         Index(
-            "ix_career_snapshot_series_captured",
+            "ix_career_snapshot_series_latest",
             "social_account_id",
             "platform",
             "queue",
             "character",
             text("captured_at DESC"),
+            text("id DESC"),
+            postgresql_include=["discipline", "season", "digest"],
         ),
         {"schema": RANK_SCHEMA},
     )
