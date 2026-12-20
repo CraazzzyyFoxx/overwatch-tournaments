@@ -3,7 +3,7 @@ from src.core.config import settings
 
 __all__ = ("async_engine", "async_session_maker", "get_async_session", "init_db")
 
-_db = create_database_from_settings(settings)
+_db = create_database_from_settings(settings, name="identity")
 
 async_engine = _db.async_engine
 async_session_maker = _db.async_session_maker

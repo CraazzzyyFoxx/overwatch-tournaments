@@ -47,8 +47,8 @@ def setup_tracing(
     unassigned, so production and local traces share one bucket. The gateway
     sets the same two attributes (gateway/internal/tracing/tracing.go).
 
-    ``engine`` is an optional SQLAlchemy ``Engine``/``AsyncEngine`` to wrap for
-    query spans (see :func:`instrument_sqlalchemy`); passing it here, rather
+    ``engine`` is an optional SQLAlchemy ``Engine``/``AsyncEngine``, or a tuple of
+    them, to wrap for query spans (see :func:`instrument_sqlalchemy`); passing it here, rather
     than calling that function separately, keeps it behind the same
     ``enabled``/``otlp_endpoint`` guard as every other instrumentor below
     instead of registering listeners that end up nowhere when tracing is off.
@@ -99,7 +99,9 @@ def setup_tracing(
 
 
 def instrument_sqlalchemy(engine) -> None:
-    """Instrument a SQLAlchemy engine for automatic query tracing.
+    """Instrument a SQLAlchemy engine, or a tuple of them, for automatic query tracing.
+
+    The instrumentor instruments once per process, so every engine goes in that one call.
 
     Accepts a sync ``Engine`` or an ``AsyncEngine``. Every service here uses
     ``create_async_engine`` (asyncpg), and SQLAlchemy's ``AsyncEngine`` refuses
@@ -110,9 +112,9 @@ def instrument_sqlalchemy(engine) -> None:
     Passing the bare ``AsyncEngine`` would silently no-op (swallowed by the
     ``except`` below) instead of producing query spans.
     """
-    sync_engine = getattr(engine, "sync_engine", engine)
+    engines = engine if isinstance(engine, tuple) else (engine,)
     try:
-        SQLAlchemyInstrumentor().instrument(engine=sync_engine)
+        SQLAlchemyInstrumentor().instrument(engines=[getattr(each, "sync_engine", each) for each in engines])
         logger.debug("SQLAlchemy instrumented for tracing")
     except Exception as exc:
         logger.error(f"Failed to instrument SQLAlchemy: {exc}")

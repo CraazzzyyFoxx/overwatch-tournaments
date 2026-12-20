@@ -143,6 +143,7 @@ class RpcHarness:
             return asyncio.run(self.call(subject, data))
         finally:
             async_db.async_engine.sync_engine.dispose(close=False)
+            async_db.olap_engine.sync_engine.dispose(close=False)
 
 
 @pytest.fixture(autouse=True)
@@ -158,6 +159,7 @@ def _drop_loop_bound_async_connections() -> Generator[None]:
     from src.core import db as async_db
 
     async_db.async_engine.sync_engine.dispose(close=False)
+    async_db.olap_engine.sync_engine.dispose(close=False)
 
 
 @pytest.fixture(scope="session")

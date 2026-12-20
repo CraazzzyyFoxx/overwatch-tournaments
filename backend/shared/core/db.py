@@ -3,7 +3,7 @@ import uuid
 from collections.abc import AsyncGenerator, Mapping
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from asyncpg.exceptions import InternalClientError
 from sqlalchemy import BigInteger, ColumnCollection, DateTime, Uuid, event, func
@@ -295,16 +295,32 @@ class _HasDbSettings(Protocol):
     db_statement_timeout: int
     db_pgbouncer: bool
     db_pgbouncer_prepared_statements: bool
+    db_workload: Literal["oltp", "olap"]
+    db_oltp_work_mem: str
+    db_olap_work_mem: str
 
 
 def create_database_from_settings(
-    settings: _HasDbSettings, *, session_settings: Mapping[str, str] | None = None
+    settings: _HasDbSettings,
+    *,
+    name: str,
+    workload: Literal["oltp", "olap"] | None = None,
+    pool_size: int | None = None,
+    max_overflow: int | None = None,
+    session_settings: Mapping[str, str] | None = None,
 ) -> DatabaseEngines:
-    """``create_database`` reading its pool knobs off a service's settings."""
+    """``create_database`` reading its pool knobs off a service's settings.
+
+    ``workload`` (``settings.db_workload`` unless given) sets the sessions' ``work_mem`` from that class's setting and
+    labels them ``application_name = "<name>:<workload>"`` in ``pg_stat_activity``. ``pool_size`` and
+    ``max_overflow`` replace the settings' pool for an engine whose pool caps its concurrency.
+    """
+    workload = workload or settings.db_workload
+    work_mem = settings.db_olap_work_mem if workload == "olap" else settings.db_oltp_work_mem
     return create_database(
         async_url=settings.db_url_asyncpg,
-        pool_size=settings.db_pool_size,
-        max_overflow=settings.db_max_overflow,
+        pool_size=settings.db_pool_size if pool_size is None else pool_size,
+        max_overflow=settings.db_max_overflow if max_overflow is None else max_overflow,
         pool_timeout=settings.db_pool_timeout,
         pool_recycle=settings.db_pool_recycle,
         pool_pre_ping=settings.db_pool_pre_ping,
@@ -313,5 +329,5 @@ def create_database_from_settings(
         statement_timeout=settings.db_statement_timeout,
         pgbouncer=settings.db_pgbouncer,
         pgbouncer_prepared_statements=settings.db_pgbouncer_prepared_statements,
-        session_settings=session_settings,
+        session_settings={"application_name": f"{name}:{workload}", "work_mem": work_mem, **(session_settings or {})},
     )
