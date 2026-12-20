@@ -180,13 +180,28 @@ describe("FloatStack recap card", () => {
     expect(document.cookie).toContain("owt-recap-seen=2026");
   });
 
-  it("holds the release back while the recap card is up", async () => {
+  it("keeps the release visible as a row under the recap card", async () => {
     catalog = { ...catalog, years: [season()] };
     const container = await render("en", RELEASE);
 
     expect(section(container, en.notifications.recapCard.label)).not.toBeNull();
-    expect(container.textContent).not.toContain("Four games");
-    expect(container.textContent).not.toContain("Version 2.0 is out");
+    expect(section(container, en.notifications.release.label)).toBeNull();
+    const rows = [...(section(container, en.notifications.floatStack.label)?.querySelectorAll("li") ?? [])];
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Version 2.0 is out")]);
+  });
+
+  it("puts urgent rows first, then the recap and the release as rows", async () => {
+    catalog = { ...catalog, years: [season()] };
+    items = [checkIn(1)];
+    const container = await render("en", RELEASE);
+    const rows = [...(section(container, en.notifications.floatStack.label)?.querySelectorAll("li") ?? [])];
+
+    expect(section(container, en.notifications.recapCard.label)).toBeNull();
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Check-in for Cup 1 is open"),
+      expect.stringContaining("Your 2026 in review is ready"),
+      expect.stringContaining("Version 2.0 is out")
+    ]);
   });
 });
 

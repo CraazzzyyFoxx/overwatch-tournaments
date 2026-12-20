@@ -52,7 +52,7 @@ const PHONE_ROWS = 2;
 const CONTAINER_CLASS = cn(
   // Always mounted, even with nothing to show: the screen-reader status line
   // lives inside and `display:none` would silence it. Empty, it has no height.
-  "pointer-events-none fixed inset-x-0 bottom-0 z-40 grid grid-cols-[minmax(0,1fr)]",
+  "pointer-events-none fixed inset-x-0 bottom-0 z-40 grid grid-cols-[minmax(0,1fr)] gap-2",
   // From 640 a card pinned under the header plate, over the page rather than in
   // its flow: nothing moves when it comes or goes. `z-[45]` keeps it above the
   // pages' own z-40 sticky tab bars that pin into the same strip, and under the
@@ -103,8 +103,8 @@ type Row =
  * The page's floating stack: what needs this person now, the operator's
  * announcement and the news, as one tray of rows. Urgent rows come first
  * (check-in, then invites), then the announcement, then the news: the yearly
- * recap, else the release, which waits until the recap card is gone. News
- * alone on the screen is an event card instead of a row.
+ * recap, then the release. News alone on the screen is an event card instead
+ * of a row; with both, the recap is the card and the release a row under it.
  *
  * In the DOM right after the header, so a keyboard reader reaches an urgent
  * action before the page body rather than after the footer. Phones get a sheet
@@ -126,7 +126,7 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   const recap = useRecapEvent(tenantWorkspaceId === null && authUserId !== null, pathname);
   const onChangelog = pathname === "/changelog";
   const [releaseClosed, setReleaseClosed] = useState(false);
-  const shownRelease = release && !releaseClosed && !onChangelog && !recap.season ? release : null;
+  const shownRelease = release && !releaseClosed && !onChangelog ? release : null;
   // Opening the page is reading the release.
   useEffect(() => {
     if (release && onChangelog) rememberReleaseSeen(release.version);
@@ -147,8 +147,9 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   const [rowOnPath, setRowOnPath] = useState<string | null>(null);
   if (hasNews && crowded && rowOnPath !== pathname) setRowOnPath(pathname);
   const newsAsEvent = hasNews && !crowded && rowOnPath !== pathname;
+  const releaseAsEvent = newsAsEvent && recap.season === null;
   if (recap.season && !newsAsEvent) rows.push({ key: "recap", type: "recap", season: recap.season });
-  if (shownRelease && !newsAsEvent) rows.push({ key: "release", type: "release", release: shownRelease });
+  if (shownRelease && !releaseAsEvent) rows.push({ key: "release", type: "release", release: shownRelease });
 
   const closeRecap = () => {
     recap.close();
@@ -208,9 +209,10 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
       <Live message={status} />
       {newsAsEvent && recap.season ? (
         <RecapEvent season={recap.season} onClose={closeRecap} />
-      ) : newsAsEvent && shownRelease ? (
+      ) : releaseAsEvent && shownRelease ? (
         <ReleaseEvent release={shownRelease} onClose={closeRelease} />
-      ) : rows.length > 0 ? (
+      ) : null}
+      {rows.length > 0 ? (
         <section aria-label={t("floatStack.label")} className={TRAY_CLASS}>
           <ul className="divide-y divide-[color:var(--aqt-border)]">
             {rows.slice(0, TRAY_ROWS).map((row, index) => (
