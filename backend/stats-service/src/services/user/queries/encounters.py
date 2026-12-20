@@ -636,6 +636,37 @@ class UserEncounterQueries(DisciplineQueries):
         result = await session.execute(query)
         return dict(result.all())
 
+    def _roster_facts(self, tournament_ids: list[int], user_ids: list[int], stat: enums.LogStatsName) -> sa.Subquery:
+        # Resolve match ownership once, not once per hero. A player can have members in other workspaces.
+        mc = self._matches
+        matches = (
+            sa.select(mc.c.id, mc.c.workspace_id, mc.c.tournament_id)
+            .where(mc.c.tournament_id.in_(tournament_ids))
+            .cte("roster_matches")
+            .prefix_with("MATERIALIZED")
+        )
+        f, wm, d = models.StatsFact, models.WorkspaceMember, models.StatDef
+        return (
+            sa.select(
+                matches.c.tournament_id,
+                wm.player_id.label("user_id"),
+                f.workspace_member_id,
+                f.match_id,
+                f.entity_id,
+                f.value,
+            )
+            .select_from(wm)
+            .join(f, f.workspace_member_id == wm.id)
+            .join(matches, sa.and_(matches.c.id == f.match_id, matches.c.workspace_id == wm.workspace_id))
+            .where(
+                wm.player_id.in_(user_ids),
+                wm.workspace_id.in_(sa.select(matches.c.workspace_id)),
+                f.stat_id == sa.select(d.id).where(d.discipline == self.discipline, d.code == stat).scalar_subquery(),
+                f.segment == 0,
+            )
+            .subquery()
+        )
+
     async def get_roster_avg_mvp_bulk(
         self,
         session: AsyncSession,
@@ -655,28 +686,16 @@ class UserEncounterQueries(DisciplineQueries):
         if not tournament_ids or not user_ids:
             return {}
 
-        # Direct tables: player_facts' FK-implied match_team / encounter-team joins are per-row probes over every
-        # roster member's facts (~2x the execution, ~5x the planning of this read).
-        f, d, wm, mc = models.StatsFact, models.StatDef, models.WorkspaceMember, self._matches
+        facts = self._roster_facts(tournament_ids, user_ids, enums.LogStatsName.ImpactRank)
         per_match = (
             sa.select(
-                mc.c.tournament_id.label("tournament_id"),
-                wm.player_id.label("user_id"),
-                f.match_id.label("match_id"),
-                sa.func.max(sa.case((d.code == enums.LogStatsName.ImpactRank, f.value))).label("impact_rank"),
+                facts.c.tournament_id,
+                facts.c.user_id,
+                facts.c.match_id,
+                sa.func.max(facts.c.value).label("impact_rank"),
             )
-            .select_from(f)
-            .join(mc, mc.c.id == f.match_id)
-            .join(d, sa.and_(d.id == f.stat_id, d.discipline == mc.c.discipline))
-            .join(wm, sa.and_(wm.id == f.workspace_member_id, wm.workspace_id == mc.c.workspace_id))
-            .where(
-                wm.player_id.in_(user_ids),
-                d.code == enums.LogStatsName.ImpactRank,
-                f.entity_id.is_(None),
-                f.segment == 0,
-                mc.c.tournament_id.in_(tournament_ids),
-            )
-            .group_by(mc.c.tournament_id, wm.player_id, f.match_id)
+            .where(facts.c.entity_id.is_(None))
+            .group_by(facts.c.tournament_id, facts.c.user_id, facts.c.match_id)
             .cte("roster_mvp_per_match")
         )
 
@@ -716,28 +735,18 @@ class UserEncounterQueries(DisciplineQueries):
         if not tournament_ids or not user_ids:
             return {}
 
-        f, d, wm, mc = models.StatsFact, models.StatDef, models.WorkspaceMember, self._matches
+        facts = self._roster_facts(tournament_ids, user_ids, enums.LogStatsName.HeroTimePlayed)
         playtime = (
             sa.select(
-                mc.c.tournament_id.label("tournament_id"),
-                wm.player_id.label("user_id"),
-                f.entity_id.label("hero_id"),
-                sa.func.sum(aggregate_order_by(f.value, f.match_id, f.workspace_member_id)).label("playtime"),
+                facts.c.tournament_id,
+                facts.c.user_id,
+                facts.c.entity_id.label("hero_id"),
+                sa.func.sum(aggregate_order_by(facts.c.value, facts.c.match_id, facts.c.workspace_member_id)).label(
+                    "playtime"
+                ),
             )
-            # Direct tables, as in ``get_roster_avg_mvp_bulk``: the view's FK-implied joins were 46k per-row probes.
-            .select_from(f)
-            .join(mc, mc.c.id == f.match_id)
-            .join(d, sa.and_(d.id == f.stat_id, d.discipline == mc.c.discipline))
-            .join(wm, sa.and_(wm.id == f.workspace_member_id, wm.workspace_id == mc.c.workspace_id))
-            .where(
-                wm.player_id.in_(user_ids),
-                d.code == enums.LogStatsName.HeroTimePlayed,
-                f.entity_id.isnot(None),
-                f.value > 60,
-                f.segment == 0,
-                mc.c.tournament_id.in_(tournament_ids),
-            )
-            .group_by(mc.c.tournament_id, wm.player_id, f.entity_id)
+            .where(facts.c.entity_id.is_not(None), facts.c.value > 60)
+            .group_by(facts.c.tournament_id, facts.c.user_id, facts.c.entity_id)
             .cte("roster_hero_playtime")
         )
 
@@ -761,13 +770,7 @@ class UserEncounterQueries(DisciplineQueries):
                 ranked.c.user_id,
                 ranked.c.hero_id,
             )
-            .select_from(ranked)
-            .join(models.CatalogEntity, models.CatalogEntity.id == ranked.c.hero_id)
-            .where(
-                ranked.c.rn <= top_n,
-                models.CatalogEntity.kind == "character",
-                models.CatalogEntity.discipline == self.discipline,
-            )
+            .where(ranked.c.rn <= top_n)
             .order_by(ranked.c.tournament_id, ranked.c.user_id, ranked.c.playtime.desc(), ranked.c.hero_id.asc())
         )
 
@@ -778,12 +781,17 @@ class UserEncounterQueries(DisciplineQueries):
         entities = {
             entity.id: entity
             for entity in await session.scalars(
-                sa.select(models.CatalogEntity).where(models.CatalogEntity.id.in_({row.hero_id for row in rows}))
+                sa.select(models.CatalogEntity).where(
+                    models.CatalogEntity.id.in_({row.hero_id for row in rows}),
+                    models.CatalogEntity.kind == "character",
+                    models.CatalogEntity.discipline == self.discipline,
+                )
             )
         }
         characters_map: dict[tuple[int, int], list[models.CatalogEntity]] = {}
         for tournament_id, user_id, hero_id in rows:
-            characters_map.setdefault((tournament_id, user_id), []).append(entities[hero_id])
+            if hero_id in entities:
+                characters_map.setdefault((tournament_id, user_id), []).append(entities[hero_id])
         return characters_map
 
     async def get_user_hero_records(
