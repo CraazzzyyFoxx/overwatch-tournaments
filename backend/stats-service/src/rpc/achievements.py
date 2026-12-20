@@ -25,6 +25,8 @@ from src.services.achievement.rule_service import achievement_rule_service
 from . import _common as c
 
 _SF = db.async_session_maker
+# Rule runs and evaluations aggregate facts inline: the olap class (``src.core.db``).
+_OLAP_SF = db.olap_session_maker
 
 
 def _require_ws(data: dict, action: str) -> tuple[Any, int]:
@@ -69,7 +71,7 @@ def register(broker: Any, logger: Any) -> None:  # noqa: C901 - one subscriber p
                 session, workspace_id=payload.workspace_id, tournament_id=None, payload=payload
             )
 
-        return await c.envelope(logger, "ach.calculate", op, session_factory=_SF)
+        return await c.envelope(logger, "ach.calculate", op, session_factory=_OLAP_SF)
 
     @broker.subscriber("rpc.stats.ach.calculate_tournament")
     async def _calculate_tournament(data: dict, msg: RabbitMessage) -> dict:
@@ -89,7 +91,7 @@ def register(broker: Any, logger: Any) -> None:  # noqa: C901 - one subscriber p
                 session, workspace_id=workspace_id, tournament_id=tournament_id, payload=payload
             )
 
-        return await c.envelope(logger, "ach.calculate_tournament", op, session_factory=_SF)
+        return await c.envelope(logger, "ach.calculate_tournament", op, session_factory=_OLAP_SF)
 
     # ── rules: reference + validation ──────────────────────────────────────────
     @broker.subscriber("rpc.stats.ach.condition_types")
@@ -230,7 +232,7 @@ def register(broker: Any, logger: Any) -> None:  # noqa: C901 - one subscriber p
             body = schemas.EvaluateRequest.model_validate(c.payload(data))
             return await achievement_rule_service.evaluate(session, workspace_id=workspace_id, body=body)
 
-        return await c.envelope(logger, "ach.evaluate", op, session_factory=_SF)
+        return await c.envelope(logger, "ach.evaluate", op, session_factory=_OLAP_SF)
 
     @broker.subscriber("rpc.stats.ach.runs")
     async def _runs(data: dict, msg: RabbitMessage) -> dict:
@@ -255,7 +257,7 @@ def register(broker: Any, logger: Any) -> None:  # noqa: C901 - one subscriber p
                 order=c.q1(data, "order", str, "desc"),
             )
 
-        return await c.envelope(logger, "ach.rule_users", op, session_factory=_SF)
+        return await c.envelope(logger, "ach.rule_users", op, session_factory=_OLAP_SF)
 
     @broker.subscriber("rpc.stats.ach.test")
     async def _test(data: dict, msg: RabbitMessage) -> dict:
@@ -268,7 +270,7 @@ def register(broker: Any, logger: Any) -> None:  # noqa: C901 - one subscriber p
                 tournament_id=c.q1(data, "tournament_id", int),
             )
 
-        return await c.envelope(logger, "ach.test", op, session_factory=_SF)
+        return await c.envelope(logger, "ach.test", op, session_factory=_OLAP_SF)
 
     # ── library ────────────────────────────────────────────────────────────────
     @broker.subscriber("rpc.stats.ach.lib_workspaces")

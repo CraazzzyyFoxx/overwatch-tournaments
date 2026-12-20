@@ -447,6 +447,8 @@ services:
       - ./backend/env/common.env
       - ./backend/env/stats.env
     environment:
+      # Ingest, rebuilds and recomputations: the olap work_mem (backend/shared/core/config.py, workload classes).
+      - DB_WORKLOAD=olap
       - TRACING_ENABLED=${TRACING_ENABLED:-true}
       - OTLP_ENDPOINT=http://alloy:4317
       - OTEL_TRACES_SAMPLER=parentbased_traceidratio
@@ -663,6 +665,8 @@ services:
       - OTEL_TRACES_SAMPLER=parentbased_traceidratio
       - OTEL_TRACES_SAMPLER_ARG=0.1
       - WORKER_METRICS_PORT=9106
+      # Training and analytics recomputations read facts in bulk: the olap work_mem.
+      - DB_WORKLOAD=olap
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
