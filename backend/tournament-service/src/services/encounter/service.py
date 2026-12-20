@@ -117,34 +117,48 @@ def _finals(encounter_ids: typing.Sequence[int] | None = None) -> sa.Subquery:
 def _upsets() -> sa.Subquery:
     """The lower-ranked seat won. Both standings must exist in the exact same stage item."""
     position = models.BracketEncounter
-    seat_one = aliased(models.EncounterTeam)
-    seat_two = aliased(models.EncounterTeam)
-    first = aliased(models.Standing)
-    second = aliased(models.Standing)
-
-    def standing(row: typing.Any, seat: typing.Any) -> sa.ColumnElement[bool]:
-        return sa.and_(
-            row.tournament_id == position.tournament_id,
-            row.team_id == seat.team_id,
-            row.stage_id == position.stage_id,
-            row.stage_item_id == position.stage_item_id,
+    seat = models.EncounterTeam
+    standing = models.Standing
+    # Bind teams to their encounters first: otherwise a custom plan can pair every standing in an item
+    # with every other standing and every bracket card before checking who actually played.
+    seats = (
+        sa.select(
+            position.encounter_id,
+            position.tournament_id,
+            position.stage_id,
+            position.stage_item_id,
+            seat.team_id,
+            seat.slot,
+            seat.score,
         )
-
+        .join(seat, seat.encounter_id == position.encounter_id)
+        .where(seat.active.is_(True), seat.slot.in_((1, 2)))
+        .cte("bracket_seats")
+        .prefix_with("MATERIALIZED")
+    )
+    # One active seat per slot and one standing per team in this item. A missing side yields NULL.
+    first_score = sa.func.max(seats.c.score).filter(seats.c.slot == 1)
+    second_score = sa.func.max(seats.c.score).filter(seats.c.slot == 2)
+    first_place = sa.func.max(standing.position).filter(seats.c.slot == 1)
+    second_place = sa.func.max(standing.position).filter(seats.c.slot == 2)
     return (
-        sa.select(position.encounter_id)
-        .join(seat_one, sa.and_(seat_one.encounter_id == position.encounter_id, seat_one.slot == 1))
-        .join(seat_two, sa.and_(seat_two.encounter_id == position.encounter_id, seat_two.slot == 2))
-        .join(first, standing(first, seat_one))
-        .join(second, standing(second, seat_two))
-        .where(
-            seat_one.active.is_(True),
-            seat_two.active.is_(True),
-            sa.or_(
-                sa.and_(seat_one.score > seat_two.score, first.position > second.position),
-                sa.and_(seat_two.score > seat_one.score, second.position > first.position),
+        sa.select(seats.c.encounter_id)
+        .join(
+            standing,
+            sa.and_(
+                standing.tournament_id == seats.c.tournament_id,
+                standing.team_id == seats.c.team_id,
+                standing.stage_id == seats.c.stage_id,
+                standing.stage_item_id == seats.c.stage_item_id,
             ),
         )
-        .distinct()
+        .group_by(seats.c.encounter_id)
+        .having(
+            sa.or_(
+                sa.and_(first_score > second_score, first_place > second_place),
+                sa.and_(second_score > first_score, second_place > first_place),
+            )
+        )
         .subquery("upsets")
     )
 
