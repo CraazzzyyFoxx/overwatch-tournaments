@@ -130,6 +130,34 @@ def test_a_progressive_pool_is_map_only_and_settles_one_map_per_phase():
     ]
 
 
+def test_a_shared_pool_refuses_phases_only_a_later_map_runs():
+    # GNC 2026: a map-by-map series saved as a flat pool stopped every match after its first pick.
+    series = ruleset(
+        step(id="first", action="pick"),
+        phase={"id": "first_map", "when": {"type": "map_index", "params": {"op": "==", "value": 1}}},
+    )
+    series["phases"].append(
+        {
+            "id": "next_maps",
+            "name": None,
+            "when": {},
+            "pool_filter": {},
+            "generator": None,
+            "steps": [step(id="loser", action="pick", actors="loser_prev")],
+        }
+    )
+    assert codes(series, kind="map", mode="pool") == ["phase_needs_map_by_map"]
+    assert codes(series, kind="map", mode="progressive") == []
+    # A phase a short series opens with still plays in a flat pool, even if a longer one reaches it later.
+    by_length = ruleset(
+        step(id="bo1", action="pick"), phase={"id": "single", "when": {"type": "is_last_map", "params": {}}}
+    )
+    by_length["phases"].append(
+        dict(by_length["phases"][0], id="series", when={}, steps=[step(id="bo3", action="pick")])
+    )
+    assert codes(by_length, kind="map", mode="pool") == []
+
+
 # ── decider ─────────────────────────────────────────────────────────────────
 
 

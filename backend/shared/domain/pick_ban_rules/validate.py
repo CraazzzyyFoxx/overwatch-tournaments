@@ -118,6 +118,8 @@ def validate_ruleset(
     # only meaningful once the rules themselves are sound.
     if not any(issue.severity == "error" for issue in issues):
         issues.extend(_coverage_warnings(ruleset, kind=kind))
+        if kind == "map" and mode == "pool":
+            issues.extend(_later_map_phases(ruleset, kind=kind))
     return issues
 
 
@@ -575,6 +577,41 @@ def _coverage_warnings(ruleset: Ruleset, *, kind: str) -> list[Issue]:
                     )
                 )
     return issues
+
+
+def _later_map_phases(ruleset: Ruleset, *, kind: str) -> list[Issue]:
+    """Phases a flat map pool never runs.
+
+    A flat pool resolves the phase map 1 selects, once, for the whole series
+    (``resolve_round`` with ``round=None``), and the room closes after it. A
+    phase only a later map selects is rules for a map-by-map series saved in
+    the wrong mode: every match would stop after its first pick.
+    """
+    from .compile import select_phase
+    from .registry import RoundCtx
+
+    best_ofs = range(1, max(PREVIEW_MAPS) + 1)
+    opening = {
+        phase.id
+        for best_of in best_ofs
+        if (phase := select_phase(ruleset, RoundCtx(round=1, best_of=best_of, kind=kind))) is not None
+    }
+    later = {
+        phase.id
+        for best_of in best_ofs
+        for round in range(2, best_of + 1)
+        if (phase := select_phase(ruleset, RoundCtx(round=round, best_of=best_of, kind=kind))) is not None
+    }
+    return [
+        _error(
+            f"phases[{index}]",
+            "phase_needs_map_by_map",
+            f"phase {phase.id!r} only plays from map 2 on, but a shared pool settles the whole series "
+            "in one run of the map-1 phase: use map-by-map mode",
+        )
+        for index, phase in enumerate(ruleset.phases)
+        if phase.id in later - opening
+    ]
 
 
 def _matches_round_one_only(phase: Phase, *, kind: str) -> bool:
