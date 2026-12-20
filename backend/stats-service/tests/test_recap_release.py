@@ -28,9 +28,9 @@ def test_calendar_includes_last_day_and_catches_up_after_outage():
     assert release.years_due(date(2028, 1, 5), {2026: date(2026, 12, 31)}) == [2026, 2027]
 
 
-def test_notice_window_is_december_25_through_january_31_inclusive():
-    assert release.campaign_year(date(2090, 12, 24)) is None
-    assert [release.campaign_year(date(2090, 12, d)) for d in (25, 31)] == [2090, 2090]
+def test_notice_window_is_december_20_through_january_31_inclusive():
+    assert release.campaign_year(date(2090, 12, 19)) is None
+    assert [release.campaign_year(date(2090, 12, d)) for d in (20, 31)] == [2090, 2090]
     assert [release.campaign_year(date(2091, 1, d)) for d in (1, 31)] == [2090, 2090]
     assert release.campaign_year(date(2091, 2, 1)) is None
 
@@ -46,7 +46,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
         self.addAsyncCleanup(tx.rollback)
         self.sf = async_sessionmaker(connection, join_transaction_mode="create_savepoint", expire_on_commit=False)
         self.enterContext(patch.object(recap, "_SF", self.sf))
-        self.today = date(2090, 12, 24)
+        self.today = date(2090, 12, 19)
         self.enterContext(patch.object(release, "today_msk", side_effect=lambda: self.today))
         self.rpc = RpcHarness().register(recap)
         name = uuid4().hex
@@ -133,7 +133,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
         return await self.rpc.call(f"rpc.stats.recap.{operation}", data)
 
     async def launch(self):
-        self.today = date(2090, 12, 25)
+        self.today = date(2090, 12, 20)
         await self.save()
 
     async def test_daily_job_publishes_once_and_builds_the_last_version_on_january_first(self):
@@ -148,7 +148,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
 
         await release.tick()
         announce.assert_not_awaited()
-        self.today = date(2090, 12, 25)
+        self.today = date(2090, 12, 20)
         await release.tick()
         await release.tick()
         announce.assert_awaited_once_with(2090)
@@ -162,7 +162,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
         self.today = date(2091, 1, 2)
         await release.tick()
         assert [c.args[2] for c in calculate.await_args_list] == [
-            date(2090, 12, 25),
+            date(2090, 12, 20),
             date(2090, 12, 31),
             date(2091, 1, 1),
         ]
@@ -170,7 +170,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
         announce.assert_awaited_once_with(2090)
 
     async def test_hiding_a_workspace_hides_its_aggregate_and_existing_card_too(self):
-        self.today = date(2090, 12, 25)
+        self.today = date(2090, 12, 20)
         async with self.sf.begin() as s:
             workspace = models.Workspace(name="Recap", slug=uuid4().hex)
             s.add(workspace)
@@ -285,10 +285,10 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
         await self.save()
         await self.tick()
         async with self.sf.begin() as s:
-            assert await release.notify_ready(s, 2090, date(2090, 12, 25)) == 0  # still the Dec 24 preview build
+            assert await release.notify_ready(s, 2090, date(2090, 12, 20)) == 0  # still the Dec 19 preview build
         assert await self.notices() == []
 
-        self.today = date(2090, 12, 25)
+        self.today = date(2090, 12, 20)
         await self.tick()
         await self.tick()
         (notice,) = await self.notices()
@@ -321,7 +321,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
         after_account, after = await self.add_player("After", linked=False)
         await self.save()
 
-        self.today = date(2090, 12, 25)
+        self.today = date(2090, 12, 20)
         await self.tick()
         assert await self.recipients() == [self.owner.id]
         await self.link(late_account, late)
@@ -339,7 +339,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
         assert await self.recipients() == sorted([self.owner.id, late_account.id, last_account.id])
 
     async def test_nobody_is_notified_while_the_aggregate_is_hidden(self):
-        self.today = date(2090, 12, 25)
+        self.today = date(2090, 12, 20)
         async with self.sf.begin() as s:
             workspace = models.Workspace(name="Recap", slug=uuid4().hex, is_hidden=True)
             s.add(workspace)

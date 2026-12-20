@@ -94,8 +94,8 @@ describe("RecapEntryMenuCard", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("is absent before Dec 25 Moscow time and appears at that instant", async () => {
-    vi.setSystemTime(Date.parse("2026-12-24T20:59:00Z"));
+  it("is absent before Dec 20 Moscow time and appears at that instant", async () => {
+    vi.setSystemTime(Date.parse("2026-12-19T20:59:00Z"));
     await mount({ years: [season()], authenticated: true, admin: false });
     expect(card()).toBeNull();
 
@@ -120,7 +120,7 @@ describe("RecapEntryMenuCard", () => {
     expect(card()).toBeNull();
   });
 
-  it("hides a preview from regular players even after Dec 25", async () => {
+  it("hides a preview from regular players even after Dec 20", async () => {
     vi.setSystemTime(Date.parse("2026-12-26T12:00:00Z"));
     await mount({ years: [season({ phase: "preview" })], authenticated: true, admin: false });
     expect(card()).toBeNull();

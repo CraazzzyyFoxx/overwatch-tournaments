@@ -19,6 +19,7 @@ from . import recap_announcement
 from .recap_export import build_export
 
 FIRST_YEAR = 2026
+LAUNCH_DAY = 20  # December, Moscow time
 _repo = RecapRepository()
 _READY_COUNTS = ("tournaments", "series", "mixes", "rounds")
 
@@ -28,15 +29,15 @@ def today_msk() -> date:
 
 
 def phase(season: RecapSeason, today: date) -> str:
-    launch = date(season.year, 12, 25)
+    launch = date(season.year, 12, LAUNCH_DAY)
     if today < launch or season.built_on < launch:
         return "preview"
     return "frozen" if season.built_on.year > season.year else "open"
 
 
 def campaign_year(today: date) -> int | None:
-    """The season whose in-site notice is still being delivered: Dec 25 through Jan 31 (MSK), inclusive."""
-    if today.month == 12 and today.day >= 25:
+    """The season whose in-site notice is still being delivered: launch day through Jan 31 (MSK), inclusive."""
+    if today.month == 12 and today.day >= LAUNCH_DAY:
         return today.year
     return today.year - 1 if today.month == 1 else None
 
@@ -153,7 +154,7 @@ async def tick() -> None:
         async with db.async_session_maker.begin() as session:
             await notify_ready(session, year, today)
 
-    if today.month != 12 or today.day < 25 or not recap_announcement.is_configured():
+    if today.month != 12 or today.day < LAUNCH_DAY or not recap_announcement.is_configured():
         return
     async with db.async_session_maker.begin() as session:
         if await _repo.claim_announcement(session, today.year, today):

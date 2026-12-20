@@ -3,9 +3,9 @@ import type { RecapCatalog, RecapSeason } from "@/types/recap.types";
 // Moscow is UTC+3 all year; the whole recap is cut on its calendar.
 const MSK_HOURS = 3;
 
-/** Dec 25 00:00 MSK of the recap's year. */
+/** Dec 20 00:00 MSK of the recap's year. */
 export function campaignStart(year: number): number {
-  return Date.UTC(year, 11, 25, -MSK_HOURS);
+  return Date.UTC(year, 11, 20, -MSK_HOURS);
 }
 
 /** The first instant after Jan 31 of the following year, Moscow time: Feb 1 00:00 MSK. */
@@ -28,7 +28,7 @@ export function communityHref(year: number, scopeId: string): string {
 
 /**
  * The story the account menu advertises: the newest of the viewer's own that is
- * inside its campaign, Dec 25 through Jan 31 Moscow time inclusive. An admin's
+ * inside its campaign, Dec 20 through Jan 31 Moscow time inclusive. An admin's
  * preview is exempt from the start (it is the proofing phase), not from the end.
  */
 export function menuSeason(catalog: RecapCatalog | undefined, now: number): RecapSeason | null {
