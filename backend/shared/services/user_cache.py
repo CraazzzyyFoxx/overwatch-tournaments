@@ -14,6 +14,10 @@ tournament writer bumps the tournament-resource generations through ``emit``:
   teammate/opponent lists) is left to the TTL;
 * or, for the compare caches (:data:`COMPARE_GENERATIONS`), which depend on *other* users too (target-user / cohort
   baselines), any user's edit.
+
+A read about ONE tournament (:func:`tournament_generations`) depends on that tournament's generations instead of ``*``:
+a write elsewhere cannot move it. It also lists ``tournament.encounters``, which :data:`TOURNAMENT_DATA` leaves out: a
+parsed log emits it with ``standings``, but a score report or an admin edit of a match emits it alone.
 """
 
 from __future__ import annotations
@@ -23,18 +27,23 @@ from loguru import logger
 from shared.services.cache_generations import bump
 from shared.services.realtime import Resource, resource_generation
 
-__all__ = ("COMPARE_GENERATIONS", "TOURNAMENT_DATA", "invalidate_user_caches", "user_generations")
-
-TOURNAMENT_DATA: tuple[str, ...] = tuple(
-    resource_generation(resource)
-    for resource in (
-        Resource.TOURNAMENT_STANDINGS,
-        Resource.TOURNAMENT_TEAMS,
-        Resource.TOURNAMENT_STRUCTURE,
-        Resource.TOURNAMENT_DETAIL,
-        Resource.TOURNAMENT_STAGES,
-    )
+__all__ = (
+    "COMPARE_GENERATIONS",
+    "TOURNAMENT_DATA",
+    "invalidate_user_caches",
+    "tournament_generations",
+    "user_generations",
+    "user_tournament_generations",
 )
+
+_TOURNAMENT_RESOURCES = (
+    Resource.TOURNAMENT_STANDINGS,
+    Resource.TOURNAMENT_TEAMS,
+    Resource.TOURNAMENT_STRUCTURE,
+    Resource.TOURNAMENT_DETAIL,
+    Resource.TOURNAMENT_STAGES,
+)
+TOURNAMENT_DATA: tuple[str, ...] = tuple(resource_generation(resource) for resource in _TOURNAMENT_RESOURCES)
 _ANY_USER = "app.user:*"
 COMPARE_GENERATIONS: tuple[str, ...] = (*TOURNAMENT_DATA, _ANY_USER)
 
@@ -46,6 +55,25 @@ def _user(user_id: int | str) -> str:
 def user_generations(user_id: str) -> tuple[str, ...]:
     """A read about one user; ``user_id`` is a template over the cached call (``"{id}"``)."""
     return (*TOURNAMENT_DATA, _user(user_id))
+
+
+def tournament_generations(tournament_id: str) -> tuple[str, ...]:
+    """A read about one tournament; ``tournament_id`` is a template over the cached call (``"{tournament_id}"``).
+
+    Any user's edit misses it too: a merge moves a workspace member to another player, and these reads key by player.
+    """
+    return (
+        *(
+            resource_generation(resource, tournament_id)
+            for resource in (*_TOURNAMENT_RESOURCES, Resource.TOURNAMENT_ENCOUNTERS)
+        ),
+        _ANY_USER,
+    )
+
+
+def user_tournament_generations(user_id: str, tournament_id: str) -> tuple[str, ...]:
+    """A read about one user in one tournament: :func:`tournament_generations` and the user's own edits."""
+    return (*tournament_generations(tournament_id), _user(user_id))
 
 
 async def invalidate_user_caches(*user_ids: int) -> None:

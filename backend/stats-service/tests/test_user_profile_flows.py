@@ -293,13 +293,8 @@ class UserProfileFlowsTests(IsolatedAsyncioTestCase):
             ),
             patch.object(
                 users.statistics_queries,
-                "get_tournament_winrate",
-                AsyncMock(return_value=None),
-            ),
-            patch.object(
-                users.statistics_queries,
-                "get_tournament_user_ranks",
-                AsyncMock(return_value=([], None)),
+                "get_tournament_ranks",
+                AsyncMock(return_value={"stats": {}, "mvp": {}, "winrate": {}}),
             ),
         ):
             result = await users.get_tournament_with_stats(

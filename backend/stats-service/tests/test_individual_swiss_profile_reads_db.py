@@ -8,6 +8,8 @@ m0's seat as a substitute, which never counts. The lobby's one observed map is l
 from __future__ import annotations
 
 import sqlalchemy as sa
+from cashews import cache
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -19,9 +21,11 @@ from shared.models.tenancy.workspace import Workspace
 from shared.models.tournament import PlayerStanding, Stage, Tournament
 from shared.services.encounter import participants
 from shared.services.encounter.participants import MemberSnapshot
+from shared.services.realtime import Resource, Scope, emit
 from shared.tests.encounter_writer_case import EncounterWriterCase
 from src import schemas
 from src.services.map.service import maps
+from src.services.match_logs.flows import enqueue_match_scores_changed
 from src.services.statistics.queries import StatisticsQueries
 from src.services.user.queries.profile import UserProfileQueries
 from src.services.user.service import UserService
@@ -164,10 +168,12 @@ class IndividualSwissProfileReadsTests(EncounterWriterCase):
 
     async def test_the_winrate_ranks_every_lobby_player(self) -> None:
         async with self.Session() as s:
-            tournament = await s.get_one(Tournament, self.ids["t"])
-            row = await StatisticsQueries.of(OW).get_tournament_winrate(s, tournament, self.users[1])
+            rates = await StatisticsQueries.of(OW).get_tournament_winrates(s, self.ids["t"])
         # m0 1.0 first; m1 and m3 share 0.0 second.
-        self.assertEqual((self.users[1], 0, 2, 2), (row[0], float(row[1]), row[2], row[3]))
+        self.assertEqual(
+            {self.users[0]: (1.0, 1, 2), self.users[1]: (0.0, 2, 2), self.users[3]: (0.0, 2, 2)},
+            {user: (float(rate), rank, ranked) for user, (rate, rank, ranked) in rates.items()},
+        )
 
     async def test_the_maps_tab_counts_the_lobby_map(self) -> None:
         params = schemas.UserMapsSearchParams(per_page=100, sort="count", order="desc")
@@ -198,6 +204,85 @@ class IndividualSwissProfileReadsTests(EncounterWriterCase):
                 for result in ("loss", "win")
             ]
         self.assertEqual([1, 0], totals)
+
+    async def test_a_warm_card_follows_its_tournaments_publications_and_results_only(self) -> None:
+        """The writes go through the calls production makes: ``write_observations`` publishes a log with
+        ``enqueue_match_scores_changed``, a score report emits ``tournament.encounters`` alone."""
+        await cache.clear()
+        statements: list[str] = []
+        count = lambda *args: statements.append(args[2])  # noqa: E731
+        event.listen(self.engine.sync_engine, "before_cursor_execute", count)
+        self.addCleanup(event.remove, self.engine.sync_engine, "before_cursor_execute", count)
+
+        async def card() -> tuple[schemas.UserTournamentWithStats, int]:
+            before = len(statements)
+            async with self.Session() as s:
+                read = await self.service.get_tournament_with_stats(s, self.users[0], self.ids["t"], grid=DEFAULT_GRID)
+            return read, len(statements) - before
+
+        def impact_and_winrate(read: schemas.UserTournamentWithStats) -> tuple[float, float]:
+            stats = read.stats
+            return float(stats[enums.LogStatsName.ImpactRank].value), float(stats["winrate"].value)
+
+        warm, _ = await card()
+        self.assertEqual((1.0, 1.0), impact_and_winrate(warm))
+
+        async with self.Session() as s:
+            other = Tournament(
+                workspace_id=self.ids["ws"], discipline=OW, name="Other", slug=f"iswiss-other-{self.ids['t']}"
+            )
+            s.add(other)
+            await s.flush()
+            touched = (self.ids["t"], other.id)
+            await enqueue_match_scores_changed(s, other.id, self.ids["e"])
+            await s.commit()
+
+        async def drop_outbox() -> None:
+            async with self.Session() as s:
+                ids = [str(t) for t in touched]
+                await s.execute(
+                    sa.text(
+                        "DELETE FROM event_outbox WHERE payload_json->>'tournament_id' = ANY(:ids)"
+                        " OR payload_json->>'scope_id' = ANY(:ids)"
+                    ),
+                    {"ids": ids},
+                )
+                await s.commit()
+
+        self.addAsyncCleanup(drop_outbox)
+        cached, queries = await card()
+        self.assertEqual((warm, 0), (cached, queries))
+
+        async with self.Session() as s:  # a second map: m0 places 3rd, so the MVP average moves to 2
+            await s.run_sync(
+                lambda db: add_observed_game(
+                    db,
+                    encounter_id=self.ids["e"],
+                    map_entity_id=self.map_id,
+                    position=2,
+                    duration_s=600,
+                    scores=(1, 0),
+                    observations=[
+                        (self.ids["m0"], 1, None, enums.LogStatsName.ImpactRank, 3.0),
+                        (self.ids["m1"], 2, None, enums.LogStatsName.ImpactRank, 1.0),
+                        (self.ids["m3"], 2, None, enums.LogStatsName.ImpactRank, 2.0),
+                    ],
+                )
+            )
+            await enqueue_match_scores_changed(s, self.ids["t"], self.ids["e"])
+            await s.commit()
+        published, queries = await card()
+        self.assertEqual((2.0, 1.0), impact_and_winrate(published))
+        self.assertGreater(queries, 0)
+
+        async with self.Session() as s:  # the result is corrected to 1:1
+            await s.execute(
+                sa.update(EncounterTeam).where(EncounterTeam.encounter_id == self.ids["e"]).values(score=1.0)
+            )
+            await emit(s, scope=Scope.tournament(self.ids["t"]), invalidates=[Resource.TOURNAMENT_ENCOUNTERS])
+            await s.commit()
+        corrected, _ = await card()
+        self.assertEqual((2.0, 0.5), impact_and_winrate(corrected))
 
     async def test_a_lobby_teammate_across_two_tournaments_is_a_best_teammate(self) -> None:
         async with self.Session() as s:  # m1 and m3 share a lobby again, and win it 2:1

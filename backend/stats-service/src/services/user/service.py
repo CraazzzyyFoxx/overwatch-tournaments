@@ -34,13 +34,18 @@ from shared.services.division_grid.resolution import (
 )
 from shared.services.person_display import load_person_displays
 from shared.services.realtime import Resource, resource_generation
-from shared.services.user_cache import COMPARE_GENERATIONS, user_generations
+from shared.services.user_cache import (
+    COMPARE_GENERATIONS,
+    tournament_generations,
+    user_generations,
+    user_tournament_generations,
+)
 from src import schemas
 from src.core import config
 from src.core.workspace import get_division_grid, get_division_grid_version
 from src.services.discipline_queries import DisciplineQueries
 from src.services.hero.service import heroes as hero_service
-from src.services.statistics.queries import StatisticsQueries
+from src.services.statistics.queries import StatisticsQueries, TournamentRanks
 
 from . import _mappers
 from .queries.compare import COMPARE_METRIC_DEFINITIONS, UserCompareQueries
@@ -1682,11 +1687,11 @@ class UserService(DisciplineQueries):
         ]
 
     # ``grid`` is a pure function of ``tournament_id`` (a tournament pins its own
-    # division_grid_version), so it stays out of the key; a tournament write that
-    # moves a user aggregate misses every ``user_tournament_stats:v4`` key
-    # (``user_cache.TOURNAMENT_DATA``).
+    # division_grid_version), so it stays out of the key. Everything on the card is
+    # this tournament's: only its own writes (and the user's, or a merge) miss it, and
+    # those cover every source of ``_tournament_ranks_cached``.
     @versioned(
-        generations=user_generations("{id}"),
+        generations=user_tournament_generations("{id}", "{tournament_id}"),
         ttl=config.settings.users_cache_ttl,
         key="backend:user_tournament_stats:v4:{id}:{self.discipline}:{tournament_id}:native",
         lock=True,
@@ -1726,29 +1731,23 @@ class UserService(DisciplineQueries):
         last_playoff_placement: float | None = None
         last_group_placement: float | None = None
         stats: dict[enums.LogStatsName | typing.Literal["winrate"], schemas.UserTournamentStat] = {}
-        winrate = await self.statistics_queries.get_tournament_winrate(session, tournament, user.id)
+        ranks = await self._tournament_ranks_cached(session, tournament.id)
+        winrate = ranks["winrate"].get(user.id)
 
         if winrate:
-            stats["winrate"] = schemas.UserTournamentStat(value=winrate[1], rank=winrate[2], total=winrate[3])
+            stats["winrate"] = schemas.UserTournamentStat(value=winrate[0], rank=winrate[1], total=winrate[2])
         else:
             stats["winrate"] = schemas.UserTournamentStat(value=0, rank=0, total=0)
 
-        stat_rows, mvp_row = await self.statistics_queries.get_tournament_user_ranks(
-            session,
-            tournament,
-            user.id,
-            [name for name in tournament_stats if name != enums.LogStatsName.ImpactRank],
-        )
-        for stat, _user_id, value, rank_desc, rank_asc, total in stat_rows:
+        for stat, value, rank_desc, rank_asc, total in ranks["stats"].get(user.id, ()):
             rank = rank_asc if enums.is_ascending_stat(stat) else rank_desc
             stats[stat] = schemas.UserTournamentStat(value=value, rank=rank, total=total)
 
         # MVP placement ranks per match first (a player's best row per match), so it can't ride the generic
         # single-name ranking above; it lands in the same "impact_rank" key.
-        if mvp_row:
-            stats[enums.LogStatsName.ImpactRank] = schemas.UserTournamentStat(
-                value=mvp_row.value, rank=mvp_row.rank, total=mvp_row.total
-            )
+        mvp = ranks["mvp"].get(user.id)
+        if mvp is not None:
+            stats[enums.LogStatsName.ImpactRank] = schemas.UserTournamentStat(value=mvp[0], rank=mvp[1], total=mvp[2])
 
         for placement in player.team.standings if player is not None else []:
             if placement.buchholz is None:
@@ -1781,6 +1780,18 @@ class UserService(DisciplineQueries):
             group_placement=last_group_placement,
             playoff_placement=last_playoff_placement,
             stats=stats,
+        )
+
+    @versioned(
+        generations=tournament_generations("{tournament_id}"),
+        ttl=config.settings.users_cache_ttl,
+        key="backend:tournament_ranks:v1:{self.discipline}:{tournament_id}:native",
+        lock=True,
+    )
+    async def _tournament_ranks_cached(self, session: AsyncSession, tournament_id: int) -> TournamentRanks:
+        """Every player's ranks on the tournament card: one ranking serves every player who opens theirs."""
+        return await self.statistics_queries.get_tournament_ranks(
+            session, tournament_id, [name for name in tournament_stats if name != enums.LogStatsName.ImpactRank]
         )
 
     async def _tournament_board(
