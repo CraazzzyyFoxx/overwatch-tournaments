@@ -6036,6 +6036,7 @@
         "group_nearly_exhausted": "This group can be banned down to almost nothing.",
         "progressive_map_only": "A map-by-map pool exists for maps only: heroes are banned per map anyway.",
         "progressive_phase_one_map": "In a map-by-map pool every phase settles exactly one map: one pick or one decider.",
+        "phase_needs_map_by_map": "This phase only plays from map 2 on, but «One shared pool» settles the whole series in one run of the map-1 steps, so the room closes after the first pick. Choose «One shared pool, map by map».",
         "pool_exhausted": "The pool runs out before the series ends: add maps or ban fewer."
       },
       "preset": {
