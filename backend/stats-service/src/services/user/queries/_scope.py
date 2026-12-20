@@ -77,7 +77,7 @@ def _build_eligible_hero_stats_cte(
 ) -> sa.CTE:
     facts = player_facts(discipline=discipline)
     # A (match, member, hero) counts once its playtime passes 60 s: observed member/entity grain, not today's
-    # roster. A window over the user's hero rows, one index-only scan of ``ix_fact_member_entity_cover``; a
+    # roster. A window over the user's hero rows, one index-only scan of the member's covering index; a
     # self-join for the qualification let the planner probe the fact heap match by match (10-17 s cold).
     qualified = sa.func.bool_or(
         sa.and_(facts.c.stat_code == enums.LogStatsName.HeroTimePlayed.value, facts.c.value > 60)
@@ -94,6 +94,9 @@ def _build_eligible_hero_stats_cte(
         where.append(facts.c.tournament_id == tournament_id)
     if workspace_id is not None:
         where.append(facts.c.workspace_id == workspace_id)
+    if stats:
+        # Only playtime can qualify a partition. Drop unrequested metrics before the window sort.
+        where.append(facts.c.stat_code.in_({stat.value for stat in stats} | {enums.LogStatsName.HeroTimePlayed.value}))
     rows = (
         sa.select(
             facts.c.match_id,
