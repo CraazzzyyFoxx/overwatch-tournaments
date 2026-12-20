@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, CircleCheck, Sparkles, X } from "lucide-react";
+import { ArrowRight, CircleCheck, Snowflake, Sparkles, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -13,6 +13,9 @@ import {
 } from "@/components/notifications/NotificationActions";
 import { useBellSignal } from "@/components/notifications/bell-signal";
 import { ACTIONABLE_RANK, KIND_FALLBACK, KIND_VISUAL } from "@/components/notifications/notification-kinds";
+import { useRecapEvent } from "@/components/recap/RecapEntryEvent";
+import { RecapPortrait, RecapSnow } from "@/components/recap/RecapEntryMenuCard";
+import { personalHref } from "@/components/recap/RecapEntryModel";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { GameMark } from "@/components/workspace/GameMark";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
@@ -34,6 +37,7 @@ import { cn } from "@/lib/utils";
 import notificationService from "@/services/notification.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { AnnouncementLocaleText, NotificationItem } from "@/types/notification.types";
+import type { RecapSeason } from "@/types/recap.types";
 
 /** How long a resolved row says so before it leaves. */
 const DONE_MS = 3500;
@@ -68,6 +72,12 @@ const EVENT_CLASS = cn(
 );
 const EVENT_BACKGROUND =
   "radial-gradient(70% 150% at 0% 0%, color-mix(in srgb, var(--aqt-teal) 13%, transparent), transparent 62%), var(--aqt-card-2)";
+// The account menu's winter card: dark navy, mint type.
+const RECAP_EVENT_STYLE = {
+  background:
+    "radial-gradient(120% 140% at 100% 0%, hsl(205 70% 28% / 0.65), transparent 60%), linear-gradient(135deg, hsl(222 62% 10%), hsl(218 58% 16%))",
+  borderColor: "hsl(164 92% 71% / 0.3)"
+} as const;
 const ROW_CLASS =
   "relative grid grid-cols-[32px_minmax(0,1fr)] items-start gap-x-3 gap-y-2 py-2.5 pl-3 pr-11 sm:grid-cols-[32px_minmax(0,1fr)_auto] sm:items-center";
 const CLOSE_CLASS =
@@ -86,13 +96,15 @@ type Row =
   | { key: string; type: "done"; action: ResolvedAction; name: string | null }
   | { key: string; type: "urgent"; item: NotificationItem }
   | { key: string; type: "announcement"; text: AnnouncementLocaleText; href: string | null }
-  | { key: string; type: "release"; release: Release };
+  | { key: string; type: "release"; release: Release }
+  | { key: string; type: "recap"; season: RecapSeason };
 
 /**
  * The page's floating stack: what needs this person now, the operator's
- * announcement and the release news, as one tray of rows. Urgent rows come
- * first (check-in, then invites), then the announcement, then the release.
- * A release alone on the screen is an event card instead of a row.
+ * announcement and the news, as one tray of rows. Urgent rows come first
+ * (check-in, then invites), then the announcement, then the news: the yearly
+ * recap, else the release, which waits until the recap card is gone. News
+ * alone on the screen is an event card instead of a row.
  *
  * In the DOM right after the header, so a keyboard reader reaches an urgent
  * action before the page body rather than after the footer. Phones get a sheet
@@ -110,9 +122,11 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   const announcement = useActiveAnnouncement(initialAnnouncements, authUserId);
   const urgent = useUrgentItems(authUserId, tenantWorkspaceId, setStatus);
 
+  // The recap is the platform's, like the release: a community's own host stays out of it.
+  const recap = useRecapEvent(tenantWorkspaceId === null && authUserId !== null, pathname);
   const onChangelog = pathname === "/changelog";
   const [releaseClosed, setReleaseClosed] = useState(false);
-  const shownRelease = release && !releaseClosed && !onChangelog ? release : null;
+  const shownRelease = release && !releaseClosed && !onChangelog && !recap.season ? release : null;
   // Opening the page is reading the release.
   useEffect(() => {
     if (release && onChangelog) rememberReleaseSeen(release.version);
@@ -126,13 +140,20 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   }
   const crowded = rows.length > 0;
 
-  // Beside anything else the release is a row; alone, the event card. Once a
+  // Beside anything else the news is a row; alone, the event card. Once a
   // row on this page it stays one, so answering the check-in above it does not
   // make the stack jump. The next page decides afresh.
+  const hasNews = recap.season !== null || shownRelease !== null;
   const [rowOnPath, setRowOnPath] = useState<string | null>(null);
-  if (shownRelease && crowded && rowOnPath !== pathname) setRowOnPath(pathname);
-  const releaseAsEvent = shownRelease != null && !crowded && rowOnPath !== pathname;
-  if (shownRelease && !releaseAsEvent) rows.push({ key: "release", type: "release", release: shownRelease });
+  if (hasNews && crowded && rowOnPath !== pathname) setRowOnPath(pathname);
+  const newsAsEvent = hasNews && !crowded && rowOnPath !== pathname;
+  if (recap.season && !newsAsEvent) rows.push({ key: "recap", type: "recap", season: recap.season });
+  if (shownRelease && !newsAsEvent) rows.push({ key: "release", type: "release", release: shownRelease });
+
+  const closeRecap = () => {
+    recap.close();
+    focusContent();
+  };
 
   const closeRelease = () => {
     if (!shownRelease) return;
@@ -141,9 +162,9 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
     focusContent();
   };
 
-  // The release has no row in the bell, so it never counts towards "N more":
-  // without room it simply waits for a later page.
-  const listed = rows.filter((row) => row.type !== "release").length;
+  // The news has no row of its own in the bell, so it never counts towards
+  // "N more": without room it simply waits for a later page.
+  const listed = rows.filter((row) => row.type !== "release" && row.type !== "recap").length;
   const moreFromDesktop = Math.max(0, listed - TRAY_ROWS);
   const moreOnPhone = Math.max(0, listed - PHONE_ROWS);
 
@@ -177,13 +198,17 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
         );
       case "release":
         return <ReleaseRow release={row.release} onClose={closeRelease} />;
+      case "recap":
+        return <RecapRow season={row.season} onClose={closeRecap} />;
     }
   };
 
   return (
     <div className={CONTAINER_CLASS}>
       <Live message={status} />
-      {releaseAsEvent && shownRelease ? (
+      {newsAsEvent && recap.season ? (
+        <RecapEvent season={recap.season} onClose={closeRecap} />
+      ) : newsAsEvent && shownRelease ? (
         <ReleaseEvent release={shownRelease} onClose={closeRelease} />
       ) : rows.length > 0 ? (
         <section aria-label={t("floatStack.label")} className={TRAY_CLASS}>
@@ -559,6 +584,50 @@ function ReleaseEvent({ release, onClose }: Readonly<{ release: Release; onClose
       </div>
       <Button asChild size="sm" className="max-sm:w-full">
         <Link href={`/changelog#v${release.version}`} prefetch={false}>
+          {t("cta")}
+          <ArrowRight aria-hidden />
+        </Link>
+      </Button>
+      <CloseButton label={t("hide")} onClick={onClose} />
+    </section>
+  );
+}
+
+function RecapRow({ season, onClose }: Readonly<{ season: RecapSeason; onClose: () => void }>) {
+  const t = useTranslations("notifications.recapCard");
+  return (
+    <div className="relative grid grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-3 py-2.5 pl-3 pr-11">
+      <Tile tone="var(--aqt-teal)">
+        <Snowflake className="size-4" />
+      </Tile>
+      <p className="min-w-0 truncate text-body font-semibold text-[color:var(--aqt-fg)]">
+        {t("kicker", { year: season.year })}
+      </p>
+      <Button asChild variant="link" size="inline" className="font-semibold">
+        <Link href={personalHref(season.year)} prefetch={false}>
+          {t("cta")}
+        </Link>
+      </Button>
+      <CloseButton label={t("hide")} onClick={onClose} className="top-1/2 -translate-y-1/2" />
+    </div>
+  );
+}
+
+/** The yearly recap alone on the screen: the viewer's favourite hero and a way into their own story. */
+function RecapEvent({ season, onClose }: Readonly<{ season: RecapSeason; onClose: () => void }>) {
+  const t = useTranslations("notifications.recapCard");
+  return (
+    <section aria-label={t("label")} className={EVENT_CLASS} style={RECAP_EVENT_STYLE}>
+      <RecapSnow />
+      <RecapPortrait key={season.heroImage ?? ""} src={season.heroImage} />
+      <div className="relative min-w-0">
+        <p className="text-caption font-semibold text-[hsl(204_47%_86%)]">{t("kicker", { year: season.year })}</p>
+        <p className="mt-1 font-display text-[1.375rem] font-bold leading-tight text-[hsl(164_92%_71%)] [text-shadow:0_0_18px_hsl(164_92%_71%/0.35)]">
+          {t("title", { year: season.year })}
+        </p>
+      </div>
+      <Button asChild size="sm" className="relative max-sm:w-full">
+        <Link href={personalHref(season.year)} prefetch={false}>
           {t("cta")}
           <ArrowRight aria-hidden />
         </Link>

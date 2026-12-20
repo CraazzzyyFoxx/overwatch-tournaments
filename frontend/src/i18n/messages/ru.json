@@ -8832,6 +8832,13 @@
       "cta": "Что нового",
       "hide": "Скрыть"
     },
+    "recapCard": {
+      "label": "Итоги года",
+      "kicker": "Ваши итоги {year} года готовы",
+      "title": "Мой {year}",
+      "cta": "Открыть",
+      "hide": "Скрыть"
+    },
     "kinds": {
       "team_invite": {
         "received": "<b>{team_name}</b> приглашает вас в состав на <b>{tournament_name}</b>",

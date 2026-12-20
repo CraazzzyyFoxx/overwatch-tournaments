@@ -8832,6 +8832,13 @@
       "cta": "What's new",
       "hide": "Hide"
     },
+    "recapCard": {
+      "label": "Year in review",
+      "kicker": "Your {year} in review is ready",
+      "title": "My {year}",
+      "cta": "Open",
+      "hide": "Hide"
+    },
     "kinds": {
       "team_invite": {
         "received": "<b>{team_name}</b> invited you to their roster for <b>{tournament_name}</b>",
