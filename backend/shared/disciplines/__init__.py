@@ -10,6 +10,7 @@ from __future__ import annotations
 from shared.disciplines.deadlock import SPEC as _DEADLOCK
 from shared.disciplines.ingest import INGESTORS, assemble_ingestors
 from shared.disciplines.lol import SPEC as _LOL
+from shared.disciplines.marvel_rivals import SPEC as _MARVEL_RIVALS
 from shared.disciplines.overwatch import SPEC as _OVERWATCH
 from shared.disciplines.spec import (
     CATALOG_KINDS,
@@ -68,7 +69,7 @@ def _assemble(specs: tuple[DisciplineSpec, ...]) -> dict[str, DisciplineSpec]:
     return registry
 
 
-DISCIPLINES: dict[str, DisciplineSpec] = _assemble((_OVERWATCH, _LOL, _DEADLOCK, _VALORANT))
+DISCIPLINES: dict[str, DisciplineSpec] = _assemble((_OVERWATCH, _LOL, _DEADLOCK, _VALORANT, _MARVEL_RIVALS))
 INGESTORS.update(assemble_ingestors(DISCIPLINES.values()))
 
 

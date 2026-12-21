@@ -31,10 +31,16 @@ from shared import models
 from shared.clients.circuit_breaker import CircuitBreakerOpen
 from shared.core import enums
 from shared.core.social import SocialProvider, steam_account_id
-from shared.core.tournament_state import FINISHED_STATUSES
 from shared.disciplines.deadlock.client import api_key, deadlock_client
 from shared.disciplines.deadlock.ladder import TIER_NAMES, rank_value_from_badge
 from shared.disciplines.deadlock.ranks import DISCIPLINE
+from shared.disciplines.rank_collection import (
+    MANUAL_PRIORITY_TIER,
+    AccountCollection,
+    changed_rank,
+    mark_failure,
+    mark_ok,
+)
 from shared.messaging.config import PLAYER_REFRESH_REQUESTED_ROUTING_KEY
 from shared.observability import observe_scheduled_job, publish_message
 from shared.observability.broker import require_broker
@@ -42,9 +48,6 @@ from shared.repository.ranks import (
     RankAccountStateRepository,
     RankFetchLogRepository,
     RankSnapshotRepository,
-    compute_per_tick,
-    jittered_interval,
-    workspace_account_ids,
 )
 from shared.schemas.events import PlayerRefreshRequestedEvent
 from shared.schemas.settings import RankCollectionConfig, RankCollectionScope
@@ -90,15 +93,12 @@ SETTINGS_KEY = "deadlock.rank_collection"
 TICK_SECONDS = 60
 LEADER_LOCK_KEY = "deadlock_rank:scheduler:leader"
 COOLDOWN_KEY = "deadlock_rank:cooldown"
-MAX_BACKOFF_SECONDS = 6 * 60 * 60
-MANUAL_PRIORITY_TIER = 2
 FETCH_LOG_RETENTION = timedelta(days=7)
 INVALID_ACCOUNT_ID_ERROR = "invalid steam account id"
 #: deadlock-api's cap on ``account_ids`` of one ``/v1/players/rank`` request: the tick's claim and a batch's size.
 MAX_BATCH = 1000
 #: deadlock-api's per-minute request limits by IP and with an ``X-API-KEY``.
 RATE_LIMIT_ANONYMOUS, RATE_LIMIT_KEYED = 20, 100
-_INACTIVE_TOURNAMENT_STATUSES = tuple(sorted(status.value for status in FINISHED_STATUSES))
 
 
 def _queue(name: str, routing_key: str | None = None) -> RabbitQueue:
@@ -118,6 +118,7 @@ OWNED_DLQS = tuple(
 )
 
 _states = RankAccountStateRepository()
+_collection = AccountCollection(DISCIPLINE, SocialProvider.STEAM, _states)
 _logs = RankFetchLogRepository()
 _snapshots = RankSnapshotRepository()
 rank_client = deadlock_client()
@@ -237,33 +238,15 @@ def account_rank(badge: int) -> AccountRank:
     return AccountRank(TIER_NAMES[tier], subrank, value, True)
 
 
-def changed_rank(observed: AccountRank, latest: AccountRank | None) -> AccountRank | None:
-    """The row to append, if any: a rank that differs from the last row; unranked only when it ends a ranked series."""
-    if observed.is_ranked:
-        return observed if observed != latest else None
-    return observed if latest is not None and latest.is_ranked else None
-
-
-def mark_ok(state: Any, *, now: datetime, config: RankCollectionConfig) -> None:
-    state.status = enums.RankCollectionStatus.ok.value
-    state.last_checked_at = state.last_success_at = now
-    state.consecutive_failures = 0
-    state.last_error = None
-    state.next_eligible_at = now + timedelta(seconds=jittered_interval(config.interval_seconds, config.jitter_fraction))
-
-
 def mark_invalid(state: Any, *, now: datetime, config: RankCollectionConfig) -> None:
-    """A handle that is no Steam account id: exponential backoff, ``disabled`` after ``max_consecutive_failures``."""
-    state.last_checked_at = now
-    state.last_error = INVALID_ACCOUNT_ID_ERROR
-    state.consecutive_failures = (state.consecutive_failures or 0) + 1
-    if state.consecutive_failures >= config.max_consecutive_failures:
-        state.status = enums.RankCollectionStatus.disabled.value
-        state.next_eligible_at = None
-        return
-    backoff = min(config.backoff_base_seconds * (2 ** min(state.consecutive_failures - 1, 16)), MAX_BACKOFF_SECONDS)
-    state.status = enums.RankCollectionStatus.error.value
-    state.next_eligible_at = now + timedelta(seconds=backoff)
+    mark_failure(
+        state,
+        now=now,
+        config=config,
+        status=enums.RankCollectionStatus.error.value,
+        error=INVALID_ACCOUNT_ID_ERROR,
+        transient=False,
+    )
 
 
 # -------------------------------------------------------------------------------------------------- DB helpers
@@ -272,17 +255,9 @@ def mark_invalid(state: Any, *, now: datetime, config: RankCollectionConfig) -> 
 async def ensure_state(
     session: AsyncSession, social_account_id: int, handle: str, *, priority_tier: int = 0
 ) -> models.RankAccountState:
-    state = await _states.get_by_social_account_id(session, social_account_id)
-    if state is None:
-        return await _states.create_for_account(
-            session,
-            discipline=DISCIPLINE,
-            social_account_id=social_account_id,
-            handle=handle,
-            external_id=handle,
-            priority_tier=priority_tier,
-        )
-    return await _states.bump_priority(session, state, priority_tier)
+    return await _collection.ensure_state(
+        session, social_account_id, handle, external_id=handle, priority_tier=priority_tier
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -537,16 +512,6 @@ async def process_fetch(
 # -------------------------------------------------------------------------------------------------- scope + triggers
 
 
-async def _steam_accounts_of(session: AsyncSession, user_ids: Sequence[int]) -> list[tuple[int, str]]:
-    acc = models.SocialAccount
-    rows = await session.execute(
-        sa.select(acc.id, acc.username)
-        .where(acc.provider == SocialProvider.STEAM, acc.user_id.in_(list(user_ids)))
-        .order_by(acc.id)
-    )
-    return [(row[0], row[1]) for row in rows.all()]
-
-
 async def handle_player_refresh(
     data: dict[str, Any], *, broker: Any | None = None, session_factory: Any | None = None
 ) -> int:
@@ -556,7 +521,7 @@ async def handle_player_refresh(
     if event.discipline != DISCIPLINE:
         return 0
     async with (session_factory or _sessions())() as session:
-        accounts = await _steam_accounts_of(session, [event.user_id])
+        accounts = await _collection.accounts_of(session, [event.user_id])
         for social_account_id, handle in accounts:
             await ensure_state(session, social_account_id, handle, priority_tier=MANUAL_PRIORITY_TIER)
         await session.commit()
@@ -576,84 +541,20 @@ async def trigger_collection(
     """Admin "collect now" for a player's Steam accounts (or the given ones), inside the caller's workspace scope."""
     if not social_account_ids and user_id is None:
         return 0
-    acc = models.SocialAccount
-    query = sa.select(acc.id, acc.username).where(acc.provider == SocialProvider.STEAM)
-    if social_account_ids:
-        query = query.where(acc.id.in_(list(social_account_ids)))
-    if user_id is not None:
-        query = query.where(acc.user_id == user_id)
-    if workspace_id is not None:
-        query = query.where(acc.id.in_(workspace_account_ids(workspace_id, provider=SocialProvider.STEAM)))
-    accounts = [(row[0], row[1]) for row in (await session.execute(query)).all()]
-    for social_account_id, handle in accounts:
-        await ensure_state(session, social_account_id, handle, priority_tier=MANUAL_PRIORITY_TIER)
-    await session.commit()
+    accounts = await _collection.manual_accounts(
+        session,
+        user_id=user_id,
+        social_account_ids=social_account_ids,
+        workspace_id=workspace_id,
+        ensure_state=ensure_state,
+    )
     return await enqueue_fetch(
         [social_account_id for social_account_id, _ in accounts], source="manual", priority=True, broker=broker
     )
 
 
-async def _registration_targets(session: AsyncSession) -> set[int]:
-    reg, tournament, member, acc = models.Registration, models.Tournament, models.WorkspaceMember, models.SocialAccount
-    registrants = (
-        sa.select(member.player_id)
-        .select_from(reg)
-        .join(tournament, tournament.id == reg.tournament_id)
-        .join(member, member.id == reg.workspace_member_id)
-        .where(
-            reg.deleted_at.is_(None),
-            tournament.discipline == DISCIPLINE,
-            tournament.status.notin_(_INACTIVE_TOURNAMENT_STATUSES),
-        )
-    )
-    # ponytail: every Steam account of an active Deadlock registrant, no extra-accounts cap; add one if smurfs matter.
-    return set(
-        (
-            await session.scalars(
-                sa.select(acc.id).where(acc.provider == SocialProvider.STEAM, acc.user_id.in_(registrants))
-            )
-        ).all()
-    )
-
-
 async def _seed(session: AsyncSession, config: RankCollectionConfig) -> int:
-    if config.scope == "all":
-        return await _states.bulk_seed_missing(
-            session,
-            discipline=DISCIPLINE,
-            provider=SocialProvider.STEAM,
-            external_id=models.SocialAccount.username,
-            interval_seconds=config.interval_seconds,
-            # Every Steam account: a handle that is no account id must reach the permanent-failure path.
-            tagged_only=False,
-        )
-    targets = await _registration_targets(session)
-    await _states.demote_tier1_not_in(session, targets, discipline=DISCIPLINE)
-    if not targets:
-        return 0
-    await _states.promote_tier0_in(session, targets, discipline=DISCIPLINE)
-    return await _states.bulk_seed_missing(
-        session,
-        discipline=DISCIPLINE,
-        provider=SocialProvider.STEAM,
-        external_id=models.SocialAccount.username,
-        interval_seconds=config.interval_seconds,
-        target_ids=targets,
-        priority_tier=1,
-    )
-
-
-async def _count_in_scope(session: AsyncSession, scope: str) -> int:
-    """Non-disabled accounts in ``scope``: the pacing base (the whole population, not the due subset)."""
-    state = models.RankAccountState
-    query = (
-        sa.select(sa.func.count())
-        .select_from(state)
-        .where(state.discipline == DISCIPLINE, state.status != enums.RankCollectionStatus.disabled.value)
-    )
-    if scope == "registrations_only":
-        query = query.where(state.priority_tier > 0)
-    return int(await session.scalar(query) or 0)
+    return await _collection.seed(session, config, external_id=models.SocialAccount.username)
 
 
 async def run_collection_tick(
@@ -676,31 +577,17 @@ async def run_collection_tick(
                 if not config.enabled:
                     return 0
                 seeded = await _seed(session, config)
-                total = await _count_in_scope(session, config.scope)
-                limit = (
-                    compute_per_tick(
-                        total,
-                        interval_seconds=config.interval_seconds,
-                        tick_seconds=TICK_SECONDS,
-                        # The tick sends one request, and one request carries a whole batch.
-                        rate_limit_per_minute=MAX_BATCH * 60 // TICK_SECONDS,
-                        batch_size=config.batch_size,
-                        max_per_tick=config.max_per_tick,
-                    )
-                    if config.auto_pace
-                    else config.batch_size
-                )
-                due = await _states.claim_due(
+                total = await _collection.count_in_scope(session, config.scope)
+                limit, ids = await _collection.claim(
                     session,
-                    discipline=DISCIPLINE,
-                    limit=min(limit, MAX_BATCH),
-                    scope=config.scope,
-                    interval_seconds=config.interval_seconds,
-                    jitter_fraction=config.jitter_fraction,
-                    now=_now(),
+                    config,
+                    total,
+                    tick_seconds=TICK_SECONDS,
+                    # One request carries a whole batch.
+                    rate_limit_per_minute=MAX_BATCH * 60 // TICK_SECONDS,
+                    max_batch=MAX_BATCH,
+                    now=_now,
                 )
-                ids = [state.social_account_id for state in due]
-                await session.commit()
             if ids:
                 await enqueue_fetch(ids, broker=broker)
             logger.info(

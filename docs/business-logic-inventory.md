@@ -15,7 +15,7 @@ One PostgreSQL database, one SQLAlchemy metadata (`backend/shared`). Domain boun
 | `tournament-svc` | Tournament lifecycle, registration, brackets, results, pick-ban, scrims, outbox sweeper, organizer dashboard and readiness |
 | `balancer-svc` | NSGA-II / mix balance, live draft, custom games |
 | `identity-svc` | JWT, OAuth, RBAC, hostnames, API keys, player linking |
-| `stats-svc` | Match logs, match import by external id, impact/MVP, achievements, native ranks (OverFast, Riot API, deadlock-api); public statistics, `/users/*` player statistics and achievement reads |
+| `stats-svc` | Match logs, match import by external id, impact/MVP, achievements, native ranks (OverFast, Riot API, deadlock-api, marvelrivalsapi.com); public statistics, `/users/*` player statistics and achievement reads |
 | `analytics-svc` | OpenSkill / linear / ML shifts |
 | `app-svc` | Catalogs, player identity (directory, search, merge), workspaces, notifications, assets |
 | `stream-svc` | Twitch live status (Redis), participants' POV broadcasts and their VOD ids (`stream` schema), VOD match timestamps |
@@ -188,13 +188,15 @@ Export into `tournament.team` skips waitlisted / incomplete / empty and records 
 
 `backend/shared/domain/roster_shape.py`
 
-Codes: `tank | damage | support | flex`. Built-in 5v5: `{tank: 1, damage: 2, support: 2}`.
+Overwatch codes: `tank | damage | support | flex`. Built-in 5v5: `{tank: 1, damage: 2, support: 2}`.
+Marvel Rivals offers 6v6 role queue (`role_queue_6v6`, exactly 2 Vanguards, 2 Duelists and 2 Strategists)
+and open 6v6 (`open_6v6`, no role quotas). Both use the same per-player rank for all three roles.
 
 A game without open slots (`DisciplineSpec.flex = False`: Deadlock, VALORANT) gives every open starter to its single rated role — Deadlock 6v6 is `{agent: 6}`, VALORANT 5v5 `{agent: 5}`; with several rated roles such a format is refused (`team_format_open_slots_without_flex`).
 
 Team size **2–12**. A one-slot roster is forbidden (nothing to draft or balance). `draft_rounds = team_size - 1`.
 
-Resolve: tournament override → workspace default → built-in 5v5. The client receives the already-resolved shape; it does not recompute `team_size` / `draft_rounds` except as a preview of an unconfirmed editor total.
+Resolve: tournament override → workspace default → game preset. The client receives the already-resolved shape; it does not recompute `team_size` / `draft_rounds` except as a preview of an unconfirmed editor total.
 
 Locks: cannot change the workspace default while an inheriting tournament uses it and a draft/formation is in flight. Cannot change the shape while a draft session is active. A draft formation node's `mode` and `draft_format` are locked by an unfinished draft session of that node (409 `draft_session_active` from `apply_changes`).
 
@@ -314,9 +316,10 @@ was needed.
 Self-signup (`custom_game.self_signup` = `closed` | `pool` | `benched`, `self_role_edit`): one policy,
 `mix_self_service.mix_self_policy`, gates Discord and the board alike. Check order is the reason order —
 `mix_closed` → `discord_not_linked` → `<provider>_not_linked` → `player_not_linked` → `self_join_denied` →
-`already_joined`/`not_on_roster` → `signup_closed` → `roster_full` → `role_edit_off`. Discord **and** the mix game's
-identity provider must be linked (`account_links.required_link_providers`: Battle.net for Overwatch, Riot for LoL and
-VALORANT, Steam for Deadlock; `missing_account_links`); capability `custom_game.self_join` is
+`already_joined`/`not_on_roster` → `signup_closed` → `roster_full` → `role_edit_off`. `account_links.required_link_providers`
+requires Discord plus the game's identity provider only if it supports OAuth (Battle.net for Overwatch, Riot for LoL
+and VALORANT, Steam for Deadlock). **Marvel Rivals requires Discord only**: a self-declared UID is not an OAuth link.
+`missing_account_links` checks those links; capability `custom_game.self_join` is
 allow-by-default, an admin cuts one account with a deny. `already_joined` is not an error: `self_join` is
 idempotent and a host's bench decision survives a second press. `can_leave` ignores every link. A signup is an
 ordinary `custom_game_player` row — no separate application table. A player writes `roles` and `is_flex` only;
@@ -475,13 +478,13 @@ The API returns the room as `teams[]` with slot numbers and `team_names`; the vi
 - `author_user_id IS NULL` = workspace canon (everyone sees it).
 - Non-null = that account's private book, used only for **their** mixes. The two dictionaries are never merged.
 
-Native snapshots (`rank.rank_snapshot`: Overwatch from OverFast, LoL Solo/Duo from the Riot API, Deadlock from deadlock-api) are normalised onto the owner's grid of the same discipline. Every grid belongs to a discipline; existing grids are Overwatch grids.
+Native snapshots (`rank.rank_snapshot`: Overwatch from OverFast, LoL Solo/Duo from the Riot API, Deadlock from deadlock-api, Marvel Rivals from marvelrivalsapi.com) are normalised onto the owner's grid of the same discipline. For Marvel Rivals the API `level` sets the tier; the score is clamped to its band (Eternity 5100–5599, One Above All 5600+). A profile with only last season's rank has no current rank.
 
 Grids are versioned. Cosmetic tier edits apply in place; structural edits spawn a version and auto-map from used sources of the same discipline. Activation requires complete mappings and an enabled discipline. A tournament may pin `division_grid_version_id` only from its own discipline and workspace (or a system grid). Otherwise the owner resolves its discipline's workspace default, then its discipline's system default.
 
 Workspace defaults are independently persisted per `(workspace_id, discipline)`: activating Overwatch cannot replace the LoL default. Public workspace reads expose `default_division_grid_versions` (explicit selections only) and `effective_division_grid_versions` (resolved public version/tier payloads, including same-discipline persisted system fallback); the workspace list's rows carry only the former, and the frontend reads the current workspace's grids from its own single-workspace read. Missing persisted versions are omitted; native ladders remain module-owned. These replace the former singular ID/payload wire fields; grid activation, not workspace create/update, changes assignments.
 
-Overwatch (45 tiers), LoL (31 league-v4 tiers), Deadlock (66 tiers: 11 × 6 subranks) and VALORANT (25 tiers: Iron 1 … Immortal 3, Radiant) declare native ladders: a new grid of any of them is seeded with its ladder, and a tournament or mix (including a clone) without a grid of its own falls back to its own game's ladder, never another game's. VALORANT has no native rank reader: its ranks are entered by organizers. A game without a native ladder needs a tiered grid of its own; missing or empty runtime grids return 422 `division_grid_required`.
+Overwatch (45 tiers), LoL (31 league-v4 tiers), Deadlock (66 tiers: 11 × 6 subranks), VALORANT (25 tiers: Iron 1 … Immortal 3, Radiant) and Marvel Rivals (23 tiers: Bronze III … One Above All) declare native ladders: a new grid of any of them is seeded with its ladder, and a tournament or mix (including a clone) without a grid of its own falls back to its own game's ladder, never another game's. VALORANT has no native rank reader: its ranks are entered by organizers. A game without a native ladder needs a tiered grid of its own; missing or empty runtime grids return 422 `division_grid_required`.
 
 Legacy public player/hero statistics and workspace-wide achievements still query Overwatch data, so their grid and normalization target remain explicitly Overwatch even in a LoL-first workspace. Generic workspace rank entrypoints continue to use the first enabled discipline. Tournament player sheets, autofill previews, and pick/ban crests carry the owner's resolved grid through nested controls; the player sheet exposes no rank controls until that owner scope is available. Grid administration renders native ladder bars, native-rank columns, and native crest fallbacks only for Overwatch, never for a LoL grid with or without an activated version. Activation and version-mapping explanations apply to the selected game.
 

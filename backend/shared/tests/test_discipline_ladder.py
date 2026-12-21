@@ -51,6 +51,28 @@ def test_valorant_native_rank_boundaries(rank: int, slug: str) -> None:
     assert tier is not None and tier.slug == slug
 
 
+@pytest.mark.parametrize(
+    ("rank", "slug"),
+    [
+        (3000, "bronze-3"),
+        (3099, "bronze-3"),
+        (3100, "bronze-2"),
+        (3299, "bronze-1"),
+        (3300, "silver-3"),
+        (5099, "celestial-1"),
+        (5100, "eternity"),
+        (5599, "eternity"),
+        (5600, "one-above-all"),
+        (9000, "one-above-all"),
+    ],
+)
+def test_marvel_rivals_native_rank_boundaries(rank: int, slug: str) -> None:
+    grid = ladder_grid("marvel_rivals")
+    assert grid is not None
+    tier = grid.resolve_division_from_native_rank(rank)
+    assert tier is not None and tier.slug == slug
+
+
 @pytest.mark.parametrize("code", ["unregistered-game"])
 def test_a_discipline_without_a_ladder_does_not_inherit_overwatch(code: str) -> None:
     assert ladder_grid(code) is None

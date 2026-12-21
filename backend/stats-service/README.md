@@ -21,7 +21,7 @@ reads never share a channel with it, and exactly one process family owns the sch
 | Compose service | `stats-svc` | `stats-worker` |
 | Entry point | `serve_rpc.py` | `serve_worker.py` |
 | Run command | `faststream run serve_rpc:app` | `faststream run serve_worker:app` |
-| Registers | typed `rpc.stats.*` handlers only; the public reads on a channel of their own | `stats.ingest.<discipline>` (selected) + upload/tournament fanout, achievements, `tournament_encounter_completed`, `discord_member_changed`, the `cache.invalidated` consumer, the selected disciplines' own jobs (rank fetch + both registration rank checks: OverFast for Overwatch, Riot API for LoL, deadlock-api for Deadlock) |
+| Registers | typed `rpc.stats.*` handlers only; the public reads on a channel of their own | `stats.ingest.<discipline>` (selected) + upload/tournament fanout, achievements, `tournament_encounter_completed`, `discord_member_changed`, the `cache.invalidated` consumer, the selected disciplines' own jobs (rank fetch and registration rank checks: OverFast for Overwatch, Riot API for LoL, deadlock-api for Deadlock, marvelrivalsapi.com for Marvel Rivals) |
 | Schedules | outbox drain | rank collection, stall reaper (selected disciplines), failed-log retention, match fetch (selected disciplines), subscription collection, outbox drain; the debounced `stats.mv_entity_global_stats` refresh |
 | Health | `GET :9100/health` | `GET :9100/health` |
 
@@ -55,7 +55,8 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
 - **Native rank collection** — each game's module collector selects due accounts in `rank.account_state`
   (its `discipline`), fetches them upstream (Overwatch: the whole OverFast profile per BattleTag; LoL:
   Riot API Solo/Duo and Flex per Riot ID; Deadlock: deadlock-api `/v1/players/rank`, up to 1000 Steam
-  accounts per request) and keeps the per-account collection state, snapshot series and fetch log.
+  accounts per request; Marvel Rivals: marvelrivalsapi.com per self-declared UID) and keeps the
+  per-account collection state, snapshot series and fetch log.
 - **Overwatch profile and career collection** — the same OverFast poll also keeps the account's current
   profile (`rank.account_profile`: name, avatar, namecard, title, endorsement level, Blizzard career id)
   and its career statistics per platform, queue and hero as a series of changes (`rank.career_snapshot`,
@@ -105,7 +106,7 @@ RPC namespace: `rpc.stats.*` (single namespace, registered in `src/rpc/`).
 | `rpc.stats.ach.*` | Achievement rules CRUD, condition-type catalog and tree validation, seed/reset, export/import and cross-workspace library import, evaluation trigger and runs, rule test/dry-run, qualifying-user list, manual overrides |
 | `rpc.stats.subscription.*` | Subscription collection admin: health stats, check log, per-user entitlement, trigger a re-check or a sweep |
 | `rpc.stats.impact.*` | Superuser recompute of the impact-scoring baselines |
-| `rpc.stats.catalog.sync`, `rpc.stats.catalog.sync_status` | Superuser `POST`/`GET /api/v1/admin/catalog-sync/{discipline}`: POST starts a background sync through `shared.disciplines` from that module's source (OverFast, Data Dragon or deadlock-api) and returns its first snapshot, 409 `catalog_sync_running` while one runs; GET reads the snapshot from Redis (`catalog_sync:{discipline}`, `null` when none). Stage changes are published to the starter's `user:{id}:catalog-sync` topic (`src/services/catalog_sync.py`) |
+| `rpc.stats.catalog.sync`, `rpc.stats.catalog.sync_status` | Superuser `POST`/`GET /api/v1/admin/catalog-sync/{discipline}`: POST starts a background sync through `shared.disciplines` from that module's source (OverFast, Data Dragon, deadlock-api, valorant-api.com or marvelrivalsapi.com) and returns its first snapshot, 409 `catalog_sync_running` while one runs; GET reads the snapshot from Redis (`catalog_sync:{discipline}`, `null` when none). Stage changes are published to the starter's `user:{id}:catalog-sync` topic (`src/services/catalog_sync.py`) |
 | `rpc.stats.settings.*` | Superuser global settings CRUD (`public.settings`) |
 | `rpc.stats.statistics.*` | Public statistics: `character_playtime`, `character_leaderboard`, `maps`, `champion`, `winrate`, `players`, `records` (see [Public reads](#public-reads)) |
 | `rpc.stats.users.*` | Public `/users/*` player statistics: `overview`, `overview_stats`, `overview_catalog`, `compare`, `compare_characters`, `get_profile`, `draft_card`, `tournaments`, `tournament`, `tournament_encounters`, `tournament_leaderboard`, `maps`, `maps_summary`, `encounters`, `matches_summary`, `characters`, `teammates`. The player directory, search and name lookup stay app-service's (`rpc.app.users.{list,search,by_name}`) |
@@ -206,6 +207,8 @@ The refresher role must own this MV and have SELECT on its native sources; ordin
 | `lol_rank_player_refresh` | `PlayerRefreshRequestedEvent` | Bound to `player.events` (`player.refresh_requested`); priority-fetch every Riot account of a LoL player, skips another game's |
 | `deadlock_rank_fetch`, `deadlock_rank_fetch_priority` | `DeadlockFetchRequest` (up to 1000 Steam accounts) | One deadlock-api `/v1/players/rank` request per batch; shared channel with prefetch 1 |
 | `deadlock_rank_player_refresh` | `PlayerRefreshRequestedEvent` | Bound to `player.events` (`player.refresh_requested`); priority-fetch every Steam account of a Deadlock player in one batch, skips another game's |
+| `marvel_rivals_rank_fetch`, `marvel_rivals_rank_fetch_priority` | `MarvelRivalsFetchRequest` | One account per message; shared channel with prefetch 2 and a shared request budget |
+| `marvel_rivals_rank_player_refresh` | `PlayerRefreshRequestedEvent` | Priority-fetch each UID of a Marvel Rivals registrant without changing the declared rank; ignores other games |
 | `discord_member_changed` | `DiscordMemberChangedEvent` | Re-resolves the member's Boosty entitlement in every workspace bound to the guild (`subscription_collection/member_events.py`); own channel, prefetch 2; the scheduled sweep stays the slow reconciliation |
 | `cache_invalidation_stats_service` | `CacheInvalidatedEvent` | Bound to the `cache.invalidation` exchange; re-bumps the event's cache generations and, on `tournament.standings`, requests the debounced MV refresh (see [Public reads](#public-reads)); own channel, prefetch 4 |
 
@@ -435,6 +438,13 @@ defers every claimed account by `backoff_base_seconds` without counting a failur
 row; a 429 also sets `deadlock_rank:cooldown`. `rate_limit_per_minute` counts requests (20 without
 `DEADLOCK_API_KEY`, 100 with it). There is no per-account pending/in-flight dedup.
 
+Marvel Rivals (`shared/disciplines/marvel_rivals/collector.py`) polls unverified `marvel_rivals` UIDs.
+It takes the latest `update_time` in the current season (`starts_at` inclusive, `ends_at` exclusive when
+present). A profile with only last season's entry has **no rank**; an unavailable season window defers the
+fetch instead. An explicit numeric `season_key` in `marvel_rivals.rank_collection` selects that entry by
+key instead of consulting the window. The API `level` determines the tier; the score is clamped to its band.
+The best fresh account rank applies to all three roles.
+
 ### Events published
 
 - `match_log_result` (work queue) — `MatchLogProcessedEvent` with the upload's `channel_id`/`message_id`, consumed by discord-service.
@@ -449,8 +459,9 @@ row; a 429 also sets `deadlock_rank:cooldown`. `rate_limit_per_minute` counts re
   id, so the consumer finishes that row instead of opening a second one. `parse_complete` is never
   deferred.
 - `rank_fetch` / `rank_fetch_priority` (Overwatch), `lol_rank_fetch` / `lol_rank_fetch_priority`
-  (LoL) and `deadlock_rank_fetch` / `deadlock_rank_fetch_priority` (Deadlock) — from the collection
-  tick, the admin collect RPC and registration approval.
+  (LoL), `deadlock_rank_fetch` / `deadlock_rank_fetch_priority` (Deadlock) and `marvel_rivals_rank_fetch` /
+  `marvel_rivals_rank_fetch_priority` (Marvel Rivals) — from the collection tick, the admin collect RPC
+  and registration approval.
 - Through the transactional outbox (`public.event_outbox`): achievement evaluation and tournament
   score/cache invalidations; `EncounterCompletedEvent` is emitted when the encounter is already
   completed, without accepting a live-game result on the log's authority.
@@ -466,8 +477,8 @@ on subscribe, so a missed signal self-heals, and the actual log data stays gated
 
 The jobs below are APScheduler interval jobs guarded by a Redis leader lock, so only one replica acts
 per tick. Each rank collector also runs a fetch-log purge without a lock, because its delete is
-idempotent (`ow_rank_fetch_log_purge`; `lol_rank_fetch_log_purge` and `deadlock_rank_fetch_log_purge`, daily,
-7-day retention).
+idempotent (`ow_rank_fetch_log_purge`, `lol_rank_fetch_log_purge`, `deadlock_rank_fetch_log_purge` and
+`marvel_rivals_rank_fetch_log_purge`, daily, 7-day retention).
 
 | Job | Cadence | What it does |
 | --- | --- | --- |
@@ -475,6 +486,7 @@ idempotent (`ow_rank_fetch_log_purge`; `lol_rank_fetch_log_purge` and `deadlock_
 | OverFast hero rates | 1h tick | Leader-locked (`ow_rank:character_rates:leader`); does nothing once today's `rank.character_rate` rows exist, else asks OverFast's `/maps` and every slice's `/heroes/stats` (a map outside the competitive rotation answers 400 and is skipped) within the rank fetches' per-minute budget and 429 cooldown, and writes the day in one transaction. No-ops while OverFast rank collection is disabled. |
 | LoL rank collection | 60s tick | The same for League (`lol_rank:*` keys, `lol.rank_collection` settings): claims due Riot accounts and publishes one fetch each. Off by default. |
 | Deadlock rank collection | 60s tick | The same for Deadlock (`deadlock_rank:*` keys, `deadlock.rank_collection` settings): claims up to 1000 due Steam accounts and publishes them as one batched fetch. On by default (seeded by `deadlock01`). |
+| Marvel Rivals rank collection | 60s tick | `marvel_rivals_rank:*` leader and per-account dedup keys, `marvel_rivals.rank_collection` settings. On by default (`marvelrivals01`), registrations only, every 6 h per account. The tick skips collection without an API key. |
 | Match-log stall reaper | `LOG_REAPER_TICK_SECONDS` (300s) | Requeues native jobs dropped by the queue: `pending` older than `LOG_REAPER_PENDING_AFTER_SECONDS` and `processing` older than `LOG_REAPER_PROCESSING_AFTER_SECONDS`. Exhausted attempts become `failed`; awaiting-link is never claimed. Keep the pending threshold above the queue TTL. |
 | Failed match-log retention | 1h tick | Deletes only expired failed jobs whose raw reference is unused by another job or match. A linked match keeps both its job row and raw object, not an orphaned object with no usable reference. Storage deletion failure keeps the row; an upload's raw-key lock prevents concurrent deletion. Alias breadcrumb SET NULL and deleted-owner evidence share the deletion transaction. Invalid/uncompleted uploads are rejected before persistence; processing never deletes raw bytes as validation cleanup. |
 | Match fetch | 60s tick (selected disciplines with a `match_fetchers` entry) | Import by external id (`stats.match_fetch`, `src/services/ingest/fetch.py`): per discipline, under that discipline's own Redis lease (`stats:match_fetch:leader:<code>`, shared by every worker selecting it, renewed before each attempt), calls the module's fetcher for up to 20 due `pending` rows. `MatchFetchNotReady` backs off 1, 2, 5, 10, 20, 40 min then hourly, until 24 h after the request (`failed`, `last_error`); `MatchFetchFailed` fails at once. Fetched bytes are stored and queued exactly like an upload (`logs/{tournament}/{sha256}` or `logs/mix/{mix}/{sha256}`, the normal ingest job with the game hint); a workspace's match already stored reuses its job, whatever the source answers now, and a job orphaned by a mix Undo is re-pointed at the request's game and re-pended. Tournament requests come from tournament-service over the internal `rpc.stats.ingest.fetch` / `fetch_list`; a pickup mix round's come over this service's own `rpc.stats.ingest.mix_fetch` / `mix_fetch_list` (`/api/v1/custom-games/{custom_game_id}/matches/{match_id}/match-import`, the mix log upload's audience, `hint_tournament_id` NULL, statistics only). One workspace's match id is reserved for one game (a transaction advisory lock serializes concurrent submissions, the loser gets 409 `match_already_imported`); organizer warnings (`fetch_failed`, `participants_dropped` against the tournament format's starters or the mix round's seats, `banned_character_played`) are derived on the list read. |
@@ -536,8 +548,12 @@ No service ships its own migrations — there is one Alembic project at
   `DEADLOCK_API_KEY` is set) — the Deadlock module's catalog (`/v1/assets/heroes`, `/v1/assets/map`),
   rank collector (`/v1/players/rank`) and match fetcher (`/v1/matches/{id}/metadata`).
 - **valorant-api.com** (`https://valorant-api.com`, public, no key) — the VALORANT module's catalog
-  (`/v1/agents`, `/v1/maps`: bomb-site maps only). All four catalog sources mirror images through
-  `shared.catalog_sync`.
+  (`/v1/agents`, `/v1/maps`: bomb-site maps only).
+- **marvelrivalsapi.com** (`https://marvelrivalsapi.com`, unofficial, `x-api-key`) — the Marvel Rivals
+  catalog (`/api/v1/heroes`, `/api/v1/maps`) and ranks (`/api/v2/seasons?current=true`,
+  `/api/v1/player/{uid}`, `/api/v1/player/{uid}/update`). Catalog images use a separate client without
+  the key. Both integrations still need a live payload check. All five catalog sources mirror images
+  through `shared.catalog_sync`.
 - **discord-service** (RabbitMQ RPC `discord_member_roles`) — Boosty entitlement verification; this
   service holds no Discord bot token.
 - **Twitch API** — Twitch subscription verification, egressing through the outbound **`proxy`**
@@ -582,6 +598,13 @@ to a matching discipline and kind and closes the miss in one request.
 - **deadlock-api** — `DEADLOCK_API_KEY` (optional; unset means the public per-IP limits). It belongs
   to the Deadlock module (`shared/disciplines/deadlock/client.py`); the collector's runtime
   parameters live in `public.settings` under `deadlock.rank_collection`.
+- **Marvel Rivals** — set `MARVEL_RIVALS_API_KEY` for both stats processes. Optional
+  `MARVEL_RIVALS_REQUESTS_PER_MINUTE` defaults to 30. The collector stops at half the shared Redis
+  window `marvel_rivals:rl:<minute>` by default (15 requests/min, not 15 players). If you change the
+  budget, adjust `rate_limit_per_minute` in `marvel_rivals.rank_collection` too: the migration seeds 15.
+  Scheduled and priority requests share the window and `marvel_rivals:cooldown` on HTTP 429
+  (`Retry-After`, otherwise 60 s). A successful `/update` holds the UID's update lock for 30 min;
+  a failure releases it. Catalog sync runs outside the worker's window.
 - **Outbound proxy** — `PROXY_TYPE`, `PROXY_IP`, `PROXY_PORT`, `PROXY_USERNAME`, `PROXY_PASSWORD`.
 - **Subscription verification** — `TWITCH_CLIENT_ID`. Unset means every live Twitch check resolves
   `unknown` and fails open: the sweep runs and proves nothing.
@@ -631,8 +654,8 @@ deployment slice: its schedules are Redis leader-locked, so extra replicas are s
   `achievement_evaluate.deferred.dlq`, `tournament_encounter_completed.dlq`, `discord_member_changed.dlq` and
   `cache_invalidation_stats_service.dlq`; the Overwatch module
   declares its own (`rank_fetch.dlq`, `rank_fetch_priority.dlq`, `rank_player_refresh.dlq`) from its `start_jobs`
-  hook, and so do the LoL and Deadlock modules (`lol_rank_fetch.dlq`, `lol_rank_fetch_priority.dlq`,
-  `lol_rank_player_refresh.dlq`; `deadlock_rank_*` likewise). An achievement
+  hook, and so do the LoL, Deadlock and Marvel Rivals modules (`lol_rank_fetch.dlq`, `lol_rank_fetch_priority.dlq`,
+  `lol_rank_player_refresh.dlq`; `deadlock_rank_*` and `marvel_rivals_rank_*` likewise). An achievement
   evaluation that raises is rejected without requeue straight into its DLQ. An invalidation lost to
   `cache_invalidation_stats_service.dlq` is only repaired by the next event or by the cache TTL.
 - **A stuck "Queued" record is a reaper question, not a queue question.** The row, not the message,

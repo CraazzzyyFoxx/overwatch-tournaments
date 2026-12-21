@@ -247,8 +247,8 @@ renders one **live** card into the workspace's channel from `rpc.balancer.custom
 hosts, how many lobbies, where a new player lands, each lobby's stage (`signup.lobbies`, with a running
 match's or live draft's clock), the roster by first role in the mix's own game (`discipline_roles`:
 Overwatch roles and Full flex by emoji, other games' roles by name, none in a one-role game; a rank
-badge from the game's own ladder), away players marked and out of the role counters, a footer naming the
-game's identity provider (`DISCIPLINES[d].identity_provider`: Battle.net, Riot ID, Steam), and
+badge from the game's own ladder), away players marked and out of the role counters, a footer asking for
+Discord and the game's provider only if it supports OAuth (Discord alone for Marvel Rivals), and
 «Join» / «My seat» / «Leave» / «Away» / «Back». Any mutation that changes what the card shows — a click here, an edit
 on the site, a host closing signup — emits `pickup_mix.changed`, and the bot's projector re-renders
 the mix's newest live signup card and every live lineup card of it (an event naming no mix — a
@@ -273,8 +273,8 @@ prefilled from the button's own target (`<game>-<discipline>-<order>-<flex>`, e.
 comes back as three; a value the bot never minted is refused before any platform call, and the panel is
 replaced in place. Refusals are worded from the mix's own blocker codes (`signup_closed`,
 `roster_full`, `role_edit_off`, …); the link blockers add a profile link: `discord_not_linked`,
-the mix game's provider (`battlenet_not_linked` for Overwatch, `riot_not_linked` for League of
-Legends, `steam_not_linked` for Deadlock) and the provider-neutral `player_not_linked`.
+the mix game's OAuth provider if any (`battlenet_not_linked` for Overwatch, `riot_not_linked` for League of
+Legends and VALORANT, `steam_not_linked` for Deadlock) and the provider-neutral `player_not_linked`.
 
 A lobby captain's DMs (`mix.ban_room_opened`, `mix.draft_started`) are ordinary notifications
 rendered by `src/render/notifications.py`, with a «Lobby room» link to
@@ -319,9 +319,10 @@ Run from `backend/discord-service` with the service env (REST only, safe beside 
   `src/ui.py` — Overwatch's `/divisions/<slug>.png` as `div_<slug>`, another game's picture as
   `div_<game>_<file>` (Deadlock's Mystic 1..6 all `div_deadlock_mystic`); ≤ 256 KiB. Signup rows,
   the seat panel and the lineup picture badge a rank with its game's own ladder (`ladder_grid`),
-  never with a workspace's own grid, whose tiers are bare numbers — so these 91 (45 Overwatch,
-  10 LoL, 11 Deadlock, 25 Valorant) are the only badges it needs. An existing name is never
-  replaced — delete it in the portal first, which blanks it in messages already posted. Once per
+  never with a workspace's own grid, whose tiers are bare numbers. The five ladders need **100 badges**:
+  45 Overwatch, 10 LoL, 11 Deadlock, 25 VALORANT and 9 Marvel Rivals (its 23 ranks share one picture
+  per tier). An existing name is never replaced — delete it in the portal first, which blanks it in
+  messages already posted. Once per
   application. Exits non-zero when Discord refused an upload; the Discord calls go through the
   egress proxy, like the bot's.
   **Normally it runs as the one-shot `discord-emoji` compose service** (profile `tools`, so `up`

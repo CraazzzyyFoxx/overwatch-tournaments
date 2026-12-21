@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rememberNodes, type Api } from "./api";
 
-export type Discipline = "overwatch" | "lol" | "deadlock" | "valorant";
+export type Discipline = "overwatch" | "lol" | "deadlock" | "valorant" | "marvel_rivals";
 
 export function uniq(prefix: string) {
   return `${prefix}-${randomUUID().slice(0, 8)}`;

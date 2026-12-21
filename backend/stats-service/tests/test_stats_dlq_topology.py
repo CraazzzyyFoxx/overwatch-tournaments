@@ -28,7 +28,13 @@ worker = importlib.import_module("serve_worker")
 collector_jobs = importlib.import_module("shared.disciplines.overwatch.collector.jobs")
 lol_collector = importlib.import_module("shared.disciplines.lol.collector")
 deadlock_collector = importlib.import_module("shared.disciplines.deadlock.collector")
-MODULE_DLQS = (*collector_jobs.OWNED_DLQS, *lol_collector.OWNED_DLQS, *deadlock_collector.OWNED_DLQS)
+mr_collector = importlib.import_module("shared.disciplines.marvel_rivals.collector")
+MODULE_DLQS = (
+    *collector_jobs.OWNED_DLQS,
+    *lol_collector.OWNED_DLQS,
+    *deadlock_collector.OWNED_DLQS,
+    *mr_collector.OWNED_DLQS,
+)
 
 
 def _dead_letter_routing_keys(process) -> set[str]:

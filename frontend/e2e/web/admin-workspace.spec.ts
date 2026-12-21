@@ -68,7 +68,7 @@ test("workspace admin pages render for a multi-game workspace", async ({ page, c
   for (const game of ["Overwatch", "League of Legends", "Deadlock"]) await expect(page.getByText(game, { exact: true }).first()).toBeVisible();
   await openPage(page, "/admin/settings/sub-roles");
   for (const role of ["Tank", "Jungle", "Agent"]) await expect(page.getByText(role, { exact: true }).first()).toBeVisible();
-  await expect(page.getByPlaceholder("Add a sub-role…")).toHaveCount(3 + 5 + 1);
+  await expect(page.getByPlaceholder("Add a sub-role…")).toHaveCount(3 + 5 + 1 + 1 + 3);
 });
 
 test("the dashboard shows every game's tournaments", async ({ page, context, adminApi }) => {

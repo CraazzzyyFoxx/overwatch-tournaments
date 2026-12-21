@@ -64,3 +64,7 @@ def test_a_lol_account_with_discord_and_riot_but_no_player_is_player_not_linked(
     )
     assert policy.join_blocker == "player_not_linked"
     assert _blocker(policy.join_blocker).status_code == 403
+
+
+def test_a_marvel_rivals_mix_requires_discord_only() -> None:
+    assert required_link_providers("marvel_rivals") == (SocialProvider.DISCORD,)
