@@ -31,6 +31,7 @@ from shared.observability.broker import require_broker
 from shared.repository.ranks import (
     RankAccountStateRepository,
     RankFetchLogRepository,
+    RankSnapshotRepository,
     compute_per_tick,
     jittered_interval,
     workspace_account_ids,
@@ -115,6 +116,7 @@ OWNED_DLQS = tuple(
 
 _states = RankAccountStateRepository()
 _logs = RankFetchLogRepository()
+_snapshots = RankSnapshotRepository()
 rank_client = marvel_rivals_client()
 
 
@@ -439,22 +441,25 @@ async def _fetch_and_record(
         if observed is not None:
             row = changed_rank(observed, await _latest_rank(session, target.social_account_id))
             if row is not None:
-                session.add(
-                    models.UserRankSnapshot(
-                        discipline=DISCIPLINE,
-                        user_id=target.user_id,
-                        social_account_id=target.social_account_id,
-                        handle=uid,
-                        division=row.division,
-                        tier=row.tier,
-                        lp=row.lp,
-                        wins=row.wins,
-                        season=row.season,
-                        rank_value=row.rank_value,
-                        is_ranked=row.is_ranked,
-                        captured_at=now,
-                        source=source,
-                    )
+                _snapshots.add_many(
+                    session,
+                    [
+                        models.UserRankSnapshot(
+                            discipline=DISCIPLINE,
+                            user_id=target.user_id,
+                            social_account_id=target.social_account_id,
+                            handle=uid,
+                            division=row.division,
+                            tier=row.tier,
+                            lp=row.lp,
+                            wins=row.wins,
+                            season=row.season,
+                            rank_value=row.rank_value,
+                            is_ranked=row.is_ranked,
+                            captured_at=now,
+                            source=source,
+                        )
+                    ],
                 )
                 written = 1
             mark_ok(state, now=now, config=config)
