@@ -627,6 +627,8 @@
       "riotPlaceholder": "Name#TAG",
       "steam": "Steam",
       "steamPlaceholder": "SteamID64 or profile link",
+      "marvel_rivals": "Marvel Rivals UID",
+      "marvel_rivalsPlaceholder": "Your in-game UID, digits only",
       "smurfs": "Smurf Accounts",
       "discord": "Discord",
       "twitch": "Twitch",
@@ -6051,6 +6053,7 @@
         "map_veto_loser_new_mode": "Ban down to one map, then the loser picks a map of a new mode",
         "lol_side_selection": "Side selection: higher seed, then previous loser",
         "deadlock_hero_bans": "Two bans each, A-B-A-B",
+        "marvel_rivals_mrc_ban_lock": "MRC: six bans, four locks, winner bans first",
         "valorant_vct_bo1": "VCT Bo1: six bans, side, decider",
         "lol_draft": "Draft: bans and picks by position",
         "lol_captains": "Draft: captains pick, then assign",
@@ -7984,6 +7987,10 @@
           "title": "Valve",
           "body": "{siteName} isn't endorsed by Valve and doesn't reflect the views or opinions of Valve or anyone officially involved in producing or managing Valve properties. Valve, Deadlock, and all associated properties are trademarks or registered trademarks of Valve Corporation. Deadlock data is provided by deadlock-api.com."
         },
+        "netEase": {
+          "title": "NetEase Games and Marvel",
+          "body": "{siteName} isn't endorsed by NetEase Games or Marvel and doesn't reflect the views or opinions of NetEase Games, Marvel or anyone officially involved in producing or managing Marvel Rivals. Marvel Rivals is a trademark of NetEase Games; Marvel and all related characters and names are trademarks of Marvel Entertainment, LLC. Marvel Rivals data is provided by marvelrivalsapi.com, an unofficial service."
+        },
         "liability": {
           "title": "No warranty, limited liability",
           "body": "{siteName} is provided \"as is\", built and maintained as an open-source community project, with no guarantee of uptime, accuracy of statistics, or fitness for a particular purpose. To the extent permitted by law, {siteName} and its maintainers aren't liable for damages arising from your use of the site."
@@ -8015,6 +8022,10 @@
         "valve": {
           "title": "Valve",
           "body": "{siteName} isn't endorsed by Valve and doesn't reflect the views or opinions of Valve or anyone officially involved in producing or managing Valve properties. Valve, Deadlock, and all associated properties are trademarks or registered trademarks of Valve Corporation. Deadlock data is provided by deadlock-api.com."
+        },
+        "netEase": {
+          "title": "NetEase Games and Marvel",
+          "body": "{siteName} isn't endorsed by NetEase Games or Marvel and doesn't reflect the views or opinions of NetEase Games, Marvel or anyone officially involved in producing or managing Marvel Rivals. Marvel Rivals is a trademark of NetEase Games; Marvel and all related characters and names are trademarks of Marvel Entertainment, LLC. Marvel Rivals data is provided by marvelrivalsapi.com, an unofficial service."
         },
         "use": {
           "title": "How we use it",
@@ -8153,6 +8164,7 @@
       "identity_battlenet": "Battle.net",
       "identity_riot": "Riot ID",
       "identity_steam": "Steam account",
+      "identity_marvel_rivals": "Marvel Rivals UID",
       "roles": "Roles",
       "stream_pov": "Stream POV",
       "reserve": "On call",

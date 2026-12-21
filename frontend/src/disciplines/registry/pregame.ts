@@ -7,5 +7,6 @@ import { createDisciplineLoader } from "./create";
 export const loadPregameUI = createDisciplineLoader<PregameSlot>({
   overwatch: () => import("../overwatch/pregame"),
   lol: () => import("../lol/pregame"),
-  deadlock: () => import("../deadlock/pregame")
+  deadlock: () => import("../deadlock/pregame"),
+  marvel_rivals: () => import("../marvel_rivals/pregame")
 });

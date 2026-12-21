@@ -144,6 +144,20 @@ describe("Riot ID grammar", () => {
   });
 });
 
+describe("Marvel Rivals UID grammar", () => {
+  it.each([
+    ["123456789", true],
+    ["  2000123456 ", true],
+    ["12a456", false],
+    ["123 456", false],
+    ["１２３", false],
+    ["123456789012345678901", false]
+  ])("validates %s after normalization", (handle, valid) => {
+    const uid = field({ key: "identity_marvel_rivals", kind: "builtin", required: true });
+    expect(validateAnswer(uid, [handle], t)).toBe(valid ? null : "invalid_format");
+  });
+});
+
 describe("validateAnswer — kinds", () => {
   it("refuses a value that is not one of the options", () => {
     const rules = field({ key: "server", kind: "select", options: ["eu", "na"] });

@@ -36,6 +36,7 @@ forbidden_modules =
     shared.disciplines.lol
     shared.disciplines.deadlock
     shared.disciplines.valorant
+    shared.disciplines.marvel_rivals
 
 [importlinter:contract:registry-support-modules-are-module-agnostic]
 name = shared.disciplines support modules never import a concrete discipline module
@@ -54,3 +55,4 @@ forbidden_modules =
     shared.disciplines.lol
     shared.disciplines.deadlock
     shared.disciplines.valorant
+    shared.disciplines.marvel_rivals

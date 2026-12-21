@@ -234,10 +234,11 @@ both rank layers remain separate. Reads select only that provider's primary acco
 and search handles with the same provider normalizer. Missing provider identity stays null.
 
 The handle is the **owner game's** identity: the tournament's or mix's discipline selects the provider (`battlenet`
-for Overwatch; `riot` for League of Legends: `Name#TAG`, internal spaces kept; `steam` for Deadlock: the decimal
-SteamID3 account id). A handle is never an authentication or ownership proof. Identical handle text under two
+for Overwatch; `riot` for League of Legends and VALORANT: `Name#TAG`, internal spaces kept; `steam` for Deadlock:
+the decimal SteamID3 account id; `marvel_rivals` for Marvel Rivals: a UID of 1–20 ASCII digits). A handle is never
+an authentication or ownership proof. Identical handle text under two
 providers is two people. Registration identity conflicts are 409 `game_identity_conflict` with the provider's field
-(`identity_riot`, `identity_steam`, section 7.4); roster conflicts are 409
+(`identity_riot`, `identity_steam`, `identity_marvel_rivals`, section 7.4); roster conflicts are 409
 `identity_conflict` (several owners) or 422 `identity.provider_mismatch` / the provider's handle-format code.
 
 Registration approval/rejection/rank-check events likewise carry `identity` (never `battle_tag`): position zero
@@ -321,7 +322,7 @@ profile's tournament history, platform-wide leaderboards, search results).
 A surface owned by one game (a tournament, its encounters and matches, a mix lobby, a draft, that game's stats and
 leaderboards) shows `display: PersonDisplayRead` (`backend/shared/schemas/identity.py`), built by
 `PersonDisplayRead.build`. Every game works the same way with its own `identity_provider` (Overwatch `battlenet`,
-League of Legends and Valorant `riot`, Deadlock `steam`). The game handle is the account of that provider that is
+League of Legends and VALORANT `riot`, Deadlock `steam`, Marvel Rivals `marvel_rivals`). The game handle is the account of that provider that is
 **visible** in the surface's scope (a `social_account_visibility` row with `workspace_id IS NULL` or the surface's
 workspace), ordered `is_verified DESC, is_primary DESC, id ASC`; a Steam account shows its persona `display_name`,
 never the account id, and an account with nothing to show is skipped (`backend/shared/services/person_display.py`:
@@ -381,7 +382,7 @@ queued (tournament-service `person_names.account_display_name`).
 
 ```
 user_id                 FK players.user CASCADE
-provider                battlenet | riot | steam | discord | twitch | boosty | vk | youtube | …
+provider                battlenet | riot | steam | marvel_rivals | discord | twitch | boosty | vk | youtube | …
 username / username_normalized
 url
 display_name            provider display name where the handle is an opaque id (Steam persona name); NULL until fetched
@@ -389,6 +390,10 @@ provider_user_id        NULL until proven by an OAuth subject (Riot Sign-On: the
 is_verified             true after a completed OAuth flow
 is_primary
 ```
+
+A `marvel_rivals` UID is self-declared. The provider has no OAuth link, so the UID is never verified.
+The collector can look up its rank, but a successful lookup does not prove ownership. Marvel Rivals mix signup
+requires only a Discord link.
 
 A `steam` handle is always stored as the decimal SteamID3 account id (1..4294967295, deadlock-api's `account_id`).
 Input may be that id, a 17-digit SteamID64, `[U:1:N]`, `STEAM_X:Y:Z` (account = Z·2 + Y) or

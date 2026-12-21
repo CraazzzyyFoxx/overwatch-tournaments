@@ -66,6 +66,7 @@ class SocialProvider:
     YOUTUBE = "youtube"
     RIOT = "riot"
     STEAM = "steam"
+    MARVEL_RIVALS = "marvel_rivals"
 
 
 #: How a raw handle becomes its canonical matching form.
@@ -107,7 +108,7 @@ class ProviderSpec:
     #: provider and proving a nickname are different facts, and a future proof
     #: path (challenge code) needs no OAuth at all.
     can_be_verified: bool = False
-    #: Whether this is a GAME account (Battle.net, Riot, Steam). A
+    #: Whether this is a GAME account (Battle.net, Riot, Steam, Marvel Rivals). A
     #: game handle identifies the player: registration finds or creates the
     #: domain player by it. Every other provider only ever attaches to a player
     #: found that way, never creates one.
@@ -224,6 +225,15 @@ PROVIDERS: Final[dict[str, ProviderSpec]] = {
             normalize="steam_id",
             supports_oauth=True,
             can_be_verified=True,
+            is_game_provider=True,
+        ),
+        ProviderSpec(
+            id=SocialProvider.MARVEL_RIVALS,
+            label="Marvel Rivals UID",
+            order=8,
+            # No OAuth exists, so the UID is self-declared and never verified.
+            handle_pattern=r"[0-9]{1,20}",
+            handle_error_key="identity.marvel_rivals.format",
             is_game_provider=True,
         ),
     )

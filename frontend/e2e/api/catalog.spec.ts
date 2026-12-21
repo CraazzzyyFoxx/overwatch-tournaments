@@ -5,10 +5,10 @@ import { type CatalogEntity, seedModeAndMap, setMapPool } from "../support/works
 
 type Page<T> = { results: T[]; total: number };
 
-test("disciplines and their metadata describe four games with their own roles", async ({ anonApi }) => {
+test("disciplines and their metadata describe five games with their own roles", async ({ anonApi }) => {
   const games = await anonApi.get<{ code: string; kinds: Record<string, string>; enabled: boolean }[]>("/api/v1/disciplines");
   const byCode = Object.fromEntries(games.map((g) => [g.code, g]));
-  expect(Object.keys(byCode).sort()).toEqual(["deadlock", "lol", "overwatch", "valorant"]);
+  expect(Object.keys(byCode).sort()).toEqual(["deadlock", "lol", "marvel_rivals", "overwatch", "valorant"]);
   expect(Object.keys(byCode.overwatch.kinds).sort()).toEqual(["character", "map", "mode"]);
   // LoL declares no game modes.
   expect(Object.keys(byCode.lol.kinds).sort()).toEqual(["character", "map"]);
@@ -19,6 +19,7 @@ test("disciplines and their metadata describe four games with their own roles", 
   expect(await roles("lol")).toEqual(["top", "jungle", "mid", "bot", "support"]);
   expect(await roles("deadlock")).toEqual(["agent"]);
   expect(await roles("valorant")).toEqual(["agent"]);
+  expect(await roles("marvel_rivals")).toEqual(["vanguard", "duelist", "strategist"]);
 });
 
 test("public catalog reads per game: declared kinds answer, undeclared kinds and unknown games are 404", async ({ anonApi }) => {
@@ -27,6 +28,7 @@ test("public catalog reads per game: declared kinds answer, undeclared kinds and
     ["lol", ["character", "map"]],
     ["deadlock", ["character", "map", "mode"]],
     ["valorant", ["character", "map"]],
+    ["marvel_rivals", ["character", "map", "mode"]],
   ] as const) {
     for (const kind of kinds) {
       const page = await anonApi.get<Page<CatalogEntity>>(`/api/v1/catalog/${d}/${kind}`);

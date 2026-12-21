@@ -627,6 +627,8 @@
       "riotPlaceholder": "Name#TAG",
       "steam": "Steam",
       "steamPlaceholder": "SteamID64 или ссылка на профиль",
+      "marvel_rivals": "UID в Marvel Rivals",
+      "marvel_rivalsPlaceholder": "UID из профиля в игре, только цифры",
       "smurfs": "Смурф-аккаунты",
       "discord": "Discord",
       "twitch": "Twitch",
@@ -6051,6 +6053,7 @@
         "map_veto_loser_new_mode": "Баны до одной карты, затем проигравший выбирает карту нового режима",
         "lol_side_selection": "Выбор стороны: старший посев, затем проигравший",
         "deadlock_hero_bans": "По два бана, A-B-A-B",
+        "marvel_rivals_mrc_ban_lock": "MRC: шесть банов, четыре лока, первым банит победитель",
         "valorant_vct_bo1": "VCT Bo1: шесть банов, сторона, десайдер",
         "lol_draft": "Драфт: баны и пики по позициям",
         "lol_captains": "Драфт: капитаны выбирают, затем раздают",
@@ -7984,6 +7987,10 @@
           "title": "Valve",
           "body": "{siteName} не одобрен Valve и не отражает взгляды или мнения Valve либо кого-либо, официально участвующего в создании или управлении собственностью Valve. Valve, Deadlock и все связанные с ними объекты собственности являются товарными знаками или зарегистрированными товарными знаками Valve Corporation. Данные Deadlock предоставлены deadlock-api.com."
         },
+        "netEase": {
+          "title": "NetEase Games и Marvel",
+          "body": "{siteName} не одобрен NetEase Games или Marvel и не отражает взгляды или мнения NetEase Games, Marvel либо кого-либо, официально участвующего в создании или управлении Marvel Rivals. Marvel Rivals — товарный знак NetEase Games; Marvel и все связанные персонажи и названия — товарные знаки Marvel Entertainment, LLC. Данные Marvel Rivals предоставлены marvelrivalsapi.com — неофициальным сервисом."
+        },
         "liability": {
           "title": "Отсутствие гарантий, ограничение ответственности",
           "body": "{siteName} предоставляется «как есть», разрабатывается и поддерживается как открытый проект сообщества, без гарантий непрерывной работы, точности статистики или пригодности для конкретной цели. В пределах, допустимых законом, {siteName} и его разработчики не несут ответственности за убытки, связанные с использованием сайта."
@@ -8015,6 +8022,10 @@
         "valve": {
           "title": "Valve",
           "body": "{siteName} не одобрен Valve и не отражает взгляды или мнения Valve либо кого-либо, официально участвующего в создании или управлении собственностью Valve. Valve, Deadlock и все связанные с ними объекты собственности являются товарными знаками или зарегистрированными товарными знаками Valve Corporation. Данные Deadlock предоставлены deadlock-api.com."
+        },
+        "netEase": {
+          "title": "NetEase Games и Marvel",
+          "body": "{siteName} не одобрен NetEase Games или Marvel и не отражает взгляды или мнения NetEase Games, Marvel либо кого-либо, официально участвующего в создании или управлении Marvel Rivals. Marvel Rivals — товарный знак NetEase Games; Marvel и все связанные персонажи и названия — товарные знаки Marvel Entertainment, LLC. Данные Marvel Rivals предоставлены marvelrivalsapi.com — неофициальным сервисом."
         },
         "use": {
           "title": "Как мы используем данные",
@@ -8153,6 +8164,7 @@
       "identity_battlenet": "Battle.net",
       "identity_riot": "Riot ID",
       "identity_steam": "Аккаунт Steam",
+      "identity_marvel_rivals": "UID в Marvel Rivals",
       "roles": "Роли",
       "stream_pov": "Стрим POV",
       "reserve": "Можно позвать",

@@ -13,6 +13,7 @@ const SECTION_KEYS = [
   "sharing",
   "riotGames",
   "valve",
+  "netEase",
   "retention",
   "rights",
   "children",

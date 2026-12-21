@@ -214,8 +214,8 @@ def signup_card(
     down by them, away rows left out, and a one-role game (Deadlock) has no
     counters, no role marks and nothing to set up (spec §12.1 R3-1, R3-2).
     ``lobbies`` is each lobby's stage with the clock of a running match or
-    draft (R3-4); a finished mix shows none. The footer asks for the game's own
-    account, ``discipline``'s identity provider.
+    draft (R3-4); a finished mix shows none. The footer asks for Discord and,
+    only when it supports OAuth, the game's own account.
     """
     name = _escape(mix_name)
     terminal = _TERMINAL.get(str(status))
@@ -252,12 +252,15 @@ def signup_card(
     if terminal is None:
         head.extend(_lobby_line(lobby) for lobby in lobbies)
     if terminal is None and not closed:
-        provider = PROVIDERS[identity_provider(discipline)].label
+        provider = PROVIDERS[identity_provider(discipline)]
+        links = (
+            f"Нужны привязанные Discord и {provider.label}" if provider.supports_oauth else "Нужен привязанный Discord"
+        )
         foot = [
             "1. Нажмите «Записаться»  2. Настройте роли в ответе бота"
             if labels is not None
             else "Нажмите «Записаться»",
-            f"-# Нужны привязанные Discord и {provider} · обновлено {_timestamp(updated_at)}",
+            f"-# {links} · обновлено {_timestamp(updated_at)}",
         ]
     else:
         foot = [f"-# обновлено {_timestamp(updated_at)}"]

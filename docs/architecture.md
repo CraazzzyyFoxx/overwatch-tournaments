@@ -204,7 +204,7 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
 | [`app-service`](../backend/app-service/README.md) | RPC worker | Game catalog, player identity (directory/search/name lookup, admin, merge), workspaces, notifications + their Discord delivery, audit, binary assets |
 | [`identity-service`](../backend/identity-service/README.md) | RPC worker | JWT auth, OAuth (Discord, Twitch, Battle.net, Riot) and Steam OpenID, RBAC, workspace membership, custom domains/subdomains, API keys, player linking, service tokens, SSO |
 | [`tournament-service`](../backend/tournament-service/README.md) | RPC worker + scheduler | Tournament lifecycle, registration, brackets/standings, Challonge + Google Sheets sync, map veto, state machine, Challonge push consumer, the organizer dashboard and tournament readiness (`rpc.tournament.{admin_dashboard,admin_dashboard_trends,tournament_readiness}`) |
-| [`stats-service`](../backend/stats-service/README.md) | RPC process (`stats-svc`) + worker (`stats-worker`), one image | Canonical match ingest and match-log parsing (`stats.ingest.<discipline>`), match import by external id (`stats.match_fetch`), native rank fetch (OverFast, Riot API, deadlock-api), achievement evaluation, MVP-impact backfill; the public statistics, `/users/*` player-statistics and achievement reads (`rpc.stats.{statistics,users,achievements}.*`), their read caches, the `cache.invalidated` consumer and the `stats.mv_entity_global_stats` refresh |
+| [`stats-service`](../backend/stats-service/README.md) | RPC process (`stats-svc`) + worker (`stats-worker`), one image | Canonical match ingest and match-log parsing (`stats.ingest.<discipline>`), match import by external id (`stats.match_fetch`), native rank fetch (OverFast, Riot API, deadlock-api, marvelrivalsapi.com), achievement evaluation, MVP-impact backfill; the public statistics, `/users/*` player-statistics and achievement reads (`rpc.stats.{statistics,users,achievements}.*`), their read caches, the `cache.invalidated` consumer and the `stats.mv_entity_global_stats` refresh |
 | [`balancer-service`](../backend/balancer-service/README.md) | RPC worker | Genetic team balancing (native Rust `tournament_balancer`) + live draft + draft clock |
 | [`analytics-service`](../backend/analytics-service/README.md) | 2 workers | `analytics-svc` (RPC reads/mutations/job-control) + `analytics-worker` (heavy ML: v1 OpenSkill shifts, v2 ML pipeline) |
 | [`stream-service`](../backend/stream-service/README.md) | RPC worker + scheduler | Tournament stream live-status: Twitch Helix poll tick (app token), public `rpc.stream.*` reads, POV recordings with match timestamps (`rpc.stream.{tournament,encounter}_vods`). Live state is Redis-only; owns the `stream` schema — the participants' observed broadcasts and their Twitch VOD ids |
@@ -252,8 +252,8 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
   pre-game pick/ban room hang off the encounter in the same schema. The bracket position
   (stage, stage item, round) and the advancement edges stay in `tournament`
   (`bracket_encounter`, `encounter_link`), so the match layer carries no tournament structure.
-  `catalog.discipline` lists the games the platform knows (`overwatch`, `lol` and `deadlock`); every tournament,
-  mix and encounter carries its `discipline`, and one composite foreign key keeps the copy from
+  `catalog.discipline` lists the games the platform knows (`overwatch`, `lol`, `deadlock`, `valorant` and
+  `marvel_rivals`); every tournament, mix and encounter carries its `discipline`, and one composite foreign key keeps the copy from
   disagreeing with its owner. Every result change goes through one writer,
   `backend/shared/services/encounter/result.py`: one transaction, the encounter row locked,
   `result_version` bumped, one `encounter.result_audit` row. Scoring is one engine,
@@ -272,10 +272,13 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
   Overwatch declares its 45-tier ladder, OverFast native reader and `battlenet`; LoL declares its 31-tier league-v4
   ladder, a Solo/Duo native reader and `riot`; Deadlock declares its 66-tier ladder (11 tiers × 6 subranks), a
   per-account native reader, `steam` and the `deadlock_api` match fetcher; VALORANT declares its 25-tier ladder and
-  `riot`, with no native reader (organizers enter ranks). Catalog sources are OverFast, Data Dragon, deadlock-api and
-  valorant-api.com. Each game's rank collector (OverFast for Overwatch, the Riot API for LoL, deadlock-api for
-  Deadlock) runs as that module's jobs inside `stats-worker` and writes the shared `rank` schema, one `discipline` per
-  row. These declarations are not the complete LoL, Deadlock or VALORANT gameplay vertical.
+  `riot`, with no native reader (organizers enter ranks). Marvel Rivals declares a 23-tier ladder, a native reader
+  that uses one rank for all three roles and `marvel_rivals` (a self-declared UID, no OAuth or verification).
+  Catalog sources are OverFast, Data Dragon, deadlock-api, valorant-api.com and marvelrivalsapi.com.
+  The rank collectors (OverFast for Overwatch, the Riot API for LoL, deadlock-api for Deadlock and
+  marvelrivalsapi.com for Marvel Rivals) run as module jobs inside `stats-worker` and write the shared `rank`
+  schema, one `discipline` per row. These declarations are not the complete LoL, Deadlock, VALORANT or
+  Marvel Rivals gameplay vertical. Marvel Rivals has no match import.
   Stats-service runs the module's sync (`rpc.stats.catalog.sync`) as a background job in its RPC process: one per
   discipline (409 `catalog_sync_running` otherwise), its stage snapshot in Redis for `rpc.stats.catalog.sync_status`
   and published to the starter's `user:{id}:catalog-sync` topic;
@@ -309,7 +312,7 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
   that discipline. Registration/author overrides precede workspace canon and then the registry's
   native reader; effective source values use `native`. Open slots hold no hidden rating or host-book
   rank. `division_grid.discipline` scopes grids, mappings and fallback; tier native bounds are
-  `native_rank_min/max`. A game with a native ladder (Overwatch, LoL, Deadlock, VALORANT) falls back to it when it has no grid of its own;
+  `native_rank_min/max`. All five installed games fall back to their native ladder when they have no grid of their own;
   a ladder-less game's creation/clone/runtime reads without a usable grid fail with 422 `division_grid_required`.
   `public.workspace_division_grid_default` selects one version per `(workspace_id, discipline)`.
   Activation and deletion affect only that game's assignment and preserve valid event pins.
@@ -429,7 +432,8 @@ bus + active-user counters), **RabbitMQ** (all RPC/events/jobs), **S3/MinIO** (a
 icons, match-log files). Workers that call external APIs (Discord, Twitch, Challonge, S3)
 egress through the outbound `proxy` container (xray); the self-hosted OverFast runs on the
 production host and is called directly, and so are the Riot API (the LoL rank collector), deadlock-api (the
-Deadlock catalog, rank collector and match fetcher) and valorant-api.com (the VALORANT catalog).
+Deadlock catalog, rank collector and match fetcher), valorant-api.com (the VALORANT catalog) and
+marvelrivalsapi.com (the Marvel Rivals catalog and rank collector; catalog images use a separate client without the API key).
 
 **Releases.** Pushing a `v*` tag is the whole ritual:
 

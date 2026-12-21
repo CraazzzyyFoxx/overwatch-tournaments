@@ -51,6 +51,7 @@ _IDENTITY_HEADERS: dict[str, tuple[str, tuple[str, ...]]] = {
     SocialProvider.BOOSTY: ("Boosty", ("boosty", "бусти")),
     SocialProvider.VK: ("VK", ("vk", "вконтакте")),
     SocialProvider.YOUTUBE: ("YouTube", ("youtube", "ютуб")),
+    SocialProvider.MARVEL_RIVALS: ("Marvel Rivals UID", ("marvel rivals uid", "rivals uid", "mr uid")),
 }
 
 # Parser identifiers understood by ``parse_target_value`` in sheet_parsing.py.
