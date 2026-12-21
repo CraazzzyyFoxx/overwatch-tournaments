@@ -23,6 +23,15 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.11.0",
+    date: "2026-12-21",
+    title: {
+      ru: "Marvel Rivals — пятая игра",
+      en: "Marvel Rivals, the fifth game"
+    },
+    games: ["marvel_rivals"]
+  },
+  {
     version: "2.10.0",
     date: "2026-11-07",
     title: {
