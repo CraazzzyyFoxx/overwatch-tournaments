@@ -3632,6 +3632,26 @@
       "remove_when": "the release entry leaves the changelog"
     },
     {
+      "path": "frontend/src/lib/changelog/releases.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "games: [\"marvel_rivals\"]",
+      "count": 1,
+      "reason": "not a game assumption: a changelog entry records the games its release shipped (release-notes content)",
+      "owner": "P9",
+      "remove_when": "the release entry leaves the changelog"
+    },
+    {
+      "path": "frontend/src/lib/changelog/releases.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "games: [\"marvel_rivals\"]",
+      "count": 1,
+      "reason": "not an identity: the game code equals its provider code; a changelog entry records the games its release shipped",
+      "owner": "P9",
+      "remove_when": "the release entry leaves the changelog"
+    },
+    {
       "path": "frontend/src/lib/encounters/query-keys.ts",
       "rule": "discipline-code",
       "token": "deadlock",
