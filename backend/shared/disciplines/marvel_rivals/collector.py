@@ -20,21 +20,25 @@ from shared import models
 from shared.clients.circuit_breaker import CircuitBreakerOpen
 from shared.core import enums
 from shared.core.social import PROVIDERS, SocialProvider
-from shared.core.tournament_state import FINISHED_STATUSES
 from shared.disciplines.marvel_rivals import ladder, quota, season
 from shared.disciplines.marvel_rivals.client import api_key, marvel_rivals_client, settings
 from shared.disciplines.marvel_rivals.quota import COOLDOWN_KEY
 from shared.disciplines.marvel_rivals.ranks import DISCIPLINE
+from shared.disciplines.rank_collection import (
+    MANUAL_PRIORITY_TIER,
+    AccountCollection,
+    changed_rank,
+    enqueue_once,
+    mark_failure,
+    mark_not_found,
+    mark_ok,
+)
 from shared.messaging.config import PLAYER_REFRESH_REQUESTED_ROUTING_KEY
-from shared.observability import observe_scheduled_job, publish_message
-from shared.observability.broker import require_broker
+from shared.observability import observe_scheduled_job
 from shared.repository.ranks import (
     RankAccountStateRepository,
     RankFetchLogRepository,
     RankSnapshotRepository,
-    compute_per_tick,
-    jittered_interval,
-    workspace_account_ids,
 )
 from shared.schemas.events import PlayerRefreshRequestedEvent
 from shared.schemas.settings import RankCollectionConfig, RankCollectionScope
@@ -86,16 +90,11 @@ __all__ = (
 SETTINGS_KEY = "marvel_rivals.rank_collection"
 TICK_SECONDS = 60
 LEADER_LOCK_KEY = "marvel_rivals_rank:scheduler:leader"
-PENDING_TTL_SECONDS = 15 * 60
 INFLIGHT_TTL_SECONDS = 180
-NOT_FOUND_INTERVAL_FACTOR = 8
-MAX_BACKOFF_SECONDS = 6 * 60 * 60
-MANUAL_PRIORITY_TIER = 2
 FETCH_LOG_RETENTION = timedelta(days=7)
 INVALID_UID_ERROR = "invalid marvel rivals uid"
 PRIVATE_PROFILE_ERROR = "private profile"
 REQUESTS_PER_FETCH = 2
-_INACTIVE_TOURNAMENT_STATUSES = tuple(sorted(status.value for status in FINISHED_STATUSES))
 
 
 def _queue(name: str, routing_key: str | None = None) -> RabbitQueue:
@@ -115,6 +114,7 @@ OWNED_DLQS = tuple(
 )
 
 _states = RankAccountStateRepository()
+_collection = AccountCollection(DISCIPLINE, SocialProvider.MARVEL_RIVALS, _states)
 _logs = RankFetchLogRepository()
 _snapshots = RankSnapshotRepository()
 rank_client = marvel_rivals_client()
@@ -219,48 +219,6 @@ def account_rank(selected: tuple[int, Mapping[str, Any]] | None) -> AccountRank:
     )
 
 
-def changed_rank(observed: AccountRank, latest: AccountRank | None) -> AccountRank | None:
-    """The row to append, if any: a rank that differs from the last row; unranked only when it ends a ranked series."""
-    if observed.is_ranked:
-        return observed if observed != latest else None
-    return observed if latest is not None and latest.is_ranked else None
-
-
-def mark_ok(state: Any, *, now: datetime, config: RankCollectionConfig) -> None:
-    state.status = enums.RankCollectionStatus.ok.value
-    state.last_checked_at = state.last_success_at = now
-    state.consecutive_failures = 0
-    state.last_error = None
-    state.next_eligible_at = now + timedelta(seconds=jittered_interval(config.interval_seconds, config.jitter_fraction))
-
-
-def mark_not_found(state: Any, *, now: datetime, config: RankCollectionConfig) -> None:
-    state.status = enums.RankCollectionStatus.not_found.value
-    state.last_checked_at = now
-    state.consecutive_failures = 0
-    state.last_error = None
-    state.next_eligible_at = now + timedelta(
-        seconds=jittered_interval(config.interval_seconds * NOT_FOUND_INTERVAL_FACTOR, config.jitter_fraction)
-    )
-
-
-def mark_failure(
-    state: Any, *, now: datetime, config: RankCollectionConfig, status: str, error: str | None, transient: bool
-) -> None:
-    """Exponential backoff; only a permanent failure (a malformed UID) counts toward ``disabled``."""
-    state.last_checked_at = now
-    state.last_error = (error or "")[:2000] or None
-    state.consecutive_failures = (state.consecutive_failures or 0) + 1
-    if not transient and state.consecutive_failures >= config.max_consecutive_failures:
-        state.status = enums.RankCollectionStatus.disabled.value
-        state.next_eligible_at = None
-        return
-    # Capped exponent: a transient outage drives the count arbitrarily high and never disables.
-    backoff = min(config.backoff_base_seconds * (2 ** min(state.consecutive_failures - 1, 16)), MAX_BACKOFF_SECONDS)
-    state.status = str(status)
-    state.next_eligible_at = now + timedelta(seconds=backoff)
-
-
 def mark_invalid(state: Any, *, now: datetime, config: RankCollectionConfig) -> None:
     mark_failure(
         state,
@@ -278,17 +236,7 @@ def mark_invalid(state: Any, *, now: datetime, config: RankCollectionConfig) -> 
 async def ensure_state(
     session: AsyncSession, social_account_id: int, uid: str, *, priority_tier: int = 0
 ) -> models.RankAccountState:
-    state = await _states.get_by_social_account_id(session, social_account_id)
-    if state is None:
-        return await _states.create_for_account(
-            session,
-            discipline=DISCIPLINE,
-            social_account_id=social_account_id,
-            handle=uid,
-            external_id=uid,
-            priority_tier=priority_tier,
-        )
-    return await _states.bump_priority(session, state, priority_tier)
+    return await _collection.ensure_state(session, social_account_id, uid, external_id=uid, priority_tier=priority_tier)
 
 
 @dataclass(frozen=True, slots=True)
@@ -372,23 +320,15 @@ async def enqueue_fetch(
     redis: Any | None = None,
 ) -> bool:
     """Publish a fetch once per account (Redis-deduped); ``force`` bypasses the dedup (admin "collect now")."""
-    redis_client = redis or quota.redis_client()
-    pending = _pending_key(request.social_account_id)
-    if force:
-        await redis_client.set(pending, "1", ex=PENDING_TTL_SECONDS)
-    elif not await redis_client.set(pending, "1", nx=True, ex=PENDING_TTL_SECONDS):
-        return False
-    try:
-        await publish_message(
-            require_broker(broker or _broker),
-            request.model_dump(),
-            FETCH_PRIORITY_QUEUE if priority else FETCH_QUEUE,
-            logger=logger.bind(social_account_id=request.social_account_id, source=request.source),
-        )
-    except Exception:
-        await redis_client.delete(pending)
-        raise
-    return True
+    return await enqueue_once(
+        request,
+        redis=redis or quota.redis_client(),
+        pending=_pending_key(request.social_account_id),
+        force=force,
+        broker=broker or _broker,
+        queue=FETCH_PRIORITY_QUEUE if priority else FETCH_QUEUE,
+        logger=logger,
+    )
 
 
 async def _fetch_and_record(
@@ -517,16 +457,6 @@ async def process_fetch(
 # -------------------------------------------------------------------------------------------------- scope + triggers
 
 
-async def _accounts_of(session: AsyncSession, user_ids: Sequence[int]) -> list[tuple[int, str]]:
-    acc = models.SocialAccount
-    rows = await session.execute(
-        sa.select(acc.id, acc.username)
-        .where(acc.provider == SocialProvider.MARVEL_RIVALS, acc.user_id.in_(list(user_ids)))
-        .order_by(acc.id)
-    )
-    return [(row[0], row[1]) for row in rows.all()]
-
-
 async def handle_player_refresh(
     data: dict[str, Any], *, broker: Any | None = None, redis: Any | None = None, session_factory: Any | None = None
 ) -> int:
@@ -535,7 +465,7 @@ async def handle_player_refresh(
     if event.discipline != DISCIPLINE:
         return 0
     async with (session_factory or _sessions())() as session:
-        accounts = await _accounts_of(session, [event.user_id])
+        accounts = await _collection.accounts_of(session, [event.user_id])
         for social_account_id, handle in accounts:
             await ensure_state(session, social_account_id, handle, priority_tier=MANUAL_PRIORITY_TIER)
         await session.commit()
@@ -559,18 +489,13 @@ async def trigger_collection(
     """Admin "collect now" for a player's accounts (or the given ones), inside the caller's workspace scope."""
     if not social_account_ids and user_id is None:
         return 0
-    acc = models.SocialAccount
-    query = sa.select(acc.id, acc.username).where(acc.provider == SocialProvider.MARVEL_RIVALS)
-    if social_account_ids:
-        query = query.where(acc.id.in_(list(social_account_ids)))
-    if user_id is not None:
-        query = query.where(acc.user_id == user_id)
-    if workspace_id is not None:
-        query = query.where(acc.id.in_(workspace_account_ids(workspace_id, provider=SocialProvider.MARVEL_RIVALS)))
-    accounts = [(row[0], row[1]) for row in (await session.execute(query)).all()]
-    for social_account_id, handle in accounts:
-        await ensure_state(session, social_account_id, handle, priority_tier=MANUAL_PRIORITY_TIER)
-    await session.commit()
+    accounts = await _collection.manual_accounts(
+        session,
+        user_id=user_id,
+        social_account_ids=social_account_ids,
+        workspace_id=workspace_id,
+        ensure_state=ensure_state,
+    )
     enqueued = 0
     for social_account_id, _ in accounts:
         request = MarvelRivalsFetchRequest(social_account_id=social_account_id, source="manual")
@@ -579,65 +504,8 @@ async def trigger_collection(
     return enqueued
 
 
-async def _registration_targets(session: AsyncSession) -> set[int]:
-    reg, tournament, member, acc = models.Registration, models.Tournament, models.WorkspaceMember, models.SocialAccount
-    registrants = (
-        sa.select(member.player_id)
-        .select_from(reg)
-        .join(tournament, tournament.id == reg.tournament_id)
-        .join(member, member.id == reg.workspace_member_id)
-        .where(
-            reg.deleted_at.is_(None),
-            tournament.discipline == DISCIPLINE,
-            tournament.status.notin_(_INACTIVE_TOURNAMENT_STATUSES),
-        )
-    )
-    return set(
-        (
-            await session.scalars(
-                sa.select(acc.id).where(acc.provider == SocialProvider.MARVEL_RIVALS, acc.user_id.in_(registrants))
-            )
-        ).all()
-    )
-
-
 async def _seed(session: AsyncSession, config: RankCollectionConfig) -> int:
-    if config.scope == "all":
-        return await _states.bulk_seed_missing(
-            session,
-            discipline=DISCIPLINE,
-            provider=SocialProvider.MARVEL_RIVALS,
-            external_id=models.SocialAccount.username,
-            interval_seconds=config.interval_seconds,
-            tagged_only=False,
-        )
-    targets = await _registration_targets(session)
-    await _states.demote_tier1_not_in(session, targets, discipline=DISCIPLINE)
-    if not targets:
-        return 0
-    await _states.promote_tier0_in(session, targets, discipline=DISCIPLINE)
-    return await _states.bulk_seed_missing(
-        session,
-        discipline=DISCIPLINE,
-        provider=SocialProvider.MARVEL_RIVALS,
-        external_id=models.SocialAccount.username,
-        interval_seconds=config.interval_seconds,
-        target_ids=targets,
-        priority_tier=1,
-    )
-
-
-async def _count_in_scope(session: AsyncSession, scope: str) -> int:
-    """Non-disabled accounts in ``scope``: the pacing base (the whole population, not the due subset)."""
-    state = models.RankAccountState
-    query = (
-        sa.select(sa.func.count())
-        .select_from(state)
-        .where(state.discipline == DISCIPLINE, state.status != enums.RankCollectionStatus.disabled.value)
-    )
-    if scope == "registrations_only":
-        query = query.where(state.priority_tier > 0)
-    return int(await session.scalar(query) or 0)
+    return await _collection.seed(session, config, external_id=models.SocialAccount.username)
 
 
 async def run_collection_tick(
@@ -665,31 +533,16 @@ async def run_collection_tick(
                 if not config.enabled:
                     return 0
                 seeded = await _seed(session, config)
-                total = await _count_in_scope(session, config.scope)
-                limit = (
-                    compute_per_tick(
-                        total,
-                        interval_seconds=config.interval_seconds,
-                        tick_seconds=TICK_SECONDS,
-                        # The budget counts requests; the claim counts fetches.
-                        rate_limit_per_minute=config.rate_limit_per_minute // REQUESTS_PER_FETCH,
-                        batch_size=config.batch_size,
-                        max_per_tick=config.max_per_tick,
-                    )
-                    if config.auto_pace
-                    else config.batch_size
-                )
-                due = await _states.claim_due(
+                total = await _collection.count_in_scope(session, config.scope)
+                limit, ids = await _collection.claim(
                     session,
-                    discipline=DISCIPLINE,
-                    limit=limit,
-                    scope=config.scope,
-                    interval_seconds=config.interval_seconds,
-                    jitter_fraction=config.jitter_fraction,
-                    now=_now(),
+                    config,
+                    total,
+                    tick_seconds=TICK_SECONDS,
+                    # The budget counts requests; the claim counts fetches.
+                    rate_limit_per_minute=config.rate_limit_per_minute // REQUESTS_PER_FETCH,
+                    now=_now,
                 )
-                ids = [state.social_account_id for state in due]
-                await session.commit()
             enqueued = 0
             for social_account_id in ids:
                 request = MarvelRivalsFetchRequest(social_account_id=social_account_id)
