@@ -7,5 +7,6 @@ import { createDisciplineLoader } from "./create";
 export const loadRankUI = createDisciplineLoader<RankSlot>({
   overwatch: () => import("../overwatch/rank"),
   lol: () => import("../lol/rank"),
-  deadlock: () => import("../deadlock/rank")
+  deadlock: () => import("../deadlock/rank"),
+  marvel_rivals: () => import("../marvel_rivals/rank")
 });

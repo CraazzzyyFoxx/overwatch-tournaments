@@ -50,7 +50,7 @@ export interface CharacterSummary extends Omit<CharacterWithUserStats, "stats"> 
 }
 
 export type SocialProvider =
-  "battlenet" | "discord" | "twitch" | "boosty" | "vk" | "youtube" | "riot" | "steam";
+  "battlenet" | "discord" | "twitch" | "boosty" | "vk" | "youtube" | "riot" | "steam" | "marvel_rivals";
 
 export interface SocialAccount {
   id: number;

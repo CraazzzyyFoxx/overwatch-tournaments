@@ -87,6 +87,7 @@ Procedures for an operator. Commands are meant to be run verbatim.
 | [`releases/2026-11-05-tournament-chronology.md`](./releases/2026-11-05-tournament-chronology.md) | One tournament chronology (start, end, id) for every time-ordered read: analytics/ML, achievements, newcomer status, stats and tournament reads; the date-range ML backfill and its runbook change; no migration |
 | [`releases/2026-11-05-participant-result.md`](./releases/2026-11-05-participant-result.md) | `tournament.participant_result`: one result per member per finished tournament, backfilled, read by profile/overview/compare/titles, analytics and the Overwatch placement achievements; behaviour changes and the post-migration rollout (achievement evaluation per workspace, analytics recompute) |
 | [`releases/2026-11-05-flow-p4-transition-nodes.md`](./releases/2026-11-05-flow-p4-transition-nodes.md) | Advancement through flow nodes: wire-from-groups routes, advance counts and TENTATIVE seats removed, seats from flow results (`seat_source`), requalification and corrections rules; **deploy order: `flowP3_06`, `recompute_flows.py`, then head** |
+| [`releases/2026-12-21-marvel-rivals.md`](./releases/2026-12-21-marvel-rivals.md) | Marvel Rivals (`marvel_rivals`): self-declared UIDs, Discord-only mix signup, 6v6 formats, MRC hero bans and locks, catalog sync and a 23-tier ladder with rank collection on by default. `marvelrivals01`, operator steps, live checks still needed and deferred match import |
 
 ## Designs, plans and reviews
 

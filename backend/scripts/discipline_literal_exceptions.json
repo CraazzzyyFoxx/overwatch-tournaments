@@ -1452,6 +1452,36 @@
       "remove_when": "provider is removed"
     },
     {
+      "path": "backend/shared/core/social.py",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "MARVEL_RIVALS = \"marvel_rivals\"",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "backend/shared/core/social.py",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "MARVEL_RIVALS = \"marvel_rivals\"",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "backend/shared/core/social.py",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "handle_error_key=\"identity.marvel_rivals.format\",",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
       "path": "backend/discord-service/src/ui.py",
       "rule": "role-vocabulary",
       "token": "tank",
@@ -3162,6 +3192,26 @@
       "remove_when": "provider is removed"
     },
     {
+      "path": "frontend/src/lib/forms/builtin-keys.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/forms/builtin-keys.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
       "path": "frontend/src/lib/logs/browser-directory.ts",
       "rule": "discipline-code",
       "token": "overwatch",
@@ -3238,6 +3288,46 @@
       "context": "value: \"steam\",",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "value: \"marvel_rivals\",",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "value: \"marvel_rivals\",",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
       "owner": "module",
       "remove_when": "provider is removed"
     },
@@ -3415,7 +3505,7 @@
       "path": "frontend/src/types/user.types.ts",
       "rule": "identity",
       "token": "battlenet",
-      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\";",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
       "owner": "module",
@@ -3425,7 +3515,7 @@
       "path": "frontend/src/types/user.types.ts",
       "rule": "identity",
       "token": "riot",
-      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\";",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
       "owner": "module",
@@ -3435,9 +3525,29 @@
       "path": "frontend/src/types/user.types.ts",
       "rule": "identity",
       "token": "steam",
-      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\";",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/types/user.types.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/types/user.types.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
       "owner": "module",
       "remove_when": "provider is removed"
     },

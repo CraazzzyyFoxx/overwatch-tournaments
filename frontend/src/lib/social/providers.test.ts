@@ -19,3 +19,12 @@ describe("riot", () => {
     expect(riot.isGameProvider).toBe(true);
   });
 });
+
+describe("marvel_rivals", () => {
+  it("is a self-declared game account without a brand mark", () => {
+    const mr = getSocialProviderConfig("marvel_rivals");
+    expect([mr.label, mr.icon, mr.canBeVerified, mr.isGameProvider, mr.defaultMaxCount]).toEqual([
+      "Marvel Rivals UID", null, undefined, true, undefined
+    ]);
+  });
+});

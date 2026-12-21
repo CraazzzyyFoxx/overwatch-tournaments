@@ -214,5 +214,7 @@ class OverwatchJobsTests(IsolatedAsyncioTestCase):
             set(DISCIPLINES["overwatch"].collection_handlers), {*handlers.HANDLERS, "impact.recompute_baselines"}
         )
         from shared.disciplines.lol import handlers as lol_handlers
+        from shared.disciplines.marvel_rivals import handlers as mr_handlers
 
         self.assertEqual(set(DISCIPLINES["lol"].collection_handlers), set(lol_handlers.HANDLERS))
+        self.assertEqual(set(DISCIPLINES["marvel_rivals"].collection_handlers), set(mr_handlers.HANDLERS))

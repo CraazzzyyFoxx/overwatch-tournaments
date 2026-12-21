@@ -266,6 +266,13 @@ def test_a_one_role_game_counts_heads_marks_no_role_and_asks_only_to_join() -> N
     assert lines[-1] == f"-# Нужны привязанные Discord и Steam · обновлено <t:{int(NOW.timestamp())}:R>"
 
 
+def test_an_open_card_for_a_game_without_oauth_asks_only_for_discord() -> None:
+    details = _signup(discipline="marvel_rivals").details or ""
+
+    assert details.splitlines()[-1] == f"-# Нужен привязанный Discord · обновлено <t:{int(NOW.timestamp())}:R>"
+    assert "Marvel Rivals UID" not in details
+
+
 def test_lol_counts_its_positions_by_name_and_full_flex_by_its_icon() -> None:
     card = _signup(discipline="lol", roles=LOL_ROLES, players=[_player(role) for role in ("mid", "mid", "top", "flex")])
 

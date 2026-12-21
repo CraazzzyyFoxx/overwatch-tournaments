@@ -26,7 +26,7 @@ async function formingPool(api: Parameters<typeof openRegistration>[0], tourname
 }
 
 test("public balancer config answers for every installed game, 404 for an unknown one", async ({ anonApi }) => {
-  for (const discipline of ["overwatch", "lol", "deadlock", "valorant"]) {
+  for (const discipline of ["overwatch", "lol", "deadlock", "valorant", "marvel_rivals"]) {
     const config = await anonApi.get<{ defaults: Record<string, unknown>; presets: Record<string, unknown>; limits: object }>(
       "/api/v1/balancer/config",
       { discipline }

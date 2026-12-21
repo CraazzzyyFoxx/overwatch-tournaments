@@ -21,7 +21,8 @@ export const IDENTITY_PROVIDERS = [
   "vk",
   "youtube",
   "riot",
-  "steam"
+  "steam",
+  "marvel_rivals"
 ] as const;
 
 export type IdentityProvider = (typeof IDENTITY_PROVIDERS)[number];
@@ -103,6 +104,7 @@ const FIXED_VISIBILITY: Record<string, Visibility> = {
   identity_battlenet: "public",
   identity_riot: "public",
   identity_steam: "public",
+  identity_marvel_rivals: "public",
   roles: "public",
   stream_pov: "public",
   // A reserve hidden from the roster cannot be found when a replacement is

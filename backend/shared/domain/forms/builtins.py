@@ -48,6 +48,7 @@ IDENTITY_PROVIDERS: tuple[str, ...] = (
     SocialProvider.YOUTUBE,
     SocialProvider.RIOT,
     SocialProvider.STEAM,
+    SocialProvider.MARVEL_RIVALS,
 )
 
 #: Upper bound an organizer may set on handles per identity field.
@@ -162,6 +163,7 @@ DEFAULT_PATTERNS: dict[str, str] = {
     identity_key(SocialProvider.BOOSTY): r"^[^#]{2,50}$",
     identity_key(SocialProvider.RIOT): r"^[^#]{3,16}#[0-9a-z]{3,5}$",
     identity_key(SocialProvider.STEAM): rf"^{PROVIDERS[SocialProvider.STEAM].handle_pattern}$",
+    identity_key(SocialProvider.MARVEL_RIVALS): rf"^{PROVIDERS[SocialProvider.MARVEL_RIVALS].handle_pattern}$",
     "url": r"^https?://.+$",
 }
 

@@ -46,7 +46,8 @@ export const SOCIAL_PROVIDER_ORDER: SocialProvider[] = [
   "vk",
   "youtube",
   "riot",
-  "steam"
+  "steam",
+  "marvel_rivals"
 ];
 
 const SOCIAL_PROVIDER_CONFIG: Record<SocialProvider, SocialProviderConfig> = {
@@ -126,6 +127,14 @@ const SOCIAL_PROVIDER_CONFIG: Record<SocialProvider, SocialProviderConfig> = {
     canBeVerified: true,
     isGameProvider: true,
     normalizeRule: "steam_id"
+  },
+  marvel_rivals: {
+    value: "marvel_rivals",
+    label: "Marvel Rivals UID",
+    icon: null,
+    color: "var(--aqt-fg-dim)",
+    placeholder: "123456789",
+    isGameProvider: true
   }
 };
 
