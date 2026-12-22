@@ -183,7 +183,7 @@ function ProgressBreakdown({ rounds, total }: { rounds: Standings["progressive_r
       <p className="mb-3 text-caption text-[color:var(--aqt-fg-muted)]">
         {t("standings.progressiveFormula")}
       </p>
-      <dl className="space-y-1 tabular-nums">
+      <dl className="space-y-1 text-sm tabular-nums">
         {/* Object.entries enumerates integer round keys numerically, not lexicographically. */}
         {Object.entries(rounds ?? {}).map(([round, points]) => (
           <div key={round} className="flex justify-between gap-4">
