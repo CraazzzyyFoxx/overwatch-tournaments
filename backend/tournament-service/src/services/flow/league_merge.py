@@ -267,6 +267,7 @@ TOURNAMENT_FKS: dict[str, Rule] = {
     "tournament.team.tournament_id": _rule("move"),
     "tournament.tournament_link.tournament_id": _rule("dedupe", "kind", "url"),
     "tournament.tournament_preview_access.tournament_id": _rule("dedupe", "auth_user_id"),
+    "tournament.tournament_sponsor.tournament_id": _rule("dedupe", "name"),
     "tournament.voice_channel.tournament_id": _rule("dedupe", "slot_key"),
     "tournament.voice_settings.tournament_id": _rule("keep_latest"),
 }

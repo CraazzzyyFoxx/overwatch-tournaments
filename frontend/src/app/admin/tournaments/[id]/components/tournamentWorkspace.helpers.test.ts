@@ -16,6 +16,7 @@ function form(partial: Partial<TournamentFormState> = {}): TournamentFormState {
     end_date: "2026-04-19",
     auto_transitions_enabled: true,
     division_grid_version_id: null,
+    prize_pool: { currency: "RUB", amount: null, places: [] },
     ...partial
   };
 }
@@ -64,6 +65,33 @@ describe("getTournamentUpdatePayload", () => {
       is_finished: true,
       is_hidden: true
     });
+  });
+
+  it("saves the prize pool whole, without the rows that hold no prize yet", () => {
+    const empty = { place_from: 2, place_to: 2, amount: null, text: "  " };
+    const current = form({
+      prize_pool: {
+        currency: "RUB",
+        amount: 1000,
+        places: [{ place_from: 1, place_to: 1, amount: null, text: " Skin " }, empty]
+      }
+    });
+
+    expect(getTournamentUpdatePayload(current, form())).toEqual({
+      prize_pool: {
+        currency: "RUB",
+        amount: 1000,
+        places: [{ place_from: 1, place_to: 1, amount: null, text: "Skin" }]
+      }
+    });
+    // An added row that is still blank is nothing to save, and an emptied pool is removed.
+    expect(
+      getTournamentUpdatePayload(
+        form({ prize_pool: { currency: "RUB", amount: null, places: [empty] } }),
+        form()
+      )
+    ).toEqual({});
+    expect(getTournamentUpdatePayload(form(), current)).toEqual({ prize_pool: null });
   });
 
   it("treats a blanked rules document as an explicit unpublish", () => {

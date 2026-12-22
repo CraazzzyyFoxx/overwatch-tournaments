@@ -10,6 +10,7 @@ import type { Tournament } from "@/types/tournament.types";
 import { primaryFormationMode } from "@/lib/tournament/flow-nodes";
 import { formatDateRange } from "@/lib/datetime";
 import { cn } from "@/lib/utils";
+import { prizeAmount } from "@/lib/tournament/prizes";
 import { stageProgress } from "@/lib/tournament/stage-progress";
 import { getTournamentStatusMeta, displayStatus } from "@/lib/tournament/status";
 import { tournamentHref } from "@/lib/tournament/url";
@@ -81,6 +82,19 @@ const TournamentRow = ({
               <>
                 <span className={SEP}>·</span>
                 {t(`common.formationMode.${formation}`)}
+              </>
+            )}
+            {tournament.prize_pool?.amount != null && (
+              <>
+                <span className={SEP}>·</span>
+                <span className="sr-only">{t("tournamentDetail.prizes.title")} </span>
+                <span className="aqt-tnum font-semibold text-[color:var(--aqt-fg)]">
+                  {prizeAmount(
+                    format,
+                    tournament.prize_pool.amount,
+                    tournament.prize_pool.currency
+                  )}
+                </span>
               </>
             )}
           </span>

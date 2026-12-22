@@ -521,7 +521,7 @@ project at [`../migrations/`](../migrations/).
   `bracket_encounter` (an encounter's stage, stage item and round), `encounter_link`,
   `encounter_report_form`, the `pick_ban_config*` template tables, `standing`, `recalculation_state`,
   `computation_job`, the four `challonge_*` mapping/log tables, `scrim_room`,
-  `tournament_preview_access`, `tournament_link`, `slug_redirect`, `encounter_saved_view`.
+  `tournament_preview_access`, `tournament_link`, `tournament_sponsor`, `slug_redirect`, `encounter_saved_view`.
 - **`encounter`** — the match layer, written through the single writers in
   [`shared/services/encounter/`](../shared/services/encounter/): `encounter`, `team` (participations)
   with `team_member` / `team_member_role (team_member_id, dimension_id, role_id)`, `game` and `game_team`, `game_claim` /
@@ -564,7 +564,7 @@ Entity diagrams: [tournament](../../docs/database_erd.md#tournament--tournament-
   the outbox's publish target.
 - **Redis** — realtime pub/sub for the gateway's WebSocket fan-out, the shared cache generations, and
   the `cashews` response cache (`api_cache_url` = db 5, `backend_cache_url` = db 6) keyed by them.
-- **S3** — team logos, tournament covers/logos, registered-team crests.
+- **S3** — team logos, tournament covers/logos, sponsor logos, registered-team crests.
 - **Challonge API** — bracket import/export and the auto-sync pull, via the outbound `proxy` container.
 - **Google Sheets** — registration feeds fetched as CSV exports over HTTPS.
 - **discord-service** (RabbitMQ RPC) — Discord roles for Boosty entitlements and team guild

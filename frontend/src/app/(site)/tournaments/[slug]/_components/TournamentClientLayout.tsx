@@ -10,6 +10,7 @@ import { ExternalLink, Radio } from "lucide-react";
 import { TournamentStreamDocks } from "./TournamentStreamDocks";
 import TournamentRegisterButton from "./TournamentRegisterButton";
 import { HeroPhaseFact } from "./HeroPhaseFact";
+import { SponsorStrip } from "./SponsorStrip";
 import { NextPhaseChip } from "./NextPhaseChip";
 import {
   areStreamsVisible,
@@ -21,6 +22,7 @@ import {
 import { kindOf } from "@/lib/flow/kinds";
 import { draftFormationNode } from "@/lib/tournament/flow-nodes";
 import { formatDateRange } from "@/lib/datetime";
+import { prizeAmount } from "@/lib/tournament/prizes";
 import { useFormatter } from "@/lib/datetime/client";
 import { useInvalidation } from "@/hooks/useInvalidation";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
@@ -38,6 +40,7 @@ import {
 import { TournamentShellSkeleton } from "./TournamentSkeletons";
 import TournamentShellError from "../TournamentShellError";
 import { PageHero, HeroCoord } from "@/components/site/PageHero";
+import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { hasTeamLineup } from "../_views/tournamentOverview.model";
@@ -221,6 +224,8 @@ export default function TournamentClientLayout({
   const counts = hasTeamLineup(tournament)
     ? t("tournamentDetail.header.teamsAndPlayers", { teams: teamsCount, players })
     : null;
+  const phaseFact = <HeroPhaseFact tournament={tournament} counts={counts} />;
+  const prizePool = tournament.prize_pool;
 
   return (
     <div className="space-y-4 text-body">
@@ -284,7 +289,19 @@ export default function TournamentClientLayout({
             }
             stamp={
               <>
-                <HeroPhaseFact tournament={tournament} counts={counts} />
+                {prizePool?.amount != null ? (
+                  <div className="flex min-w-0 flex-wrap items-start gap-x-12 gap-y-4">
+                    {phaseFact}
+                    <div className="flex min-w-0 flex-col gap-1">
+                      <Eyebrow>{t("tournamentDetail.prizes.title")}</Eyebrow>
+                      <span className="aqt-tnum font-onest text-headline font-bold text-[color:var(--aqt-fg)]">
+                        {prizeAmount(format, prizePool.amount, prizePool.currency)}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  phaseFact
+                )}
                 {tournament.cover_image_url && heroActions ? (
                   <span className="flex basis-full flex-wrap items-center gap-2.5">
                     {heroActions}
@@ -298,6 +315,9 @@ export default function TournamentClientLayout({
                   {heroActions}
                 </div>
               )
+            }
+            footer={
+              tournament.sponsors?.length ? <SponsorStrip sponsors={tournament.sponsors} /> : null
             }
           />
         </div>

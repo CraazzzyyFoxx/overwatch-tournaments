@@ -7832,6 +7832,18 @@
       },
       "summary": "Create tournament link"
     },
+    "rpc.tournament.admin.create#tournament_sponsor": {
+      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Adds a sponsor (name, optional label, link and order) to a tournament; its logo is uploaded separately. Public reads list a tournament's sponsors under the opt-in `sponsors` entity, ordered by sort_order then id. The tournament's public overview refreshes at once.",
+      "request": {
+        "array": false,
+        "ref": "tournament.TournamentSponsorCreate"
+      },
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentSponsorRead"
+      },
+      "summary": "Create tournament sponsor"
+    },
     "rpc.tournament.admin.delete#encounter": {
       "description": "Permission: workspace `match.delete`. Deletes an encounter by id (204 no body).",
       "summary": "Delete encounter"
@@ -8086,6 +8098,18 @@
         "ref": "tournament.TournamentLinkRead"
       },
       "summary": "Update tournament link"
+    },
+    "rpc.tournament.admin.update#tournament_sponsor": {
+      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Updates a sponsor's name, label, link or order by id. The tournament's public overview refreshes at once.",
+      "request": {
+        "array": false,
+        "ref": "tournament.TournamentSponsorUpdate"
+      },
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentSponsorRead"
+      },
+      "summary": "Update tournament sponsor"
     },
     "rpc.tournament.admin_dashboard": {
       "description": "Permission: any of workspace `tournament.read`, `team.read`, `match.read`, `user.read` or `achievement.read`. Returns the organizer home of one workspace: one card per tournament that is not finished (hidden ones included) plus completed tournaments within 14 days of finishing whose wrap-up (results confirmed, duel logs, achievements, standings) is not done; the next 7 days of phase-schedule boundaries plus every overdue phase start; the work queue of those cards ordered by severity; and the backlog of every other tournament with a data-quality issue. Each field group is null when the caller lacks the permission that gates it, never zero. 422 without `workspace_id`, 403 without any of the permissions.",
@@ -12029,6 +12053,26 @@
       },
       "summary": "Upsert Google Sheet feed"
     },
+    "rpc.tournament.sponsors.delete": {
+      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Deletes a sponsor by id (204 no body) for good, then removes its logo from S3; a failed S3 delete is logged and the request still succeeds.",
+      "summary": "Delete tournament sponsor"
+    },
+    "rpc.tournament.sponsors.logo_delete": {
+      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a sponsor's logo URL, commits, then removes its objects from S3; a failed S3 delete is logged and the request still succeeds.",
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentSponsorRead"
+      },
+      "summary": "Delete tournament sponsor logo"
+    },
+    "rpc.tournament.sponsors.logo_upload": {
+      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Uploads a sponsor's logo to S3 and stores its URL. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous logo's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error.",
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentSponsorRead"
+      },
+      "summary": "Upload tournament sponsor logo"
+    },
     "rpc.tournament.stage_apply_best_of": {
       "description": "Permission: workspace `stage.update` on the stage's workspace. Rewrites best_of on the stage's existing encounters from the stage's best-of config (in place, preserving scores).",
       "summary": "Apply best-of to existing matches"
@@ -12308,7 +12352,7 @@
       "summary": "Tournament readiness checklist"
     },
     "rpc.tournament.tournaments.image_delete": {
-      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a tournament's cover or logo URL, commits, then removes its objects from S3; the slot path segment is 'cover' or 'logo'. A failed S3 delete is logged and the request still succeeds. Answers the tournament with `stages`, `roster_shape`, `division_grid_version` and `rules`.",
+      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a tournament's cover or logo URL, commits, then removes its objects from S3; the slot path segment is 'cover' or 'logo'. A failed S3 delete is logged and the request still succeeds. Answers the tournament with `stages`, `roster_shape`, `division_grid_version`, `rules`, `prize_pool`, `sponsors` and `flow_nodes`.",
       "response": {
         "array": false,
         "ref": "tournament.TournamentRead"
@@ -12316,7 +12360,7 @@
       "summary": "Delete tournament image"
     },
     "rpc.tournament.tournaments.image_upload": {
-      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Uploads a tournament's cover or logo to S3 and stores its URL; the slot path segment is 'cover' or 'logo'. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous image's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error. Answers the tournament with `stages`, `roster_shape`, `division_grid_version` and `rules`.",
+      "description": "Permission: workspace `tournament.update` on the tournament's workspace. Uploads a tournament's cover or logo to S3 and stores its URL; the slot path segment is 'cover' or 'logo'. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous image's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error. Answers the tournament with `stages`, `roster_shape`, `division_grid_version`, `rules`, `prize_pool`, `sponsors` and `flow_nodes`.",
       "response": {
         "array": false,
         "ref": "tournament.TournamentRead"
@@ -56142,6 +56186,102 @@
       "title": "PregameRoomsRead",
       "type": "object"
     },
+    "tournament.PrizePlace": {
+      "description": "What one place, or each place of a range (``5``-``8``), wins: money, a described prize or both.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "maximum": 1000000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amount"
+        },
+        "place_from": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Place From",
+          "type": "integer"
+        },
+        "place_to": {
+          "maximum": 1000,
+          "minimum": 1,
+          "title": "Place To",
+          "type": "integer"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        }
+      },
+      "required": [
+        "place_from",
+        "place_to"
+      ],
+      "title": "PrizePlace",
+      "type": "object"
+    },
+    "tournament.PrizePool": {
+      "description": "A tournament's prize pool: a total, a split by place, or both.\n\nThe total is the organizer's own number, never the sum of the places: a pool\nis announced before it is split, so the two may disagree.",
+      "properties": {
+        "amount": {
+          "anyOf": [
+            {
+              "maximum": 1000000000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Amount"
+        },
+        "currency": {
+          "enum": [
+            "RUB",
+            "USD",
+            "EUR",
+            "KZT",
+            "BYN",
+            "UAH"
+          ],
+          "title": "Currency",
+          "type": "string"
+        },
+        "places": {
+          "default": [],
+          "items": {
+            "$ref": "#/components/schemas/tournament.PrizePlace"
+          },
+          "maxItems": 32,
+          "title": "Places",
+          "type": "array"
+        }
+      },
+      "required": [
+        "currency"
+      ],
+      "title": "PrizePool",
+      "type": "object"
+    },
     "tournament.QualificationLockRead": {
       "properties": {
         "captains": {
@@ -63397,6 +63537,17 @@
           "title": "Pov Stream Delay S",
           "type": "integer"
         },
+        "prize_pool": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/tournament.PrizePool"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "registrations_count": {
           "anyOf": [
             {
@@ -63459,6 +63610,14 @@
         "slug": {
           "title": "Slug",
           "type": "string"
+        },
+        "sponsors": {
+          "default": [],
+          "items": {
+            "$ref": "#/components/schemas/tournament.TournamentSponsorRead"
+          },
+          "title": "Sponsors",
+          "type": "array"
         },
         "stages": {
           "default": [],
@@ -63816,6 +63975,189 @@
       "title": "TournamentReadiness",
       "type": "object"
     },
+    "tournament.TournamentSponsorCreate": {
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "name": {
+          "maxLength": 100,
+          "minLength": 1,
+          "title": "Name",
+          "type": "string"
+        },
+        "sort_order": {
+          "default": 0,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Sort Order",
+          "type": "integer"
+        },
+        "tournament_id": {
+          "title": "Tournament Id",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "required": [
+        "tournament_id",
+        "name"
+      ],
+      "title": "TournamentSponsorCreate",
+      "type": "object"
+    },
+    "tournament.TournamentSponsorRead": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Label"
+        },
+        "logo_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Logo Url"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "sort_order": {
+          "title": "Sort Order",
+          "type": "integer"
+        },
+        "tournament_id": {
+          "title": "Tournament Id",
+          "type": "integer"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Url"
+        }
+      },
+      "required": [
+        "id",
+        "tournament_id",
+        "name",
+        "label",
+        "url",
+        "logo_url",
+        "sort_order"
+      ],
+      "title": "TournamentSponsorRead",
+      "type": "object"
+    },
+    "tournament.TournamentSponsorUpdate": {
+      "properties": {
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 100,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "sort_order": {
+          "anyOf": [
+            {
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sort Order"
+        },
+        "url": {
+          "anyOf": [
+            {
+              "format": "uri",
+              "maxLength": 2083,
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Url"
+        }
+      },
+      "title": "TournamentSponsorUpdate",
+      "type": "object"
+    },
     "tournament.TournamentStatistics": {
       "properties": {
         "avg_closeness": {
@@ -64014,6 +64356,17 @@
           ],
           "default": null,
           "title": "Pov Stream Delay S"
+        },
+        "prize_pool": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/tournament.PrizePool"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "rules": {
           "anyOf": [

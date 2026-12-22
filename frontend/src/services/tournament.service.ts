@@ -124,7 +124,7 @@ export default class tournamentService {
         workspace_id: params.workspaceId,
         registration_open: params.registrationOpen ? true : undefined,
         // `flow_nodes` lets a card say "Registration" or "Check-in" (`displayStatus`) for a tournament that is `live`.
-        entities: ["stages", "participants_count", "teams_count", "flow_nodes"],
+        entities: ["stages", "participants_count", "teams_count", "flow_nodes", "prize_pool"],
         ...tournamentFilterQuery(params)
       }
     })
@@ -225,6 +225,8 @@ export default class tournamentService {
           // here because this one payload is the whole page shell — the Rules
           // tab's presence AND its content both come off it.
           "rules",
+          "prize_pool",
+          "sponsors",
           // The registration and formation nodes: the draft room and the balancer name the formation they
           // follow, and the section nav asks whether the tournament has a table.
           "flow_nodes"

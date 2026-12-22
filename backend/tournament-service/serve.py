@@ -63,6 +63,7 @@ from src.rpc import (
     registration_notes,
     registration_team_binary,
     scrim,
+    sponsor_binary,
     stage_admin,
     team_binary,
     team_format,
@@ -160,6 +161,8 @@ registration_team_binary.register(broker, logger)
 registration_notes.register(broker, logger)
 # Tournament cover/logo upload/delete — same wire format, two slots.
 tournament_binary.register(broker, logger)
+# Tournament sponsors: logo upload/delete (same wire format) and the delete that takes the logo along.
+sponsor_binary.register(broker, logger)
 team_format.register(broker, logger)
 # Ad-hoc scrim rooms. Provisioning only — a room is then played through the
 # pre-game subjects registered just above.

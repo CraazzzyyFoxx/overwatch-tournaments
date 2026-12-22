@@ -54,6 +54,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   settings: "breadcrumbSettings",
   general: "breadcrumbGeneral",
   rules: "breadcrumbRules",
+  prizes: "breadcrumbPrizes",
   schedule: "breadcrumbSchedule",
   "pre-game": "breadcrumbPreGame",
   "report-form": "breadcrumbReportForm",
