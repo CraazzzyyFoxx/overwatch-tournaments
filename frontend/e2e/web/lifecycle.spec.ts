@@ -30,6 +30,9 @@ async function readRail(page: Page): Promise<RailItem[]> {
   );
 }
 
+/** The tournament's own header: its name and, beside it, the state it is in. */
+const header = (page: Page) => page.getByRole("main").locator("header").first();
+
 // tournament-section-nav.ts: Participants second before play, last from LIVE.
 const PRE_PLAY_RAIL = ["Overview", "Participants", "Teams", "Bracket", "Matches", "Statistics"];
 const PLAY_RAIL = ["Overview", "Bracket", "Teams", "Matches", "Statistics", "Participants"];
@@ -67,7 +70,7 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
   await test.step("registration: anon is asked to log in, the player gets the Register CTA", async () => {
     ({ versionId, registrationNodeId } = await openRegistration(adminApi, t.id));
     await openPage(anon, url);
-    await expect(anon.getByRole("heading", { level: 1 })).toContainText("Registration");
+    await expect(header(anon)).toContainText("Registration");
     await expect(anon.getByText("Login to register").first()).toBeVisible();
     await expectRail(anon, PRE_PLAY_RAIL, ["Teams", ...COMPETITION]);
 
@@ -78,7 +81,7 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
   await test.step("registered player sees the review state, then check-in", async () => {
     const reg = await registerSelf(player, t.id, registrationNodeId, versionId, { roles: ["support"] });
     await openPage(playerPage, url);
-    // The hero CTA turns into the entry's state, linking to the participants list.
+    // The header's CTA turns into the entry's state, linking to the participants list.
     await expect(playerPage.getByRole("link", { name: "Pending review" })).toBeVisible();
     await expect(playerPage.getByRole("button", { name: "Register", exact: true })).toHaveCount(0);
 
@@ -90,8 +93,8 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
     await transitionNode(adminApi, registrationNodeId, "check_in");
 
     await openPage(playerPage, url);
-    await expect(playerPage.getByRole("heading", { level: 1 })).toContainText("Check-in");
-    // The hero names the entry's state and links to the participants page, where "Your Registration" lives.
+    await expect(header(playerPage)).toContainText("Check-in");
+    // The header names the entry's state and links to the participants page, where "Your Registration" lives.
     await playerPage.getByRole("link", { name: "Approved" }).click();
     await expect(playerPage).toHaveURL(/\/participants/);
     await expect(
@@ -129,7 +132,7 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
     await startStage(adminApi, stage);
 
     await openPage(anon, url);
-    await expect(anon.getByRole("heading", { level: 1 })).toContainText("Live");
+    await expect(header(anon)).toContainText("Live");
     await expectRail(anon, PLAY_RAIL, []);
 
     const [match] = await listEncounters(adminApi, t.id, stage.id);

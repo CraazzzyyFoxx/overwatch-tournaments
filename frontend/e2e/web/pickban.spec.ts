@@ -1,12 +1,28 @@
 import type { Locator, Page } from "@playwright/test";
 import { BASE_URL } from "../support/env";
 import { test, expect, openPage } from "../support/fixtures";
-import { act, actingSeat, readyBoth, recordRealtimeTopics, seedRoom, waitForSession, type Room, type Seat } from "../support/pickban";
+import {
+  act,
+  actingSeat,
+  readyBoth,
+  recordRealtimeTopics,
+  seedRoom,
+  waitForSession,
+  type CatalogItem,
+  type Room,
+  type Seat,
+} from "../support/pickban";
 
 const bar = (page: Page) => page.getByRole("region", { name: "Pick-ban command bar" });
 const chat = (page: Page) => page.getByRole("complementary", { name: "Room chat" });
-const readyRow = (page: Page, seat: Seat) => page.getByRole("list").getByRole("listitem").filter({ hasText: seat.name });
-const seriesMaps = (page: Page) => page.getByRole("list", { name: "Maps of this series" });
+/** What a side owes the room, under its name on the scoreboard. */
+const seatState = (page: Page, seat: Seat) => page.locator(`[data-seat-state="${seat.slot}"]`);
+const seriesMaps = (page: Page) => page.getByRole("list", { name: "Maps of this series" }).locator("[data-series-map]");
+/** The map in play on the stage: its phase, the clock and whose choice it is. */
+const now = (page: Page) => page.locator('[data-series-map="now"]');
+const phase = (page: Page) => page.getByRole("list", { name: "Round progress" }).locator('[aria-current="step"]');
+/** A map still in the pool; a taken one is named with who took it. */
+const tile = (page: Page, map: CatalogItem) => page.getByRole("button", { name: map.name, exact: true });
 
 /** A returning visitor: the undecided analytics notice is a fixed bottom strip over the command bar. */
 async function declineAnalytics(page: Page) {
@@ -32,20 +48,20 @@ test("two captains: readiness and the map veto stay in sync over the WebSocket",
   await waitForRoom(pb, room);
 
   for (const page of [pa, pb]) {
-    await expect(page.getByRole("heading", { name: "Waiting for both captains" })).toBeVisible();
-    await expect(readyRow(page, room.a)).toContainText("Not ready");
+    await expect(now(page)).toContainText("Waiting for both captains");
+    await expect(seatState(page, room.a)).toContainText("Not ready");
   }
 
   // No session exists yet, so the room polls nothing: only the realtime signal can move B's screen.
   await pa.getByRole("button", { name: "I'm ready" }).click();
   await expect(pa.getByText("You're ready")).toBeVisible();
-  await expect(readyRow(pb, room.a), "B sees A's readiness without a reload").not.toContainText("Not ready");
-  await expect(readyRow(pb, room.a)).toContainText("Ready");
+  await expect(seatState(pb, room.a), "B sees A's readiness without a reload").not.toContainText("Not ready");
+  await expect(seatState(pb, room.a)).toContainText("Ready");
   expect(topicsB, "readiness arrived as a WebSocket event").toContain(veto);
 
   await pb.getByRole("button", { name: "I'm ready" }).click();
   for (const page of [pa, pb]) {
-    await expect(page.getByText("Map Pool"), "both rooms leave the gate once the session opens").toBeVisible({ timeout: 30_000 });
+    await expect(tile(page, m1), "both rooms leave the gate once the session opens").toBeVisible({ timeout: 30_000 });
   }
   const first = actingSeat(room, await waitForSession(a.api, room.encounterId, "map"));
   const second = first === room.a ? room.b : room.a;
@@ -54,42 +70,37 @@ test("two captains: readiness and the map veto stay in sync over the WebSocket",
   // Hide the chat so it can't sit over the map pool; the dock test covers the controls with it open.
   for (const page of [pa, pb]) await chat(page).getByRole("button", { name: "Hide the chat" }).click();
 
-  await expect(bar(pFirst)).toContainText("Your turn");
-  await expect(bar(pFirst)).toContainText(`Turn: ${first.name} — ban`);
-  await expect(bar(pSecond)).toContainText(`Turn: ${first.name} — ban`);
-  await expect(bar(pSecond)).not.toContainText("Your turn");
-  await expect(bar(pFirst).getByText("Step timer"), "the open step shows its clock").toBeVisible();
-  await expect(pSecond.getByRole("button", { name: `${m1.name} Available` }), "the waiting side cannot pick from the pool").toBeDisabled();
+  await expect(now(pFirst)).toContainText("Your turn");
+  await expect(pFirst.getByRole("heading", { name: "Which map do you ban?" })).toBeVisible();
+  await expect(now(pSecond)).toContainText(first.name);
+  await expect(now(pSecond)).not.toContainText("Your turn");
+  await expect(now(pFirst).getByRole("timer"), "the open step shows its clock").toBeVisible();
+  await expect(tile(pSecond, m1), "the waiting side cannot pick from the pool").toBeDisabled();
 
   // A bans through the pool and the command bar; B's screen follows over the socket.
   const eventsBefore = topicsSecond.filter((t) => t === veto).length;
-  await pFirst.getByRole("button", { name: `${m1.name} Available` }).click();
+  await tile(pFirst, m1).click();
   await bar(pFirst).getByRole("button", { name: `Ban ${m1.name}` }).click();
   await expect(pSecond.getByRole("button", { name: `${m1.name} Banned by ${first.name}` })).toBeVisible();
   await expect.poll(() => topicsSecond.filter((t) => t === veto).length, { message: "the ban reached the opponent as a WebSocket event" }).toBeGreaterThan(eventsBefore);
-  await expect(bar(pSecond), "the turn flips to the opponent").toContainText("Your turn");
-  await expect(bar(pSecond)).toContainText(`Turn: ${second.name} — ban`);
-  await expect(bar(pFirst)).not.toContainText("Your turn");
+  await expect(now(pSecond), "the turn flips to the opponent").toContainText("Your turn");
+  await expect(now(pFirst)).toContainText(second.name);
+  await expect(now(pFirst)).not.toContainText("Your turn");
 
-  await pSecond.getByRole("button", { name: `${m2.name} Available` }).click();
+  await tile(pSecond, m2).click();
   await bar(pSecond).getByRole("button", { name: `Ban ${m2.name}` }).click();
   await expect(pFirst.getByRole("button", { name: `${m2.name} Banned by ${second.name}` })).toBeVisible();
-  await expect(bar(pFirst)).toContainText(`Turn: ${first.name} — pick`);
+  await expect(pFirst.getByRole("heading", { name: "Which map do you play?" })).toBeVisible();
 
   await act(first.captain, room.encounterId, "map", m3.id, "pick");
   await act(second.captain, room.encounterId, "map", m4.id, "pick");
   // The decider settles the last map; the series' maps are on both screens, in play order.
   for (const page of [pa, pb]) {
-    await expect(seriesMaps(page)).toContainText(m3.name);
-    await expect(seriesMaps(page).getByRole("listitem")).toHaveCount(3);
-    const items = seriesMaps(page).getByRole("listitem");
-    await expect(items.nth(0)).toContainText(m3.name);
-    await expect(items.nth(1)).toContainText(m4.name);
-    await expect(items.nth(2)).toContainText(m5.name);
+    await expect(seriesMaps(page)).toHaveCount(3);
+    for (const [i, map] of [m3, m4, m5].entries()) await expect(seriesMaps(page).nth(i)).toContainText(map.name);
   }
   // Map 1 is settled, so round 1's hero bans open for the same two captains.
-  await expect(pa.getByText("Hero Pool")).toBeVisible();
-  await expect(pb.getByText("Hero Pool")).toBeVisible();
+  for (const page of [pa, pb]) await expect(phase(page)).toContainText("Hero bans");
 });
 
 test("a spectator watches the room read-only", async ({ adminApi, makeUser, browser, pageErrors }) => {
@@ -106,10 +117,10 @@ test("a spectator watches the room read-only", async ({ adminApi, makeUser, brow
     anon.on("pageerror", (err) => pageErrors.push(`pageerror ${anon.url()}: ${err.message}`));
     await waitForRoom(anon, room);
     await expect(anon.getByRole("button", { name: `${m1.name} Banned by ${first.name}` })).toBeVisible();
-    await expect(anon.getByRole("button", { name: `${m2.name} Available` })).toBeDisabled();
-    await expect(bar(anon)).not.toContainText("Your turn");
+    await expect(tile(anon, m2)).toBeDisabled();
+    await expect(now(anon)).not.toContainText("Your turn");
     await expect(anon.getByRole("button", { name: "I'm ready" })).toHaveCount(0);
-    await expect(anon.getByRole("button", { name: "Show admin UI" })).toHaveCount(0);
+    await expect(anon.getByRole("button", { name: "Organizer panel" })).toHaveCount(0);
     await expect(chat(anon), "a pre-game chat is closed to spectators by default").toHaveCount(0);
 
     // The spectator's board follows the captains live.
@@ -136,13 +147,13 @@ test("organizer: live pause from the room, the room history, and the rooms board
   const captain = await pageAs(first.captain);
   await waitForRoom(captain, room);
   await waitForRoom(page, room);
-  await expect(captain.getByText("Paused by the organizer")).toHaveCount(0);
+  await expect(now(captain)).not.toContainText("Paused by the organizer");
 
-  await page.getByRole("button", { name: "Show admin UI" }).click();
+  await page.getByRole("button", { name: "Organizer panel" }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).click();
-  await expect(captain.getByText("Paused by the organizer"), "the captain's room shows the pause without a reload").toBeVisible();
+  await expect(now(captain), "the captain's room shows the pause without a reload").toContainText("Paused by the organizer");
   await page.getByRole("button", { name: "Resume" }).click();
-  await expect(captain.getByText("Paused by the organizer")).toHaveCount(0);
+  await expect(now(captain)).not.toContainText("Paused by the organizer");
 
   await page.getByRole("button", { name: /^History/ }).click();
   const history = page.getByRole("log", { name: "Room history" });
@@ -217,7 +228,7 @@ test("the docked room chat leaves the room's own controls clickable @mobile", as
   if (first !== room.a) await act(first.captain, room.encounterId, "map", room.maps[4].id, "ban");
   await expect(bar(page)).toContainText("Your turn");
   // Keyboard selection: a tap could land on the dock, which is what is under test.
-  await page.getByRole("button", { name: `${room.maps[0].name} Available` }).press("Enter");
+  await tile(page, room.maps[0]).press("Enter");
   const ban = bar(page).getByRole("button", { name: `Ban ${room.maps[0].name}` });
   await expect(ban).toBeEnabled();
   expect(await reachable(ban), "the open chat dock (#dock-stack) covers the command bar's Ban button").toBe(true);
@@ -232,12 +243,12 @@ test("captain room on a phone @mobile", async ({ adminApi, makeUser, pageAs }) =
   await chat(pa).getByRole("button", { name: "Hide the chat" }).click();
   await pa.getByRole("button", { name: "I'm ready" }).click();
   await b.api.post(`/api/v1/encounters/${room.encounterId}/ready`);
-  await expect(pa.getByText("Map Pool")).toBeVisible({ timeout: 30_000 });
+  await expect(tile(pa, room.maps[0])).toBeVisible({ timeout: 30_000 });
   const first = actingSeat(room, await waitForSession(a.api, room.encounterId, "map"));
   if (first !== room.a) await act(first.captain, room.encounterId, "map", room.maps[4].id, "ban");
 
   await expect(bar(pa)).toContainText("Your turn");
-  await pa.getByRole("button", { name: `${room.maps[0].name} Available` }).click();
+  await tile(pa, room.maps[0]).click();
   const ban = bar(pa).getByRole("button", { name: `Ban ${room.maps[0].name}` });
   await expect(ban).toBeInViewport();
   await ban.click();
