@@ -76,12 +76,11 @@ const deriveFormStreak = async (
   }
 };
 
-const primaryRoleOf = (profile: UserProfile) => {
-  if (!profile.roles.length) return null;
-  return profile.roles.reduce((best, current) =>
-    current.tournaments > best.tournaments ? current : best
+const primaryRoleOf = (profile: UserProfile) =>
+  profile.roles.reduce<UserProfile["roles"][number] | null>(
+    (best, current) => (!best || current.tournaments > best.tournaments ? current : best),
+    null
   );
-};
 
 const UserHeader = async ({ profile, user, scope, discipline, axis }: UserHeaderProps) => {
   const [t, tRoles] = await Promise.all([getTranslations(), getTranslations("common.roles")]);
