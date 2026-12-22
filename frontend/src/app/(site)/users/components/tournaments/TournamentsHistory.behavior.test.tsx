@@ -107,7 +107,7 @@ it("reads each event's run once, so going back to an event reads nothing, and dr
     root.render(
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-          <TournamentsHistory tournaments={tournaments} selfUserId={7} tournamentsWon={2} />
+          <TournamentsHistory tournaments={tournaments} selfUserId={7} />
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
@@ -136,7 +136,7 @@ it("lists every day of a season as its own event, never grouped", async () => {
     root.render(
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-          <TournamentsHistory tournaments={days} selfUserId={7} tournamentsWon={0} />
+          <TournamentsHistory tournaments={days} selfUserId={7} />
         </NextIntlClientProvider>
       </QueryClientProvider>
     );

@@ -7,7 +7,6 @@ import { LayoutGrid, Table2 } from "lucide-react";
 
 import { DivisionCombobox } from "@/components/DivisionCombobox";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { GameFilterHint } from "@/components/workspace/GameFilterHint";
@@ -82,13 +81,13 @@ export function UsersIndexFilters({
 
   return (
     <div className="z-30 -mx-4 bg-[color:var(--aqt-bg)]/95 px-4 py-2 backdrop-blur md:sticky md:top-[var(--aqt-header-h)] md:-mx-6 md:px-6 xl:-mx-10 xl:px-10">
-      <Card className="flex flex-col gap-2.5 p-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
+      <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
         {allGames ? (
           <GameFilterHint className="shrink-0" />
         ) : showsRoles(ontology) ? (
           <FilterChipGroup
             label={t("users.list.filters.roleGroup")}
-            className="-mx-2.5 flex items-center gap-2 overflow-x-auto px-2.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0"
+            className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0"
           >
             {roleChips.map((chip) => (
               <FilterChip
@@ -183,7 +182,7 @@ export function UsersIndexFilters({
             <span className="sr-only">{t("users.list.view.catalog")}</span>
           </ToggleGroupItem>
         </ToggleGroup>
-      </Card>
+      </div>
     </div>
   );
 }

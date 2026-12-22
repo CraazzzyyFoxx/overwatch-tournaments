@@ -16,7 +16,7 @@ import { isStagePreview } from "./bracketData";
 import type { BracketTabs } from "./bracketStages.model";
 import { BracketScroller } from "./BracketScroller";
 import { ResponsiveBracket } from "./ResponsiveBracket";
-import { StagePanelHeader, ViewTabs } from "./StagePanelChrome";
+import { StagePanelHeader, useStageFormatName, ViewTabs } from "./StagePanelChrome";
 
 type GroupStagePanelProps = {
   stage: Stage;
@@ -62,64 +62,59 @@ export function GroupStagePanel({
   const t = useTranslations();
   const hasStandings = standings.length > 0;
   const isPreview = isStagePreview(stage);
+  const formatName = useStageFormatName();
 
   return (
-    <Card asChild>
-      <Tabs
-        defaultValue={
-          hasStandings && (defaultView === "standings" || encounters.length === 0)
-            ? "standings"
-            : "matches"
+    <Tabs
+      defaultValue={
+        hasStandings && (defaultView === "standings" || encounters.length === 0)
+          ? "standings"
+          : "matches"
+      }
+      className="grid min-w-0 gap-3.5 *:min-w-0"
+    >
+      <StagePanelHeader
+        bracketTabs={bracketTabs}
+        title={stageItem?.name ?? stage.name}
+        subtitle={
+          stageItem
+            ? `${stage.name}, ${formatName(stage.stage_type)}`
+            : formatName(stage.stage_type)
         }
-        className="overflow-hidden"
-      >
-        <StagePanelHeader
-          bracketTabs={bracketTabs}
-          title={stageItem?.name ?? stage.name}
-          subtitle={
-            stageItem
-              ? `${stage.name} - ${stage.stage_type.replace(/_/g, " ")}`
-              : stage.stage_type.replace(/_/g, " ")
-          }
-          isPreview={isPreview}
-          railSuffix={
-            <>
-              {stageItem && (
-                <span className="text-sm font-semibold uppercase tracking-label text-[color:var(--aqt-fg-dim)]">
-                  / {stageItem.name}
-                </span>
-              )}
-              {isPreview && <Badge variant="outline">{t("common.bracketPreview")}</Badge>}
-            </>
-          }
-          viewTabs={<ViewTabs hasStandings={hasStandings} bracketValue="matches" />}
-        />
+        isPreview={isPreview}
+        railSuffix={
+          <>
+            {stageItem && <h3 className="text-heading font-semibold">{stageItem.name}</h3>}
+            {isPreview && <Badge variant="outline">{t("common.bracketPreview")}</Badge>}
+          </>
+        }
+        viewTabs={<ViewTabs hasStandings={hasStandings} bracketValue="matches" />}
+      />
 
-        {hasStandings && (
-          <TabsContent value="standings" className="mt-0">
-            <div className="min-w-0 overflow-x-auto">
-              <StandingsTable standings={standings} stages={stages} cuts={cuts} is_groups />
-            </div>
-          </TabsContent>
-        )}
-
-        <TabsContent value="matches" className="mt-0 p-4">
-          <BracketScroller>
-            <ResponsiveBracket
-              encounters={encounters}
-              type={stage.stage_type}
-              onEdit={onEdit}
-              onReport={onReport}
-              canEdit={canEdit}
-              canReport={canReport}
-              onSwapSlots={onSwapSlots}
-              liveTeamStreams={liveTeamStreams}
-              interactive={!isPreview}
-              highlightMatchId={highlightMatchId}
-            />
-          </BracketScroller>
+      {hasStandings && (
+        <TabsContent value="standings" className="mt-0">
+          <Card className="min-w-0 overflow-x-auto">
+            <StandingsTable standings={standings} stages={stages} cuts={cuts} is_groups />
+          </Card>
         </TabsContent>
-      </Tabs>
-    </Card>
+      )}
+
+      <TabsContent value="matches" className="mt-0">
+        <BracketScroller>
+          <ResponsiveBracket
+            encounters={encounters}
+            type={stage.stage_type}
+            onEdit={onEdit}
+            onReport={onReport}
+            canEdit={canEdit}
+            canReport={canReport}
+            onSwapSlots={onSwapSlots}
+            liveTeamStreams={liveTeamStreams}
+            interactive={!isPreview}
+            highlightMatchId={highlightMatchId}
+          />
+        </BracketScroller>
+      </TabsContent>
+    </Tabs>
   );
 }

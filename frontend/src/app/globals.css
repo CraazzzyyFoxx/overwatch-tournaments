@@ -500,10 +500,17 @@
   /* Sticky chrome geometry. --aqt-header-h is the sticky site header; sticky
      in-page rails offset by --aqt-sticky-top so nothing slides under it. */
   --aqt-header-h: 56px;
+  /* The phone's bottom bar (`SiteBottomNav`), 0 wherever it is absent: fixed bottom surfaces sit on top of it. */
+  --aqt-bottom-nav-h: 0px;
+  /* The site's sidebar (`SiteShell`): its open and collapsed widths, and where the page starts beside it. A bar fixed
+     to the window's foot centres on the page, not on the window. */
+  --aqt-sidebar-w: 19rem;
+  --aqt-sidebar-rail-w: 5.25rem;
+  --aqt-page-start: 0px;
   --aqt-sticky-top: 88px;
   /* Vertical rhythm between the open-layout sections of a page (home,
      community page, organizer page) and before the footer. */
-  --section-gap: clamp(40px, 6vw, 72px);
+  --section-gap: 40px;
   --aqt-radius: 14px;
   --aqt-radius-sm: 8px;
   /* These alias next/font variables, so they only resolve if --font-* is
@@ -624,4 +631,47 @@
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+@media (max-width: 767px) {
+  :root:has([data-bottom-nav]) {
+    --aqt-bottom-nav-h: calc(56px + env(safe-area-inset-bottom));
+  }
+}
+
+/* A community's own site has no community rail beside its navigation. */
+:root:has([data-site-shell="tenant"]) {
+  --aqt-sidebar-w: 16.5rem;
+}
+
+@media (min-width: 768px) {
+  :root:has([data-site-shell]) {
+    --aqt-page-start: var(--aqt-sidebar-rail-w);
+  }
+  :root:has([data-site-shell][data-sidebar-pinned]) {
+    --aqt-page-start: var(--aqt-sidebar-w);
+  }
+}
+
+/* The site's labels speak in sentence case: uppercase and tracked over every figure and column, they shouted the least
+   important words on the page. The admin keeps the uppercase voice, and `Eyebrow` is the kit's, shared by both, so the
+   site sets its own here, once, for the component and for whatever else wears the same two classes. */
+:root:has([data-site-shell]) .uppercase.tracking-label {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  font-size: var(--text-caption);
+  line-height: 1.4;
+}
+
+/* A badge keeps its own size: at the label's it outgrew the name it stands beside. */
+:root:has([data-site-shell]) .uppercase.tracking-label.border {
+  font-size: var(--text-label);
+}
+
+/* An outline control on a page's picture gets a ground of its own: its translucent fill let the artwork run through
+   the label. */
+:root:has([data-object-backdrop]) [data-over-art] :is([data-variant="outline"], [role="combobox"]) {
+  background-color: color-mix(in srgb, var(--aqt-bg) 74%, transparent);
+  backdrop-filter: blur(14px);
 }

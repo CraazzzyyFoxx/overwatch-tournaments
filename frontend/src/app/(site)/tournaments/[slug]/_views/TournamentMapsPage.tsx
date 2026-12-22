@@ -79,19 +79,20 @@ export default function TournamentMapsPage({ tournament }: Readonly<{ tournament
       aria-label={t("common.maps")}
     >
       {mapPool.stages.length > 1 ? (
-        <SectionToolbar label={t("tournamentDetail.mapPool.stagesLabel")}>
-          <FilterChip
-            active={selected === null}
-            count={mapPool.pool.total}
-            onClick={() => setParams({ stage: null })}
-          >
+        <SectionToolbar variant="plain" label={t("tournamentDetail.mapPool.stagesLabel")}>
+          <FilterChip active={selected === null} onClick={() => setParams({ stage: null })}>
             {t("tournamentDetail.mapPool.allStages")}
           </FilterChip>
           {mapPool.stages.map((stage) => (
             <FilterChip
               key={stage.stageId}
               active={selected?.stageId === stage.stageId}
-              count={stage.pool.total}
+              // The same pool on every stage has no size worth telling apart.
+              count={
+                mapPool.stages.every((item) => item.pool.total === stage.pool.total)
+                  ? undefined
+                  : stage.pool.total
+              }
               onClick={() => setParams({ stage: String(stage.stageId) })}
             >
               {stage.stageName}
@@ -122,11 +123,12 @@ export default function TournamentMapsPage({ tournament }: Readonly<{ tournament
         </div>
       ) : (
         stages.map((stage) => {
-          // A round's height is its slots: split so both columns hold about as many.
-          const { left, right, tail } = balanceColumns(
-            stage.rounds,
-            (round) => (round.slots?.length ?? 1) + 0.6
-          );
+          // A round's height is its slots: split so both columns hold about as many. A round that takes any map of the
+          // pool is one long strip of them and has the row to itself.
+          const open = stage.rounds.some((round) => round.slots === null);
+          const { left, right, tail } = open
+            ? { left: [], right: [], tail: null }
+            : balanceColumns(stage.rounds, (round) => (round.slots?.length ?? 1) + 0.6);
           const card = (round: MapPoolScopeView) => (
             <RoundCard key={round.key} round={round} played={played} />
           );
@@ -189,35 +191,48 @@ function RoundCard({
       <div
         className={cn(
           "divide-y divide-[color:var(--aqt-overlay-border)]",
-          wide && "lg:grid lg:grid-cols-2 lg:divide-y-0"
+          wide && slots.length > 1 && "lg:grid lg:grid-cols-2 lg:divide-y-0"
         )}
       >
         {slots.map((slot) => {
           const mode = singleMode(slot.maps);
           const counts = played.get(`${scope}:${slot.position}`);
+          const times = (map: CatalogEntityRead) => (counts ? (counts.get(map.id) ?? 0) : null);
+          // Once maps are played, the order is the news: the most played first, the ones nobody took last.
+          const maps = counts
+            ? [...slot.maps].sort((a, b) => (times(b) ?? 0) - (times(a) ?? 0))
+            : slot.maps;
+          // Any map in any slot: nothing to name on the left.
+          const anyMap = slot.position === 0 && mode === null;
           return (
             <div
               key={slot.position}
-              className="grid gap-2 px-3.5 py-3 sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center sm:gap-3"
+              className={cn(
+                "grid gap-2 px-3.5 py-3",
+                !anyMap && "sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-center sm:gap-3"
+              )}
             >
-              <div className="flex items-baseline gap-2 sm:grid sm:gap-0.5">
-                {slot.position > 0 ? (
-                  <Eyebrow as="div">
-                    {t("tournamentDetail.mapPool.slot", { n: slot.position })}
-                  </Eyebrow>
-                ) : null}
-                <span className="flex min-w-0 items-center gap-1.5 text-label text-[color:var(--aqt-fg-muted)]">
-                  <ModeIcon mode={mode} />
-                  <span className="truncate">{mode?.name ?? tp("maps.mixedModes")}</span>
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {slot.maps.map((map) => (
-                  <MapStrip
-                    key={map.id}
-                    map={map}
-                    times={counts ? (counts.get(map.id) ?? 0) : null}
-                  />
+              {anyMap ? null : (
+                <div className="flex items-baseline gap-2 sm:grid sm:gap-0.5">
+                  {slot.position > 0 ? (
+                    <Eyebrow as="div">
+                      {t("tournamentDetail.mapPool.slot", { n: slot.position })}
+                    </Eyebrow>
+                  ) : null}
+                  <span className="flex min-w-0 items-center gap-1.5 text-label text-[color:var(--aqt-fg-muted)]">
+                    <ModeIcon mode={mode} />
+                    <span className="truncate">{mode?.name ?? tp("maps.mixedModes")}</span>
+                  </span>
+                </div>
+              )}
+              <div
+                className={cn(
+                  "grid gap-2",
+                  anyMap ? "grid-cols-[repeat(auto-fill,minmax(8.75rem,1fr))]" : "grid-cols-3"
+                )}
+              >
+                {maps.map((map) => (
+                  <MapStrip key={map.id} map={map} times={times(map)} />
                 ))}
               </div>
             </div>
@@ -239,7 +254,7 @@ function MapStrip({ map, times }: Readonly<{ map: CatalogEntityRead; times: numb
       title={map.name}
       className={cn(
         "relative aspect-[2/1] overflow-hidden rounded-md border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] sm:aspect-[3/1]",
-        times === 0 && "opacity-40"
+        times === 0 && "opacity-35 saturate-50"
       )}
     >
       {map.image_path ? (

@@ -115,8 +115,6 @@ vi.mock("@/app/(site)/users/_views/UserOverviewPage", async (importOriginal) => 
   return { ...actual, default: async (props: Parameters<typeof actual.default>[0]) => actual.default(props) };
 });
 // The layout's chrome has its own suites.
-vi.mock("@/components/Header", () => ({ default: () => null }));
-vi.mock("@/components/Footer", () => ({ Footer: () => null }));
 vi.mock("@/components/notifications/FloatStack", () => ({ FloatStack: () => null }));
 vi.mock("@/services/notification.service", () => ({ default: { activeAnnouncements: async () => [] } }));
 vi.mock("@/i18n/ZoneIntlProvider", () => ({ default: ({ children }: { children: ReactNode }) => children }));

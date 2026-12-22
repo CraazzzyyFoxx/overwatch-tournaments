@@ -138,7 +138,7 @@ ym(${ymId}, 'init', {clickmap:true, trackLinks:true, accurateTrackBounce:true});
         // fold on load. Inset within the safe area on narrow viewports.
         <section
           aria-labelledby="cookie-consent-title"
-          className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-5xl rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card)]/95 p-4 shadow-xl backdrop-blur animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none supports-[padding:max(0px)]:pb-[max(1rem,env(safe-area-inset-bottom))] md:flex md:items-center md:gap-6"
+          className="fixed end-4 start-[calc(1rem+var(--aqt-page-start))] bottom-[calc(1rem+var(--aqt-bottom-nav-h))] z-50 mx-auto max-w-5xl rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card)]/95 p-4 shadow-xl backdrop-blur animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none supports-[padding:max(0px)]:pb-[max(1rem,env(safe-area-inset-bottom))] md:flex md:items-center md:gap-6"
         >
           <div className="min-w-0 md:flex-1">
             <div className="flex items-start justify-between gap-2">

@@ -105,29 +105,16 @@ describe("standalone Draft loading skeleton", () => {
     expect(html).not.toMatch(/Loader2|animate-spin|spinner/i);
   });
 
-  it("matches the loaded room: header, clock strip, pool and teams panels", () => {
+  it("matches the loaded room: the stage, then the pool and teams panels", () => {
     expect(skeletonModule).not.toBeNull();
     if (!skeletonModule) return;
 
-    for (const Skeleton of [skeletonModule.DraftRoomSkeleton, skeletonModule.DraftBoardSkeleton]) {
-      const html = renderToStaticMarkup(React.createElement(Skeleton));
+    const html = renderToStaticMarkup(React.createElement(skeletonModule.DraftRoomSkeleton));
 
-      for (const region of [
-        "header",
-        "back-action",
-        "status-pill",
-        "clock-strip",
-        "timer",
-        "tick-track",
-        "pool",
-        "teams"
-      ]) {
-        expect(html).toContain(`data-draft-skeleton="${region}"`);
-      }
-
-      expect(html.match(/data-draft-skeleton="pool-row"/g)?.length).toBeGreaterThanOrEqual(6);
-      expect(html.match(/data-draft-skeleton="team-row"/g)?.length).toBeGreaterThanOrEqual(4);
-    }
+    const panels = [...html.matchAll(/data-draft-skeleton="(stage|pool|teams)"/g)].map((match) => match[1]);
+    expect(panels).toEqual(["stage", "pool", "teams"]);
+    expect(html.match(/data-draft-skeleton="pool-row"/g)?.length).toBeGreaterThanOrEqual(6);
+    expect(html.match(/data-draft-skeleton="team-row"/g)?.length).toBeGreaterThanOrEqual(4);
   });
 
   it("shows the board's skeleton while the session's first board read runs", async () => {

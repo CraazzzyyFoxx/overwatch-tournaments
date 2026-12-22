@@ -33,7 +33,7 @@ interface Bucket {
 
 interface Props {
   /** The profile's per-role totals and career counts — all of the profile it reads. */
-  profile: Pick<UserProfile, "roles" | "maps_total" | "tournaments_count">;
+  profile: Pick<UserProfile, "roles" | "maps_total">;
   /** The profile's game: its ontology names and paints the roles, its module may add signature characters. */
   discipline: string;
   /** The workspace axis the profile is viewed on: its ontology carries that workspace's sub-roles (tenant host: its own). */
@@ -80,38 +80,19 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => 
   const ratedRoles = buckets.flatMap((b) => (b.role.role && b.role.role.dimension === rated ? [b.role.role.role] : []));
 
   return (
-    <CardSurface
-      title={t("users.overview.roleSplit.title")}
-      subtitle={t("users.overview.roleSplit.subtitle", {
-        maps: totalMaps,
-        tournaments: profile.tournaments_count
-      })}
-    >
-      <div className="flex flex-col gap-3.5">
-        {/* Role-spectrum distribution bar (design-book §3f) — one thin
-            full-width bar segmented by each role's share of maps played. */}
-        <div className="flex flex-col gap-2">
-          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-[color:var(--aqt-card-2)]" aria-hidden>
-            {buckets.map((b) =>
-              b.share > 0 ? (
-                <div
-                  key={b.id}
-                  style={{ width: `${b.share * 100}%`, background: b.color }}
-                  title={`${b.label} · ${Math.round(b.share * 100)}%`}
-                />
-              ) : null
-            )}
-          </div>
-          <div className="flex flex-wrap gap-x-3.5 gap-y-1">
-            {buckets.map((b) => (
-              <span key={b.id} className="inline-flex items-center gap-1.5 text-label text-[color:var(--aqt-fg-muted)]">
-                <span className="inline-block h-[7px] w-[7px] rounded-full" style={{ background: b.color }} aria-hidden />
-                {b.label}
-                <span className="aqt-tnum font-bold text-[color:var(--aqt-fg)]">{b.maps}</span>
-                <span className="aqt-tnum text-[color:var(--aqt-fg-faint)]">{Math.round(b.share * 100)}%</span>
-              </span>
-            ))}
-          </div>
+    <CardSurface title={t("users.overview.roleSplit.title")}>
+      <div className="flex flex-col gap-4">
+        {/* Each role's share of the maps played, in the rows' own order and hues. */}
+        <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full" aria-hidden>
+          {buckets.map((b) =>
+            b.share > 0 ? (
+              <div
+                key={b.id}
+                style={{ width: `${b.share * 100}%`, background: b.color }}
+                title={`${b.label} · ${Math.round(b.share * 100)}%`}
+              />
+            ) : null
+          )}
         </div>
         <div className="flex flex-col divide-y divide-[color:var(--aqt-border)]">
           {buckets.map((b) => (
@@ -133,7 +114,7 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => 
                   ) : null}
                 </div>
                 <div className="aqt-tnum mt-1 text-label text-[color:var(--aqt-fg-muted)]">
-                  {b.won}W · {b.lost}L · {t("users.overview.mapsCount", { count: b.maps })}
+                  {b.won}–{b.lost} · {t("users.overview.mapsCount", { count: b.maps })}
                 </div>
               </div>
               <div className="text-right">

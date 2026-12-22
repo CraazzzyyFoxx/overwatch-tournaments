@@ -53,4 +53,6 @@ export const encounterQueryKeys = {
   /** Every game's match imports of one encounter, both reads: what an observation written for it stales. */
   matchImportsOf: (encounterId: KeyPart) => ["encounter", encounterId, "match-imports"] as const,
   bracket: () => ["bracket"] as const,
+  /** The signed-in player's next or last series, on the home page. */
+  mine: (status: "upcoming" | "completed") => ["encounters", "mine", status] as const,
 };

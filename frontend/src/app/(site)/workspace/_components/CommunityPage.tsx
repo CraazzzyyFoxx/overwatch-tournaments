@@ -17,8 +17,7 @@ import { NowInCommunity, NowInCommunitySkeleton } from "./NowInCommunity";
 
 /**
  * A community's public page. Rendered at `/workspace/<slug>` on the platform host, and at `/` on the community's own
- * host (subdomain or verified custom domain), where `ownHost` drops the "you are on the platform" context row: there
- * is no platform chrome around it to come back to.
+ * host (subdomain or verified custom domain).
  *
  * A multi page (spec §5) over the community's games: the leaders span every game it runs, or the one in scope
  * (§6.5). The division and character blocks are one game's by nature: they follow the page's game, and under "all
@@ -37,15 +36,15 @@ export async function CommunityPage({
   const blockTabs =
     page?.kind === "all" && block?.tabs ? <BlockGameTabs initial={init} axis={workspace.id} /> : null;
   return (
-    <SectionStack className="pt-5">
+    <SectionStack>
       <EntityWorkspace workspaceId={workspace.id} />
       <CommunityTop workspace={workspace} ownHost={ownHost} />
-      <Suspense fallback={<NowInCommunitySkeleton workspace={workspace} />}>
+      <Suspense fallback={<NowInCommunitySkeleton />}>
         <NowInCommunity workspace={workspace} />
       </Suspense>
       <ServerGameScopeNotice initial={init} axis={workspace.id} />
       <Suspense fallback={<HallOfFameSkeleton />}>
-        <HallOfFame workspace={workspace} game={page} />
+        <HallOfFame workspace={workspace} game={page} profileGame={blockGame} />
       </Suspense>
       <Suspense fallback={<CommunityStatsSkeleton workspace={workspace} />}>
         <CommunityStats workspace={workspace} discipline={blockGame} tabs={blockTabs} />

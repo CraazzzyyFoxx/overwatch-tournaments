@@ -161,10 +161,10 @@ const RoleSplitSection = async ({
   axis
 }: SectionProps & { profile: UserProfile }) => {
   const characters = await getCharacterCards(user.id, scope, discipline);
-  const { roles, maps_total, tournaments_count } = profile;
+  const { roles, maps_total } = profile;
   return (
     <OverviewRoleSplit
-      profile={{ roles, maps_total, tournaments_count }}
+      profile={{ roles, maps_total }}
       discipline={discipline}
       axis={axis}
       characters={characters}

@@ -82,7 +82,7 @@ export function DraftJournal({ id, board, entries, ontology, isLoading, isError,
       <div
         role="log"
         aria-label={t("shell.journal.label")}
-        className="max-h-[220px] overflow-y-auto rounded-[10px] border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)]"
+        className="relative max-h-[220px] overflow-y-auto rounded-[10px] border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)]"
       >
         {isLoading ? (
           <div role="status">

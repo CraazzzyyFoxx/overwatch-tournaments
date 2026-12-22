@@ -59,14 +59,15 @@ describe("match page header", () => {
       ]
     });
     const page = await EncounterPage({ params: Promise.resolve({ id: 3 }) });
-    return renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{page}</QueryClientProvider>);
+    const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{page}</QueryClientProvider>);
+    // Past the backdrop, which is the map's own picture: neither team has a logo, so an image here is the mode's badge.
+    return html.slice(html.indexOf("<header"));
   };
 
   it("shows a map without a mode by its name and paints no image for the missing mode", async () => {
     const html = await render(null);
 
     expect(html).toContain("Howling Abyss");
-    // Neither team has a logo, so any image here would be the mode badge with nothing to show.
     expect(html).not.toContain("<img");
   });
 
@@ -75,6 +76,10 @@ describe("match page header", () => {
   });
 
   it("badges the map with its mode's image", async () => {
-    expect(await render({ name: "Escort", image_path: "/modes/escort.png" })).toContain('alt="Escort"');
+    const html = await render({ name: "Escort", image_path: "/modes/escort.png" });
+
+    // The name stands right beside the picture, so the picture is decorative.
+    expect(html).toMatch(/<img[^>]*escort/);
+    expect(html).toContain("Escort");
   });
 });

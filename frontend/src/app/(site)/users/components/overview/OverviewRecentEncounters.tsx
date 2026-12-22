@@ -46,7 +46,11 @@ const OverviewRecentEncounters = async ({ encounters, userId, userName, tourname
         // Stage is the honest label when the bracket recorded one; the series
         // length is the only thing left to say when it did not.
         const stageLabel = stage || `BO${enc.best_of || "?"}`;
-        const context = [enc.tournament?.name, stageLabel, t("users.overview.mapsCount", { count: mapCount })]
+        const context = [
+          enc.tournament?.name,
+          stageLabel,
+          mapCount > 0 ? t("users.overview.mapsCount", { count: mapCount }) : null
+        ]
           .filter(Boolean)
           .join(" · ");
 

@@ -16,7 +16,7 @@ interface Props {
 }
 
 /** "How to earn": the engine's conditions as sentences, with the tree itself
- *  one disclosure away. */
+ *  drawn under them. */
 const AchievementConditionsCard = ({ achievement, axis }: Props) => {
   const t = useTranslations();
 
@@ -33,7 +33,10 @@ const AchievementConditionsCard = ({ achievement, axis }: Props) => {
   return (
     <CardSurface title={t("achievements.conditionText.title")}>
       <ConditionTreeView tree={achievement.condition_tree} discipline={achievement.discipline} axis={axis} />
-      <AchievementConditionFlow tree={achievement.condition_tree} discipline={achievement.discipline} axis={axis} />
+      {/* A tree of one condition is the sentence above. */}
+      {"type" in achievement.condition_tree ? null : (
+        <AchievementConditionFlow tree={achievement.condition_tree} discipline={achievement.discipline} axis={axis} />
+      )}
     </CardSurface>
   );
 };

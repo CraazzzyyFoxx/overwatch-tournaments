@@ -56,13 +56,13 @@ export default function SeriesStats({ matches, view }: Readonly<SlotProps["serie
   const isDuel = aggregate.participations.length === 2;
 
   return view === "overview" && isDuel ? (
-    <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3.5 xl:grid-cols-2">
       <TeamComparison home={home} away={away} round={aggregate.round} />
       <Leaders
         home={home}
         away={away}
         round={aggregate.round}
-        gridClassName="sm:grid-cols-3 xl:grid-cols-2"
+        gridClassName="sm:grid-cols-2 xl:grid-cols-2"
       />
     </div>
   ) : (

@@ -1,27 +1,30 @@
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 
-import { LeadersContent, LeadersSkeleton, type KpiKey } from "@/components/site/leaders";
-import { Section, SectionHead } from "@/components/site/open-layout";
-import statisticsService from "@/services/statistics.service";
+import { TitlesPodium } from "@/app/(site)/(home)/_components/PlatformLeaders";
+import { CardSurface } from "@/components/profile/atoms";
+import { PlayerBoard, PlayerBoardSkeleton } from "@/components/site/leaders";
+import { OpenEmptyRow, OpenLoadError, Section, SectionHead } from "@/components/site/open-layout";
+import { StatBand } from "@/components/site/StatBand";
+import { getFormatter } from "@/lib/datetime/server";
 import type { PageGame } from "@/lib/site/discipline-scope";
+import statisticsService from "@/services/statistics.service";
 import type { Workspace } from "@/types/workspace.types";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 const TITLE_ID = "hof-title";
-const TOP = 5;
-const PRIMARY_KEYS = [
-  "tournaments",
-  "players",
-  "teams",
-  "champions"
-] as const satisfies readonly KpiKey[];
-const SECONDARY_KEYS = ["encounters", "maps", "days", "hours"] as const satisfies readonly KpiKey[];
+/** Three on the podium and two rows under it. */
+const TITLES_TOP = 5;
+/** As many rows as stand beside the podium. */
+const WINRATE_TOP = 12;
+const FIGURES = ["tournaments", "players", "teams", "encounters", "maps", "hours"] as const;
+const BOARDS_CLASS = "mt-4 grid gap-4 lg:grid-cols-2";
 
 function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
   const t = useTranslations("workspace");
   return (
     <Section labelledBy={TITLE_ID}>
-      <SectionHead title={t("hof.totals")} titleId={TITLE_ID} sub={t("hof.sub")} />
+      <SectionHead title={t("hof.totals")} titleId={TITLE_ID} />
       {children}
     </Section>
   );
@@ -30,52 +33,70 @@ function Shell({ children }: Readonly<{ children: React.ReactNode }>) {
 export function HallOfFameSkeleton() {
   return (
     <Shell>
-      <LeadersSkeleton primaryKeys={PRIMARY_KEYS} secondaryKeys={SECONDARY_KEYS} />
+      <Skeleton className="h-24 w-full rounded-xl" />
+      <div aria-hidden className={BOARDS_CLASS}>
+        <PlayerBoardSkeleton />
+        <PlayerBoardSkeleton />
+      </div>
     </Shell>
   );
 }
 
 /**
- * Community-scoped totals and leaders, in the landing page's presentation: one cross-game top under "all games", the
- * game's own under one (spec §6.5); no leaders while the page's game is invalid, empty or unread.
+ * The community's whole history in figures and its leaders: one cross-game top under "all games", the game's own under
+ * one (spec §6.5); no leaders while the page's game is invalid, empty or unread. `profileGame` is the game the podium
+ * reads the players' main characters in.
  */
-export async function HallOfFame({ workspace, game }: Readonly<{ workspace: Workspace; game: PageGame | null }>) {
-  const t = await getTranslations("workspace");
+export async function HallOfFame({
+  workspace,
+  game,
+  profileGame
+}: Readonly<{ workspace: Workspace; game: PageGame | null; profileGame: string | null }>) {
   const workspaceId = workspace.id;
   const boards = game?.kind === "all" || game?.kind === "game";
   const discipline = game?.kind === "game" ? game.code : null;
 
-  const [totals, champions, winrate] = await Promise.all([
+  const [t, kpi, format, totals, champions, winrate] = await Promise.all([
+    getTranslations("workspace"),
+    getTranslations("site.kpi"),
+    getFormatter(),
     statisticsService.getOverallStatistics({ workspaceId }).catch(() => null),
     boards ? statisticsService.getChampions(discipline, { workspaceId }).catch(() => null) : null,
     boards ? statisticsService.getTopWinratePlayers(discipline, { workspaceId }).catch(() => null) : null
   ]);
+  const top = champions?.results.slice(0, TITLES_TOP) ?? null;
 
   return (
     <Shell>
-      {await LeadersContent({
-        totals,
-        primaryKeys: PRIMARY_KEYS,
-        secondaryKeys: SECONDARY_KEYS,
-        boards: boards
-          ? [
-              {
-                title: t("hof.mostWins"),
-                sub: t("hof.mostWinsSub"),
-                rows: champions === null ? null : champions.results.slice(0, TOP),
-                value: "wins"
-              },
-              {
-                title: t("hof.bestWinrate"),
-                sub: t("hof.winrateSub"),
-                hint: t("hof.winrateHint"),
-                rows: winrate === null ? null : winrate.results.slice(0, TOP),
-                value: "winrate",
-                empty: t("hof.winrateEmpty")
-              }
-            ]
-          : []
-      })}
+      {totals === null ? (
+        <OpenLoadError />
+      ) : (
+        <StatBand label={kpi("label")} stats={FIGURES.map((key) => ({ key, label: kpi(key), value: format.number(totals[key]) }))} />
+      )}
+      {boards ? (
+        <div className={BOARDS_CLASS}>
+          <CardSurface titleAs="h3" title={t("hof.mostWins")} className="flex flex-col" flush bodyClassName="flex flex-1 flex-col">
+            {top === null ? (
+              <div className="px-4.5"><OpenLoadError /></div>
+            ) : top.length === 0 ? (
+              <div className="px-4.5"><OpenEmptyRow /></div>
+            ) : (
+              <TitlesPodium players={top} profileGame={profileGame} />
+            )}
+          </CardSurface>
+          <PlayerBoard
+            format={format}
+            board={{
+              title: t("hof.bestWinrate"),
+              sub: t("hof.winrateSub"),
+              hint: t("hof.winrateHint"),
+              rows: winrate?.results.slice(0, WINRATE_TOP) ?? null,
+              value: "winrate",
+              empty: t("hof.winrateEmpty")
+            }}
+          />
+        </div>
+      ) : null}
     </Shell>
   );
 }

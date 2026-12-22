@@ -19,10 +19,24 @@ import CareerHeroes from "./CareerHeroes";
 import CareerRanks from "./CareerRanks";
 import { CareerKpis, CareerRoles } from "./CareerStats";
 import CareerVsTournaments from "./CareerVsTournaments";
-import { accountState, defaultPlatform, hasCareerData, platformsOf, primaryFirst, queueOf } from "./career-model";
+import {
+  accountState,
+  defaultPlatform,
+  hasCareerData,
+  platformsOf,
+  primaryFirst,
+  queueOf
+} from "./career-model";
 import { useCareer } from "./use-career";
 
-const DOT_TONE = { ok: "success", primary: "success", private: "warning", notFound: "warning", error: "warning", pending: "neutral" } as const;
+const DOT_TONE = {
+  ok: "success",
+  primary: "success",
+  private: "warning",
+  notFound: "warning",
+  error: "warning",
+  pending: "neutral"
+} as const;
 
 function GameProfile({ profile }: Readonly<{ profile: CareerProfile }>) {
   const t = useTranslations("users.career.profile");
@@ -37,7 +51,9 @@ function GameProfile({ profile }: Readonly<{ profile: CareerProfile }>) {
           <AvatarFallback>{name.slice(0, 1)}</AvatarFallback>
         </Avatar>
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="truncate font-display text-title font-bold text-[color:var(--aqt-fg)]">{name}</span>
+          <span className="truncate font-display text-title font-bold text-[color:var(--aqt-fg)]">
+            {name}
+          </span>
           <span className="truncate text-caption text-[color:var(--aqt-fg-muted)]">
             {[
               typeof profile.attrs.title === "string" ? profile.attrs.title : null,
@@ -50,7 +66,9 @@ function GameProfile({ profile }: Readonly<{ profile: CareerProfile }>) {
           </span>
           {profile.upstream_updated_at ? (
             <span className="text-label text-[color:var(--aqt-fg-dim)]">
-              {t("updated", { when: format.relativeTime(new Date(profile.upstream_updated_at), now) })}
+              {t("updated", {
+                when: format.relativeTime(new Date(profile.upstream_updated_at), now)
+              })}
             </span>
           ) : null}
         </div>
@@ -85,51 +103,86 @@ export default function CareerTab({ userId, scope, metadata }: Readonly<SlotProp
   if (career.isPending) return <CareerSkeleton />;
   if (career.isError) {
     return (
-      <PageStateCard state="error" description={t("loadError")} onAction={() => void career.refetch()} className="aqt-player" />
+      <PageStateCard
+        state="error"
+        description={t("loadError")}
+        onAction={() => void career.refetch()}
+        className="aqt-player"
+      />
     );
   }
   const accounts = primaryFirst(career.data.accounts);
   if (accounts.length === 0) {
-    return <PageStateCard state="empty" title={t("empty.title")} description={t("empty.description")} className="aqt-player" />;
+    return (
+      <PageStateCard
+        state="empty"
+        title={t("empty.title")}
+        description={t("empty.description")}
+        className="aqt-player"
+      />
+    );
   }
 
-  const account: CareerAccount = accounts.find((candidate) => candidate.social_account_id === accountChoice) ?? accounts[0];
+  const account: CareerAccount =
+    accounts.find((candidate) => candidate.social_account_id === accountChoice) ?? accounts[0];
   const platforms = platformsOf(account);
-  const platform = platformChoice !== null && platforms.includes(platformChoice) ? platformChoice : defaultPlatform(account);
+  const platform =
+    platformChoice !== null && platforms.includes(platformChoice)
+      ? platformChoice
+      : defaultPlatform(account);
   const competitive = queueOf(account, platform, "competitive");
   const quickplay = queueOf(account, platform, "quickplay");
-  const queueKey = queueChoice === "quickplay" && quickplay ? "quickplay" : competitive ? "competitive" : "quickplay";
+  const queueKey =
+    queueChoice === "quickplay" && quickplay
+      ? "quickplay"
+      : competitive
+        ? "competitive"
+        : "quickplay";
   const queue = queueKey === "competitive" ? competitive : quickplay;
   const state = accountState(account);
   const unavailable = state === "primary" || state === "ok" ? "noQueues" : state;
 
   return (
     <div className="aqt-player flex flex-col gap-3.5">
-      <ToggleGroup
-        variant="card"
-        aria-label={t("accounts")}
-        value={String(account.social_account_id)}
-        onValueChange={(value) => setAccountChoice(Number(value))}
-        className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
-      >
-        {accounts.map((candidate) => {
-          const candidateState = accountState(candidate);
-          return (
-            <ToggleGroupItem key={candidate.social_account_id} value={String(candidate.social_account_id)}>
-              <HandleLabel handle={candidate.handle} className="text-sm font-semibold text-[color:var(--aqt-fg)]" />
-              <span className="flex items-center gap-1.5 text-label text-[color:var(--aqt-fg-dim)]">
-                <StatusDot tone={DOT_TONE[candidateState]} />
-                {t(`state.${candidateState}`)}
-              </span>
-            </ToggleGroupItem>
-          );
-        })}
-      </ToggleGroup>
+      {accounts.length > 1 ? (
+        <ToggleGroup
+          variant="card"
+          aria-label={t("accounts")}
+          value={String(account.social_account_id)}
+          onValueChange={(value) => setAccountChoice(Number(value))}
+          className="grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+        >
+          {accounts.map((candidate) => {
+            const candidateState = accountState(candidate);
+            return (
+              <ToggleGroupItem
+                key={candidate.social_account_id}
+                value={String(candidate.social_account_id)}
+              >
+                <HandleLabel
+                  handle={candidate.handle}
+                  className="text-sm font-semibold text-[color:var(--aqt-fg)]"
+                />
+                <span className="flex items-center gap-1.5 text-label text-[color:var(--aqt-fg-dim)]">
+                  <StatusDot tone={DOT_TONE[candidateState]} />
+                  {t(`state.${candidateState}`)}
+                </span>
+              </ToggleGroupItem>
+            );
+          })}
+        </ToggleGroup>
+      ) : null}
 
-      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start">
+      <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {account.profile ? <GameProfile profile={account.profile} /> : null}
         {hasCareerData(account) ? (
-          <CareerRanks userId={userId} metadata={metadata} accountId={account.social_account_id} platform={platform} framed />
+          <CareerRanks
+            userId={userId}
+            metadata={metadata}
+            accountId={account.social_account_id}
+            platform={platform}
+            framed
+          />
         ) : null}
       </div>
 
@@ -144,7 +197,12 @@ export default function CareerTab({ userId, scope, metadata }: Readonly<SlotProp
             action={
               <div className="flex flex-wrap items-center gap-2">
                 {platforms.length > 1 && platform ? (
-                  <ToggleGroup size="sm" aria-label={t("platform")} value={platform} onValueChange={setPlatformChoice}>
+                  <ToggleGroup
+                    size="sm"
+                    aria-label={t("platform")}
+                    value={platform}
+                    onValueChange={setPlatformChoice}
+                  >
                     {platforms.map((value) => (
                       <ToggleGroupItem key={value} value={value} className="uppercase">
                         {value}
@@ -153,9 +211,16 @@ export default function CareerTab({ userId, scope, metadata }: Readonly<SlotProp
                   </ToggleGroup>
                 ) : null}
                 {competitive && quickplay ? (
-                  <ToggleGroup size="sm" aria-label={t("queue.title")} value={queueKey} onValueChange={setQueueChoice}>
+                  <ToggleGroup
+                    size="sm"
+                    aria-label={t("queue.title")}
+                    value={queueKey}
+                    onValueChange={setQueueChoice}
+                  >
                     <ToggleGroupItem value="competitive">
-                      {competitive.season == null ? t("queue.competitive") : t("queue.competitiveSeason", { season: competitive.season })}
+                      {competitive.season == null
+                        ? t("queue.competitive")
+                        : t("queue.competitiveSeason", { season: competitive.season })}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="quickplay">{t("queue.quickplay")}</ToggleGroupItem>
                   </ToggleGroup>
@@ -183,7 +248,12 @@ export default function CareerTab({ userId, scope, metadata }: Readonly<SlotProp
           ) : null}
 
           {competitive ? (
-            <CareerVsTournaments userId={userId} queue={competitive} discipline={discipline} scope={scope} />
+            <CareerVsTournaments
+              userId={userId}
+              queue={competitive}
+              discipline={discipline}
+              scope={scope}
+            />
           ) : null}
         </>
       )}

@@ -3,8 +3,7 @@ import { UserOverviewPageSkeleton } from "@/app/(site)/users/_views/UserOverview
 import UserHeaderSkeleton from "@/app/(site)/users/components/header/UserHeaderSkeleton";
 
 /**
- * Route-level loading state. Mirrors the live layout in the Editorial-Tactical
- * system: the profile hero skeleton, then the sticky tab bar drawn like
+ * Route-level loading state, the page's own layout: the profile header, then the sticky tab bar drawn like
  * `UserProfileTabList` (the shared underline tab row on a hairline).
  */
 export default function Loading() {
@@ -22,9 +21,7 @@ export default function Loading() {
         </div>
       </div>
 
-      <div className="pt-6">
-        <UserOverviewPageSkeleton />
-      </div>
+      <UserOverviewPageSkeleton />
     </>
   );
 }

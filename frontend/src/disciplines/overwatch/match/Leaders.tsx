@@ -5,7 +5,6 @@ import { useFormatter } from "@/lib/datetime/client";
 import { LEADER_STATS, STAT_META, findLeader, formatStat, type MatchStatsTeam } from "./stats";
 import { CatalogEntityStrip } from "@/components/catalog/CatalogEntityImage";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import PlayerName from "@/components/PlayerName";
 import { cn } from "@/lib/utils";
 
@@ -29,34 +28,34 @@ const Leaders = ({ home, away, round, gridClassName }: LeadersProps) => {
   if (cards.length === 0) return null;
 
   return (
-    <div>
-      <Eyebrow className="aqt-tnum mb-2 block">{t("matches.leaders.title")}</Eyebrow>
-      <div className={cn("grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6", gridClassName)}>
+    <Card className="flex flex-col overflow-hidden">
+      <h3 className="border-b border-[color:var(--aqt-border)] px-4 py-3 font-display text-ui font-semibold">{t("matches.leaders.title")}</h3>
+      {/* One ruled panel, a cell per stat; whose side the leader plays for is their name's hue. */}
+      <dl className={cn("grid flex-1 grid-cols-2 gap-px bg-[color:var(--aqt-border)] sm:grid-cols-3 xl:grid-cols-6", gridClassName)}>
         {cards.map(({ name, leader }) => {
           if (!leader) return null;
-          const accent = leader.side === "home" ? "var(--aqt-teal)" : "var(--aqt-rose)";
           const heroes = leader.player.heroes[round] ?? [];
           return (
-            <Card
-              key={name}
-              className="flex flex-col gap-2 p-3"
-              style={{ borderLeft: `3px solid ${accent}` }}
-            >
-              <Eyebrow tone="dim">{t((STAT_META[name]?.labelKey ?? name) as Parameters<typeof t>[0])}</Eyebrow>
-              <span className="aqt-tnum text-title font-bold leading-none text-[color:var(--aqt-fg)]">
+            <div key={name} className="flex flex-col justify-center gap-2 bg-[color:var(--aqt-card)] px-4 py-3.5">
+              <dt className="text-caption text-[color:var(--aqt-fg-muted)]">
+                {t((STAT_META[name]?.labelKey ?? name) as Parameters<typeof t>[0])}
+              </dt>
+              <dd className="aqt-tnum font-display text-title font-bold leading-none text-[color:var(--aqt-fg)]">
                 {formatStat(name, leader.value, format)}
-              </span>
-              <div className="mt-auto flex items-center gap-2">
+              </dd>
+              <dd className="flex items-center gap-2">
                 <CatalogEntityStrip entities={heroes} size="sm" limit={2} />
-                <div className="min-w-0" style={{ color: accent }}>
-                  <PlayerName display={leader.player.display} tag="hidden" className="text-label" />
-                </div>
-              </div>
-            </Card>
+                <span
+                  className={cn("min-w-0", leader.side === "home" ? "text-[color:var(--aqt-teal)]" : "text-[color:var(--aqt-rose)]")}
+                >
+                  <PlayerName display={leader.player.display} tag="hidden" className="text-caption" />
+                </span>
+              </dd>
+            </div>
           );
         })}
-      </div>
-    </div>
+      </dl>
+    </Card>
   );
 };
 

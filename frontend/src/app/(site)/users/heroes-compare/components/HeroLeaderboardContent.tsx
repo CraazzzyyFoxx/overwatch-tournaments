@@ -6,12 +6,14 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
+import statisticsService from "@/services/statistics.service";
 import tournamentService from "@/services/tournament.service";
 import { type SearchableImageOption } from "@/components/ui/searchable-image-select";
 
 import HeroCompareHero from "./HeroCompareHero";
 import HeroLeaderboardControls, { defaultMinGames, parseMinGames } from "./HeroLeaderboardControls";
 import HeroRail, { RAIL_MAX_CHARACTERS } from "./HeroRail";
+import { characterStatsQueryKeys } from "@/lib/characters/query-keys";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { useCatalogEntities, useCatalogSelection } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -45,7 +47,7 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
   const router = useRouter();
   const pathname = usePathname();
 
-  const heroId = searchParams.get("hero_id") ? Number(searchParams.get("hero_id")) : undefined;
+  const chosenHeroId = searchParams.get("hero_id") ? Number(searchParams.get("hero_id")) : undefined;
   const tournamentId = searchParams.get("tournament_id")
     ? Number(searchParams.get("tournament_id"))
     : undefined;
@@ -70,6 +72,16 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
   useGameBoundParams(HERO_GAME_PARAMS);
   const discipline = gameScope.game;
   const heroesQuery = useCatalogEntities(discipline, "character");
+  // Nobody chosen: the area's most played character, so the page opens on a ranking and not on a prompt.
+  const mostPlayed = useQuery({
+    queryKey: characterStatsQueryKeys.playtime(gameScope.axis, discipline ?? "", { userId: "all", tournamentId: null, perPage: 1 }),
+    queryFn: ({ signal }) =>
+      statisticsService.getCharacterPlaytime(discipline as string, { axis: gameScope.axis, perPage: 1, signal }),
+    enabled: chosenHeroId === undefined && discipline !== null,
+    staleTime: 5 * 60_000,
+    meta: { suppressErrorToast: true }
+  });
+  const heroId = chosenHeroId ?? mostPlayed.data?.results[0]?.entity.id;
   // The id comes from the URL: it must belong to this game's catalog before its statistics are requested (§3.4).
   const heroSelection = useCatalogSelection(discipline, "character", heroId);
   const heroInvalid = heroSelection.status === "invalid";

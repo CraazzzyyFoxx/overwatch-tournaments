@@ -431,6 +431,7 @@ export interface LobbyLeaderboard {
 export interface MinimizedUser {
   id: number;
   name: string;
+  avatar_url?: string | null;
 }
 
 export interface UserOverviewRoleDivision {

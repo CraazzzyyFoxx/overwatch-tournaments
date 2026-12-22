@@ -87,7 +87,7 @@ it("names and tints a workspace sub-role from the viewed workspace's ontology", 
   expect(reads.card?.roleColor).toBe(damage.attrs.color);
 });
 
-it("shows the game's handle under the canonical name on a single-game profile only", async () => {
+it("leads the accounts with the game's own handle on a single-game profile only", async () => {
   const profile = {
     roles: [],
     tournaments: [],
@@ -99,32 +99,35 @@ it("shows the game's handle under the canonical name on a single-game profile on
     avg_playoff_placement: null,
     most_played_character: null
   } as unknown as UserProfile;
-  const account = (id: number, provider: string, username: string) => ({
+  const account = (id: number, username: string, flags: { is_primary: boolean; is_verified: boolean }) => ({
     id,
     user_id: 1,
-    provider,
+    provider: "battlenet",
     username,
     display_name: null,
     url: null,
-    is_verified: false,
-    is_primary: true
+    ...flags
   });
   const user = {
     id: 1,
     name: "Canon#1234",
     avatar_url: null,
-    social_accounts: [account(1, "riot", "RiotHandle#EUW"), account(2, "battlenet", "InGame#9999")]
+    social_accounts: [
+      account(1, "Primary#1111", { is_primary: true, is_verified: false }),
+      account(2, "InGame#9999", { is_primary: false, is_verified: true })
+    ]
   } as unknown as User;
-  const render = async (discipline: string | null) =>
-    renderToStaticMarkup(
+  const accounts = async (discipline: string | null) => {
+    const html = renderToStaticMarkup(
       <NextIntlClientProvider locale="en" messages={messages}>
         {await UserHeader({ profile, user, scope: "workspace", discipline, axis: WORKSPACE_ID })}
       </NextIntlClientProvider>
     );
+    const page = new DOMParser().parseFromString(html, "text/html");
+    return [...page.querySelectorAll("li")].map((item) => item.textContent);
+  };
 
-  const single = await render("overwatch");
-  expect(single).toContain("<p");
-  expect(single).toMatch(/<p[^>]*>InGame#9999<\/p>/);
-  // "All games" adds no handle line: the accounts stay in the chip list alone.
-  expect(await render(null)).not.toMatch(/<p[^>]*>InGame#9999<\/p>/);
+  // The verified account is the one the game's pages name the person by.
+  expect(await accounts("overwatch")).toEqual(["InGame#9999", "Primary#1111"]);
+  expect(await accounts(null)).toEqual(["Primary#1111", "InGame#9999"]);
 });

@@ -79,7 +79,11 @@ export function VodTheater({ pick }: Readonly<{ pick: VodPick }>) {
           {` · ${chapter.encounter_name} · ${place(chapter)}`}
         </p>
         <Button asChild variant="outline" size="sm" className="w-fit">
-          <a href={twitchVodUrl(vod.vod_id, chapter.offset_s)} target="_blank" rel="noopener noreferrer">
+          <a
+            href={twitchVodUrl(vod.vod_id, chapter.offset_s)}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             <SocialIcon provider="twitch" size={14} decorative />
             {t("stream.broadcast.watchOn", { platform: TWITCH })}
             <ExternalLink aria-hidden />
@@ -110,82 +114,88 @@ export function PastBroadcasts({ vods, pick, onPick }: Readonly<PastBroadcastsPr
 
   return (
     <section aria-labelledby="past-broadcasts-heading">
-      <h2 id="past-broadcasts-heading" className="m-0 text-ui font-semibold text-[color:var(--aqt-fg)]">
+      <h2
+        id="past-broadcasts-heading"
+        className="m-0 text-ui font-semibold text-[color:var(--aqt-fg)]"
+      >
         {t("stream.vods.heading")}
       </h2>
-      <div className="mt-3 grid gap-3 lg:grid-cols-2 lg:items-start">
+      {/* Columns, not rows: broadcasts run from one moment to a dozen, and paired rows left holes beside the short ones. */}
+      <div className="mt-3 gap-3 *:break-inside-avoid *:pb-3 lg:columns-2">
         {vods.map((vod) => {
           const duration = formatStreamUptime(vod.started_at, units, Date.parse(vod.ended_at));
           return (
-            <TournamentTeamCardFrame
-              key={vod.vod_id}
-              name={<StreamerName player={vod.player} />}
-              metricValue={
-                <span className="text-caption font-normal text-[color:var(--aqt-fg-muted)]">
-                  {format.dateTime(new Date(vod.started_at), STARTED_AT)}
-                  {duration ? ` · ${duration}` : null}
-                </span>
-              }
-            >
-              <ol className="m-0 list-none divide-y divide-[color:var(--aqt-overlay-border)] p-0">
-                {vod.chapters.map((chapter, index) => {
-                  const clock = formatVodClock(chapter.offset_s);
-                  const where = place(chapter);
-                  const label = `${chapter.encounter_name} · ${where}`;
-                  const isPlaying =
-                    pick?.vod.vod_id === vod.vod_id &&
-                    pick.chapter.offset_s === chapter.offset_s &&
-                    pick.chapter.encounter_id === chapter.encounter_id &&
-                    pick.chapter.map_position === chapter.map_position;
-                  return (
-                    // A chapter list is static between reads and two chapters
-                    // can share every field, so the position is the identity.
-                    <li key={index} className="flex min-w-0 items-center">
-                      <RowButton
-                        onClick={() => onPick(vod, chapter)}
-                        aria-current={isPlaying ? "true" : undefined}
-                        aria-label={t("stream.vods.play", { chapter: label, time: clock })}
-                        title={label}
-                        className="flex min-w-0 flex-1 items-baseline gap-3 py-2.5 ps-3.5 pe-2"
-                      >
-                        <span className="aqt-tnum min-w-14 shrink-0 text-caption font-semibold text-[color:var(--aqt-teal)]">
-                          {clock}
-                        </span>
-                        <span className="min-w-0 truncate text-caption text-[color:var(--aqt-fg)]">
-                          {chapter.encounter_name}
-                          <span className="text-[color:var(--aqt-fg-dim)]">{` · ${where}`}</span>
-                        </span>
-                      </RowButton>
-                      <Button asChild variant="ghost" size="icon-sm" className="me-2 shrink-0">
-                        <a
-                          href={twitchVodUrl(vod.vod_id, chapter.offset_s)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={t("stream.vods.open", { chapter: label, time: clock })}
-                          title={t("stream.vods.open", { chapter: label, time: clock })}
+            // The gap is the wrapper's padding: a card's own margin would push down the top of the next column.
+            <div key={vod.vod_id}>
+              <TournamentTeamCardFrame
+                name={<StreamerName player={vod.player} />}
+                metricValue={
+                  <span className="text-caption font-normal text-[color:var(--aqt-fg-muted)]">
+                    {format.dateTime(new Date(vod.started_at), STARTED_AT)}
+                    {duration ? ` · ${duration}` : null}
+                  </span>
+                }
+              >
+                <ol className="m-0 list-none divide-y divide-[color:var(--aqt-overlay-border)] p-0">
+                  {vod.chapters.map((chapter, index) => {
+                    const clock = formatVodClock(chapter.offset_s);
+                    const where = place(chapter);
+                    const label = `${chapter.encounter_name} · ${where}`;
+                    const isPlaying =
+                      pick?.vod.vod_id === vod.vod_id &&
+                      pick.chapter.offset_s === chapter.offset_s &&
+                      pick.chapter.encounter_id === chapter.encounter_id &&
+                      pick.chapter.map_position === chapter.map_position;
+                    return (
+                      // A chapter list is static between reads and two chapters
+                      // can share every field, so the position is the identity.
+                      <li key={index} className="flex min-w-0 items-center">
+                        <RowButton
+                          onClick={() => onPick(vod, chapter)}
+                          aria-current={isPlaying ? "true" : undefined}
+                          aria-label={t("stream.vods.play", { chapter: label, time: clock })}
+                          title={label}
+                          className="flex min-w-0 flex-1 items-baseline gap-3 py-2.5 ps-3.5 pe-2"
                         >
-                          <ExternalLink aria-hidden />
-                        </a>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ol>
-              <div className="border-t border-[color:var(--aqt-overlay-border)] px-2 py-1.5">
-                <Button asChild variant="ghost" size="xs">
-                  <a
-                    href={vod.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={t("stream.vods.watchVod", { name: vod.player.name })}
-                  >
-                    <SocialIcon provider="twitch" size={12} decorative />
-                    {t("stream.broadcast.watchOn", { platform: TWITCH })}
-                    <ExternalLink aria-hidden />
-                  </a>
-                </Button>
-              </div>
-            </TournamentTeamCardFrame>
+                          <span className="aqt-tnum min-w-14 shrink-0 text-caption font-semibold text-[color:var(--aqt-teal)]">
+                            {clock}
+                          </span>
+                          <span className="min-w-0 truncate text-caption text-[color:var(--aqt-fg)]">
+                            {chapter.encounter_name}
+                            <span className="text-[color:var(--aqt-fg-dim)]">{` · ${where}`}</span>
+                          </span>
+                        </RowButton>
+                        <Button asChild variant="ghost" size="icon-sm" className="me-2 shrink-0">
+                          <a
+                            href={twitchVodUrl(vod.vod_id, chapter.offset_s)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={t("stream.vods.open", { chapter: label, time: clock })}
+                            title={t("stream.vods.open", { chapter: label, time: clock })}
+                          >
+                            <ExternalLink aria-hidden />
+                          </a>
+                        </Button>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <div className="border-t border-[color:var(--aqt-overlay-border)] px-2 py-1.5">
+                  <Button asChild variant="ghost" size="xs">
+                    <a
+                      href={vod.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={t("stream.vods.watchVod", { name: vod.player.name })}
+                    >
+                      <SocialIcon provider="twitch" size={12} decorative />
+                      {t("stream.broadcast.watchOn", { platform: TWITCH })}
+                      <ExternalLink aria-hidden />
+                    </a>
+                  </Button>
+                </div>
+              </TournamentTeamCardFrame>
+            </div>
           );
         })}
       </div>

@@ -1,51 +1,17 @@
-import { HeroFrame } from "@/components/site/PageHero";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
-/**
- * Loading placeholder for the player hero: the same `HeroFrame` profile shell
- * (spectrum base hairline) and the same grid as `UserHeader`, so nothing jumps
- * when the real header streams in.
- */
-const UserHeaderSkeleton = () => {
-  return (
-    <HeroFrame className="aqt-player" variant="profile">
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-6 px-5 py-5 md:gap-x-6 md:px-8 md:py-7 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:items-center lg:gap-x-10">
-        <Skeleton className="size-[72px] rounded-[14px] md:size-[104px] md:rounded-[18px]" />
-
-        <div className="flex min-w-0 flex-col gap-3">
-          <Skeleton className="h-9 w-64 max-w-full" />
-          <Skeleton className="h-3.5 w-32 max-w-full" />
-          <div className="mt-1 flex gap-1.5">
-            <Skeleton className="h-6 w-24" />
-            <Skeleton className="h-6 w-24" />
-          </div>
-        </div>
-
-        <div className="col-span-full flex min-w-0 flex-col gap-5 lg:col-span-1 lg:items-end">
-          <div className="flex gap-2">
-            <Skeleton className="h-8 w-20 rounded-lg" />
-            <Skeleton className="h-8 w-24 rounded-lg" />
-          </div>
-          <div className="grid w-full grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4 lg:w-auto lg:gap-x-9">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="flex flex-col gap-2">
-                <Skeleton className="h-2.5 w-16" />
-                <Skeleton className="h-7 w-20" />
-              </div>
-            ))}
-          </div>
-          <div className="flex w-full flex-wrap items-center gap-3 border-t border-[color:var(--aqt-border)] pt-3">
-            <Skeleton className="h-2.5 w-24" />
-            <div className="flex gap-1.5">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-5 w-5 rounded-[5px]" />
-              ))}
-            </div>
-          </div>
-        </div>
+/** The player header while it loads: its own grid, so nothing jumps when it streams in. */
+const UserHeaderSkeleton = () => (
+  <div className="aqt-player grid gap-5 pb-1 md:pt-5">
+    <div className="flex items-center gap-4 md:gap-6">
+      <Skeleton className="size-16 shrink-0 rounded-2xl md:size-[88px]" />
+      <div className="flex min-w-0 flex-col gap-3">
+        <Skeleton className="h-10 w-72 max-w-full" />
+        <Skeleton className="h-3.5 w-52 max-w-full" />
       </div>
-    </HeroFrame>
-  );
-};
+    </div>
+    <Skeleton className="h-[7.5rem] w-full rounded-xl" />
+  </div>
+);
 
 export default UserHeaderSkeleton;

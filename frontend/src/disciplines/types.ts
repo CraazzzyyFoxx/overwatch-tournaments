@@ -88,7 +88,7 @@ export interface AnalyticsHeroParts {
   counts?: { teams: number; players: number } | null;
   /** The board's one-paragraph reading of the result: the hero's lede. */
   lede?: ReactNode;
-  /** The board's headline figures (`HeroStat`s), the hero's right column. */
+  /** The board's headline figures, the hero's right column. */
   stats?: ReactNode;
   /** The board's hero actions (its "how to read this" guide). */
   actions?: ReactNode;
@@ -215,10 +215,8 @@ export type SlotProps = {
     board: PregameCharacterBoard;
     /** The encounter's live seats: a column each, with the source team's logo when the read carried it. */
     teams: EncounterTeam[];
-    /** Replaces the default caption; `null` drops it (the closing screen captions each row itself). */
-    eyebrow?: ReactNode | null;
-    /** Replaces the lobby-setup hint; `null` drops it (it only applies before a map is played). */
-    hint?: string | null;
+    /** The map is behind: a row of the series' record, with no lobby left to set up. */
+    record?: boolean;
   };
 };
 

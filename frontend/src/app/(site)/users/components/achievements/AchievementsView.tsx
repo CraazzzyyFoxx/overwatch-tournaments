@@ -232,7 +232,7 @@ const AchievementsView = ({ achievements, tournaments = [], selectedTournament, 
           <CardSurface
             key={r}
             className={rarityVarClass(r)}
-            title={tierNames[r]}
+            title={<span className="text-[hsl(var(--rar))]">{tierNames[r]}</span>}
             action={
               <span className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">
                 {/* Tier totals, not the filtered list: under the default
@@ -283,11 +283,11 @@ const AchievementsView = ({ achievements, tournaments = [], selectedTournament, 
                           <span className="text-[color:var(--aqt-fg-faint)]">
                             {tr("users.achievements.locked")}
                           </span>
-                        ) : (
-                          <span className="text-[hsl(var(--rar))]">{tierNames[r]}</span>
-                        )}
-                        <span className="aqt-tnum">{(ach.rarity * 100).toFixed(2)}%</span>
-                        {ach.count > 0 ? <span className="aqt-tnum">×{ach.count}</span> : null}
+                        ) : null}
+                        <span className="aqt-tnum">
+                          {tr("users.achievements.earnedBy", { pct: (ach.rarity * 100).toFixed(2) })}
+                        </span>
+                        {ach.count > 1 ? <span className="aqt-tnum">×{ach.count}</span> : null}
                       </div>
                     </div>
                   </RowButton>

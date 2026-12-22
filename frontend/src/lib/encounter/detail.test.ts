@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { Encounter, Match } from "@/types/encounter.types";
 import {
   buildSeriesSlots,
-  countMapWins,
   encounterSeatScore,
   formatCloseness,
   formatSeriesClock,
@@ -101,12 +100,6 @@ describe("parsed scores from the encounter's seats", () => {
   it("turns a log recorded with the sides flipped around", () => {
     expect(encounterSeatScore(flipped(1, 0, 3), encounter())).toEqual({ one: 3, two: 0 });
   });
-
-  it("counts a flipped log's map for the seat that actually won it", () => {
-    expect(
-      countMapWins(encounter({ matches: [flipped(1, 0, 3), match(2, 2, 1), flipped(3, 2, 1)] }))
-    ).toEqual({ one: 2, two: 1, drawn: 0 });
-  });
 });
 
 describe("buildSeriesSlots", () => {
@@ -142,7 +135,6 @@ describe("buildSeriesSlots", () => {
     const slots = buildSeriesSlots(value);
     expect(slots).toHaveLength(1);
     expect(slots[0].match).toBeNull();
-    expect(countMapWins(value)).toEqual({ one: 3, two: 0, drawn: 0 });
     expect(getSeriesSeconds(value)).toBe(1800);
     expect(value.matches.map((row) => row.id)).toEqual([7, 8, 9]);
   });
@@ -245,14 +237,6 @@ describe("buildSeriesSlots", () => {
     );
     expect(slots[0].match).toBeNull();
     expect(slots[0].game?.map?.name).toBe("Ilios");
-  });
-});
-
-describe("countMapWins", () => {
-  it("counts wins per seat and drawn maps separately", () => {
-    expect(
-      countMapWins(encounter({ matches: [match(1, 2, 0), match(2, 1, 2), match(3, 1, 1)] }))
-    ).toEqual({ one: 1, two: 1, drawn: 1 });
   });
 });
 

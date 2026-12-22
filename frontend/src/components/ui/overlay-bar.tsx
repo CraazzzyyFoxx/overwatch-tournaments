@@ -79,7 +79,7 @@ export function OverlayBar({
     <section
       ref={ref}
       className={cn(
-        "fixed bottom-2 left-1/2 z-40 w-[min(1320px,94vw)] -translate-x-1/2 p-3 transition-colors supports-[padding:max(0px)]:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+        "fixed bottom-[calc(0.5rem+var(--aqt-bottom-nav-h))] end-3 start-[calc(0.75rem+var(--aqt-page-start))] z-40 mx-auto max-w-[1320px] p-3 transition-colors supports-[padding:max(0px)]:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
         floatingGlassClass,
         TONE_BORDER[tone],
         className

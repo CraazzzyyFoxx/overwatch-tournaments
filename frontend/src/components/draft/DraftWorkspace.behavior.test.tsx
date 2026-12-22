@@ -1,16 +1,27 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { describe, expect, test, vi } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import type { DraftGating } from "@/lib/draft/logic";
+import { OW_METADATA } from "@/test/discipline-metadata";
 import type { DraftBoard, DraftPick, DraftPlayer, DraftTeam } from "@/types/draft.types";
 import type { DraftMutations } from "@/hooks/useDraftData";
 import type { DraftOwner } from "./DraftBoard";
 
+declare global {
+  var IS_REACT_ACT_ENVIRONMENT: boolean;
+}
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
-  useTranslations: () => (key: string, values?: Record<string, unknown>) =>
-    values ? `${key}:${JSON.stringify(values)}` : key
+  useTranslations: () =>
+    Object.assign(
+      (key: string, values?: Record<string, unknown>) => (values ? `${key}:${JSON.stringify(values)}` : key),
+      { has: () => false }
+    )
 }));
 vi.mock("@/lib/datetime/client", () => ({
   useFormatter: () => ({
@@ -18,6 +29,11 @@ vi.mock("@/lib/datetime/client", () => ({
     number: (value: number) => String(value),
     relativeTime: () => ""
   })
+}));
+
+// A captain's list and fit scores stay on their way: the seats read the same without them.
+vi.mock("@/services/draft.service", () => ({
+  default: { getTeamQueue: () => new Promise(() => {}), getTeamFit: () => new Promise(() => {}) }
 }));
 
 // Dynamic, not static: `mock.module` only applies to modules imported after it
@@ -153,27 +169,38 @@ const spectator = gating({ isSpectator: true });
 const captainOnClock = gating({ isCaptain: true, isMyPick: true, myTeamId: 10 });
 const admin = gating({ isAdmin: true });
 
-// Quotes unescaped so assertions can name the translation payloads as written.
+// The whole page, the card's layer in <body> included. Quotes unescaped so assertions can name the translation
+// payloads as written.
 function render(seat: DraftGating, snapshot: DraftBoard = board()) {
-  return renderToStaticMarkup(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-      <DraftWorkspace
-        owner={owner}
-        board={snapshot}
-        gating={seat}
-        presence={{ users: {}, anonymous_viewer_count: 3 }}
-        options={null}
-        optionsLoading={false}
-        onRetryOptions={noop}
-        connectionState="connected"
-        viewParams={{ role: "all", sort: "rank", view: "pool", pool: "available", teams: "rosters", query: "" }}
-        onViewParamsChange={noop}
-        mutations={mutations}
-        divisionGrid={{ tiers: [] }}
-        onlineCaptainIds={new Set()}
-      />
-    </QueryClientProvider>
-  ).replaceAll("&quot;", '"');
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  act(() =>
+    root.render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <DraftWorkspace
+          owner={owner}
+          board={snapshot}
+          gating={seat}
+          presence={{ users: {}, anonymous_viewer_count: 3 }}
+          options={null}
+          optionsLoading={false}
+          onRetryOptions={noop}
+          connectionState="connected"
+          viewParams={{ role: "all", sort: "rank", view: "pool", pool: "available", teams: "rosters", query: "" }}
+          onViewParamsChange={noop}
+          mutations={mutations}
+          divisionGrid={{ tiers: [] }}
+          ontology={OW_METADATA}
+          onlineCaptainIds={new Set()}
+        />
+      </QueryClientProvider>
+    )
+  );
+  const html = document.body.innerHTML.replaceAll("&quot;", '"');
+  act(() => root.unmount());
+  container.remove();
+  return html;
 }
 
 describe("DraftWorkspace seats", () => {
@@ -235,7 +262,6 @@ describe("DraftWorkspace seats", () => {
     expect(html).toContain('href="/tournaments/5"');
     expect(html).toContain("Cup #41");
     expect(html).toContain('shell.viewers:{"count":3}');
-    expect(html).toContain("shell.teamsCount:");
     expect(html).toContain("shell.pickTime:");
   });
 });
@@ -265,18 +291,21 @@ describe("DraftWorkspace banner", () => {
     expect(html).not.toContain("/admin/tournaments/");
   });
 
-  test("overtime of another team names that team", () => {
+  test("overtime is told on the card of the team it belongs to, not on a line that would move the board", () => {
     const pick = { ...onClockPick, overtime_started_at: "2026-06-05T00:00:45Z" };
     const html = render(spectator, board({ current_pick: pick, picks: [pick] }));
 
-    expect(html).toContain("shell.banner.overtimeOther:");
-    expect(html).toContain('"team":"Team 10"');
+    expect(html).toContain("stage.overtime");
+    expect(html).toContain("Team 10");
+    expect(html).not.toContain("shell.banner.");
   });
 
-  test("a finished draft says so, and the strip stops naming a team on the clock", () => {
+  test("a finished draft says so with its results, and stops naming a team on the clock", () => {
     const html = render(spectator, board({ current_pick: null }, { status: "completed" }));
 
-    expect(html).toContain("shell.banner.finished:");
-    expect(html).toContain("shell.strip.completed");
+    expect(html).toContain("shell.status.completed");
+    expect(html).toContain("pool.summary.title");
+    expect(html).not.toContain('role="timer"');
+    expect(html).not.toContain("shell.strip.picking");
   });
 });

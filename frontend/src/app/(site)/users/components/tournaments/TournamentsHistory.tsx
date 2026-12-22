@@ -14,13 +14,11 @@ import TournamentDossier from "@/app/(site)/users/components/tournaments/Tournam
 interface Props {
   tournaments: UserTournamentList;
   selfUserId: number;
-  /** The career Titles figure of the KPI strip. */
-  tournamentsWon: number;
   /** "All games": rows mark their game. */
   showGames?: boolean;
 }
 
-const TournamentsHistory = ({ tournaments, selfUserId, tournamentsWon, showGames = false }: Props) => {
+const TournamentsHistory = ({ tournaments, selfUserId, showGames = false }: Props) => {
   const searchParams = useSearchParams();
   const dossierRef = useRef<HTMLDivElement>(null);
   const reduceMotion = usePrefersReducedMotion();
@@ -90,7 +88,6 @@ const TournamentsHistory = ({ tournaments, selfUserId, tournamentsWon, showGames
     <>
       <TournamentsPlacementTimeline
         tournaments={tournaments.results}
-        tournamentsWon={tournamentsWon}
         selectedIds={selected ? [selected.id] : []}
         onSelect={selectEvent}
       />

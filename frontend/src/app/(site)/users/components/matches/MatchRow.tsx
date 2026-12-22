@@ -34,34 +34,34 @@ const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
   // `viewer.characters` is already the viewer's characters for each match (the module's eligibility rule is
   // applied server-side from native character facts).
   const heroList = uniqueViewerCharacters(enc);
+  const stage = (enc.stage_item?.name ?? enc.stage?.name)?.trim();
 
   const observedMatches = (enc.matches ?? []).filter((m) => m.viewer != null);
 
   return (
     <TableRow onClick={() => router.push(`/encounters/${enc.id}`)} className="cursor-pointer">
       <TableCell className="px-3.5 py-3">
-        <span className="inline-flex max-w-[220px] items-center gap-1.5">
+        <span className="flex max-w-[15rem] items-center gap-1.5">
           {showGame ? <GameIcon slug={enc.discipline} /> : null}
           <HoverPrefetchLink
             href={tournamentHref(enc.tournament_id)}
             onClick={(e) => e.stopPropagation()}
             title={tournamentName}
-            className="block max-w-[200px] truncate text-[color:var(--aqt-fg-muted)] hover:text-[color:var(--aqt-teal)]"
+            className="block truncate text-[color:var(--aqt-fg-muted)] hover:text-[color:var(--aqt-teal)]"
           >
             {tournamentName}
           </HoverPrefetchLink>
         </span>
-      </TableCell>
-      <TableCell className="px-3.5 py-3 text-[color:var(--aqt-fg-dim)]">
-        {(enc.stage_item?.name ?? enc.stage?.name)?.trim() || "—"}
+        {stage ? <span className="mt-0.5 block text-label text-[color:var(--aqt-fg-dim)]">{stage}</span> : null}
       </TableCell>
       <TableCell className="px-3.5 py-3">
-        <span className="inline-flex items-center gap-2">
+        <span className="flex max-w-[14rem] items-center gap-2">
           <ResTag kind={resKind} />
           <HoverPrefetchLink
             href={`/encounters/${enc.id}`}
             onClick={(e) => e.stopPropagation()}
-            className="hover:text-[color:var(--aqt-teal)]"
+            title={opponentName}
+            className="truncate font-medium hover:text-[color:var(--aqt-teal)]"
           >
             {t("common.vs")} {opponentName}
           </HoverPrefetchLink>

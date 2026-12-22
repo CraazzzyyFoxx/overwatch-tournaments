@@ -5,8 +5,7 @@ import {
   BOARD_CENTER,
   BOARD_SIDE,
   BOARD_SIDE_TWO,
-  HEADER_CARD,
-  HEADER_FOOT,
+  HEADER,
   HEADER_TOP,
   MAP_ACTION,
   MAP_IDENTITY,
@@ -21,16 +20,16 @@ import {
 import { cn } from "@/lib/utils";
 
 /**
- * Mirrors the real layout: one header card (crumbs, board, series facts), the
+ * Mirrors the real layout: the header (crumbs, board, series facts), the
  * tab strip, then the map rows of the default tab — so nothing re-flows the
  * moment data arrives.
  */
 export default function Loading() {
   return (
     <div className={SURFACE} aria-busy>
-      <Card className={HEADER_CARD}>
+      <div className={HEADER}>
         <div className={HEADER_TOP}>
-          <Skeleton className="h-3 w-72 max-w-full" />
+          <Skeleton className="h-4 w-72 max-w-full" />
           <Skeleton className="h-8 w-36 rounded-lg" />
         </div>
         <div className={BOARD}>
@@ -52,10 +51,8 @@ export default function Loading() {
             </div>
           </div>
         </div>
-        <div className={HEADER_FOOT}>
-          <Skeleton className="h-8 w-80 max-w-full" />
-        </div>
-      </Card>
+        <Skeleton className="h-28 w-full rounded-xl" />
+      </div>
 
       {/* The tab row's geometry (`LinkTabs`): 36px tabs over a hairline. */}
       <div className="flex gap-1 border-b border-[color:var(--aqt-border)]">

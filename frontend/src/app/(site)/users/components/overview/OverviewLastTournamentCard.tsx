@@ -126,7 +126,7 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
   // (not played, or results not uploaded) comes back as all zeros. Printing
   // "Placed 0 · 0 maps · 0W · 0L" reads as a broken page, so say it plainly.
   const hasData = tournament.maps > 0 || ranked.length > 0;
-  const placement = tournament.group_placement || tournament.playoff_placement || null;
+  const placement = tournament.playoff_placement || tournament.group_placement || null;
 
   return (
     <>
@@ -172,31 +172,34 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
             </div>
             {hasData ? (
               <div className="aqt-tnum mt-1 text-caption text-[color:var(--aqt-fg-muted)]">
-                {t("users.overview.lastTournament.placed")} <span className="aqt-tnum font-semibold text-[color:var(--aqt-fg)]">
+                {t(tournament.playoff_placement ? "users.overview.lastTournament.placed" : "users.overview.lastTournament.placedGroup")}{" "}
+                <span className="aqt-tnum font-semibold text-[color:var(--aqt-fg)]">
                   {placement ?? "—"}
                 </span>
                 {" · "}
-                {playtimeH > 0
-                  ? t("users.overview.lastTournament.playtime", {
-                      hours: String(playtimeH),
-                      minutes: String(playtimeM)
-                    })
-                  : t("users.overview.lastTournament.playtimeNoHours", { minutes: String(playtimeM) })}
-                {" · "}
+                {/* Only a parsed log knows the time. */}
+                {tournament.playtime > 0
+                  ? `${
+                      playtimeH > 0
+                        ? t("users.overview.lastTournament.playtime", {
+                            hours: String(playtimeH),
+                            minutes: String(playtimeM)
+                          })
+                        : t("users.overview.lastTournament.playtimeNoHours", { minutes: String(playtimeM) })
+                    } · `
+                  : null}
                 {t("users.overview.mapsCount", { count: tournament.maps })}
               </div>
             ) : null}
           </div>
           {hasData ? (
             <div className="text-right">
-              <div className="aqt-display text-headline font-bold leading-none">
+              <div className="aqt-display aqt-tnum text-headline font-bold leading-none">
                 <span style={{ color: "var(--aqt-emerald)" }}>{tournament.maps_won}</span>
-                <span className="text-heading text-[color:var(--aqt-fg-faint)]"> {t("users.overview.win")}</span>
-                <span className="mx-1.5">·</span>
+                <span className="mx-1 text-[color:var(--aqt-fg-faint)]">–</span>
                 <span style={{ color: "var(--aqt-rose)" }}>{mapsLost}</span>
-                <span className="text-heading text-[color:var(--aqt-fg-faint)]"> {t("users.overview.loss")}</span>
               </div>
-              <div className="aqt-tnum mt-1 text-label text-[color:var(--aqt-fg-dim)]">{formatPercent(winrate)} {t("users.overview.lastTournament.mapWinrate")}</div>
+              <div className="aqt-tnum mt-1 text-label text-[color:var(--aqt-fg-dim)]">{formatPercent(winrate)}<span className="max-sm:hidden"> {t("users.overview.lastTournament.mapWinrate")}</span></div>
             </div>
           ) : null}
         </div>
@@ -218,12 +221,7 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
             is nothing real to show (design-book §5 — never fabricate data). */}
         {tournament.maps > 0 ? (
           <div className="flex flex-col gap-2 border-t border-[color:var(--aqt-border)] pt-3">
-            <div className="flex items-center justify-between gap-2">
-              <Eyebrow>{t("users.overview.lastTournament.mapResults")}</Eyebrow>
-              <span className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">
-                {t("users.overview.mapsCount", { count: tournament.maps })}
-              </span>
-            </div>
+            <Eyebrow>{t("users.overview.lastTournament.mapResults")}</Eyebrow>
             <div className="flex flex-wrap gap-[3px]">
               {resultPips.map((pip, i) => (
                 <ResTag
@@ -243,7 +241,8 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
           </div>
         ) : null}
         {ranked.length > 0 ? (
-          <div className="flex flex-col gap-4 border-t border-[color:var(--aqt-border)] pt-4">
+          // Without logs the lobby is ranked by winrate alone, which the game's own tiles leave out: no tiles, no block.
+          <div className="flex flex-col gap-4 border-t border-[color:var(--aqt-border)] pt-4 has-[>:last-child:empty]:hidden">
             <div className="flex items-center justify-between gap-2">
               <Eyebrow>{t("users.overview.lastTournament.lobbyRank")}</Eyebrow>
               {lobbySize ? (

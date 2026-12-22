@@ -5,10 +5,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import achievementsService from "@/services/achievements.service";
-import { useWorkspaceStore } from "@/stores/workspace.store";
 import { cn } from "@/lib/utils";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { FilterChip } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
@@ -72,8 +70,8 @@ const TileSection = ({
     <div className="flex items-baseline gap-3">
       <h2
         className={cn(
-          "m-0 font-display text-title font-bold text-[color:var(--aqt-fg)]",
-          rarity && "flex items-center gap-2.5 before:h-[0.9em] before:w-[3px] before:rounded-sm before:bg-[hsl(var(--rar))]"
+          "m-0 font-display text-title font-bold",
+          rarity ? "text-[hsl(var(--rar))]" : "text-[color:var(--aqt-fg)]"
         )}
       >
         {title}
@@ -92,10 +90,8 @@ const AchievementsCatalog = ({ initial }: Readonly<{ initial?: GameScopeInit }>)
   const t = useTranslations();
   const { searchParams, setParams } = useQueryParams({ resetOnChange: [] });
   const gameScope = useGameScope({ initial });
-  const workspaces = useWorkspaceStore((s) => s.workspaces);
   // One value carries the workspace dimension of the read and its cache key.
   const { axis, resolution } = gameScope;
-  const workspaceName = axis === "all" ? t("common.scope.all") : workspaces.find((w) => w.id === axis)?.name;
   // A multi page (spec §5): every game's rules under "all games", one game's under a game.
   const discipline = gameScope.game;
   const ready = resolution?.game.kind === "all" || resolution?.game.kind === "game";
@@ -233,7 +229,6 @@ const AchievementsCatalog = ({ initial }: Readonly<{ initial?: GameScopeInit }>)
   return (
     <div className="aqt-player space-y-6">
       <AchievementsHero
-        workspaceName={workspaceName}
         total={stats.total}
         rarestPct={stats.rarest}
         unlocks={stats.unlocks}
@@ -246,12 +241,12 @@ const AchievementsCatalog = ({ initial }: Readonly<{ initial?: GameScopeInit }>)
       />
 
       {/* Same toolbar shape as /tournaments: chips scroll on phones, one row from md. */}
-      <Card className="flex flex-col gap-2.5 p-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
+      <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
         {categories.length > 0 ? (
           <div
             role="group"
             aria-label={t("achievements.categoryFilter")}
-            className="-mx-2.5 flex items-center gap-2 overflow-x-auto px-2.5 pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
+            className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
           >
             <FilterChip
               active={categoryFilter === null}
@@ -298,11 +293,12 @@ const AchievementsCatalog = ({ initial }: Readonly<{ initial?: GameScopeInit }>)
               <SelectItem value="count">{t("achievements.sortHolders")}</SelectItem>
             </SelectContent>
           </Select>
-          <span className="aqt-tnum shrink-0 text-caption tabular-nums text-[color:var(--aqt-fg-dim)]" aria-live="polite">
-            {t("achievements.results", { count: visibleCount })}
+          {/* The title carries the whole catalog's size; this line speaks only once something narrows it. */}
+          <span className="aqt-tnum shrink-0 text-caption tabular-nums text-[color:var(--aqt-fg-dim)] empty:hidden" aria-live="polite">
+            {filtersActive ? t("achievements.results", { count: visibleCount }) : null}
           </span>
         </div>
-      </Card>
+      </div>
 
       {visibleCount === 0 ? (
         <PageStateCard

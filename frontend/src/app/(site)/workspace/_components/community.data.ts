@@ -1,6 +1,7 @@
 import { cache } from "react";
 
 import { displayStatus, getTournamentStatusMeta } from "@/lib/tournament/status";
+import { getFinishedTournaments } from "@/lib/tournament/finished";
 import tournamentService from "@/services/tournament.service";
 import type { Tournament } from "@/types/tournament.types";
 
@@ -32,6 +33,14 @@ export const getCommunityTournament = cache(
       null
     );
   }
+);
+
+/** Champions the page shows: one row of cards, twice over once there are enough of them. */
+const CHAMPIONS = 8;
+
+/** The community's last finished tournaments with who won them, newest first. */
+export const getCommunityChampions = cache((workspaceId: number) =>
+  getFinishedTournaments({ workspaceId, limit: CHAMPIONS })
 );
 
 /** The year the community ran its first tournament ("С 2019 года"). */

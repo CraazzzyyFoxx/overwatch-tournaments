@@ -6,9 +6,11 @@ import { useTranslations } from "next-intl";
 
 import { LinkTabs } from "@/components/kit/LinkTabs";
 import { Badge } from "@/components/ui/badge";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { TabsList, TabsTrigger } from "@/components/ui/tabs";
 
+import type { StageType } from "@/types/tournament.types";
+
+import { stageFormatOf } from "../_views/tournamentOverview.model";
 import type { BracketTabs } from "./bracketStages.model";
 
 /**
@@ -35,6 +37,15 @@ export function ViewTabs({
       </TabsTrigger>
     </TabsList>
   );
+}
+
+/** A stage's format in the reader's words; one the catalogue does not name keeps its code. */
+export function useStageFormatName(): (type: StageType) => string {
+  const t = useTranslations("tournamentDetail.overview.format.types");
+  return (type) => {
+    const format = stageFormatOf(type);
+    return format ? t(`${format}.name`) : type.replace(/_/g, " ");
+  };
 }
 
 type StagePanelHeaderProps = {
@@ -71,21 +82,17 @@ export function StagePanelHeader({
   const hasRail = bracketTabs !== undefined && bracketTabs.items.length > 1;
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] px-4 py-4 sm:items-center">
+    <div className="flex flex-wrap items-center justify-between gap-3">
       {hasRail ? (
-        <div className="flex min-w-0 flex-col items-start gap-2">
-          <div className="flex flex-wrap items-center gap-3">
-            <LinkTabs
-              variant="pill"
-              items={bracketTabs.items}
-              activeKey={bracketTabs.activeKey}
-              ariaLabel={t("tournamentDetail.stageTabsLabel")}
-            />
-            {railSuffix}
-          </div>
-          <Eyebrow as="p" tone="dim">
-            {subtitle}
-          </Eyebrow>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+          <LinkTabs
+            variant="pill"
+            items={bracketTabs.items}
+            activeKey={bracketTabs.activeKey}
+            ariaLabel={t("tournamentDetail.stageTabsLabel")}
+          />
+          {railSuffix}
+          <p className="text-body text-[color:var(--aqt-fg-muted)]">{subtitle}</p>
         </div>
       ) : (
         <div className="min-w-0">
@@ -97,9 +104,7 @@ export function StagePanelHeader({
               </Badge>
             )}
           </h3>
-          <Eyebrow as="p" tone="dim" className="mt-1">
-            {subtitle}
-          </Eyebrow>
+          <p className="mt-0.5 text-body text-[color:var(--aqt-fg-muted)]">{subtitle}</p>
         </div>
       )}
 

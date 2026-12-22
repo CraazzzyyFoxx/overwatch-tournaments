@@ -119,13 +119,10 @@ const TournamentList = ({ tournaments, selectedId, onSelect, showGames = false }
 
   return (
     <Card className="flex flex-col overflow-hidden min-[1081px]:absolute min-[1081px]:inset-0">
-      <div className="flex items-center justify-between gap-2 border-b border-[color:var(--aqt-border)] px-4 py-3">
+      <div className="border-b border-[color:var(--aqt-border)] px-4 py-3">
         <CardTitle asChild className="truncate font-display text-[color:var(--aqt-fg)]">
           <h2>{t("users.tournaments.list.title")}</h2>
         </CardTitle>
-        <span className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">
-          {t("users.tournaments.list.eventsCount", { count: String(tournaments.length) })}
-        </span>
       </div>
 
       <div className="flex flex-col gap-2.5 border-b border-[color:var(--aqt-border)] px-4 py-3">

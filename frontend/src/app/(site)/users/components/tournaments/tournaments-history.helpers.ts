@@ -21,14 +21,6 @@ export const tournamentAggregate = (t: UserTournament): TournamentAggregate => (
   mapsLost: t.maps_lost ?? 0
 });
 
-export type PlacementMedal = "gold" | "silver" | "bronze" | "none";
-export const placementMedal = (placement: number | null | undefined): PlacementMedal => {
-  if (placement === 1) return "gold";
-  if (placement === 2) return "silver";
-  if (placement === 3) return "bronze";
-  return "none";
-};
-
 /** Map winrate as a 0–100 percentage; null when the player played no maps. */
 export const mapsWinratePct = (mapsWon: number, mapsLost: number): number | null => {
   const total = mapsWon + mapsLost;

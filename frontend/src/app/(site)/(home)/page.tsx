@@ -9,13 +9,11 @@ import { resolveSiteMetadata } from "@/lib/site/metadata";
 import workspaceService from "@/services/workspace.service";
 
 import { CommunityPage } from "../workspace/_components/CommunityPage";
-import { Directory, DirectorySkeleton } from "./_components/Directory";
-import { HomeHero } from "./_components/HomeHero";
+import { Champions, ChampionsSkeleton } from "./_components/Champions";
+import { MyPanel } from "./_components/MyPanel";
 import { NowOnPlatform, NowSkeleton } from "./_components/NowOnPlatform";
-import { OrganizerBanner } from "./_components/OrganizerBanner";
-import { PlatformFeatures } from "./_components/PlatformFeatures";
 import { PlatformLeaders, PlatformLeadersSkeleton } from "./_components/PlatformLeaders";
-import { PlatformNumbers, PlatformNumbersSkeleton } from "./_components/PlatformNumbers";
+import { RecentResults, RecentResultsSkeleton } from "./_components/RecentResults";
 
 export async function generateMetadata(): Promise<Metadata> {
   // A tenant host's landing is its community page: the root layout already
@@ -64,8 +62,8 @@ async function tenantWorkspace() {
 /**
  * `/` is two pages. On a community host it IS that community's page — the
  * visitor came to the community, not to the platform. On the apex it is the
- * product's landing, for players, organizers and partners alike: what runs
- * now, the platform in figures, its communities, what it does, who leads.
+ * app's first screen: what runs now, the reader's own next step, who won last
+ * and how, who leads. What the platform is lives on `/get-workspace`.
  * Every section that reads the API sits behind its own Suspense boundary, so a
  * slow statistics read holds back one block, never the page.
  */
@@ -78,23 +76,25 @@ export default async function Home({
     return <CommunityPage workspace={workspace} ownHost discipline={discipline} />;
   }
 
+  const t = await getTranslations("nav.app");
   return (
-    <SectionStack className="mx-auto w-full max-w-7xl gap-[clamp(56px,7vw,96px)] pt-5">
-      <HomeHero />
+    <SectionStack>
+      <h1 className="sr-only">{t("home")}</h1>
       <Suspense fallback={<NowSkeleton />}>
         <NowOnPlatform />
       </Suspense>
-      <Suspense fallback={<PlatformNumbersSkeleton />}>
-        <PlatformNumbers />
+      <MyPanel />
+      <Suspense fallback={<ChampionsSkeleton />}>
+        <Champions />
       </Suspense>
-      <Suspense fallback={<DirectorySkeleton />}>
-        <Directory />
-      </Suspense>
-      <PlatformFeatures />
-      <Suspense fallback={<PlatformLeadersSkeleton />}>
-        <PlatformLeaders discipline={discipline} />
-      </Suspense>
-      <OrganizerBanner />
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-[var(--section-gap)] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
+        <Suspense fallback={<RecentResultsSkeleton />}>
+          <RecentResults />
+        </Suspense>
+        <Suspense fallback={<PlatformLeadersSkeleton />}>
+          <PlatformLeaders discipline={discipline} />
+        </Suspense>
+      </div>
     </SectionStack>
   );
 }

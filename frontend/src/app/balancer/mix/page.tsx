@@ -19,18 +19,16 @@ import {
 } from "@/app/balancer/mix/pickup-stats";
 import { useMixHistory } from "@/app/balancer/mix/useMixHistory";
 import { LinkTabs } from "@/components/kit/LinkTabs";
-import { HeroCoord, HeroStat, PageHero } from "@/components/site/PageHero";
+import { PageHero } from "@/components/site/PageHero";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Dialog } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { PageStateCard } from "@/components/ui/page-state-card";
-import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { useGameScope } from "@/hooks/useGameScope";
 import { usePermissions } from "@/hooks/usePermissions";
-import { useFormatter } from "@/lib/datetime/client";
 import { notify } from "@/lib/notify";
 import { showsGameMarks } from "@/lib/site/discipline-scope";
 import { customGameKeys, customGameService } from "@/services/custom-game.service";
@@ -52,7 +50,6 @@ export default function BalancerPickupListPage() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const t = useTranslations("mixes");
-  const format = useFormatter();
   const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
   const statsScope = useWorkspaceStore((state) => state.statsScope);
   const hostWorkspaceId = useWorkspaceStore((state) => state.hostLockedWorkspaceId);
@@ -212,17 +209,13 @@ export default function BalancerPickupListPage() {
     );
   }
 
-  const statValue = (value: number | undefined) =>
-    value === undefined ? <Skeleton className="h-8 w-14 motion-reduce:animate-none" /> : format.number(value);
   const totalsFailed = totalsQueries.some((query) => query.isError);
   const openLoading = pending || openQueries.some((query) => query.isLoading);
 
   return (
     <div className="flex w-full min-w-0 flex-col gap-6">
       <PageHero
-        eyebrow={!all && visibleWorkspaces[0] ? <HeroCoord>{visibleWorkspaces[0].name}</HeroCoord> : null}
         title={t("title")}
-        lede={t("description")}
         actions={
           canEdit && browsable ? (
             <Button size="lg" className="px-5" onClick={() => setCreateOpen(true)}>
@@ -231,14 +224,10 @@ export default function BalancerPickupListPage() {
             </Button>
           ) : null
         }
-        aside={
-          browsable && !totalsFailed ? (
-            <div className="flex flex-wrap gap-x-10 gap-y-5 lg:justify-end">
-              <HeroStat label={t("hero.mixes")} value={statValue(totals?.mixes)} />
-              <HeroStat label={t("hero.matches")} value={statValue(totals?.matches)} />
-              <HeroStat label={t("hero.players")} value={statValue(totals?.players)} />
-            </div>
-          ) : null
+        lede={
+          browsable && !totalsFailed && totals
+            ? t("hero.summary", { mixes: totals.mixes, matches: totals.matches, players: totals.players })
+            : undefined
         }
       />
 

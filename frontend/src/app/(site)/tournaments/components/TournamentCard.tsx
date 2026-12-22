@@ -1,19 +1,15 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-import { useCatalogEntities } from "@/hooks/useCatalogEntities";
-import { tournamentPicture } from "@/lib/tournament/art";
-import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { useTournamentPicture } from "@/hooks/useTournamentPicture";
 import { prizeAmount } from "@/lib/tournament/prizes";
 import { stageProgress } from "@/lib/tournament/stage-progress";
 import { getTournamentStatusMeta, displayStatus } from "@/lib/tournament/status";
 import { tournamentHref } from "@/lib/tournament/url";
 import { formatDateRange } from "@/lib/datetime";
 import { useFormatter } from "@/lib/datetime/client";
-import encounterService from "@/services/encounter.service";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { TournamentCover } from "@/components/tournaments/TournamentCover";
 import { Progress } from "@/components/ui/progress";
@@ -47,26 +43,15 @@ const TournamentCard = ({
   const isFinished = variant === "finished";
   const stage = stageProgress(tournament, displayStatus(tournament), t);
   const formation = primaryFormationMode(tournament);
-  const players = tournament.participants_count ?? 0;
-  const teams = tournament.teams_count;
-  // Only a card without a cover reads anything for its picture: the map last
-  // played in it, else its game's maps (one catalog read shared by every card
-  // of the game). A failed read counts as nothing to draw from.
-  // ponytail: one encounter read per uncovered card; a last-map field on the
-  // list's own read if pages grow.
-  const covered = Boolean(tournament.cover_image_url);
-  const latest = useQuery({
-    queryKey: tournamentQueryKeys.latestPlayed(tournament.id),
-    queryFn: ({ signal }) => encounterService.getLatestPlayed(tournament, { signal }),
-    enabled: !covered,
-    staleTime: 5 * 60_000
-  });
-  const catalog = useCatalogEntities(covered ? null : tournament.discipline, "map");
-  const picture = tournamentPicture(
-    tournament,
-    latest.isError ? null : latest.data,
-    catalog.isError ? [] : catalog.data
-  );
+  // A zero is a roster nobody entered yet, not a count; before play the applications say how it fills.
+  const counts = [
+    tournament.participants_count ? t("tournamentsList.card.playersCount", { count: tournament.participants_count }) : null,
+    tournament.teams_count ? t("tournamentsList.card.teamsCount", { count: tournament.teams_count }) : null,
+    variant === "upcoming" && tournament.registrations_count
+      ? t("workspace.applications", { count: tournament.registrations_count })
+      : null
+  ].filter(Boolean);
+  const picture = useTournamentPicture(tournament);
 
   return (
     <Link
@@ -110,12 +95,6 @@ const TournamentCard = ({
               <GameLabel code={tournament.discipline} games={games} />
             </>
           ) : null}
-          {formation && (
-            <>
-              <span aria-hidden className="text-[color:var(--aqt-fg-dim)]">·</span>
-              <span>{t(`common.formationMode.${formation}`)}</span>
-            </>
-          )}
           {tournament.prize_pool?.amount != null && (
             <>
               <span aria-hidden className="text-[color:var(--aqt-fg-dim)]">·</span>
@@ -137,14 +116,9 @@ const TournamentCard = ({
             )}
             {/* `ml-auto`: the counts hold the same corner whether or not a stage
                 label shares the row, so a mixed grid scans in one column. */}
-            <span className="aqt-tnum ml-auto flex items-center gap-1.5 text-[color:var(--aqt-fg-muted)]">
-              <span>{t("tournamentsList.card.playersCount", { count: players })}</span>
-              {teams != null ? (
-                <>
-                  <span aria-hidden className="text-[color:var(--aqt-fg-dim)]">·</span>
-                  <span>{t("tournamentsList.card.teamsCount", { count: teams })}</span>
-                </>
-              ) : null}
+            <span className="aqt-tnum ml-auto text-[color:var(--aqt-fg-muted)]">
+              {/* Nobody is in yet: how the teams will be made is what there is to say. */}
+              {counts.length > 0 ? counts.join(" · ") : formation ? t(`common.formationMode.${formation}`) : null}
             </span>
           </div>
           {isFinished ? null : (

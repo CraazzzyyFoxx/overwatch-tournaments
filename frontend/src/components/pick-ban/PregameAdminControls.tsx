@@ -701,7 +701,7 @@ export function PregameAdminControls({
               encounterId={encounterId}
               game={game}
               seats={seats}
-              positionLabel={t("round.label", { n: game.position })}
+              positionLabel={t("stage.map", { n: game.position })}
               onMutated={onMutated}
             />
           ))}

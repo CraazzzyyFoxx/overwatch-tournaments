@@ -91,7 +91,8 @@ describe("OverviewLastTournamentCard without recorded maps", () => {
     const html = render(tournament({ maps: 10, maps_won: 2, group_placement: 14, playtime: 6660 }));
 
     expect(html).not.toContain(en.users.overview.lastTournament.noData);
-    expect(html).toContain(en.users.overview.lastTournament.placed);
+    // No bracket place: the number is the place in the group, and says so.
+    expect(html).toContain(en.users.overview.lastTournament.placedGroup);
     expect(html).toContain(">14<");
   });
 });

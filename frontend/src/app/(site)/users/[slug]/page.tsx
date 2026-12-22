@@ -131,7 +131,11 @@ const getUserAndProfile = cache(async (slug: string, scope: StatsScope, game: st
   try {
     const user = await userService.getUserByName(decodePlayerSlug(slug));
     const profile = await userService.getUserProfile(user.id, game, scope);
-    return { user, profile };
+    // "All games" of a player of one game is that game: its own profile adds the role, the characters and the MVP
+    // reads, and no row needs a game mark. One that cannot be read (no division grid) leaves the cross-game profile.
+    const only = game === null && profile.games.length === 1 ? profile.games[0].discipline : null;
+    const own = only ? await userService.getUserProfile(user.id, only, scope).catch(() => null) : null;
+    return own ? { user, profile: own, game: only } : { user, profile, game };
   } catch (error) {
     if (isNotFoundError(error)) {
       notFound();
@@ -167,12 +171,12 @@ const UserHeaderSection = async ({
   slug: string;
   view: ProfileView;
 }) => {
-  const { user, profile } = await userAndProfile;
+  const { user, profile, game } = await userAndProfile;
   const canonical = new URL(`/users/${slug}`, SITE_URL_OBJ).toString();
   return (
     <>
       <ProfileJsonLd user={user} profile={profile} url={canonical} />
-      <UserHeader user={user} profile={profile} scope={view.scope} discipline={view.game} axis={view.axis} />
+      <UserHeader user={user} profile={profile} scope={view.scope} discipline={game} axis={view.axis} />
     </>
   );
 };
@@ -192,8 +196,8 @@ const PerGameTab = async ({
   /** `gameProfile` is the profile bound to `game` (role split, last-tournament dossier, per-game totals). */
   children: (game: string, gameProfile: UserProfile) => React.ReactNode;
 }) => {
-  const { user, profile } = await userAndProfile;
-  if (view.game !== null) return children(view.game, profile);
+  const { user, profile, game: own } = await userAndProfile;
+  if (own !== null) return children(own, profile);
   const game = blockGameOf(profile.games, view.init);
   if (game === null) return <UserProfileEmpty name={user.name} />;
   const tabs = (
@@ -255,14 +259,13 @@ const UserTournamentsTab = async ({
   userAndProfile: Promise<UserAndProfile>;
   view: ProfileView;
 }) => {
-  const { user, profile } = await userAndProfile;
+  const { user, game } = await userAndProfile;
   return (
     <UserTournamentsPage
       user={user}
-      profile={profile}
       scope={view.scope}
-      discipline={view.game}
-      showGames={view.game === null}
+      discipline={game}
+      showGames={game === null}
     />
   );
 };
@@ -278,19 +281,20 @@ const UserMatchesTab = async ({
   filters?: MatchesFilters;
   view: ProfileView;
 }) => {
-  const { user, profile } = await userAndProfile;
+  const { user, profile, game } = await userAndProfile;
   // The list spans every game; its summary sidebars are one game's, picked like the per-game tabs.
-  const summaryGame = view.game ?? blockGameOf(profile.games, view.init);
+  const summaryGame = game ?? blockGameOf(profile.games, view.init);
   return (
     <UserEncountersPage
       user={user}
       page={page}
-      filters={filters}
+      // MVP is one game's fact: no MVP filter across games.
+      filters={game === null ? { ...filters, mvp1: false } : filters}
       scope={view.scope}
-      discipline={view.game}
+      discipline={game}
       summaryGame={summaryGame}
       sidebarTabs={
-        view.game === null ? (
+        game === null ? (
           <ProfileGameTabs
             initial={view.init}
             games={orderPlayerGames(profile.games, view.init).map((entry) => entry.discipline)}
@@ -367,8 +371,8 @@ const UserLadderTab = async ({
  * the player has a linked account in it. A failed read hides the tab; the tab itself says why when opened by link.
  */
 const hasLadder = async (userAndProfile: Promise<UserAndProfile>, view: ProfileView) => {
-  const { user, profile } = await userAndProfile;
-  const game = view.game ?? blockGameOf(profile.games, view.init);
+  const { user, profile, game: own } = await userAndProfile;
+  const game = own ?? blockGameOf(profile.games, view.init);
   const collects = view.init.disciplines?.find((entry) => entry.code === game)?.capabilities.native_rank_collection;
   if (game === null || !collects) return false;
   const career = await userService.getUserCareer(user.id, game).catch(() => null);
@@ -384,15 +388,15 @@ const UserAchievementsTab = async ({
   selectedTournamentId?: string;
   view: ProfileView;
 }) => {
-  const { user, profile } = await userAndProfile;
+  const { user, profile, game } = await userAndProfile;
   return (
     <UserAchievementPage
       user={user}
       tournaments={tournamentOptions(profile.tournaments)}
       selectedTournamentId={selectedTournamentId}
       scope={view.scope}
-      discipline={view.game ?? undefined}
-      showGames={view.game === null}
+      discipline={game ?? undefined}
+      showGames={game === null}
     />
   );
 };
@@ -483,7 +487,7 @@ const ProfileBody = async ({
   view: ProfileView;
   children: React.ReactNode;
 }) => {
-  const { user, profile } = await userAndProfile;
+  const { user, profile, game } = await userAndProfile;
 
   // Any tournament at all — including a league or one still in progress, whose
   // final placement (and therefore `tournaments_count`) does not exist yet.
@@ -502,7 +506,7 @@ const ProfileBody = async ({
       badges={{
         tournaments: profile.tournaments_count ?? null,
         // Characters are one game's: no count across games.
-        heroes: view.game === null ? null : profile.characters_count,
+        heroes: game === null ? null : profile.characters_count,
         maps: profile.maps_total ?? null
       }}
     >
@@ -577,8 +581,7 @@ export default async function UserPage({
   const matchFilters: MatchesFilters = {
     result: mResult === "win" || mResult === "loss" || mResult === "draw" ? mResult : undefined,
     stage: mStage === "group" || mStage === "playoffs" || mStage === "finals" ? mStage : undefined,
-    // MVP is one game's fact: no MVP filter across games.
-    mvp1: view.game !== null && mMvp1 === "1",
+    mvp1: mMvp1 === "1",
     hasLogs: mLogs === "1",
     opponent: mOpp || undefined
   };

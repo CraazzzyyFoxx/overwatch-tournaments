@@ -1,15 +1,13 @@
 "use client";
 
 import Image from "@/components/ui/image";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Ban, Check, History, Shield, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
-import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import { cn } from "@/lib/utils";
 import { catalogInitials } from "@/lib/catalog/initials";
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
@@ -17,16 +15,14 @@ import type { PickBanEntry, PickBanEntryStatus, PickBanKind } from "@/types/tour
 
 import {
   characterClassOf,
-  classRank,
-  expiredBanIds,
+  groupItemsByClass,
   poolRoundGroups,
-  roundState,
   seatName,
   statusLabelKey,
   tileStatus,
-  type PickBanRoundState,
   type PickBanSeat
 } from "./pick-ban-model";
+import { PickBanItemThumb } from "./PickBanItemThumb";
 
 /** The catalog entity (character or map) a tile renders, reduced to the fields every entity carries. */
 export interface PickBanItemLike {
@@ -64,15 +60,17 @@ interface PickBanGridProps {
   /** The viewer's own blind draft: those tiles are marked, and a click removes them. */
   draftItemIds: ReadonlySet<number>;
   /**
-   * The discipline's declared `character_classes`: the order the class filter lists them in. Classes the
-   * catalog rows carry but the module does not declare follow; nothing is assumed while it is unknown.
+   * The discipline's declared `character_classes`: the order the heroes' columns stand in. Classes the catalog rows
+   * carry but the module does not declare follow; nothing is assumed while it is unknown.
    */
   characterClasses?: readonly string[];
   onSelect: (itemId: number) => void;
   /** The room's participations, to name who picked or protected a tile. */
   seats: PickBanSeat[];
-  /** Room-level header (back link, status, team matchup) merged into this card's top. */
-  header: React.ReactNode;
+  /** A room's own header merged into this card's top. */
+  header?: React.ReactNode;
+  /** What the viewer is asked to choose; without it the card names the pool. */
+  title?: string;
   /**
    * A `view-transition-name` per hero tile, for a room that animates a hero leaving the pool (the mix room names an
    * available tile so a ban or a pick can fly from it); unset, no tile is named.
@@ -82,7 +80,7 @@ interface PickBanGridProps {
   className?: string;
 }
 
-/** A map tile's status as coloured text: the same hue and glyph the step timeline uses per action. */
+/** A map tile's status as coloured text. */
 const STATUS_STYLE: Record<PickBanEntryStatus, { icon: LucideIcon | null; className: string }> = {
   available: { icon: null, className: "text-[color:var(--aqt-fg-muted)]" },
   banned: { icon: Ban, className: "text-[color:var(--aqt-rose)]" },
@@ -90,9 +88,33 @@ const STATUS_STYLE: Record<PickBanEntryStatus, { icon: LucideIcon | null; classN
   protected: { icon: Shield, className: "text-[color:var(--aqt-amber)]" }
 };
 
-/** Ties a locked round's tiles to the paragraph that explains why they are inert. */
-const lockedHintId = (round: number) => `pick-ban-round-${round}-locked`;
+/** Three candidates are three posters; a whole catalog is a wall of small ones. */
+function mapLayout(count: number): { grid: string; tile: string; name: string } {
+  if (count <= 4) {
+    return {
+      grid: "grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]",
+      tile: "h-32 sm:h-[clamp(11rem,33dvh,21rem)]",
+      name: "text-title"
+    };
+  }
+  if (count <= 12) {
+    return {
+      grid: "grid grid-cols-2 gap-3 sm:grid-cols-[repeat(auto-fill,minmax(14rem,1fr))]",
+      tile: "h-28 sm:h-40",
+      name: "text-body sm:text-title"
+    };
+  }
+  return {
+    grid: "grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]",
+    tile: "h-24",
+    name: "text-body"
+  };
+}
 
+/**
+ * What the step in play is chosen from: the round's maps as posters, or its heroes in a column per class. The rounds
+ * still to come follow as a line each; the ones behind belong to the room's own summary of the series.
+ */
 export function PickBanGrid({
   kind,
   pool,
@@ -106,81 +128,42 @@ export function PickBanGrid({
   onSelect,
   seats,
   header,
+  title,
   characterClasses = [],
   itemTransitionName,
-  className,
+  className
 }: Readonly<PickBanGridProps>) {
   const t = useTranslations("pickBan.room");
   const tCommon = useTranslations("common");
-  const [classFilter, setClassFilter] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const needle = query.trim().toLocaleLowerCase();
-  const roundGroups = poolRoundGroups(pool);
-  // The round whose bans bind the lobby: the one in play, or the last once
-  // nothing is. Hero only — a map ban stops mattering once its slot is decided.
-  const inForceRound =
-    kind === "hero" && roundGroups ? (currentRound ?? roundGroups.at(-1)?.round ?? null) : null;
-  const expiredBans =
-    roundGroups && inForceRound != null ? expiredBanIds(roundGroups, inForceRound) : new Set<number>();
   const itemName = (itemId: number) =>
     itemsById[itemId]?.name ?? t(`${kind}.itemNumber`, { id: itemId });
-  const classOf = (itemId: number) => characterClassOf(itemsById[itemId]);
 
-  const currentRoundRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => {
-    // Below `lg` the timeline stacks above the grid, so a Bo5 round-mode
-    // sequence leaves the live round well under the fold — and it moves as
-    // rounds resolve. Ref attached only to the "current" group, so a finished
-    // sequence (also `currentRound: null`) leaves this a no-op instead of
-    // yanking the reader away from the final order.
-    currentRoundRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [currentRound]);
-
-  // Class filter only applies to the Hero Pool -- maps have no class, and its
-  // grid keeps rendering the full flat list/round groups unfiltered.
-  const classCounts =
-    kind === "hero"
-      ? pool.reduce<Map<string, number>>((counts, entry) => {
-          const group = classOf(entry.item_id);
-          if (group) counts.set(group, (counts.get(group) ?? 0) + 1);
-          return counts;
-        }, new Map())
-      : null;
-  const classChips = classCounts
-    ? [...classCounts].sort(
-        ([left], [right]) =>
-          classRank(left, characterClasses) - classRank(right, characterClasses) ||
-          left.localeCompare(right)
-      )
-    : [];
-  const visibleEntries = (entries: PickBanEntry[]) =>
-    kind === "hero" && (classFilter !== null || needle !== "")
-      ? entries.filter(
-          (entry) =>
-            (classFilter === null || classOf(entry.item_id) === classFilter) &&
-            itemName(entry.item_id).toLocaleLowerCase().includes(needle)
-        )
+  const rounds = poolRoundGroups(pool);
+  const live = rounds?.find((group) => group.round === currentRound) ?? rounds?.at(-1) ?? null;
+  const later = currentRound == null ? [] : (rounds ?? []).filter((group) => group.round > currentRound);
+  const entries = live?.entries ?? pool;
+  const reserveItemId = live != null ? slotReserves.get(live.round) : undefined;
+  const shown =
+    kind === "hero" && needle !== ""
+      ? entries.filter((entry) => itemName(entry.item_id).toLocaleLowerCase().includes(needle))
       : entries;
+  const stateOf = (entry: PickBanEntry) =>
+    tileStatus(entry, { canSelect, currentRound, eligibleIds, draftItemIds });
   // Enter takes the one hero the search leaves selectable: typing a name is then the whole pick.
   const selectSoleMatch = () => {
-    const matches = visibleEntries(pool).filter(
-      (entry) => tileStatus(entry, { canSelect, currentRound, eligibleIds, draftItemIds }).selectable
-    );
+    const matches = shown.filter((entry) => stateOf(entry).selectable);
     if (needle !== "" && matches.length === 1) onSelect(matches[0].item_id);
   };
-  const poolLayoutClass =
-    kind === "hero"
-      ? "flex flex-wrap gap-2"
-      : "grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4";
+  const layout = mapLayout(entries.length);
 
-  /** `lockedRound` is the group's round when that round has not opened yet, else null. */
-  const tile = (entry: PickBanEntry, lockedRound: number | null) => {
+  const mapTile = (entry: PickBanEntry) => {
     const item = itemsById[entry.item_id];
-    const status = tileStatus(entry, { canSelect, currentRound, eligibleIds, draftItemIds });
-    const StatusIcon = STATUS_STYLE[entry.status].icon;
+    const status = stateOf(entry);
+    const { icon: StatusIcon, className: statusClass } = STATUS_STYLE[entry.status];
     const selected = selectedItemId === entry.item_id || status.drafted;
-    const dimmed = entry.status === "banned";
-    const initials = catalogInitials(itemName(entry.item_id));
+    const struck = entry.status === "banned";
 
     return (
       <RowButton
@@ -188,129 +171,102 @@ export function PickBanGrid({
         disabled={!status.selectable}
         aria-pressed={selected}
         title={
-          lockedRound != null
-            ? t("round.locked", { n: lockedRound })
-            : status.ineligible
-              ? t("rule.ineligible")
-              : entry.carried_from_round != null
-                ? t("carried.tooltip", { n: entry.carried_from_round })
-                : undefined
+          status.ineligible
+            ? t("rule.ineligible")
+            : entry.carried_from_round != null
+              ? t("carried.tooltip", { n: entry.carried_from_round })
+              : undefined
         }
-        aria-describedby={lockedRound != null ? lockedHintId(lockedRound) : undefined}
         onClick={() => onSelect(entry.item_id)}
         className={cn(
-          "group relative flex flex-col overflow-hidden rounded-xl border transition-shadow",
+          "relative isolate flex flex-col justify-end overflow-hidden rounded-xl border bg-[color:var(--aqt-card-2)] p-3 text-start transition-colors disabled:opacity-100",
+          layout.tile,
           selected
-            ? "border-[color:var(--aqt-teal)] ring-2 ring-[color:var(--aqt-teal)]/45"
+            ? "border-[color:var(--aqt-teal)] ring-2 ring-[color:var(--aqt-teal)]"
             : "border-[color:var(--aqt-border)]",
-          status.selectable ? "hover:border-[color:var(--aqt-teal)]/60" : null,
-          lockedRound != null ? "border-dashed opacity-55" : null,
-          status.ineligible ? "opacity-55 grayscale" : null,
-          // An unselectable tile reads as itself; only the states above dim it.
-          lockedRound == null && !status.ineligible ? "disabled:opacity-100" : null
+          status.selectable && "hover:border-[color:var(--aqt-teal)]",
+          status.ineligible && "opacity-55 grayscale disabled:opacity-55"
         )}
       >
-        <div className="relative h-20 w-full bg-[color:var(--aqt-card-2)] sm:h-24">
-          {item?.image_path ? (
-            <Image
-              src={item.image_path}
-              alt={item.name}
-              fill
-              sizes="(max-width: 640px) 50vw, (max-width: 1280px) 33vw, 25vw"
-              className={cn(
-                "object-cover transition-opacity",
-                dimmed ? "opacity-30 grayscale" : null,
-                lockedRound != null ? "opacity-45 saturate-50" : null
-              )}
-            />
-          ) : (
-            <span className="absolute inset-0 grid place-items-center font-onest text-lg font-semibold text-[color:var(--aqt-fg-faint)]">
-              {initials}
-            </span>
-          )}
-          {entry.action_index != null ? (
-            <span className="absolute left-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-md bg-black/65 text-xs font-semibold tabular-nums text-[color:var(--aqt-fg)]">
-              {entry.action_index + 1}
-            </span>
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-1.5 p-2.5">
-          <span
-            className={cn(
-              "truncate text-sm font-medium",
-              dimmed ? "line-through opacity-70" : null
-            )}
-          >
-            {itemName(entry.item_id)}
+        {item?.image_path ? (
+          <Image
+            src={item.image_path}
+            alt=""
+            fill
+            sizes="(max-width: 640px) 100vw, 33vw"
+            className={cn("-z-20 object-cover", struck && "opacity-25 grayscale")}
+          />
+        ) : (
+          <span className="absolute inset-0 -z-20 grid place-items-center font-display text-title font-bold text-[color:var(--aqt-fg-faint)]">
+            {catalogInitials(itemName(entry.item_id))}
           </span>
-          <span className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs">
-            <span
-              className={cn(
-                "inline-flex items-center gap-1 font-medium",
-                STATUS_STYLE[entry.status].className
-              )}
-            >
-              {StatusIcon ? <StatusIcon className="h-3 w-3" aria-hidden /> : null}
+        )}
+        <span
+          aria-hidden
+          className="absolute inset-x-0 bottom-0 -z-10 h-24 bg-gradient-to-t from-black/85 to-transparent"
+        />
+        {selected ? (
+          <span
+            aria-hidden
+            className="absolute end-3 top-3 grid size-7 place-items-center rounded-full bg-[color:var(--aqt-teal)] text-[color:var(--aqt-bg)]"
+          >
+            <Check className="size-4" strokeWidth={3} />
+          </span>
+        ) : null}
+        <span
+          className={cn(
+            "line-clamp-2 font-display font-bold leading-tight",
+            layout.name,
+            struck && "text-[color:var(--aqt-fg-muted)] line-through"
+          )}
+        >
+          {itemName(entry.item_id)}
+        </span>
+        {entry.status !== "available" || entry.carried_from_round != null ? (
+          <span className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-caption">
+            <span className={cn("inline-flex items-center gap-1 font-medium", statusClass)}>
+              {StatusIcon ? <StatusIcon className="size-3.5" aria-hidden /> : null}
               {t(statusLabelKey(entry))}
             </span>
-            {entry.carried_from_round != null ? (
-              <span
-                data-carried-from={entry.carried_from_round}
-                className="inline-flex items-center gap-1 text-[color:var(--aqt-fg-muted)]"
-              >
-                <History className="h-3 w-3" aria-hidden />
-                {t("carried.badge", { n: entry.carried_from_round })}
-              </span>
-            ) : entry.picked_by_kind === "team" ? (
-              <span className="text-[color:var(--aqt-fg-muted)]">
-                {t("by.team", { team: seatName(seats, entry.picked_by_team_id) })}
-              </span>
-            ) : entry.picked_by_kind === "decider" || entry.picked_by_kind === "admin" ? (
-              <span className="text-[color:var(--aqt-fg-muted)]">{t(`by.${entry.picked_by_kind}`)}</span>
-            ) : null}
-            {entry.protected_by_kind === "team" ? (
-              <span className="text-[color:var(--aqt-fg-muted)]">
-                {t("protectedBy.team", { team: seatName(seats, entry.protected_by_team_id) })}
-              </span>
-            ) : null}
+            <span className="text-[color:var(--aqt-fg-muted)]">
+              {entry.carried_from_round != null ? (
+                <span data-carried-from={entry.carried_from_round} className="inline-flex items-center gap-1">
+                  <History className="size-3.5" aria-hidden />
+                  {t("carried.badge", { n: entry.carried_from_round })}
+                </span>
+              ) : entry.picked_by_kind === "team" ? (
+                t("by.team", { team: seatName(seats, entry.picked_by_team_id) })
+              ) : entry.picked_by_kind === "decider" || entry.picked_by_kind === "admin" ? (
+                t(`by.${entry.picked_by_kind}`)
+              ) : entry.protected_by_kind === "team" ? (
+                t("protectedBy.team", { team: seatName(seats, entry.protected_by_team_id) })
+              ) : null}
+            </span>
           </span>
-        </div>
+        ) : null}
       </RowButton>
     );
   };
 
   /**
-   * Icon-only Hero Pool tile: a bare round portrait, no name/status text on the
-   * card. The hero name lives in `title`/`aria-label` instead of visible copy —
-   * this tile optimizes for density, not for a status legend.
-   *
-   * A `protected` hero is NOT drawn as a taken one: the hero is safe from the
-   * opponent's ban and stays perfectly playable, so it keeps its colour and
-   * wears an amber shield. A ban CARRIED from an earlier map wears a clock
-   * instead — nobody spent it here, and a captain hunting for who banned it
-   * would otherwise find no step that did.
+   * A hero's portrait over the name. A `protected` hero is NOT drawn as a taken one: it is safe from the opponent's
+   * ban and stays playable, so it keeps its colour and wears an amber shield. A ban CARRIED from an earlier map wears
+   * a clock: nobody spent it here, and a captain hunting for who did would find no step.
    */
-  const heroTile = (entry: PickBanEntry, lockedRound: number | null) => {
-    const item = itemsById[entry.item_id];
-    const status = tileStatus(entry, { canSelect, currentRound, eligibleIds, draftItemIds });
+  const heroTile = (entry: PickBanEntry) => {
+    const status = stateOf(entry);
     const selected = selectedItemId === entry.item_id || status.drafted;
     const shielded = entry.status === "protected";
     // Out of play for the rest of the round, whoever took it and however.
     const taken = entry.status !== "available" && !shielded;
     const carried = entry.carried_from_round;
-    // Banned on an earlier map, and its `lifetime` no longer reaches the round in force.
-    const expired = expiredBans.has(entry.id);
     const name = itemName(entry.item_id);
-    // Only a RULE, an expiry or an origin gets to replace the name in the
-    // tooltip: a not-yet-open round already explains itself through
-    // `aria-describedby`, and the name is this tile's only label.
+    // Only a rule or an origin gets to replace the name in the tooltip.
     const note = status.ineligible
       ? t("rule.ineligible")
-      : expired
-        ? t("round.banExpired")
-        : carried != null
-          ? t("carried.tooltip", { n: carried })
-          : null;
+      : carried != null
+        ? t("carried.tooltip", { n: carried })
+        : null;
 
     return (
       <RowButton
@@ -319,89 +275,101 @@ export function PickBanGrid({
         aria-pressed={selected}
         aria-label={`${name} — ${t(statusLabelKey(entry))}${note != null ? ` — ${note}` : ""}`}
         title={note ?? name}
-        aria-describedby={lockedRound != null ? lockedHintId(lockedRound) : undefined}
         onClick={() => onSelect(entry.item_id)}
-        style={itemTransitionName ? { viewTransitionName: itemTransitionName(entry) } : undefined}
         className={cn(
-          "group relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border p-0.5 transition-shadow",
-          selected
-            ? "border-[color:var(--aqt-teal)] ring-2 ring-[color:var(--aqt-teal)]/45"
-            : shielded
-              ? "border-[color:var(--aqt-amber)]/70"
-              : "border-[color:var(--aqt-border)]",
-          status.selectable ? "hover:border-[color:var(--aqt-teal)]/60" : null,
-          lockedRound != null ? "border-dashed opacity-55" : null,
-          status.ineligible ? "opacity-55 grayscale" : null,
-          expired ? "opacity-45" : null,
-          lockedRound == null && !status.ineligible && !expired ? "disabled:opacity-100" : null
+          "group flex w-18 flex-col items-center gap-1 rounded-lg disabled:opacity-100",
+          status.ineligible && "opacity-40 grayscale disabled:opacity-40"
         )}
       >
-        {/* One frame: the tile's border carries the state; the portrait drops its own and fills the circle. */}
-        <CatalogEntityImage
-          entity={{ name, image_path: item?.image_path ?? null }}
-          size={42}
+        <span
+          style={itemTransitionName ? { viewTransitionName: itemTransitionName(entry) } : undefined}
           className={cn(
-            "border-0 transition-opacity",
-            taken ? "opacity-40 grayscale" : null,
-            lockedRound != null ? "opacity-45 saturate-50" : null
+            "relative grid size-14 place-items-center rounded-full border p-0.5 transition-shadow",
+            selected
+              ? "border-[color:var(--aqt-teal)] ring-2 ring-[color:var(--aqt-teal)]"
+              : shielded
+                ? "border-[color:var(--aqt-amber)]"
+                : "border-[color:var(--aqt-border-2)]",
+            status.selectable && "group-hover:border-[color:var(--aqt-teal)]"
           )}
-        />
-        {taken ? (
-          <span className="absolute inset-0 grid place-items-center" aria-hidden>
+        >
+          <CatalogEntityImage
+            entity={{ name, image_path: itemsById[entry.item_id]?.image_path ?? null }}
+            size={50}
+            className={cn("border-0", taken && "opacity-35 grayscale")}
+          />
+          {taken ? (
             <Ban
-              className={cn(
-                "h-[70%] w-[70%]",
-                expired ? "text-[color:var(--aqt-fg-faint)]" : "text-[color:var(--aqt-rose)]"
-              )}
+              aria-hidden
+              className="absolute size-10 text-[color:var(--aqt-rose)]"
               strokeWidth={1.25}
             />
-          </span>
-        ) : null}
-        {shielded ? (
-          // Corner badge, not an overlay: the portrait has to stay readable,
-          // because this hero is still in the game.
-          <span
-            aria-hidden
-            className="absolute -bottom-0.5 -left-0.5 grid h-4 w-4 place-items-center rounded-full bg-[color:var(--aqt-card)] ring-1 ring-[color:var(--aqt-amber)]/70"
-          >
-            <Shield className="h-2.5 w-2.5 text-[color:var(--aqt-amber)]" />
-          </span>
-        ) : null}
-        {carried != null ? (
-          <span
-            aria-hidden
-            data-carried-from={carried}
-            className="absolute -bottom-0.5 -left-0.5 grid h-4 w-4 place-items-center rounded-full bg-[color:var(--aqt-card)] ring-1 ring-[color:var(--aqt-fg-faint)]/70"
-          >
-            <History className="h-2.5 w-2.5 text-[color:var(--aqt-fg-muted)]" />
-          </span>
-        ) : null}
-        {entry.action_index != null ? (
-          <span className="absolute -right-0.5 -top-0.5 grid h-4 w-4 place-items-center rounded-full bg-black/70 text-label font-semibold tabular-nums text-[color:var(--aqt-fg)]">
-            {entry.action_index + 1}
-          </span>
-        ) : null}
+          ) : null}
+          {shielded || carried != null ? (
+            <span
+              aria-hidden
+              data-carried-from={carried ?? undefined}
+              className={cn(
+                "absolute -bottom-0.5 -end-0.5 grid size-5 place-items-center rounded-full bg-[color:var(--aqt-card)] ring-1",
+                shielded
+                  ? "text-[color:var(--aqt-amber)] ring-[color:var(--aqt-amber)]"
+                  : "text-[color:var(--aqt-fg-muted)] ring-[color:var(--aqt-border-3)]"
+              )}
+            >
+              {shielded ? <Shield className="size-3" /> : <History className="size-3" />}
+            </span>
+          ) : null}
+        </span>
+        <span
+          className={cn(
+            // A touch wider than the tile: "Widowmaker" stays one word.
+            "-mx-1 line-clamp-2 self-stretch text-balance text-center text-label leading-tight wrap-anywhere",
+            selected
+              ? "font-semibold text-[color:var(--aqt-teal)]"
+              : taken
+                ? "text-[color:var(--aqt-fg-dim)] line-through"
+                : "text-[color:var(--aqt-fg-muted)]"
+          )}
+        >
+          {name}
+        </span>
       </RowButton>
     );
   };
-  const renderTile = kind === "hero" ? heroTile : tile;
+
+  const classes =
+    kind === "hero"
+      ? groupItemsByClass(
+          shown.map((entry) => ({
+            entry,
+            itemId: entry.item_id,
+            name: itemName(entry.item_id),
+            group: characterClassOf(itemsById[entry.item_id])
+          })),
+          characterClasses
+        )
+      : [];
+  const classLabel = (code: string | null) => {
+    if (code == null) return t("heroBans.roleUnknown");
+    // A class code is catalog data; only a code that happens to have a localized word gets one.
+    const key = `roles.${code}` as "roles.tank";
+    return tCommon.has(key) ? tCommon(key) : code;
+  };
 
   return (
     <Card className={className}>
       <CardHeader className="flex flex-col gap-4 pb-3">
         {header}
-        <div className="flex flex-row items-center justify-between gap-2 border-t border-[color:var(--aqt-border)] pt-4">
-          <CardTitle>{t(`${kind}.title`)}</CardTitle>
-          {roundGroups ? (
-            <span className="text-sm text-[color:var(--aqt-fg-muted)]">
-              {t("round.inPlayCount", { count: roundGroups.length })}
-            </span>
-          ) : null}
-        </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5">
-        {kind === "hero" ? (
-          <div className="flex flex-wrap items-center gap-2">
+        <div
+          className={cn(
+            "flex flex-wrap items-center justify-between gap-x-4 gap-y-2",
+            header != null && "border-t border-[color:var(--aqt-border)] pt-4"
+          )}
+        >
+          <CardTitle asChild className="font-display text-title font-bold">
+            <h2>{title ?? t(`${kind}.title`)}</h2>
+          </CardTitle>
+          {kind === "hero" ? (
             <SearchField
               label={t("hero.search")}
               placeholder={t("hero.search")}
@@ -418,132 +386,67 @@ export function PickBanGrid({
               }}
               containerClassName="w-full sm:w-56"
             />
-            {classChips.length > 0 ? (
-              <FilterChipGroup label={tCommon("filters")}>
-                <FilterChip
-                  active={classFilter === null}
-                  count={pool.length}
-                  onClick={() => setClassFilter(null)}
-                >
-                  {tCommon("all")}
-                </FilterChip>
-                {classChips.map(([code, count]) => {
-                  // A class code is catalog data; only a code that happens to have a localized word gets one.
-                  const key = `roles.${code}` as "roles.tank";
-                  return (
-                    <FilterChip
-                      key={code}
-                      className="capitalize"
-                      active={classFilter === code}
-                      count={count}
-                      onClick={() => setClassFilter(code)}
-                    >
-                      {tCommon.has(key) ? tCommon(key) : code}
-                    </FilterChip>
-                  );
-                })}
-              </FilterChipGroup>
-            ) : null}
-          </div>
+          ) : reserveItemId != null ? (
+            <span className="text-body text-[color:var(--aqt-fg-muted)]">
+              {t("round.reserve", { item: itemName(reserveItemId) })}
+            </span>
+          ) : null}
+        </div>
+      </CardHeader>
+      <CardContent className="@container flex flex-col gap-5">
+        {shown.length === 0 && needle !== "" ? (
+          <p className="text-body text-[color:var(--aqt-fg-muted)]">
+            {t("hero.noMatches", { query: query.trim() })}
+          </p>
         ) : null}
-
-        {needle !== "" && visibleEntries(pool).length === 0 ? (
-          <p className="text-sm text-[color:var(--aqt-fg-muted)]">{t("hero.noMatches", { query: query.trim() })}</p>
-        ) : null}
-
-        {roundGroups === null ? (
-          <div className={poolLayoutClass}>
-            {visibleEntries(pool).map((entry) => renderTile(entry, null))}
+        {kind === "map" ? (
+          <div data-pick-ban-round={live?.round} className={layout.grid}>
+            {shown.map(mapTile)}
           </div>
         ) : (
-          roundGroups.map((group) => {
-            const state = roundState(group, currentRound);
-            const locked = state === "upcoming";
-            // Absent, not null, for a round that named no reserve — so this is
-            // undefined for most rounds and the caption is skipped entirely
-            // rather than rendered with nothing after it.
-            const reserveItemId = slotReserves.get(group.round);
-            // How many of an earlier round's bans still bind the round in force.
-            const bans =
-              inForceRound != null && group.round < inForceRound
-                ? visibleEntries(group.entries).filter((entry) => entry.status === "banned")
-                : [];
-            const activeBans = bans.filter((entry) => !expiredBans.has(entry.id)).length;
-            return (
-              <div
-                key={group.round}
-                data-pick-ban-round={group.round}
-                ref={state === "current" ? currentRoundRef : undefined}
-                aria-current={state === "current" ? "step" : undefined}
-                className="flex flex-col gap-2"
-              >
-                <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                  <PickBanRoundLabel round={group.round} state={state} />
-                  {bans.length > 0 ? (
-                    <span
-                      className={cn(
-                        "inline-flex items-center gap-1 text-xs",
-                        activeBans > 0
-                          ? "text-[color:var(--aqt-rose)]"
-                          : "text-[color:var(--aqt-fg-faint)]"
-                      )}
-                    >
-                      <Ban className="h-3 w-3" aria-hidden />
-                      {t("round.activeBans", { active: activeBans, total: bans.length })}
-                    </span>
-                  ) : null}
-                </div>
-                {locked ? (
-                  <p
-                    id={lockedHintId(group.round)}
-                    className="text-xs text-[color:var(--aqt-fg-muted)]"
-                  >
-                    {t("round.locked", { n: group.round })}
-                  </p>
+          // A column per class, as wide as it has heroes: they all end on the same row, and every one is in view.
+          <div data-pick-ban-round={live?.round} className="flex flex-col gap-x-6 gap-y-5 @3xl:flex-row">
+            {classes.map(({ group: code, items: heroes }) => (
+              <div key={code ?? ""} className="min-w-18" style={{ flexGrow: heroes.length, flexBasis: 0 }}>
+                {classes.length > 1 || code != null ? (
+                  <h3 className="mb-2.5 text-caption text-[color:var(--aqt-fg-muted)]">
+                    <span className="font-semibold capitalize text-[color:var(--aqt-fg)]">{classLabel(code)}</span>{" "}
+                    <span className="tabular-nums">{heroes.length}</span>
+                  </h3>
                 ) : null}
-                {reserveItemId != null ? (
-                  <p className="text-xs text-[color:var(--aqt-fg-muted)]">
-                    {t("round.reserve", { item: itemName(reserveItemId) })}
-                  </p>
-                ) : null}
-                <div className={poolLayoutClass}>
-                  {visibleEntries(group.entries).map((entry) =>
-                    renderTile(entry, locked ? group.round : null)
-                  )}
+                <div className="flex flex-wrap gap-y-3">
+                  {heroes.map(({ entry }) => heroTile(entry))}
                 </div>
               </div>
-            );
-          })
+            ))}
+          </div>
         )}
+        {later.length > 0 ? (
+          <ul className="flex flex-col gap-2 border-t border-[color:var(--aqt-border)] pt-4">
+            {later.map((group) => (
+              <li
+                key={group.round}
+                data-pick-ban-later={group.round}
+                title={t("round.locked", { n: group.round })}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption text-[color:var(--aqt-fg-muted)]"
+              >
+                <span className="w-16 shrink-0 font-semibold">{t("stage.map", { n: group.round })}</span>
+                {group.entries.map((entry) => (
+                  <span key={entry.id} className="flex min-w-0 items-center gap-1.5">
+                    <PickBanItemThumb
+                      kind={kind}
+                      item={itemsById[entry.item_id]}
+                      name={itemName(entry.item_id)}
+                      size={22}
+                    />
+                    <span className="truncate">{itemName(entry.item_id)}</span>
+                  </span>
+                ))}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </CardContent>
     </Card>
-  );
-}
-
-const ROUND_STATE_CLASS: Record<PickBanRoundState, string> = {
-  current: "text-[color:var(--aqt-teal)]",
-  resolved: "text-[color:var(--aqt-fg-muted)]",
-  upcoming: "text-[color:var(--aqt-fg-muted)]"
-};
-
-/**
- * A round's heading, shared by the pool and the step timeline so both say it
- * the same way: the number, then where the round stands as coloured text — a
- * dot while it is live, a check once it is decided, nothing while it waits.
- */
-export function PickBanRoundLabel({
-  round,
-  state
-}: Readonly<{ round: number; state: PickBanRoundState }>) {
-  const t = useTranslations("pickBan.room");
-  return (
-    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-      <span className="text-sm font-semibold">{t("round.label", { n: round })}</span>
-      <span className={cn("inline-flex items-center gap-1.5 text-xs", ROUND_STATE_CLASS[state])}>
-        {state === "current" ? <StatusDot /> : null}
-        {state === "resolved" ? <Check className="h-3 w-3" aria-hidden /> : null}
-        {t(`round.${state}`)}
-      </span>
-    </div>
   );
 }

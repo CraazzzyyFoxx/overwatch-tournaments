@@ -5,7 +5,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   buildSeriesSlots,
-  countMapWins,
   encounterSeatScore,
   formatCloseness,
   formatSeriesClock,
@@ -406,7 +405,6 @@ describe("lib/encounter/detail.ts → generic detail + overwatch series", () => 
           },
         match: slot.match && { ...oldMatchHeader(slot.match), map: oldMap(slot.match.map, true) }
       })),
-      map_wins: countMapWins(encounter),
       verdict: getSeriesVerdict(encounter),
       series_seconds: seconds,
       series_clock: formatSeriesClock(seconds, { h: "h", m: "m", s: "s" }),
@@ -437,8 +435,11 @@ describe("lib/encounter/detail.ts → generic detail + overwatch series", () => 
     } & Record<string, unknown>;
     type Aggregate = { participations: Record<string, unknown>[] } & Record<string, unknown>;
     const capturedAggregate = expected.aggregate_series_stats as Aggregate | null;
+    // The page no longer counts map wins: the header reads the seats' own scores.
+    const { map_wins: _mapWins, ...kept } = expected;
+    void _mapWins;
     const captured = {
-      ...expected,
+      ...kept,
       series_slots: (expected.series_slots as Slot[]).map((slot) => ({
         ...slot,
         game:

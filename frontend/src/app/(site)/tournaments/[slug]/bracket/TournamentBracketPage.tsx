@@ -196,7 +196,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
     <>
       <ConnectionIndicator
         connectionState={connectionState}
-        className="pointer-events-none fixed bottom-4 start-4 z-30"
+        className="pointer-events-none fixed bottom-[calc(1rem+var(--aqt-bottom-nav-h))] start-[calc(1rem+var(--aqt-page-start))] z-30"
       />
       <div className="grid w-full min-w-0 max-w-full gap-4 *:min-w-0" data-page-section="bracket">
         {loadState.isUpdating && loadState.kind !== "refresh-error" ? <UpdatingBadge /> : null}

@@ -3,19 +3,15 @@
 import { useTranslations } from "next-intl";
 
 import Image from "@/components/ui/image";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import type { TournamentSponsor } from "@/types/tournament.types";
 
-/**
- * The sponsors along the hero's bottom edge. The ground is opaque: the hero's cover runs under it, and a logo on
- * somebody else's artwork cannot be read.
- */
+/** Who backs the tournament, under its name on every section: the header is the same height on all of them. */
 export function SponsorStrip({ sponsors }: Readonly<{ sponsors: readonly TournamentSponsor[] }>) {
   const t = useTranslations("tournamentDetail.sponsors");
   return (
-    <div className="flex flex-wrap items-center gap-x-9 gap-y-2 border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] px-6 py-3 md:px-10">
-      <Eyebrow as="h2">{t("title")}</Eyebrow>
-      <ul className="flex min-w-0 flex-wrap items-center gap-x-9 gap-y-2">
+    <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
+      <h2 className="text-caption text-[color:var(--aqt-fg-muted)]">{t("title")}</h2>
+      <ul className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-1">
         {sponsors.map((sponsor) => (
           <li key={sponsor.id} className="min-w-0">
             {sponsor.url ? (
@@ -52,12 +48,10 @@ function SponsorMark({ sponsor }: Readonly<{ sponsor: TournamentSponsor }>) {
           className="h-8 w-auto max-w-40 object-contain"
         />
       ) : (
-        <span className="min-w-0 font-onest text-ui font-semibold wrap-break-word">
-          {sponsor.name}
-        </span>
+        <span className="min-w-0 text-ui font-semibold wrap-break-word">{sponsor.name}</span>
       )}
       {sponsor.label ? (
-        <span className="min-w-0 text-label wrap-break-word text-[color:var(--aqt-fg-muted)]">
+        <span className="min-w-0 text-caption wrap-break-word text-[color:var(--aqt-fg-muted)]">
           {sponsor.label}
         </span>
       ) : null}

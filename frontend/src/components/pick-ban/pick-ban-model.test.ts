@@ -21,7 +21,6 @@ import {
   characterClassOf,
   duplicateItemIds,
   eligibleItemIds,
-  expiredBanIds,
   gameAtPosition,
   groupItemsByClass,
   isSessionActive,
@@ -30,11 +29,9 @@ import {
   pickBanReserveMap,
   pickedItemsInOrder,
   poolRoundGroups,
-  roundState,
   seriesMatchesByPosition,
   statusLabelKey,
   stepDeadlineMs,
-  stepRoundGroups,
   stepSubmissions,
   stepSummary,
   tileStatus,
@@ -214,30 +211,6 @@ describe("stepSummary", () => {
     const summary = stepSummary(step({ index: 4, action: "decider", actors: [null] }));
     expect(summary.system).toBe(true);
     expect(summary.actors).toEqual([]);
-  });
-});
-
-describe("stepRoundGroups", () => {
-  it("groups the resolved steps by the round each one belongs to", () => {
-    const sequence = [
-      step({ index: 0, round: 1 }),
-      step({ index: 1, round: 1, actors: [HOME, AWAY], count: 2, blind: true }),
-      step({ index: 2, round: 2 }),
-      step({ index: 3, round: 2 })
-    ];
-    expect(
-      stepRoundGroups(sequence)?.map(({ round, steps }) => ({
-        round,
-        indices: steps.map((resolved) => resolved.index)
-      }))
-    ).toEqual([
-      { round: 1, indices: [0, 1] },
-      { round: 2, indices: [2, 3] }
-    ]);
-  });
-
-  it("returns null for a flat (round-less) sequence", () => {
-    expect(stepRoundGroups([step({ index: 0, round: null })])).toBeNull();
   });
 });
 
@@ -508,30 +481,6 @@ describe("carried and banned entries", () => {
     const flat = [entry({ item_id: 7, round: null, status: "banned" })];
     expect(bannedEntries(flat, 3).map((e) => e.item_id)).toEqual([7]);
     expect(bannedEntries(flat, null).map((e) => e.item_id)).toEqual([7]);
-  });
-});
-
-describe("expiredBanIds", () => {
-  // Round 1 bans 101 (lifetime 2) and 102 (lifetime 1); round 2 carries 101 and
-  // bans 102 afresh; round 3 is in force and still carries only round 2's 102.
-  const groups =
-    poolRoundGroups([
-      entry({ id: 1, item_id: 101, round: 1, status: "banned" }),
-      entry({ id: 2, item_id: 102, round: 1, status: "banned" }),
-      entry({ id: 3, item_id: 101, round: 2, status: "banned", carried_from_round: 1 }),
-      entry({ id: 4, item_id: 102, round: 2, status: "banned" }),
-      entry({ id: 5, item_id: 102, round: 3, status: "banned", carried_from_round: 2 }),
-      entry({ id: 6, item_id: 103, round: 3, status: "banned" }),
-      entry({ id: 7, item_id: 104, round: 3, status: "available" })
-    ]) ?? [];
-
-  it("expires an earlier ban the round in force no longer carries, wherever it is shown", () => {
-    expect([...expiredBanIds(groups, 3)].sort()).toEqual([1, 2, 3]);
-  });
-
-  it("keys by origin round, so a re-ban of the same hero does not revive the old one", () => {
-    expect(expiredBanIds(groups, 3).has(4)).toBe(false);
-    expect(expiredBanIds(groups, 2)).toEqual(new Set([2]));
   });
 });
 
@@ -878,29 +827,6 @@ describe("poolRoundGroups", () => {
 
   it("returns null for a flat (round-less) pool", () => {
     expect(poolRoundGroups([entry({ round: null })])).toBeNull();
-  });
-});
-
-describe("roundState", () => {
-  const groups = poolRoundGroups(roundPool()) ?? [];
-
-  it("separates resolved, current and not-yet-open rounds", () => {
-    expect(roundState(groups[0], 2)).toBe("resolved");
-    expect(roundState(groups[1], 2)).toBe("current");
-    expect(roundState(groups[2], 2)).toBe("upcoming");
-  });
-
-  it("calls every round resolved once the sequence is complete", () => {
-    // A completed round-mode session reports `current_round: null`, exactly
-    // like a flat one, so nothing may be inferred from the null itself.
-    const finished = poolRoundGroups(
-      roundPool().map((e) => (e.status === "available" ? { ...e, status: "banned" as const } : e))
-    );
-    expect(finished?.map((group) => roundState(group, null))).toEqual([
-      "resolved",
-      "resolved",
-      "resolved"
-    ]);
   });
 });
 

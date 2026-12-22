@@ -3,23 +3,13 @@ import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
-import { TeamLogo } from "@/components/TeamName";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
+import { StatBand } from "@/components/site/StatBand";
 import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
-import {
-  BOARD,
-  BOARD_CENTER,
-  BOARD_SIDE,
-  BOARD_SIDE_TWO,
-  CARD_SUB,
-  HEADER_CARD,
-  HEADER_FOOT,
-  HEADER_TOP,
-  SIDE_TEXT
-} from "@/components/match/EncounterAtoms";
+import { HEADER, HEADER_TOP } from "@/components/match/EncounterAtoms";
+import { SeriesBoard } from "@/components/match/SeriesBoard";
 import { buildSeriesSlots, getSeriesVerdict, type SeriesSlot } from "@/lib/encounter/detail";
-import { duelSeats, seatTeam, type Duel, type DuelSlot } from "@/lib/encounter/seats";
+import { duelSeats, type Duel } from "@/lib/encounter/seats";
 
 export type EncounterHeaderFact = { label: string; value: string; sub?: string };
 
@@ -31,12 +21,15 @@ export type EncounterHeaderFact = { label: string; value: string; sub?: string }
  */
 export default function EncounterHeader({
   encounter,
+  picture,
   crumbs,
   actions,
   pills,
   facts
 }: Readonly<{
   encounter: Encounter;
+  /** The map that decided the series, behind the board. */
+  picture: string | null | undefined;
   crumbs: ReactNode;
   actions: ReactNode;
   /** Chips for states that want attention; nothing is rendered without one. */
@@ -53,16 +46,13 @@ export default function EncounterHeader({
   };
 
   return (
-    <Card asChild className={HEADER_CARD}>
-      <header>
+    <>
+      <ObjectBackdrop src={picture} kind="field" />
+      <header data-over-art="" className={HEADER}>
         <div className={HEADER_TOP}>
-          <div
-            className={eyebrowClass(
-              "faint",
-              "flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 font-normal"
-            )}
-          >
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-[color:var(--aqt-fg-muted)]">
             {crumbs}
+            {pills}
           </div>
           <div className="flex flex-wrap items-center gap-2">{actions}</div>
         </div>
@@ -72,76 +62,57 @@ export default function EncounterHeader({
         <h1 className="sr-only">
           {t("encounters.detail.heroTitle", { first: names.one, second: names.two })}
         </h1>
-        <div className={BOARD}>
-          <TeamBlock seat={seatOne} slot={1} />
-          <div className={BOARD_CENTER}>
-            <p className="flex items-baseline gap-3 font-display text-display font-bold leading-none tabular-nums">
-              <span className={SIDE_TEXT[1]}>{seatOne?.score ?? 0}</span>
-              <span aria-hidden className="text-title text-[color:var(--aqt-fg-faint)]">
-                :
-              </span>
-              <span className={SIDE_TEXT[2]}>{seatTwo?.score ?? 0}</span>
-            </p>
-            <p className={eyebrowClass("faint", "text-center")}>
-              {verdict.outcome === "win"
-                ? t("encounters.detail.verdictWin", {
-                    team: verdict.winner === 1 ? names.one : names.two
-                  })
-                : verdict.outcome === "draw"
-                  ? t("encounters.detail.verdictDraw")
-                  : t("encounters.detail.verdictPending")}
-            </p>
-            <MapPips slots={slots} teams={encounter.teams} names={names} />
-          </div>
-          <TeamBlock seat={seatTwo} slot={2} />
-        </div>
+        <SeriesBoard
+          seats={[seatOne, seatTwo]}
+          score={{ one: seatOne?.score ?? 0, two: seatTwo?.score ?? 0 }}
+          lines={{ one: <TeamMeta seat={seatOne} />, two: <TeamMeta seat={seatTwo} /> }}
+        >
+          <p className="max-w-32 text-balance text-center text-caption text-[color:var(--aqt-fg-muted)] md:max-w-none md:text-body">
+            {verdict.outcome === "win"
+              ? t("encounters.detail.verdictWin", {
+                  team: verdict.winner === 1 ? names.one : names.two
+                })
+              : verdict.outcome === "draw"
+                ? t("encounters.detail.verdictDraw")
+                : t("encounters.detail.verdictPending")}
+          </p>
+          <MapPips slots={slots} teams={encounter.teams} names={names} />
+        </SeriesBoard>
 
-        <div className={HEADER_FOOT}>
-          {pills ? <div className="flex flex-wrap gap-1.5">{pills}</div> : null}
-          {facts.length > 0 ? (
-            <dl className="flex flex-wrap gap-x-7 gap-y-2.5">
-              {facts.map((fact) => (
-                <div key={fact.label} className="flex flex-col gap-0.75">
-                  <Eyebrow as="dt">{fact.label}</Eyebrow>
-                  <dd className="inline-flex items-baseline gap-2 font-display text-ui font-bold tabular-nums text-[color:var(--aqt-fg)]">
-                    {fact.value}
-                    {fact.sub ? <span className={cn(CARD_SUB, "font-normal")}>{fact.sub}</span> : null}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          ) : null}
-        </div>
+        {facts.length > 1 ? (
+          <StatBand
+            label={t("encounters.detail.seriesStats")}
+            stats={facts.map((fact) => ({
+              key: fact.label,
+              label: fact.label,
+              value: fact.value,
+              note: fact.sub
+            }))}
+          />
+        ) : facts[0] ? (
+          <p className="text-center text-body text-[color:var(--aqt-fg-muted)]">
+            {facts[0].label}:{" "}
+            <b className="font-semibold text-[color:var(--aqt-fg)]">{facts[0].value}</b>
+          </p>
+        ) : null}
       </header>
-    </Card>
+    </>
   );
 }
 
-function TeamBlock({
-  seat,
-  slot
-}: Readonly<{ seat: EncounterTeam | null; slot: DuelSlot }>) {
+/** Where the team finished and which group it came from. Plain text: the winner is already the verdict and the pips. */
+function TeamMeta({ seat }: Readonly<{ seat: EncounterTeam | null }>) {
   const t = useTranslations();
-  const meta = [
+  const group = seat?.team?.group?.name;
+  return [
     seat?.team?.placement != null
       ? `${t("encounters.detail.placementShort")} #${seat.team.placement}`
       : null,
-    seat?.team?.group?.name ? `${t("common.group")} ${seat.team.group.name}` : null
-  ].filter(Boolean);
-
-  return (
-    <div className={cn(BOARD_SIDE, slot === 2 && BOARD_SIDE_TWO)}>
-      <TeamLogo team={seatTeam(seat)} size="xl" />
-      <div className="flex min-w-0 flex-col gap-1.5">
-        {/* Not a heading: a scoreboard label. The h1 above names the matchup. */}
-        <p className={cn("font-display text-heading font-bold wrap-anywhere md:text-title", SIDE_TEXT[slot])}>
-          {seat?.name ?? t("common.tbd")}
-        </p>
-        {/* Plain text, not chips: the winner is already the verdict and the pips. */}
-        {meta.length > 0 ? <p className={CARD_SUB}>{meta.join(" · ")}</p> : null}
-      </div>
-    </div>
-  );
+    // A group is named "A" in one tournament and "Группа А" in another.
+    group ? (group.length > 2 ? group : `${t("common.group")} ${group}`) : null
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Played: a parsed log or an accepted result — the page's own rule. */
@@ -192,7 +163,10 @@ function MapPips({
         <span
           key={slot.index}
           aria-hidden
-          className={cn("h-4.5 w-2.75 rounded-xs border border-transparent", pipToneClass(slot, teams))}
+          className={cn(
+            "h-4.5 w-2.75 rounded-xs border border-transparent",
+            pipToneClass(slot, teams)
+          )}
         />
       ))}
     </div>

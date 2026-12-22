@@ -25,7 +25,6 @@ import {
 import {
   groupEncountersByStage,
   mapsWinratePct,
-  placementMedal,
   tournamentAggregate,
   winrateColor
 } from "@/app/(site)/users/components/tournaments/tournaments-history.helpers";
@@ -39,13 +38,6 @@ interface Props {
   loadingEncounters?: boolean;
 }
 
-const MEDAL_COLOR: Record<string, string> = {
-  gold: "var(--aqt-gold)",
-  silver: "var(--aqt-silver)",
-  bronze: "var(--aqt-bronze)",
-  none: "var(--aqt-fg)"
-};
-
 const SectionLabel = ({ children }: { children: React.ReactNode }) => (
   <Eyebrow as="div" className="mb-2.5 aqt-tnum">
     {children}
@@ -55,8 +47,6 @@ const SectionLabel = ({ children }: { children: React.ReactNode }) => (
 const summaryCells = (
   t: ReturnType<typeof useTranslations<never>>,
   args: {
-    placement: number | null;
-    countTeams: number | null;
     won: number;
     lost: number;
     draw: number;
@@ -67,22 +57,6 @@ const summaryCells = (
 ): SummaryCell[] => {
   const wr = mapsWinratePct(args.mapsWon, args.mapsLost);
   return [
-    {
-      key: "placement",
-      label: t("users.tournaments.dossier.summary.placement"),
-      color: MEDAL_COLOR[placementMedal(args.placement)],
-      value: (
-        <>
-          {args.placement && args.placement > 0 ? args.placement : "—"}
-          {args.countTeams ? (
-            <span className="text-label font-normal text-[color:var(--aqt-fg-faint)]">
-              {" "}
-              / {args.countTeams}
-            </span>
-          ) : null}
-        </>
-      )
-    },
     {
       key: "record",
       label: t("users.tournaments.dossier.summary.record"),
@@ -206,8 +180,6 @@ const SingleDossier = ({
   const ontology = useDisciplineMetadata(t.workspace_id, t.discipline).data ?? null;
   const agg = tournamentAggregate(t);
   const cells = summaryCells(tr, {
-    placement: t.placement ?? null,
-    countTeams: t.count_teams ?? null,
     won: agg.won,
     lost: agg.lost,
     draw: agg.draw,
@@ -220,7 +192,14 @@ const SingleDossier = ({
     <Card className="overflow-hidden">
       <div className="p-4">
         <div className="flex items-start gap-3.5">
-          <PlaceBadge place={t.placement ?? null} size="lg" />
+          <div className="grid shrink-0 justify-items-center gap-1">
+            <PlaceBadge place={t.placement ?? null} size="lg" />
+            {t.placement && t.count_teams ? (
+              <span className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">
+                {tr("users.tournaments.dossier.of", { count: t.count_teams })}
+              </span>
+            ) : null}
+          </div>
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <HoverPrefetchLink

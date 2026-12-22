@@ -82,7 +82,7 @@ export function RoleTiles({
     <div
       role="group"
       aria-label={t("island.rolesGroup")}
-      className="grid grid-cols-1 gap-2 px-3.5 py-3 sm:grid-cols-[repeat(var(--tiles),minmax(0,1fr))]"
+      className="grid grid-cols-1 gap-2 px-4 py-3.5 sm:grid-cols-[repeat(var(--tiles),minmax(0,1fr))]"
       style={{ "--tiles": roles.length } as CSSProperties}
     >
       {roles.map((role, index) => {
@@ -99,7 +99,8 @@ export function RoleTiles({
         const heroes = roleTopHeroes(player, role).slice(0, 3);
         const usable = team != null && canSeat(team, role);
         const on = selection?.playerId === player.id && selection.role === role;
-        const priority = named ? PRIORITY_KEYS[index] : undefined;
+        // A single role has nothing to be first of.
+        const priority = named && roles.length > 1 ? PRIORITY_KEYS[index] : undefined;
         const roleStats = roleTotals.find((entry) => entry.role?.dimension === ratedCode && entry.role.role === role) ?? null;
         const share = roleStats && roleStats.maps > 0 ? roleStats.maps_won / roleStats.maps : 0;
         const lowMaps = (roleStats?.maps ?? 0) < MIN_WINRATE_MAPS;

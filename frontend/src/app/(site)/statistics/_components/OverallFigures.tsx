@@ -1,7 +1,6 @@
-import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 
-import { HeroStat } from "@/components/site/PageHero";
+import { StatBand } from "@/components/site/StatBand";
 import { OpenEmptyRow, OpenLoadError } from "@/components/site/open-layout";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { getFormatter } from "@/lib/datetime/server";
@@ -18,8 +17,6 @@ const FIGURES = [
   "days"
 ] as const satisfies readonly (keyof TournamentOverall)[];
 
-const GRID_CLASS = "grid w-full grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3 lg:grid-cols-6";
-
 /** The platform's all-time totals under the page title: open figures, game-neutral. */
 export async function OverallFigures() {
   const skipWorkspace = !(await isTenantHost());
@@ -33,21 +30,13 @@ export async function OverallFigures() {
   if (overall.tournaments === 0) return <OpenEmptyRow>{t("empty")}</OpenEmptyRow>;
 
   return (
-    <div className={GRID_CLASS}>
-      {FIGURES.map((key) => (
-        <HeroStat key={key} label={t(key)} value={format.number(overall[key])} />
-      ))}
-    </div>
+    <StatBand
+      label={t("label")}
+      stats={FIGURES.map((key) => ({ key, label: t(key), value: format.number(overall[key]) }))}
+    />
   );
 }
 
 export function OverallFiguresSkeleton() {
-  const t = useTranslations("statistics.figures");
-  return (
-    <div aria-hidden className={GRID_CLASS}>
-      {FIGURES.map((key) => (
-        <HeroStat key={key} label={t(key)} value={<Skeleton className="h-8 w-20" />} />
-      ))}
-    </div>
-  );
+  return <Skeleton className="h-[92px] w-full rounded-xl" />;
 }

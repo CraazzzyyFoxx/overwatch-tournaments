@@ -264,9 +264,6 @@
       "reconnectTwitchCta": "Reconnect Twitch to confirm your subscription",
       "registrationBlocked": "You cannot sign up yet: an active subscription is required ({rule}). Subscribe with the account linked to your profile, then reload this form."
     },
-    "scope": {
-      "all": "All workspaces"
-    },
     "discipline": {
       "select": "Game",
       "all": "All games",
@@ -286,7 +283,7 @@
       "gridMissingAcross": "{game} has no usable division grid across communities, so ranks cannot be resolved here. Choose a community to see its {game} ranks.",
       "scopeSuffix": "— change scope",
       "filterHint": "Some filters need a game",
-      "gameHint": "{game} · switch the game in the header",
+      "gameHint": "Game: {game}",
       "areaNote": "{game} isn't played in this community — showing all games",
       "ownerLock": {
         "tournament": "Game set by this tournament: {game}",
@@ -438,8 +435,8 @@
     "skipToContent": "Skip to content",
     "platformDescription": "Schedules, brackets and matches from every community on {siteName}, and each player's full history in one profile.",
     "footer": {
-      "disclaimer": "{siteName} is an independent tournament platform for gaming communities. Not affiliated with or endorsed by any game publisher.",
-      "tenantDisclaimer": "{name} is a community on the {siteName} platform. Not affiliated with or endorsed by any game publisher.",
+      "disclaimer": "An independent tournament platform for gaming communities. Not affiliated with or endorsed by any game publisher.",
+      "tenantDisclaimer": "A community on the {siteName} platform. Not affiliated with or endorsed by any game publisher.",
       "getWorkspace": "Start a community",
       "sectionsHeading": "Sections",
       "resourcesHeading": "Resources",
@@ -454,10 +451,19 @@
       "boosty": "Boosty",
       "docs": "Docs",
       "changelog": "What's new",
-      "apiDocs": "API Docs",
+      "apiDocs": "API reference",
       "poweredBy": "Powered by",
       "legalLabel": "Legal",
-      "copyright": "© {year} {siteName}"
+      "copyright": "© {year} {siteName}",
+      "changelogOf": "what's new in {version}",
+      "quickStart": "Quick start",
+      "howToApply": "How to apply",
+      "faq": "FAQ and troubleshooting",
+      "firstTournament": "Your first tournament",
+      "howItWorks": "How it works",
+      "source": "Source code",
+      "legalHeading": "Rules and data",
+      "privacy": "Privacy"
     },
     "placementSpark": {
       "label": "Placements: {summary}"
@@ -1441,7 +1447,6 @@
       "autopicking": "autopicking…",
       "remaining": "{seconds, plural, one {# second} other {# seconds}} left to pick",
       "idle": "Pick clock is not running",
-      "finished": "Draft finished",
       "overtime": "Overtime"
     },
     "empty": {
@@ -2539,11 +2544,7 @@
       "body": "Try adjusting your filters or check back soon for upcoming tournaments."
     },
     "hero": {
-      "sector": "Sector · {name}",
-      "title": "All tournaments in one place",
-      "lede": "Every event your community has run, from sign-ups to the final.",
-      "liveNow": "Live now",
-      "teamsBalancedLabel": "Teams balanced"
+      "sector": "Sector · {name}"
     },
     "filters": {
       "searchPlaceholder": "Search tournaments",
@@ -2778,7 +2779,6 @@
       "scopedShotsHit": "Scoped Shots Hit"
     },
     "round": "Round {round}",
-    "gamemode": "Gamemode",
     "playtime": "Playtime",
     "logName": "Log name",
     "allMatch": "All Match",
@@ -3000,8 +3000,8 @@
     "title": "Achievements",
     "subtitle": "Browse all achievements, filter by category, and view earning conditions.",
     "hero": {
-      "title": "All achievements",
-      "lede": "Every badge players can earn. Open one to see how to get it and who already has it."
+      "title": "Achievements",
+      "summary": "Earned {unlocks, plural, one {# time} other {# times}}. The rarest belongs to {rarest} of players."
     },
     "searchPlaceholder": "Search achievements…",
     "meta": {
@@ -3039,10 +3039,7 @@
       "match": "Match"
     },
     "stats": {
-      "total": "Total Achievements",
-      "rarest": "Rarest",
-      "avgRarity": "Avg Rarity",
-      "unlocks": "Unlocks"
+      "avgRarity": "Avg Rarity"
     },
     "sort": {
       "placeholder": "Sort by...",
@@ -3348,11 +3345,11 @@
       "lastMatch": "Last Match"
     },
     "detail": {
-      "backToCatalog": "All achievements",
       "earnedBy": "Earned by",
       "noEarners": "No one has earned this achievement yet.",
-      "rarity": "Rarity",
-      "earnersCount": "{count, plural, one {# player} other {# players}}"
+      "earnersCount": "{count, plural, one {# player} other {# players}}",
+      "heldBy": "{count, plural, one {# player has it} other {# players have it}} ({pct})",
+      "heldByNone": "Nobody has it yet"
     }
   },
   "tournamentDetail": {
@@ -3505,16 +3502,9 @@
         "all": "All stats"
       },
       "numbers": {
-        "title": "Tournament in numbers",
-        "matches": "Matches",
-        "days": "Days",
-        "heroBans": "Hero bans",
-        "inSeries": "{count, plural, one {in # series} other {in # series}}",
-        "draftPicks": "Draft picks",
-        "autopicks": "{count, plural, =0 {no autopicks} one {# autopick} other {# autopicks}}"
+        "heroBans": "Hero bans"
       },
       "result": {
-        "title": "Result",
         "finalScore": "{score} in the final",
         "exitedIn": "Eliminated in {round}",
         "record": "{wins}–{losses} record",
@@ -3526,7 +3516,8 @@
       "bans": {
         "title": "Bans",
         "oneTrick": "Top one-trick",
-        "oneTrickLine": "{hero}: {count} of {total} bans against them"
+        "oneTrickLine": "{hero}: {count} of {total} bans against them",
+        "size": "{bans} in {series, plural, one {# series} other {# series}}"
       },
       "my": {
         "title": "My tournament",
@@ -3547,7 +3538,8 @@
         "championRank": "#{rank}",
         "championRankSub": "of {total} by average SR",
         "latePick": "Best late pick",
-        "pickLine": "Round {round}, pick {overall}"
+        "pickLine": "Round {round}, pick {overall}",
+        "size": "{picks, plural, one {# pick} other {# picks}}, {auto} auto"
       },
       "field": {
         "title": "Field so far",
@@ -3756,7 +3748,8 @@
       "title": "Prize pool",
       "place": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} place",
       "places": "Places {from}–{to}",
-      "each": "{amount} each"
+      "each": "{amount} each",
+      "won": "Won"
     },
     "sponsors": {
       "title": "Sponsors"
@@ -3947,7 +3940,6 @@
         "even": "as picked",
         "captainsCount": "Captains",
         "played": "{count} played",
-        "rounds": "Rounds",
         "picks": "Picks",
         "autopicks": "Autopicks",
         "strength": "Roster and result",
@@ -3958,7 +3950,8 @@
         "bestByRoundSub": "by average place",
         "avgTeamSr": "Average team SR",
         "srSpread": "Strength gap",
-        "srSpreadSub": "strongest to weakest team"
+        "srSpreadSub": "strongest to weakest team",
+        "picksNote": "{rounds, plural, one {# round} other {# rounds}}, {auto} auto"
       }
     },
     "participantsPool": {
@@ -4089,30 +4082,13 @@
       "description": "Schedules, brackets and matches from every community on {siteName}, and each player's full history in one profile."
     },
     "hero": {
-      "eyebrow": "OWT · Community tournaments",
       "title": "Community tournaments and player <accent>statistics</accent>",
-      "lede": "Schedules, brackets and matches from every community. A player's whole history in one profile.",
-      "browseTournaments": "Browse tournaments",
-      "myProfile": "My profile and statistics",
-      "hostTournament": "Run a tournament on OWT",
-      "feed": {
-        "title": "Results and records",
-        "pause": "Pause",
-        "play": "Resume",
-        "final": "Final",
-        "record": "Record",
-        "maps": "Maps",
-        "winner": "Winner:",
-        "matchup": "<won>{winner}</won> vs {loser}"
-      }
+      "lede": "Schedules, brackets and matches from every community. A player's whole history in one profile."
     },
     "now": {
-      "title": "On the platform now",
-      "titleRecent": "Recent tournaments",
-      "more": "All tournaments",
+      "title": "Now",
       "error": "active tournaments",
-      "emptyBody": "Tournaments show up here as soon as a community opens registration.",
-      "open": "Open tournament"
+      "emptyBody": "Tournaments show up here as soon as a community opens registration."
     },
     "numbers": {
       "title": "The platform in numbers",
@@ -4129,118 +4105,23 @@
       "upsetHint": "Upset: a win by the team standing lower than its opponent in its group or bracket",
       "avgMap": "average map"
     },
-    "features": {
-      "title": "What the platform does",
-      "sub": "For players, organizers and everyone who follows the tournaments.",
-      "audience": {
-        "players": "For players",
-        "organizers": "For organizers",
-        "everyone": "For everyone"
-      },
-      "profile": {
-        "title": "A player's whole history in one profile",
-        "text": "Tournaments, roles and divisions, map win rate, recent form and achievements. The profile builds itself from every tournament on the platform.",
-        "link": "Find a player",
-        "alt": "A player's profile: the summary, the latest tournament's results, the role split and achievements"
-      },
-      "characters": {
-        "title": "A ranking for every hero",
-        "text": "Damage, healing and kills per 10 minutes, the top 10 on each hero and a table of everyone who played them.",
-        "link": "Open the statistics",
-        "alt": "The Ana board: a hero card, the top 10 by healing and a table that highlights the best values"
-      },
-      "registration": {
-        "title": "Registration and entries",
-        "text": "Your own form, player roles and ranks, entry review, check-in and export to CSV or Google Sheets.",
-        "link": "Set up registration",
-        "alt": "A tournament's entries in the admin: player roles and ranks, review statuses and check-in"
-      },
-      "balancer": {
-        "title": "Balancer and mixes",
-        "text": "The balancer builds even teams by rank and role, and mixes run in lobbies with a draft, captains and a match history.",
-        "link": "Form teams",
-        "alt": "Lobby A's room: two teams of five with ranks and captain crowns, the match history below"
-      },
-      "brackets": {
-        "title": "Brackets of any format",
-        "text": "Groups, playoffs, double elimination and Swiss. Captains report results themselves; the bracket and tables update at once.",
-        "link": "How brackets work",
-        "alt": "A double elimination bracket: the upper and lower brackets with every match's score"
-      },
-      "matches": {
-        "title": "Every match parsed from its logs",
-        "text": "Maps, series score and time, damage, healing and the match leaders on every map.",
-        "link": "Browse matches",
-        "alt": "A match page: a 3:1 series score, the maps played and team statistics"
-      }
-    },
     "directory": {
-      "title": "Communities on OWT",
-      "sub": "The directory lists communities that passed verification.",
       "error": "the community directory",
-      "railLabel": "Communities on OWT",
-      "dotsLabel": "Position in the directory",
-      "pause": "Stop autoplay",
-      "play": "Start autoplay",
-      "prev": "Previous communities",
-      "next": "Next communities",
-      "dotRange": "Communities {from}–{to} of {total}",
-      "dotOne": "Community {index} of {total}",
       "live": "Tournament running",
-      "featured": {
-        "live": "Now: {name}",
-        "upcoming": "Next: {name}"
-      },
-      "tournamentsLabel": "{count, plural, one {tournament} other {tournaments}}",
-      "playersLabel": "{count, plural, one {player} other {players}}",
       "cta": {
         "title": "Your community here",
         "text": "Create a community page and run your tournaments on OWT."
       }
     },
     "leaders": {
-      "title": "Platform leaders",
-      "sub": "Across every community, all time.",
       "more": "All statistics",
       "mostWins": "Most wins",
-      "winsSub": "tournaments won",
       "titles": "{count, plural, one {title} other {titles}}",
       "main": "Main character: {name}",
-      "career": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{maps}</b> {mapsCount, plural, one {map} other {maps}}",
-      "records": "Platform records",
-      "recordsSub": "{game} · the best of all time, from results and match logs",
-      "allRecords": "All records"
+      "career": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{maps}</b> {mapsCount, plural, one {map} other {maps}}"
     },
     "organizer": {
-      "eyebrow": "For organizers",
-      "title": "Run your community's tournaments on OWT",
-      "lede": "Registration, the balancer, brackets and match statistics. Your community page opens the moment you create it.",
-      "cta": "Create a community",
-      "inside": "What's inside",
-      "pause": "Pause",
-      "play": "Play",
-      "tabs": {
-        "registration": {
-          "title": "Registration",
-          "text": "Your own form with roles and ranks. Entries are reviewed in one table, check-in takes a couple of clicks.",
-          "page": "Tournament entries"
-        },
-        "balancer": {
-          "title": "Balancer and mixes",
-          "text": "The balancer splits players into even teams by rating and role; mixes come together in lobbies.",
-          "page": "Mix room"
-        },
-        "brackets": {
-          "title": "Brackets",
-          "text": "Groups, single and double elimination. The bracket builds itself and updates after every match.",
-          "page": "Playoff bracket"
-        },
-        "matches": {
-          "title": "Matches and stats",
-          "text": "Score, maps and every player's stats from the logs, straight into the players' profiles.",
-          "page": "Match page"
-        }
-      }
+      "cta": "Create a community"
     }
   },
   "recapEntry": {
@@ -4507,8 +4388,6 @@
   "workspace": {
     "metaTitlePlatform": "{name} — a community on OWT",
     "metaTitleOwnHost": "{name} — community tournaments",
-    "backToCommunities": "All communities",
-    "communitySite": "Community site",
     "unverifiedTitle": "This community is under review.",
     "unverifiedText": "The page opens by direct link; it is not in the public directory yet. After the review — the directory and the trusted-community badge.",
     "since": "Since {year}",
@@ -4523,46 +4402,25 @@
     "statistics": "Statistics",
     "acceptingUntil": "entries accepted until",
     "participants": "{count, plural, one {# participant} other {# participants}}",
-    "participantsLabel": "{count, plural, one {participant} other {participants}}",
     "teams": "{count, plural, one {# team} other {# teams}}",
-    "teamsLabel": "{count, plural, one {team} other {teams}}",
     "applications": "{count, plural, one {# application} other {# applications}}",
-    "applicationsLabel": "{count, plural, one {application} other {applications}}",
     "now": {
-      "rubric": "Tournaments",
-      "title": "Now in the community",
       "what": "tournaments",
-      "liveKicker": "Happening now",
-      "stage": "stage",
       "bracket": "Bracket",
-      "matches": "Matches",
-      "registrationKicker": "Registration open",
-      "until": "until {time}",
-      "acceptingLabel": "entries",
-      "startLabel": "start",
-      "rulesAndFormat": "Rules and format",
-      "lastKicker": "Last tournament",
-      "wonBy": "Won by team",
-      "results": "Tournament results",
-      "pastTitle": "Past tournaments",
-      "pastSince": "since {year}",
+      "pastTitle": "Latest champions",
       "noTournaments": "This community has not run a tournament yet.",
       "noPast": "Finished tournaments will show up here."
     },
     "hof": {
-      "sub": "All time in this community.",
       "totals": "The community in numbers",
       "mostWins": "Most wins",
-      "mostWinsSub": "tournaments won",
       "bestWinrate": "Best win rate",
       "winrateSub": "from 4 tournaments",
       "winrateHint": "Only players with more than 3 tournaments are counted",
       "winrateEmpty": "The ranking appears once players have played more than three tournaments in this community."
     },
     "stats": {
-      "rubric": "Statistics",
       "title": "Community statistics",
-      "sub": "All time.",
       "all": "All statistics",
       "what": "statistics",
       "perTournament": "Players per tournament",
@@ -4574,7 +4432,6 @@
       "heroAlt": "{name}: {share}"
     },
     "about": {
-      "rubric": "Community",
       "title": "About the community",
       "staffTitle": "Who runs it",
       "matchTime": "Match time",
@@ -4591,9 +4448,7 @@
   "statistics": {
     "navTitle": "Statistics",
     "metaDescription": "View statistics on {siteName}.",
-    "eyebrow": "All-time statistics",
-    "title": "Tournament almanac",
-    "description": "Who is best and what gets played: the player rankings, the records, the most played characters and maps.",
+    "title": "Statistics",
     "encountersLink": "Encounter analytics",
     "figures": {
       "tournaments": "Tournaments",
@@ -4603,7 +4458,8 @@
       "hours": "Hours played",
       "days": "Tournament days",
       "what": "the totals",
-      "empty": "The totals appear after the first tournament."
+      "empty": "The totals appear after the first tournament.",
+      "label": "All-time totals"
     },
     "players": {
       "title": "Players",
@@ -4795,16 +4651,8 @@
       "description": "View encounters on {siteName}."
     },
     "hero": {
-      "eyebrowRoot": "Tournaments",
-      "eyebrowCurrent": "Encounters",
       "title": "Encounters",
-      "lede": "Every encounter of every tournament: results, closeness and game logs.",
-      "completed": "Completed",
-      "recent": "+{count} in 7 days",
-      "withLogs": "With logs",
-      "withLogsOf": "{count} of {total}",
-      "live": "Live",
-      "upcoming": "Upcoming"
+      "summary": "{recent, plural, =0 {No encounters in the last week} one {# encounter in the last week} other {# encounters in the last week}}. {share} of finished ones have logs."
     },
     "toolbar": {
       "label": "Encounter filters",
@@ -5042,8 +4890,7 @@
         "retry": "Retry",
         "statusChip": {
           "active": "Veto in progress",
-          "completed": "Completed",
-          "cancelled": "Cancelled"
+          "completed": "Completed"
         },
         "firstBanner": "{team} goes first",
         "seedBadge": "Seed #{seed}",
@@ -5175,9 +5022,7 @@
         "title": "Heroes from the previous map",
         "loading": "Loading heroes…",
         "error": "Could not load the previous map's heroes.",
-        "retry": "Try again",
-        "empty": "No heroes recorded for this player on the previous map.",
-        "noLog": "No parsed log for the previous map."
+        "retry": "Try again"
       },
       "map": {
         "title": "Map Pool",
@@ -5203,37 +5048,17 @@
         "next": "next"
       },
       "board": {
-        "label": "Match scoreboard",
-        "seed": "Seed",
-        "seedNone": "—",
-        "opens": "Opens this round",
-        "score": "Series",
-        "bestOf": "Bo{n}",
-        "toWin": "first to {n}",
-        "official": "Official {first}:{second}"
+        "seed": "Seed"
       },
       "series": {
         "label": "Maps of this series",
-        "awaiting": "awaiting result",
         "upcoming": "not played yet"
       },
       "back": "Back",
       "loadError": "Failed to load pick-ban state",
       "retry": "Retry",
-      "statusChip": {
-        "active": "In progress",
-        "completed": "Completed",
-        "cancelled": "Cancelled"
-      },
-      "firstBanner": "{team} goes first",
       "seedBadge": "Seed #{seed}",
       "seedUnknown": "Seed —",
-      "seedSource": {
-        "bracket_slot": "from bracket",
-        "standings": "from standings",
-        "fallback_first_slot": "default (first slot)",
-        "admin": "set by admin"
-      },
       "notConfiguredTitle": "Not configured",
       "notConfiguredHint": "The organizer has not set rules for this match yet. Check back later.",
       "teamsUnknownTitle": "Teams are not decided yet",
@@ -5251,7 +5076,6 @@
         "button": "I'm ready",
         "sending": "Confirming...",
         "confirmed": "You're ready",
-        "waitingOpponent": "Waiting for the other captain to confirm",
         "stateReady": "Ready",
         "statePending": "Not ready",
         "failed": "Failed to confirm readiness"
@@ -5425,15 +5249,8 @@
         "failed": "Failed to redo the step"
       },
       "round": {
-        "label": "Round {n}",
-        "current": "current round",
-        "resolved": "resolved",
-        "upcoming": "opens later",
         "locked": "Round {n} opens once the earlier rounds are decided.",
-        "inPlayCount": "{count, plural, one {# round in play} other {# rounds in play}}",
-        "reserve": "Regulation reserve on a draw: {item}",
-        "activeBans": "{active, plural, =0 {bans no longer in force} other {# of {total} bans active}}",
-        "banExpired": "Ban expired, no longer in force"
+        "reserve": "Regulation reserve on a draw: {item}"
       },
       "electOpener": {
         "title": "Choose who opens the next round",
@@ -5515,9 +5332,7 @@
         }
       },
       "admin": {
-        "title": "Pick-ban controls (admin)",
-        "showUi": "Show admin UI",
-        "hideUi": "Hide admin UI",
+        "title": "Pick-ban controls",
         "sideLabel": "Side",
         "sideChoiceLabel": "Starting side",
         "actionLabel": "Action",
@@ -5578,7 +5393,8 @@
         "technicalLossAction": "Award the technical loss",
         "technicalLossSuccess": "Technical loss recorded",
         "technicalLossFailed": "Failed to record the technical loss",
-        "actOnBoard": "Player picks and assignments are made on the board."
+        "actOnBoard": "Player picks and assignments are made on the board.",
+        "panel": "Organizer panel"
       },
       "history": {
         "toggle": "History",
@@ -5669,16 +5485,14 @@
         "amend": "Change my report",
         "pickMap": "Which map did you play?",
         "accepted": "Accepted score {first}:{second} — this map is locked in",
-        "view": "View the result"
+        "view": "View the result",
+        "title": "Map score"
       },
       "heroBans": {
         "eyebrow": "Hero bans for this map",
-        "hint": "Disable these heroes in the custom game before you start. Protected heroes stay in — the shield marks them.",
+        "hint": "Disable these heroes in the lobby before the map starts.",
         "seriesTitle": "Hero bans of this series",
-        "seriesEyebrow": "Bans for the whole series",
         "none": "No bans this map",
-        "unavailableOn": "Final bans · map {n}",
-        "unavailable": "Final bans of the series",
         "roleUnknown": "Other",
         "copy": "Copy for the lobby",
         "copied": "Copied",
@@ -5686,7 +5500,8 @@
         "state": {
           "ban": "Banned:",
           "protect": "Protected:"
-        }
+        },
+        "hintProtected": "Heroes with a shield are protected and stay in play."
       },
       "undo": {
         "label": "Take the last action back — both captains have to agree",
@@ -5705,7 +5520,47 @@
         "title": "Report the match",
         "hint": "Pick and ban are done. This is the tournament's match report: confirm the series score, add the match codes and anything else the organizers asked for. Filing it takes you back where you came from."
       },
-      "tbd": "TBD"
+      "tbd": "TBD",
+      "stage": {
+        "map": "Map {n}",
+        "acting": "choosing",
+        "locked": "locked in",
+        "both": "Both teams",
+        "ifNeeded": "if needed",
+        "notPicked": "not picked yet",
+        "over": "Series over",
+        "opener": "Who bans first",
+        "what": {
+          "map": {
+            "ban": "Map ban",
+            "pick": "Map pick",
+            "protect": "Map protect",
+            "decider": "Decider map",
+            "side_pick": "Side pick",
+            "assign": "Assignment"
+          },
+          "hero": {
+            "ban": "Hero ban",
+            "pick": "Hero pick",
+            "protect": "Hero protect",
+            "decider": "Random hero",
+            "side_pick": "Side pick",
+            "assign": "Hero assignment"
+          }
+        },
+        "ask": {
+          "map": {
+            "ban": "Which map do you ban?",
+            "pick": "Which map do you play?",
+            "protect": "Which map do you protect?"
+          },
+          "hero": {
+            "ban": "Which hero do you ban?",
+            "pick": "Which hero do you pick?",
+            "protect": "Which hero do you protect?"
+          }
+        }
+      }
     },
     "admin": {
       "readOnly": "You do not have permission to change these rule sets.",
@@ -6172,8 +6027,10 @@
       "header": {
         "avatarAlt": "{name} avatar",
         "divisionTitle": "{role} · Div {division}",
-        "formLast": "Form · last {count}",
-        "noRecentMatches": "No recent matches"
+        "noRecentMatches": "No recent matches",
+        "figures": "Player totals",
+        "form": "Form",
+        "formWindow": "{count, plural, one {last match} other {last # matches}}"
       },
       "stats": {
         "tournaments": "Tournaments",
@@ -6184,9 +6041,7 @@
         "avgPlace": "Avg Place",
         "playoffs": "Playoffs {place}",
         "deltaTitle": "Map winrate in the last tournament vs career",
-        "deltaLastTournament": "{value} pp last tournament",
-        "trendUp": "Increase",
-        "trendDown": "Decrease"
+        "lastTournament": "last tournament <b>{value}%</b>"
       },
       "tabs": {
         "overview": "Overview",
@@ -6245,21 +6100,19 @@
       "draw": "D",
       "career": {
         "title": "Career",
-        "tournamentsWon": "Tournaments won",
         "closeness": "Closeness",
         "closenessGlossary": "How competitive your matches were on average — higher means tighter games.",
-        "avgPlayoffPlace": "Avg playoff place",
-        "avgGroupPlace": "Avg group place",
+        "avgGroupPlace": "Average group place",
         "finishes": "Finishes",
         "placements": "{count, plural, one {# placement} other {# placements}}",
-        "verdictPodium": "Podium in {pct}% of {count, plural, one {# recorded placement} other {# recorded placements}}.",
         "finish": {
           "first": "1st",
           "second": "2nd",
           "third": "3rd",
           "topHalf": "Top half",
           "bottom": "Bottom"
-        }
+        },
+        "placementsPodium": "{count, plural, one {# tournament} other {# tournaments}}, on the podium {pct}%"
       },
       "topHeroes": {
         "title": "Top heroes",
@@ -6292,25 +6145,15 @@
         }
       },
       "placement": {
-        "title": "Placement trend",
         "subtitle": "Last {count, plural, one {# event} other {# events}}",
-        "hint": "Finish position per event — lower is better",
-        "best": "Best",
-        "median": "Median",
-        "worst": "Worst",
-        "legend": {
-          "podium": "Podium",
-          "mid": "Mid",
-          "bottom": "Bottom half"
-        }
+        "median": "Median place"
       },
       "recent": {
         "title": "Recent encounters",
         "allMatches": "All matches"
       },
       "roleSplit": {
-        "title": "Role split",
-        "subtitle": "{maps, plural, one {# map} other {# maps}} · {tournaments, plural, one {# tournament} other {# tournaments}}",
+        "title": "Roles",
         "main": "Main",
         "ofPool": "of pool",
         "signatureTitle": "Signature hero per role",
@@ -6342,7 +6185,7 @@
         "vsLeader": "Bar = vs leader",
         "lowerIsBetter": "lower is better",
         "yourRank": "Your rank: #{rank} of {total} · top {pct}%",
-        "you": "you"
+        "you": "this player"
       },
       "lastTournament": {
         "openTournament": "Tournament page",
@@ -6370,7 +6213,8 @@
           "assists": "Assists",
           "kd": "K/D",
           "dmgDelta": "Δ Damage"
-        }
+        },
+        "placedGroup": "Group place"
       }
     },
     "tournamentPicker": {
@@ -6401,7 +6245,7 @@
         "dmg10": "Dmg/10",
         "impact": "Impact"
       },
-      "yourHeroes": "Your heroes",
+      "yourHeroes": "Heroes",
       "tracked": "{count, plural, one {# tracked} other {# tracked}}",
       "sortHeroes": "Sort heroes",
       "wr": "WR {value}",
@@ -6455,7 +6299,7 @@
         "ultimates_earned": "Ultimates"
       },
       "radarSummary": "{hero} against the hero average: {axes}",
-      "you": "You",
+      "you": "Player",
       "average": "Average"
     },
     "maps": {
@@ -6463,8 +6307,6 @@
       "mostPlayed": "Most played",
       "bestMap": "Best map",
       "weakest": "Weakest",
-      "gamesUnit": " games",
-      "gamesShort": "{count} g",
       "gamesCount": "{count, plural, one {# game} other {# games}}",
       "mapsCount": "{count, plural, one {# map} other {# maps}}",
       "byMode": "By mode",
@@ -6515,7 +6357,6 @@
         "place": "Place"
       },
       "colTournament": "Tournament",
-      "colStage": "Stage",
       "colMatch": "Match",
       "colScore": "Score",
       "colMvp": "MVP",
@@ -6536,18 +6377,11 @@
         "heroes": "Heroes",
         "signatureHeroes": "Signature heroes"
       },
-      "you": "you",
-      "kpi": {
-        "titles": "Titles",
-        "podiumRate": "Podium rate",
-        "best": "Best finish",
-        "ofEvents": "{podium} of {total} events"
-      },
+      "you": "this player",
       "list": {
-        "title": "All events",
-        "eventsCount": "{count, plural, one {# event} other {# events}}",
-        "searchPlaceholder": "Search events…",
-        "empty": "No events match the filters.",
+        "title": "All tournaments",
+        "searchPlaceholder": "Find a tournament",
+        "empty": "No tournaments match these filters.",
         "resetFilters": "Reset filters",
         "mapsWr": "{maps} maps · {wr}%",
         "filter": {
@@ -6562,13 +6396,13 @@
         "noRun": "No matches recorded for this event.",
         "mapResults": "Maps: {won}W {lost}L",
         "summary": {
-          "placement": "Placement",
           "record": "Record",
           "maps": "Maps",
           "winrate": "Winrate",
           "closeness": "Closeness",
           "avgMvp": "Avg MVP"
-        }
+        },
+        "of": "of {count}"
       },
       "result": {
         "grandFinals": "Grand finals",
@@ -6594,7 +6428,6 @@
       },
       "timeline": {
         "title": "Placement timeline",
-        "subtitle": "{count, plural, one {# tournament} other {# tournaments}}",
         "subtitleHint": "Finish position vs field size",
         "axisTop": "top",
         "axisLast": "last",
@@ -6604,7 +6437,8 @@
           "podium": "Podium",
           "topHalf": "Top half",
           "bottomHalf": "Bottom half"
-        }
+        },
+        "summary": "{count, plural, one {# tournament} other {# tournaments}}, {podium} on the podium ({rate}%)"
       }
     },
     "achievements": {
@@ -6649,7 +6483,8 @@
         "earnedCount": "earned ×{count}",
         "earnedNoDetails": "Earned {count}×. No tournament or match details recorded."
       },
-      "searchLabel": "Search achievements"
+      "searchLabel": "Search achievements",
+      "earnedBy": "{pct}% have it"
     },
     "list": {
       "meta": {
@@ -6657,18 +6492,8 @@
         "description": "Browse players on {siteName}."
       },
       "hero": {
-        "eyebrowRoster": "Roster",
-        "eyebrowCurrent": "Players",
         "title": "Players",
-        "lede": "Role divisions, tournament results and the character pool of everyone who has played at least one tournament."
-      },
-      "stats": {
-        "totalPlayers": "Total players",
-        "activeLast30d": "Active in 30 days",
-        "ofRoster": "{pct}% of roster",
-        "withLogs": "With logs",
-        "avgTournamentsPerPlayer": "Tournaments per player",
-        "median": "median {value}"
+        "summary": "{active, number} played in the last 30 days, {logs, number} have match logs. {average} tournaments per player on average."
       },
       "view": {
         "table": "Table",
@@ -6761,10 +6586,7 @@
       "title": "Users Compare",
       "subtitle": "Compare overall performance on a hero/map.",
       "hero": {
-        "usersBreadcrumb": "Players",
-        "breadcrumb": "Compare",
         "title": "Compare players",
-        "lede": "Put a player against the global field, a focused cohort, or a direct rival — then inspect the metrics that separate them.",
         "guideAction": "How it works"
       },
       "guideAria": "Open compare guide",
@@ -6902,10 +6724,7 @@
         "medianGames": "games, median",
         "bestKd": "Best K/D",
         "rankBy": "Rank by",
-        "usersBreadcrumb": "Users",
-        "breadcrumb": "Hero compare",
-        "title": "Who plays it best?",
-        "lede": "Per-10 averages for everyone with logged time on a hero. Click a column to re-rank the board."
+        "title": "Characters leaderboard"
       },
       "invalidHero": {
         "title": "That hero is not in this game",
@@ -7038,48 +6857,43 @@
   },
   "nav": {
     "login": "Sign in",
-    "toggleMenu": "Toggle navigation menu",
-    "closeMenu": "Close menu",
     "groups": {
       "tournaments": "Tournaments",
-      "users": "Players",
-      "play": "Outside tournaments",
-      "organizers": "For organizers"
+      "users": "Players"
     },
     "items": {
       "tournaments": {
-        "title": "Tournaments",
-        "desc": "Schedule and archive"
+        "title": "Tournaments"
       },
       "encounters": {
-        "title": "Encounters",
-        "desc": "Every match series"
+        "title": "Encounters"
       },
       "analytics": {
-        "title": "Analytics",
-        "desc": "Tournaments side by side"
+        "title": "Analytics"
       },
       "users": {
-        "title": "Players",
-        "desc": "Search and profiles"
+        "title": "Players"
       },
       "compare": {
-        "title": "Compare",
-        "desc": "Two players side by side"
+        "title": "Compare"
       },
       "heroesLeaderboard": {
-        "title": "Characters leaderboard",
-        "desc": "The best on every character"
+        "title": "Characters leaderboard"
       },
       "achievements": {
-        "title": "Achievements",
-        "desc": "Rare and common"
+        "title": "Achievements"
       },
       "mixes": {
         "title": "Mixes"
       },
       "admin": {
         "title": "Control panel"
+      },
+      "statistics": {
+        "title": "Statistics"
+      },
+      "communities": {
+        "title": "Communities"
       }
     },
     "account": {
@@ -7102,16 +6916,41 @@
       "participants": "{count, plural, one {# participant} other {# participants}}"
     },
     "search": {
-      "placeholder": "Search players…",
       "searching": "Searching players…",
-      "empty": "No players found.",
-      "minChars": "Type at least 2 characters.",
-      "resultsLabel": "Player search results",
-      "mobileTrigger": "Search players",
-      "recent": "Recent",
-      "clear": "Clear search"
+      "empty": "No players found."
     },
-    "label": "Site navigation"
+    "label": "Site navigation",
+    "app": {
+      "home": "Home",
+      "search": "Search",
+      "searchPlaceholder": "Players, tournaments, pages",
+      "more": "More",
+      "sections": "Pages",
+      "recent": "Recent players",
+      "favorites": "Favourites",
+      "back": "Back to {section}",
+      "results": "Latest results",
+      "mine": "My matches",
+      "nextMatch": "Next match",
+      "noNext": "No matches scheduled",
+      "allMine": "All my matches",
+      "tbd": "Opponent to be decided",
+      "tournamentsCount": "{count, plural, one {# tournament} other {# tournaments}}",
+      "now": "Now",
+      "moreEvents": "{count, plural, one {# more tournament} other {# more tournaments}}",
+      "myAccount": "Account",
+      "short": {
+        "heroesLeaderboard": "Heroes",
+        "compare": "Compare"
+      },
+      "champion": "Champion",
+      "champions": "Latest champions",
+      "allTournaments": "All tournaments",
+      "resultsDecided": "How {name} was decided",
+      "resultsLive": "{name}, live",
+      "guestSidebar": "Sign in to see your matches, ranks and favorite players",
+      "communityPage": "Community page"
+    }
   },
   "draftAdmin": {
     "steps": {
@@ -7484,7 +7323,6 @@
     "profile": {
       "removed": "Removed from the pool",
       "answersHeading": "Registration answers",
-      "noAnswers": "This player answered none of the public questions.",
       "stats": {
         "loading": "Loading statistics",
         "error": "Could not load this player's statistics.",
@@ -7534,13 +7372,6 @@
         "cancelled": "Cancelled",
         "blocked": "Stopped"
       },
-      "formatName": {
-        "snake": "Snake",
-        "linear": "Straight order",
-        "custom": "Custom order"
-      },
-      "teamsCount": "{teams, plural, one {# team} other {# teams}}",
-      "pickTime": "{seconds}s per pick",
       "viewers": "{count, plural, one {# viewer} other {# viewers}}",
       "seat": {
         "captain": "Captain: {team}",
@@ -7552,32 +7383,13 @@
         "myTurn": "Your turn",
         "picking": "Picking now",
         "firstPick": "Picks first",
-        "completed": "Draft finished",
-        "cancelled": "Draft cancelled",
-        "picksMade": "{count, plural, one {# pick} other {# picks}}",
-        "captainOnline": "Captain is in the room",
-        "captainOffline": "Captain is not in the room",
         "pick": "Pick {pick} of {total}",
-        "round": "Round {round} of {rounds}, {direction}",
-        "direction": {
-          "forward": "straight order",
-          "reverse": "reverse order",
-          "custom": "custom order",
-          "pending": "order by team average, set when the round starts"
-        },
-        "allRounds": "Pick order",
-        "track": "Round {round}: {done} of {total, plural, one {# pick} other {# picks}} made",
         "tick": "P{pick} · {team}",
         "tickPlayer": "P{pick} · {team} · {player}",
         "myTurnIn": "Your turn in {count, plural, one {# pick} other {# picks}}",
         "announce": "Pick {pick}: {team} is picking.",
         "announceMine": "Pick {pick}: your turn.",
-        "announceLast": "{team} took {player}.",
-        "next": "Next: {teams}",
-        "nextMine": "{team} (you)",
-        "finalPick": "Final pick",
-        "lastPick": "Last pick:",
-        "autoTitle": "The captain ran out of time — the pick was made automatically"
+        "announceLast": "{team} took {player}."
       },
       "admin": {
         "label": "Organizer",
@@ -7627,19 +7439,14 @@
           "other": "The draft stopped and is waiting for the organizer."
         },
         "blockedAdminLink": "Open draft setup",
-        "overtimeQueue": "Main time is up. In {time} the autopick takes {player} from your list.",
-        "overtimeFit": "Main time is up. In {time} the autopick takes {player}, the best fit for an open role.",
-        "overtimeMine": "Main time is up. In {time} the autopick fires.",
-        "overtimeOther": "Overtime for {team}: the autopick fires in {time}.",
-        "finished": "Rosters are set: {teams, plural, one {# team} other {# teams}} complete. See Draft results under Players.",
-        "notStarted": "The draft has not started yet. The organizer starts it once everyone is ready.",
         "notStartedAdmin": "The draft hasn't started. Start it when every captain is ready.",
         "cancelled": "The organizer cancelled this draft."
       },
       "tabs": {
         "pool": "Players",
         "teams": "Teams"
-      }
+      },
+      "pickTime": "{seconds}s per pick"
     },
     "pool": {
       "title": "Players",
@@ -7653,13 +7460,7 @@
       "roleFilter": "Filter by role",
       "chip": {
         "need": "{team} needs",
-        "all": "All",
         "aria": "{label}: {count}"
-      },
-      "sortLabel": "Sort",
-      "sort": {
-        "rank": "Rank",
-        "name": "Tag"
       },
       "heroEmpty": "No heroes found.",
       "market": {
@@ -7676,13 +7477,10 @@
       "summary": {
         "title": "Draft results",
         "spread": "Team spread",
-        "spreadSub": "between the extremes by average rank",
         "offRole": "Off-role",
         "offRoleSub": "players in rosters",
         "autopicks": "Autopicks",
-        "autopicksSub": "of {total, plural, one {# pick} other {# picks}}",
-        "overrides": "Overrides",
-        "overridesSub": "by the organizer"
+        "overrides": "Overrides"
       },
       "col": {
         "player": "Player",
@@ -7701,14 +7499,9 @@
         "noSlot": "{team} has no open slot for {role}"
       },
       "cell": {
-        "primary": "Main",
-        "second": "Second",
-        "third": "Third",
-        "primaryMark": "main",
         "priority": "Priority {n} of {total}"
       },
       "right": {
-        "captain": "captain",
         "offRole": "off-role"
       },
       "fitTitle": "Fit for {team} on {role}",
@@ -7724,6 +7517,10 @@
         "shortlistText": "Mark players with the heart — the list order becomes your autopick priority.",
         "noneTitle": "Nobody here yet",
         "noneText": "Every player is already on a roster."
+      },
+      "tile": {
+        "fits": "Your roles",
+        "slots": "for {count, plural, one {# seat} other {# seats}}"
       }
     },
     "teams": {
@@ -7734,12 +7531,6 @@
         "queue": "Queue",
         "order": "Order",
         "orderCount": "{count, plural, one {# round} other {# rounds}}"
-      },
-      "caption": {
-        "order": "{kind, select, snake {Snake} linear {Straight order} other {Custom order}} · {count, plural, one {# pick} other {# picks}}",
-        "queue": "P{pick} of {total}",
-        "rosters": "{count, plural, one {# team} other {# teams}}",
-        "rostersFiltered": "{shown} of {total}"
       },
       "chips": {
         "label": "Filter teams",
@@ -7758,17 +7549,13 @@
       },
       "col": {
         "team": "Team",
-        "avg": "Avg",
         "avgTitle": "Average rating of filled slots"
       },
       "listLabel": "Team rosters",
       "sub": {
-        "full": "complete",
-        "myTurn": "you · your pick",
         "picking": "picking now",
         "first": "picks first",
-        "in": "turn in {n, plural, one {# pick} other {# picks}}",
-        "mine": "you · {status}"
+        "in": "in {n, plural, one {# pick} other {# picks}}"
       },
       "follow": "Follow {team}",
       "unfollow": "Unfollow {team}",
@@ -7829,9 +7616,6 @@
         "picked": "Drafted · {team}",
         "captain": "Captain · {team}"
       },
-      "rolePriority": "Role priority:",
-      "rolePriorityItem": "{n}. {role}",
-      "rolePriorityItemSub": "{n}. {role} ({subRole})",
       "targets": {
         "label": "Which team you are picking for",
         "mine": "{team} · my pick",
@@ -7890,11 +7674,6 @@
         "rank": "Rank",
         "place": "Place"
       },
-      "view": {
-        "label": "Player card view",
-        "info": "Information",
-        "stats": "Statistics"
-      },
       "hint": {
         "noPicksLeft": "Your team has no picks left.",
         "confirm": "Press Enter to confirm.",
@@ -7920,11 +7699,26 @@
       "pill": {
         "turn": "{team} is picking",
         "turnMineIn": "{team} is picking · yours in {n}",
-        "override": "Picking for the captain: {team}",
-        "hintOverride": "Select a player to pick for the team",
-        "hintMine": "Select a player to open their card with roles",
-        "hintPrepare": "You can prepare your pick in advance"
+        "override": "Picking for the captain: {team}"
       }
+    },
+    "stage": {
+      "pick": "Pick {n}",
+      "round": "Round {n}",
+      "track": "{done} of {total, plural, one {# pick} other {# picks}} made",
+      "mine": "Choose a player from the list.",
+      "mineAutopick": "Choose a player, or the autopick takes {player}.",
+      "results": {
+        "picks": "Picks",
+        "teamSize": "{count, plural, one {# player} other {# players}} each",
+        "autopicks": "the captain ran out of time",
+        "overrides": "chosen by the organizer",
+        "spread": "between average ratings"
+      },
+      "you": "you",
+      "notStarted": "{seconds} s for every pick. The organizer starts the draft when everyone is ready.",
+      "overtime": "Main time is up, the autopick is next.",
+      "overtimeAutopick": "Main time is up, the autopick takes {player}."
     }
   },
   "auth": {
@@ -8115,26 +7909,10 @@
     }
   },
   "notFound": {
-    "eyebrow": "404 // route unavailable",
-    "title": "That route is off the board.",
-    "description": "The page you requested has moved or never existed. Head back to the dashboard, or pick one of the live sections below.",
-    "backHome": "Back to dashboard",
-    "browseTournaments": "Browse tournaments",
-    "quickRecovery": "Quick recovery",
-    "links": {
-      "tournaments": {
-        "title": "Tournaments",
-        "description": "Return to the full tournament board."
-      },
-      "players": {
-        "title": "Players",
-        "description": "Jump into player profiles and rankings."
-      },
-      "encounters": {
-        "title": "Encounters",
-        "description": "Open recent match breakdowns and results."
-      }
-    }
+    "title": "Page not found",
+    "description": "It was moved or deleted, or the address has a typo.",
+    "backHome": "Go home",
+    "browseTournaments": "Browse tournaments"
   },
   "registrationFormAdmin": {
     "builder": {
@@ -8602,7 +8380,6 @@
       }
     },
     "hero": {
-      "eyebrow": "SCRIMS // PRE-GAME",
       "title": "Scrim rooms",
       "lede": "Run a full pre-game — map veto, hero bans, per-map results — without a tournament. Open a room, send the link, play."
     },
@@ -9029,7 +8806,6 @@
   },
   "mixes": {
     "title": "Mixes",
-    "description": "Lineups, results and the leaderboard of your communities.",
     "createAction": "Create mix",
     "chooseWorkspace": "Choose a community",
     "workspaceHint": "Select a community to see its mixes.",
@@ -9037,9 +8813,7 @@
     "loading": "Loading mixes...",
     "retry": "Retry",
     "hero": {
-      "mixes": "Mixes",
-      "matches": "Matches",
-      "players": "Players"
+      "summary": "{mixes, plural, one {# mix} other {# mixes}}, {matches, plural, one {# match} other {# matches}}, {players, plural, one {# player} other {# players}}"
     },
     "views": {
       "label": "Mix sections",
@@ -10394,15 +10168,12 @@
       "maps": "Maps",
       "days": "Days",
       "hours": "Hours",
-      "champions": "Champions"
+      "champions": "Champions",
+      "label": "All-time totals"
     },
     "trusted": {
       "label": "Trusted community",
       "title": "Trusted community — verified by the platform team"
-    },
-    "entry": {
-      "solo": "Solo entry",
-      "team": "Team entry"
     }
   },
   "adminBracket": {
@@ -11252,7 +11023,7 @@
       "branding": "Branding",
       "brandingHint": "Shown on the public tournament page.",
       "cover": "Cover banner",
-      "coverHint": "16:9. Shown in full: large on the tournaments list, and as a 284×160 poster in the tournament page's header, whose background also takes its colours. Another ratio is not cropped; it fits inside that box with margins.",
+      "coverHint": "16:9. The background of the tournament's header, its cards and the home page. The edges are cropped and the name lies at the bottom left, so keep what matters in the centre and to the right.",
       "logo": "Logo",
       "logoHint": "Square image, shown beside the name.",
       "gridVersionOption": "{label} (v{version}{status, select, draft {, draft} archived {, archived} other {}})",
@@ -11316,7 +11087,7 @@
     },
     "sponsors": {
       "title": "Sponsors",
-      "hint": "Logos run in a strip under the tournament header. PNG, WebP, JPEG or GIF up to 5 MB; the site's background is dark, so a black logo cannot be seen on it.",
+      "hint": "Logos stand in the tournament's header, under its dates. PNG, WebP, JPEG or GIF up to 5 MB; the site's background is dark, so a black logo cannot be seen on it.",
       "logo": "Logo",
       "changeLogo": "Change logo: {name}",
       "name": "Name",
@@ -13625,7 +13396,7 @@
         "groups": {
           "identity": {
             "title": "Identity",
-            "description": "The name and icon stand for the workspace in the site header, the workspace switcher, home page cards and notifications."
+            "description": "The name and icon stand for the workspace in the site's sidebar, the list of communities, tournament cards and notifications."
           },
           "publicPage": {
             "title": "Community page",
@@ -16139,5 +15910,10 @@
       "copyNames": "Copy names",
       "saveImage": "Save as image"
     }
+  },
+  "communities": {
+    "title": "Communities",
+    "lede": "Who runs tournaments on {siteName}, and what each has on now.",
+    "none": "No tournaments yet"
   }
 }

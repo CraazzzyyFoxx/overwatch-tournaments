@@ -109,22 +109,6 @@ export function buildSeriesSlots(encounter: Encounter): SeriesSlot[] {
   });
 }
 
-/** Maps each seat actually took, counted from the per-map results. */
-export function countMapWins(encounter: Encounter): { one: number; two: number; drawn: number } {
-  let one = 0;
-  let two = 0;
-  let drawn = 0;
-  for (const match of encounter.matches ?? []) {
-    const score = encounterSeatScore(match, encounter);
-    if (!score) continue;
-    const winner = duelWinner(score);
-    if (winner === 1) one += 1;
-    else if (winner === 2) two += 1;
-    else drawn += 1;
-  }
-  return { one, two, drawn };
-}
-
 type SeriesOutcome = "win" | "draw" | "unplayed";
 
 export interface SeriesVerdict {

@@ -1,9 +1,9 @@
-import type { CSSProperties } from "react";
 import { getTranslations } from "next-intl/server";
 
 import DivisionIcon from "@/components/DivisionIcon";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
-import { Column, ColumnHead, OpenLoadError, Section, SectionHead } from "@/components/site/open-layout";
+import { CardSurface } from "@/components/profile/atoms";
+import { OpenLoadError, Section, SectionHead } from "@/components/site/open-layout";
 import Image from "@/components/ui/image";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { getFormatter } from "@/lib/datetime/server";
@@ -24,7 +24,9 @@ const TOP_CHARACTERS = 5;
 /** Placeholder rows while the game's roles are unknown. */
 const SKELETON_ROLES = 3;
 
-const BAR_CLASS = "flex-1 min-w-[3px] max-w-9 rounded-t-[3px]";
+const BAR_CLASS = "flex-1 min-w-[3px] rounded-t-[3px]";
+/** Up to this many bars are wide enough to carry the tournament's own name. */
+const NAMED = 6;
 
 /** The section frame; `tabs` (the block's game tabs) stays above the body in every state, failed reads included. */
 async function Shell({
@@ -36,10 +38,8 @@ async function Shell({
   return (
     <Section labelledBy={TITLE_ID}>
       <SectionHead
-        rubric={t("stats.rubric")}
         title={t("stats.title")}
         titleId={TITLE_ID}
-        sub={t("stats.sub")}
         aside={
           <ScopedMoreLink workspaceId={workspace.id} href="/statistics">
             {t("stats.all")}
@@ -54,7 +54,7 @@ async function Shell({
 
 function StatsGrid({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-7 md:grid-cols-2 min-[1280px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] [&>:first-child]:md:col-span-2 [&>:first-child]:min-[1280px]:col-span-1">
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 min-[1280px]:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)] [&>:first-child]:md:col-span-2 [&>:first-child]:min-[1280px]:col-span-1">
       {children}
     </div>
   );
@@ -64,26 +64,20 @@ export async function CommunityStatsSkeleton({ workspace }: Readonly<{ workspace
   return (
     <Shell workspace={workspace}>
       <StatsGrid>
-        <Column>
-          <ColumnHead title={<Skeleton className="h-3 w-40" />} />
-          <Skeleton className="mt-4 h-32 w-full" />
-        </Column>
-        <Column>
-          <ColumnHead title={<Skeleton className="h-3 w-44" />} />
-          <div className="mt-4 grid gap-2.5">
+        <CardSurface><Skeleton className="h-40 w-full" />
+        </CardSurface>
+        <CardSurface><div className="grid gap-2.5">
             {Array.from({ length: SKELETON_ROLES }, (_, row) => (
               <Skeleton key={row} className="h-10 w-full" />
             ))}
           </div>
-        </Column>
-        <Column>
-          <ColumnHead title={<Skeleton className="h-3 w-36" />} />
-          <div className="mt-4 grid gap-2.5">
+        </CardSurface>
+        <CardSurface><div className="grid gap-2.5">
             {Array.from({ length: TOP_CHARACTERS }, (_, row) => (
               <Skeleton key={row} className="h-8 w-full" />
             ))}
           </div>
-        </Column>
+        </CardSurface>
       </StatsGrid>
     </Shell>
   );
@@ -140,10 +134,9 @@ async function ActivityColumn({ history }: Readonly<{ history: TournamentStatist
 
   if (history === null || rows.length === 0) {
     return (
-      <Column>
-        <ColumnHead title={t("stats.perTournament")} />
+      <CardSurface titleAs="h3" title={t("stats.perTournament")}>
         {history === null ? <OpenLoadError /> : null}
-      </Column>
+      </CardSurface>
     );
   }
 
@@ -154,22 +147,14 @@ async function ActivityColumn({ history }: Readonly<{ history: TournamentStatist
   const every = Math.ceil(rows.length / 8);
 
   return (
-    <Column>
-      <ColumnHead
-        title={t("stats.perTournament")}
-        sub={
-          <>
-            {t("stats.peak")}{" "}
+    <CardSurface titleAs="h3" title={t("stats.perTournament")} subtitle={<>{t("stats.peak")}{" "}
             <b className="font-semibold tabular-nums text-[color:var(--aqt-fg)]">
               {format.number(peak)}
-            </b>
-          </>
-        }
-      />
+            </b></>}>
       <div
         role="img"
         aria-label={t("stats.activityAlt", { count: rows.length, low, peak })}
-        className="mt-4 flex h-32 items-end gap-1"
+        className="flex h-40 items-end gap-1"
       >
         {rows.map((row, index) => (
           <span
@@ -188,13 +173,13 @@ async function ActivityColumn({ history }: Readonly<{ history: TournamentStatist
         {rows.map((row, index) => (
           <span
             key={row.id}
-            className={`${BAR_CLASS} overflow-visible whitespace-nowrap text-center font-[family-name:var(--aqt-data)] text-label font-medium leading-none tabular-nums text-[color:var(--aqt-fg-faint)]`}
+            className={`${BAR_CLASS} ${rows.length <= NAMED ? "min-w-0 truncate" : "overflow-visible whitespace-nowrap"} text-center font-[family-name:var(--aqt-data)] text-label font-medium leading-tight tabular-nums text-[color:var(--aqt-fg-dim)]`}
           >
-            {index % every === 0 || index === rows.length - 1 ? shortLabel(row.name, index) : ""}
+            {rows.length <= NAMED ? row.name : index % every === 0 || index === rows.length - 1 ? shortLabel(row.name, index) : ""}
           </span>
         ))}
       </div>
-    </Column>
+    </CardSurface>
   );
 }
 
@@ -230,10 +215,9 @@ async function DivisionColumn({
 
   if (division === null) {
     return (
-      <Column>
-        <ColumnHead title={t("stats.divisions")} />
+      <CardSurface titleAs="h3" title={t("stats.divisions")}>
         <OpenLoadError />
-      </Column>
+      </CardSurface>
     );
   }
 
@@ -254,9 +238,8 @@ async function DivisionColumn({
   });
 
   return (
-    <Column>
-      <ColumnHead title={t("stats.divisions")} />
-      <ul className="mt-4 grid gap-2.5">
+    <CardSurface titleAs="h3" title={t("stats.divisions")}>
+      <ul className="grid gap-2.5">
         {averages.map((role) => (
           <li
             key={role.code}
@@ -290,7 +273,7 @@ async function DivisionColumn({
           </li>
         ))}
       </ul>
-    </Column>
+    </CardSurface>
   );
 }
 
@@ -300,10 +283,9 @@ async function CharactersColumn({ characters }: Readonly<{ characters: Character
 
   if (characters === null || characters.length === 0) {
     return (
-      <Column>
-        <ColumnHead title={t("stats.topHeroes")} sub={t("stats.topHeroesSub")} />
+      <CardSurface titleAs="h3" title={t("stats.topHeroes")} subtitle={t("stats.topHeroesSub")}>
         {characters === null ? <OpenLoadError /> : null}
-      </Column>
+      </CardSurface>
     );
   }
 
@@ -312,12 +294,9 @@ async function CharactersColumn({ characters }: Readonly<{ characters: Character
   const leader = Math.max(...top.map((row) => row.playtime));
 
   return (
-    <Column>
-      <ColumnHead title={t("stats.topHeroes")} sub={t("stats.topHeroesSub")} />
-      <ol className="mt-4 grid gap-2.5">
+    <CardSurface titleAs="h3" title={t("stats.topHeroes")} subtitle={t("stats.topHeroesSub")}>
+      <ol className="grid gap-2.5">
         {top.map((row) => {
-          // The character's own catalog colour, else the neutral ink — never a hue borrowed from a role.
-          const color = typeof row.entity.attrs.color === "string" ? row.entity.attrs.color : "var(--aqt-fg-muted)";
           const share = format.number(row.playtime, {
             style: "percent",
             minimumFractionDigits: 1,
@@ -346,16 +325,11 @@ async function CharactersColumn({ characters }: Readonly<{ characters: Character
               <span
                 role="img"
                 aria-label={t("stats.heroAlt", { name: row.entity.name, share })}
-                className="h-2 overflow-hidden rounded-[4px] bg-[color:var(--aqt-overlay-3)]"
+                className="h-1.5 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]"
               >
                 <i
-                  className="block h-full rounded-[inherit] bg-[color:var(--hero-c)]"
-                  style={
-                    {
-                      width: `${(row.playtime / leader) * 100}%`,
-                      "--hero-c": color
-                    } as CSSProperties
-                  }
+                  className="block h-full rounded-[inherit] bg-[color:var(--aqt-fg-dim)]"
+                  style={{ width: `${(row.playtime / leader) * 100}%` }}
                 />
               </span>
               <span className="text-right tabular-nums text-[color:var(--aqt-fg-dim)]">
@@ -365,6 +339,6 @@ async function CharactersColumn({ characters }: Readonly<{ characters: Character
           );
         })}
       </ol>
-    </Column>
+    </CardSurface>
   );
 }

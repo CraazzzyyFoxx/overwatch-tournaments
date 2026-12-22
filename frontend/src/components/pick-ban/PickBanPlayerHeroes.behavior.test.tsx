@@ -119,8 +119,8 @@ async function mount(data: MatchWithStats, playerIds: number[]) {
 
 const names = (container: HTMLElement, playerId: number) =>
   Array.from(
-    container.querySelectorAll(`[data-player="${playerId}"] li > span:last-child`),
-    (element) => element.textContent
+    container.querySelectorAll<HTMLElement>(`[data-player="${playerId}"] li [title]`),
+    (element) => element.title
   );
 
 // A settled module renders on the widget's first commit, inside `mount`'s act.
@@ -154,6 +154,5 @@ describe("PickBanPlayerHeroes", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     expect(container.querySelectorAll("li")).toHaveLength(0);
-    expect(container.querySelectorAll("section p")).toHaveLength(2);
   });
 });
