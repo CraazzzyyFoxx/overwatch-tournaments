@@ -17,6 +17,7 @@ import tournamentService from "@/services/tournament.service";
 import TeamName from "@/components/TeamName";
 import { ResTag, type ResTagKind } from "@/components/match/cells";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
@@ -208,14 +209,16 @@ function ProgressScore({ standing }: { standing: Standings }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="inline"
           aria-label={`${label}: ${total}`}
-          className="-my-1.5 inline-flex min-h-8 min-w-8 cursor-pointer items-center justify-end gap-1 rounded-sm tabular-nums hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-[color:var(--aqt-teal)]"
+          className="-my-1.5 min-h-8 min-w-8 justify-end gap-1 tabular-nums hover:bg-transparent hover:text-[color:var(--aqt-teal)]"
         >
           {total}
           <Info aria-hidden className="size-3.5" />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent
         align="end"
