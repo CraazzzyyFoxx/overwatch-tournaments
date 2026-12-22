@@ -40,6 +40,8 @@ interface TournamentDiscordSectionProps {
   tournamentId: number;
   tournament: Tournament;
   canUpdateTournament: boolean;
+  /** Whether the bot reads this game's logs; if not, a bound channel can only be removed. */
+  readsLogs: boolean;
   discordChannel: DiscordChannelRead | null | undefined;
   discordChannelLoading: boolean;
 }
@@ -61,6 +63,7 @@ export function TournamentDiscordSection({
   tournamentId,
   tournament,
   canUpdateTournament,
+  readsLogs,
   discordChannel,
   discordChannelLoading
 }: Readonly<TournamentDiscordSectionProps>) {
@@ -129,16 +132,23 @@ export function TournamentDiscordSection({
               <span className="truncate text-sm font-medium">
                 {discordChannel.channel_name ? `#${discordChannel.channel_name}` : tx("unnamed")}
               </span>
-              <StatusPill tone={discordChannel.is_active ? "success" : "warning"}>
-                {discordChannel.is_active ? tx("monitoring") : tx("paused")}
-              </StatusPill>
+              {readsLogs ? (
+                <StatusPill tone={discordChannel.is_active ? "success" : "warning"}>
+                  {discordChannel.is_active ? tx("monitoring") : tx("paused")}
+                </StatusPill>
+              ) : null}
             </div>
             <div className="flex items-center gap-0.5 text-xs text-muted-foreground">
               <span className="font-mono">{discordChannel.channel_id}</span>
               <CopyButton value={discordChannel.channel_id} />
             </div>
           </div>
-          {canUpdateTournament ? (
+          {canUpdateTournament && !readsLogs ? (
+            <Button type="button" variant="outline" size="sm" onClick={() => setDeleteOpen(true)}>
+              {t("remove")}
+            </Button>
+          ) : null}
+          {canUpdateTournament && readsLogs ? (
             <div className="flex items-center gap-2">
               <Button type="button" variant="outline" size="sm" onClick={openDialog}>
                 {tx("editChannel")}
@@ -172,6 +182,9 @@ export function TournamentDiscordSection({
               </DropdownMenu>
             </div>
           ) : null}
+          {readsLogs ? null : (
+            <p className="w-full max-w-prose text-sm text-muted-foreground">{tx("notRead")}</p>
+          )}
         </div>
       ) : (
         <div className="flex flex-col gap-3">
@@ -263,7 +276,7 @@ export function TournamentDiscordSection({
         pending={deleteMutation.isPending}
         intent={{
           title: t("removeTitle"),
-          description: t("removeDescription"),
+          description: readsLogs ? t("removeDescription") : tx("removeNotReadDescription"),
           confirmLabel: deleteMutation.isPending ? tx("deleting") : tx("delete"),
           tone: "danger"
         }}

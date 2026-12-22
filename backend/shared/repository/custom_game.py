@@ -14,6 +14,9 @@ from shared.core.errors import BaseAPIException
 from shared.repository.base import BaseRepository
 from shared.repository.roles import CatalogRoleRepository
 
+#: A mix that is neither completed nor cancelled.
+_OPEN = (MixStatus.DRAFT, MixStatus.BALANCED)
+
 
 class CustomGameRepository(BaseRepository[models.CustomGame]):
     def __init__(self) -> None:
@@ -77,19 +80,21 @@ class CustomGameRepository(BaseRepository[models.CustomGame]):
 
     async def list_open_runnable(
         self, session: AsyncSession, workspace_id: int, *, user_id: int | None
-    ) -> Sequence[sa.Row[tuple[int, str, int]]]:
-        """``(id, name, lobby_count)`` of the open mixes ``user_id`` hosts or co-hosts, newest first.
+    ) -> Sequence[sa.Row[tuple[int, str, int, str]]]:
+        """``(id, name, lobby_count, discipline)`` of the open mixes ``user_id`` hosts or co-hosts, newest first.
 
-        ``user_id=None`` drops the host filter: every open mix of the workspace.
+        ``user_id=None`` drops the host filter: every open mix of the workspace. No limit: the bot cuts the list to
+        Discord's 25 choices after filtering it by what was typed, and a mix cut here could not be found by name.
         """
         query = (
-            sa.select(models.CustomGame.id, models.CustomGame.name, models.CustomGame.lobby_count)
-            .where(
-                models.CustomGame.workspace_id == workspace_id,
-                models.CustomGame.status.in_((MixStatus.DRAFT, MixStatus.BALANCED)),
+            sa.select(
+                models.CustomGame.id,
+                models.CustomGame.name,
+                models.CustomGame.lobby_count,
+                models.CustomGame.discipline,
             )
+            .where(models.CustomGame.workspace_id == workspace_id, models.CustomGame.status.in_(_OPEN))
             .order_by(models.CustomGame.id.desc())
-            .limit(25)  # Discord shows at most 25 autocomplete choices
         )
         if user_id is not None:
             co_hosted = sa.select(models.CustomGameCoHost.custom_game_id).where(
@@ -97,6 +102,26 @@ class CustomGameRepository(BaseRepository[models.CustomGame]):
             )
             query = query.where(sa.or_(models.CustomGame.host_user_id == user_id, models.CustomGame.id.in_(co_hosted)))
         return (await session.execute(query)).all()
+
+    async def open_for_player(self, session: AsyncSession, workspace_id: int, *, auth_user_id: int) -> int | None:
+        """The newest open mix whose roster this account is on, else the workspace's newest open one; ``None`` when
+        nothing is open."""
+        seated = (
+            sa.select(models.CustomGamePlayer.id)
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == models.CustomGamePlayer.workspace_member_id)
+            .join(models.User, models.User.id == models.WorkspaceMember.player_id)
+            .where(
+                models.CustomGamePlayer.custom_game_id == models.CustomGame.id,
+                models.User.auth_user_id == auth_user_id,
+            )
+            .exists()
+        )
+        return await session.scalar(
+            sa.select(models.CustomGame.id)
+            .where(models.CustomGame.workspace_id == workspace_id, models.CustomGame.status.in_(_OPEN))
+            .order_by(seated.desc(), models.CustomGame.id.desc())
+            .limit(1)
+        )
 
 
 class CustomGamePlayerRepository(BaseRepository[models.CustomGamePlayer]):

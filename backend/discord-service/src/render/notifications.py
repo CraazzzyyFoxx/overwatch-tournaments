@@ -42,6 +42,7 @@ from typing import Any
 
 from shared.domain.mix_lobby import LOBBY_LETTERS
 from shared.services.notifications import NOTIFICATION_KINDS
+from src.discipline_look import DisciplineLook
 from src.interactions.actions import registration_target
 from src.render.card import DiscordActionButton, DiscordButton, DiscordCard, DiscordLinkButton
 from src.ui import AMBER, BLUE, GREEN, RED, TEAL, emoji
@@ -118,12 +119,7 @@ _ANSWER_WORDS: dict[str, dict[str, str]] = {
 }
 _ANSWER_FALLBACK = {"ru": "ответил на", "en": "answered"}
 
-#: Same words as the frontend's ``slotCodes``; a custom roster code shows as is.
-_SLOT_LABELS: dict[str, dict[str, str]] = {
-    "ru": {"tank": "Танк", "damage": "Дамаг", "support": "Саппорт", "flex": "Флекс"},
-    "en": {"tank": "Tank", "damage": "Damage", "support": "Support", "flex": "Flex"},
-}
-_SUBSTITUTE = {"ru": " (замена)", "en": " (substitute)"}
+_SUBSTITUTE = {"ru": "замена", "en": "substitute"}
 
 #: How the seats of an encounter read as a list, per kind: a dispute names the
 #: captains of every seat, a notice reads as the fixture.
@@ -190,8 +186,8 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             ("**Начало:** {scheduled_at}",),
         ),
         "mix.ban_room_opened": (
-            "Баны героев в миксе",
-            "Вы капитан в лобби {lobby} микса **{mix_name}**: открылась комната банов героев.",
+            "Пик-бан в миксе",
+            "Вы капитан в лобби {lobby} микса **{mix_name}**: открыта комната пик-бана.",
             (),
         ),
         "mix.draft_started": (
@@ -254,8 +250,8 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             ("**Starts:** {scheduled_at}",),
         ),
         "mix.ban_room_opened": (
-            "Mix hero bans",
-            "You captain lobby {lobby} of **{mix_name}**: the hero ban room is open.",
+            "Mix pick-ban",
+            "You captain lobby {lobby} of **{mix_name}**: the pick-ban room is open.",
             (),
         ),
         "mix.draft_started": (
@@ -413,7 +409,17 @@ def _team_list(kind: str, names: object, locale: str) -> str:
     return separator.join(bold)
 
 
-def _fields(kind: str, payload: Mapping[str, Any], locale: str) -> dict[str, str]:
+def _slot(payload: Mapping[str, Any], locale: str, look: DisciplineLook) -> str:
+    """The roster slot of an invite in the game's own words; a one-role game names none, only that it is a
+    substitute's. ``""`` drops the line."""
+    code = str(payload.get("slot_code") or "")
+    slot = _escape(_clip(look.role_name(locale, code), _NAME_LIMIT)) if look.picks_roles else ""
+    if payload.get("is_substitute") is not True:
+        return slot
+    return f"{slot} ({_SUBSTITUTE[locale]})" if slot else _SUBSTITUTE[locale]
+
+
+def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: DisciplineLook) -> dict[str, str]:
     """The payload as interpolation-ready markdown: rendered times, and user
     text clipped and escaped."""
     fields: dict[str, str] = {}
@@ -430,9 +436,8 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str) -> dict[str, str
     if kind == "team_invite.answered":
         answer = str(payload.get("answer", ""))
         fields["answer_word"] = _ANSWER_WORDS[locale].get(answer, _ANSWER_FALLBACK[locale])
-    if kind == "team_invite.received" and "slot_code" in fields:
-        slot = _SLOT_LABELS[locale].get(str(payload["slot_code"]), fields["slot_code"])
-        fields["slot"] = slot + (_SUBSTITUTE[locale] if payload.get("is_substitute") is True else "")
+    if kind == "team_invite.received":
+        fields["slot"] = _slot(payload, locale, look)
     if kind == "encounter.dispute_review":
         position = payload.get("position") or 0
         fields["disputed_scope"] = (
@@ -539,15 +544,19 @@ def render_discord(
     locale: str,
     site_url: str,
     workspace_name: str | None = None,
+    look: DisciplineLook | None = None,
+    name_game: bool = False,
     image_url: str | None = None,
     personal: bool = False,
 ) -> DiscordCard:
     """The card for one notification, in ``locale``.
 
-    ``workspace_name`` is the organizer line above the heading, ``image_url``
-    the picture beside it (tournament logo, else workspace icon), and
-    ``personal`` marks a DM: it adds the small button that opens its reader's
-    way to switch Discord DMs off -- a channel post has no single reader.
+    ``workspace_name`` is the organizer line above the heading, which also says
+    the game with ``name_game`` (a workspace that runs several). ``look`` is
+    that game: its words for a roster slot. ``image_url`` is the picture beside
+    the heading (tournament logo, else workspace icon), and ``personal`` marks a
+    DM: it adds the small button that opens its reader's way to switch Discord
+    DMs off -- a channel post has no single reader.
 
     An unknown locale falls back to ``ru`` (the platform default) rather than
     failing a delivery over a settings value; an unknown *kind* raises, because
@@ -568,11 +577,13 @@ def render_discord(
         color = _ANSWER_COLORS.get(answer, BLUE)
     else:
         color = _COLORS[kind]
-    fields = _fields(kind, payload, locale)
+    look = look or DisciplineLook.of("")
+    fields = _fields(kind, payload, locale, look)
 
     text = f"### {emoji(badge)} {heading}\n{sentence.format_map(fields)}"
-    if workspace_name and workspace_name.strip():
-        text = f"-# {_escape(_clip(workspace_name.strip(), _NAME_LIMIT))}\n{text}"
+    whose = [name.strip() for name in (workspace_name or "", look.name if name_game else "")]
+    if any(whose):
+        text = f"-# {' · '.join(_escape(_clip(name, _NAME_LIMIT)) for name in whose if name)}\n{text}"
 
     # A detail line needs every value it names: an absent ``closes_at`` or an
     # empty ``reason`` drops the line, and the sentence still stands on its own.

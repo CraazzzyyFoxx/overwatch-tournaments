@@ -28,16 +28,17 @@ from datetime import datetime
 from typing import Any
 from urllib.parse import urljoin
 
-from shared.core.social import PROVIDERS
-from shared.disciplines import discipline as discipline_spec
-from shared.disciplines import identity_provider
-from shared.division_grid import DivisionGrid, ladder_grid
 from shared.domain.mix_lobby import LOBBY_LETTERS
+from shared.domain.roster_shape import FLEX_SLOT_CODE
+from src.discipline_look import DisciplineLook
 from src.render.card import DISCORD_CARD_TEXT_LIMIT, DiscordActionButton, DiscordCard, DiscordLinkButton
-from src.render.mix_lineup_image import LineupPicture, LineupSeat, LineupTeam
-from src.ui import BLUE, ROLE_EMOJI, SHORTCODE, TEAL, art_drawn_for, division_emoji, emoji, game_emoji
+from src.render.mix_lineup_image import LineupPicture, LineupRole, LineupSeat, LineupTeam
+from src.ui import BLUE, SHORTCODE, TEAL, emoji
 
 __all__ = ("SignupLobby", "SignupPlayer", "lineup_card", "lineup_picture", "signup_card")
+
+#: The language of every mix post: a channel has no reader whose client could be asked.
+_LOCALE = "ru"
 
 #: Mix statuses nobody can sign up for any more.
 _TERMINAL = {"completed": "завершён", "cancelled": "отменён"}
@@ -116,27 +117,22 @@ def _signup_counts(players: Sequence[SignupPlayer], codes: Sequence[str]) -> dic
     return counts
 
 
-def _role_mark(role: str, labels: Mapping[str, str], overwatch: bool) -> str:
-    """A role as the card writes it: Overwatch's three and Full flex by their emoji, any other game's by its name."""
-    if role == "flex" or (overwatch and role in ROLE_EMOJI):
-        return emoji(ROLE_EMOJI[role])
-    return _escape(labels.get(role, role))
-
-
 def _rendered_len(text: str) -> int:
-    """``text``'s length once the bot has expanded its emoji shortcodes."""
-    return len(text) + _SHORTCODE_GROWTH * len(SHORTCODE.findall(text))
+    """The most ``text`` can be once the bot has swapped its emoji shortcodes: expanded, or for the words they carry."""
+    return len(text) + sum(
+        max(0, _SHORTCODE_GROWTH - (len(match[2]) + 1 if match[2] else 0)) for match in SHORTCODE.finditer(text)
+    )
 
 
-def _player_line(player: SignupPlayer, labels: Mapping[str, str] | None, overwatch: bool, discipline: str) -> str:
+def _player_line(player: SignupPlayer, look: DisciplineLook) -> str:
     """``:role: :badge: Name · 2450``: the role they come for, and how good they are at it.
 
-    ``labels`` is ``None`` in a one-role game, whose rows carry no role mark. The badge is the emblem of the tier the
-    number lands in on the game's own ladder, the seat panel's own, and it simply disappears until it is uploaded; the
-    number stays. An away row says so last.
+    A one-role game's rows carry no role mark. The badge is the emblem of the tier the number lands in on the game's own
+    ladder, the seat panel's own, and it simply disappears until it is uploaded; the number stays. An away row says so
+    last.
     """
-    role = _role_mark(player.role, labels, overwatch) if labels is not None and player.role else ""
-    badge = division_emoji(discipline, player.rank)
+    role = look.role_mark(_LOCALE, player.role) if look.picks_roles and player.role else ""
+    badge = look.badge(player.rank)
     rank = " · без ранга" if player.rank is None else f" · {player.rank}"
     return (
         " ".join(part for part in (role, badge, _escape(player.name)) if part)
@@ -145,9 +141,7 @@ def _player_line(player: SignupPlayer, labels: Mapping[str, str] | None, overwat
     )
 
 
-def _player_lists(
-    players: Sequence[SignupPlayer], labels: Mapping[str, str] | None, overwatch: bool, discipline: str, budget: int
-) -> list[str]:
+def _player_lists(players: Sequence[SignupPlayer], look: DisciplineLook, budget: int) -> list[str]:
     """The pool, then the bench, one player a line, cut at ``budget`` with the rest counted."""
     sections = [
         ("**Игроки**", [player for player in players if not player.benched]),
@@ -161,7 +155,7 @@ def _player_lists(
         lines.append(heading)
         used += _rendered_len(heading) + 1
         for index, player in enumerate(members):
-            line = _player_line(player, labels, overwatch, discipline)
+            line = _player_line(player, look)
             if used + _rendered_len(line) + 1 > budget:
                 lines.append(f"-# и ещё {len(members) - index}")
                 break
@@ -190,9 +184,7 @@ def signup_card(
     lobby_count: int,
     players: Sequence[SignupPlayer],
     updated_at: datetime,
-    discipline: str,
-    roles: Sequence[tuple[str, str]],
-    flex: bool,
+    look: DisciplineLook,
     lobbies: Sequence[SignupLobby],
 ) -> DiscordCard:
     """The live channel post that opens a mix for self-signup.
@@ -209,9 +201,8 @@ def signup_card(
     come with -- the pool (must-play included) and the bench apart, as the
     balancer splits them.
 
-    ``roles`` is the mix game's rated roles as ``(code, label)`` and ``flex``
-    whether it has Full flex (``discord_view``): the counters break the roster
-    down by them, away rows left out, and a one-role game (Deadlock) has no
+    ``look`` is the mix's game: the counters break the roster down by its roles
+    and Full flex, away rows left out, and a one-role game (Deadlock) has no
     counters, no role marks and nothing to set up (spec §12.1 R3-1, R3-2).
     ``lobbies`` is each lobby's stage with the clock of a running match or
     draft (R3-4); a finished mix shows none. The footer asks for Discord and,
@@ -228,7 +219,7 @@ def signup_card(
         headline = f"## {emoji('live')} Запись на микс «{name}»"
 
     facts = [
-        f"{game_emoji(discipline)} {discipline_spec(discipline).name}",
+        f"{look.icon} {look.name}",
         f"{emoji('host')} {_escape(host_name) if host_name else '—'}",
     ]
     if lobby_count > 1:
@@ -240,26 +231,21 @@ def signup_card(
         facts.append(f"{emoji('bench')} сначала на скамейку")
     text = "\n".join([headline, " · ".join(facts)])
 
-    overwatch = art_drawn_for(discipline)
     # One role is no role: nothing to count, mark or set up.
-    labels = dict(roles) if len(roles) > 1 else None
-    counted = [*(code for code, _label in roles), *(["flex"] if flex else [])] if labels is not None else []
+    counted = (
+        [*(role.code for role in look.roles), *([FLEX_SLOT_CODE] if look.spec.flex else [])] if look.picks_roles else []
+    )
     counts = _signup_counts(players, counted)
     head = [
         f"{emoji('players')} **{len(players)}** записано"
-        + "".join(f" · {_role_mark(code, labels or {}, overwatch)} {counts[code]}" for code in counted)
+        + "".join(f" · {look.role_mark(_LOCALE, code)} {counts[code]}" for code in counted)
     ]
     if terminal is None:
         head.extend(_lobby_line(lobby) for lobby in lobbies)
     if terminal is None and not closed:
-        provider = PROVIDERS[identity_provider(discipline)]
-        links = (
-            f"Нужны привязанные Discord и {provider.label}" if provider.supports_oauth else "Нужен привязанный Discord"
-        )
+        links = f"Нужны привязанные Discord и {look.login}" if look.login else "Нужен привязанный Discord"
         foot = [
-            "1. Нажмите «Записаться»  2. Настройте роли в ответе бота"
-            if labels is not None
-            else "Нажмите «Записаться»",
+            "1. Нажмите «Записаться»  2. Настройте роли в ответе бота" if look.picks_roles else "Нажмите «Записаться»",
             f"-# {links} · обновлено {_timestamp(updated_at)}",
         ]
     else:
@@ -268,7 +254,7 @@ def signup_card(
     # ``<:owt_name:id>``, which the card's own length check cannot see. Everything else is kept whole, every
     # lobby line included; the lists take what is left.
     budget = DISCORD_CARD_TEXT_LIMIT - _rendered_len(text) - _rendered_len("\n".join([*head, *foot])) - _LISTS_OVERRUN
-    details = [*head, *_player_lists(players, labels, overwatch, discipline, budget), *foot]
+    details = [*head, *_player_lists(players, look, budget), *foot]
 
     target = str(custom_game_id)
     answers: list[DiscordActionButton] = (
@@ -293,23 +279,36 @@ def signup_card(
     )
 
 
+def _picture_role(code: str, board_url: str, look: DisciplineLook) -> LineupRole | None:
+    """What marks a seat of role ``code`` on the picture; nothing does in a one-role game."""
+    if not look.picks_roles:
+        return None
+    icon, color = look.role_picture(code) or (None, None)
+    return LineupRole(
+        name=look.role_name(_LOCALE, code),
+        icon=urljoin(board_url, icon) if icon else None,
+        color=color,
+        flex=code == FLEX_SLOT_CODE,
+    )
+
+
 def _picture_seat(
     bucket: str,
     uuid: str,
     player: Mapping[str, Any],
     board_url: str,
-    ladder: DivisionGrid | None,
+    look: DisciplineLook,
     lane: int | None = None,
 ) -> LineupSeat:
     # A lobby document's player carries one rating per role bucket (``Tank``, ``Damage``...).
     ratings = player.get("ratings")
     rating = int(ratings.get(bucket, 0)) if isinstance(ratings, Mapping) else 0
-    icon = ladder.resolve_division(rating).icon_url if ladder is not None else None
+    icon = look.badge_picture(rating)
     return LineupSeat(
-        role=bucket.strip().lower(),
+        role=_picture_role(bucket.strip().lower(), board_url, look),
         name=str(player.get("name") or f"#{uuid}"),
         rating=rating,
-        # The ladders' emblems are site-relative (``/divisions/<slug>.png``), served by the site itself.
+        # The modules' pictures are site-relative (``/divisions/<slug>.png``), served by the site itself.
         division_icon=urljoin(board_url, icon) if icon else None,
         captain=player.get("is_captain") is True,
         lane=lane,
@@ -335,7 +334,7 @@ def _picture_team(
     team: Mapping[str, Any],
     players: Mapping[str, Any],
     board_url: str,
-    ladder: DivisionGrid | None,
+    look: DisciplineLook,
     lanes: list[list[str]] | None = None,
 ) -> LineupTeam:
     roster = team.get("roster")
@@ -354,7 +353,7 @@ def _picture_team(
             uuid,
             players.get(uuid) or {},
             board_url,
-            ladder,
+            look,
             place[uuid][0] + 1 if uuid in place else None,
         )
         for bucket, uuid in entries
@@ -383,18 +382,17 @@ def lineup_picture(
     points_per_win: int | None,
     board_url: str,
     lobby_label: str | None = None,
-    discipline: str,
+    look: DisciplineLook,
 ) -> LineupPicture:
     """What the matchup picture of one lobby shows.
 
     ``variant`` is one option of a stored ``lobby_document`` and ``players``
     that document's player map, which its seat uuids resolve against. A
-    seat's rank badge is the emblem of the tier its rating lands in on the
-    game's own ladder -- never a workspace's tournament grid; a game without a
-    ladder shows the number alone. ``map_image`` is the next map's art as the
-    database stores its URL.
+    seat wears its role's icon (its name in a game that draws none) and the
+    emblem of the tier its rating lands in on the game's own ladder -- never a
+    workspace's tournament grid; a game without a ladder shows the number
+    alone. ``map_image`` is the next map's art as the database stores its URL.
     """
-    ladder = ladder_grid(discipline)
     raw_teams = variant.get("teams")
     lane_teams = _lane_teams(variant) or []
     teams = tuple(
@@ -403,7 +401,7 @@ def lineup_picture(
             team,
             players,
             board_url,
-            ladder,
+            look,
             lane_teams[index] if index < len(lane_teams) else None,
         )
         for index, team in enumerate(raw_teams if isinstance(raw_teams, list) else [])

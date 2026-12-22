@@ -169,8 +169,8 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
                     onUnlink={() => setUnlinkOpen(true)}
                     unlinking={unlink.isPending}
                   />
-                  <AnnouncementsCard workspaceId={workspace.id} announcements={announcements} />
-                  <MixesCard workspaceId={workspace.id} mixes={mixes} />
+                  <AnnouncementsCard workspace={workspace} announcements={announcements} />
+                  <MixesCard workspace={workspace} mixes={mixes} />
                 </SettingsGrid>
                 <SaveBar
                   onDirtyChange={reportUnsaved}

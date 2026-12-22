@@ -1987,7 +1987,7 @@
       "summary": "List my administered Discord guilds"
     },
     "rpc.app.workspaces.notification_config_get": {
-      "description": "Permission: workspace `workspace.update` \u2014 the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults \u2014 no channel, `ru`, registration and check-in openings. 404 if workspace missing.",
+      "description": "Permission: workspace `workspace.update` \u2014 the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string, and `discord_channels`, game code to channel id, for the games whose tournaments post elsewhere), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults \u2014 no channel, `ru`, registration and check-in openings. 404 if workspace missing.",
       "response": {
         "array": false,
         "ref": "app.NotificationWorkspaceConfigRead"
@@ -1995,7 +1995,7 @@
       "summary": "Read a workspace's notification delivery settings"
     },
     "rpc.app.workspaces.notification_config_update": {
-      "description": "Permission: workspace `workspace.update`. Stores the whole form. A non-null `discord_channel_id` must be a text channel of THIS workspace's verified guild \u2014 otherwise an administrator of one workspace could make the bot post into another organiser's server: 409 `discord_guild_not_linked` when no guild is bound, 422 `discord_channel_not_in_guild` when the channel is not one of its text channels, and 503 `discord_unavailable` when discord-service cannot be asked (an unchecked channel is never stored). `broadcast_kinds` must be a subset of `broadcastable_kinds` and `locale` one of `ru`/`en`, both 422 otherwise. Returns the same shape as the read. 404 if workspace missing.",
+      "description": "Permission: workspace `workspace.update`. Stores the whole form, except that a body without `discord_channels` leaves the stored ones alone. A non-null `discord_channel_id` and every `discord_channels` value must be a text channel of THIS workspace's verified guild \u2014 otherwise an administrator of one workspace could make the bot post into another organiser's server: 409 `discord_guild_not_linked` when no guild is bound, 422 `discord_channel_not_in_guild` when the channel is not one of its text channels, and 503 `discord_unavailable` when discord-service cannot be asked (an unchecked channel is never stored). `broadcast_kinds` must be a subset of `broadcastable_kinds` and `locale` one of `ru`/`en`, both 422 otherwise. Returns the same shape as the read. 404 if workspace missing.",
       "request": {
         "array": false,
         "ref": "app.NotificationWorkspaceConfigUpdate"
@@ -2167,7 +2167,7 @@
       "summary": "Get tournament summary"
     },
     "rpc.balancer.admin.workspace_config_get": {
-      "description": "Permission: admin-panel access plus workspace `workspace.read`. Returns the workspace-level balancer config (rank-delta threshold, pool-hide flag and the Discord channel every mix posts its matchup to).",
+      "description": "Permission: admin-panel access plus workspace `workspace.read`. Returns the workspace-level balancer config (rank-delta threshold, pool-hide flag, the Discord channel mixes post to and the games that have a channel of their own).",
       "response": {
         "array": false,
         "ref": "balancer.WorkspaceBalancerConfigRead"
@@ -2175,7 +2175,7 @@
       "summary": "Get workspace balancer config"
     },
     "rpc.balancer.admin.workspace_config_upsert": {
-      "description": "Permission: admin-panel access plus workspace `team.update`, and additionally `workspace.update` when the Discord channel actually changes. Creates or updates the workspace-level rank-delta threshold, hide-from-pool flag and the workspace-wide Discord channel for mix matchups. A newly set Discord id (mix channel, voice category, general voices) must be a text channel, category or voice channel of the workspace's own guild: 409 discord_guild_not_linked when the workspace has no guild, 422 discord_channel_not_in_guild, 503 discord_unavailable when Discord cannot be asked. Clearing a value or keeping it unchanged asks Discord nothing.",
+      "description": "Permission: admin-panel access plus workspace `team.update`, and additionally `workspace.update` when the Discord channel actually changes. Creates or updates the workspace-level rank-delta threshold, hide-from-pool flag and the Discord channels mixes post to: `mix_discord_channel_id` for every game, and `mix_discord_channels` (game code to channel id) for the games that post elsewhere; a body without `mix_discord_channels` leaves the stored ones alone. A newly set Discord id (mix channels, voice category, general voices) must be a text channel, category or voice channel of the workspace's own guild: 409 discord_guild_not_linked when the workspace has no guild, 422 discord_channel_not_in_guild, 503 discord_unavailable when Discord cannot be asked. Clearing a value or keeping it unchanged asks Discord nothing.",
       "request": {
         "array": false,
         "ref": "balancer.WorkspaceBalancerConfigUpsert"
@@ -2457,7 +2457,7 @@
       "summary": "List custom game matches"
     },
     "rpc.balancer.custom.post_discord": {
-      "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Queues the lobby's lineup post -- the balance option the lobby is showing, the next map and the points at stake -- to the workspace-wide mix channel and returns immediately: discord-service renders the card, keeps it in step with the board and delivers it, and nothing about the mix changes. A multi-lobby mix names the lobby on the card and numbers the match within that lobby. 409 when the workspace has no mix channel configured and 404 when the balance option is missing.",
+      "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Queues the lobby's lineup post -- the balance option the lobby is showing, the next map and the points at stake -- to the mix channel of the mix's game and returns immediately: discord-service renders the card, keeps it in step with the board and delivers it, and nothing about the mix changes. A multi-lobby mix names the lobby on the card and numbers the match within that lobby. 409 when the workspace has no mix channel for this game and 404 when the balance option is missing.",
       "request": {
         "array": false,
         "ref": "balancer.CustomGamePostDiscord"
@@ -2465,7 +2465,7 @@
       "summary": "Post custom game lineup to Discord"
     },
     "rpc.balancer.custom.post_signup": {
-      "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Opens self-signup in the given mode (into the pool or onto the bench) and queues the signup card with Join / My roles / Leave buttons to the workspace-wide mix channel. discord-service renders it and keeps it in step with the roster; every click re-reads the mix, so it refuses correctly once signup closes or the mix ends. A mix has one signup card: posting again deletes the previous one from the channel first. 409 when the workspace has no mix channel configured.",
+      "description": "Permission: workspace membership plus being the mix's host or co-host (or a superuser). Opens self-signup in the given mode (into the pool or onto the bench) and queues the signup card with Join / My seat / Leave buttons to the mix channel of the mix's game. discord-service renders it and keeps it in step with the roster; every click re-reads the mix, so it refuses correctly once signup closes or the mix ends. A mix has one signup card: posting again deletes the previous one from the channel first. 409 when the workspace has no mix channel for this game.",
       "request": {
         "array": false,
         "ref": "balancer.CustomGamePostSignup"
@@ -2515,7 +2515,7 @@
       "summary": "Step away from my mix"
     },
     "rpc.balancer.custom.self_current": {
-      "description": "Permission: any authenticated account; workspace membership is NOT required. Same answer as `self_get`, for the workspace's newest mix that is neither completed nor cancelled -- what `/mix` in Discord asks, where the player names no id. 404 when the workspace is running nothing.",
+      "description": "Permission: any authenticated account; workspace membership is NOT required. Same answer as `self_get`, for the open mix the caller is on the roster of, else the workspace's newest open one -- what `/mix seat` in Discord asks when the player names no mix. 404 when the workspace is running nothing.",
       "summary": "Get my seat in the current mix"
     },
     "rpc.balancer.custom.self_get": {
@@ -3347,7 +3347,7 @@
       "summary": "Export registered teams"
     },
     "rpc.discord.channel.backfill": {
-      "description": "Permission: workspace `discord_channel.update` in the tournament's workspace. Starts a rescan of the last 500 messages of the tournament's active Discord channel, resubmitting every log attachment found; returns an ack immediately, the scan itself is asynchronous, and 404s when no active channel is configured. Ingestion deduplicates on the SHA-256 of a log file's bytes, so logs already processed for the tournament are skipped rather than duplicated, but each call re-downloads and re-uploads every attachment \u2014 repeat it only when logs are genuinely missing.",
+      "description": "Permission: workspace `discord_channel.update` in the tournament's workspace. Starts a rescan of the last 500 messages of the tournament's active Discord channel, resubmitting every log attachment found; returns an ack immediately, the scan itself is asynchronous, and 404s when no active channel is configured, 422 `discord_logs_unsupported` when the tournament's game reads no match logs from Discord. Ingestion deduplicates on the SHA-256 of a log file's bytes, so logs already processed for the tournament are skipped rather than duplicated, but each call re-downloads and re-uploads every attachment \u2014 repeat it only when logs are genuinely missing.",
       "summary": "Backfill Discord channel history"
     },
     "rpc.discord.channel.delete": {
@@ -3363,7 +3363,7 @@
       "summary": "Get tournament Discord channel"
     },
     "rpc.discord.channel.upsert": {
-      "description": "Permission: workspace `discord_channel.update` in the tournament's workspace. Creates or updates the tournament's match-log channel binding; the bot starts or stops watching it at once. The channel must be a text channel of the workspace's linked Discord server: 409 `discord_guild_not_linked` when the workspace has none, 422 `discord_channel_not_in_guild` otherwise, 503 `discord_unavailable` when Discord could not be asked.",
+      "description": "Permission: workspace `discord_channel.update` in the tournament's workspace. Creates or updates the tournament's match-log channel binding; the bot starts or stops watching it at once. The channel must be a text channel of the workspace's linked Discord server: 409 `discord_guild_not_linked` when the workspace has none, 422 `discord_channel_not_in_guild` otherwise, 503 `discord_unavailable` when Discord could not be asked. 422 `discord_logs_unsupported` when the tournament's game reads no match logs from Discord.",
       "request": {
         "array": false,
         "ref": "discord.DiscordChannelUpsert"
@@ -15631,6 +15631,10 @@
           "title": "Catalog Sync",
           "type": "boolean"
         },
+        "discord_logs": {
+          "title": "Discord Logs",
+          "type": "boolean"
+        },
         "ingest_status": {
           "title": "Ingest Status",
           "type": "boolean"
@@ -15667,6 +15671,7 @@
         "match_fetch",
         "match_search",
         "log_upload",
+        "discord_logs",
         "lobby_bot",
         "ingest_status",
         "achievement_conditions",
@@ -16806,6 +16811,13 @@
           "default": null,
           "title": "Discord Channel Id"
         },
+        "discord_channels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Discord Channels",
+          "type": "object"
+        },
         "discord_guild_id": {
           "anyOf": [
             {
@@ -16838,7 +16850,7 @@
     },
     "app.NotificationWorkspaceConfigUpdate": {
       "additionalProperties": false,
-      "description": "The settings form, submitted whole -- it edits one row of three values.",
+      "description": "The settings form, submitted whole -- it edits one row of four values.",
       "properties": {
         "broadcast_kinds": {
           "items": {
@@ -16858,6 +16870,21 @@
           ],
           "default": null,
           "title": "Discord Channel Id"
+        },
+        "discord_channels": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Discord Channels"
         },
         "locale": {
           "default": "ru",
@@ -26234,6 +26261,13 @@
           "default": null,
           "title": "Mix Discord Channel Id"
         },
+        "mix_discord_channels": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Mix Discord Channels",
+          "type": "object"
+        },
         "mix_general_voice_channel_ids": {
           "items": {
             "type": "string"
@@ -26306,8 +26340,24 @@
             }
           ],
           "default": null,
-          "description": "Workspace-wide Discord channel every mix posts its matchup to; must be a text channel of the workspace's guild.",
+          "description": "Discord channel mixes post to when their game has none of its own; must be a text channel of the workspace's guild.",
           "title": "Mix Discord Channel Id"
+        },
+        "mix_discord_channels": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Game code -> the text channel mixes of that game post to instead. The whole map; omitted or null keeps the stored one.",
+          "title": "Mix Discord Channels"
         },
         "mix_general_voice_channel_ids": {
           "description": "Voices of that category players wait in and are returned to; every other voice is a team voice.",

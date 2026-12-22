@@ -46,7 +46,11 @@ ChannelReader = Callable[[str], Awaitable[list[dict[str, Any]]]]
 
 
 def _newly_set_discord_ids(
-    stored: Mapping[str, Any], channel: str | None, category: str | None, generals: list[str]
+    stored: Mapping[str, Any],
+    channel: str | None,
+    game_channels: Mapping[str, str],
+    category: str | None,
+    generals: list[str],
 ) -> set[tuple[str, str]]:
     """``(id, channel type)`` of every Discord id this write changes to a value.
 
@@ -56,6 +60,8 @@ def _newly_set_discord_ids(
     wanted: set[tuple[str, str]] = set()
     if channel and channel != str(stored.get("mix_discord_channel_id") or ""):
         wanted.add((channel, "text"))
+    known = stored.get("mix_discord_channels") or {}
+    wanted.update((own, "text") for game, own in game_channels.items() if own != known.get(game))
     if category and category != str(stored.get("mix_voice_category_id") or ""):
         wanted.add((category, "category"))
     if generals != [str(v) for v in stored.get("mix_general_voice_channel_ids") or []]:
@@ -187,9 +193,12 @@ class BalancerAdminService:
         mix_general_voice_channel_ids: list[str],
         updated_by: int | None,
         *,
+        mix_discord_channels: Mapping[str, str] | None = None,
         list_channels: ChannelReader,
     ) -> WorkspaceBalancerConfig:
         """Store the blob after proving every newly set Discord id is this workspace's guild's.
+
+        ``mix_discord_channels=None`` keeps the stored map: a client that does not know the setting must not clear it.
 
         Without the check an admin of workspace A could point the bot at a
         channel of guild B (the bot sits in both). Same rule and codes as
@@ -198,9 +207,13 @@ class BalancerAdminService:
         never a silent accept of an id nobody checked.
         """
         config = await self.get_workspace_balancer_config(session, workspace_id)
+        stored = (config.config_json or {}) if config is not None else {}
+        if mix_discord_channels is None:
+            mix_discord_channels = stored.get("mix_discord_channels") or {}
         wanted = _newly_set_discord_ids(
-            (config.config_json or {}) if config is not None else {},
+            stored,
             mix_discord_channel_id,
+            mix_discord_channels,
             mix_voice_category_id,
             mix_general_voice_channel_ids,
         )
@@ -225,6 +238,7 @@ class BalancerAdminService:
             # Digits as a string, the shape the wire uses: JSON has one number
             # type and a snowflake does not survive a float64 round-trip.
             "mix_discord_channel_id": mix_discord_channel_id,
+            "mix_discord_channels": dict(mix_discord_channels),
             "mix_voice_category_id": mix_voice_category_id,
             "mix_general_voice_channel_ids": list(mix_general_voice_channel_ids),
         }

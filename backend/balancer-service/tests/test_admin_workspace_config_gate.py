@@ -115,6 +115,7 @@ def _stored(
             "rank_delta_threshold": 500,
             "rank_delta_hide_from_pool": True,
             "mix_discord_channel_id": channel,
+            "mix_discord_channels": {"lol": "888"},
             "mix_voice_category_id": category,
             "mix_general_voice_channel_ids": list(_GENERALS if generals is None else generals),
         },
@@ -128,6 +129,7 @@ def _request(
     threshold: int | None = 700,
     category: str | None = _CATEGORY,
     generals: list[str] | None = None,
+    **extra,
 ) -> dict:
     return {
         "id": WORKSPACE_ID,
@@ -138,6 +140,7 @@ def _request(
             "mix_discord_channel_id": channel,
             "mix_voice_category_id": category,
             "mix_general_voice_channel_ids": list(_GENERALS if generals is None else generals),
+            **extra,
         },
     }
 
@@ -189,6 +192,30 @@ class WorkspaceConfigUpsertGateTests(IsolatedAsyncioTestCase):
         assert self.upsert.await_args.kwargs["mix_discord_channel_id"] == "777"
         # The guild check asks discord-service, over the broker the handler holds.
         assert callable(self.upsert.await_args.kwargs["list_channels"])
+
+    async def test_a_games_own_channel_is_the_admins_to_move_like_the_common_one(self) -> None:
+        moved = _request(ORGANIZER, "555", mix_discord_channels={"lol": "777"})
+        refused = await self._call(moved, stored_channel="555")
+        self.assertEqual(refused["error"]["code"], "forbidden")
+        self.upsert.assert_not_awaited()
+
+        # The stored map echoed back, or not sent at all by a client that does not know it, moves nothing.
+        for unchanged in ({"mix_discord_channels": {"lol": "888"}}, {}):
+            response = await self._call(_request(ORGANIZER, "555", **unchanged), stored_channel="555")
+            assert response["ok"] is True, response
+            assert response["data"]["mix_discord_channels"] == {"lol": "888"}
+
+        cleared = await self._call(
+            _request(ADMIN, "555", mix_discord_channels={"lol": "", "deadlock": "777"}), stored_channel="555"
+        )
+        assert cleared["ok"] is True, cleared
+        assert self.upsert.await_args.kwargs["mix_discord_channels"] == {"deadlock": "777"}
+
+    async def test_a_channel_for_a_game_the_platform_does_not_have_is_rejected(self) -> None:
+        response = await self._call(_request(ADMIN, "555", mix_discord_channels={"chess": "777"}), stored_channel="555")
+
+        assert response["error"]["code"] == "unprocessable"
+        self.upsert.assert_not_awaited()
 
     async def test_pool_knobs_still_need_team_update(self) -> None:
         response = await self._call(_request(BYSTANDER, "555"), stored_channel="555")
@@ -305,7 +332,13 @@ class WorkspaceConfigGuildCheckTests(IsolatedAsyncioTestCase):
             ]
         )
 
-    async def _save(self, channel: str | None, category: str | None = _CATEGORY, generals: list[str] | None = None):
+    async def _save(
+        self,
+        channel: str | None,
+        category: str | None = _CATEGORY,
+        generals: list[str] | None = None,
+        games: dict[str, str] | None = None,
+    ):
         return await self.service.upsert_workspace_balancer_config(
             self.session,
             WORKSPACE_ID,
@@ -315,6 +348,7 @@ class WorkspaceConfigGuildCheckTests(IsolatedAsyncioTestCase):
             category,
             list(_GENERALS if generals is None else generals),
             1,
+            mix_discord_channels=games,
             list_channels=self.list_channels,
         )
 
@@ -331,6 +365,20 @@ class WorkspaceConfigGuildCheckTests(IsolatedAsyncioTestCase):
         payload = self.configs.update_fields.await_args.args[2]["config_json"]
         assert (payload["mix_discord_channel_id"], payload["mix_voice_category_id"]) == ("777", "20")
         assert payload["mix_general_voice_channel_ids"] == ["7", "8"]
+        # Nobody mentioned the games' channels, so they are kept.
+        assert payload["mix_discord_channels"] == {"lol": "888"}
+
+    async def test_a_games_channel_is_checked_against_the_guild_like_the_common_one(self) -> None:
+        await self._save("555", games={"lol": "888", "deadlock": "777"})
+
+        self.list_channels.assert_awaited_once_with("42")
+        payload = self.configs.update_fields.await_args.args[2]["config_json"]
+        assert payload["mix_discord_channels"] == {"lol": "888", "deadlock": "777"}
+
+        self.configs.update_fields.reset_mock()
+        for foreign in ("999", "7"):  # another guild's channel, a voice
+            refusal = await self._refused("555", games={"lol": foreign})
+            assert (refusal.status_code, refusal.detail) == (422, "discord_channel_not_in_guild")
 
     async def test_an_id_outside_the_guild_or_of_the_wrong_kind_is_422(self) -> None:
         for channel, category, generals in (

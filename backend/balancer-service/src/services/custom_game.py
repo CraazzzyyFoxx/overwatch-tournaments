@@ -215,26 +215,21 @@ def _stats_display(member_id: int, member: RosterMember | None, discipline: str 
     return member.display if discipline is not None else PersonDisplayRead.build(canonical=member.player_name)
 
 
-def _discipline_facts(code: str) -> dict[str, Any]:
-    """The mix game's own role vocabulary, for the bot (spec §12.1 R3-1): its code, its rated roles as ``{code,
-    label}`` in declaration order, and whether it has Full flex. One role means no role UI at all."""
-    spec = DISCIPLINES[code]
-    return {
-        "discipline": code,
-        "discipline_roles": [{"code": role.code, "label": role.name} for role in spec.rated_dimension.roles],
-        "discipline_flex": spec.flex,
-    }
-
-
-def _mix_channel_id(config_json: Any) -> int | None:
-    """The mix channel out of a workspace balancer config blob.
+def mix_channel_id(config_json: Any, discipline: str) -> int | None:
+    """Where mixes of ``discipline`` post, out of a workspace balancer config blob: the game's own channel, else the
+    one every game shares.
 
     Stored as digits in a string -- JSON has one number type and a snowflake
     does not survive a float64 round-trip. A hand-edited blob is not worth a
-    500 on every mix read: the workspace simply has no default until an admin
+    500 on every mix read: the workspace simply has no channel until an admin
     re-saves it.
     """
-    value = config_json.get("mix_discord_channel_id") if isinstance(config_json, dict) else None
+    if not isinstance(config_json, dict):
+        return None
+    by_game = config_json.get("mix_discord_channels")
+    value = (by_game.get(discipline) if isinstance(by_game, dict) else None) or config_json.get(
+        "mix_discord_channel_id"
+    )
     try:
         return int(value) if value else None
     except TypeError, ValueError:
@@ -1318,7 +1313,7 @@ class CustomGameService:
                         voice_channel = (lobby.team1_voice_channel_id, lobby.team2_voice_channel_id)[team_index]
             voice_url: str | None = None
             if voice_channel is not None:
-                _channel_id, guild_id = await self.workspace_discord_target(session, ctx.game.workspace_id)
+                _channel_id, guild_id = await self.discord_target(session, ctx.game.workspace_id, ctx.game.discipline)
                 if guild_id is not None:
                     voice_url = f"https://discord.com/channels/{guild_id}/{voice_channel}"
             seat = {
@@ -1350,8 +1345,8 @@ class CustomGameService:
             # Whether "you are in lobby A" is a sentence worth saying: a
             # one-lobby mix has nothing to distinguish.
             "lobby_count": ctx.game.lobby_count,
-            # The game's roles, so the bot asks for exactly them -- or for none in a one-role game.
-            **_discipline_facts(ctx.game.discipline),
+            # Whose role codes the seat carries: the bot asks for that game's roles, or for none in a one-role game.
+            "discipline": ctx.game.discipline,
             "seat": seat,
             "unranked_roles": unranked,
             "policy": {
@@ -1388,31 +1383,35 @@ class CustomGameService:
         workspace_id: int,
         auth_user: Any,
     ) -> dict[str, Any]:
-        """The same answer as :meth:`self_state`, for whichever mix is live now.
+        """The same answer as :meth:`self_state`, for the mix the caller means.
 
-        ``/mix`` in Discord names no id: a player typing it means "the mix we
-        are running", which is the newest one that is neither completed nor
-        cancelled. A workspace with nothing open is a 404, same as asking for a
-        mix that does not exist -- the bot translates it into "no mix right now".
-
-        ponytail: filters the workspace's mixes in Python (the list read the
-        board already uses). A workspace with thousands of archived mixes would
-        want the status in the WHERE clause.
+        ``/mix seat`` in Discord may name no id. A workspace can run a mix per
+        game at once, so "the mix" is the open one this player is on the roster
+        of, and only without one the newest that is open. A workspace with
+        nothing open is a 404, same as asking for a mix that does not exist --
+        the bot translates it into "no mix right now".
         """
-        game = next(
-            (row for row in await self.games.list_for_workspace(session, workspace_id) if row.status not in _TERMINAL),
-            None,
-        )
-        if game is None:
+        game_id = await self.games.open_for_player(session, workspace_id, auth_user_id=auth_user.id)
+        if game_id is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Custom game not found")
-        return await self.self_state(session, custom_game_id=game.id, auth_user=auth_user, workspace_id=workspace_id)
+        return await self.self_state(session, custom_game_id=game_id, auth_user=auth_user, workspace_id=workspace_id)
+
+    async def open_active(self, session: AsyncSession, *, workspace_id: int) -> list[dict[str, Any]]:
+        """Every open mix of the workspace, newest first -- what ``/mix seat`` offers."""
+        return await self._open_mixes(session, workspace_id, user_id=None)
 
     async def hosted_active(self, session: AsyncSession, *, workspace_id: int, auth_user: Any) -> list[dict[str, Any]]:
         """The open mixes this account may run, newest first -- what ``/mix move`` offers."""
-        rows = await self.games.list_open_runnable(
-            session, workspace_id, user_id=None if auth_user.is_superuser else auth_user.id
-        )
-        return [{"id": game_id, "name": name, "lobby_count": lobby_count} for game_id, name, lobby_count in rows]
+        return await self._open_mixes(session, workspace_id, user_id=None if auth_user.is_superuser else auth_user.id)
+
+    async def _open_mixes(
+        self, session: AsyncSession, workspace_id: int, *, user_id: int | None
+    ) -> list[dict[str, Any]]:
+        rows = await self.games.list_open_runnable(session, workspace_id, user_id=user_id)
+        return [
+            {"id": game_id, "name": name, "lobby_count": lobby_count, "discipline": discipline}
+            for game_id, name, lobby_count, discipline in rows
+        ]
 
     async def self_join(
         self,
@@ -1722,9 +1721,9 @@ class CustomGameService:
         tables hold: the signup roster, and one entry per ``(lobby_index,
         match_number)`` lineup the bot is about to post or re-render -- the
         match number is the one in the row's slot, so a card keeps announcing
-        the match it was posted for. It also names the game's roles
-        (``_discipline_facts``) and, on the signup facts, each lobby's stage and
-        who is away (spec §12.1).
+        the match it was posted for. Roles travel as codes of ``discipline``,
+        whose module the bot reads their names and icons from; the signup facts
+        also carry each lobby's stage and who is away (spec §12.1).
         """
         game = await self.games.get(session, custom_game_id)
         if game is None:
@@ -1739,7 +1738,7 @@ class CustomGameService:
             "workspace_id": game.workspace_id,
             "status": game.status,
             "board_url": self._board_url(board_url_base, game.id),
-            **_discipline_facts(game.discipline),
+            "discipline": game.discipline,
             "signup": await self._signup_view(session, game, list(lobbies.values())),
             "lineups": [
                 await self._lineup_view(
@@ -1897,7 +1896,7 @@ class CustomGameService:
         )
         # Resolved before the write: posting nowhere and silently opening signup
         # would leave the host believing the channel has a card.
-        channel_id = await self.workspace_discord_channel_id(session, workspace_id)
+        channel_id = await self.discord_channel_id(session, workspace_id, game.discipline)
         if channel_id is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Discord channel not configured")
         try:
@@ -2615,8 +2614,10 @@ class CustomGameService:
         await session.flush()
         return game
 
-    async def workspace_discord_target(self, session: AsyncSession, workspace_id: int) -> tuple[int | None, str | None]:
-        """Where this workspace posts, and in which guild: ``(channel_id, guild_id)``.
+    async def discord_target(
+        self, session: AsyncSession, workspace_id: int, discipline: str
+    ) -> tuple[int | None, str | None]:
+        """Where this workspace's mixes of one game post, and in which guild: ``(channel_id, guild_id)``.
 
         The guild is the workspace's own verified binding and is read here, in
         the same statement as the channel, rather than in a second round trip:
@@ -2628,17 +2629,18 @@ class CustomGameService:
         if row is None:
             return None, None
         raw, guild_id = row
-        return _mix_channel_id(raw), guild_id
+        return mix_channel_id(raw, discipline), guild_id
 
-    async def workspace_discord_channel_id(self, session: AsyncSession, workspace_id: int) -> int | None:
-        """The workspace-wide mix channel: the ONLY channel a mix ever posts to.
+    async def discord_channel_id(self, session: AsyncSession, workspace_id: int, discipline: str) -> int | None:
+        """The channel a mix of ``discipline`` posts to (:func:`mix_channel_id`): the workspace's choice, never the
+        mix's own.
 
         Kept in the workspace balancer config blob
         (``balancer.workspace_config.config_json``) next to the other
         workspace-scoped mix knobs.
         """
         config = await self.workspace_configs.get_by_workspace(session, workspace_id)
-        return _mix_channel_id(config.config_json if config is not None else None)
+        return mix_channel_id(config.config_json if config is not None else None, discipline)
 
     async def voice_config(self, session: AsyncSession, workspace_id: int) -> MixVoiceConfig:
         """The workspace's guild, voice category and general voices, in one read."""
@@ -2885,7 +2887,7 @@ class CustomGameService:
             actor_user_id=actor_user_id,
             actor_is_superuser=actor_is_superuser,
         )
-        channel_id = await self.workspace_discord_channel_id(session, workspace_id)
+        channel_id = await self.discord_channel_id(session, workspace_id, game.discipline)
         if channel_id is None:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Discord channel not configured")
         lobby = await self._lobby(session, game, lobby_index)

@@ -108,6 +108,7 @@ def _descriptor(spec: DisciplineSpec, *, enabled: bool) -> DisciplineDescriptor:
             lobby_bot=spec.lobby_bot is not None,
             ingest_status=spec.ingest_status is not None,
             log_upload="upload" in spec.ingestors,
+            discord_logs="discord" in spec.ingestors,
             achievement_conditions=spec.achievement_conditions is not None,
             analytics=spec.analytics is not None,
         ),

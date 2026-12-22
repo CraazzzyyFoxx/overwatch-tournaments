@@ -91,8 +91,6 @@ def _mix_state(**overrides: Any) -> dict[str, Any]:
         "status": "balanced",
         "lobby_count": 1,
         "discipline": "overwatch",
-        "discipline_roles": [{"code": code, "label": code.title()} for code in ("tank", "damage", "support")],
-        "discipline_flex": True,
         "seat": {
             "participation": "pool",
             "roles": [{"dimension": "player_role", "role": code} for code in ("tank", "support")],
@@ -157,8 +155,6 @@ def _surfaces() -> dict[str, Any]:
     joinable["policy"] = {"can_join": True, "can_leave": False, "can_edit_roles": False, "edit_blocker": None}
     one_role = _mix_state(
         discipline="deadlock",
-        discipline_roles=[{"code": "agent", "label": "Agent"}],
-        discipline_flex=False,
         seat=_seat(roles=None, ranks={"agent": 4100}, divisions={"agent": None}),
     )
 

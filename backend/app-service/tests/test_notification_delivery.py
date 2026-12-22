@@ -152,11 +152,18 @@ class DeliveryTests(IsolatedAsyncioTestCase):
         )
         self.session.flush()
 
-    def configure_workspace(self, *, channel_id: int | None = CHANNEL_ID, kinds: list[str] | None = None) -> None:
+    def configure_workspace(
+        self,
+        *,
+        channel_id: int | None = CHANNEL_ID,
+        kinds: list[str] | None = None,
+        games: dict[str, str] | None = None,
+    ) -> None:
         self.session.add(
             NotificationWorkspaceConfig(
                 workspace_id=WORKSPACE,
                 discord_channel_id=channel_id,
+                discord_channels=games or {},
                 locale="en",
                 broadcast_kinds=["registration.opened"] if kinds is None else kinds,
             )
@@ -369,6 +376,36 @@ class DeliveryTests(IsolatedAsyncioTestCase):
 
         self.assertEqual((no_row, no_channel), ("skipped_no_config", "skipped_no_config"))
         self.assertEqual(self.commands(), [])
+
+    async def test_a_tournament_is_announced_in_its_games_own_channel_and_in_the_common_one_without_it(self) -> None:
+        """Two games in one Discord server: neither audience has to read the other's announcements."""
+        self.session.execute(
+            sa.insert(models.Tournament.__table__).values(
+                [
+                    {"id": 3, "workspace_id": WORKSPACE, "name": "Cup", "slug": "cup", "discipline": "lol"},
+                    {"id": 4, "workspace_id": WORKSPACE, "name": "Open", "slug": "open", "discipline": "deadlock"},
+                ]
+            )
+        )
+        self.configure_workspace(games={"lol": "555"})
+        other = self._broadcast().model_copy(update={"payload": {"tournament_id": 4}, "dedupe_key": "tournament:4"})
+
+        statuses = [await self.service.deliver_broadcast(self.shim, event) for event in (self._broadcast(), other)]
+
+        self.assertEqual(statuses, ["sent", "sent"])
+        self.assertEqual([entry.target for entry in self.messages()], ["555", str(CHANNEL_ID)])
+
+    async def test_a_games_own_channel_announces_even_without_a_common_one(self) -> None:
+        self.session.execute(
+            sa.insert(models.Tournament.__table__).values(
+                id=3, workspace_id=WORKSPACE, name="Cup", slug="cup", discipline="lol"
+            )
+        )
+        self.configure_workspace(channel_id=None, games={"lol": "555"})
+
+        status = await self.service.deliver_broadcast(self.shim, self._broadcast())
+
+        self.assertEqual((status, [entry.target for entry in self.messages()]), ("sent", ["555"]))
 
     async def test_a_kind_the_workspace_disabled_posts_nothing(self) -> None:
         """Scheduling a bracket round must not spam the channel by default."""

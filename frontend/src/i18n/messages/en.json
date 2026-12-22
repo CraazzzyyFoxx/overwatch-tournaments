@@ -395,7 +395,14 @@
       "tank": "Tank",
       "damage": "Damage",
       "support": "Support",
-      "flex": "Flex"
+      "flex": "Flex",
+      "top": "Top",
+      "jungle": "Jungle",
+      "mid": "Mid",
+      "bot": "Bot",
+      "vanguard": "Vanguard",
+      "duelist": "Duelist",
+      "strategist": "Strategist"
     },
     "clearFilters": "Clear filters",
     "now": "Now",
@@ -1219,7 +1226,7 @@
         },
         "matches": {
           "label": "Matches",
-          "desc": "Your match being scheduled or moved, disputed reports, and your mix lobby's ban room or draft starting while you are its captain."
+          "desc": "Your match being scheduled or moved, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain."
         },
         "team": {
           "label": "Teams",
@@ -7893,11 +7900,11 @@
       "action": {
         "pickEmpty": "Pick",
         "pickPlayer": "Pick {player}",
-        "pickRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} other {flex}}",
+        "pickRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} vanguard {vanguard} duelist {duelist} strategist {strategist} flex {flex} other {{label}}}",
         "wait": "Waiting for your turn",
         "overrideEmpty": "Pick for the captain",
         "overridePlayer": "Pick {player} for the captain",
-        "overrideRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} other {flex}} for the captain"
+        "overrideRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} vanguard {vanguard} duelist {duelist} strategist {strategist} flex {flex} other {{label}}} for the captain"
       },
       "overrideNotePlaceholder": "Override reason — goes to the journal",
       "overrideNoteLabel": "Override reason",
@@ -8871,7 +8878,7 @@
         "scheduled": "{teams} in {tournament_name} {scheduled_at, select, none {is ready to play — the time is still to be announced} other {is scheduled for {scheduled_at}}}"
       },
       "mix": {
-        "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the hero ban room is open",
+        "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the pick-ban room is open",
         "draft_started": "You captain lobby {lobby} of <b>{mix_name}</b>: the draft has started — pick on your turn"
       },
       "announcement": {
@@ -8978,7 +8985,7 @@
           "scheduled": "Match scheduled"
         },
         "mix": {
-          "ban_room_opened": "Mix ban room opened",
+          "ban_room_opened": "Mix pick-ban room opened",
           "draft_started": "Mix draft started"
         },
         "team": {
@@ -11303,6 +11310,8 @@
       "delete": "Delete",
       "monitoring": "Monitoring",
       "moreActions": "More match-log channel actions",
+      "notRead": "The bot does not read this game's match logs from Discord: remove the channel if another tournament needs it.",
+      "removeNotReadDescription": "Another tournament will be able to use this channel. This tournament and its logs stay as they are.",
       "displayNamePlaceholder": "#match-logs"
     },
     "challongeExtra": {
@@ -12146,7 +12155,7 @@
       "removedFromTeam": "Removed from team",
       "teamDisbanded": "Team disbanded",
       "teamRejected": "Team rejected",
-      "mixBanRoom": "Mix ban room opened",
+      "mixBanRoom": "Mix pick-ban room opened",
       "mixDraft": "Mix draft started",
       "dmSettingError": "Could not change the DM setting",
       "loadError": "Could not load notification settings.",
@@ -13319,6 +13328,9 @@
         "tank": "Tank",
         "damage": "Damage",
         "support": "Support",
+        "vanguard": "Vanguard",
+        "duelist": "Duelist",
+        "strategist": "Strategist",
         "Assassin": "Assassin",
         "Fighter": "Fighter",
         "Mage": "Mage",
@@ -13723,7 +13735,10 @@
         "languageHint": "Times render in each reader's own timezone, whatever the language.",
         "mixes": "Mixes",
         "announcementChannel": "Announcement channel",
-        "announcementChannelHint": "Every mix posts its matchup here. A workspace admin can point a single mix elsewhere.",
+        "announcementChannelHint": "Mixes post their signup card and lineups here.",
+        "gameChannels": "Channels by game",
+        "gameChannelsHint": "A game with its own channel posts there even when no common one is picked. The rest post to the common one.",
+        "commonChannel": "Common channel",
         "voiceCategory": "Voice category",
         "voiceCategoryHint": "Mixes move each team into a voice of this category. The bot needs View Channel, Connect and Move Members on it.",
         "mixVoiceCategory": "Mix voice category",
@@ -13747,6 +13762,8 @@
         "announcementLoading": "Loading announcement settings…",
         "announcementChannelAria": "Announcement Discord channel",
         "mixChannelAria": "Mix Discord channel",
+        "announcementGameChannelAria": "Announcement Discord channel: {game}",
+        "mixGameChannelAria": "Mix Discord channel: {game}",
         "viewChannel": "View Channel",
         "connect": "Connect",
         "moveMembers": "Move Members",

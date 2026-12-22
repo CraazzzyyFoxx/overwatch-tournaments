@@ -50,6 +50,7 @@ function descriptor(code: string, name: string, provider: string): DisciplineDes
       match_fetch: false,
       match_search: false,
       log_upload: code === "overwatch",
+      discord_logs: code === "overwatch",
       ingest_status: false,
       lobby_bot: false
     }
