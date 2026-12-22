@@ -23,12 +23,17 @@ from src.cogs.interactions import InteractionsCog, SlashTranslator
 from src.core.config import Settings
 
 
+class _CommandsOnlyBot(LogCollectorBot):
+    async def setup_hook(self) -> None:
+        """``login`` calls this: the worker's own hook would start a second RabbitMQ listener."""
+        await self.add_cog(InteractionsCog(self))
+
+
 async def sync(guild_id: int | None) -> list[str]:
     settings = Settings()
-    bot = LogCollectorBot(settings)
+    bot = _CommandsOnlyBot(settings)
     try:
         await bot.login(settings.discord_token)
-        await bot.add_cog(InteractionsCog(bot))
         # The descriptions are Russian; the translator adds every other client language.
         await bot.tree.set_translator(SlashTranslator())
         guild = discord.Object(id=guild_id) if guild_id is not None else None
