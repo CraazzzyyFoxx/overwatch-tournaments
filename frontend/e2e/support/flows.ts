@@ -345,11 +345,7 @@ export type Encounter = {
   teams: EncounterTeam[];
 };
 
-/**
- * A stage seeded with `teamIds`: one item (`groups` items for group stages),
- * bracket types on a `single_bracket`, the rest on `group` — what the admin
- * stage editor creates by default.
- */
+/** Seed the stage's built-in bracket branches or create `groups` groups before seeding. */
 export async function createStage(
   api: Api,
   tournamentId: number,
@@ -363,11 +359,11 @@ export async function createStage(
     201
   );
   const bracket = stageType === "single_elimination" || stageType === "double_elimination";
-  const groups = bracket ? 1 : (opts.groups ?? 1);
+  const groups = bracket ? 0 : (opts.groups ?? 1);
   for (let g = 0; g < groups; g++) {
     await api.post(
       `/api/v1/admin/stages/${stage.id}/items`,
-      { name: bracket ? "Bracket" : `Group ${String.fromCharCode(65 + g)}`, type: bracket ? "single_bracket" : "group", order: g },
+      { name: `Group ${String.fromCharCode(65 + g)}`, type: "group", order: g },
       201
     );
   }

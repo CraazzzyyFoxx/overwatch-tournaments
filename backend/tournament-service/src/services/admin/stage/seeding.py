@@ -15,6 +15,7 @@ from src.domain.stage.seeds import (
     rank_team_ids,
 )
 from src.services.admin.stage.base import StageServiceBase
+from src.services.admin.stage_common import BRACKET_STAGE_TYPES
 from src.services.tournament.events import enqueue_tournament_recalculation
 
 
@@ -28,7 +29,9 @@ class StageSeedingMixin(StageServiceBase):
         mode: str = "snake_sr",
         notify: bool = True,
     ) -> models.Stage:
-        """Auto-distribute teams into the stage's stage_items (groups/brackets).
+        """Auto-distribute teams into the stage's groups, or into the primary branch of a bracket.
+
+        A bracket's lower branch is not a second group: a team starts there only when an admin or the flow puts it there.
 
         Modes:
 
@@ -48,7 +51,8 @@ class StageSeedingMixin(StageServiceBase):
         preserved.
 
         Raises HTTPException if:
-        - the stage already has generated encounters (409, like the bracket template writers)
+        - the stage already has generated encounters (409, like the bracket template writers); the all-TBD preview of
+          a legacy bracket without branches is adopted instead
         - stage has no stage_items
         - team count is zero
         - teams don't all belong to the same tournament as the stage
@@ -56,8 +60,9 @@ class StageSeedingMixin(StageServiceBase):
         # Under the stage lock every other input writer and the bracket job take: a generation must not build on
         # seeds this is rewriting. Loaded after the lock so the inputs wiped below are the current ones.
         await self._lock_stage(session, stage_id)
-        await self._assert_no_encounters(session, stage_id)
         stage = await self.get_stage(session, stage_id, populate_existing=True)
+        if not await self._repair_branches(session, stage):
+            await self._assert_no_encounters(session, stage_id)
         if not stage.items:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
@@ -95,7 +100,12 @@ class StageSeedingMixin(StageServiceBase):
         teams_sorted = [by_id[team_id] for team_id in ordered_ids]
 
         stage_items = sorted(stage.items, key=lambda item: (item.order, item.id))
-        num_groups = len(stage_items)
+        targets = [
+            item
+            for item in stage_items
+            if stage.stage_type not in BRACKET_STAGE_TYPES or item.type != enums.StageItemType.BRACKET_LOWER
+        ]
+        num_groups = len(targets)
 
         # Wipe existing FINAL inputs. We keep EMPTY inputs — only manually-assigned
         # team slots are reset.
@@ -121,7 +131,7 @@ class StageSeedingMixin(StageServiceBase):
 
         for team_idx, team in enumerate(teams_sorted):
             group_idx = group_for_index(team_idx, num_groups, snake=snake)
-            target_item = stage_items[group_idx]
+            target_item = targets[group_idx]
             taken = used_slots[target_item.id]
             slot = 1
             while slot in taken:

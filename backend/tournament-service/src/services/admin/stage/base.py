@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any, cast
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -22,12 +22,20 @@ from shared.repository import (
     TeamRepository,
     TournamentRepository,
 )
-from src.domain.stage.seeds import SeatSource, SeedRanking, lower_bracket_item, plan_seats
+from src.domain.stage.seeds import SeatSource, SeedRanking, plan_seats
+from src.services.admin.stage_common import BRACKET_STAGE_TYPES, GROUPED_GENERATION_STAGE_TYPES
 from src.services.tournament.events import (
     STRUCTURE_RESOURCES,
     enqueue_tournament_recalculation,
     publish_tournament_invalidation,
 )
+
+_DEFAULT_NAMES = {
+    enums.StageItemType.SINGLE_BRACKET: "Bracket",
+    enums.StageItemType.BRACKET_UPPER: "Upper bracket",
+    enums.StageItemType.BRACKET_LOWER: "Lower bracket",
+    enums.StageItemType.GROUP: "Group A",
+}
 
 
 class StageServiceBase:
@@ -111,13 +119,120 @@ class StageServiceBase:
         )
         return node, list(rows)
 
+    async def _shape_branches(
+        self, session: AsyncSession, stage: models.Stage, *, previous: enums.StageType | None = None
+    ) -> None:
+        """Create, repair or convert the branches of an ungenerated stage."""
+        kind = stage.stage_type
+        if kind not in BRACKET_STAGE_TYPES and previous not in BRACKET_STAGE_TYPES:
+            return
+        if previous is not None and ({previous, kind} - BRACKET_STAGE_TYPES - GROUPED_GENERATION_STAGE_TYPES):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot convert between a team bracket and an individual or FFA stage",
+            )
+
+        lower_type = enums.StageItemType.BRACKET_LOWER
+        items = sorted(stage.items, key=lambda it: (it.type == lower_type, it.order, it.id))
+        primary = next((it for it in items if it.type != lower_type), None)
+        lower = next((it for it in items if it.type == lower_type), None)
+        if kind == enums.StageType.DOUBLE_ELIMINATION:
+            layout = [(primary, enums.StageItemType.BRACKET_UPPER), (lower, lower_type)]
+        elif kind == enums.StageType.SINGLE_ELIMINATION:
+            layout = [(primary, enums.StageItemType.SINGLE_BRACKET)]
+        else:
+            layout = [(None, enums.StageItemType.GROUP)]
+
+        if (
+            previous is None
+            and len(layout) == len(items)
+            and all(
+                item is not None and item.type == item_type and item.order == order
+                for order, (item, item_type) in enumerate(layout)
+            )
+        ):
+            return
+        branches = []
+        for order, (item, item_type) in enumerate(layout):
+            if item is None:
+                item = models.StageItem(name=_DEFAULT_NAMES[item_type], inputs=[])
+            elif item.name == _DEFAULT_NAMES.get(item.type):
+                item.name = _DEFAULT_NAMES[item_type]
+            item.type = item_type
+            item.order = order
+            branches.append(item)
+
+        # A repair keeps existing lower starters. A format change packs every old seat into the first branch.
+        merge = items if previous is not None or lower not in branches else [it for it in items if it is not lower]
+        seats = [seat for it in merge for seat in it.inputs]
+        for seat in seats:
+            seat.stage_item = branches[0]
+        stage.items = branches
+        if seats:
+            await self._reseat_slots(session, seats)
+        elif stage.id is not None and previous is None:
+            # Legacy repairs need generated item ids immediately for seating and match creation.
+            await session.flush()
+
+    async def _is_untouched_preview(self, session: AsyncSession, stage_id: int) -> bool:
+        """Whether the stage's matches are an all-TBD layout nobody has played.
+
+        ANY participation counts, retired ones included: a seat that changed hands is a bracket somebody played.
+        """
+        encounter = models.Encounter
+        seated = select(1).where(models.EncounterTeam.encounter_id == encounter.id).exists()
+        total, touched = (
+            await session.execute(
+                select(func.count(), func.count().filter(or_(encounter.status != enums.EncounterStatus.OPEN, seated)))
+                .select_from(encounter)
+                .join(models.BracketEncounter, models.BracketEncounter.encounter_id == encounter.id)
+                .where(models.BracketEncounter.stage_id == stage_id)
+            )
+        ).one()
+        return total > 0 and not touched
+
+    async def _repair_branches(self, session: AsyncSession, stage: models.Stage) -> bool:
+        """Give an elimination stage its fixed branches before its seats are written. Needs the stage lock.
+
+        Returns whether it adopted a legacy preview: matches generated while the stage had no branches keep their ids
+        and move into the new ones. Any other stage that has matches keeps the layout they were generated in.
+        """
+        if stage.stage_type not in BRACKET_STAGE_TYPES:
+            return False
+        if not await self._count_stage_encounters(session, stage.id):
+            await self._shape_branches(session, stage)
+            return False
+        if stage.items or not await self._is_untouched_preview(session, stage.id):
+            return False
+        await self._shape_branches(session, stage)
+        upper, lower = stage.items[0], stage.items[-1]
+        positions = await session.scalars(
+            select(models.BracketEncounter).where(models.BracketEncounter.stage_id == stage.id)
+        )
+        for position in positions:
+            position.stage_item_id = lower.id if position.round < 0 else upper.id
+        await session.flush()
+        return True
+
+    async def _reseat_slots(self, session: AsyncSession, *items: list[models.StageItemInput]) -> None:
+        """Number each list's inputs 1..N in list order.
+
+        Through negative slots first: ``uq_stage_item_input_item_slot`` is checked
+        row by row, so renumbering in place can hand a row the slot a neighbour
+        has not given up yet.
+        """
+        for temporary, row in enumerate((row for rows in items for row in rows), 1):
+            row.slot = -temporary
+        await session.flush()
+        for rows in items:
+            for slot, row in enumerate(rows, 1):
+                row.slot = slot
+        await session.flush()
+
     async def _plan_for(
         self, session: AsyncSession, stage: models.Stage, rows: Sequence[models.FlowNodeResult]
     ) -> dict[int, list[SeatSource]]:
-        """Stage item id -> the input rows seated in it, in slot order (spec §5.3, plan Decisions 1-3).
-
-        A double-elimination stage that gets lower starters gets its lower bracket item here.
-        """
+        """Stage item id -> the input rows seated in it, in slot order (spec §5.3, plan Decisions 1-3)."""
         double = stage.stage_type == enums.StageType.DOUBLE_ELIMINATION
         sources = [
             SeatSource(
@@ -129,17 +244,18 @@ class StageServiceBase:
             )
             for row in rows
         ]
-        if double and any(one.lower for one in sources) and not lower_bracket_item(stage, list(stage.items)):
-            lower = models.StageItem(
-                stage_id=stage.id,
-                name="Lower bracket",
-                type=enums.StageItemType.BRACKET_LOWER,
-                order=max((item.order for item in stage.items), default=-1) + 1,
-                # Explicitly empty: an untouched collection lazy-loads once flushed, which an async session refuses.
-                inputs=[],
+        # Only previews generated before fixed layouts can still have matches but no lower item.
+        lower = enums.StageItemType.BRACKET_LOWER
+        if double and any(one.lower for one in sources) and not any(item.type == lower for item in stage.items):
+            stage.items.append(
+                models.StageItem(
+                    name=_DEFAULT_NAMES[lower],
+                    type=lower,
+                    order=max((item.order for item in stage.items), default=-1) + 1,
+                    inputs=[],
+                )
             )
-            await self.stage_item_repo.create(session, lower)
-            stage.items.append(lower)
+            await session.flush()
         source_item_ids = {one.stage_item_id for one in sources if one.stage_item_id is not None}
         item_orders = await session.execute(
             select(models.StageItem.id, models.StageItem.order).where(models.StageItem.id.in_(source_item_ids))

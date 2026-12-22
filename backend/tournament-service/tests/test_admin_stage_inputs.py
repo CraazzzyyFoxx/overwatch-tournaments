@@ -133,6 +133,7 @@ class CreateStageItemInputTests(IsolatedAsyncioTestCase):
     async def test_duplicate_slot_is_refused(self) -> None:
         session = SimpleNamespace(
             scalar=AsyncMock(return_value=_input(slot=1, input_type=enums.StageItemInputType.EMPTY)),
+            execute=AsyncMock(),
             commit=AsyncMock(),
         )
         data = schemas.StageItemInputCreate(slot=1)
@@ -147,7 +148,7 @@ class CreateStageItemInputTests(IsolatedAsyncioTestCase):
         self.assertIn("Slot 1", str(ctx.exception.detail))
 
     async def test_team_from_another_tournament_is_refused(self) -> None:
-        session = SimpleNamespace(scalar=AsyncMock(return_value=None), commit=AsyncMock())
+        session = SimpleNamespace(scalar=AsyncMock(return_value=None), execute=AsyncMock(), commit=AsyncMock())
         data = schemas.StageItemInputCreate(
             slot=1,
             input_type=enums.StageItemInputType.FINAL,
@@ -172,6 +173,7 @@ class CreateStageItemInputTests(IsolatedAsyncioTestCase):
         # Slot free, team valid, but the team already holds another slot.
         session = SimpleNamespace(
             scalar=AsyncMock(side_effect=[None, _input(slot=4, input_type=enums.StageItemInputType.FINAL)]),
+            execute=AsyncMock(),
             commit=AsyncMock(),
         )
         data = schemas.StageItemInputCreate(

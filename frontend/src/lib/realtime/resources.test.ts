@@ -53,6 +53,10 @@ describe("realtime resource registry", () => {
     ]);
   });
 
+  it("stales the FFA lobbies when the tournament's structure moves", () => {
+    expect(resourceQueryKeys(["tournament.structure"], 42)).toContainEqual(["ffa", 42]);
+  });
+
   it("de-duplicates keys shared by two resources in one event", () => {
     const keys = resourceQueryKeys(["tournament.detail", "tournament.structure"], 42);
     const serialized = keys.map((key) => JSON.stringify(key));

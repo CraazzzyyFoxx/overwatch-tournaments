@@ -1,11 +1,12 @@
 """Encounter generation: skeletons, seats and lineups, and the FFA/grouped/bracket generators."""
 
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from datetime import datetime
 
 from loguru import logger
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -49,6 +50,7 @@ from src.services.bracket.swiss_state import (
     swiss_bye_team_ids,
 )
 from src.services.encounter.ffa import ffa_encounter_service
+from src.services.encounter.room_reconcile import request_stage_reconcile
 from src.services.individual_swiss import individual_swiss_rounds_service
 from src.services.standings.service import StageEncounter, rank_group, standings_service
 
@@ -392,6 +394,8 @@ class StageGenerationMixin(StageServiceBase):
         ``OPEN`` means this is a live bracket, and so does a shape the resolved
         seeds would no longer produce.
         """
+        if not await self._is_untouched_preview(session, stage.id):
+            return None
         # ``EncounterRepository.list_by_stage`` also predicates on tournament_id,
         # which would change the rows this preview check sees; kept as a select().
         result = await session.execute(
@@ -402,17 +406,6 @@ class StageGenerationMixin(StageServiceBase):
         )
         rows = result.all()
         existing = [encounter for encounter, _round in rows]
-        if not existing or any(encounter.status != enums.EncounterStatus.OPEN for encounter in existing):
-            return None
-        seated = await session.scalar(
-            select(func.count())
-            .select_from(models.EncounterTeam)
-            .where(models.EncounterTeam.encounter_id.in_([encounter.id for encounter in existing]))
-        )
-        # ANY participation, retired ones included: a seat that changed hands is
-        # a bracket somebody played, not a preview to overwrite.
-        if seated:
-            return None
 
         seed_ids = upper_ids + lower_ids
         skeleton = _resolve_seeds(
@@ -456,6 +449,94 @@ class StageGenerationMixin(StageServiceBase):
         await session.flush()
         return existing
 
+    async def check_regeneration(self, session: AsyncSession, stage_id: int, *, lock: bool = False) -> int:
+        """Preflight for the RPC, repeated under the worker's tournament → stage locks."""
+        encounter = models.Encounter
+        ids = select(models.BracketEncounter.encounter_id).where(models.BracketEncounter.stage_id == stage_id)
+        if lock:
+            # FK inserts (e.g. opening a veto) need KEY SHARE on the parent encounter. FOR UPDATE
+            # blocks them until commit. Check activity in a fresh statement after any prior writer commits.
+            await session.execute(
+                select(encounter.id).where(encounter.id.in_(ids)).order_by(encounter.id).with_for_update()
+            )
+
+        source = models.ChallongeSource
+        if await session.scalar(
+            select(source.id)
+            .where(
+                or_(
+                    source.stage_id == stage_id,
+                    source.stage_item_id.in_(select(models.StageItem.id).where(models.StageItem.stage_id == stage_id)),
+                    # A tournament-wide import links its source to individual matches, not the stage.
+                    source.id.in_(
+                        select(models.ChallongeMatchMapping.source_id).where(
+                            models.ChallongeMatchMapping.encounter_id.in_(ids)
+                        )
+                    ),
+                )
+            )
+            .limit(1)
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot regenerate a stage synced from Challonge.",
+            )
+
+        game, seat = models.EncounterGame, models.EncounterGameTeam
+        # A published freeplay room opens its next position by itself; that empty row is not a played game.
+        used_game = or_(
+            game.state != enums.EncounterGameState.PLANNED,
+            game.map_id.is_not(None),
+            game.mode_id.is_not(None),
+            game.result_version > 0,
+            # An upload may name the game alone.
+            select(1).where(models.IngestJob.hint_encounter_game_id == game.id).exists(),
+            select(1)
+            .where(
+                seat.game_id == game.id,
+                or_(
+                    seat.score.is_not(None),
+                    seat.placement.is_not(None),
+                    seat.column_values != {},
+                    seat.starting_side.is_not(None),
+                    seat.replay_code.is_not(None),
+                ),
+            )
+            .exists(),
+        )
+        activity = (
+            models.PickBanSession,
+            models.EncounterReadiness,
+            models.EncounterTeamReport,
+            models.EncounterGameClaim,
+            models.EncounterResultAudit,
+            models.StatsMatch,
+            # The journal records room actions (including ones later undone), not match creation or publication.
+            models.EncounterRoomEvent,
+        )
+        started = or_(
+            encounter.status != enums.EncounterStatus.OPEN,
+            encounter.started_at.is_not(None),
+            encounter.confirmed_at.is_not(None),
+            # A concurrent uncommitted upload fails its deferred encounter FK at commit if the rebuild wins.
+            select(1).where(models.IngestJob.hint_encounter_id == encounter.id).exists(),
+            # A match id a captain filed: until it is fetched, this row is the only trace of it.
+            select(1).where(models.MatchFetch.hint_encounter_id == encounter.id).exists(),
+            select(1).where(game.encounter_id == encounter.id, used_game).exists(),
+            *(select(1).where(row.encounter_id == encounter.id).exists() for row in activity),
+        )
+        total, active = (
+            await session.execute(
+                select(func.count(), func.count().filter(started)).select_from(encounter).where(encounter.id.in_(ids))
+            )
+        ).one()
+        if active:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot regenerate this stage: {active} of {total} matches have started or have activity.",
+            )
+        return total
+
     async def generate_encounters(
         self,
         session: AsyncSession,
@@ -465,10 +546,11 @@ class StageGenerationMixin(StageServiceBase):
         commit: bool = True,
         schedule_standings: bool = True,
         stage: models.Stage | None = None,
+        regenerate: bool = False,
     ) -> list[models.Encounter]:
         """Generate bracket encounters for a stage based on its type and team inputs.
 
-        Never overwrites: an item (or, for a non-grouped stage, the stage as a
+        Only explicit regeneration replaces untouched matches. Otherwise an item (or, for a non-grouped stage, the stage as a
         whole) that already has encounters is left alone rather than getting a
         second set of matches. A grouped stage (Swiss/Round Robin with multiple
         groups) lets a newly added group generate on its own once earlier groups
@@ -489,23 +571,40 @@ class StageGenerationMixin(StageServiceBase):
         else:
             await session.refresh(stage, ["stage_type", "third_place_match", "bracket_template"])
 
-        existing_by_item_result = await session.execute(
-            select(models.BracketEncounter.stage_item_id, func.count())
-            .where(models.BracketEncounter.stage_id == stage_id)
-            .group_by(models.BracketEncounter.stage_item_id)
-        )
-        existing_by_item: dict[int | None, int] = dict(existing_by_item_result.all())
+        existing_by_item: dict[int | None, int] = {}
+        lobby_starts: dict[int | None, datetime | None] = {}
+        if regenerate:
+            await self.check_regeneration(session, stage_id, lock=True)
+            if stage.stage_type in FFA_STAGE_TYPES:
+                # A lobby's start lives on its own row, not in the stage's round plan.
+                starts = await session.execute(
+                    select(models.BracketEncounter.stage_item_id, models.Encounter.scheduled_at)
+                    .join(models.Encounter, models.Encounter.id == models.BracketEncounter.encounter_id)
+                    .where(models.BracketEncounter.stage_id == stage_id)
+                )
+                lobby_starts = dict(starts.all())
+            await self.encounter_repo.delete_for_stage(session, stage_id)
+        else:
+            existing_by_item_result = await session.execute(
+                select(models.BracketEncounter.stage_item_id, func.count())
+                .where(models.BracketEncounter.stage_id == stage_id)
+                .group_by(models.BracketEncounter.stage_item_id)
+            )
+            existing_by_item = dict(existing_by_item_result.all())
+        if not existing_by_item:
+            await self._shape_branches(session, stage)
 
         if stage.stage_type == enums.StageType.INDIVIDUAL_SWISS:
             encounters = await self._generate_individual_swiss_encounters(session, stage, existing_by_item)
         elif stage.stage_type in FFA_STAGE_TYPES:
-            encounters = await self._generate_ffa_encounters(session, stage, existing_by_item)
+            encounters = await self._generate_ffa_encounters(session, stage, existing_by_item, lobby_starts)
         elif stage.stage_type in GROUPED_GENERATION_STAGE_TYPES and len(stage.items) > 1:
             encounters = await self._generate_grouped_encounters(session, stage, existing_by_item)
         else:
             encounters = await self._generate_bracket_encounters(session, stage, existing_by_item)
 
         if stage.is_published:
+            request_stage_reconcile(session, stage.id)
             await self._notify_published_encounters(session, stage)
 
         await self._finish_structure_write(
@@ -536,8 +635,9 @@ class StageGenerationMixin(StageServiceBase):
         session: AsyncSession,
         stage: models.Stage,
         existing_by_item: dict[int | None, int],
+        starts: Mapping[int | None, datetime | None],
     ) -> list[models.Encounter]:
-        """One lobby per group that has none yet. A lobby is not a
+        """One lobby per group that has none yet, at its group's time in ``starts``. A lobby is not a
         bracket: nothing here goes through ``generate_bracket``/``Pairing``."""
         items = [
             item
@@ -550,10 +650,14 @@ class StageGenerationMixin(StageServiceBase):
                 detail="Every group already has a lobby. Delete a lobby to regenerate it.",
             )
         games = resolve_best_of(best_of_config(stage), 1, is_final=False)
-        return [
-            await ffa_encounter_service.create_lobby(session, stage, item, _collect_item_team_ids(item), games=games)
-            for item in items
-        ]
+        lobbies = []
+        for item in items:
+            lobby = await ffa_encounter_service.create_lobby(
+                session, stage, item, _collect_item_team_ids(item), games=games
+            )
+            lobby.scheduled_at = starts.get(item.id)
+            lobbies.append(lobby)
+        return lobbies
 
     async def _generate_grouped_encounters(
         self,

@@ -28,6 +28,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { notify } from "@/lib/notify";
 import { useDragSensors } from "@/hooks/useDragSensors";
+import { BRACKET_STAGE_TYPES } from "@/lib/bracket/projection";
 import adminService from "@/services/admin.service";
 import type { Stage, StageItem, StageItemInput, StageItemType } from "@/types/tournament.types";
 import type { Team } from "@/types/team.types";
@@ -77,6 +78,7 @@ export function StageItemsSection({
 }: Readonly<StageItemsSectionProps>) {
   const t = useTranslations("adminBracket.items");
   const tRoot = useTranslations("adminBracket");
+  const fixedBranches = BRACKET_STAGE_TYPES.includes(stage.stage_type);
   const [teamDrafts, setTeamDrafts] = useState<Record<number, string>>({});
   const [editingInputId, setEditingInputId] = useState<number | null>(null);
   const [editingInputTeamDraft, setEditingInputTeamDraft] = useState("");
@@ -290,41 +292,45 @@ export function StageItemsSection({
                       </p>
                     </div>
 
-                    <Select
-                      defaultValue={item.type}
-                      onValueChange={(value) =>
-                        updateItemTypeMutation.mutate({
-                          stageItemId: item.id,
-                          type: value as StageItemType
-                        })
-                      }
-                    >
-                      <SelectTrigger
-                        aria-label={t("type", { name: item.name })}
-                        size="sm"
-                        className="ms-auto w-40 shrink-0"
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.keys(STAGE_ITEM_TYPE_LABELS).map((value) => (
-                          <SelectItem key={value} value={value}>
-                            {tRoot(`labels.itemTypes.${value}` as never)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    {!fixedBranches && (
+                      <>
+                        <Select
+                          defaultValue={item.type}
+                          onValueChange={(value) =>
+                            updateItemTypeMutation.mutate({
+                              stageItemId: item.id,
+                              type: value as StageItemType
+                            })
+                          }
+                        >
+                          <SelectTrigger
+                            aria-label={t("type", { name: item.name })}
+                            size="sm"
+                            className="ms-auto w-40 shrink-0"
+                          >
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {Object.keys(STAGE_ITEM_TYPE_LABELS).map((value) => (
+                              <SelectItem key={value} value={value}>
+                                {tRoot(`labels.itemTypes.${value}` as never)}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
 
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="size-8 shrink-0 text-danger hover:text-danger"
-                      aria-label={t("delete", { name: item.name })}
-                      title={t("delete", { name: item.name })}
-                      onClick={() => onRequestDeleteItem(item)}
-                    >
-                      <Trash2 className="size-4" aria-hidden />
-                    </Button>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="size-8 shrink-0 text-danger hover:text-danger"
+                          aria-label={t("delete", { name: item.name })}
+                          title={t("delete", { name: item.name })}
+                          onClick={() => onRequestDeleteItem(item)}
+                        >
+                          <Trash2 className="size-4" aria-hidden />
+                        </Button>
+                      </>
+                    )}
                   </div>
 
                   <SeedList itemId={item.id} inputs={inputs}>
@@ -510,11 +516,11 @@ export function StageItemsSection({
         </DndContext>
       ) : (
         <EmptyNote>
-          {t("noItems")}
+          {fixedBranches ? t("noBranches") : t("noItems")}
         </EmptyNote>
       )}
 
-      <AddStageItemForm stage={stage} onChanged={onChanged} />
+      {!fixedBranches && <AddStageItemForm stage={stage} onChanged={onChanged} />}
     </section>
   );
 }

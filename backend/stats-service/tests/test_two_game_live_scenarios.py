@@ -838,16 +838,7 @@ def _encounter(
         expect=201,
         tid=tid,
     ).json()
-    item = call(
-        live,
-        ids,
-        "org",
-        "POST",
-        "/api/v1/admin/stages/{sid}/items",
-        {"name": "Bracket", "type": "single_bracket", "order": 0},
-        expect=201,
-        sid=stage["id"],
-    ).json()
+    item = stage["items"][0]
     for slot, team_id in enumerate(balanced["teams"], 1):
         call(
             live,

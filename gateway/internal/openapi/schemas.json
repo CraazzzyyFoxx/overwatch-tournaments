@@ -12141,6 +12141,14 @@
       "description": "Permission: workspace `stage.read` on the tournament's workspace. Returns per-stage progress for a tournament.",
       "summary": "Get stage progress"
     },
+    "rpc.tournament.stage_regenerate": {
+      "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 for Challonge stages or matches with activity.",
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentComputationJobRead"
+      },
+      "summary": "Regenerate stage bracket"
+    },
     "rpc.tournament.stage_seed": {
       "description": "Permission: workspace `stage.update` on the stage's workspace. Seeds the given teams into a stage using the requested mode. Takes the stage's row lock like every other stage writer; 409 when the stage already has generated matches (delete them first to edit the bracket).",
       "request": {
