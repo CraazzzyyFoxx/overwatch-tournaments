@@ -52,7 +52,7 @@ WsFromId = Callable[[AsyncSession, int], Awaitable[int]]
 WsFromData = Callable[[AsyncSession, dict[str, Any]], Awaitable[int]]
 
 # Map an action verb to the RBAC action checked against ``permission_resource``.
-_ACTION_PERMISSION = {"create": "create", "get": "read", "update": "update", "delete": "delete", "list": "read"}
+_ACTION_PERMISSION = {"get": "read", "update": "update", "delete": "delete", "list": "read"}
 
 
 # Where ``page``/``per_page`` fall back to when the request omits them: the same
@@ -147,6 +147,9 @@ class EntityConfig:
     not_found_detail: str = "Not found"
     actions: frozenset[str] = frozenset({"create", "get", "update", "delete"})
     update_actions: Callable[[frozenset[str]], Iterable[str]] | None = None
+    # What a create needs on ``permission_resource``. A row that is part of a parent entity's settings is added
+    # with the parent's ``update``, not with the right to create the parent.
+    create_action: str = "create"
     # Project a service-backed create's persisted row when wire names differ from model attributes.
     create_audit: Callable[[Any], dict[str, Any]] | None = None
 
@@ -246,7 +249,7 @@ class CrudDispatcher:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="create not supported")
         async with self._session_factory() as session:
             ws_id = await cfg.resolve_ws_for_create(session, data)
-            ensure_workspace_permission(user, ws_id, cfg.permission_resource, _ACTION_PERMISSION["create"])
+            ensure_workspace_permission(user, ws_id, cfg.permission_resource, cfg.create_action)
             payload = cfg.create_schema.model_validate(data.get("payload") or {})
             fields = payload.model_dump(exclude_unset=True)
             if cfg.service_create is not None:

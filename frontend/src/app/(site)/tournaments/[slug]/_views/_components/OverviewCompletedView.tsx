@@ -20,6 +20,7 @@ import { getEncounterWinner } from "@/lib/encounter/status";
 import { getPlayerSlug } from "@/lib/player";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { TournamentInsights } from "@/lib/tournament/insights-query";
+import { prizeOfPlace, prizesBelow } from "@/lib/tournament/prizes";
 import { cn } from "@/lib/utils";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
 import type { Team } from "@/types/team.types";
@@ -28,6 +29,7 @@ import type { CharacterPlaytime } from "@/types/user.types";
 
 import { useTournamentInsights } from "../../_hooks/useTournamentInsights";
 import { Podium, type PodiumTeam } from "../../_components/Podium";
+import { usePrizeText } from "../../_components/usePrizeText";
 import {
   aggregateBans,
   baseRole,
@@ -247,7 +249,8 @@ export function OverviewCompletedView({
   groupTable,
   aboutCard,
   formatCard,
-  linksCard
+  linksCard,
+  prizesCard
 }: Readonly<{
   tournament: Tournament;
   slug: string;
@@ -264,6 +267,7 @@ export function OverviewCompletedView({
   aboutCard: React.ReactNode;
   formatCard: React.ReactNode;
   linksCard: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const t = useTranslations("tournamentDetail");
   const overviewHref = `/tournaments/${slug}`;
@@ -287,6 +291,9 @@ export function OverviewCompletedView({
     [insights.heroBans, insights.mapBans]
   );
   const grandFinal = stageId === null ? null : findGrandFinal(encounters, stageId);
+  const prizePool = tournament.prize_pool;
+  const prizeText = usePrizeText(prizePool);
+  const restOfPrizes = prizePool ? prizesBelow(prizePool, podium?.third ? 3 : 2) : [];
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -315,7 +322,24 @@ export function OverviewCompletedView({
                   ) : null
                 }
               >
-                <Podium first={podium.first} second={podium.second} third={podium.third} />
+                <Podium
+                  first={podium.first}
+                  second={podium.second}
+                  third={podium.third}
+                  prizes={[1, 2, 3].map((place) => {
+                    const prize = prizePool ? prizeOfPlace(prizePool, place) : null;
+                    return prize ? prizeText.prize(prize) : "";
+                  })}
+                />
+                {restOfPrizes.length > 0 ? (
+                  <ul className="aqt-tnum mt-5 flex flex-wrap justify-center gap-x-6 gap-y-1 text-caption text-[color:var(--aqt-fg-muted)]">
+                    {restOfPrizes.map((row) => (
+                      <li key={row.place_from}>
+                        {prizeText.place(row)}: {prizeText.prize(row)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </OverviewSection>
             ) : null}
             <RoleLeadersCard
@@ -342,6 +366,8 @@ export function OverviewCompletedView({
               heroBans={bans?.totalHeroBans}
               series={bans?.series}
             />
+            {/* No podium to carry the prizes (an FFA league, an unfinished table): the split keeps its card. */}
+            {podium ? null : prizesCard}
             {bans ? (
               <BansCard
                 bans={bans}

@@ -223,6 +223,7 @@ func TestRoutesRegisterWithoutConflict(t *testing.T) {
 	mux.HandleFunc("POST /api/v1/admin/teams/{team_id}/image", dummy)
 	mux.HandleFunc("POST /api/v1/registration-teams/{team_id}/image", dummy)
 	mux.HandleFunc("POST /api/v1/admin/tournaments/{tournament_id}/images/{slot}", dummy)
+	mux.HandleFunc("POST /api/v1/admin/tournament-sponsors/{sponsor_id}/logo", dummy)
 }
 
 // TestRegistrationTeamCrestRouting pins the precedence the crest DELETE depends

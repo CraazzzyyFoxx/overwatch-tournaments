@@ -39,32 +39,34 @@ const LINK_FORM_FIELDS = ["kind", "label", "url", "sort_order"] as const;
 /**
  * The two rejections this form actually produces are 409 (a link of the same
  * kind and URL already exists on the tournament) and 422 (bad `url`/`kind`).
- * A single "request failed" hides which field to fix, so name them.
+ */
+export function linkFieldErrors(error: unknown, duplicateMessage: string): Record<string, string> {
+  return error instanceof ApiError && error.status === 409
+    ? { url: duplicateMessage }
+    : validationFieldErrors(error, LINK_FORM_FIELDS);
+}
+
+/**
+ * A 422 by the form field it is about: a single "request failed" hides which
+ * field to fix, so name them.
  *
  * `parseApiError` already folds pydantic's `loc` into the message as
  * `"url: Input should be a valid URL"` (see `normalizeDetailItem`), so the
  * field name is the prefix. Anything unrecognised is still surfaced verbatim
  * under a synthetic key — `EntityFormDialog` lists every entry.
  */
-export function linkFieldErrors(error: unknown, duplicateMessage: string): Record<string, string> {
-  if (!(error instanceof ApiError)) {
-    return {};
-  }
-
-  if (error.status === 409) {
-    return {
-      url: duplicateMessage
-    };
-  }
-
-  if (error.status !== 422) {
+export function validationFieldErrors(
+  error: unknown,
+  formFields: readonly string[]
+): Record<string, string> {
+  if (!(error instanceof ApiError) || error.status !== 422) {
     return {};
   }
 
   const fields: Record<string, string> = {};
   error.details.forEach((detail, index) => {
     const [, prefix, message] = /^([a-z_]+)(?:\.[^:]*)?:\s*(.+)$/i.exec(detail.msg) ?? [];
-    const known = LINK_FORM_FIELDS.find((field) => field === prefix);
+    const known = formFields.find((field) => field === prefix);
     if (known && message) {
       fields[known] = message;
     } else {

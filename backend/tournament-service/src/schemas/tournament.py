@@ -10,9 +10,11 @@ from shared.schemas.discipline_filter import InstalledDisciplineFilter
 from shared.schemas.roster_slots import RosterShapeRead
 from shared.services.workspace_scope import ALL_WORKSPACES
 from src.schemas.admin.tournament_link import TournamentLinkRead
+from src.schemas.admin.tournament_sponsor import TournamentSponsorRead
 from src.schemas.base import BaseRead
 from src.schemas.division_grid import DivisionGridVersionRead
 from src.schemas.flow import TournamentFlowNodeRead
+from src.schemas.prize import PrizePool
 from src.schemas.stage import StageSummaryRead
 
 __all__ = (
@@ -88,6 +90,10 @@ class TournamentRead(BaseRead):
     # Opt-in too, and for the same reason: the rows live in their own table, so
     # filling them unconditionally would cost a query per nested TournamentRead.
     links: list[TournamentLinkRead] = []
+    # Opt-in like `links`: sponsors are rows of their own table.
+    sponsors: list[TournamentSponsorRead] = []
+    # Opt-in like `rules`: free to read, but a nested TournamentRead has no use for it.
+    prize_pool: PrizePool | None = None
     # Opt-in (`flow_nodes`): the registration, formation, stage and leaderboard nodes with their status and schedule.
     flow_nodes: list[TournamentFlowNodeRead] = []
 

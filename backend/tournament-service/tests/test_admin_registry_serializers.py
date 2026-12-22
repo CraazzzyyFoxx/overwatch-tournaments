@@ -127,6 +127,7 @@ def _tournament(tournament_id: int = 91_001) -> models.Tournament:
         rules=None,
         cover_image_url=None,
         logo_url=None,
+        prize_pool=None,
     )
     # Detached, so unloaded relationships report as unloaded instead of
     # triggering lazy IO against the fake session.
@@ -141,7 +142,7 @@ class _NullSession:
         return None
 
     async def scalars(self, _statement: object) -> list:
-        """The ``flow_nodes`` entity's reads: this tournament has no nodes."""
+        """The ``flow_nodes`` and ``sponsors`` entities' reads: this tournament has neither."""
 
         class _Rows(list):
             def all(self) -> list:

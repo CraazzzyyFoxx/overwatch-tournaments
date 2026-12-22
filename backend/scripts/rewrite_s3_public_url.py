@@ -34,6 +34,7 @@ COLUMNS = (
     ("auth", "user", "avatar_url"),
     ("tournament", "tournament", "logo_url"),
     ("tournament", "tournament", "cover_image_url"),
+    ("tournament", "tournament_sponsor", "logo_url"),
     ("tournament", "team", "image_url"),
     ("registration", "team", "image_url"),
     ("achievements", "rule", "image_url"),

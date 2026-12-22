@@ -14,6 +14,7 @@ from .player_standing import *
 from .player_role import *
 from .preview_access import *
 from .scrim import *
+from .sponsor import *
 from .stage import *
 from .standings import *
 from .team import *
