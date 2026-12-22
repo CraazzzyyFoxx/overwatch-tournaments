@@ -162,7 +162,7 @@
     "groups": "Groups",
     "playoff": "Playoff",
     "playoffStandings": "Playoff standings",
-    "topAdvance": "TOP {count} ADVANCE",
+    "topAdvance": "Top {count} advance",
     "buchholz": "Buchholz",
     "headToHead": "Head-to-Head",
     "scoreDiff": "Score differential",

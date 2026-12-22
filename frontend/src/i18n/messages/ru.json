@@ -162,7 +162,7 @@
     "groups": "Группы",
     "playoff": "Плей-офф",
     "playoffStandings": "Таблица плей-офф",
-    "topAdvance": "ТОП {count, plural, one {# ПРОХОДИТ} few {# ПРОХОДЯТ} many {# ПРОХОДЯТ} other {# ПРОХОДЯТ}}",
+    "topAdvance": "Топ {count, plural, one {# проходит} few {# проходят} many {# проходят} other {# проходят}}",
     "buchholz": "Бухгольц",
     "headToHead": "Личные встречи",
     "scoreDiff": "Разница карт",

@@ -81,7 +81,7 @@ const STICKY_TEAM =
 
 /** A dashed rule across the table, its `data-label` centred on it. */
 export const CUT_LINE =
-  "relative h-0 before:absolute before:inset-x-3.5 before:top-0 before:border-t-[1.5px] before:border-dashed before:border-[color:color-mix(in_srgb,var(--aqt-teal)_40%,transparent)] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:whitespace-nowrap after:bg-[color:var(--aqt-card)] after:px-2.5 after:py-0.5 after:font-[family-name:var(--aqt-data)] text-label font-bold uppercase tracking-label after:text-[color:var(--aqt-teal)] after:content-[attr(data-label)]";
+  "relative h-0 before:absolute before:inset-x-3.5 before:top-1/2 before:border-t-[1.5px] before:border-dashed before:border-[color:color-mix(in_srgb,var(--aqt-teal)_40%,transparent)] after:absolute after:left-1/2 after:top-1/2 after:-translate-x-1/2 after:-translate-y-1/2 after:whitespace-nowrap after:bg-[color:var(--aqt-card)] after:px-2.5 after:py-0.5 after:font-[family-name:var(--aqt-data)] text-label font-bold uppercase tracking-label after:text-[color:var(--aqt-teal)] after:content-[attr(data-label)]";
 
 /** The team's own seat and what the other seats scored, from the encounter's participations. */
 function seatScores(teamId: number, encounter: Encounter): { own: number; others: number[] } {
