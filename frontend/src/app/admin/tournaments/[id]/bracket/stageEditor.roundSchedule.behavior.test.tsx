@@ -241,7 +241,9 @@ async function settle(times = 12) {
 async function mount(stage: Stage = playoffStage(), encounters: Encounter[] = ENCOUNTERS) {
   getStages.mockResolvedValue([stage]);
   getTournament.mockResolvedValue({ id: 84, name: "Cup" });
-  getStagesProgress.mockResolvedValue([{ stage_id: stage.id, total: encounters.filter((e) => e.stage_id === stage.id).length, completed: 0 }]);
+  getStagesProgress.mockResolvedValue([
+    { stage_id: stage.id, total: encounters.filter((e) => e.stage_id === stage.id).length, completed: 0, items: [] }
+  ]);
   getTeams.mockResolvedValue({ results: [] });
   getEncounters.mockResolvedValue({ results: encounters, total: encounters.length });
 
