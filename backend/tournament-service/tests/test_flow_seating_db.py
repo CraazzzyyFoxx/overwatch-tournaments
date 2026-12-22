@@ -360,6 +360,7 @@ class FlowSeatingDbTests(GroupsToPlayoffCase):
 
         async def start() -> None:
             async with self.Session() as s:
+                await ImportMixin._lock_unstarted_stages(s, self.tournament_id)
                 await ImportMixin._start_challonge_stage_nodes(s, self.tournament_id)
                 await s.commit()
 

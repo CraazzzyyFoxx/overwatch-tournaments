@@ -146,6 +146,8 @@ class ImportMixin:
                 session, tournament, fetches, source_ids=source_ids, dry_run=dry_run
             )
             match_lookup = await self.mapping._build_match_lookup(session, sources, tournament_id=tournament.id)
+            if not dry_run:
+                await self._lock_unstarted_stages(session, tournament_id)
 
             processed_match_keys: set[tuple[int, int]] = set()
             processed_matches: list[tuple[_ImportSource, schemas.ChallongeMatch]] = []
@@ -383,6 +385,33 @@ class ImportMixin:
         await flow_node_service.transition(session, formation.id, FlowNodeStatus.COMPLETED, actor=None)
 
     @staticmethod
+    async def _lock_unstarted_stages(session: AsyncSession, tournament_id: int) -> None:
+        """Lock what ``_start_challonge_stage_nodes`` may seat, before the import writes a match.
+
+        Lock order is tournament, stages, encounters, recalculation state. Stages already underway are not seated and
+        stay unlocked.
+        """
+        stage_ids = (
+            await session.scalars(
+                sa.select(models.FlowNode.stage_id)
+                .where(
+                    models.FlowNode.tournament_id == tournament_id,
+                    models.FlowNode.kind == FlowNodeKind.STAGE,
+                    models.FlowNode.status.in_([FlowNodeStatus.DRAFT, FlowNodeStatus.READY]),
+                )
+                .order_by(models.FlowNode.id)
+            )
+        ).all()
+        if not stage_ids:
+            return
+        # By id: ``lock_tournament`` would refresh the tournament the import is still reading.
+        await session.execute(
+            sa.select(models.Tournament.id).where(models.Tournament.id == tournament_id).with_for_update(key_share=True)
+        )
+        for stage_id in stage_ids:
+            await stage_service._lock_stage(session, stage_id)
+
+    @staticmethod
     async def _start_challonge_stage_nodes(session: AsyncSession, tournament_id: int) -> None:
         """A stage Challonge has underway or finished matches for moves ``draft -> ready -> live``.
 
@@ -406,7 +435,7 @@ class ImportMixin:
         )
         nodes = (
             await session.execute(
-                sa.select(models.FlowNode.id, models.FlowNode.status, models.FlowNode.stage_id)
+                sa.select(models.FlowNode.id, models.FlowNode.status)
                 .where(
                     models.FlowNode.tournament_id == tournament_id,
                     models.FlowNode.kind == FlowNodeKind.STAGE,
@@ -416,12 +445,7 @@ class ImportMixin:
                 .order_by(models.FlowNode.id)
             )
         ).all()
-        if nodes:
-            # Every stage before the first seating requests a recalculation: tournament → stages → recalculation state.
-            await flow_node_service.lock_tournament(session, tournament_id)
-            for _, _, stage_id in nodes:
-                await stage_service._lock_stage(session, stage_id)
-        for node_id, current, _ in nodes:
+        for node_id, current in nodes:
             for target in (FlowNodeStatus.READY, FlowNodeStatus.LIVE):
                 if current == target:
                     continue

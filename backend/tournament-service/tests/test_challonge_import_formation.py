@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
@@ -176,6 +177,24 @@ class ImportedStageStartTests(_ImportCase):
         await self.sync([_match(1, "pending")])
         self.assertNotIn("live", await self.stage_node_statuses())
         self.assertNotIn("ready", await self.stage_node_statuses())
+
+    async def test_a_waiting_import_holds_no_match(self) -> None:
+        """Deleting a group locks the stage, then its matches: the import must queue for the stage first."""
+        await self.add_teams()
+        await self.sync([_match(1, "pending")])
+        async with self.Session() as holder:
+            await holder.execute(sa.select(models.Stage.id).with_for_update())
+            importing = asyncio.create_task(self.sync([_match(1, "complete")]))
+            await asyncio.sleep(0.5)
+            self.assertFalse(importing.done(), "the import must queue behind the stage lock")
+            await holder.execute(
+                sa.select(models.Encounter.id)
+                .join(models.ChallongeMatchMapping, models.ChallongeMatchMapping.encounter_id == models.Encounter.id)
+                .with_for_update(of=models.Encounter, nowait=True)
+            )
+            await holder.commit()
+        await asyncio.wait_for(importing, 10)
+        self.assertIn("live", await self.stage_node_statuses())
 
     async def test_a_stage_whose_input_is_not_final_is_skipped(self) -> None:
         # The formation has teams of its own, so the import leaves it ``draft``; the playoff stage hangs off it.
