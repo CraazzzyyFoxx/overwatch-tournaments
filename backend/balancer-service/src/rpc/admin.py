@@ -41,6 +41,11 @@ def _stored_mix_channel(cfg: models.WorkspaceBalancerConfig | None) -> str | Non
     return str(channel) if channel else None
 
 
+def _stored_game_channels(cfg: models.WorkspaceBalancerConfig | None) -> dict[str, str]:
+    """The channels games have of their own, by game code."""
+    return dict((cfg.config_json or {}).get("mix_discord_channels") or {}) if cfg is not None else {}
+
+
 def _stored_voice(cfg: models.WorkspaceBalancerConfig | None) -> tuple[str | None, list[str]]:
     """The saved voice category and general voices, the way the wire spells them."""
     payload = (cfg.config_json or {}) if cfg is not None else {}
@@ -72,6 +77,7 @@ def _config_to_read(
         rank_delta_threshold=payload.get("rank_delta_threshold"),
         rank_delta_hide_from_pool=bool(payload.get("rank_delta_hide_from_pool", False)),
         mix_discord_channel_id=channel,
+        mix_discord_channels=_stored_game_channels(cfg),
         mix_voice_category_id=category,
         mix_general_voice_channel_ids=generals,
         updated_by=cfg.updated_by,
@@ -228,10 +234,10 @@ def register(broker: Any, logger: Any) -> None:
 
     @broker.subscriber("rpc.balancer.admin.workspace_config_upsert")
     async def _workspace_config_upsert(data: dict, msg: RabbitMessage) -> dict:
-        """Pool knobs need ``team.update``; moving the mix channel or the voice setup needs ``workspace.update``.
+        """Pool knobs need ``team.update``; moving a mix channel or the voice setup needs ``workspace.update``.
 
-        Both live in one config blob, so the admin gate applies only when the channel or the voice setup actually
-        moves: an organizer who may build teams can save the rank-delta threshold beside an unchanged channel.
+        Both live in one config blob, so the admin gate applies only when a channel or the voice setup actually
+        moves: an organizer who may build teams can save the rank-delta threshold beside unchanged channels.
         A newly set Discord id must be a channel of the workspace's guild, asked of discord-service.
         """
 
@@ -244,7 +250,12 @@ def register(broker: Any, logger: Any) -> None:
             body = schemas.WorkspaceBalancerConfigUpsert.model_validate(c.payload(data))
             stored = await balancer_admin_service.get_workspace_balancer_config(session, workspace_id)
             voice = (body.mix_voice_category_id, body.mix_general_voice_channel_ids)
-            if body.mix_discord_channel_id != _stored_mix_channel(stored) or voice != _stored_voice(stored):
+            game_channels = body.mix_discord_channels
+            if (
+                body.mix_discord_channel_id != _stored_mix_channel(stored)
+                or (game_channels is not None and game_channels != _stored_game_channels(stored))
+                or voice != _stored_voice(stored)
+            ):
                 ensure_workspace_permission(user, workspace_id, "workspace", "update")
             cfg = await balancer_admin_service.upsert_workspace_balancer_config(
                 session,
@@ -252,6 +263,7 @@ def register(broker: Any, logger: Any) -> None:
                 rank_delta_threshold=body.rank_delta_threshold,
                 rank_delta_hide_from_pool=body.rank_delta_hide_from_pool,
                 mix_discord_channel_id=body.mix_discord_channel_id,
+                mix_discord_channels=game_channels,
                 mix_voice_category_id=body.mix_voice_category_id,
                 mix_general_voice_channel_ids=body.mix_general_voice_channel_ids,
                 updated_by=user.id,
