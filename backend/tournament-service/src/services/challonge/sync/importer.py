@@ -14,6 +14,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.repository.flow_node import FlowNodeRepository
 from shared.services.encounter.events import enqueue_encounter_completed
 from src import schemas
+from src.services.admin.stage import stage_service
 from src.services.challonge.sync._types import _ImportSource, _source_lookup_key, _SourceFetch, _UpsertResult
 from src.services.challonge.sync.helpers import _fetch_all_sources, _import_invalidated_resources
 from src.services.challonge.sync.locking import _sync_job_lock
@@ -405,7 +406,7 @@ class ImportMixin:
         )
         nodes = (
             await session.execute(
-                sa.select(models.FlowNode.id, models.FlowNode.status)
+                sa.select(models.FlowNode.id, models.FlowNode.status, models.FlowNode.stage_id)
                 .where(
                     models.FlowNode.tournament_id == tournament_id,
                     models.FlowNode.kind == FlowNodeKind.STAGE,
@@ -415,7 +416,12 @@ class ImportMixin:
                 .order_by(models.FlowNode.id)
             )
         ).all()
-        for node_id, current in nodes:
+        if nodes:
+            # Every stage before the first seating requests a recalculation: tournament → stages → recalculation state.
+            await flow_node_service.lock_tournament(session, tournament_id)
+            for _, _, stage_id in nodes:
+                await stage_service._lock_stage(session, stage_id)
+        for node_id, current, _ in nodes:
             for target in (FlowNodeStatus.READY, FlowNodeStatus.LIVE):
                 if current == target:
                     continue

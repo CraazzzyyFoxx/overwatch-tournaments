@@ -14,6 +14,7 @@ from src import schemas
 from src.rpc import stage_admin
 from src.services.admin.stage import stage_service
 from src.services.computation import bracket_worker
+from src.services.encounter import room_reconcile
 from src.services.encounter.pick_ban_action import pick_ban_action_service
 from tests._flow_case import FlowCase
 from tests._rpc_fakes import CapturingBroker, make_identity
@@ -204,6 +205,51 @@ class StageBranchesTests(FlowCase):
         with self.assertRaises(BaseAPIException) as refused:
             await asyncio.wait_for(adding, 10)
         self.assertEqual(404, refused.exception.status_code)
+
+    async def test_an_external_match_or_an_upload_for_an_empty_game_blocks_regeneration(self) -> None:
+        stage_id, _, ids = await self._preview()
+        async with self.Session() as s:
+            game = models.EncounterGame(encounter_id=ids[0], position=1)
+            s.add(game)
+            await s.commit()
+            self.assertEqual(3, await stage_service.check_regeneration(s, stage_id))
+        upload = self._upload(ids[0])
+        upload.hint_encounter_id, upload.hint_encounter_game_id = None, game.id
+        for request in (
+            models.MatchFetch(
+                workspace_id=self.workspace_id,
+                discipline="overwatch",
+                source_kind="opendota",
+                external_id="123",
+                hint_tournament_id=self.tournament_id,
+                hint_encounter_id=ids[0],
+                hint_encounter_game_id=game.id,
+            ),
+            upload,
+        ):
+            with self.subTest(request=type(request).__name__):
+                async with self.Session() as s:
+                    s.add(request)
+                    await s.flush()
+                    with self.assertRaises(BaseAPIException) as refused:
+                        await stage_service.generate_encounters(s, stage_id, regenerate=True, commit=False)
+                    self.assertEqual(409, refused.exception.status_code)
+
+    async def test_regenerating_a_published_stage_opens_its_freeplay_games(self) -> None:
+        stage_id, _, _ = await self._preview()
+        with patch.object(room_reconcile.db, "async_session_maker", self.Session):
+            async with self.Session() as s:
+                (await stage_service.get_stage(s, stage_id)).is_published = True
+                await s.commit()
+                await stage_service.generate_encounters(s, stage_id, regenerate=True)
+            await asyncio.gather(*room_reconcile._background_tasks)
+        async with self.Session() as s:
+            opened = await s.scalars(
+                sa.select(models.BracketEncounter.round)
+                .join(models.EncounterGame, models.EncounterGame.encounter_id == models.BracketEncounter.encounter_id)
+                .where(models.BracketEncounter.stage_id == stage_id)
+            )
+            self.assertEqual([1, 1], list(opened))
 
     async def test_automatic_freeplay_game_does_not_block_regeneration(self) -> None:
         stage_id, _, ids = await self._preview()

@@ -50,6 +50,7 @@ from src.services.bracket.swiss_state import (
     swiss_bye_team_ids,
 )
 from src.services.encounter.ffa import ffa_encounter_service
+from src.services.encounter.room_reconcile import request_stage_reconcile
 from src.services.individual_swiss import individual_swiss_rounds_service
 from src.services.standings.service import StageEncounter, rank_group, standings_service
 
@@ -488,6 +489,8 @@ class StageGenerationMixin(StageServiceBase):
             game.map_id.is_not(None),
             game.mode_id.is_not(None),
             game.result_version > 0,
+            # An upload may name the game alone.
+            select(1).where(models.IngestJob.hint_encounter_game_id == game.id).exists(),
             select(1)
             .where(
                 seat.game_id == game.id,
@@ -517,6 +520,8 @@ class StageGenerationMixin(StageServiceBase):
             encounter.confirmed_at.is_not(None),
             # A concurrent uncommitted upload fails its deferred encounter FK at commit if the rebuild wins.
             select(1).where(models.IngestJob.hint_encounter_id == encounter.id).exists(),
+            # A match id a captain filed: until it is fetched, this row is the only trace of it.
+            select(1).where(models.MatchFetch.hint_encounter_id == encounter.id).exists(),
             select(1).where(game.encounter_id == encounter.id, used_game).exists(),
             *(select(1).where(row.encounter_id == encounter.id).exists() for row in activity),
         )
@@ -599,6 +604,7 @@ class StageGenerationMixin(StageServiceBase):
             encounters = await self._generate_bracket_encounters(session, stage, existing_by_item)
 
         if stage.is_published:
+            request_stage_reconcile(session, stage.id)
             await self._notify_published_encounters(session, stage)
 
         await self._finish_structure_write(

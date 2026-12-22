@@ -11,6 +11,7 @@ from shared.core.enums import FlowNodeStatus
 from shared.core.errors import BaseAPIException
 from shared.models.encounter import Encounter
 from shared.models.tournament.bracket_encounter import BracketEncounter
+from shared.models.tournament.challonge import ChallongeMatchMapping, ChallongeSource
 from shared.models.tournament.flow import FlowNode
 from shared.models.tournament.stage import Stage, StageItem, StageItemInput
 from shared.models.tournament.standings import Standing
@@ -18,8 +19,10 @@ from shared.services.encounter.participants import place_team, vacate_slot
 from src import schemas
 from src.domain.bracket import BracketTemplate
 from src.services.admin.stage import stage_service
+from src.services.challonge.sync.importer import ImportMixin
 from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
+from src.services.tournament.events import enqueue_tournament_recalculation
 from tests._flow_playoff import GroupsToPlayoffCase
 
 
@@ -327,6 +330,49 @@ class FlowSeatingDbTests(GroupsToPlayoffCase):
             await asyncio.sleep(0.5)
             self.assertFalse(reseating.done(), "a requalification must queue behind the stage lock")
         self.assertEqual(0, await asyncio.wait_for(reseating, 10))
+
+    async def test_a_challonge_import_locks_its_stages_before_the_recalculation_state(self) -> None:
+        setup = await self._groups_to_playoff(filter_config={"mode": "per_item_top", "n": 2})
+        async with self.Session() as s:
+            preview = await stage_service.generate_encounters(s, setup.playoff_stage_id)
+            later = Stage(
+                tournament_id=self.tournament_id,
+                scoring_rule_id=self.rule_id,
+                name="Later",
+                stage_type=enums.StageType.SINGLE_ELIMINATION,
+                order=12,
+            )
+            s.add(later)
+            await s.flush()
+            s.add(
+                FlowNode(
+                    tournament_id=self.tournament_id, kind="stage", name="Later", status="draft", stage_id=later.id
+                )
+            )
+            moved = await s.get_one(BracketEncounter, preview[-1].id)
+            moved.stage_id, moved.stage_item_id = later.id, None
+            source = ChallongeSource(tournament_id=self.tournament_id, challonge_tournament_id=self.tournament_id)
+            s.add_all(
+                ChallongeMatchMapping(source=source, challonge_match_id=number, encounter_id=encounter.id)
+                for number, encounter in enumerate(preview)
+            )
+            await s.commit()
+
+        async def start() -> None:
+            async with self.Session() as s:
+                await ImportMixin._start_challonge_stage_nodes(s, self.tournament_id)
+                await s.commit()
+
+        async with self.Session() as holder:
+            await stage_service._lock_stage(holder, later.id)
+            starting = asyncio.create_task(start())
+            await asyncio.sleep(0.5)
+            self.assertFalse(starting.done(), "the import must queue behind the stage lock")
+            await holder.execute(sa.text("SET LOCAL lock_timeout='2s'"))
+            await enqueue_tournament_recalculation(holder, self.tournament_id)
+            await holder.commit()
+        await asyncio.wait_for(starting, 10)
+        self.assertEqual("live", await self._status(setup.playoff_node_id))
 
     async def test_a_group_stage_without_items_is_refused(self) -> None:
         setup = await self._groups_to_playoff(
