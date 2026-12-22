@@ -60,6 +60,15 @@ def test_a_lol_row_fits_the_snapshot_and_the_state() -> None:
     assert "player_id_slug" not in state and "battle_tag" not in RankFetchLog.__table__.c
 
 
+def test_no_index_of_the_career_covers_what_an_update_changes() -> None:
+    # A column in any index, INCLUDE too, would make every poll's update write the indexes again (no HOT).
+    table = CareerSnapshot.__table__
+    (key,) = (c for c in table.constraints if c.name == "uq_career_snapshot_series")
+    assert [c.name for c in key.columns] == ["social_account_id", "platform", "queue", "character", "season"]
+    assert key.dialect_options["postgresql"]["nulls_not_distinct"] is True
+    assert not table.indexes
+
+
 def test_the_series_indexes_carry_the_queue_and_a_poll_updates_no_index() -> None:
     snapshot = {index.name: index for index in UserRankSnapshot.__table__.indexes}
     assert [c.name for c in snapshot["ix_rank_snapshot_series_captured"].columns] == [

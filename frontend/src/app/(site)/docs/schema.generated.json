@@ -1,6 +1,6 @@
 {
   "_generated_by": "backend/scripts/export_erd.py -- do not edit by hand",
-  "alembic_head": "statline01",
+  "alembic_head": "careercur01",
   "packages": [
     {
       "key": "achievements",
@@ -644,6 +644,16 @@
         "rank.rank_snapshot"
       ],
       "unique_keys": [
+        {
+          "columns": [
+            "social_account_id",
+            "platform",
+            "queue",
+            "character",
+            "season"
+          ],
+          "table": "RANK_CAREER_SNAPSHOT"
+        },
         {
           "columns": [
             "discipline",
