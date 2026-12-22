@@ -75,7 +75,7 @@ class DiscordActionButton(BaseModel):
     label: str = Field(min_length=1, max_length=80)
     action: DiscordAction
     #: The object acted on: an invite id, a tournament id, a preference group.
-    target: str = Field(pattern=r"^[A-Za-z0-9_-]{1,40}$")
+    target: str = Field(pattern=r"^[A-Za-z0-9_-]{1,64}$")
     style: Literal["primary", "secondary", "success", "danger"] = "secondary"
     emoji: str | None = Field(default=None, pattern=_EMOJI_NAME)
     #: Shown greyed out: the card says the action exists but is not open now.

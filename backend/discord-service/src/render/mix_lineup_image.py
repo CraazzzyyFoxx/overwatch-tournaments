@@ -5,13 +5,15 @@ it out in the site's own look -- the mix board's matchup card (one panel, two
 team columns around a VS seam, a tile per seat with role, rank badge, name,
 the captain's crown and rating) over the next map's art.
 
-Pictures come by URL: the map's art as the database holds it (``image_path``)
-and the game ladder's rank emblem, served by the site (:mod:`src.render.mix`). The
-caller fetches them (``LineupPicture.image_urls``) and hands the bytes to
-:func:`render_png`; one missing from them is simply left out of the picture,
-the post still goes. Fonts (Onest for headings, Inter for the rest -- the
-site's two faces), the role glyphs and the captain's crown (Lucide's ``Crown``,
-as the board draws it) are local copies in ``assets/lineup``.
+Pictures come by URL: the map's art as the database holds it (``image_path``),
+the game's role icons and its ladder's rank emblems, served by the site
+(:mod:`src.render.mix`). The caller fetches them (``LineupPicture.image_urls``)
+and hands the bytes to :func:`render_png`; the post goes whatever failed to
+load: a missing role icon leaves the role's name in its place, any other
+picture is simply left out. Fonts (Onest for headings, Inter for the rest --
+the site's two faces) and the captain's crown (Lucide's ``Crown``, as the board
+draws it) are local copies in ``assets/lineup``, and Full flex wears the bot's
+own emoji.
 
 ``LineupPicture.filename`` hashes everything drawn: a card whose picture would
 come out the same names the same file, so the projector can tell an unchanged
@@ -31,9 +33,12 @@ from pathlib import Path
 from loguru import logger
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, UnidentifiedImageError
 
-__all__ = ("LineupPicture", "LineupSeat", "LineupTeam", "render_png")
+from src.role_art import tinted
+
+__all__ = ("LineupPicture", "LineupRole", "LineupSeat", "LineupTeam", "render_png")
 
 _ASSETS = Path(__file__).resolve().parents[2] / "assets" / "lineup"
+_FLEX = _ASSETS.parent / "emoji" / "flex.png"
 
 WIDTH, HEIGHT = 1200, 630
 _MARGIN = 40
@@ -60,12 +65,29 @@ _AMBER = _hsl(36, 88, 65)
 _SIDES = (_hsl(172, 70, 49), _AMBER)
 #: ``--tracking-label``: the eyebrow's 0.08em.
 _LABEL_TRACKING = 0.08
+#: A role icon its game gives no colour.
+_ROLE_TINT = "#cdd6e2"
+_ROLE_SIZE = 24
+#: What a role written by name may take of its row; the rest is the player's.
+_ROLE_NAME_WIDTH = 120
+
+
+@dataclass(frozen=True, slots=True)
+class LineupRole:
+    """What marks a seat's role: its icon, or its name while there is no icon to draw."""
+
+    name: str
+    #: The icon's URL, a shape to fill with ``color`` (``#rrggbb``); ``None`` when the game draws none.
+    icon: str | None = None
+    color: str | None = None
+    #: A Full flex seat, whose icon is the bot's own.
+    flex: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class LineupSeat:
-    #: ``tank``/``damage``/``support``; anything else draws no role glyph.
-    role: str
+    #: ``None`` in a one-role game: there is nothing to tell apart, and no column is kept for it.
+    role: LineupRole | None
     name: str
     rating: int
     #: The rank badge's URL, ``None`` for none.
@@ -103,8 +125,13 @@ class LineupPicture:
     @property
     def image_urls(self) -> set[str]:
         """Every picture this one is drawn with, by URL: what the caller fetches for :func:`render_png`."""
-        icons = {seat.division_icon for team in self.teams for seat in team.seats if seat.division_icon}
-        return icons | ({self.map_image} if self.map_image else set())
+        seats = [seat for team in self.teams for seat in team.seats]
+        urls = {
+            self.map_image,
+            *(seat.division_icon for seat in seats),
+            *(seat.role.icon for seat in seats if seat.role),
+        }
+        return {url for url in urls if url}
 
 
 @cache
@@ -113,12 +140,16 @@ def _font(face: str, size: int) -> ImageFont.FreeTypeFont:
 
 
 @cache
-def _role_glyph(role: str, size: int) -> Image.Image | None:
-    path = _ASSETS / "roles" / f"{role}.png"
-    if not path.is_file():
-        return None
-    with Image.open(path) as source:
-        return source.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+def _flex_glyph() -> Image.Image:
+    with Image.open(_FLEX) as source:
+        return source.convert("RGBA").resize((_ROLE_SIZE, _ROLE_SIZE), Image.Resampling.LANCZOS)
+
+
+def _role_glyph(role: LineupRole, images: Mapping[str, bytes]) -> Image.Image | None:
+    if role.flex:
+        return _flex_glyph()
+    shape = _decode(images, role.icon)
+    return tinted(shape, role.color or _ROLE_TINT, _ROLE_SIZE) if shape is not None else None
 
 
 @cache
@@ -236,6 +267,8 @@ def _team(
     accent: tuple[int, int, int],
     rows: int,
     images: Mapping[str, bytes],
+    glyphs: Mapping[LineupRole, Image.Image | None],
+    role_width: int,
 ) -> None:
     left, top, right, bottom = box
     head_y = top + 22
@@ -261,16 +294,21 @@ def _team(
         tile_bottom = tile_top + step - 6
         middle = (tile_top + tile_bottom) // 2
         _panel(image, (left, tile_top, right, tile_bottom), radius=10, fill=(255, 255, 255, 6), outline=(*_BORDER, 255))
-        glyph = _role_glyph(seat.role, 24)
-        if glyph is not None:
-            image.alpha_composite(glyph, (left + 14, middle - 12))
+        if seat.role is not None:
+            glyph = glyphs[seat.role]
+            if glyph is not None:
+                image.alpha_composite(glyph, (left + 14, middle - _ROLE_SIZE // 2))
+            else:
+                role = _fit(draw, seat.role.name, _role_font(), _ROLE_NAME_WIDTH)
+                draw.text((left + 14, middle), role, font=_role_font(), fill=_FG_MUTED, anchor="lm")
+        badge_x = left + 14 + role_width
         badge = _decode(images, seat.division_icon)
         if badge is not None:
             badge.thumbnail((34, 34), Image.Resampling.LANCZOS)
-            image.alpha_composite(badge, (left + 50 + (34 - badge.width) // 2, middle - badge.height // 2))
+            image.alpha_composite(badge, (badge_x + (34 - badge.width) // 2, middle - badge.height // 2))
         rating = str(seat.rating)
         draw.text((right - 16, middle), rating, font=rating_font, fill=_FG, anchor="rm")
-        name_x = left + 96
+        name_x = badge_x + 46
         name_end = right - 16 - draw.textlength(rating, font=rating_font) - 16
         if seat.captain:
             # ``SeatRow``: the crown sits between the name and the rating.
@@ -279,6 +317,19 @@ def _team(
             name_end -= 12
         name = _fit(draw, seat.name, seat_font, name_end - name_x)
         draw.text((name_x, middle), name, font=seat_font, fill=_FG, anchor="lm")
+
+
+def _role_font() -> ImageFont.FreeTypeFont:
+    return _font("inter-600", 15)
+
+
+def _role_column(draw: ImageDraw.ImageDraw, glyphs: Mapping[LineupRole, Image.Image | None]) -> int:
+    """How wide the role column is, its gap included: the widest mark drawn in it, nothing in a one-role game."""
+    widths = [
+        _ROLE_SIZE if glyph is not None else min(_ROLE_NAME_WIDTH, round(draw.textlength(role.name, font=_role_font())))
+        for role, glyph in glyphs.items()
+    ]
+    return max(widths) + 12 if widths else 0
 
 
 def render_png(picture: LineupPicture, images: Mapping[str, bytes]) -> bytes:
@@ -313,12 +364,15 @@ def render_png(picture: LineupPicture, images: Mapping[str, bytes]) -> bytes:
 
     teams = picture.teams or (LineupTeam(name="—", average=None, seats=()),)
     rows = max(len(team.seats) for team in teams)
+    glyphs = {role: _role_glyph(role, images) for role in {seat.role for team in teams for seat in team.seats} if role}
+    role_width = _role_column(draw, glyphs)
     seam = 64 if len(teams) == 2 else 0
     inner_left, inner_right = card[0] + 18, card[2] - 18
     column = (inner_right - inner_left - seam - 36 * (len(teams) - 1)) // len(teams)
     x = inner_left
     for index, team in enumerate(teams):
-        _team(image, draw, team, (x, strip_bottom + 6, x + column, card[3] - 12), _SIDES[index % 2], rows, images)
+        box = (x, strip_bottom + 6, x + column, card[3] - 12)
+        _team(image, draw, team, box, _SIDES[index % 2], rows, images, glyphs, role_width)
         x += column + 18
         if seam and index == 0:
             image.alpha_composite(

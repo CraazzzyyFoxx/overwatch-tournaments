@@ -35,7 +35,7 @@ class EmojiRegistry:
         logger.info(f"Loaded {len(self._uploaded)} application emoji")
 
     def inline(self, name: str) -> str:
-        """``name`` as text: ``<:owt_tank:123>``, its fallback, or ``""`` for neither."""
+        """``name`` as text: ``<:owt_flex:123>``, its fallback, or ``""`` for neither."""
         uploaded = self._uploaded.get(name)
         return str(uploaded) if uploaded is not None else EMOJI.get(name, "")
 
@@ -46,15 +46,15 @@ class EmojiRegistry:
         return self._uploaded.get(name) or EMOJI.get(name) or None
 
     def render(self, text: str) -> str:
-        """Every ``:owt_<name>:`` in ``text`` swapped for the emoji itself.
+        """Every ``:owt_<name>:`` in ``text`` swapped for the emoji itself, or for the words it carries.
 
-        An emoji with nothing to show (a division badge never uploaded) takes
-        the space after it along, so ``:owt_div_gold_3: Gold 3`` reads ``Gold 3``.
+        An emoji with nothing to show (a rank badge never uploaded) takes the
+        space after it along, so ``:owt_div_ow_gold_3: Gold 3`` reads ``Gold 3``.
         """
 
         def swap(match: re.Match[str]) -> str:
-            shown = self.inline(match[1])
-            return shown + match[2] if shown else ""
+            shown = self.inline(match[1]) or match[2]
+            return shown + match[3] if shown else ""
 
         return _SHORTCODE_AND_SPACE.sub(swap, text)
 

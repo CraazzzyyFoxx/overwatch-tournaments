@@ -59,13 +59,20 @@ def _updated(_session: Any, row: models.TournamentDiscordChannel, fields: dict) 
 class _Api:
     """The real registration over a fake broker, a fake bot and faked repositories."""
 
-    def __init__(self, *, guild_id: str | None = GUILD, row: models.TournamentDiscordChannel | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        guild_id: str | None = GUILD,
+        row: models.TournamentDiscordChannel | None = None,
+        discipline: str = "overwatch",
+    ) -> None:
         self.directory = MagicMock()
         self.registry = MagicMock(reload=AsyncMock())
         self.bot = MagicMock(wait_until_ready=AsyncMock(), get_channel=MagicMock(return_value=_text_channel()))
         self.bot.attachment_processor.process_channel_history = AsyncMock()
         self.maker = session_maker()
         self.maker.session.refresh = AsyncMock()
+        self.tournaments = MagicMock(get_owner=AsyncMock(return_value=(WORKSPACE, discipline)))
         self.linked = SimpleNamespace(id=WORKSPACE, discord_guild_id=guild_id)
         self.channels = MagicMock(
             get_by_tournament=AsyncMock(return_value=row),
@@ -94,6 +101,7 @@ class _Api:
     async def call(self, subject: str, data: dict[str, Any]) -> dict[str, Any]:
         with (
             patch.object(rpc_api, "_channels", self.channels),
+            patch.object(rpc_api, "_tournaments", self.tournaments),
             patch.object(rpc_api, "_workspaces", MagicMock(get=AsyncMock(return_value=self.linked))),
             patch.object(rpc_api, "get_tournament_workspace_id", AsyncMock(return_value=WORKSPACE)),
         ):
@@ -191,6 +199,20 @@ class ChannelUpsertTests(IsolatedAsyncioTestCase):
         self.assertEqual(answer["error"]["code"], "conflict")
         self.assertEqual(answer["error"]["message"], "discord_guild_not_linked")
         api.channels.create.assert_not_awaited()
+
+    async def test_a_game_that_reads_no_logs_from_discord_gets_no_channel_and_no_backfill(self) -> None:
+        """Every file would come back as an error; a channel bound before this was refused can still be freed."""
+        api = _Api(row=_row(), discipline="lol")
+
+        for action, payload in (("upsert", {"channel_id": CHANNEL}), ("backfill", None)):
+            answer = await api.channel(action, payload)
+            self.assertEqual(answer["error"]["code"], "unprocessable", action)
+            self.assertEqual(answer["error"]["message"], "discord_logs_unsupported", action)
+        api.channels.update_fields.assert_not_awaited()
+        api.bot.attachment_processor.process_channel_history.assert_not_called()
+
+        self.assertEqual((await api.channel("get"))["data"]["channel_id"], CHANNEL)
+        self.assertTrue((await api.channel("delete"))["ok"])
 
     async def test_a_channel_of_another_guild_or_kind_is_refused(self) -> None:
         voice = MagicMock(spec=discord.VoiceChannel)

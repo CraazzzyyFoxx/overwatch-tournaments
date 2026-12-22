@@ -18,12 +18,12 @@ from typing import Any
 
 import discord
 
-from shared.disciplines import DISCIPLINES, RoleSpec
+from shared.domain.roster_shape import FLEX_SLOT_CODE
+from src.discipline_look import DisciplineLook
 from src.interactions import copy
 from src.interactions.actions import ALL_ROLES, NO_ROLE, custom_id, parse_custom_id, seat_set_target, seat_slots
 from src.interactions.emoji import registry
 from src.render.card import DiscordActionButton, DiscordButton, DiscordCard
-from src.ui import EMOJI, ROLE_EMOJI, art_drawn_for
 
 __all__ = ("card_view", "modal_fields", "seat_modal", "settle")
 
@@ -81,24 +81,18 @@ def card_view(card: DiscordCard) -> discord.ui.LayoutView:
 
 
 def _role_options(
-    locale: copy.Locale, roles: Sequence[RoleSpec], chosen: str, *, first_slot: bool, overwatch: bool
+    locale: copy.Locale, look: DisciplineLook, chosen: str, *, first_slot: bool
 ) -> list[discord.RadioGroupOption]:
     """One radio per role of the game, plus the slot's own escape hatch, current pick preselected.
 
-    ``RadioGroupOption`` has no emoji field (unlike ``SelectOption``), so an
-    Overwatch role's Unicode emoji rides in the label: a custom application
-    emoji would show as raw ``<:owt_tank:1234>`` text inside a form, where
-    Discord renders no markdown at all. Another game's role is its name.
+    Names alone: ``RadioGroupOption`` has no emoji field (unlike
+    ``SelectOption``), and a form renders no markdown, so an application emoji
+    in the label would show as raw ``<:owt_ow_tank:1234>`` text.
     """
     words = copy.seat_modal_text(locale)
     options = [
-        discord.RadioGroupOption(
-            label=(f"{EMOJI[ROLE_EMOJI[role.code]]} " if overwatch else "")
-            + copy.role_label(locale, role.code, role.name),
-            value=role.code,
-            default=chosen == role.code,
-        )
-        for role in roles
+        discord.RadioGroupOption(label=look.role_name(locale, role.code), value=role.code, default=chosen == role.code)
+        for role in look.roles
     ]
     # The first slot alone can mean "all of them"; the others can only be empty,
     # and a radio cannot be unticked without an option that says so.
@@ -122,14 +116,11 @@ def seat_modal(
     answered exactly like a button click, with no view kept in memory and
     nothing to lose across a restart.
     """
-    spec = DISCIPLINES[discipline]
-    game_roles = spec.rated_dimension.roles
+    look = DisciplineLook.of(discipline)
     slots = seat_slots(discipline)
-    overwatch = art_drawn_for(discipline)
     words = copy.seat_modal_text(locale)
-    first_hint = (
-        words["role1_hint"] if len(game_roles) <= slots else words["role1_hint_long"].format(count=len(game_roles))
-    )
+    count = len(look.roles)
+    first_hint = words["role1_hint"] if count <= slots else words["role1_hint_long"].format(count=count)
     picked = list(roles) if roles is not None else []
     modal = discord.ui.Modal(
         title=words["title"], custom_id=custom_id("mix.seat_set", seat_set_target(game_id, discipline)), timeout=None
@@ -144,14 +135,14 @@ def seat_modal(
                 component=discord.ui.RadioGroup(
                     custom_id=f"role{slot}",
                     required=first,
-                    options=_role_options(locale, game_roles, chosen, first_slot=first, overwatch=overwatch),
+                    options=_role_options(locale, look, chosen, first_slot=first),
                 ),
             )
         )
-    if spec.flex:
+    if look.spec.flex:
         modal.add_item(
             discord.ui.Label(
-                text=words["flex"],
+                text=look.role_name(locale, FLEX_SLOT_CODE),
                 description=words["flex_hint"],
                 component=discord.ui.Checkbox(custom_id="flex", default=is_flex),
             )

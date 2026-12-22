@@ -8,6 +8,9 @@ fallback, so a channel starts/stops being watched without a restart.
 Each channel also carries its rescan cursor -- the newest message the bot has
 already walked past -- so a reconnect reads what it missed, not the last 500
 messages again.
+
+A binding of a tournament whose game reads no logs from Discord is not watched:
+``channel.upsert`` refuses new ones, but rows from before it did remain.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared.repository import DiscordChannelRepository
+from src.discipline_look import DisciplineLook
 
 # A tournament stays watched for this long after it finishes so a late log
 # upload still lands somewhere.
@@ -73,6 +77,12 @@ class ChannelRegistry:
             new_active: dict[int, int] = {}
             new_cursors: dict[int, int] = {}
             for discord_channel, tournament in rows:
+                if not DisciplineLook.of(tournament.discipline).reads_discord_logs:
+                    logger.info(
+                        f"⏭️ Channel {discord_channel.channel_id} is not monitored: {tournament.discipline} "
+                        "reads no logs from Discord"
+                    )
+                    continue
                 new_active[discord_channel.channel_id] = tournament.id
                 if discord_channel.last_scanned_message_id is not None:
                     new_cursors[discord_channel.channel_id] = discord_channel.last_scanned_message_id

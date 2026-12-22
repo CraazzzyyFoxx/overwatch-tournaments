@@ -20,8 +20,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from shared.disciplines import DISCIPLINES
 from shared.services.notifications import NOTIFICATION_GROUPS
+from src.discipline_look import DisciplineLook
 
 __all__ = (
     "ACTIONS",
@@ -31,13 +31,13 @@ __all__ = (
     "Action",
     "NO_ROLE",
     "custom_id",
+    "form_roles",
     "is_ours",
     "parse_custom_id",
     "parse_seat_set_target",
     "parse_setup_target",
     "parse_voice_target",
     "registration_target",
-    "role_letters",
     "seat_set_target",
     "seat_slots",
     "setup_target",
@@ -45,7 +45,7 @@ __all__ = (
 )
 
 _PREFIX = "owt"
-_CUSTOM_ID = re.compile(rf"^{_PREFIX}:(?P<action>[a-z_.]+):(?P<target>[A-Za-z0-9_-]{{1,40}})$")
+_CUSTOM_ID = re.compile(rf"^{_PREFIX}:(?P<action>[a-z_.]+):(?P<target>[A-Za-z0-9_-]{{1,64}})$")
 
 
 def _invite(target: str, fields: Mapping[str, str]) -> dict[str, Any]:
@@ -89,29 +89,26 @@ ALL_ROLES = "all"
 NO_ROLE = "none"
 #: The seat form asks for at most this many roles, in order (spec §12.1 R3-1); a longer order is set on the site.
 SEAT_SLOTS = 3
+#: Discord's radio group takes ten options, and one is the slot's own "any" or "none".
+_MAX_FORM_ROLES = 9
 
-_SETUP_TARGET = re.compile(r"^(?P<game>\d+)-(?P<discipline>[a-z0-9_]+)-(?P<order>[a-z]{1,3})-(?P<flex>[01])$")
+_SETUP_TARGET = re.compile(r"^(?P<game>\d+)-(?P<discipline>[a-z0-9_]+)-(?P<order>[0-8]{1,3}|a|x)-(?P<flex>[01])$")
 _SEAT_SET_TARGET = re.compile(r"^(?P<game>\d+)-(?P<discipline>[a-z0-9_]+)$")
 
 
-def role_letters(discipline: str) -> dict[str, str] | None:
-    """``{role code: its first letter}`` for a game the seat form serves, else ``None``.
+def form_roles(discipline: str) -> tuple[str, ...]:
+    """The role codes ``discipline``'s seat form asks about, in the game's order; ``()`` for a game without the form.
 
-    The form serves a game with more than one rated role whose codes start with different letters, none of them
-    the ``a`` ("every ranked role") or ``x`` ("none yet") a target already spends (spec §12.1 R3-1): ``tank`` ->
-    ``t``, ``mid`` -> ``m``. A one-role game (Deadlock) has no form at all.
+    A one-role game (Deadlock) has nothing to set up (spec §12.1 R3-1), and neither has a code with no module. A button
+    names a role by its place in this order.
     """
-    spec = DISCIPLINES.get(discipline)
-    if spec is None:
-        return None
-    letters = {role.code: role.code[0] for role in spec.rated_dimension.roles}
-    used = set(letters.values())
-    return letters if len(letters) > 1 and len(used) == len(letters) and not used & {"a", "x"} else None
+    look = DisciplineLook.of(discipline)
+    return tuple(role.code for role in look.roles) if look.picks_roles and len(look.roles) <= _MAX_FORM_ROLES else ()
 
 
 def seat_slots(discipline: str) -> int:
     """How many ordered role slots ``discipline``'s seat form has: its role count, at most :data:`SEAT_SLOTS`."""
-    return min(SEAT_SLOTS, len(DISCIPLINES[discipline].rated_dimension.roles))
+    return min(SEAT_SLOTS, len(form_roles(discipline)))
 
 
 def setup_target(game_id: Any, discipline: str, roles: Sequence[str] | None, is_flex: bool) -> str:
@@ -119,37 +116,35 @@ def setup_target(game_id: Any, discipline: str, roles: Sequence[str] | None, is_
 
     ``mix.setup`` is answered by the bot alone, so the target is the whole
     state the modal needs -- no lookup between the click and the form, which
-    matters because a modal must be the *first* answer to a click. ``a`` is
-    "every role I have a rank in" (``roles`` is ``None``) and ``x`` is "none
-    picked yet"; only the first :func:`seat_slots` roles travel, the form has
-    no more slots. Raises for a game the form does not serve.
+    matters because a modal must be the *first* answer to a click. The order is
+    a digit per role, its place in :func:`form_roles` (``20``: the third role,
+    then the first); ``a`` is "every role I have a rank in" (``roles`` is
+    ``None``) and ``x`` is "none picked yet". Only the first :func:`seat_slots`
+    roles travel, the form has no more slots. Raises for a game the form does
+    not serve.
     """
-    letters = role_letters(discipline)
-    if letters is None:
+    codes = form_roles(discipline)
+    if not codes:
         raise ValueError(f"no seat form for {discipline!r}")
     if roles is None:
         order = "a"
     else:
-        order = "".join(letters[role] for role in roles if role in letters)[: seat_slots(discipline)] or "x"
+        order = "".join(str(codes.index(role)) for role in roles if role in codes)[: seat_slots(discipline)] or "x"
     return f"{game_id}-{discipline}-{order}-{'1' if is_flex else '0'}"
 
 
 def parse_setup_target(target: str) -> tuple[int, str, list[str] | None, bool]:
     """``(game id, discipline, roles, is_flex)`` from a ``mix.setup`` target; raises on anything else."""
     match = _SETUP_TARGET.match(target)
-    letters = role_letters(match["discipline"]) if match is not None else None
-    if match is None or letters is None or not _setup_order(match["order"], letters):
+    codes = form_roles(match["discipline"]) if match is not None else ()
+    if match is None or not codes:
         raise ValueError(f"not a seat setup target: {target!r}")
     order = match["order"]
-    by_letter = {letter: role for role, letter in letters.items()}
-    roles = None if order == "a" else [] if order == "x" else [by_letter[letter] for letter in order]
+    places = [int(digit) for digit in order] if order.isdigit() else []
+    if len(set(places)) != len(places) or any(place >= len(codes) for place in places):
+        raise ValueError(f"not a seat setup target: {target!r}")
+    roles = None if order == "a" else [codes[place] for place in places]
     return int(match["game"]), match["discipline"], roles, match["flex"] == "1"
-
-
-def _setup_order(order: str, letters: Mapping[str, str]) -> bool:
-    if order in ("a", "x"):
-        return True
-    return len(set(order)) == len(order) and set(order) <= set(letters.values())
 
 
 def _setup(target: str) -> bool:
@@ -168,7 +163,7 @@ def seat_set_target(game_id: Any, discipline: str) -> str:
 def parse_seat_set_target(target: str) -> tuple[int, str]:
     """``(game id, discipline)`` from a seat form's id; raises for a game the form does not serve."""
     match = _SEAT_SET_TARGET.match(target)
-    if match is None or role_letters(match["discipline"]) is None:
+    if match is None or not form_roles(match["discipline"]):
         raise ValueError(f"not a seat form target: {target!r}")
     return int(match["game"]), match["discipline"]
 
@@ -198,8 +193,8 @@ def _mix_seat_set(target: str, fields: Mapping[str, str]) -> dict[str, Any]:
     call. ``is_flex`` is sent only for a game that has Full flex.
     """
     game_id, discipline = parse_seat_set_target(target)
-    spec = DISCIPLINES[discipline]
-    codes = [role.code for role in spec.rated_dimension.roles]
+    spec = DisciplineLook.of(discipline).spec
+    codes = form_roles(discipline)
     picks = [fields.get(f"role{slot}", "").strip() for slot in range(1, seat_slots(discipline) + 1)]
     if picks[0] == ALL_ROLES:
         roles: list[str] | None = None

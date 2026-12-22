@@ -1,13 +1,13 @@
 """Uploads the bot's application emoji: ``python -m src.tools.emoji_sync [--dry-run]``.
 
-Publishers name an emoji and the bot resolves it (``src.ui``,
+Renderers name an emoji and the bot resolves it (``src.ui``,
 ``src.interactions.emoji``); until one is uploaded every surface falls back to
-Unicode. This fills the application's emoji slots from ``assets/emoji/`` -- the
-set ``frontend/scripts/gen-discord-emoji.mjs`` renders (tinted role icons and
-lucide icons) -- plus every game's rank emblems: each native ladder tier's
-``icon_url`` under the repo's ``frontend/public``, named by
-:func:`src.ui.badge_name` (``/divisions/gold-3.png`` -> ``div_gold_3``,
-``/disciplines/deadlock/ranks/mystic.png`` -> ``div_deadlock_mystic``).
+Unicode or to words. This fills the application's emoji slots from
+``assets/emoji/`` -- the bot's own set, which ``frontend/scripts/gen-discord-emoji.mjs``
+renders -- plus what every game's module brings (:meth:`DisciplineLook.pictures`),
+read from the repo's ``frontend/public``: its role icons, filled with the role's
+colour (``ow_tank``), and its ladder's emblems (``div_ow_gold_3``,
+``div_deadlock_mystic``).
 
 Run it once per application (dev and prod are different applications with
 different emoji ids, which is exactly why no id is ever hard-coded); normally
@@ -25,14 +25,17 @@ import argparse
 import asyncio
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 import discord
+from PIL import Image
 
 from shared.disciplines import DISCIPLINES
-from shared.division_grid import ladder_grid
 from src.core.config import Settings
-from src.ui import EMOJI, EMOJI_PREFIX, badge_name
+from src.discipline_look import DisciplineLook
+from src.role_art import emoji_png
+from src.ui import EMOJI, EMOJI_PREFIX
 
 #: ``backend/discord-service/src/tools/emoji_sync.py`` -> the repo root. Resolved
 #: from this file, not from the shell's CWD: the tool is run from wherever. In
@@ -54,33 +57,52 @@ _MAX_BYTES = 256 * 1024
 _MAX_EMOJI = 2000
 
 
-def _collect(extra_dirs: Sequence[Path]) -> dict[str, Path]:
+@dataclass(frozen=True, slots=True)
+class Picture:
+    """One upload's source: a file as it is, or its silhouette filled with ``tint``."""
+
+    path: Path
+    tint: str | None = None
+
+    def read(self) -> bytes:
+        if self.tint is None:
+            return self.path.read_bytes()
+        with Image.open(self.path) as source:
+            return emoji_png(source, self.tint)
+
+
+def _game_pictures() -> dict[str, Picture]:
+    return {
+        name: Picture(_PUBLIC / path.lstrip("/"), tint)
+        for code in DISCIPLINES
+        for name, path, tint in DisciplineLook.of(code).pictures()
+    }
+
+
+def _collect(extra_dirs: Sequence[Path]) -> dict[str, Picture]:
     """Emoji name -> the picture to upload for it.
 
     Later sources win: a file in ``assets/emoji`` (or a ``--dir``) named like a
-    rank badge overrides the site's emblem, which is the point of the
-    directory. The site's own role icons are not a source: they are white and
-    vanish on Discord's light theme; ``assets/emoji`` holds tinted ones.
+    role icon or a rank badge overrides the module's, which is the point of the
+    directory.
     """
-    found: dict[str, Path] = {}
-    for code in DISCIPLINES:
-        ladder = ladder_grid(code)
-        for tier in ladder.tiers if ladder is not None else ():
-            found[badge_name(code, tier.icon_url)] = _PUBLIC / tier.icon_url.lstrip("/")
+    found = _game_pictures()
     for directory in (_ASSETS, *extra_dirs):
         for path in sorted(directory.glob("*")):
             if path.is_file() and path.suffix.lower() in _SUFFIXES:
-                found[path.stem.lower()] = path
+                found[path.stem.lower()] = Picture(path)
     return found
 
 
-def _plan(extra_dirs: Sequence[Path], existing: set[str]) -> tuple[list[tuple[str, Path]], list[str]]:
+def _plan(extra_dirs: Sequence[Path], existing: set[str]) -> tuple[list[tuple[str, Picture]], list[str]]:
     """What to upload, and one line per name that is not uploaded and why."""
-    uploads: list[tuple[str, Path]] = []
+    nameable = EMOJI.keys() | _game_pictures().keys()
+    uploads: list[tuple[str, Picture]] = []
     notes: list[str] = []
-    for name, path in sorted(_collect(extra_dirs).items()):
-        if name not in EMOJI and not name.startswith("div_"):
-            notes.append(f"skip {name}: not an emoji any publisher can name ({path})")
+    for name, picture in sorted(_collect(extra_dirs).items(), key=lambda item: item[0]):
+        path = picture.path
+        if name not in nameable:
+            notes.append(f"skip {name}: not an emoji any card can name ({path})")
         elif name in existing:
             notes.append(f"skip {name}: already uploaded")
         elif not path.is_file():
@@ -88,7 +110,7 @@ def _plan(extra_dirs: Sequence[Path], existing: set[str]) -> tuple[list[tuple[st
         elif path.stat().st_size > _MAX_BYTES:
             notes.append(f"skip {name}: {path.stat().st_size // 1024} KiB is over Discord's 256 KiB ({path})")
         else:
-            uploads.append((name, path))
+            uploads.append((name, picture))
     return uploads, notes
 
 
@@ -119,18 +141,18 @@ async def _run(*, dry_run: bool, extra_dirs: Sequence[Path]) -> int:
                 f"application; the uploads past it will be refused"
             )
         uploaded = refused = 0
-        for name, path in uploads:
+        for name, picture in uploads:
             if dry_run:
-                print(f"would upload {EMOJI_PREFIX}{name} from {path}")
+                print(f"would upload {EMOJI_PREFIX}{name} from {picture.path}")
                 continue
             try:
-                await client.create_application_emoji(name=EMOJI_PREFIX + name, image=path.read_bytes())
+                await client.create_application_emoji(name=EMOJI_PREFIX + name, image=picture.read())
             except discord.HTTPException as exc:
                 print(f"failed {EMOJI_PREFIX}{name}: HTTP {exc.status} {exc.text}")
                 refused += 1
                 continue
             uploaded += 1
-            print(f"uploaded {EMOJI_PREFIX}{name} from {path}")
+            print(f"uploaded {EMOJI_PREFIX}{name} from {picture.path}")
         verb = "would upload" if dry_run else "uploaded"
         print(
             f"{len(existing)} already in the application, {verb} {len(uploads) if dry_run else uploaded}, "
