@@ -84,6 +84,8 @@ class ImportMixin:
             await session.commit()
 
             raw_fetches = await _fetch_all_sources(sources)
+            if not dry_run:
+                await self._lock_unstarted_stages(session, tournament_id)
             fetches: list[tuple[_ImportSource, _SourceFetch]] = []
             for source, fetch_result in raw_fetches:
                 if isinstance(fetch_result, Exception):
@@ -146,8 +148,6 @@ class ImportMixin:
                 session, tournament, fetches, source_ids=source_ids, dry_run=dry_run
             )
             match_lookup = await self.mapping._build_match_lookup(session, sources, tournament_id=tournament.id)
-            if not dry_run:
-                await self._lock_unstarted_stages(session, tournament_id)
 
             processed_match_keys: set[tuple[int, int]] = set()
             processed_matches: list[tuple[_ImportSource, schemas.ChallongeMatch]] = []
@@ -386,10 +386,10 @@ class ImportMixin:
 
     @staticmethod
     async def _lock_unstarted_stages(session: AsyncSession, tournament_id: int) -> None:
-        """Lock what ``_start_challonge_stage_nodes`` may seat, before the import writes a match.
+        """Lock what ``_start_challonge_stage_nodes`` may seat, before the import writes anything.
 
         Lock order is tournament, stages, encounters, recalculation state. Stages already underway are not seated and
-        stay unlocked.
+        stay unlocked; the ones this import creates are its own until it commits.
         """
         stage_ids = (
             await session.scalars(
