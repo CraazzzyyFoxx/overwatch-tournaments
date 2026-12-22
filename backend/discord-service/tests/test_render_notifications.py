@@ -29,6 +29,7 @@ from shared import models  # noqa: E402
 from shared.models.platform.notification import NotificationWorkspaceConfig  # noqa: E402
 from shared.services.notifications import NOTIFICATION_KINDS  # noqa: E402
 from shared.testing import install_postgres_type_shims  # noqa: E402
+from src.discipline_look import DisciplineLook  # noqa: E402
 from src.render import Rendered, render  # noqa: E402
 from src.render.notifications import DELIVERABLE_KINDS, TEMPLATES, deep_link_path, render_discord  # noqa: E402
 from src.ui import EMOJI, SHORTCODE, emoji  # noqa: E402
@@ -122,7 +123,7 @@ class RenderDiscordTests(TestCase):
             for kind in sorted(DELIVERABLE_KINDS):
                 # ``personal`` is the widest card: every button this kind has.
                 card = render_discord(kind, payload, locale=locale, site_url=SITE, personal=True)
-                badge, *rest = SHORTCODE.findall(card.text)
+                badge, *rest = [match[1] for match in SHORTCODE.finditer(card.text)]
                 heading = card.text.splitlines()[0]
 
                 self.assertEqual(rest, [], (kind, locale))
@@ -235,6 +236,23 @@ class RenderDiscordTests(TestCase):
             self.assertIn("**Intake:** Day 3", named.details, kind)
             self.assertIsNone(render_discord(kind, payload, locale="en", site_url=SITE).details, kind)
 
+    def test_an_invite_names_its_slot_in_the_games_words_and_no_slot_where_there_is_one_role(self) -> None:
+        """A LoL captain invites a jungler, not a ``jungle``; Deadlock has one role, so all an invite can add is that
+        the seat is a substitute's."""
+        invite = {"team_id": 1, "team_name": "T", "tournament_id": 3, "tournament_name": "Cup", "invite_id": 42}
+
+        def details(game: str, slot_code: str, locale: str = "ru", *, substitute: bool = False) -> str | None:
+            payload = {**invite, "slot_code": slot_code, "is_substitute": substitute}
+            look = DisciplineLook.of(game)
+            return render_discord("team_invite.received", payload, locale=locale, site_url=SITE, look=look).details
+
+        self.assertEqual(details("overwatch", "tank"), "**Слот:** Танк")
+        self.assertEqual(details("lol", "jungle", substitute=True), "**Слот:** Лес (замена)")
+        self.assertEqual(details("marvel_rivals", "vanguard", "en"), "**Slot:** Vanguard")
+        self.assertEqual(details("lol", "flex"), "**Слот:** Флекс")
+        self.assertIsNone(details("deadlock", "agent"))
+        self.assertEqual(details("deadlock", "agent", substitute=True), "**Слот:** замена")
+
     def test_links_land_where_the_inbox_lands(self) -> None:
         """The paths are duplicated from ``lib/notifications/href.ts`` by hand.
 
@@ -267,7 +285,7 @@ class RenderDiscordTests(TestCase):
         ban_ru = render_discord("mix.ban_room_opened", payload, locale="ru", site_url=SITE, personal=True)
         draft_en = render_discord("mix.draft_started", payload, locale="en", site_url=SITE)
 
-        self.assertIn("Вы капитан в лобби B микса **Friday \\*mix\\***: открылась комната банов героев.", ban_ru.text)
+        self.assertIn("Вы капитан в лобби B микса **Friday \\*mix\\***: открыта комната пик-бана.", ban_ru.text)
         self.assertIn(
             "You captain lobby B of **Friday \\*mix\\***: the draft has started — pick on your turn.", draft_en.text
         )
@@ -416,7 +434,12 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
 
     def setUp(self) -> None:
         engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
-        tables = (models.Workspace.__table__, models.Tournament.__table__, NotificationWorkspaceConfig.__table__)
+        tables = (
+            models.Workspace.__table__,
+            models.Tournament.__table__,
+            models.CustomGame.__table__,
+            NotificationWorkspaceConfig.__table__,
+        )
         with engine.begin() as conn:
             for schema in sorted({table.schema for table in tables if table.schema}):
                 conn.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
@@ -436,14 +459,14 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
             )
         )
 
-    async def render(self, *, channel: str = "discord_dm", payload: Any = None) -> Any:
+    async def render(self, *, channel: str = "discord_dm", payload: Any = None, kind: str = "check_in.opened") -> Any:
         row = models.DiscordMessage(
             id=1,
             channel=channel,
             target="4242",
             subject="notification:1",
             slot="dm" if channel == "discord_dm" else "channel",
-            kind="check_in.opened",
+            kind=kind,
             status="pending",
             workspace_id=WORKSPACE,
             payload_json={"tournament_id": 3, "tournament_name": "Cup"} if payload is None else payload,
@@ -478,6 +501,28 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
 
         self.assertIn("Чек-ин открыт", russian.card.text)
         self.assertIn("Check-in opened", english.card.text)
+
+    async def test_a_workspace_with_several_games_says_which_one_the_event_is_about(self) -> None:
+        """Read off the tournament or the mix itself, so rows stored before this was said render the same way."""
+
+        async def first_line(**row: Any) -> str:
+            return (await self.render(**row)).card.text.splitlines()[0]
+
+        mix = {"custom_game_id": 12, "mix_name": "Friday", "lobby": "A"}
+        self.session.execute(sa.update(models.Tournament.__table__).values(discipline="lol"))
+        self.session.execute(
+            sa.insert(models.CustomGame.__table__).values(
+                id=12, workspace_id=WORKSPACE, name="Friday", host_user_id=1, scoring_rule_id=1, discipline="deadlock"
+            )
+        )
+        for enabled, tournament, lobby in (
+            (["lol"], "-# Anak Series", "-# Anak Series · Deadlock"),
+            (["overwatch", "lol"], "-# Anak Series · League of Legends", "-# Anak Series · Deadlock"),
+        ):
+            self.session.execute(sa.update(models.Workspace.__table__).values(disciplines_enabled=enabled))
+            with self.subTest(enabled=enabled):
+                self.assertEqual(await first_line(), tournament)
+                self.assertEqual(await first_line(kind="mix.ban_room_opened", payload=mix), lobby)
 
     async def test_a_payload_that_fills_no_card_is_nothing_to_show(self) -> None:
         """A publisher bug fails the same way on every retry: not a requeue loop."""

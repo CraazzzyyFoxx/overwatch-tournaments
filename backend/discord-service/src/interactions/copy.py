@@ -7,27 +7,27 @@ client answers in English. Russian for ``ru``, English for everything else.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import Any, Literal
 
 import discord
 from discord.utils import escape_markdown
 
+from shared.core.social import PROVIDERS
 from shared.domain.mix_lobby import LOBBY_LETTERS, MAX_LOBBIES
-from src.ui import ROLE_EMOJI, art_drawn_for, division_emoji, emoji
+from shared.domain.roster_shape import FLEX_SLOT_CODE
+from src.discipline_look import DisciplineLook
+from src.ui import emoji
 
 __all__ = (
-    "LINK_BLOCKERS",
     "Locale",
-    "MIX_BLOCKERS",
     "VOICE_REFUSALS",
-    "discipline_roles",
     "error_text",
     "locale_of",
     "mix_blocker_text",
     "mix_text",
+    "profile_fixes",
     "registration_text",
-    "role_label",
     "seat_modal_text",
     "settle_note",
     "success_text",
@@ -70,7 +70,8 @@ _TEXT: dict[Locale, dict[str, str]] = {
         "log_upload_failed": "{filename} — не удалось загрузить или поставить в обработку",
         # The ``/mix`` command group (``src.cogs.interactions``).
         "slash_mix": "Микс",
-        "slash_seat": "Моё место в текущем миксе",
+        "slash_seat": "Моё место в миксе",
+        "slash_seat_option": "Какой микс; без выбора — тот, куда вы записаны, или самый новый",
         "slash_move": "Развести игроков по войсам команд",
         "slash_return": "Вернуть всех из войсов команд в общий",
         "slash_mix_option": "Микс, который вы ведёте",
@@ -102,7 +103,8 @@ _TEXT: dict[Locale, dict[str, str]] = {
         "log_processing_failed": "{filename} — uploaded, but processing failed",
         "log_upload_failed": "{filename} — could not be uploaded or queued for processing",
         "slash_mix": "Mix",
-        "slash_seat": "My seat in the current mix",
+        "slash_seat": "My seat in a mix",
+        "slash_seat_option": "Which mix; by default the one you signed up for, or the newest",
         "slash_move": "Move players into their team voice channels",
         "slash_return": "Move everyone from the team voice channels back to the general one",
         "slash_mix_option": "A mix you host",
@@ -197,12 +199,6 @@ _STATUSES: dict[Locale, dict[str, str]] = {
     },
 }
 
-#: Same words as the frontend's ``slotCodes``; a custom roster code shows as is.
-_ROLES: dict[Locale, dict[str, str]] = {
-    "ru": {"tank": "Танк", "damage": "Дамаг", "support": "Саппорт", "flex": "Флекс"},
-    "en": {"tank": "Tank", "damage": "Damage", "support": "Support", "flex": "Flex"},
-}
-
 _CARD: dict[Locale, dict[str, str]] = {
     "ru": {
         "heading": "Ваша заявка",
@@ -243,10 +239,10 @@ _MIX: dict[Locale, dict[str, str]] = {
         "all_ranked": "все роли с рангом",
         "no_rank": "без ранга",
         "not_playing": "не играете",
-        "flex": "Флекс",
         "flex_on": "вкл",
         "flex_off": "выкл",
         "unranked": "Нет ранга: {roles} — хост проставит",
+        "unranked_one_role": "Нет ранга — хост проставит",
         "in_lobby": "Лобби {letter}",
         "waiting_seat": "Ждёте места",
         "rank": "Ранг",
@@ -261,10 +257,10 @@ _MIX: dict[Locale, dict[str, str]] = {
         "all_ranked": "every role you have a rank in",
         "no_rank": "no rank",
         "not_playing": "not playing",
-        "flex": "Flex",
         "flex_on": "on",
         "flex_off": "off",
         "unranked": "No rank yet: {roles} — the host will fill it in",
+        "unranked_one_role": "No rank yet — the host will fill it in",
         "in_lobby": "Lobby {letter}",
         "waiting_seat": "Waiting for a seat",
         "rank": "Rank",
@@ -286,7 +282,6 @@ _MODAL: dict[Locale, dict[str, str]] = {
         "role_hint": "Необязательно",
         "any_ranked": "Любая с рангом",
         "none": "—",
-        "flex": "Флекс",
         "flex_hint": "Готов играть не за свою роль, если так лучше для баланса",
     },
     "en": {
@@ -299,20 +294,17 @@ _MODAL: dict[Locale, dict[str, str]] = {
         "role_hint": "Optional",
         "any_ranked": "Any ranked role",
         "none": "—",
-        "flex": "Flex",
         "flex_hint": "Happy to play off-role when it balances the lobby better",
     },
 }
 
-#: Why a mix refused, by the code ``mix_self_policy`` named. ``bad_values`` is
-#: the bot's own: a seat form value it never minted, refused before any call.
+#: Why a mix refused, by the code ``mix_self_policy`` named (a missing game
+#: account is :data:`_PROVIDER_NOT_LINKED`). ``bad_values`` is the bot's own: a
+#: seat form value it never minted, refused before any call.
 _MIX_BLOCKERS: dict[Locale, dict[str, str]] = {
     "ru": {
         "mix_closed": "Микс уже завершён или отменён.",
         "discord_not_linked": "Этот Discord не привязан к аккаунту OWT — привяжите его в профиле.",
-        "battlenet_not_linked": "К аккаунту не привязан Battle.net — привяжите его в профиле.",
-        "riot_not_linked": "К аккаунту не привязан Riot — привяжите его в профиле.",
-        "steam_not_linked": "К аккаунту не привязан Steam — привяжите его в профиле.",
         "player_not_linked": "К аккаунту ещё не привязан профиль игрока — привяжите его в профиле на сайте.",
         "self_join_denied": "Самозапись на миксы для вас закрыта.",
         "already_joined": "Вы уже записаны на этот микс.",
@@ -325,9 +317,6 @@ _MIX_BLOCKERS: dict[Locale, dict[str, str]] = {
     "en": {
         "mix_closed": "This mix is already finished or cancelled.",
         "discord_not_linked": "This Discord account isn't linked to an OWT account — link it in your profile.",
-        "battlenet_not_linked": "No Battle.net account is linked to yours — link it in your profile.",
-        "riot_not_linked": "No Riot account is linked to yours — link it in your profile.",
-        "steam_not_linked": "No Steam account is linked to yours — link it in your profile.",
         "player_not_linked": "Your account isn't linked to a player profile yet — link one in your profile on the site.",
         "self_join_denied": "Signing yourself up for mixes is turned off for you.",
         "already_joined": "You're already signed up for this mix.",
@@ -337,6 +326,13 @@ _MIX_BLOCKERS: dict[Locale, dict[str, str]] = {
         "role_edit_off": "The host hasn't let players change their roles.",
         "bad_values": "Couldn't read that role pick — open the mix again.",
     },
+}
+
+#: ``<provider>_not_linked``: the account the mix's game asks for, whichever it is.
+_NOT_LINKED = "_not_linked"
+_PROVIDER_NOT_LINKED: dict[Locale, str] = {
+    "ru": "К аккаунту не привязан {provider} — привяжите его в профиле.",
+    "en": "{provider} isn't linked to your account — link it in your profile.",
 }
 
 #: A voice move's report, by the status the balancer gave each person.
@@ -383,12 +379,6 @@ _VOICE_PROMPT: dict[Locale, dict[str, str]] = {
     },
 }
 
-#: Every refusal the bot words itself; anything else is the service's message.
-MIX_BLOCKERS: frozenset[str] = frozenset(_MIX_BLOCKERS["ru"])
-#: The refusals a profile link can actually fix.
-LINK_BLOCKERS: frozenset[str] = frozenset(
-    {"discord_not_linked", "battlenet_not_linked", "riot_not_linked", "steam_not_linked", "player_not_linked"}
-)
 #: The voice refusals the balancer sends as a bare 409 detail; a 503 is said by
 #: the generic "the bot is offline" card instead, so it is not one of these.
 VOICE_REFUSALS: frozenset[str] = frozenset(
@@ -413,18 +403,17 @@ def error_text(locale: Locale, code: str | None, message: str) -> str:
     return known or text(locale, "failed", message=escape_markdown(message or code or "error"))
 
 
-def _role(locale: Locale, code: Any, label: str | None = None) -> str:
-    # The platform's own word for a known code; otherwise the game's own name
-    # for it (a LoL position) or, failing both, the code itself -- escaped.
-    known = _ROLES[locale].get(str(code))
-    return known if known is not None else escape_markdown(label or str(code))
+def _role(locale: Locale, look: DisciplineLook, code: Any) -> str:
+    return escape_markdown(look.role_name(locale, str(code)))
 
 
-def registration_text(locale: Locale, registration: Mapping[str, Any]) -> str:
+def registration_text(locale: Locale, registration: Mapping[str, Any], look: DisciplineLook) -> str:
     """The caller's own registration (``RegistrationRead``) as a short card.
 
     A builtin status the workspace did not rename is worded here; a custom or
     renamed one shows the workspace's own name, escaped -- it is organizer text.
+    ``look`` is the tournament's game: roles and the roster slot are said in its
+    words, and not at all when it has one role.
     """
     card = _CARD[locale]
     meta = registration.get("status_meta") or {}
@@ -435,17 +424,21 @@ def registration_text(locale: Locale, registration: Mapping[str, Any]) -> str:
         status_label = escape_markdown(str(meta.get("name") or status))
     lines = [f"### {card['heading']}", f"**{card['status']}:** {status_label}"]
 
-    roles = [role for role in registration.get("roles") or [] if isinstance(role, Mapping)]
-    if roles:
+    # A specialisation is a workspace's own code under one of the game's roles: the card says the role, once.
+    is_primary: dict[str, bool] = {}
+    for role in registration.get("roles") or []:
+        if isinstance(role, Mapping):
+            code = str(role["role"].get("parent") or role["role"]["role"])
+            is_primary[code] = is_primary.get(code, False) or bool(role.get("is_primary"))
+    if is_primary and look.picks_roles:
         parts = [
-            _role(locale, role["role"]["role"]) + (f" ({card['primary']})" if role.get("is_primary") else "")
-            for role in roles
+            _role(locale, look, code) + (f" ({card['primary']})" if main else "") for code, main in is_primary.items()
         ]
         lines.append(f"**{card['roles']}:** {', '.join(parts)}")
 
     team = registration.get("team")
     if isinstance(team, Mapping) and team.get("name"):
-        seat = [_role(locale, team["slot_code"])] if team.get("slot_code") else []
+        seat = [_role(locale, look, team["slot_code"])] if look.picks_roles and team.get("slot_code") else []
         if team.get("is_substitute"):
             seat.append(card["substitute"])
         suffix = f" ({', '.join(seat)})" if seat else ""
@@ -460,22 +453,24 @@ def registration_text(locale: Locale, registration: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def mix_blocker_text(locale: Locale, code: str) -> str:
-    return _MIX_BLOCKERS[locale][code]
+def mix_blocker_text(locale: Locale, code: str) -> str | None:
+    """A mix refusal in the reader's words; ``None`` for a code -- or a sentence -- the bot does not word itself."""
+    known = _MIX_BLOCKERS[locale].get(code)
+    if known is not None:
+        return known
+    provider = PROVIDERS.get(code.removesuffix(_NOT_LINKED)) if code.endswith(_NOT_LINKED) else None
+    return _PROVIDER_NOT_LINKED[locale].format(provider=provider.label) if provider is not None else None
+
+
+def profile_fixes(code: str) -> bool:
+    """Whether linking an account in the profile lifts this refusal."""
+    return code.endswith(_NOT_LINKED)
 
 
 #: One per role slot of the seat form: the host reads the pick as a priority,
 #: so the panel numbers it rather than spelling "first, then".
-_SLOT_NUMBERS = ("①", "②", "③", "④", "⑤")
-
-
-def _role_emoji(code: Any) -> str:
-    name = ROLE_EMOJI.get(str(code))
-    return f"{emoji(name)} " if name else ""
-
-
-def _rank_text(locale: Locale, seat: Mapping[str, Any], role: str, discipline: str) -> str:
-    """``:owt_div_gold_3: Gold 3 · 3200`` -- the division badge, its name and the number.
+def _rank_text(locale: Locale, seat: Mapping[str, Any], role: str, look: DisciplineLook) -> str:
+    """``:owt_div_ow_gold_3: Gold 3 · 3200`` -- the division badge, its name and the number.
 
     The badge is the emblem of the tier the number lands in on the game's own
     ladder, and only a seat that wears one names its division: a game without
@@ -489,7 +484,7 @@ def _rank_text(locale: Locale, seat: Mapping[str, Any], role: str, discipline: s
     division = divisions.get(role) if isinstance(divisions, Mapping) else None
 
     parts: list[str] = []
-    badge = division_emoji(discipline, rank)
+    badge = look.badge(rank)
     if badge and isinstance(division, Mapping) and division.get("name"):
         parts.append(f"{badge} {escape_markdown(str(division['name']))}")
     if rank is not None:
@@ -505,46 +500,34 @@ def _has_rank(seat: Mapping[str, Any], role: str) -> bool:
     )
 
 
-def _roles_block(
-    locale: Locale, seat: Mapping[str, Any], roles: Sequence[tuple[str, str]], discipline: str
-) -> list[str]:
+def _roles_block(locale: Locale, seat: Mapping[str, Any], look: DisciplineLook) -> list[str]:
     """The seat's roles, one line each: the picked ones in order, the rest of the game's greyed out."""
     words = _MIX[locale]
-    labels = dict(roles)
-    overwatch = art_drawn_for(discipline)
+    codes = [role.code for role in look.roles]
 
     def line(prefix: str, role: str, tail: str) -> str:
-        mark = _role_emoji(role) if overwatch else ""
-        return f"{prefix}{mark}{_role(locale, role, labels.get(role))} — {tail}"
+        icon = look.role_icon(role)
+        return f"{prefix}{icon + ' ' if icon else ''}{_role(locale, look, role)} — {tail}"
 
     chosen = seat.get("roles")
     if not isinstance(chosen, list):
         # "Every role I have a rank in": no order to show, so no numbers --
         # just which roles that turns out to be right now.
-        ranked = [code for code, _label in roles if _has_rank(seat, code)]
+        ranked = [code for code in codes if _has_rank(seat, code)]
         return [
             f"{emoji('ok')} {words['all_ranked']}",
-            *(line("", role, _rank_text(locale, seat, role, discipline)) for role in ranked),
+            *(line("", role, _rank_text(locale, seat, role, look)) for role in ranked),
         ]
 
     picked = [role["role"] for role in chosen]
     lines = [
-        line(f"{_SLOT_NUMBERS[index]} ", role, _rank_text(locale, seat, role, discipline))
-        for index, role in enumerate(picked[: len(_SLOT_NUMBERS)])
+        line(f"{chr(ord('①') + index)} ", role, _rank_text(locale, seat, role, look))
+        for index, role in enumerate(picked)
     ]
     # Three indent spaces, not a number: these are the roles the host must not
     # seat them in, and they are here so the panel answers "and the others?".
-    lines += [line("   ", code, words["not_playing"]) for code, _label in roles if code not in picked]
+    lines += [line("   ", code, words["not_playing"]) for code in codes if code not in picked]
     return lines
-
-
-def discipline_roles(state: Mapping[str, Any]) -> list[tuple[str, str]]:
-    """The mix game's rated roles as ``(code, label)`` -- the self state's ``discipline_roles`` (spec §12.1 R3-1)."""
-    return [
-        (str(role["code"]), str(role.get("label") or role["code"]))
-        for role in state.get("discipline_roles") or ()
-        if isinstance(role, Mapping) and role.get("code")
-    ]
 
 
 def mix_text(locale: Locale, state: Mapping[str, Any]) -> tuple[str, str]:
@@ -556,9 +539,7 @@ def mix_text(locale: Locale, state: Mapping[str, Any]) -> tuple[str, str]:
     (spec §12.1 R3-1) -- and whether the player is away.
     """
     words = _MIX[locale]
-    roles = discipline_roles(state)
-    labels = dict(roles)
-    discipline = str(state.get("discipline") or "")
+    look = DisciplineLook.of(str(state.get("discipline") or ""))
     head = [f"### {words['heading'].format(name=escape_markdown(str(state.get('name') or '')))}"]
     raw_seat = state.get("seat")
     seat: Mapping[str, Any] | None = raw_seat if isinstance(raw_seat, Mapping) else None
@@ -583,21 +564,21 @@ def mix_text(locale: Locale, state: Mapping[str, Any]) -> tuple[str, str]:
                 else f"{emoji('clock')} {words['waiting_seat']}"
             )
         head.append(" · ".join(status))
-        if len(roles) > 1:
-            details += _roles_block(locale, seat, roles, discipline)
-            if state.get("discipline_flex"):
-                details.append(
-                    f"{emoji('flex')} {words['flex']}: {words['flex_on'] if seat.get('is_flex') else words['flex_off']}"
-                )
-        elif roles:
-            details.append(f"{words['rank']}: {_rank_text(locale, seat, roles[0][0], discipline)}")
+        if look.picks_roles:
+            details += _roles_block(locale, seat, look)
+            if look.spec.flex:
+                state_word = words["flex_on"] if seat.get("is_flex") else words["flex_off"]
+                details.append(f"{emoji('flex')} {_role(locale, look, FLEX_SLOT_CODE)}: {state_word}")
+        elif look.roles:
+            details.append(f"{words['rank']}: {_rank_text(locale, seat, look.roles[0].code, look)}")
         if seat.get("away"):
             details.append(f"{emoji('clock')} {words['away']}")
 
     unranked = list(state.get("unranked_roles") or [])
     if unranked:
-        named = ", ".join(_role(locale, role, labels.get(role)) for role in unranked)
-        details.append(f"-# {emoji('warn')} " + words["unranked"].format(roles=named))
+        named = ", ".join(_role(locale, look, role) for role in unranked)
+        hint = words["unranked"].format(roles=named) if look.picks_roles else words["unranked_one_role"]
+        details.append(f"-# {emoji('warn')} {hint}")
 
     policy = state.get("policy")
     blocker = policy.get("edit_blocker") if isinstance(policy, Mapping) else None
@@ -634,9 +615,5 @@ def voice_prompt_text(
 
 
 def seat_modal_text(locale: Locale) -> Mapping[str, str]:
-    """The seat form's own words (``cards.seat_modal``); role names come from :func:`role_label`."""
+    """The seat form's own words (``cards.seat_modal``); role names are the game's."""
     return _MODAL[locale]
-
-
-def role_label(locale: Locale, code: Any, label: str | None = None) -> str:
-    return _role(locale, code, label)

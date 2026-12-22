@@ -47,20 +47,21 @@ A retired notification disappears from every recipient's inbox and stops countin
 
 The **Admin → Tournaments → tournament → Settings → Discord** screen decides what this tournament posts on Discord:
 
-- **Post announcements to Discord** — registration and check-in opening and match times go to the workspace's notification channel. On by default.
+- **Post announcements to Discord** — registration and check-in opening and match times go to the workspace's announcement channel: the one of the tournament's game, or the common one if the game has none. On by default.
 - **Message players on Discord** — invites, registration decisions, check-in and match times for this tournament reach players as Discord direct messages. Switched off, those notifications only appear on the site. On by default.
 
-The same screen holds **Discord match logs** — the channel the bot reads match logs from. See [Match logs](/docs/organizers/logs).
+The same screen holds **Discord match logs** — the channel the bot reads match logs from. The group exists only for games whose logs the bot reads from Discord, which today is Overwatch. A tournament of another game shows it only if a channel was bound earlier, and only to remove it. See [Match logs](/docs/organizers/logs).
 
 ## Workspace notification settings
 
 The **Tournament announcements** block on **Admin → Settings → Discord** decides where and what the bot announces on behalf of the whole workspace. It appears once a Discord server is linked, and every change saves immediately.
 
-- **Channel**: the channel the bot posts in. With no channel it posts nothing; personal notifications and the in-app inbox are unaffected. Hidden tournaments never reach the channel, whatever is ticked below.
+- **Channel**: the common channel the bot posts in. With neither this one nor a game's own channel it posts nothing; personal notifications and the in-app inbox are unaffected. Hidden tournaments never reach the channel, whatever is ticked below.
+- **Channels by game**: a channel for each game. The row is there once the workspace has at least two games enabled; a game without its own channel posts to the common one.
 - **Events**: which events to announce: **Registration opened**, **Check-in opened**, **Match scheduled**. The last one is one post per match, so scheduling a whole round is a whole round of posts; that is why it is off by default.
 - **Language**: the language of the channel posts. Times render in each reader's own timezone, whichever language is chosen.
 
-There is one channel for the whole workspace. A tournament has no channel of its own — it only turns its own announcements on or off.
+A tournament has no announcement channel of its own: it posts to its game's channel or the common one, and only turns its own announcements on or off.
 
 ## What players receive, and where
 

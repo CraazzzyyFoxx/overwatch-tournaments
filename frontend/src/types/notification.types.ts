@@ -167,6 +167,8 @@ export interface NotificationWorkspaceConfig {
   workspace_id: number;
   discord_guild_id: string | null;
   discord_channel_id: string | null;
+  /** Game code to its own channel; a game without a key posts to `discord_channel_id`. */
+  discord_channels: Record<string, string>;
   locale: "ru" | "en";
   broadcast_kinds: string[];
   broadcastable_kinds: string[];
@@ -174,6 +176,8 @@ export interface NotificationWorkspaceConfig {
 
 export interface NotificationWorkspaceConfigUpdate {
   discord_channel_id: string | null;
+  /** The whole map; omitted, the server keeps the stored one. */
+  discord_channels?: Record<string, string>;
   locale: "ru" | "en";
   broadcast_kinds: string[];
 }

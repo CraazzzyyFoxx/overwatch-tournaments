@@ -77,7 +77,7 @@ def _list_service(rows: list[Any], *, next_before_id: int | None = None) -> Magi
     service = MagicMock()
     service.list = AsyncMock(return_value=(rows, next_before_id))
     service.hosts = AsyncMock(return_value={})
-    service.workspace_discord_channel_id = AsyncMock(return_value=None)
+    service.workspace_configs.get_by_workspace = AsyncMock(return_value=None)
     for owner, read in (
         (service.mix_rounds, "activity_for_games"),
         (service.mix_rounds, "lobby_activity_for_games"),
@@ -358,7 +358,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.lobbies.live_seats = AsyncMock(return_value={900: [{"id": 51, "slot": 1, "name": "A"}]})
         service.ban_opener = AsyncMock(return_value=None)
         service.team_names.mapping_for_game = AsyncMock(return_value={})
-        service.workspace_discord_target = AsyncMock(return_value=(None, "42"))
+        service.discord_target = AsyncMock(return_value=(None, "42"))
         service.host_points_per_win = AsyncMock(return_value=0)
         service.roster_shape = AsyncMock(
             return_value=SimpleNamespace(model_dump=lambda: {"slots": {"tank": 1}, "source": "default"})
@@ -490,7 +490,7 @@ class CustomMixPublicReadTests(IsolatedAsyncioTestCase):
         service.lobbies.live_seats = AsyncMock(return_value={})
         service.ban_opener = AsyncMock(return_value=None)
         service.team_names.mapping_for_game = AsyncMock(return_value={})
-        service.workspace_discord_target = AsyncMock(return_value=(None, None))
+        service.discord_target = AsyncMock(return_value=(None, None))
         service.host_points_per_win = AsyncMock(return_value=0)
         service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {"slots": {}}))
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])
@@ -581,7 +581,7 @@ class DiscordPostsPayloadTests(IsolatedAsyncioTestCase):
         service.lobbies.live_seats = AsyncMock(return_value={})
         service.ban_opener = AsyncMock(return_value=None)
         service.team_names.mapping_for_game = AsyncMock(return_value={})
-        service.workspace_discord_target = AsyncMock(return_value=(None, guild_id))
+        service.discord_target = AsyncMock(return_value=(None, guild_id))
         service.host_points_per_win = AsyncMock(return_value=0)
         service.roster_shape = AsyncMock(return_value=SimpleNamespace(model_dump=lambda: {"slots": {}}))
         service.co_hosts.user_ids_for_game = AsyncMock(return_value=[])

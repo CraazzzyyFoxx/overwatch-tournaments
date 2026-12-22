@@ -20,7 +20,9 @@ import type {
   WorkspaceBalancerConfig,
   WorkspaceBalancerConfigUpsert
 } from "@/types/balancer-admin.types";
+import type { Workspace } from "@/types/workspace.types";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
+import { GameChannelsRow, sameChannels } from "./GameChannelsRow";
 
 const VOICE_PERMISSION_MESSAGE_KEYS = {
   view_channel: "viewChannel",
@@ -38,9 +40,14 @@ function missingLabel(
     .join(", ");
 }
 
-type MixFields = Pick<
-  WorkspaceBalancerConfigUpsert,
-  "mix_discord_channel_id" | "mix_voice_category_id" | "mix_general_voice_channel_ids"
+type MixFields = Required<
+  Pick<
+    WorkspaceBalancerConfigUpsert,
+    | "mix_discord_channel_id"
+    | "mix_discord_channels"
+    | "mix_voice_category_id"
+    | "mix_general_voice_channel_ids"
+  >
 >;
 
 /** The fields that differ from the stored config; their count is the save bar's summary. */
@@ -48,6 +55,9 @@ function mixDiff(form: MixFields, base: MixFields): Partial<MixFields> {
   const diff: Partial<MixFields> = {};
   if (form.mix_discord_channel_id !== base.mix_discord_channel_id) {
     diff.mix_discord_channel_id = form.mix_discord_channel_id;
+  }
+  if (!sameChannels(form.mix_discord_channels, base.mix_discord_channels)) {
+    diff.mix_discord_channels = form.mix_discord_channels;
   }
   if (form.mix_voice_category_id !== base.mix_voice_category_id) {
     diff.mix_voice_category_id = form.mix_voice_category_id;
@@ -66,13 +76,14 @@ export interface MixesForm extends ScopedSettingsForm<MixFields, Partial<MixFiel
 }
 
 /**
- * Draft of where every mix in this workspace announces its matchup, the voice
- * category it moves players through, and which of its voices players wait in;
- * saved through the Discord section's one `SaveBar`.
+ * Draft of where this workspace's mixes post (one channel, and a game's own),
+ * the voice category they move players through, and which of its voices players
+ * wait in; saved through the Discord section's one `SaveBar`.
  *
- * All three live in `balancer.workspace_config.config_json`, and the upsert
+ * All of it lives in `balancer.workspace_config.config_json`, and the upsert
  * rewrites that whole blob, so every save posts every key (rank-delta knobs
- * included) with only the edited ones replaced. Same query key as the
+ * included) with only the edited ones replaced; an unedited map of game
+ * channels stays out, and the server keeps its own. Same query key as the
  * balancer page's dialog, so both views agree after a save.
  */
 export function useMixesForm(workspaceId: number | null, enabled: boolean): MixesForm {
@@ -88,6 +99,7 @@ export function useMixesForm(workspaceId: number | null, enabled: boolean): Mixe
       config
         ? {
             mix_discord_channel_id: config.mix_discord_channel_id ?? null,
+            mix_discord_channels: config.mix_discord_channels ?? {},
             mix_voice_category_id: config.mix_voice_category_id ?? null,
             mix_general_voice_channel_ids: config.mix_general_voice_channel_ids ?? []
           }
@@ -98,11 +110,12 @@ export function useMixesForm(workspaceId: number | null, enabled: boolean): Mixe
   const form = useScopedSettingsForm({
     baseline,
     toPayload: mixDiff,
-    submit: (_diff, values) =>
+    submit: (diff, values) =>
       balancerAdminService.upsertWorkspaceBalancerConfig(workspaceId as number, {
         rank_delta_threshold: config?.rank_delta_threshold ?? null,
         rank_delta_hide_from_pool: config?.rank_delta_hide_from_pool ?? false,
-        ...values
+        ...values,
+        mix_discord_channels: diff.mix_discord_channels
       }),
     onSaved: () => {
       queryClient.invalidateQueries({
@@ -115,9 +128,10 @@ export function useMixesForm(workspaceId: number | null, enabled: boolean): Mixe
 }
 
 export function MixesCard({
-  workspaceId,
+  workspace,
   mixes
-}: Readonly<{ workspaceId: number; mixes: MixesForm }>) {
+}: Readonly<{ workspace: Pick<Workspace, "id" | "disciplines_enabled">; mixes: MixesForm }>) {
+  const workspaceId = workspace.id;
   const t = useTranslations("adminWorkspace.workspaceSettings.discord");
   const { query, form: values, patch, saving } = mixes;
   const channelsQuery = useDiscordChannels(workspaceId);
@@ -177,6 +191,14 @@ export function MixesCard({
               />
             </div>
           </SettingRow>
+
+          <GameChannelsRow
+            workspace={workspace}
+            channels={values.mix_discord_channels}
+            onChange={(next) => patch({ mix_discord_channels: next })}
+            disabled={saving}
+            pickerLabel={(game) => t("mixGameChannelAria", { game })}
+          />
 
           <SettingRow htmlFor="mix-voice-category" label={t("voiceCategory")} hint={t("voiceCategoryHint")}>
             <div className="flex w-full flex-col gap-1 md:max-w-sm">

@@ -21,6 +21,7 @@ from shared.domain.mix_lobby import LOBBY_LETTERS
 from src.interactions import copy
 from src.interactions.actions import is_ours, parse_custom_id
 from src.interactions.cards import modal_fields
+from src.interactions.dispatcher import MIX_HOSTED_SUBJECT, MIX_OPEN_SUBJECT
 
 if TYPE_CHECKING:
     from src.bot import LogCollectorBot
@@ -93,9 +94,14 @@ class InteractionsCog(commands.Cog):
             logger.warning(f"Could not answer Discord interaction {value}: {exc!r}")
 
     @mix.command(name="seat", description=_slash("slash_seat"))
-    async def seat(self, interaction: discord.Interaction) -> None:
+    @app_commands.describe(mix=_slash("slash_seat_option"))
+    async def seat(self, interaction: discord.Interaction, mix: int | None = None) -> None:
         """The seat panel without a card to click it from -- same reply, same buttons."""
-        await self._dispatcher.show_current_mix(interaction)
+        await self._dispatcher.show_mix_seat(interaction, mix)
+
+    @seat.autocomplete("mix")
+    async def _open_mixes(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[int]]:
+        return await self._dispatcher.mix_choices(interaction, current, MIX_OPEN_SUBJECT)
 
     @mix.command(name="move", description=_slash("slash_move"))
     @app_commands.describe(mix=_slash("slash_mix_option"), lobby=_slash("slash_lobby_option"))
@@ -112,4 +118,4 @@ class InteractionsCog(commands.Cog):
     @move.autocomplete("mix")
     @return_voice.autocomplete("mix")
     async def _hosted_mixes(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[int]]:
-        return await self._dispatcher.hosted_mixes(interaction, current)
+        return await self._dispatcher.mix_choices(interaction, current, MIX_HOSTED_SUBJECT)

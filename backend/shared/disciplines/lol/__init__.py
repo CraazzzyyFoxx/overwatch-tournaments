@@ -118,11 +118,11 @@ POSITION = DimensionSpec(
     "single",
     True,
     (
-        RoleSpec("top", "Top"),
-        RoleSpec("jungle", "Jungle"),
-        RoleSpec("mid", "Mid"),
-        RoleSpec("bot", "Bot"),
-        RoleSpec("support", "Support"),
+        RoleSpec("top", "Top", names={"ru": "Топ"}),
+        RoleSpec("jungle", "Jungle", names={"ru": "Лес"}),
+        RoleSpec("mid", "Mid", names={"ru": "Мид"}),
+        RoleSpec("bot", "Bot", names={"ru": "Бот"}),
+        RoleSpec("support", "Support", names={"ru": "Саппорт"}),
     ),
 )
 

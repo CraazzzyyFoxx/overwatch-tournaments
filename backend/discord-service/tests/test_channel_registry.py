@@ -20,10 +20,12 @@ def _registry(*rows: tuple[SimpleNamespace, SimpleNamespace]) -> tuple[ChannelRe
     return ChannelRegistry(session_maker=maker, channels=channels), channels, maker
 
 
-def _bound(channel_id: int, tournament_id: int, cursor: int | None) -> tuple[SimpleNamespace, SimpleNamespace]:
+def _bound(
+    channel_id: int, tournament_id: int, cursor: int | None, discipline: str = "overwatch"
+) -> tuple[SimpleNamespace, SimpleNamespace]:
     return (
         SimpleNamespace(channel_id=channel_id, last_scanned_message_id=cursor),
-        SimpleNamespace(id=tournament_id, name=f"T{tournament_id}"),
+        SimpleNamespace(id=tournament_id, name=f"T{tournament_id}", discipline=discipline),
     )
 
 
@@ -44,6 +46,15 @@ class ChannelRegistryTests(IsolatedAsyncioTestCase):
         self.assertIsNone(registry.tournament_id_for(10))
         self.assertIsNone(registry.cursor_for(10))
         self.assertEqual(registry.cursor_for(20), 700)
+
+    async def test_a_binding_of_a_game_that_reads_no_discord_logs_is_not_watched(self) -> None:
+        """Such rows predate the refusal in ``channel.upsert``: watching one answers every file with an error."""
+        registry, _, _ = _registry(_bound(10, 1, 500), _bound(20, 2, 700, "lol"))
+
+        await registry.reload()
+
+        self.assertEqual(registry.channel_ids(), {10: 1})
+        self.assertIsNone(registry.cursor_for(20))
 
     async def test_advance_only_ever_moves_the_cursor_forward(self) -> None:
         registry, channels, maker = _registry(_bound(10, 1, 500))

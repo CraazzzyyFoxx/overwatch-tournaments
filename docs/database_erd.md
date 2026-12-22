@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`marvelrivals01`** (200 revisions in `backend/migrations/versions/`).
+Alembic head: **`notifgame01`** (201 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3706,6 +3706,7 @@ erDiagram
     PUBLIC_NOTIFICATION_WORKSPACE_CONFIG {
         bigint workspace_id PK,FK
         bigint discord_channel_id "nullable"
+        jsonb discord_channels
         varchar(2) locale
         jsonb broadcast_kinds
         timestamptz updated_at

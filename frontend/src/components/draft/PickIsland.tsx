@@ -343,6 +343,7 @@ function IslandFooter({
   ontology
 }: Readonly<IslandFooterProps>) {
   const t = useTranslations("draftRedesign");
+  const slotLabel = useSlotLabel(ontology);
   const [note, setNote] = useState("");
   const current = board.current_pick;
   const countdown = usePickCountdown(current, board.session.status === "paused");
@@ -360,7 +361,7 @@ function IslandFooter({
     !chosen
       ? t(`island.action.${kind}Empty`)
       : withRole
-        ? t(`island.action.${kind}Role`, { player: displayName, role: chosen.role })
+        ? t(`island.action.${kind}Role`, { player: displayName, role: chosen.role, label: slotLabel(chosen.role) })
         : t(`island.action.${kind}Player`, { player: displayName });
 
   const announceError = (error: unknown) => {

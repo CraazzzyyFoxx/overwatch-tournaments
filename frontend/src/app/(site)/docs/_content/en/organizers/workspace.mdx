@@ -82,7 +82,8 @@ The platform only reads Discord roles, for example to see whether someone holds 
 
 Appears once a server is linked.
 
-- **Channel**: the channel for announcements. With no channel the bot posts nothing; personal notifications and the in-app inbox are unaffected.
+- **Channel**: the common channel for announcements. With neither this one nor a game's own channel the bot posts nothing; personal notifications and the in-app inbox are unaffected.
+- **Channels by game**: a channel for each game. The row is there once the workspace has at least two games enabled; a game without its own channel posts to the common one.
 - **Events**: a checkbox per event: **Registration opened**, **Check-in opened**, **Match scheduled**. A scheduled match is one post per match, so a whole round scheduled at once is a whole round of posts; it is off by default.
 - **Language**: the language of channel posts, **Russian** or **English**. Times render in each reader's own timezone whatever the language.
 
@@ -90,7 +91,8 @@ Hidden tournaments never reach the channel, whatever is ticked.
 
 ### Mixes
 
-- **Announcement channel**: where every mix posts its matchup. A workspace admin can point a single mix elsewhere from its own settings.
+- **Announcement channel**: the common channel where mixes post their signup card and lineups.
+- **Channels by game**: a mix channel for each game, by the same rules as for announcements.
 - **Voice category**: the category mixes move players through. The bot needs View Channel, Connect and Move Members on it.
 - **General voices**: the voices of that category players wait in; press a voice to toggle it. Every other voice in the category is a team voice. A voice the bot lacks permissions on is marked, with the missing permissions listed below.
 

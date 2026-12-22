@@ -77,7 +77,8 @@ function MountedSection({
           : null
       }
     >
-      <Section workspaceId={workspaceId} />
+      {/* Keyed: a draft begun in one workspace must not be saved into the next one picked in the sidebar. */}
+      <Section key={workspaceId} workspaceId={workspaceId} />
     </SettingsContinuation>
   );
 }

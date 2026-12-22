@@ -184,6 +184,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "lobby_bot": False,
                 "ingest_status": False,
                 "log_upload": True,
+                "discord_logs": True,
                 "achievement_conditions": True,
                 "analytics": True,
             },
@@ -199,6 +200,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "lobby_bot": False,
                 "ingest_status": False,
                 "log_upload": False,
+                "discord_logs": False,
                 "achievement_conditions": False,
                 "analytics": False,
             },
@@ -509,7 +511,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
             match_searchers={"probe": spy("match_search")},
             lobby_bot=LobbyBotSpec(("europe",), "europe", spy("lobby_bot.create"), spy("lobby_bot.match_id")),
             ingest_status=spy("ingest_status"),
-            ingestors={"upload": spy("upload")},
+            ingestors={"upload": spy("upload"), "discord": spy("discord")},
         )
         with patch.dict(discipline_service.DISCIPLINES, {"overwatch": probed}):
             listed = await self.list("all")
@@ -540,6 +542,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "lobby_bot": False,
                 "ingest_status": False,
                 "log_upload": False,
+                "discord_logs": True,  # its one ingestor: neither source stands for the other
                 "achievement_conditions": False,
                 "analytics": False,
             },

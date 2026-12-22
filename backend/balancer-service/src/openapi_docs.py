@@ -50,8 +50,8 @@ DOCS: dict[str, dict] = {
         "summary": "Get workspace balancer config",
         "description": (
             "Permission: admin-panel access plus workspace `workspace.read`. "
-            "Returns the workspace-level balancer config (rank-delta threshold, pool-hide flag and "
-            "the Discord channel every mix posts its matchup to)."
+            "Returns the workspace-level balancer config (rank-delta threshold, pool-hide flag, "
+            "the Discord channel mixes post to and the games that have a channel of their own)."
         ),
     },
     "rpc.balancer.admin.workspace_config_upsert": {
@@ -60,9 +60,11 @@ DOCS: dict[str, dict] = {
             "Permission: admin-panel access plus workspace `team.update`, and additionally "
             "`workspace.update` when the Discord channel actually changes. "
             "Creates or updates the workspace-level rank-delta threshold, hide-from-pool flag and the "
-            "workspace-wide Discord channel for mix matchups. A newly set Discord id (mix channel, voice "
-            "category, general voices) must be a text channel, category or voice channel of the "
-            "workspace's own guild: 409 discord_guild_not_linked when the workspace has no guild, 422 "
+            "Discord channels mixes post to: `mix_discord_channel_id` for every game, and "
+            "`mix_discord_channels` (game code to channel id) for the games that post elsewhere; a body "
+            "without `mix_discord_channels` leaves the stored ones alone. A newly set Discord id (mix "
+            "channels, voice category, general voices) must be a text channel, category or voice channel of "
+            "the workspace's own guild: 409 discord_guild_not_linked when the workspace has no guild, 422 "
             "discord_channel_not_in_guild, 503 discord_unavailable when Discord cannot be asked. "
             "Clearing a value or keeping it unchanged asks Discord nothing."
         ),
@@ -401,9 +403,9 @@ DOCS: dict[str, dict] = {
         "summary": "Get my seat in the current mix",
         "description": (
             "Permission: any authenticated account; workspace membership is NOT required. "
-            "Same answer as `self_get`, for the workspace's newest mix that is neither completed "
-            "nor cancelled -- what `/mix` in Discord asks, where the player names no id. "
-            "404 when the workspace is running nothing."
+            "Same answer as `self_get`, for the open mix the caller is on the roster of, else the "
+            "workspace's newest open one -- what `/mix seat` in Discord asks when the player names no "
+            "mix. 404 when the workspace is running nothing."
         ),
     },
     "rpc.balancer.custom.self_join": {
@@ -584,11 +586,11 @@ DOCS: dict[str, dict] = {
         "description": (
             "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
             "Queues the lobby's lineup post -- the balance option the lobby is showing, the next map "
-            "and the points at stake -- to the workspace-wide mix channel and returns immediately: "
+            "and the points at stake -- to the mix channel of the mix's game and returns immediately: "
             "discord-service renders the card, keeps it in step with the board and delivers it, and "
             "nothing about the mix changes. A multi-lobby mix names the lobby on the card and "
             "numbers the match within that lobby. 409 when the workspace has "
-            "no mix channel configured and 404 when the balance option is missing."
+            "no mix channel for this game and 404 when the balance option is missing."
         ),
     },
     "rpc.balancer.custom.post_signup": {
@@ -596,11 +598,11 @@ DOCS: dict[str, dict] = {
         "description": (
             "Permission: workspace membership plus being the mix's host or co-host (or a superuser). "
             "Opens self-signup in the given mode (into the pool or onto the bench) and queues the "
-            "signup card with Join / My roles / Leave buttons to the workspace-wide mix channel. "
+            "signup card with Join / My seat / Leave buttons to the mix channel of the mix's game. "
             "discord-service renders it and keeps it in step with the roster; every click re-reads "
             "the mix, so it refuses correctly once signup closes or the mix ends. A mix has one "
             "signup card: posting again deletes the previous one from the channel first. 409 when "
-            "the workspace has no mix channel configured."
+            "the workspace has no mix channel for this game."
         ),
     },
     "rpc.balancer.custom.delete_discord_post": {

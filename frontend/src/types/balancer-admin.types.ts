@@ -612,8 +612,10 @@ export interface WorkspaceBalancerConfig {
   workspace_id: number;
   rank_delta_threshold: number | null;
   rank_delta_hide_from_pool: boolean;
-  /** Discord channel every mix in this workspace posts its matchup to, as a snowflake string. */
+  /** Discord channel this workspace's mixes post to, as a snowflake string. */
   mix_discord_channel_id: string | null;
+  /** Game code to its own mix channel; a game without a key posts to `mix_discord_channel_id`. */
+  mix_discord_channels: Record<string, string>;
   /** Discord category whose voice channels mixes move players between. */
   mix_voice_category_id: string | null;
   /** Voices of that category players wait in and are returned to; every other voice is a team voice. */
@@ -625,6 +627,8 @@ export interface WorkspaceBalancerConfigUpsert {
   rank_delta_threshold: number | null;
   rank_delta_hide_from_pool: boolean;
   mix_discord_channel_id: string | null;
+  /** The whole map; omitted, the server keeps the stored one. */
+  mix_discord_channels?: Record<string, string>;
   mix_voice_category_id: string | null;
   mix_general_voice_channel_ids: string[];
 }

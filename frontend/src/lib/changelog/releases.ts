@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.12.0",
+    date: "2026-12-22",
+    title: {
+      ru: "Discord-бот для любой игры",
+      en: "The Discord bot works for any game"
+    }
+  },
+  {
     version: "2.11.0",
     date: "2026-12-21",
     title: {

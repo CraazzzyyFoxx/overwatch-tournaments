@@ -13,8 +13,10 @@
 //  5. the bound card shows who owns the Discord server, with their avatar, and
 //     marks nothing while the server is verified and the bot is in it;
 //  6. tournament announcements and mixes are drafts saved through one save
-//     bar, the announcement body always the three fields the RPC takes, the
-//     channel a STRING id; a refusal says which one.
+//     bar, the announcement body always the whole form the RPC takes, the
+//     channel a STRING id; a refusal says which one;
+//  7. with two games or more each game can have its own channel: the whole map
+//     is saved, clearing a game drops its key, a game switched off keeps its.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -60,6 +62,8 @@ vi.mock("@/services/notification.service", () => ({
     updateWorkspaceConfig: (...args: unknown[]) => updateWorkspaceConfig(...args)
   }
 }));
+
+vi.mock("@/services/discipline.service", async () => (await import("@/test/discipline-metadata")).disciplineServiceMock);
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() })
@@ -117,25 +121,38 @@ vi.mock("@/services/balancer-admin.service", () => ({
 
 // The real picker is a popover over a Discord channel fetch; the page only
 // needs a control that emits an id of the asked-for type (the category "10"
-// for a voice category, a text channel otherwise), told apart by its
-// accessible name.
+// for a voice category, a text channel otherwise) and one that clears it, told
+// apart by their accessible names.
 vi.mock("@/components/discord/DiscordChannelSelect", () => ({
   DiscordChannelSelect: ({
+    id,
+    value,
     onChange,
     ariaLabel,
+    noneLabel,
     type
   }: {
+    id?: string;
+    value: string;
     onChange: (id: string) => void;
     ariaLabel: string;
+    noneLabel?: string;
     type?: "text" | "category";
   }) => (
-    <button
-      type="button"
-      aria-label={ariaLabel}
-      onClick={() => onChange(type === "category" ? "10" : "555555555555555555")}
-    >
-      Pick channel
-    </button>
+    <>
+      <button
+        type="button"
+        id={id}
+        aria-label={ariaLabel}
+        data-value={value}
+        onClick={() => onChange(type === "category" ? "10" : "555555555555555555")}
+      >
+        Pick channel
+      </button>
+      <button type="button" aria-label={`${ariaLabel} · ${noneLabel}`} onClick={() => onChange("")}>
+        Clear channel
+      </button>
+    </>
   )
 }));
 
@@ -322,6 +339,7 @@ const NOTIFICATION_CONFIG: NotificationWorkspaceConfig = {
   workspace_id: 7,
   discord_guild_id: "222222222222222222",
   discord_channel_id: null,
+  discord_channels: {},
   locale: "ru",
   broadcast_kinds: ["registration.opened", "check_in.opened"],
   broadcastable_kinds: ["registration.opened", "check_in.opened", "encounter.scheduled"]
@@ -333,6 +351,7 @@ const CONFIG_WITH_CATEGORY = {
   rank_delta_threshold: 500,
   rank_delta_hide_from_pool: true,
   mix_discord_channel_id: null,
+  mix_discord_channels: {},
   mix_voice_category_id: "10",
   mix_general_voice_channel_ids: [],
   updated_by: null
@@ -360,6 +379,7 @@ beforeEach(() => {
     rank_delta_threshold: 500,
     rank_delta_hide_from_pool: true,
     mix_discord_channel_id: null,
+    mix_discord_channels: {},
     mix_voice_category_id: null,
     mix_general_voice_channel_ids: [],
     updated_by: null
@@ -370,7 +390,8 @@ beforeEach(() => {
   updateWorkspaceConfig
     .mockReset()
     .mockImplementation((_id: number, body: unknown) =>
-      Promise.resolve({ ...NOTIFICATION_CONFIG, ...(body as object) })
+      // Through JSON, like the wire: an undefined field is not sent at all.
+      Promise.resolve({ ...NOTIFICATION_CONFIG, ...JSON.parse(JSON.stringify(body)) })
     );
 });
 
@@ -576,6 +597,7 @@ describe("Workspace settings › Discord", () => {
       rank_delta_threshold: 500,
       rank_delta_hide_from_pool: true,
       mix_discord_channel_id: null,
+      mix_discord_channels: {},
       mix_voice_category_id: "10",
       mix_general_voice_channel_ids: ["1"],
       updated_by: null
@@ -691,5 +713,114 @@ describe("Workspace settings › Discord", () => {
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("could not be reached");
     expect(alert?.textContent).not.toContain("no longer has a linked Discord server");
+  });
+
+  describe("channels by game", () => {
+    const TWO_GAMES: Workspace = { ...BOUND, disciplines_enabled: ["lol", "overwatch"] };
+    // Each card's picker name, the config its map is read from, and the save it goes out in.
+    const CARDS = [
+      {
+        card: "mixes",
+        picker: "Mix Discord channel",
+        field: "mix_discord_channels",
+        save: upsertWorkspaceBalancerConfig,
+        store: (map: Record<string, string>) =>
+          getWorkspaceBalancerConfig.mockResolvedValue({ ...CONFIG_WITH_CATEGORY, mix_discord_channels: map })
+      },
+      {
+        card: "announcements",
+        picker: "Announcement Discord channel",
+        field: "discord_channels",
+        save: updateWorkspaceConfig,
+        store: (map: Record<string, string>) =>
+          workspaceConfig.mockResolvedValue({ ...NOTIFICATION_CONFIG, discord_channels: map })
+      }
+    ];
+
+    it("asks nothing about games in a workspace with one", async () => {
+      getById.mockResolvedValue(BOUND);
+      await render();
+
+      expect(channelPicker("Mix Discord channel")).toBeTruthy();
+      expect(container.textContent).not.toContain("Channels by game");
+    });
+
+    it.each(CARDS)("lists the enabled games in order in $card, each showing its own channel", async ({ card, picker, store }) => {
+      getById.mockResolvedValue(TWO_GAMES);
+      store({ overwatch: "42" });
+      await render();
+
+      const lines = [...container.querySelectorAll(`#${card} [aria-label="Channels by game"] > li`)];
+      const labels = lines.map((line) => line.querySelector("label"));
+      expect(labels.map((label) => label?.textContent)).toEqual(["League of Legends", "Overwatch"]);
+      // The picker's own words are "Common channel" on every line: the label is what tells them apart.
+      expect(labels.map((label) => label?.htmlFor)).toEqual(
+        lines.map((line) => line.querySelector("button")?.id)
+      );
+      expect(channelPicker(`${picker}: League of Legends`)?.getAttribute("data-value")).toBe("");
+      expect(channelPicker(`${picker}: Overwatch`)?.getAttribute("data-value")).toBe("42");
+    });
+
+    it.each(CARDS)("keeps a channel in $card in sight after its game is switched off, until it is cleared", async ({ picker, field, save, store }) => {
+      getById.mockResolvedValue(BOUND);
+      store({ lol: "43" });
+      await render();
+
+      expect(channelPicker(`${picker}: League of Legends`)?.getAttribute("data-value")).toBe("43");
+      await click(channelPicker(`${picker}: League of Legends · Common channel`));
+      await saveChanges();
+
+      expect(save.mock.calls[0][1][field]).toEqual({});
+    });
+
+    it.each(CARDS)("saves the whole map of $card, a switched-off game's channel included", async ({ picker, field, save, store }) => {
+      getById.mockResolvedValue(TWO_GAMES);
+      store({ overwatch: "42", deadlock: "43" });
+      await render();
+
+      await click(channelPicker(`${picker}: League of Legends`));
+      await saveChanges();
+
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(save.mock.calls[0][1]).toMatchObject({
+        [field]: { overwatch: "42", deadlock: "43", lol: "555555555555555555" }
+      });
+    });
+
+    it.each(CARDS)("leaves the map of $card out of a save that did not touch it, for the server to keep", async ({ picker, field, save, store }) => {
+      getById.mockResolvedValue(TWO_GAMES);
+      store({ overwatch: "42" });
+      await render();
+
+      await click(channelPicker(picker));
+      await saveChanges();
+
+      expect(save.mock.calls[0][1][field]).toBeUndefined();
+    });
+
+    it.each(CARDS)("drops the key of a game sent back to the common channel in $card", async ({ picker, field, save, store }) => {
+      getById.mockResolvedValue(TWO_GAMES);
+      store({ overwatch: "42", lol: "43" });
+      await render();
+
+      await click(channelPicker(`${picker}: League of Legends · Common channel`));
+      await saveChanges();
+
+      expect(save.mock.calls[0][1][field]).toEqual({ overwatch: "42" });
+    });
+
+    it.each(CARDS)("has nothing to save in $card until a channel really differs", async ({ picker, store }) => {
+      getById.mockResolvedValue(TWO_GAMES);
+      store({ overwatch: "42" });
+      await render();
+      expect(buttonIn(container, "Save changes")).toBeUndefined();
+
+      await click(channelPicker(`${picker}: League of Legends`));
+      expect(buttonIn(container, "Save changes")).toBeTruthy();
+
+      // A new map with the stored channels is not a change.
+      await click(channelPicker(`${picker}: League of Legends · Common channel`));
+      expect(buttonIn(container, "Save changes")).toBeUndefined();
+    });
   });
 });

@@ -416,15 +416,21 @@ class NotificationWorkspaceConfigRepository(BaseRepository[models.NotificationWo
         *,
         workspace_id: int,
         discord_channel_id: int | None,
+        discord_channels: dict[str, str] | None,
         locale: str,
         broadcast_kinds: list[str],
     ) -> models.NotificationWorkspaceConfig:
-        """Store the whole config (the screen edits it as one form). Flushes."""
+        """Store the whole config (the screen edits it as one form). Flushes.
+
+        ``discord_channels=None`` keeps the stored map: a client that does not know the setting must not clear it.
+        """
         row = await self.get_by(session, workspace_id=workspace_id)
         if row is None:
-            row = models.NotificationWorkspaceConfig(workspace_id=workspace_id)
+            row = models.NotificationWorkspaceConfig(workspace_id=workspace_id, discord_channels={})
             session.add(row)
         row.discord_channel_id = discord_channel_id
+        if discord_channels is not None:
+            row.discord_channels = discord_channels
         row.locale = locale
         # JSONB does not track in-place mutation -- reassign.
         row.broadcast_kinds = broadcast_kinds
