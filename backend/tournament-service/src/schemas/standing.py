@@ -52,6 +52,7 @@ class StandingRead(BaseRead):
     points: float
     buchholz: float | None
     full_buchholz: float | None = None
+    progressive_rounds: dict[str, float] | None = None
     tie_group: int | None = None
     tb: int | None
     score_differential: int | None = None

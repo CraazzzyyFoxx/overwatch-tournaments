@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`prize01`** (202 revisions in `backend/migrations/versions/`).
+Alembic head: **`swissprog01`** (203 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1440,6 +1440,7 @@ erDiagram
         float points
         float buchholz "nullable"
         float full_buchholz "nullable"
+        json progressive_rounds "nullable"
         int tie_group "nullable"
         int tb "nullable"
         int score_differential "nullable"

@@ -505,10 +505,10 @@ describe("Stage editor, FFA league scoring", () => {
     // public table never shows, which still decides a tie.
     expect(offeredMetrics()).toEqual([
       "Points",
-      "Game Wins",
+      en.common.tiebreakerMetrics.ffa_game_wins,
       "Sum: Kills",
-      "Last Placement",
-      "Best Placement",
+      en.common.tiebreakerMetrics.ffa_last_placement,
+      en.common.tiebreakerMetrics.ffa_best_placement,
       "Sum: Deaths"
     ]);
 

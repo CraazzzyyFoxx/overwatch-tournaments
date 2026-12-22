@@ -94,16 +94,16 @@ def test_a_round_takes_its_byes_with_it_and_leaves_other_scopes_alone(db_session
             return (
                 seeded,
                 await swiss_state.swiss_bye_team_ids(db_session, seeded.stage_id, seeded.a),
-                await swiss_state.bye_counts_by_scope(db_session, [seeded.stage_id]),
+                await swiss_state.bye_rounds_by_scope(db_session, [seeded.stage_id]),
             )
         finally:
             await _drop(db_session, seeded)
 
-    seeded, group_a, counts = asyncio.run(_run())
+    seeded, group_a, rounds = asyncio.run(_run())
     assert group_a == [seeded.teams[0]]
-    assert counts == {
-        (seeded.stage_id, seeded.a): {seeded.teams[0]: 1},
-        (seeded.stage_id, seeded.b): {seeded.teams[2]: 1},
+    assert rounds == {
+        (seeded.stage_id, seeded.a): [(seeded.teams[0], 1)],
+        (seeded.stage_id, seeded.b): [(seeded.teams[2], 2)],
     }
 
 
@@ -134,7 +134,7 @@ def test_a_deleted_team_takes_its_byes_with_it(db_session) -> None:
             await db_session.commit()
             await db_session.execute(sa.delete(Team).where(Team.id == seeded.teams[0]))
             await db_session.commit()
-            return await swiss_state.bye_counts_by_scope(db_session, [seeded.stage_id])
+            return await swiss_state.bye_rounds_by_scope(db_session, [seeded.stage_id])
         finally:
             await _drop(db_session, seeded)
 

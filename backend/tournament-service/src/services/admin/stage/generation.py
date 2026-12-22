@@ -1,6 +1,6 @@
 """Encounter generation: skeletons, seats and lineups, and the FFA/grouped/bracket generators."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
@@ -43,6 +43,7 @@ from src.services.admin.stage_common import (
 )
 from src.services.bracket.persist import SeatTeam, persist_skeleton
 from src.services.bracket.swiss_state import (
+    bye_rounds_by_scope,
     clear_swiss_byes,
     clear_swiss_scope_stopped,
     mark_swiss_scope_stopped,
@@ -161,16 +162,16 @@ class StageGenerationMixin(StageServiceBase):
         # round on, so pairing and gate see one snapshot. A result committing
         # after it bumps the generation and gets a job of its own.
         stage_item = next((item for item in stage.items if item.id == stage_item_id), None)
-        byes = Counter(await swiss_bye_team_ids(session, stage_id, stage_item_id))
+        byes = (await bye_rounds_by_scope(session, [stage_id])).get((stage_id, stage_item_id), ())
         swiss_standings = [
             SwissStanding(
                 team_id=team.team_id,
                 points=team.points,
                 buchholz=team.median_buchholz,
-                wins=team.wins + byes[team.team_id],
+                wins=team.wins + team.byes,
                 losses=team.loses,
             )
-            for team in rank_group(stage, stage_item, encounters, bye_counts=byes)
+            for team in rank_group(stage, stage_item, encounters, byes=byes, for_pairing=True)
         ]
 
         return swiss_standings, swiss_played_pairs, swiss_round

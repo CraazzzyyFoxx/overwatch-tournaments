@@ -23,6 +23,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { notify } from "@/lib/notify";
 import { formatTiebreakOrder } from "@/lib/tournament/tiebreakers";
+import { useTiebreakerLabel } from "@/lib/tournament/useTiebreakerLabel";
 import adminService from "@/services/admin.service";
 import tournamentService from "@/services/tournament.service";
 import type { StandingUpdateInput } from "@/types/admin.types";
@@ -63,6 +64,7 @@ export function StandingsBrowser({
   stageId?: number;
 }>) {
   const t = useTranslations("adminTournaments.standings");
+  const labelFor = useTiebreakerLabel();
   const queryClient = useQueryClient();
   const { canAccessPermission } = usePermissions();
   const { searchParams } = useQueryParams({ resetOnChange: [] });
@@ -338,7 +340,7 @@ export function StandingsBrowser({
       {tiebreakOrder && tiebreakOrder.length > 0 ? (
         <p className="text-sm text-muted-foreground">
           {t.rich("tiebreakSummary", {
-            value: formatTiebreakOrder(tiebreakOrder),
+            value: formatTiebreakOrder(tiebreakOrder, labelFor),
             valueText: (chunks) => <span className="font-medium text-foreground">{chunks}</span>
           })}
         </p>

@@ -16,7 +16,8 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { tiebreakerLabel, tiebreakersForStageType } from "@/lib/tournament/tiebreakers";
+import { tiebreakersForStageType } from "@/lib/tournament/tiebreakers";
+import { useTiebreakerLabel } from "@/lib/tournament/useTiebreakerLabel";
 
 import {
   FFA_RANKING_PRESETS,
@@ -34,6 +35,7 @@ const DEFAULT_POINTS = { win: 1, draw: 0.5, loss: 0 } as const;
 export function TiebreakersSection({ form, onChange }: SectionProps) {
   const t = useTranslations("adminBracket.settings");
   const tRoot = useTranslations("adminBracket");
+  const labelFor = useTiebreakerLabel(form.ffaColumns);
   const ids = useId();
   // Which metrics the engine can compute here at all: a lobby has no opponent
   // pairing (no head-to-head, no Buchholz), a duel has no placement or score.
@@ -60,10 +62,15 @@ export function TiebreakersSection({ form, onChange }: SectionProps) {
     onChange({ tiebreakOrder: next });
   };
 
-  const toggleMetric = (metricId: string, enabled: boolean) =>
-    onChange({
-      tiebreakOrder: enabled ? [...active, metricId] : active.filter((id) => id !== metricId)
-    });
+  const enableMetric = (metricId: string) => {
+    const next = [...active];
+    const after =
+      metricId === "progressive_score"
+        ? active.findLastIndex((id) => id === "buchholz" || id === "median_buchholz")
+        : -1;
+    next.splice(after < 0 ? next.length : after + 1, 0, metricId);
+    onChange({ tiebreakOrder: next });
+  };
 
   return (
     <>
@@ -145,7 +152,11 @@ export function TiebreakersSection({ form, onChange }: SectionProps) {
           </Select>
         </SettingRow>
 
-        <SettingRow label={t("tiebreakOrder")} stacked>
+        <SettingRow
+          label={t("tiebreakOrder")}
+          hint={form.stageType === "swiss" ? t("progressiveHelp") : undefined}
+          stacked
+        >
           <div className="flex w-full min-w-0 flex-col gap-2">
             <Button
               type="button"
@@ -166,9 +177,7 @@ export function TiebreakersSection({ form, onChange }: SectionProps) {
             </Button>
             <ol className="flex flex-col divide-y divide-border rounded-lg border border-border">
               {active.map((metricId, index) => {
-                const metricLabel =
-                  catalogue.find((metric) => metric.id === metricId)?.label ??
-                  tiebreakerLabel(metricId, undefined, form.ffaColumns);
+                const metricLabel = labelFor(metricId);
                 const isRankingMetric = metricId === "points";
                 return (
                   <li
@@ -180,7 +189,9 @@ export function TiebreakersSection({ form, onChange }: SectionProps) {
                         checked
                         disabled={isRankingMetric}
                         aria-label={t("useMetric", { metric: metricLabel })}
-                        onCheckedChange={() => toggleMetric(metricId, false)}
+                        onCheckedChange={() =>
+                          onChange({ tiebreakOrder: active.filter((id) => id !== metricId) })
+                        }
                       />
                       <span className="tabular-nums">{index + 1}.</span>
                       <span className="text-foreground">{metricLabel}</span>
@@ -221,16 +232,19 @@ export function TiebreakersSection({ form, onChange }: SectionProps) {
             {inactive.length > 0 ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-dashed border-border px-3 py-2">
                 <span className={eyebrowClass("muted")}>{t("notEvaluated")}</span>
-                {inactive.map((metric) => (
-                  <span key={metric.id} className="flex items-center gap-2 text-xs opacity-70">
-                    <Checkbox
-                      checked={false}
-                      aria-label={t("useMetric", { metric: metric.label })}
-                      onCheckedChange={() => toggleMetric(metric.id, true)}
-                    />
-                    <span className="text-muted-foreground">{metric.label}</span>
-                  </span>
-                ))}
+                {inactive.map(({ id }) => {
+                  const metricLabel = labelFor(id);
+                  return (
+                    <span key={id} className="flex items-center gap-2 text-xs opacity-70">
+                      <Checkbox
+                        checked={false}
+                        aria-label={t("useMetric", { metric: metricLabel })}
+                        onCheckedChange={() => enableMetric(id)}
+                      />
+                      <span className="text-muted-foreground">{metricLabel}</span>
+                    </span>
+                  );
+                })}
               </div>
             ) : null}
           </div>
