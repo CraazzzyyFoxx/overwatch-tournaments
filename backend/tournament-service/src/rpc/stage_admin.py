@@ -216,7 +216,7 @@ def register(broker: Any, logger: Any) -> None:
                 operation=operation,
                 requested_by_user_id=int(user.id),
             )
-            if regenerate and job.operation != operation:
+            if job.operation != operation:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT, detail="Another bracket job is already running."
                 )

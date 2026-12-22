@@ -73,7 +73,7 @@ import { SwissSection } from "./stage-settings/SwissSection";
 import { TiebreakersSection } from "./stage-settings/TiebreakersSection";
 import { AdvancementRows } from "./stage-settings/AdvancementRows";
 import { useStageFeed } from "./stage-settings/useStageFeed";
-import { tabFallback } from "../../hubQueries";
+import { tabFallback, useHubEncountersQuery } from "../../hubQueries";
 import { useTabAccess } from "../../sub-tabs";
 import { useStageOperations } from "./stage-editor/useStageOperations";
 import { StageNextStep } from "./stage-editor/StageNextStep";
@@ -168,7 +168,9 @@ export function StageEditor({
 
   const progress = progressByStageId.get(stage.id);
   const hasEncounters = (progress?.total ?? 0) > 0;
-  const hasNewGroups = GROUP_STAGE_TYPES.includes(stage.stage_type) && progress?.items.some((item) => item.total === 0);
+  const hasNewGroups =
+    (GROUP_STAGE_TYPES.includes(stage.stage_type) || FFA_STAGE_TYPES.includes(stage.stage_type)) &&
+    progress?.items.some((item) => item.total === 0);
   const changes = stageFormChanges(stage, form);
   // The engine's own round list: the shape the bracket will actually be
   // generated in, including an uneven upper/lower split (and, later, a custom
@@ -310,13 +312,22 @@ export function StageEditor({
   };
 
   const isBracket = BRACKET_STAGE_TYPES.includes(stage.stage_type);
+  // `/generate` seats the seeds in a preview nobody was seated in or played, keeping its matches.
+  const encountersQuery = useHubEncountersQuery(stage.tournament_id);
+  const matches = encountersQuery.data?.results.filter((match) => match.stage_id === stage.id) ?? [];
+  const canFillPreview =
+    isBracket &&
+    projection.assigned > 1 &&
+    matches.length > 0 &&
+    matches.every((match) => match.status === "open" && match.teams.length === 0);
   // A lobby is seated the same way a group is filled: teams into the stage's
   // items. Only a bracket takes its slots from its flow input instead.
   const canSeed = !isBracket && teams.length > 0 && stage.items.length > 0;
   // The draft playoff takes its seeds from the captains' ranks; only a tournament that ran an individual Swiss has them.
   const canSeedByCaptain =
     teams.length > 0 &&
-    stage.items.length > 0 &&
+    // The server gives a legacy bracket its missing branches when it seeds one.
+    (isBracket || stage.items.length > 0) &&
     stage.stage_type !== "individual_swiss" &&
     stages.some((candidate) => candidate.stage_type === "individual_swiss");
   // The lifecycle moves the server allows from here; `draft` is the confirm-guarded revert.
@@ -373,20 +384,20 @@ export function StageEditor({
           ]}
           actions={
             <>
-              {(!hasEncounters || hasNewGroups) && (
+              {(!hasEncounters || hasNewGroups || canFillPreview) && (
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={generateMutation.isPending}
                   onClick={() => generateMutation.mutate("generate")}
-                  title={hasEncounters ? undefined : t("generateTitle")}
+                  title={canFillPreview ? t("fillPreviewTitle") : hasEncounters ? undefined : t("generateTitle")}
                 >
                   {generateMutation.isPending && generateMutation.variables === "generate" ? (
                     <Spinner />
                   ) : (
                     <Wand2 className="size-4" aria-hidden />
                   )}
-                  {hasEncounters ? t("generateNewGroups") : t("generate")}
+                  {canFillPreview ? t("fillPreview") : hasEncounters ? t("generateNewGroups") : t("generate")}
                 </Button>
               )}
 

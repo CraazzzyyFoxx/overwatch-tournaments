@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from typing import Any, cast
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -173,6 +173,46 @@ class StageServiceBase:
         elif stage.id is not None and previous is None:
             # Legacy repairs need generated item ids immediately for seating and match creation.
             await session.flush()
+
+    async def _is_untouched_preview(self, session: AsyncSession, stage_id: int) -> bool:
+        """Whether the stage's matches are an all-TBD layout nobody has played.
+
+        ANY participation counts, retired ones included: a seat that changed hands is a bracket somebody played.
+        """
+        encounter = models.Encounter
+        seated = select(1).where(models.EncounterTeam.encounter_id == encounter.id).exists()
+        total, touched = (
+            await session.execute(
+                select(func.count(), func.count().filter(or_(encounter.status != enums.EncounterStatus.OPEN, seated)))
+                .select_from(encounter)
+                .join(models.BracketEncounter, models.BracketEncounter.encounter_id == encounter.id)
+                .where(models.BracketEncounter.stage_id == stage_id)
+            )
+        ).one()
+        return total > 0 and not touched
+
+    async def _repair_branches(self, session: AsyncSession, stage: models.Stage) -> bool:
+        """Give an elimination stage its fixed branches before its seats are written. Needs the stage lock.
+
+        Returns whether it adopted a legacy preview: matches generated while the stage had no branches keep their ids
+        and move into the new ones. Any other stage that has matches keeps the layout they were generated in.
+        """
+        if stage.stage_type not in BRACKET_STAGE_TYPES:
+            return False
+        if not await self._count_stage_encounters(session, stage.id):
+            await self._shape_branches(session, stage)
+            return False
+        if stage.items or not await self._is_untouched_preview(session, stage.id):
+            return False
+        await self._shape_branches(session, stage)
+        upper, lower = stage.items[0], stage.items[-1]
+        positions = await session.scalars(
+            select(models.BracketEncounter).where(models.BracketEncounter.stage_id == stage.id)
+        )
+        for position in positions:
+            position.stage_item_id = lower.id if position.round < 0 else upper.id
+        await session.flush()
+        return True
 
     async def _reseat_slots(self, session: AsyncSession, *items: list[models.StageItemInput]) -> None:
         """Number each list's inputs 1..N in list order.

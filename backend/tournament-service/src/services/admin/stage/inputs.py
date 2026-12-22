@@ -81,8 +81,10 @@ class StageInputsMixin(StageServiceBase):
         stage_item_id: int,
         data: schemas.StageItemInputCreate,
     ) -> models.StageItemInput:
+        await self._lock_stage(session, (await self.get_stage_item(session, stage_item_id)).stage_id)
+        # Re-read under the lock: a format change may have replaced the item meanwhile.
         stage_item = await self.stage_item_repo.get(
-            session, stage_item_id, options=[selectinload(models.StageItem.stage)]
+            session, stage_item_id, options=[selectinload(models.StageItem.stage)], populate_existing=True
         )
         if not stage_item:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stage item not found")

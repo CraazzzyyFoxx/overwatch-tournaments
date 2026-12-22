@@ -10523,6 +10523,8 @@
       "notVisible": "Not visible to captains",
       "generate": "Generate bracket",
       "generateNewGroups": "Generate matches for new groups",
+      "fillPreview": "Fill bracket with teams",
+      "fillPreviewTitle": "Places the seeded teams into the existing matches. Match times and settings stay.",
       "regenerate": "Regenerate",
       "generateTitle": "Generates a preview. Captains can report once the stage is started.",
       "actions": "Actions for {name}",

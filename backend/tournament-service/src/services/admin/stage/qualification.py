@@ -16,7 +16,6 @@ from shared.services.encounter.participants import active_teams, place_team, vac
 from shared.services.flow_queries import input_boundary_tied
 from src.domain.stage.seeds import SeatSource
 from src.services.admin.stage.base import StageServiceBase
-from src.services.admin.stage_common import BRACKET_STAGE_TYPES
 from src.services.notifications.lifecycle import lifecycle_notifier
 
 
@@ -37,19 +36,20 @@ class StageQualificationMixin(StageServiceBase):
             )
             .order_by(models.FlowNode.id)
         )
-        return sum([await self._reseat_stage(session, stage_id) for stage_id in stage_ids.all()])
+        ready = stage_ids.all()
+        # Every stage before the first encounter lock of a reseat: stage → encounters holds across the whole pass.
+        for stage_id in ready:
+            await self._lock_stage(session, stage_id)
+        return sum([await self._reseat_stage(session, stage_id) for stage_id in ready])
 
     async def _reseat_stage(self, session: AsyncSession, stage_id: int) -> int:
+        """Needs the stage lock."""
         stage = await self.get_stage(session, stage_id, populate_existing=True)
         if stage.stage_type == enums.StageType.INDIVIDUAL_SWISS:
             return 0
         node, rows = await self._stage_input_rows(session, stage)
-        if (
-            rows
-            and stage.stage_type in BRACKET_STAGE_TYPES
-            and not await self._count_stage_encounters(session, stage.id)
-        ):
-            await self._shape_branches(session, stage)
+        if rows:
+            await self._repair_branches(session, stage)
         current = {(item.id, inp.slot): inp for item in stage.items for inp in item.inputs}
         seated = [inp for inp in current.values() if inp.team_id is not None]
         if node is None or not rows or not seated or await input_boundary_tied(session, node.id):

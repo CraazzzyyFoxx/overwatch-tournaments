@@ -25,9 +25,11 @@ vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "84" }),
   useSearchParams: () => new URLSearchParams("stage=10&section=items")
 }));
+vi.mock("@/services/ffa.service", () => ({ default: { getStage: async () => [] } }));
+const hub = vi.hoisted(() => ({ matches: [] as { stage_id: number; status: string; teams: object[] }[] }));
 vi.mock("../../hubQueries", () => ({
   tabFallback: null,
-  useHubEncountersQuery: () => ({ data: { results: [] }, isPending: false, isError: false })
+  useHubEncountersQuery: () => ({ data: { results: hub.matches }, isPending: false, isError: false })
 }));
 
 let root: Root;
@@ -43,6 +45,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+  hub.matches = [];
   vi.restoreAllMocks();
   vi.mocked(apiFetch).mockReset();
   vi.clearAllMocks();
@@ -128,7 +131,7 @@ describe("stage generation", () => {
     expect(onChanged).toHaveBeenCalledOnce();
   });
 
-  it.each(["swiss", "round_robin"] as const)("generates only the new groups in a live %s stage", async (type) => {
+  it.each(["swiss", "round_robin", "ffa_league"] as const)("generates only the new groups in a live %s stage", async (type) => {
     await mount(type, [3, 0]);
     expect(button(editor.regenerate)).toBeDefined();
     vi.mocked(apiFetch).mockResolvedValueOnce(Response.json({ status: "succeeded" }));
@@ -141,6 +144,34 @@ describe("stage generation", () => {
     await mount("swiss", [2, 1]);
     expect(button(editor.generateNewGroups)).toBeUndefined();
     expect(button(editor.regenerate)).toBeDefined();
+  });
+
+  const tbd = { stage_id: 10, status: "open", teams: [] };
+
+  it("fills the seeded teams into an untouched preview without rebuilding it", async () => {
+    hub.matches = [tbd, tbd, { stage_id: 11, status: "completed", teams: [{}] }];
+    await mount("double_elimination", [2, 0]);
+    expect(button(editor.regenerate)).toBeDefined();
+    vi.mocked(apiFetch).mockResolvedValueOnce(Response.json({ status: "succeeded" }));
+    await click(editor.fillPreview);
+    expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/stages/10/generate", { method: "POST" });
+    expect(onChanged).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["a seated match", [tbd, { ...tbd, teams: [{}] }]],
+    ["a match past open", [tbd, { ...tbd, status: "pending" }]]
+  ])("does not offer to fill a bracket with %s", async (_case, matches) => {
+    hub.matches = matches;
+    await mount("double_elimination", [2, 0]);
+    expect(button(editor.fillPreview)).toBeUndefined();
+    expect(button(editor.regenerate)).toBeDefined();
+  });
+
+  it("does not offer to fill a preview before its seeds are known", async () => {
+    hub.matches = [tbd];
+    await mount("single_elimination", [1]);
+    expect(button(editor.fillPreview)).toBeUndefined();
   });
 
   it("warns before rebuilding a published stage and refreshes only after the job completes", async () => {

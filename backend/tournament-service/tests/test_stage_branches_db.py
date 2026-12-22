@@ -1,5 +1,6 @@
 """Bracket structure, seed migration and regeneration against PostgreSQL."""
 
+import asyncio
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -13,6 +14,7 @@ from src import schemas
 from src.rpc import stage_admin
 from src.services.admin.stage import stage_service
 from src.services.computation import bracket_worker
+from src.services.encounter.pick_ban_action import pick_ban_action_service
 from tests._flow_case import FlowCase
 from tests._rpc_fakes import CapturingBroker, make_identity
 
@@ -119,7 +121,7 @@ class StageBranchesTests(FlowCase):
             old = await stage_service.generate_encounters(s, stage_id)
             return stage_id, teams, [match.id for match in old]
 
-    async def _regenerate(self, stage_id: int, action: str) -> dict:
+    async def _regenerate(self, stage_id: int, action: str, subject: str = "stage_regenerate") -> dict:
         broker = CapturingBroker()
         stage_admin.register(broker, SimpleNamespace(exception=lambda *a, **k: None))
         grant = {
@@ -129,7 +131,147 @@ class StageBranchesTests(FlowCase):
         }
         data = {"identity": make_identity(user_id=self.actor.id, workspaces=[grant]), "stage_id": stage_id}
         with patch.object(bracket_worker.db, "async_session_maker", self.Session):
-            return await broker.handlers["rpc.tournament.stage_regenerate"](data, None)
+            return await broker.handlers[f"rpc.tournament.{subject}"](data, None)
+
+    async def test_an_active_job_of_the_other_operation_refuses_the_request(self) -> None:
+        for first, second in (("stage_regenerate", "stage_generate"), ("stage_generate", "stage_regenerate")):
+            with self.subTest(active=first):
+                stage_id, _ = await self.stage(SE, name=first)
+                queued = await self._regenerate(stage_id, "update", first)
+                self.assertTrue(queued["ok"], queued)
+                again = await self._regenerate(stage_id, "update", first)
+                self.assertEqual(queued["data"]["id"], again["data"]["id"])
+                refused = await self._regenerate(stage_id, "update", second)
+                self.assertFalse(refused["ok"], refused)
+                self.assertEqual("conflict", refused["error"]["code"])
+                async with self.Session() as s:
+                    await s.execute(sa.delete(models.AuditLog).where(models.AuditLog.entity_id == stage_id))
+                    await s.commit()
+
+    async def test_bulk_seeding_fills_the_primary_branch_only(self) -> None:
+        for kind, matches in ((SE, 3), (DE, 6)):
+            with self.subTest(kind=kind):
+                stage_id, _ = await self.stage(kind, name=kind.value)
+                async with self.Session() as s:
+                    stage = await stage_service.get_stage(s, stage_id)
+                    teams = await self._seed(s, stage.items[-1].id, "ABCD")
+                    seeded = await stage_service.seed_teams(s, stage_id, teams)
+                    self.assertCountEqual(teams, [i.team_id for i in seeded.items[0].inputs])
+                    self.assertFalse([i for item in seeded.items[1:] for i in item.inputs])
+                    self.assertEqual(matches, len(await stage_service.generate_encounters(s, stage_id)))
+
+    async def test_bulk_seeding_still_deals_groups(self) -> None:
+        stage_id, _ = await self.stage(SWISS)
+        async with self.Session() as s:
+            a = await stage_service.create_stage_item(s, stage_id, schemas.StageItemCreate(name="A", type=GROUP))
+            await stage_service.create_stage_item(s, stage_id, schemas.StageItemCreate(name="B", type=GROUP, order=1))
+            teams = await self._seed(s, a.id, "ABCD")
+            seeded = await stage_service.seed_teams(s, stage_id, teams)
+            self.assertEqual([2, 2], [len(item.inputs) for item in seeded.items])
+
+    async def test_a_bracket_without_branches_is_repaired_by_bulk_seeding(self) -> None:
+        stage_id, _ = await self.stage(DE)
+        async with self.Session() as s:
+            stage = await stage_service.get_stage(s, stage_id)
+            teams = await self._seed(s, stage.items[0].id, "ABCD")
+            await s.execute(sa.delete(models.StageItem).where(models.StageItem.stage_id == stage_id))
+            await s.commit()
+            seeded = await stage_service.seed_teams(s, stage_id, teams)
+            self.assertEqual([4, 0], [len(item.inputs) for item in seeded.items])
+
+    async def test_input_creation_waits_for_a_format_change_and_does_not_lose_the_seat(self) -> None:
+        stage_id, _ = await self.stage(SWISS)
+        async with self.Session() as s:
+            await stage_service.create_stage_item(s, stage_id, schemas.StageItemCreate(name="A", type=GROUP))
+            b = await stage_service.create_stage_item(
+                s, stage_id, schemas.StageItemCreate(name="B", type=GROUP, order=1)
+            )
+            team = models.Team(tournament_id=self.tournament_id, name="T", balancer_name="T")
+            s.add(team)
+            await s.commit()
+        body = schemas.StageItemInputCreate(slot=1, input_type=enums.StageItemInputType.FINAL, team_id=team.id)
+
+        async def add() -> None:
+            async with self.Session() as s:
+                await stage_service.create_stage_item_input(s, b.id, body)
+
+        async with self.Session() as owner:
+            await stage_service._lock_stage(owner, stage_id)
+            adding = asyncio.create_task(add())
+            await asyncio.sleep(0.5)
+            self.assertFalse(adding.done(), "a new seat must queue behind the stage lock")
+            await stage_service.update_stage(owner, stage_id, schemas.StageUpdate(stage_type=SE))
+        with self.assertRaises(BaseAPIException) as refused:
+            await asyncio.wait_for(adding, 10)
+        self.assertEqual(404, refused.exception.status_code)
+
+    async def test_automatic_freeplay_game_does_not_block_regeneration(self) -> None:
+        stage_id, _, ids = await self._preview()
+        async with self.Session() as s:
+            (await stage_service.get_stage(s, stage_id)).is_published = True
+            await s.commit()
+            self.assertTrue(await pick_ban_action_service.reconcile_room(s, ids[0], skip_locked=False))
+        game, line = models.EncounterGame, models.EncounterGameTeam
+        async with self.Session() as s:
+            kinds = {
+                kind: models.CatalogEntity(discipline="overwatch", kind=kind, slug=self.tag, name=self.tag)
+                for kind in ("map", "mode")
+            }
+            s.add_all(kinds.values())
+            await s.flush()
+            for model, values in (
+                (game, {"map_id": kinds["map"].id}),
+                (game, {"mode_id": kinds["mode"].id}),
+                (game, {"state": enums.EncounterGameState.CANCELLED}),
+                (game, {"result_version": 1}),
+                (line, {"score": 0}),
+                (line, {"placement": 1}),
+                (line, {"column_values": {"kills": 0}}),
+                (line, {"replay_code": "ABC123"}),
+            ):
+                with self.subTest(values=values):
+                    async with s.begin_nested() as attempt:
+                        changed = await s.execute(sa.update(model).where(model.encounter_id == ids[0]).values(**values))
+                        self.assertGreater(changed.rowcount, 0)
+                        with self.assertRaises(BaseAPIException) as refused:
+                            await stage_service.check_regeneration(s, stage_id)
+                        self.assertEqual(409, refused.exception.status_code)
+                        await attempt.rollback()
+            await s.rollback()
+        async with self.Session() as s:
+            self.assertEqual(1, await s.scalar(sa.select(sa.func.count(game.id)).where(game.encounter_id.in_(ids))))
+            rebuilt = await stage_service.generate_encounters(s, stage_id, regenerate=True)
+            self.assertFalse(set(ids).intersection(e.id for e in rebuilt))
+
+    async def test_regeneration_keeps_ffa_lobby_starts(self) -> None:
+        stage_id, _ = await self.stage(enums.StageType.FFA_LEAGUE)
+        async with self.Session() as s:
+            wanted = {}
+            for order, names in enumerate(("AB", "CD", "EF")):
+                item = await stage_service.create_stage_item(
+                    s, stage_id, schemas.StageItemCreate(name=names, type=GROUP, order=order)
+                )
+                await self._seed(s, item.id, names)
+                wanted[item.id] = datetime(2026, 12, 19, 11 + order, tzinfo=UTC) if order < 2 else None
+            old = {lobby.id for lobby in await stage_service.generate_encounters(s, stage_id)}
+            position = models.BracketEncounter
+            for item_id, start in wanted.items():
+                lobby = sa.select(position.encounter_id).where(position.stage_item_id == item_id).scalar_subquery()
+                await s.execute(
+                    sa.update(models.Encounter).where(models.Encounter.id == lobby).values(scheduled_at=start)
+                )
+            await s.commit()
+            await stage_service.generate_encounters(s, stage_id, regenerate=True)
+        async with self.Session() as s:
+            rows = (
+                await s.execute(
+                    sa.select(position.stage_item_id, models.Encounter.scheduled_at, models.Encounter.id)
+                    .join(models.Encounter, models.Encounter.id == position.encounter_id)
+                    .where(position.stage_id == stage_id)
+                )
+            ).all()
+            self.assertEqual(wanted, {item_id: start for item_id, start, _ in rows})
+            self.assertFalse(old.intersection(encounter_id for *_, encounter_id in rows))
 
     async def test_regeneration_job_rebuilds_matches_from_seeds_and_round_settings(self) -> None:
         stage_id, teams, old = await self._preview()
@@ -219,7 +361,7 @@ class StageBranchesTests(FlowCase):
         stage_id, _, ids = await self._preview()
         for signal in (
             self._veto(ids[0]),
-            models.EncounterGame(encounter_id=ids[1], position=1),
+            models.EncounterGame(encounter_id=ids[1], position=1, state=enums.EncounterGameState.CANCELLED),
             models.EncounterRoomEvent(encounter_id=ids[1], source="admin", action="session_cancelled"),
             models.ChallongeSource(tournament_id=self.tournament_id, stage_id=stage_id, challonge_tournament_id=42),
             models.ChallongeMatchMapping(
