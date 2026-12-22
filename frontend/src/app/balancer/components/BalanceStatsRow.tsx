@@ -8,6 +8,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import { useRoleCodeName } from "@/hooks/useRoleName";
 import { cn } from "@/lib/utils";
 import type { FeasibilityReport } from "@/types/balancer.types";
 
@@ -156,6 +157,7 @@ function PoolDiagnostics({
   feasibility: FeasibilityReport;
 }>) {
   const t = useTranslations("balancerTool.page.stats");
+  const roleName = useRoleCodeName();
   const rows: Array<{ label: string; value: string; hint?: string; tone?: "warn" }> = [];
 
   if (feasibility.structural_min_off_role > 0) {
@@ -189,7 +191,7 @@ function PoolDiagnostics({
                   scope="row"
                   className="h-auto px-3 py-1.5 font-medium normal-case tracking-normal text-foreground"
                 >
-                  {role.role}
+                  {roleName(role.role)}
                 </TableHead>
                 <TableCell className="px-0 py-1.5 text-right tabular-nums text-muted-foreground">
                   {role.supply}/{role.demand}

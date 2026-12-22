@@ -164,7 +164,7 @@ function ConfigRolesTable({
             <NumberInput
               key={column.key}
               id={`config-${field.key}-${role}-${column.key}`}
-              aria-label={`${role} ${knobCopy("columns", column.key, "label", column.label)}`}
+              aria-label={`${slotLabel(role)} ${knobCopy("columns", column.key, "label", column.label)}`}
               value={overrides[role]?.[column.key] ?? defaults[role]?.[column.key] ?? null}
               onValueChange={(next) => setCell(role, column.key, next)}
               min={column.limits?.min}

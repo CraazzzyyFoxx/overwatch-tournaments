@@ -6,7 +6,7 @@ import { getTranslations } from "next-intl/server";
 
 import FlexIcon from "@/components/icons/FlexIcon";
 import disciplineService from "@/services/discipline.service";
-import { findRole, rolePresentation, type RoleOntology } from "@/lib/roster/ontology";
+import { findRole, roleName, rolePresentation, type RoleOntology } from "@/lib/roster/ontology";
 import { SITE_NAME, SITE_URL_OBJ } from "@/config/site";
 import { getFormatter } from "@/lib/datetime/server";
 import { bracketRoundLabel, UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
@@ -399,10 +399,18 @@ export async function renderEncounterOg(encounterId: number) {
 
   const grid = encounter.tournament?.division_grid_version ?? NO_GRID;
   const crests = await resolveCrests(grid, [one?.team ?? null, two?.team ?? null]);
-  const ontology = await disciplineService.metadata(encounter.workspace_id, encounter.discipline).catch(error => {
+  const metadata = await disciplineService.metadata(encounter.workspace_id, encounter.discipline).catch(error => {
     console.error("opengraph-image: role metadata unavailable:", error);
     return null;
   });
+  const tRoles = await getTranslations("common.roles");
+  const ontology = metadata && {
+    ...metadata,
+    roles: metadata.roles.map((role) => ({
+      ...role,
+      name: roleName(role, (code) => (tRoles.has(code as never) ? tRoles(code as never) : null))
+    }))
+  };
   const roleArtwork = await resolveRoleArtwork(ontology);
 
   return new ImageResponse(

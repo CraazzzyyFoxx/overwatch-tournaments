@@ -19,6 +19,7 @@ import Image from "@/components/ui/image";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { useRoleCodeName } from "@/hooks/useRoleName";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { useFormatter } from "@/lib/datetime/client";
 import { isEncounterCompleted } from "@/lib/encounter/status";
@@ -594,6 +595,7 @@ function HeroesTab({ tournament }: Readonly<{ tournament: Tournament }>) {
   const format = useFormatter();
   const ontology =
     useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
+  const roleName = useRoleCodeName(ontology);
   const query = useQuery(tournamentCharacterPlaytimeQueryOptions(tournament));
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
 
@@ -641,7 +643,7 @@ function HeroesTab({ tournament }: Readonly<{ tournament: Tournament }>) {
                   {isTournamentRole(role) ? (
                     <PlayerRoleIcon role={role} ontology={ontology} size={16} decorative />
                   ) : null}
-                  {isTournamentRole(role) ? t(`roles.${role}`) : role}
+                  {isTournamentRole(role) ? t(`roles.${role}`) : roleName(role)}
                 </span>
               }
               subtitle={t("stats.heroes.share", {

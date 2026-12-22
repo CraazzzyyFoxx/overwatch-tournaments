@@ -395,7 +395,14 @@
       "tank": "Танк",
       "damage": "Дамаг",
       "support": "Саппорт",
-      "flex": "Флекс"
+      "flex": "Флекс",
+      "top": "Топ",
+      "jungle": "Лес",
+      "mid": "Мид",
+      "bot": "Бот",
+      "vanguard": "Авангард",
+      "duelist": "Дуэлянт",
+      "strategist": "Стратег"
     },
     "clearFilters": "Сбросить фильтры",
     "now": "Сейчас",
@@ -1215,7 +1222,7 @@
         },
         "matches": {
           "label": "Матчи",
-          "desc": "Назначение и перенос ваших матчей, оспоренные отчёты, а если вы капитан лобби микса — начало банов или драфта."
+          "desc": "Назначение и перенос ваших матчей, оспоренные отчёты, а если вы капитан лобби микса — начало пик-бана или драфта."
         },
         "team": {
           "label": "Команды",
@@ -7893,11 +7900,11 @@
       "action": {
         "pickEmpty": "Взять пик",
         "pickPlayer": "Взять {player}",
-        "pickRole": "Взять {player} на {role, select, tank {танка} damage {дамага} support {саппорта} other {флекс}}",
+        "pickRole": "Взять {player} на {role, select, tank {танка} damage {дамага} support {саппорта} vanguard {авангарда} duelist {дуэлянта} strategist {стратега} flex {флекс} other {{label}}}",
         "wait": "Ждём своего хода",
         "overrideEmpty": "Пик за капитана",
         "overridePlayer": "Взять {player} за капитана",
-        "overrideRole": "Взять {player} на {role, select, tank {танка} damage {дамага} support {саппорта} other {флекс}} за капитана"
+        "overrideRole": "Взять {player} на {role, select, tank {танка} damage {дамага} support {саппорта} vanguard {авангарда} duelist {дуэлянта} strategist {стратега} flex {флекс} other {{label}}} за капитана"
       },
       "overrideNotePlaceholder": "Причина замены — попадёт в журнал",
       "overrideNoteLabel": "Причина замены",
@@ -8871,7 +8878,7 @@
         "scheduled": "Матч {teams} на {tournament_name} {scheduled_at, select, none {готов к игре — время ещё не назначено} other {назначен на {scheduled_at}}}"
       },
       "mix": {
-        "ban_room_opened": "Вы капитан лобби {lobby} в миксе <b>{mix_name}</b>: открылась комната банов героев",
+        "ban_room_opened": "Вы капитан лобби {lobby} в миксе <b>{mix_name}</b>: открыта комната пик-бана",
         "draft_started": "Вы капитан лобби {lobby} в миксе <b>{mix_name}</b>: драфт начался — выбирайте в свой ход"
       },
       "announcement": {
@@ -8978,7 +8985,7 @@
           "scheduled": "Матч назначен"
         },
         "mix": {
-          "ban_room_opened": "Бан героев в миксе открыт",
+          "ban_room_opened": "Открыта комната пик-бана в миксе",
           "draft_started": "Драфт микса начался"
         },
         "team": {
@@ -12148,7 +12155,7 @@
       "removedFromTeam": "Удалён из команды",
       "teamDisbanded": "Команда расформирована",
       "teamRejected": "Команда отклонена",
-      "mixBanRoom": "Бан героев в миксе открыт",
+      "mixBanRoom": "Открыта комната пик-бана в миксе",
       "mixDraft": "Драфт микса начался",
       "dmSettingError": "Не удалось изменить настройку ЛС",
       "loadError": "Не удалось загрузить настройки уведомлений.",
@@ -13321,6 +13328,9 @@
         "tank": "Танк",
         "damage": "Дамаг",
         "support": "Саппорт",
+        "vanguard": "Авангард",
+        "duelist": "Дуэлянт",
+        "strategist": "Стратег",
         "Assassin": "Ассасин",
         "Fighter": "Боец",
         "Mage": "Маг",

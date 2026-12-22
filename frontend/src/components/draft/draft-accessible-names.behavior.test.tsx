@@ -250,6 +250,15 @@ describe("the pool", () => {
     expect(select).not.toBe(t("island.action.pickRole", { player: "Ana#1234", role: "support" }).toLocaleLowerCase());
     expect(selectOnly).not.toBe(t("island.action.pickPlayer", { player: "Ana#1234" }).toLocaleLowerCase());
   });
+
+  it.each(["pickRole", "overrideRole"] as const)("%s names another game's role, never calls it flex", (key) => {
+    const t = createTranslator({ locale: "ru", messages: ru, namespace: "draftRedesign" });
+    const say = (role: string, label: string) => t(`island.action.${key}`, { player: "Ana#1234", role, label });
+
+    expect(say("jungle", "Лес")).toContain("на Лес");
+    expect(say("duelist", "Дуэлянт")).toContain("на дуэлянта");
+    expect(say("flex", "Флекс")).toContain("на флекс");
+  });
 });
 
 describe("the team filters", () => {

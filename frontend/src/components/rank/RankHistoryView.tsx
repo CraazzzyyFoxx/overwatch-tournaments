@@ -22,10 +22,11 @@ import type { SlotProps } from "@/disciplines/types";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { useUserRankHistory } from "@/hooks/useRankHistory";
+import { useRoleName } from "@/hooks/useRoleName";
 import { useFormatter } from "@/lib/datetime/client";
 import { userQueryKeys } from "@/lib/users/query-keys";
 import rankService from "@/services/rank.service";
-import type { NativeTier } from "@/types/discipline.types";
+import type { NativeTier, OntologyRole } from "@/types/discipline.types";
 import type { CurrentRank, RankSeries } from "@/types/rank.types";
 
 import {
@@ -119,7 +120,7 @@ function RankHistoryBody({
   framed
 }: Readonly<{
   ladder: NativeTier[];
-  roles: readonly { code: string; name: string }[];
+  roles: readonly OntologyRole[];
   ranks: CurrentRank[];
   series: RankSeries[];
   period: Period;
@@ -128,6 +129,7 @@ function RankHistoryBody({
 }>) {
   const t = useTranslations("rankHistory");
   const format = useFormatter();
+  const nameOf = useRoleName();
   const [platformChoice, setPlatform] = useState<string | null>(null);
   const [groupByChoice, setGroupBy] = useState<GroupBy>("dimension");
   const [accountChoice, setAccount] = useState<number | null>(null);
@@ -140,7 +142,7 @@ function RankHistoryBody({
   const dimensionLabel = (dimension: string | null) => {
     if (dimension == null) return t("current");
     const role = roles.find((candidate) => candidate.code === dimension);
-    if (role) return role.name;
+    if (role) return nameOf(role);
     const queue = QUEUES.find((code) => code === dimension);
     return queue ? t(`queue.${queue}`) : dimension;
   };
