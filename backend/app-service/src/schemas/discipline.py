@@ -37,6 +37,8 @@ class DisciplineCapabilities(BaseModel):
     match_search: bool
     #: An uploaded match-log file is parsed (an ``upload`` entry in ``DisciplineSpec.ingestors``).
     log_upload: bool
+    #: Match logs are read from a tournament's Discord channel (a ``discord`` entry in ``DisciplineSpec.ingestors``).
+    discord_logs: bool
     #: A bot can open the in-game lobby of a pickup mix (``DisciplineSpec.lobby_bot``).
     lobby_bot: bool
     #: A player's match-upload (ingest) status can be read (``DisciplineSpec.ingest_status``).

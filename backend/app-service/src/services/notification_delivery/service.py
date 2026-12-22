@@ -25,6 +25,7 @@ from typing import Any
 import sqlalchemy as sa
 
 from shared import models
+from shared.repository import TournamentRepository
 from shared.repository.notification import (
     NotificationPreferenceRepository,
     NotificationRepository,
@@ -43,6 +44,7 @@ class NotificationDeliveryService:
         self._notifications = NotificationRepository()
         self._preferences = NotificationPreferenceRepository()
         self._configs = NotificationWorkspaceConfigRepository()
+        self._tournaments = TournamentRepository()
 
     async def deliver_personal(self, session: Any, event: NotificationCreatedEvent) -> str:
         """DM the recipient of one personal notification row.
@@ -106,7 +108,7 @@ class NotificationDeliveryService:
         return "sent"
 
     async def deliver_broadcast(self, session: Any, event: NotificationBroadcastEvent) -> str:
-        """Post one event to the workspace's notification channel.
+        """Post one event to the workspace's notification channel: its game's own, else the common one.
 
         A workspace that never opened the settings screen has no row and
         therefore no channel: broadcasts for it are dropped, not queued. The
@@ -114,10 +116,12 @@ class NotificationDeliveryService:
         listening.
         """
         stored = await self._configs.for_workspace(session, event.workspace_id)
-        if stored is None or stored.discord_channel_id is None or event.kind not in (stored.broadcast_kinds or []):
+        if stored is None or event.kind not in (stored.broadcast_kinds or []):
+            return "skipped_no_config"
+        channel_id = await self._game_channel(session, stored, event.payload) or stored.discord_channel_id
+        if channel_id is None:
             return "skipped_no_config"
 
-        channel_id = int(stored.discord_channel_id)
         # Keep this key format: a broadcast already claimed under it is not
         # posted a second time.
         dedupe_key = f"{event.kind}:{event.dedupe_key}"
@@ -138,6 +142,17 @@ class NotificationDeliveryService:
         await discord_messages.enqueue(session, [command])
         await session.commit()
         return "sent"
+
+    async def _game_channel(
+        self, session: Any, stored: models.NotificationWorkspaceConfig, payload: dict[str, Any]
+    ) -> int | None:
+        """The channel the event's game has of its own; ``None`` when it has none, or the event is of no game."""
+        tournament_id = payload.get("tournament_id")
+        if not stored.discord_channels or not isinstance(tournament_id, int):
+            return None
+        owner = await self._tournaments.get_owner(session, tournament_id)
+        channel = stored.discord_channels.get(owner[1]) if owner is not None else None
+        return int(channel) if channel else None
 
 
 def _expired(expires_at: datetime | None) -> bool:

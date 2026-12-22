@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from shared.disciplines import DISCIPLINES
 from shared.services.notifications import BROADCASTABLE_KINDS
 from src.schemas.base import BaseRead
 
@@ -259,6 +260,8 @@ class NotificationWorkspaceConfigRead(BaseModel):
     #: The verified guild, if any -- without it no channel may be stored.
     discord_guild_id: str | None = None
     discord_channel_id: str | None = None
+    #: Game code -> its own channel; a game without one posts to ``discord_channel_id``.
+    discord_channels: dict[str, str] = Field(default_factory=dict)
     locale: str
     broadcast_kinds: list[str]
     #: Everything that *may* be enabled, so the screen renders the checkboxes
@@ -267,13 +270,25 @@ class NotificationWorkspaceConfigRead(BaseModel):
 
 
 class NotificationWorkspaceConfigUpdate(BaseModel):
-    """The settings form, submitted whole -- it edits one row of three values."""
+    """The settings form, submitted whole -- it edits one row of four values."""
 
     model_config = ConfigDict(extra="forbid")
 
     discord_channel_id: str | None = None
+    #: The whole map; omitted or ``null`` keeps the stored one.
+    discord_channels: dict[str, str] | None = None
     locale: NotificationLocale = "ru"
     broadcast_kinds: list[str] = Field(default_factory=list)
+
+    @field_validator("discord_channels")
+    @classmethod
+    def _known_games(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is None:
+            return None
+        unknown = sorted(value.keys() - DISCIPLINES.keys())
+        if unknown:
+            raise ValueError(f"unknown games: {', '.join(unknown)}")
+        return {game: channel for game, channel in value.items() if channel}
 
     @field_validator("broadcast_kinds")
     @classmethod
