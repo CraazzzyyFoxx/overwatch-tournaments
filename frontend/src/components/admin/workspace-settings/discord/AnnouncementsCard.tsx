@@ -21,7 +21,9 @@ import type {
   NotificationWorkspaceConfig,
   NotificationWorkspaceConfigUpdate
 } from "@/types/notification.types";
+import type { Workspace } from "@/types/workspace.types";
 import { announcementFailure } from "./errors";
+import { GameChannelsRow, sameChannels } from "./GameChannelsRow";
 
 /**
  * Human names for the kinds the server offers. The list itself comes from the
@@ -37,14 +39,19 @@ const KIND_MESSAGE_KEYS: Record<
   "encounter.scheduled": "encounterScheduled"
 };
 
+type AnnouncementFields = Required<NotificationWorkspaceConfigUpdate>;
+
 /** The fields that differ from the stored config; their count is the save bar's summary. */
 function announcementDiff(
-  form: NotificationWorkspaceConfigUpdate,
-  base: NotificationWorkspaceConfigUpdate
-): Partial<NotificationWorkspaceConfigUpdate> {
-  const diff: Partial<NotificationWorkspaceConfigUpdate> = {};
+  form: AnnouncementFields,
+  base: AnnouncementFields
+): Partial<AnnouncementFields> {
+  const diff: Partial<AnnouncementFields> = {};
   if (form.discord_channel_id !== base.discord_channel_id) {
     diff.discord_channel_id = form.discord_channel_id;
+  }
+  if (!sameChannels(form.discord_channels, base.discord_channels)) {
+    diff.discord_channels = form.discord_channels;
   }
   if (form.locale !== base.locale) diff.locale = form.locale;
   const kindsChanged =
@@ -56,10 +63,7 @@ function announcementDiff(
 
 /** The announcement draft the Discord section's `SaveBar` saves, plus its read. */
 export interface AnnouncementsForm
-  extends ScopedSettingsForm<
-    NotificationWorkspaceConfigUpdate,
-    Partial<NotificationWorkspaceConfigUpdate>
-  > {
+  extends ScopedSettingsForm<AnnouncementFields, Partial<AnnouncementFields>> {
   query: UseQueryResult<NotificationWorkspaceConfig>;
   /** Why the last save was refused, in the organiser's words. */
   error: string | null;
@@ -69,9 +73,10 @@ export interface AnnouncementsForm
  * Draft of where tournament events are announced, which of them, and in what
  * language; saved through the Discord section's one `SaveBar`.
  *
- * The RPC takes all three fields, so a save sends the whole draft, not the
- * diff. A refusal is kept as `error`, because a guild unlinked since the page
- * loaded and Discord being down are different fixes.
+ * The RPC takes the whole form, so a save sends the whole draft, not the
+ * diff; only an unedited map of game channels stays out, and the server keeps
+ * its own. A refusal is kept as `error`, because a guild unlinked since the
+ * page loaded and Discord being down are different fixes.
  */
 export function useAnnouncementsForm(
   workspaceId: number | null,
@@ -86,11 +91,12 @@ export function useAnnouncementsForm(
     enabled: enabled && workspaceId !== null
   });
   const config = query.data;
-  const baseline = useMemo<NotificationWorkspaceConfigUpdate | null>(
+  const baseline = useMemo<AnnouncementFields | null>(
     () =>
       config
         ? {
             discord_channel_id: config.discord_channel_id,
+            discord_channels: config.discord_channels,
             locale: config.locale,
             broadcast_kinds: config.broadcast_kinds
           }
@@ -101,9 +107,12 @@ export function useAnnouncementsForm(
   const form = useScopedSettingsForm({
     baseline,
     toPayload: announcementDiff,
-    submit: async (_diff, values) => {
+    submit: async (diff, values) => {
       try {
-        const saved = await notificationService.updateWorkspaceConfig(workspaceId as number, values);
+        const saved = await notificationService.updateWorkspaceConfig(workspaceId as number, {
+          ...values,
+          discord_channels: diff.discord_channels
+        });
         setError(null);
         queryClient.setQueryData(notificationQueryKeys.workspaceConfig(workspaceId as number), saved);
       } catch (cause) {
@@ -117,9 +126,12 @@ export function useAnnouncementsForm(
 }
 
 export function AnnouncementsCard({
-  workspaceId,
+  workspace,
   announcements
-}: Readonly<{ workspaceId: number; announcements: AnnouncementsForm }>) {
+}: Readonly<{
+  workspace: Pick<Workspace, "id" | "disciplines_enabled">;
+  announcements: AnnouncementsForm;
+}>) {
   const t = useTranslations("adminWorkspace.workspaceSettings.discord");
   const contentT = useTranslations("adminWorkspace.content.fields");
   const { query, form: values, patch, saving, error } = announcements;
@@ -152,7 +164,7 @@ export function AnnouncementsCard({
           <SettingRow label={t("channel")} hint={t("channelHint")}>
             <div className="w-full md:max-w-sm">
               <DiscordChannelSelect
-                workspaceId={workspaceId}
+                workspaceId={workspace.id}
                 // The picker has no null: "" is its no-channel value.
                 value={values.discord_channel_id ?? ""}
                 onChange={(next) => patch({ discord_channel_id: next === "" ? null : next })}
@@ -163,6 +175,14 @@ export function AnnouncementsCard({
               />
             </div>
           </SettingRow>
+
+          <GameChannelsRow
+            workspace={workspace}
+            channels={values.discord_channels}
+            onChange={(next) => patch({ discord_channels: next })}
+            disabled={saving}
+            pickerLabel={(game) => t("announcementGameChannelAria", { game })}
+          />
 
           {/* A list of choices reads down from its label, not as a column
               pushed to the far edge of the card. */}
