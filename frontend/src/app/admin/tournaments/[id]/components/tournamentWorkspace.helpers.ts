@@ -1,7 +1,26 @@
-import type { Tournament, TournamentDisplayStatus } from "@/types/tournament.types";
+import type {
+  PrizeCurrency,
+  PrizePool,
+  Tournament,
+  TournamentDisplayStatus
+} from "@/types/tournament.types";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import type { TournamentUpdateInput } from "@/types/admin.types";
 import { normalizeChallongeSlug } from "@/lib/tournament/challonge";
+
+export interface PrizePlaceForm {
+  place_from: number;
+  place_to: number;
+  amount: number | null;
+  text: string;
+}
+
+/** The pool as it is being edited: always there, and possibly holding rows not filled in yet. */
+export interface PrizePoolForm {
+  currency: PrizeCurrency;
+  amount: number | null;
+  places: PrizePlaceForm[];
+}
 
 export type TournamentFormState = {
   name: string;
@@ -22,6 +41,7 @@ export type TournamentFormState = {
   /** Seconds, 0..900. */
   pov_stream_delay_s: number;
   division_grid_version_id: number | null;
+  prize_pool: PrizePoolForm;
 };
 
 /**
@@ -48,6 +68,32 @@ function toDateInput(value?: Date | string | null) {
   return new Date(value).toISOString().split("T")[0] ?? "";
 }
 
+function getPrizePoolForm(pool: PrizePool | null | undefined): PrizePoolForm {
+  return {
+    currency: pool?.currency ?? "RUB",
+    amount: pool?.amount ?? null,
+    places: (pool?.places ?? []).map((row) => ({
+      place_from: row.place_from,
+      place_to: row.place_to,
+      amount: row.amount ?? null,
+      text: row.text ?? ""
+    }))
+  };
+}
+
+/**
+ * What the form saves: a row with neither money nor text is not a prize yet, and nothing at all is no pool.
+ * Rows go by place, as the server stores them, so rows entered out of order do not stay "unsaved".
+ */
+export function normalizePrizePool(form: PrizePoolForm): PrizePool | null {
+  const places = form.places
+    .map((row) => ({ ...row, text: row.text.trim() || null }))
+    .filter((row) => row.amount !== null || row.text !== null)
+    .sort((a, b) => a.place_from - b.place_from);
+  if (form.amount === null && places.length === 0) return null;
+  return { currency: form.currency, amount: form.amount, places };
+}
+
 export function getTournamentForm(tournament: Tournament): TournamentFormState {
   return {
     name: tournament.name,
@@ -64,18 +110,20 @@ export function getTournamentForm(tournament: Tournament): TournamentFormState {
     discord_dms_enabled: tournament.discord_dms_enabled ?? true,
     logs_official: tournament.logs_official ?? false,
     pov_stream_delay_s: tournament.pov_stream_delay_s ?? 0,
-    division_grid_version_id: tournament.division_grid_version_id ?? null
+    division_grid_version_id: tournament.division_grid_version_id ?? null,
+    prize_pool: getPrizePoolForm(tournament.prize_pool)
   };
 }
 
 // Every field `TournamentUpdateInput` can carry, keyed the same as
 // `TournamentFormState`. Kept in one place so the diff below and
 // `getTournamentForm` above cannot drift out of sync field-by-field.
-type TournamentUpdateValues = Required<Omit<TournamentUpdateInput, "description" | "rules" | "challonge_slug" | "division_grid_version_id">> & {
+type TournamentUpdateValues = Required<Omit<TournamentUpdateInput, "description" | "rules" | "challonge_slug" | "division_grid_version_id" | "prize_pool">> & {
   description: string | null;
   rules: string | null;
   challonge_slug: string | null;
   division_grid_version_id: number | null;
+  prize_pool: PrizePool | null;
 };
 
 function normalizeTournamentFormValues(form: TournamentFormState): TournamentUpdateValues {
@@ -98,7 +146,8 @@ function normalizeTournamentFormValues(form: TournamentFormState): TournamentUpd
     discord_dms_enabled: form.discord_dms_enabled,
     logs_official: form.logs_official,
     pov_stream_delay_s: form.pov_stream_delay_s,
-    division_grid_version_id: form.division_grid_version_id
+    division_grid_version_id: form.division_grid_version_id,
+    prize_pool: normalizePrizePool(form.prize_pool)
   };
 }
 

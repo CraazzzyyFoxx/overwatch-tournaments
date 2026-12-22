@@ -134,11 +134,12 @@ describe("sub-tabs", () => {
 });
 
 describe("settings sections", () => {
-  test("carries the thirteen sections in navigation order", () => {
+  test("carries every section in navigation order", () => {
     expect(SETTINGS_SECTIONS).toEqual([
       "general",
       // The published document is its own section: the editor needs the page to itself.
       "rules",
+      "prizes",
       "schedule",
       "roster",
       "registration",

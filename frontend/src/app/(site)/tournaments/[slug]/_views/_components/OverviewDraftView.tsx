@@ -42,13 +42,15 @@ export function OverviewDraftView({
   slug,
   aboutCard,
   formatCard,
-  linksCard
+  linksCard,
+  prizesCard
 }: Readonly<{
   tournament: Tournament;
   slug: string;
   aboutCard: React.ReactNode;
   formatCard: React.ReactNode;
   linksCard: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const { draft } = useTournamentInsights(tournament);
   const ontology =
@@ -65,7 +67,13 @@ export function OverviewDraftView({
     <AboutTournamentCard aboutCard={aboutCard} formatCard={formatCard} linksCard={linksCard} />
   );
 
-  if (!draft) return <div className="grid min-w-0 gap-4">{reference}</div>;
+  if (!draft)
+    return (
+      <div className="grid min-w-0 gap-4">
+        {prizesCard}
+        {reference}
+      </div>
+    );
   return (
     <DraftBody
       slug={slug}
@@ -74,6 +82,7 @@ export function OverviewDraftView({
       ontology={ontology}
       grid={grid}
       reference={reference}
+      prizesCard={prizesCard}
     />
   );
 }
@@ -84,7 +93,8 @@ function DraftBody({
   viewerId,
   ontology,
   grid,
-  reference
+  reference,
+  prizesCard
 }: Readonly<{
   slug: string;
   draft: TournamentDraft;
@@ -92,6 +102,7 @@ function DraftBody({
   ontology: Ontology;
   grid: DivisionGrid | DivisionGridVersion;
   reference: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const t = useTranslations("tournamentDetail");
   const roleName = useRoleCodeName(ontology);
@@ -235,6 +246,7 @@ function DraftBody({
                 />
               </div>
             </OverviewSection>
+            {prizesCard}
             <PoolCard pool={state.pool} ontology={ontology} grid={grid} />
           </>
         }

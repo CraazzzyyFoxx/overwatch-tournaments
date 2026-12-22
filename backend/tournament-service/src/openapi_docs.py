@@ -172,11 +172,11 @@ DOCS: dict[str, dict] = {
     # ── bespoke: tournament cover/logo (binary upload + delete) ────────────
     "rpc.tournament.tournaments.image_upload": {
         "summary": "Upload tournament image",
-        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Uploads a tournament's cover or logo to S3 and stores its URL; the slot path segment is 'cover' or 'logo'. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous image's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error. Answers the tournament with `stages`, `roster_shape`, `division_grid_version` and `rules`.",
+        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Uploads a tournament's cover or logo to S3 and stores its URL; the slot path segment is 'cover' or 'logo'. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous image's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error. Answers the tournament with `stages`, `roster_shape`, `division_grid_version`, `rules`, `prize_pool`, `sponsors` and `flow_nodes`.",
     },
     "rpc.tournament.tournaments.image_delete": {
         "summary": "Delete tournament image",
-        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a tournament's cover or logo URL, commits, then removes its objects from S3; the slot path segment is 'cover' or 'logo'. A failed S3 delete is logged and the request still succeeds. Answers the tournament with `stages`, `roster_shape`, `division_grid_version` and `rules`.",
+        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a tournament's cover or logo URL, commits, then removes its objects from S3; the slot path segment is 'cover' or 'logo'. A failed S3 delete is logged and the request still succeeds. Answers the tournament with `stages`, `roster_shape`, `division_grid_version`, `rules`, `prize_pool`, `sponsors` and `flow_nodes`.",
     },
     # ── generic CRUD engine: team ──────────────────────────────────────────
     "rpc.tournament.admin.create#team": {
@@ -500,6 +500,27 @@ DOCS: dict[str, dict] = {
     "rpc.tournament.admin.list#tournament_link": {
         "summary": "List tournament links",
         "description": "Permission: workspace `tournament_link.read`. Lists a tournament's links ordered by sort_order then id, optionally only the active ones.",
+    },
+    # ── tournament sponsors ────────────────────────────────────────────────
+    "rpc.tournament.admin.create#tournament_sponsor": {
+        "summary": "Create tournament sponsor",
+        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Adds a sponsor (name, optional label, link and order) to a tournament; its logo is uploaded separately. Public reads list a tournament's sponsors under the opt-in `sponsors` entity, ordered by sort_order then id. The tournament's public overview refreshes at once.",
+    },
+    "rpc.tournament.admin.update#tournament_sponsor": {
+        "summary": "Update tournament sponsor",
+        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Updates a sponsor's name, label, link or order by id. The tournament's public overview refreshes at once.",
+    },
+    "rpc.tournament.sponsors.delete": {
+        "summary": "Delete tournament sponsor",
+        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Deletes a sponsor by id (204 no body) for good, then removes its logo from S3; a failed S3 delete is logged and the request still succeeds.",
+    },
+    "rpc.tournament.sponsors.logo_upload": {
+        "summary": "Upload tournament sponsor logo",
+        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Uploads a sponsor's logo to S3 and stores its URL. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous logo's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error.",
+    },
+    "rpc.tournament.sponsors.logo_delete": {
+        "summary": "Delete tournament sponsor logo",
+        "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a sponsor's logo URL, commits, then removes its objects from S3; a failed S3 delete is logged and the request still succeeds.",
     },
     # ── bespoke: tournament archive ────────────────────────────────────────
     "rpc.tournament.tournament_archive": {

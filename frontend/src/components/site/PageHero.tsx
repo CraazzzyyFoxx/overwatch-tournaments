@@ -224,6 +224,8 @@ interface PageHeroProps {
   asideFlush?: boolean;
   /** Optional mono "stamp" row at the bottom of the left column. */
   stamp?: React.ReactNode;
+  /** A full-width band along the frame's bottom edge; brings its own padding and ground. */
+  footer?: React.ReactNode;
   className?: string;
   titleClassName?: string;
   /** Vertical alignment of the two columns. */
@@ -249,6 +251,7 @@ export function PageHero({
   aside,
   asideFlush = false,
   stamp,
+  footer,
   className,
   titleClassName,
   align = "end",
@@ -351,6 +354,7 @@ export function PageHero({
           </div>
         ) : null}
       </div>
+      {footer}
     </HeroFrame>
   );
 }

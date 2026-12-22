@@ -3752,6 +3752,15 @@
       "mapStats": "Map stats",
       "matchPage": "Match page"
     },
+    "prizes": {
+      "title": "Prize pool",
+      "place": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} place",
+      "places": "Places {from}–{to}",
+      "each": "{amount} each"
+    },
+    "sponsors": {
+      "title": "Sponsors"
+    },
     "podium": {
       "label": "Final placements",
       "place1": "Champion",
@@ -10989,6 +10998,7 @@
       "sections": {
         "general": "General",
         "rules": "Rules",
+        "prizes": "Prizes and sponsors",
         "schedule": "Schedule",
         "roster": "Roster shape",
         "registration": "Registration",
@@ -11285,6 +11295,48 @@
       "finished": "Mark tournament as finished",
       "logsOfficial": "Accept match logs as official results",
       "logsOfficialDescription": "An uploaded log decides a game that has no accepted result yet, from the placements it shows. Accepted, confirmed or admin results are never overwritten; reopen a game to correct it."
+    },
+    "prizes": {
+      "title": "Prize pool",
+      "total": "Total",
+      "totalHint": "Shown in the tournament header and in the tournaments list. Without a total they show nothing.",
+      "currency": "Currency",
+      "split": "Prizes by place",
+      "splitHint": "The amount is for each place: 5–8 with 1,000 means 1,000 for every one of those teams. A prize can also be described in words, instead of money or on top of it.",
+      "placeFrom": "From place",
+      "placeTo": "To place",
+      "amount": "Amount, {currency}",
+      "text": "Prize in words",
+      "textPlaceholder": "For example, a skin of your choice",
+      "addPlace": "Add place",
+      "removePlace": "Remove place",
+      "repeated": "Place {place} is listed twice. The pool cannot be saved with this split.",
+      "left": "Not split yet: {amount}",
+      "over": "The split exceeds the total by {amount}"
+    },
+    "sponsors": {
+      "title": "Sponsors",
+      "hint": "Logos run in a strip under the tournament header. PNG, WebP, JPEG or GIF up to 5 MB; the site's background is dark, so a black logo cannot be seen on it.",
+      "logo": "Logo",
+      "changeLogo": "Change logo: {name}",
+      "name": "Name",
+      "label": "Caption",
+      "labelPlaceholder": "For example, general partner",
+      "url": "Link",
+      "order": "Order",
+      "add": "Add sponsor",
+      "edit": "Edit",
+      "delete": "Delete",
+      "empty": "No sponsors yet.",
+      "editTitle": "Edit sponsor",
+      "dialogDescription": "Upload the logo in the table once the sponsor is saved. Without one the name is shown.",
+      "saving": "Saving…",
+      "saved": "Sponsor saved",
+      "deleted": "Sponsor deleted",
+      "deleteError": "Could not delete the sponsor",
+      "logoError": "Could not change the logo",
+      "deleteTitle": "Delete sponsor?",
+      "deleteDescription": "“{name}” and its logo will disappear from the tournament page. This cannot be undone."
     },
     "povStreams": {
       "title": "Participant streams",
@@ -14584,6 +14636,7 @@
       "breadcrumbSettings": "Settings",
       "breadcrumbGeneral": "General",
       "breadcrumbRules": "Rules & scoring",
+      "breadcrumbPrizes": "Prizes and sponsors",
       "breadcrumbSchedule": "Schedule",
       "breadcrumbPreGame": "Pre-game phase",
       "breadcrumbReportForm": "Match report form",

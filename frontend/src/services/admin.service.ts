@@ -13,7 +13,8 @@ import {
   PickBanKind,
   PickBanState,
   PickBanSubmissionItem,
-  TournamentImageSlot
+  TournamentImageSlot,
+  TournamentSponsor
 } from "@/types/tournament.types";
 import { Team, Player } from "@/types/team.types";
 import { Encounter, Match } from "@/types/encounter.types";
@@ -33,6 +34,7 @@ import type {
 import {
   TournamentCreateInput,
   TournamentUpdateInput,
+  TournamentSponsorInput,
   TournamentPreviewAccessEntry,
   TournamentReadiness,
   StageCreateInput,
@@ -373,6 +375,50 @@ class AdminService {
     await apiFetch(`/api/v1/admin/tournament-links/${linkId}`, {
       method: "DELETE"
     });
+  }
+
+  // ─── Tournament sponsors ───────────────────────────────────────────────────
+  // Read off the tournament itself (`sponsors`), so there is no list call.
+
+  async createSponsor(
+    tournamentId: number,
+    data: TournamentSponsorInput
+  ): Promise<TournamentSponsor> {
+    const response = await apiFetch("/api/v1/admin/tournament-sponsors", {
+      method: "POST",
+      body: { tournament_id: tournamentId, ...data }
+    });
+    return response.json();
+  }
+
+  async updateSponsor(sponsorId: number, data: TournamentSponsorInput): Promise<TournamentSponsor> {
+    const response = await apiFetch(`/api/v1/admin/tournament-sponsors/${sponsorId}`, {
+      method: "PATCH",
+      body: data
+    });
+    return response.json();
+  }
+
+  /** For good: the row and the logo's file. */
+  async deleteSponsor(sponsorId: number): Promise<void> {
+    await apiFetch(`/api/v1/admin/tournament-sponsors/${sponsorId}`, { method: "DELETE" });
+  }
+
+  async uploadSponsorLogo(sponsorId: number, file: File): Promise<TournamentSponsor> {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await apiFetch(`/api/v1/admin/tournament-sponsors/${sponsorId}/logo`, {
+      method: "POST",
+      body: formData
+    });
+    return response.json();
+  }
+
+  async deleteSponsorLogo(sponsorId: number): Promise<TournamentSponsor> {
+    const response = await apiFetch(`/api/v1/admin/tournament-sponsors/${sponsorId}/logo`, {
+      method: "DELETE"
+    });
+    return response.json();
   }
 
   // ─── Team CRUD ─────────────────────────────────────────────────────────────

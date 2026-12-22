@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`notifgame01`** (201 revisions in `backend/migrations/versions/`).
+Alembic head: **`prize01`** (202 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1506,6 +1506,7 @@ erDiagram
         bigint division_grid_version_id FK "nullable"
         varchar cover_image_url "nullable"
         varchar logo_url "nullable"
+        jsonb prize_pool "nullable"
     }
     TOURNAMENT_TOURNAMENT_LINK {
         bigint id PK
@@ -1524,6 +1525,17 @@ erDiagram
         timestamptz updated_at "nullable"
         bigint tournament_id FK
         bigint auth_user_id FK
+    }
+    TOURNAMENT_TOURNAMENT_SPONSOR {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint tournament_id FK
+        varchar(100) name
+        varchar(100) label "nullable"
+        text url "nullable"
+        varchar logo_url "nullable"
+        int sort_order
     }
     TOURNAMENT_VOICE_CHANNEL {
         bigint id PK
@@ -1645,6 +1657,7 @@ erDiagram
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_TEAM : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_TOURNAMENT_LINK : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_TOURNAMENT_PREVIEW_ACCESS : "tournament_id"
+    TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_TOURNAMENT_SPONSOR : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_VOICE_CHANNEL : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o| TOURNAMENT_ENCOUNTER_REPORT_FORM : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o| TOURNAMENT_PARTICIPANT_RESULT : "tournament_id"

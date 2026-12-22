@@ -8370,6 +8370,84 @@ export interface paths {
         patch: operations["patch__api_v1_admin_tournament_links__link_id_"];
         trace?: never;
     };
+    "/api/v1/admin/tournament-sponsors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create tournament sponsor
+         * @description Permission: workspace `tournament.update` on the tournament's workspace. Adds a sponsor (name, optional label, link and order) to a tournament; its logo is uploaded separately. Public reads list a tournament's sponsors under the opt-in `sponsors` entity, ordered by sort_order then id. The tournament's public overview refreshes at once.
+         *
+         *     RPC subject: `rpc.tournament.admin.create`
+         */
+        post: operations["post__api_v1_admin_tournament_sponsors"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tournament-sponsors/{sponsor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete tournament sponsor
+         * @description Permission: workspace `tournament.update` on the tournament's workspace. Deletes a sponsor by id (204 no body) for good, then removes its logo from S3; a failed S3 delete is logged and the request still succeeds.
+         *
+         *     RPC subject: `rpc.tournament.sponsors.delete`
+         */
+        delete: operations["delete__api_v1_admin_tournament_sponsors__sponsor_id_"];
+        options?: never;
+        head?: never;
+        /**
+         * Update tournament sponsor
+         * @description Permission: workspace `tournament.update` on the tournament's workspace. Updates a sponsor's name, label, link or order by id. The tournament's public overview refreshes at once.
+         *
+         *     RPC subject: `rpc.tournament.admin.update`
+         */
+        patch: operations["patch__api_v1_admin_tournament_sponsors__sponsor_id_"];
+        trace?: never;
+    };
+    "/api/v1/admin/tournament-sponsors/{sponsor_id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload tournament sponsor logo
+         * @description Permission: workspace `tournament.update` on the tournament's workspace. Uploads a sponsor's logo to S3 and stores its URL. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous logo's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error.
+         *
+         *     RPC subject: `rpc.tournament.sponsors.logo_upload`
+         */
+        post: operations["post__api_v1_admin_tournament_sponsors__sponsor_id__logo"];
+        /**
+         * Delete tournament sponsor logo
+         * @description Permission: workspace `tournament.update` on the tournament's workspace. Clears a sponsor's logo URL, commits, then removes its objects from S3; a failed S3 delete is logged and the request still succeeds.
+         *
+         *     RPC subject: `rpc.tournament.sponsors.logo_delete`
+         */
+        delete: operations["delete__api_v1_admin_tournament_sponsors__sponsor_id__logo"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tournaments": {
         parameters: {
             query?: never;
@@ -8609,14 +8687,14 @@ export interface paths {
         put?: never;
         /**
          * Upload tournament image
-         * @description Permission: workspace `tournament.update` on the tournament's workspace. Uploads a tournament's cover or logo to S3 and stores its URL; the slot path segment is 'cover' or 'logo'. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous image's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error. Answers the tournament with `stages`, `roster_shape`, `division_grid_version` and `rules`.
+         * @description Permission: workspace `tournament.update` on the tournament's workspace. Uploads a tournament's cover or logo to S3 and stores its URL; the slot path segment is 'cover' or 'logo'. The gateway refuses a multipart body over 5 MiB + 64 KiB (400); an image over 5 MiB or a body that is not valid base64 is 422. The previous image's objects are deleted only after the new URL commits, and a failed cleanup is logged, not an error. Answers the tournament with `stages`, `roster_shape`, `division_grid_version`, `rules`, `prize_pool`, `sponsors` and `flow_nodes`.
          *
          *     RPC subject: `rpc.tournament.tournaments.image_upload`
          */
         post: operations["post__api_v1_admin_tournaments__tournament_id__images__slot_"];
         /**
          * Delete tournament image
-         * @description Permission: workspace `tournament.update` on the tournament's workspace. Clears a tournament's cover or logo URL, commits, then removes its objects from S3; the slot path segment is 'cover' or 'logo'. A failed S3 delete is logged and the request still succeeds. Answers the tournament with `stages`, `roster_shape`, `division_grid_version` and `rules`.
+         * @description Permission: workspace `tournament.update` on the tournament's workspace. Clears a tournament's cover or logo URL, commits, then removes its objects from S3; the slot path segment is 'cover' or 'logo'. A failed S3 delete is logged and the request still succeeds. Answers the tournament with `stages`, `roster_shape`, `division_grid_version`, `rules`, `prize_pool`, `sponsors` and `flow_nodes`.
          *
          *     RPC subject: `rpc.tournament.tournaments.image_delete`
          */
@@ -21111,6 +21189,50 @@ export interface components {
             workspace_member_id: number;
         };
         /**
+         * PrizePlace
+         * @description What one place, or each place of a range (``5``-``8``), wins: money, a described prize or both.
+         */
+        "tournament.PrizePlace": {
+            /**
+             * Amount
+             * @default null
+             */
+            amount: number | null;
+            /** Place From */
+            place_from: number;
+            /** Place To */
+            place_to: number;
+            /**
+             * Text
+             * @default null
+             */
+            text: string | null;
+        };
+        /**
+         * PrizePool
+         * @description A tournament's prize pool: a total, a split by place, or both.
+         *
+         *     The total is the organizer's own number, never the sum of the places: a pool
+         *     is announced before it is split, so the two may disagree.
+         */
+        "tournament.PrizePool": {
+            /**
+             * Amount
+             * @default null
+             */
+            amount: number | null;
+            /**
+             * Currency
+             * @enum {string}
+             */
+            currency: TournamentPrizePoolCurrency;
+            /**
+             * Places
+             * @default []
+             */
+            places: components["schemas"]["tournament.PrizePlace"][];
+        };
+        /**
          * RawSourceStatus
          * @enum {string}
          */
@@ -22930,6 +23052,8 @@ export interface components {
              * @default 0
              */
             pov_stream_delay_s: number;
+            /** @default null */
+            prize_pool: components["schemas"]["tournament.PrizePool"] | null;
             /**
              * Registrations Count
              * @default null
@@ -22955,6 +23079,11 @@ export interface components {
             /** Slug */
             slug: string;
             /**
+             * Sponsors
+             * @default []
+             */
+            sponsors: components["schemas"]["tournament.TournamentSponsorRead"][];
+            /**
              * Stages
              * @default []
              */
@@ -22972,6 +23101,23 @@ export interface components {
             teams_count: number | null;
             /** Workspace Id */
             workspace_id: number;
+        };
+        /** TournamentSponsorRead */
+        "tournament.TournamentSponsorRead": {
+            /** Id */
+            id: number;
+            /** Label */
+            label: string | null;
+            /** Logo Url */
+            logo_url: string | null;
+            /** Name */
+            name: string;
+            /** Sort Order */
+            sort_order: number;
+            /** Tournament Id */
+            tournament_id: number;
+            /** Url */
+            url: string | null;
         };
         /** TournamentStatistics */
         "tournament.TournamentStatistics": {
@@ -33423,6 +33569,51 @@ export interface components {
             /** Tournament Id */
             tournament_id: number;
         };
+        /** TournamentSponsorCreate */
+        "tournament.TournamentSponsorCreate": {
+            /**
+             * Label
+             * @default null
+             */
+            label: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order: number;
+            /** Tournament Id */
+            tournament_id: number;
+            /**
+             * Url
+             * @default null
+             */
+            url: string | null;
+        };
+        /** TournamentSponsorUpdate */
+        "tournament.TournamentSponsorUpdate": {
+            /**
+             * Label
+             * @default null
+             */
+            label: string | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Sort Order
+             * @default null
+             */
+            sort_order: number | null;
+            /**
+             * Url
+             * @default null
+             */
+            url: string | null;
+        };
         /** TournamentUpdate */
         "tournament.TournamentUpdate": {
             /**
@@ -33485,6 +33676,8 @@ export interface components {
              * @default null
              */
             pov_stream_delay_s: number | null;
+            /** @default null */
+            prize_pool: components["schemas"]["tournament.PrizePool"] | null;
             /**
              * Rules
              * @default null
@@ -65929,6 +66122,407 @@ export interface operations {
             };
         };
     };
+    post__api_v1_admin_tournament_sponsors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["tournament.TournamentSponsorCreate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentSponsorRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete__api_v1_admin_tournament_sponsors__sponsor_id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sponsor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch__api_v1_admin_tournament_sponsors__sponsor_id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sponsor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["tournament.TournamentSponsorUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentSponsorRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_admin_tournament_sponsors__sponsor_id__logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sponsor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentSponsorRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete__api_v1_admin_tournament_sponsors__sponsor_id__logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sponsor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentSponsorRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post__api_v1_admin_tournaments: {
         parameters: {
             query?: never;
@@ -86577,6 +87171,14 @@ export enum TournamentMatchImportWarningReadCode {
 export enum TournamentPickBanKind {
     map = "map",
     hero = "hero"
+}
+export enum TournamentPrizePoolCurrency {
+    RUB = "RUB",
+    USD = "USD",
+    EUR = "EUR",
+    KZT = "KZT",
+    BYN = "BYN",
+    UAH = "UAH"
 }
 export enum TournamentRawSourceStatus {
     available = "available",

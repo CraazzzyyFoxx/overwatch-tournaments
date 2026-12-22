@@ -34,6 +34,7 @@ const SETTINGS_SECTION_FIELDS = {
   // One field, and deliberately alone: the published document is the section.
   // Saving the rules must not rewrite the results flags in the audit trail, nor the reverse.
   rules: ["rules"],
+  prizes: ["prize_pool"],
   schedule: ["start_date", "end_date", "auto_transitions_enabled"],
   challonge: ["challonge_slug"],
   // Sits beside the stream links: the delay the rules require of a POV stream.

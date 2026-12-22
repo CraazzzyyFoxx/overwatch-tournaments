@@ -53,4 +53,10 @@ var AdminCrudRoutes = []edge.RouteSpec{
 	{Method: "POST", Pattern: "/api/v1/admin/tournament-links", Queue: "rpc.tournament.admin.create", Entity: "tournament_link", Action: "create", Body: true, Auth: edge.AuthRequired, Success: 201},
 	{Method: "PATCH", Pattern: "/api/v1/admin/tournament-links/{link_id}", Queue: "rpc.tournament.admin.update", Entity: "tournament_link", Action: "update", IDParam: "link_id", Body: true, Auth: edge.AuthRequired},
 	{Method: "DELETE", Pattern: "/api/v1/admin/tournament-links/{link_id}", Queue: "rpc.tournament.admin.delete", Entity: "tournament_link", Action: "delete", IDParam: "link_id", Auth: edge.AuthRequired, Success: 204},
+	// tournament_sponsor: both deletes are typed methods, not the generic engine — they remove the logo's files too.
+	// The logo upload is multipart (binary.go + BinaryDocRoutes).
+	{Method: "POST", Pattern: "/api/v1/admin/tournament-sponsors", Queue: "rpc.tournament.admin.create", Entity: "tournament_sponsor", Action: "create", Body: true, Auth: edge.AuthRequired, Success: 201},
+	{Method: "PATCH", Pattern: "/api/v1/admin/tournament-sponsors/{sponsor_id}", Queue: "rpc.tournament.admin.update", Entity: "tournament_sponsor", Action: "update", IDParam: "sponsor_id", Body: true, Auth: edge.AuthRequired},
+	{Method: "DELETE", Pattern: "/api/v1/admin/tournament-sponsors/{sponsor_id}", Queue: "rpc.tournament.sponsors.delete", IDParam: "sponsor_id", Auth: edge.AuthRequired, Success: 204},
+	{Method: "DELETE", Pattern: "/api/v1/admin/tournament-sponsors/{sponsor_id}/logo", Queue: "rpc.tournament.sponsors.logo_delete", IDParam: "sponsor_id", Auth: edge.AuthRequired},
 }

@@ -39,7 +39,8 @@ export function OverviewPreStartView({
   aboutCard,
   formatCard,
   linksCard,
-  phasesCard
+  phasesCard,
+  prizesCard
 }: Readonly<{
   tournament: Tournament;
   slug: string;
@@ -48,6 +49,7 @@ export function OverviewPreStartView({
   formatCard: React.ReactNode;
   linksCard: React.ReactNode;
   phasesCard: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const overviewHref = `/tournaments/${slug}`;
   const shown = displayStatus(tournament);
@@ -65,7 +67,15 @@ export function OverviewPreStartView({
       {phase === "announcement" ? (
         // Nothing is filling yet: when registration opens beside the schedule, then the reference, full width.
         <>
-          <CardColumns main={<AnnouncementCard tournament={tournament} />} side={phasesCard} />
+          <CardColumns
+            main={<AnnouncementCard tournament={tournament} />}
+            side={
+              <>
+                {phasesCard}
+                {prizesCard}
+              </>
+            }
+          />
           <AboutTournamentCard
             aboutCard={aboutCard}
             formatCard={formatCard}
@@ -105,6 +115,7 @@ export function OverviewPreStartView({
                 capacity={registrationList?.max_participants ?? null}
                 teamRegistration={registrationIntake(tournament) === "team"}
               />
+              {prizesCard}
               {phase === "registration" ? (
                 <LatestCard active={active} ontology={ontology} />
               ) : (

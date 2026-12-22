@@ -151,6 +151,7 @@ from .tournament import (
     TournamentPreviewAccessRepository,
     TournamentRecalculationStateRepository,
     TournamentRepository,
+    TournamentSponsorRepository,
 )
 from .workspace import (
     PermissionRepository,
@@ -313,6 +314,7 @@ __all__ = (
     "TournamentPreviewAccessRepository",
     "TournamentRecalculationStateRepository",
     "TournamentRepository",
+    "TournamentSponsorRepository",
     "UserBalancerConfigRepository",
     "UserMergeAuditRepository",
     "UserPermissionDenyRepository",
