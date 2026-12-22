@@ -115,9 +115,24 @@ ROLE = DimensionSpec(
     "single",
     True,
     (
-        RoleSpec("vanguard", "Vanguard", {"icon": "/disciplines/marvel_rivals/roles/vanguard.png"}),
-        RoleSpec("duelist", "Duelist", {"icon": "/disciplines/marvel_rivals/roles/duelist.png"}),
-        RoleSpec("strategist", "Strategist", {"icon": "/disciplines/marvel_rivals/roles/strategist.png"}),
+        RoleSpec(
+            "vanguard",
+            "Vanguard",
+            {"icon": "/disciplines/marvel_rivals/roles/vanguard.png"},
+            names={"ru": "Авангард"},
+        ),
+        RoleSpec(
+            "duelist",
+            "Duelist",
+            {"icon": "/disciplines/marvel_rivals/roles/duelist.png"},
+            names={"ru": "Дуэлянт"},
+        ),
+        RoleSpec(
+            "strategist",
+            "Strategist",
+            {"icon": "/disciplines/marvel_rivals/roles/strategist.png"},
+            names={"ru": "Стратег"},
+        ),
     ),
 )
 ROLE_QUEUE_6V6 = TeamFormatPreset(
