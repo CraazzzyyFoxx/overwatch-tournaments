@@ -108,8 +108,10 @@ def register(broker: Any, logger: Any) -> None:
                 entity_id=sponsor_id,
                 before={"id": sponsor_id},
             )
-            await tournament_sponsor_service.delete_sponsor(session, sponsor_id)
-            await delete_old_avatar(await get_s3(), entity_type="tournament_sponsors", entity_id=sponsor_id, keep=None)
+            if await tournament_sponsor_service.delete_sponsor(session, sponsor_id):
+                await delete_old_avatar(
+                    await get_s3(), entity_type="tournament_sponsors", entity_id=sponsor_id, keep=None
+                )
             return None
 
         return await _run(logger, op)

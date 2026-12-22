@@ -45,11 +45,14 @@ class TournamentSponsorService:
         sponsor.logo_url = url
         return await self._save(session, sponsor)
 
-    async def delete_sponsor(self, session: AsyncSession, sponsor_id: int) -> None:
+    async def delete_sponsor(self, session: AsyncSession, sponsor_id: int) -> str | None:
+        """The deleted sponsor's logo URL: its file is the caller's to remove."""
         sponsor = await self._get(session, sponsor_id)
+        logo_url = sponsor.logo_url
         await _invalidate(session, sponsor.tournament_id)
         await self.sponsor_repo.delete(session, sponsor)
         await session.commit()
+        return logo_url
 
     async def _save(self, session: AsyncSession, sponsor: models.TournamentSponsor) -> models.TournamentSponsor:
         await _invalidate(session, sponsor.tournament_id)

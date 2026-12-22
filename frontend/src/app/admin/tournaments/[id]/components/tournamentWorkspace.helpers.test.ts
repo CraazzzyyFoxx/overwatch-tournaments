@@ -94,6 +94,15 @@ describe("getTournamentUpdatePayload", () => {
     expect(getTournamentUpdatePayload(form(), current)).toEqual({ prize_pool: null });
   });
 
+  it("has nothing left to save once prizes entered out of order come back sorted", () => {
+    const first = { place_from: 1, place_to: 1, amount: 700, text: "" };
+    const second = { place_from: 2, place_to: 2, amount: 300, text: "" };
+    const pool = (places: (typeof first)[]) =>
+      form({ prize_pool: { currency: "RUB", amount: null, places } });
+
+    expect(getTournamentUpdatePayload(pool([second, first]), pool([first, second]))).toEqual({});
+  });
+
   it("treats a blanked rules document as an explicit unpublish", () => {
     const initial = form({ rules: "## Format\n\nBest of 3." });
 

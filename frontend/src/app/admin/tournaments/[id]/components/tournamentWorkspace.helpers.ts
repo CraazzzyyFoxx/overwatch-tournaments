@@ -81,11 +81,15 @@ function getPrizePoolForm(pool: PrizePool | null | undefined): PrizePoolForm {
   };
 }
 
-/** What the form saves: a row with neither money nor text is not a prize yet, and nothing at all is no pool. */
+/**
+ * What the form saves: a row with neither money nor text is not a prize yet, and nothing at all is no pool.
+ * Rows go by place, as the server stores them, so rows entered out of order do not stay "unsaved".
+ */
 export function normalizePrizePool(form: PrizePoolForm): PrizePool | null {
   const places = form.places
     .map((row) => ({ ...row, text: row.text.trim() || null }))
-    .filter((row) => row.amount !== null || row.text !== null);
+    .filter((row) => row.amount !== null || row.text !== null)
+    .sort((a, b) => a.place_from - b.place_from);
   if (form.amount === null && places.length === 0) return null;
   return { currency: form.currency, amount: form.amount, places };
 }
