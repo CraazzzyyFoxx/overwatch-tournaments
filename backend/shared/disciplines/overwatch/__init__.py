@@ -165,9 +165,24 @@ PLAYER_ROLE = DimensionSpec(
     True,
     # Design-book role hues (tank 209°, damage 337°, support 150°), the same as frontend overwatch/role-hues.css.
     (
-        RoleSpec("tank", "Tank", {"icon": "/disciplines/overwatch/roles/tank.svg", "color": "#5da8ef"}),
-        RoleSpec("damage", "Damage", {"icon": "/disciplines/overwatch/roles/damage.svg", "color": "#ef6298"}),
-        RoleSpec("support", "Support", {"icon": "/disciplines/overwatch/roles/support.svg", "color": "#3fca85"}),
+        RoleSpec(
+            "tank",
+            "Tank",
+            {"icon": "/disciplines/overwatch/roles/tank.svg", "color": "#5da8ef"},
+            names={"ru": "Танк"},
+        ),
+        RoleSpec(
+            "damage",
+            "Damage",
+            {"icon": "/disciplines/overwatch/roles/damage.svg", "color": "#ef6298"},
+            names={"ru": "Дамаг"},
+        ),
+        RoleSpec(
+            "support",
+            "Support",
+            {"icon": "/disciplines/overwatch/roles/support.svg", "color": "#3fca85"},
+            names={"ru": "Саппорт"},
+        ),
     ),
 )
 

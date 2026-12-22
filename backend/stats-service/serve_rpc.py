@@ -42,6 +42,9 @@ from src.rpc import (
     rank as rpc_rank,
 )
 from src.rpc import (
+    recap as rpc_recap,
+)
+from src.rpc import (
     statistics as rpc_statistics,
 )
 from src.rpc import (
@@ -59,6 +62,7 @@ _outbox_scheduler = IntervalScheduler(job_id="event_outbox_drain", label="Outbox
 
 rpc_logs.register(broker, logger)
 rpc_rank.register(broker, logger)
+rpc_recap.register(broker, logger)
 rpc_achievements.register(broker, logger)
 rpc_misc.register(broker, logger)
 rpc_impact.register(broker, logger)

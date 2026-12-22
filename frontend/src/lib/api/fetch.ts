@@ -78,11 +78,13 @@ interface DomainBehavior {
  * Domains that are NOT workspace-scoped: the server resolves the audience from
  * the credential instead. Identity is per-credential; the inbox and the
  * announcement feed are per-user unions of every workspace the caller belongs
- * to, so injecting one workspace id would narrow them wrongly. All three are
+ * to, so injecting one workspace id would narrow them wrongly. The recap
+ * has its own explicit year and scope selection. All of these domains are
  * also never cached — a stale answer here is a wrong answer (a signed-out
  * viewer seeing the previous account's profile).
  */
 const UNSCOPED_DOMAINS: Record<string, true> = {
+  recap: true,
   auth: true,
   notifications: true,
   announcements: true

@@ -129,13 +129,14 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             ws = await c.analytics_context(session, _compare_scope(data), stats.discipline)
             qp = build_query_model(schemas.UserCompareQueryParams, data.get("query"))
-            return await stats.get_compare_cached(
-                session,
-                c.require_id(data),
-                schemas.UserCompareParams.from_query_params(qp),
-                grid=ws.grid,
-                workspace_id=ws.id,
-            )
+            async with c.olap(session) as olap:
+                return await stats.get_compare_cached(
+                    olap,
+                    c.require_id(data),
+                    schemas.UserCompareParams.from_query_params(qp),
+                    grid=ws.grid,
+                    workspace_id=ws.id,
+                )
 
         return await c.envelope(logger, "users.compare", op, session_factory=_SF)
 
@@ -146,13 +147,14 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             ws = await c.analytics_context(session, _compare_scope(data), stats.discipline)
             qp = build_query_model(schemas.UserCharacterCompareQueryParams, data.get("query"))
-            return await stats.get_hero_compare_cached(
-                session,
-                c.require_id(data),
-                schemas.UserCharacterCompareParams.from_query_params(qp),
-                grid=ws.grid,
-                workspace_id=ws.id,
-            )
+            async with c.olap(session) as olap:
+                return await stats.get_hero_compare_cached(
+                    olap,
+                    c.require_id(data),
+                    schemas.UserCharacterCompareParams.from_query_params(qp),
+                    grid=ws.grid,
+                    workspace_id=ws.id,
+                )
 
         return await c.envelope(logger, "users.compare_characters", op, session_factory=_SF)
 
@@ -311,14 +313,15 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
                 codes = [enums.LogStatsName(s) for s in raw_stats]
             except ValueError as exc:
                 raise HTTPException(status_code=422, detail=f"invalid stats value: {exc}") from exc
-            return await stats.get_heroes(
-                session,
-                c.require_id(data),
-                pagination.PaginationParams.from_query_params(qp),
-                codes,
-                tournament_id=c.q1(data, "tournament_id", int),
-                workspace_id=_ws_id(data),
-            )
+            async with c.olap(session) as olap:
+                return await stats.get_heroes(
+                    olap,
+                    c.require_id(data),
+                    pagination.PaginationParams.from_query_params(qp),
+                    codes,
+                    tournament_id=c.q1(data, "tournament_id", int),
+                    workspace_id=_ws_id(data),
+                )
 
         return await c.envelope(logger, "users.characters", op, session_factory=_SF)
 

@@ -3,11 +3,15 @@
 // Carried over from `TournamentSettingsTab.behavior.test`. The Discord channel
 // is its own resource, not a field of the tournament: saving it must not write
 // the tournament, and a channel that was never chosen must not be saved at all.
+// It exists only for a game whose logs the bot reads; one bound earlier to any
+// other game can only be removed.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LOL_METADATA, OW_METADATA } from "@/test/discipline-metadata";
+import type { DisciplineMetadata } from "@/types/discipline.types";
 import type { Tournament } from "@/types/tournament.types";
 import DiscordSettingsPage from "./page";
 
@@ -19,6 +23,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const getTournament = vi.fn();
 const getDiscordChannel = vi.fn();
 const setDiscordChannel = vi.fn();
+const deleteDiscordChannel = vi.fn();
+const disciplineMetadata = vi.fn();
 const updateTournament = vi.fn();
 const getVoice = vi.fn();
 const putVoice = vi.fn();
@@ -32,9 +38,13 @@ vi.mock("@/services/admin.service", () => ({
     getVoice: (...args: unknown[]) => getVoice(...args),
     putVoice: (...args: unknown[]) => putVoice(...args),
     syncVoice: vi.fn(),
-    deleteDiscordChannel: vi.fn(),
+    deleteDiscordChannel: (...args: unknown[]) => deleteDiscordChannel(...args),
     backfillDiscordChannel: vi.fn()
   }
+}));
+
+vi.mock("@/services/discipline.service", () => ({
+  default: { metadata: (...args: unknown[]) => disciplineMetadata(...args) }
 }));
 
 vi.mock("next/navigation", () => ({
@@ -80,6 +90,7 @@ const TOURNAMENT = {
   workspace_id: 1,
   name: "OWT 64",
   slug: "owt-64",
+  discipline: "overwatch",
   status: "live",
   stages: []
 } as unknown as Tournament;
@@ -199,6 +210,8 @@ beforeEach(() => {
   getTournament.mockReset().mockResolvedValue(TOURNAMENT);
   getDiscordChannel.mockReset().mockResolvedValue(null);
   setDiscordChannel.mockReset().mockResolvedValue(undefined);
+  deleteDiscordChannel.mockReset().mockResolvedValue(undefined);
+  disciplineMetadata.mockReset().mockResolvedValue(OW_METADATA);
   updateTournament.mockReset().mockResolvedValue(TOURNAMENT);
 });
 
@@ -245,6 +258,68 @@ describe("Settings › Discord", () => {
 
     expect(setDiscordChannel).not.toHaveBeenCalled();
     expect(dialogForm.querySelector("[role=alert]")?.textContent).toContain("Pick the channel");
+  });
+
+  it("holds the match-log group back until the game is known to have one", async () => {
+    const { promise, resolve } = Promise.withResolvers<DisciplineMetadata>();
+    disciplineMetadata.mockReturnValue(promise);
+    await render();
+    expect(container.querySelector("#notifications")).toBeTruthy();
+    expect(container.querySelector("#match-logs")).toBeNull();
+
+    resolve(OW_METADATA);
+    await settle();
+    expect(container.querySelector("#match-logs")).toBeTruthy();
+  });
+
+  it("keeps the match-log group when the game could not be read", async () => {
+    disciplineMetadata.mockRejectedValue(new Error("down"));
+    await render();
+
+    expect(container.querySelector("#match-logs")).toBeTruthy();
+  });
+
+  describe("a game whose logs the bot does not read", () => {
+    beforeEach(() => {
+      getTournament.mockResolvedValue({ ...TOURNAMENT, discipline: "lol" });
+      disciplineMetadata.mockResolvedValue(LOL_METADATA);
+    });
+
+    it("has no match-log group", async () => {
+      await render();
+
+      expect(container.querySelector("#notifications")).toBeTruthy();
+      expect(container.querySelector("#match-logs")).toBeNull();
+    });
+
+    it("lets an already bound channel only be removed", async () => {
+      getDiscordChannel.mockResolvedValue({
+        id: 1,
+        tournament_id: 64,
+        channel_id: "987654321098765432",
+        channel_name: "lol-logs",
+        is_active: true
+      });
+      await render();
+
+      const group = container.querySelector("#match-logs")!;
+      expect(group.textContent).toContain("#lol-logs");
+      expect(group.textContent).toContain("does not read this game's match logs");
+      expect(group.textContent).not.toContain("Monitoring");
+      // The ID's copy button aside, removal is the only control.
+      expect(
+        [...group.querySelectorAll("button")].map((button) => button.textContent?.trim()).filter(Boolean)
+      ).toEqual(["Remove channel"]);
+      expect(group.querySelector('[aria-haspopup="menu"]')).toBeNull();
+
+      getDiscordChannel.mockResolvedValue(null);
+      await click(buttonByText("Remove channel"));
+      expect(deleteDiscordChannel).not.toHaveBeenCalled();
+      await click(buttonByText("Delete"));
+
+      expect(deleteDiscordChannel).toHaveBeenCalledWith(64);
+      expect(container.querySelector("#match-logs")).toBeNull();
+    });
   });
 
   it.each([

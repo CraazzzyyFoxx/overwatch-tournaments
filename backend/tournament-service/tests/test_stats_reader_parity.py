@@ -656,7 +656,8 @@ def assert_tournament_golden(actual: dict) -> None:
         (a match's own ``played_at`` was captured and stays), and the per-game person ``display`` every roster player
         gained (docs/users-identity.md §3.6). The
         golden's nested ``tournament`` objects already carried theirs and keep them. ``TournamentRead`` lost its
-        ``win_points``/``draw_points``/``loss_points`` after the capture (stagepts01): points live on the stage; and
+        ``win_points``/``draw_points``/``loss_points`` after the capture (stagepts01): points live on the stage;
+        ``prize_pool``/``sponsors`` came with prize01; and
         ``team_formation``/``draft_format_json`` (flowP7_01): the flow's formation node owns both."""
         if isinstance(value, dict):
             encounter = value.keys() >= {"scoring_preset", "tournament_id"}
@@ -676,6 +677,8 @@ def assert_tournament_golden(actual: dict) -> None:
                 "loss_points",
                 "team_formation",
                 "draft_format_json",
+                "prize_pool",
+                "sponsors",
                 *(("workspace_id", "discipline") if owner else ()),
                 *(("mode_id", "mode") if "map_id" in value else ()),
                 *(("played_at", "is_live", "is_final", "is_third_place") if encounter else ()),

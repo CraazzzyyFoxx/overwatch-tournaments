@@ -64,6 +64,11 @@ def _tuples_result(rows: list[tuple]) -> SimpleNamespace:
     return SimpleNamespace(all=lambda: rows)
 
 
+def _preview_check(total: int, touched: int) -> SimpleNamespace:
+    """What ``_is_untouched_preview`` reads: the stage's matches, and those past ``OPEN`` or ever seated."""
+    return SimpleNamespace(one=lambda: (total, touched))
+
+
 def _encounter(round_number: int, encounter_id: int, **overrides) -> tuple[SimpleNamespace, int]:
     """One row of that pair. ``slot_count`` is what makes it a duel; there is no
     home or away column to set."""
@@ -76,10 +81,9 @@ def _encounter(round_number: int, encounter_id: int, **overrides) -> tuple[Simpl
     return SimpleNamespace(**{**fields, **overrides}), round_number
 
 
-def _queued_session(results: list, *, seated: int = 0) -> SimpleNamespace:
+def _queued_session(results: list) -> SimpleNamespace:
     """A session whose ``execute`` hands back ``results`` in call order; a row
-    lock (``SELECT … FOR UPDATE``) returns nothing and consumes none of them.
-    ``seated`` is what the participation count behind the preview check answers."""
+    lock (``SELECT … FOR UPDATE``) returns nothing and consumes none of them."""
     queue = list(results)
 
     def execute(statement=None, *_a, **_kw):
@@ -89,7 +93,7 @@ def _queued_session(results: list, *, seated: int = 0) -> SimpleNamespace:
 
     return SimpleNamespace(
         execute=AsyncMock(side_effect=execute),
-        scalar=AsyncMock(return_value=seated),
+        scalar=AsyncMock(return_value=0),
         flush=AsyncMock(),
     )
 
@@ -298,7 +302,7 @@ class GenerateEncountersGuardTests(IsolatedAsyncioTestCase):
         )
         # The TBD bracket generated earlier: two semifinals, a final and bronze.
         existing = [_encounter(1, 10), _encounter(1, 11), _encounter(2, 12), _encounter(2, 13)]
-        session = _queued_session([_rows_result([(1, 4)]), _tuples_result(existing)])
+        session = _queued_session([_rows_result([(1, 4)]), _preview_check(4, 0), _tuples_result(existing)])
 
         with (
             patch.object(stage_service.stage_service, "get_stage", AsyncMock(return_value=stage)),
@@ -337,10 +341,9 @@ class GenerateEncountersGuardTests(IsolatedAsyncioTestCase):
             items=[_item(1, "Bracket")],
             **stage_regulation(),
         )
-        existing = [_encounter(1, 10), _encounter(1, 11), _encounter(2, 12)]
         # One participation anywhere in the stage -- live or retired -- means this
         # bracket was played, not previewed.
-        session = _queued_session([_rows_result([(1, 3)]), _tuples_result(existing)], seated=1)
+        session = _queued_session([_rows_result([(1, 3)]), _preview_check(3, 1)])
 
         with (
             patch.object(stage_service.stage_service, "get_stage", AsyncMock(return_value=stage)),
@@ -364,7 +367,7 @@ class GenerateEncountersGuardTests(IsolatedAsyncioTestCase):
         # A 4-team bracket was generated; 8 teams resolved. Reseeding in place
         # would leave half of them out, so it refuses and asks for a rebuild.
         existing = [_encounter(1, 10), _encounter(1, 11), _encounter(2, 12)]
-        session = _queued_session([_rows_result([(1, 3)]), _tuples_result(existing)])
+        session = _queued_session([_rows_result([(1, 3)]), _preview_check(3, 0), _tuples_result(existing)])
 
         with (
             patch.object(stage_service.stage_service, "get_stage", AsyncMock(return_value=stage)),

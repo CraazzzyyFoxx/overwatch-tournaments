@@ -95,6 +95,8 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     getTournamentWorkspaceQueryKeys(id).standingsTable,
     getTournamentWorkspaceQueryKeys(id).encounters,
     getTournamentWorkspaceQueryKeys(id).teams,
+    // Generating or regenerating an FFA stage gives its lobbies new ids.
+    tournamentQueryKeys.ffaAll(id),
   ],
   // A node's status moved: the flow graph in both its public and admin keys, and the tournament read whose
   // `flow_nodes` and derived `status` changed with it.

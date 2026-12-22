@@ -28,10 +28,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from shared.core import enums  # noqa: E402
 from shared.core.errors import BaseAPIException  # noqa: E402
-from shared.models.encounter import ScoringRule  # noqa: E402
+from shared.models.encounter import Encounter, ScoringRule  # noqa: E402
 from shared.models.platform.outbox import EventOutbox  # noqa: E402
 from shared.models.tenancy.workspace import Workspace  # noqa: E402
 from shared.models.tournament import (  # noqa: E402
+    BracketEncounter,
     Stage,
     StageItem,
     StageItemInput,
@@ -218,6 +219,60 @@ def test_a_team_cannot_move_into_another_stage(db_session) -> None:
     refused, group_a = asyncio.run(_run())
     assert refused.status_code == 400
     assert group_a == [(1, "a1"), (2, "a2"), (3, "a3"), (5, "a4")]
+
+
+def test_a_generated_bracket_keeps_its_lanes(db_session) -> None:
+    """Once a bracket has matches, its lanes neither change type nor go away; a rename still does."""
+
+    async def _run() -> tuple:
+        seeded = await _seed(db_session)
+        try:
+            playoffs = await db_session.get_one(Stage, (await db_session.get_one(StageItem, seeded.bracket)).stage_id)
+            tournament = await db_session.get_one(Tournament, seeded.tournament_id)
+            match = Encounter(
+                workspace_id=seeded.workspace_id,
+                discipline=tournament.discipline,
+                tournament_id=seeded.tournament_id,
+                scoring_rule_id=playoffs.scoring_rule_id,
+                name="TBD vs TBD",
+                slot_count=2,
+                status=enums.EncounterStatus.OPEN,
+            )
+            db_session.add(match)
+            await db_session.flush()
+            db_session.add(
+                BracketEncounter(
+                    encounter_id=match.id,
+                    tournament_id=seeded.tournament_id,
+                    stage_id=playoffs.id,
+                    stage_item_id=seeded.bracket,
+                    round=1,
+                )
+            )
+            await db_session.commit()
+            refusals = []
+            for attempt in (
+                lambda: stage_service.update_stage_item(
+                    db_session, seeded.bracket, schemas.StageItemUpdate(type=enums.StageItemType.BRACKET_UPPER)
+                ),
+                lambda: stage_service.delete_stage_item(db_session, seeded.bracket),
+            ):
+                with pytest.raises(BaseAPIException) as refused:
+                    await attempt()
+                await db_session.rollback()
+                refusals.append(refused.value.status_code)
+            renamed = await stage_service.update_stage_item(
+                db_session, seeded.bracket, schemas.StageItemUpdate(name="Playoff")
+            )
+            item = await db_session.get_one(StageItem, seeded.bracket)
+            await db_session.refresh(item)
+            return refusals, renamed.name, item.type
+        finally:
+            await _drop(db_session, seeded)
+
+    refusals, name, lane = asyncio.run(_run())
+    assert refusals == [409, 409]
+    assert (name, lane) == ("Playoff", enums.StageItemType.SINGLE_BRACKET)
 
 
 def test_seeding_answers_with_the_inputs_it_stored(db_session) -> None:

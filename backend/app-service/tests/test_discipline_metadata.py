@@ -162,7 +162,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
         by_code = {row["code"]: row for row in listed}
         # Deadlock and VALORANT have no open slot and no Full flex player (DisciplineSpec.flex).
         self.assertEqual(
-            {"overwatch": True, "lol": True, "deadlock": False, "valorant": False},
+            {"overwatch": True, "lol": True, "deadlock": False, "valorant": False, "marvel_rivals": True},
             {row["code"]: row["flex"] for row in listed},
         )
         overwatch, lol = by_code["overwatch"], by_code["lol"]
@@ -184,6 +184,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "lobby_bot": False,
                 "ingest_status": False,
                 "log_upload": True,
+                "discord_logs": True,
                 "achievement_conditions": True,
                 "analytics": True,
             },
@@ -199,6 +200,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "lobby_bot": False,
                 "ingest_status": False,
                 "log_upload": False,
+                "discord_logs": False,
                 "achievement_conditions": False,
                 "analytics": False,
             },
@@ -206,11 +208,11 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
         )
         # Only Deadlock has a bot lobby and an ingest status to ask for.
         self.assertEqual(
-            {"overwatch": False, "lol": False, "deadlock": True, "valorant": False},
+            {"overwatch": False, "lol": False, "deadlock": True, "valorant": False, "marvel_rivals": False},
             {code: row["capabilities"]["lobby_bot"] for code, row in by_code.items()},
         )
         self.assertEqual(
-            {"overwatch": False, "lol": False, "deadlock": True, "valorant": False},
+            {"overwatch": False, "lol": False, "deadlock": True, "valorant": False, "marvel_rivals": False},
             {code: row["capabilities"]["ingest_status"] for code, row in by_code.items()},
         )
         # A game whose ingest status the site reads also names the client a player installs: the hints link to it.
@@ -224,6 +226,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "lol": ("LoL", f"{ORIGIN}/assets/lol/icon.svg"),
                 "deadlock": ("Deadlock", f"{ORIGIN}/assets/deadlock/icon.png"),
                 "valorant": ("VAL", f"{ORIGIN}/assets/valorant/icon.svg"),
+                "marvel_rivals": ("MR", f"{ORIGIN}/assets/marvel_rivals/icon.png"),
             },
             {row["code"]: (row["short_name"], row["icon"]) for row in listed},
         )
@@ -236,7 +239,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
         reply = await self.list(workspace.id)
         self.assertTrue(reply["ok"], reply)
         self.assertEqual(
-            {"overwatch": True, "lol": False, "deadlock": False, "valorant": False},
+            {"overwatch": True, "lol": False, "deadlock": False, "valorant": False, "marvel_rivals": False},
             {row["code"]: row["enabled"] for row in reply["data"]},
         )
         both = await self.workspace("both", enabled=tuple(DISCIPLINES))
@@ -508,7 +511,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
             match_searchers={"probe": spy("match_search")},
             lobby_bot=LobbyBotSpec(("europe",), "europe", spy("lobby_bot.create"), spy("lobby_bot.match_id")),
             ingest_status=spy("ingest_status"),
-            ingestors={"upload": spy("upload")},
+            ingestors={"upload": spy("upload"), "discord": spy("discord")},
         )
         with patch.dict(discipline_service.DISCIPLINES, {"overwatch": probed}):
             listed = await self.list("all")
@@ -539,6 +542,7 @@ class DisciplineMetadataTests(IsolatedAsyncioTestCase):
                 "lobby_bot": False,
                 "ingest_status": False,
                 "log_upload": False,
+                "discord_logs": True,  # its one ingestor: neither source stands for the other
                 "achievement_conditions": False,
                 "analytics": False,
             },

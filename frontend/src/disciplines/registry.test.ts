@@ -61,6 +61,16 @@ describe("slot-family loaders", () => {
     expect((await loadRankUI("lol"))?.slots.rankHistory).not.toBe((await loadRankUI("overwatch"))?.slots.rankHistory);
   });
 
+  it("give Marvel Rivals its pregame and rank renderers and no other family", async () => {
+    const mr = await loadPregameUI("marvel_rivals");
+    expect(mr?.code).toBe("marvel_rivals");
+    expect(Object.keys(mr?.slots ?? {})).toEqual(["pregameCharacterBans"]);
+    expect(Object.keys((await loadRankUI("marvel_rivals"))?.slots ?? {})).toEqual(["rankHistory"]);
+    for (const load of [loadAdminUI, loadProfileUI, loadAnalyticsUI]) {
+      await expect(load("marvel_rivals")).resolves.toBeNull();
+    }
+  });
+
   it("keep a slot's component identity stable across loads", async () => {
     const first = await loadPregameUI("overwatch");
     const second = await loadPregameUI("overwatch");

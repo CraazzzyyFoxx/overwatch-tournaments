@@ -439,3 +439,35 @@ def test_a_progressive_pool_spends_one_map_per_game_plus_the_series_bans():
     short = preview_series(MAP_BY_MAP, kind="map", mode="progressive", best_of=5, pool_size=5)
     assert [(issue["code"], issue["severity"]) for issue in short["issues"]] == [("pool_exhausted", "error")]
     assert "map 4" in short["issues"][0]["message"]
+
+
+def test_the_marvel_rivals_preset_is_the_mrc_ban_and_lock_order_rotating_to_the_winner():
+    presets = pbr.presets_for("marvel_rivals")
+    assert [preset.id for preset in presets] == [
+        "marvel_rivals_mrc_ban_lock",
+        "map_bracket",
+        "map_slot_veto",
+        "map_by_map",
+    ]
+    preset = presets[0]
+    assert (preset.kind, preset.modes, preset.first_ban_rotation, preset.mix_eligible) == (
+        "hero",
+        ("pool",),
+        "result_winner_first",
+        True,
+    )
+    (phase,) = preset.ruleset.phases
+    a, b = "first", "second"
+    assert [(step.action, step.actors) for step in phase.steps] == [
+        ("ban", a),
+        ("ban", b),
+        ("protect", b),
+        ("protect", a),
+        ("ban", a),
+        ("ban", b),
+        ("protect", b),
+        ("protect", a),
+        ("ban", a),
+        ("ban", b),
+    ]
+    assert {step.lifetime for step in phase.steps if step.action == "ban"} == {1}

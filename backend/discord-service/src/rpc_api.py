@@ -11,6 +11,9 @@ Discord or the database.
 - ``channel.get|upsert|backfill|delete``: the tournament's match-log channel.
   A write reloads the channel registry in-process, so the bot starts or stops
   watching at once; ``backfill`` rescans the channel's history in the background.
+  Both are refused (422 ``discord_logs_unsupported``) for a game whose module
+  reads no log files from Discord; ``get`` and ``delete`` still serve a binding
+  made before that was checked, so its channel can be freed.
 """
 
 from __future__ import annotations
@@ -26,10 +29,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.rbac.workspace_lookup import get_tournament_workspace_id
-from shared.repository import DiscordChannelRepository, WorkspaceRepository
+from shared.repository import DiscordChannelRepository, TournamentRepository, WorkspaceRepository
 from shared.rpc import common as c
 from shared.rpc.identity import ensure_workspace_permission
 from src import schemas
+from src.discipline_look import DisciplineLook
 from src.services.channel_registry import ChannelRegistry
 from src.services.directory import DirectoryOutcome, DiscordDirectoryService
 
@@ -39,6 +43,7 @@ __all__ = ("BACKFILL_LIMIT", "register")
 BACKFILL_LIMIT = 500
 
 _channels = DiscordChannelRepository()
+_tournaments = TournamentRepository()
 _workspaces = WorkspaceRepository()
 
 #: The guild card of a workspace with no guild linked.
@@ -77,6 +82,13 @@ async def _gate_tournament(session: AsyncSession, data: dict[str, Any], action: 
     workspace_id = await get_tournament_workspace_id(session, tournament_id)
     ensure_workspace_permission(user, workspace_id, "discord_channel", action)
     return tournament_id, workspace_id
+
+
+async def _require_log_support(session: AsyncSession, tournament_id: int) -> None:
+    """Refuse a channel no file of which could be read: the bot would answer every upload with an error."""
+    owner = await _tournaments.get_owner(session, tournament_id)
+    if owner is None or not DisciplineLook.of(owner[1]).reads_discord_logs:
+        raise HTTPException(status_code=422, detail="discord_logs_unsupported")
 
 
 async def _guild_text_channel(bot: discord.Client, guild_id: str | None, raw_channel_id: str) -> int:
@@ -163,6 +175,7 @@ def register(
     async def channel_upsert(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: AsyncSession) -> schemas.DiscordChannelRead:
             tournament_id, workspace_id = await _gate_tournament(session, data, "update")
+            await _require_log_support(session, tournament_id)
             body = schemas.DiscordChannelUpsert.model_validate(c.payload(data))
             workspace = await _workspaces.get(session, workspace_id)
             channel_id = await _guild_text_channel(bot, workspace.discord_guild_id, body.channel_id)
@@ -196,6 +209,7 @@ def register(
         # the reconnect rescan only reads past the cursor, this reads the history.
         async def op(session: AsyncSession) -> dict[str, str]:
             tournament_id, _ = await _gate_tournament(session, data, "update")
+            await _require_log_support(session, tournament_id)
             row = await _channels.get_by_tournament(session, tournament_id)
             if row is None or not row.is_active:
                 raise HTTPException(status_code=404, detail="Discord channel not configured")

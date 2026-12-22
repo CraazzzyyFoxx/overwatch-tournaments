@@ -16,8 +16,8 @@ import { SETTINGS_SECTION_GROUPS, SETTINGS_SECTION_LABEL_KEYS } from "./settings
 
 /**
  * The sections a reader can scroll through, in rail order, each with its page
- * for the ghost under the one before it. Pre-game, the report form and links
- * are editors and tables with scroll areas of their own, and a strip of one
+ * for the ghost under the one before it. Prizes, pre-game, the report form and
+ * links are editors and tables with scroll areas of their own, and a strip of one
  * says nothing about it; Danger zone is never a page a scroll should land on.
  * They keep their rail items and are skipped by the chain.
  */

@@ -88,6 +88,8 @@ func buildGuardedMux(t *testing.T) *http.ServeMux {
 	d.Register(mux, stats.Routes)
 	d.Register(mux, stats.PublicReadRoutes)
 	mux.Handle("/api/v1/achievements/", d.Subtree(stats.AchievementsSubtreeRoutes))
+	mux.Handle("/api/v1/recap", d.Subtree(stats.RecapRoutes))
+	mux.Handle("/api/v1/recap/", d.Subtree(stats.RecapRoutes))
 	mux.Handle("/api/v1/admin/ws/", d.Subtree(stats.AchievementAdminRoutes))
 	// discord-svc: the discord-channel routes share /api/v1/admin/tournaments/{id}/...
 	// with the tournament admin routes, and the pickers share

@@ -20,6 +20,7 @@ from shared.rbac.workspace_lookup import (
     get_standing_workspace_id,
     get_team_workspace_id,
     get_tournament_link_workspace_id,
+    get_tournament_sponsor_workspace_id,
     get_tournament_workspace_id,
     require_encounter_ids_permission,
     require_tournament_id_permission,
@@ -40,6 +41,7 @@ __all__ = (
     "get_standing_workspace_id",
     "get_registration_workspace_id",
     "get_tournament_link_workspace_id",
+    "get_tournament_sponsor_workspace_id",
     "require_tournament_id_permission",
     "require_encounter_ids_permission",
 )

@@ -9,6 +9,7 @@ import { RankCrest } from "@/components/RankCrest";
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
+import { useRoleName } from "@/hooks/useRoleName";
 import { findRole, type RoleOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type { PickBanTarget } from "@/types/tournament.types";
@@ -60,6 +61,7 @@ export function PickBanTargetBoard({
 }>) {
   const t = useTranslations("pickBan.room");
   const divisionGrid = useDivisionGrid(discipline);
+  const nameOf = useRoleName();
 
   return (
     <Card data-pick-ban-targets>
@@ -80,10 +82,8 @@ export function PickBanTargetBoard({
                 : null;
             const selected = selectedPlayerId === target.player_id;
             // The target's own leaf role, named by the owner's dictionary; an unknown ref keeps its code.
-            const roleText =
-              target.role == null
-                ? null
-                : ((ontology ? findRole(ontology, target.role)?.name : null) ?? target.role.role);
+            const role = ontology ? findRole(ontology, target.role) : null;
+            const roleText = role ? nameOf(role) : (target.role?.role ?? null);
             return (
               <li
                 key={target.player_id}

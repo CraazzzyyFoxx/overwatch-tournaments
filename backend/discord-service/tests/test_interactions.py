@@ -23,13 +23,13 @@ import discord  # noqa: E402
 from shared.disciplines import DISCIPLINES  # noqa: E402
 from shared.schemas.rpc import parse_rpc, rpc_error, rpc_ok  # noqa: E402
 from src.cogs.interactions import InteractionsCog, SlashTranslator  # noqa: E402
+from src.discipline_look import DisciplineLook  # noqa: E402
 from src.interactions import copy  # noqa: E402
 from src.interactions import dispatcher as dispatcher_module  # noqa: E402
 from src.interactions.actions import (  # noqa: E402
     ACTIONS,
     parse_custom_id,
     parse_setup_target,
-    role_letters,
     setup_target,
 )
 from src.interactions.cards import card_view, seat_modal, settle  # noqa: E402
@@ -37,6 +37,8 @@ from src.interactions.dispatcher import (  # noqa: E402
     IDENTITY_SUBJECT,
     MIX_CURRENT_SUBJECT,
     MIX_HOSTED_SUBJECT,
+    MIX_OPEN_SUBJECT,
+    MIX_SEAT_SUBJECT,
     ActionDispatcher,
     Outcome,
 )
@@ -115,13 +117,14 @@ def _session_maker() -> MagicMock:
     return maker
 
 
-def _dispatcher(workspaces: Any = None, games: Any = None) -> ActionDispatcher:
+def _dispatcher(workspaces: Any = None, games: Any = None, tournaments: Any = None) -> ActionDispatcher:
     return ActionDispatcher(
         site_url=SITE,
         broker=lambda: object(),
-        session_maker=_session_maker() if workspaces is not None else None,
+        session_maker=_session_maker() if workspaces is not None or tournaments is not None else None,
         workspaces=workspaces if workspaces is not None else MagicMock(),
         games=games if games is not None else MagicMock(),
+        tournaments=tournaments if tournaments is not None else MagicMock(),
     )
 
 
@@ -156,8 +159,6 @@ def _mix_state(**overrides: Any) -> dict[str, Any]:
         "self_signup": "pool",
         "self_role_edit": True,
         "discipline": "overwatch",
-        "discipline_roles": [{"code": code, "label": code.title()} for code in ("tank", "damage", "support")],
-        "discipline_flex": True,
         "seat": {
             "participation": "pool",
             "roles": [{"dimension": "player_role", "role": code} for code in ("tank", "support")],
@@ -180,8 +181,7 @@ def _mix_state(**overrides: Any) -> dict[str, Any]:
 
 def _lol_state() -> dict[str, Any]:
     """A LoL seat with no order picked yet and flex off; ranked on jungle alone."""
-    positions = ("top", "jungle", "mid", "bot", "support")
-    state = _mix_state(discipline="lol", discipline_roles=[{"code": code, "label": code.title()} for code in positions])
+    state = _mix_state(discipline="lol")
     state["seat"] = {**state["seat"], "roles": [], "is_flex": False, "ranks": {"jungle": 2450}, "divisions": {}}
     state["unranked_roles"] = []
     return state
@@ -442,16 +442,17 @@ class SeatFormTests(IsolatedAsyncioTestCase):
             target = setup_target(42, "overwatch", roles, is_flex)
             self.assertEqual(parse_setup_target(target), (42, "overwatch", roles, is_flex), target)
             self.assertEqual(parse_custom_id(f"owt:mix.setup:{target}"), ("mix.setup", target))
-        self.assertEqual(setup_target(42, "overwatch", ["tank", "support"], True), "42-overwatch-ts-1")
+        self.assertEqual(setup_target(42, "overwatch", ["tank", "support"], True), "42-overwatch-02-1")
         self.assertEqual(setup_target(42, "overwatch", None, False), "42-overwatch-a-0")
         self.assertEqual(setup_target(42, "overwatch", [], False), "42-overwatch-x-0")
 
     def test_a_forged_setup_target_never_reaches_an_action(self) -> None:
         for refused in (
-            "owt:mix.setup:42-overwatch-tt-1",  # a role twice
-            "owt:mix.setup:42-overwatch-tz-1",  # a letter no role owns
+            "owt:mix.setup:42-overwatch-00-1",  # a role twice
+            "owt:mix.setup:42-overwatch-03-1",  # a place no role holds
+            "owt:mix.setup:42-overwatch-ts-1",  # the format before places: first letters
             "owt:mix.setup:42",
-            "owt:mix.setup:42-overwatch-ts-2",
+            "owt:mix.setup:42-overwatch-02-2",
             "owt:mix.setup:42-ts-1",  # the pre-П3 format: no game
             "owt:mix.setup:42-deadlock-a-0",  # one role: no form
             "owt:mix.setup:42-chess-a-0",  # no such game
@@ -465,7 +466,7 @@ class SeatFormTests(IsolatedAsyncioTestCase):
         cog = InteractionsCog(MagicMock(action_dispatcher=_dispatcher()))
         click = _interaction(ephemeral=True)
         click.type = discord.InteractionType.component
-        click.data = {"custom_id": "owt:mix.setup:42-overwatch-ts-1"}
+        click.data = {"custom_id": "owt:mix.setup:42-overwatch-02-1"}
 
         with patch.object(dispatcher_module, "request_rpc", rpc):
             await cog.on_interaction(click)
@@ -545,17 +546,10 @@ class SeatFormTests(IsolatedAsyncioTestCase):
         self.assertEqual(rpc.calls, [])
         self.assertIn("разобрать выбор ролей", _reply_text(dispatcher.reply(outcome, "mix.seat_set", "ru")))
 
-    def test_every_game_with_roles_to_order_fits_the_seat_form(self) -> None:
-        """R3-1: an order travels as first letters, so every game with more than one rated role needs them unique
-        (and never ``a``/``x``, which the target spends); a one-role game has no form."""
-        for code, spec in DISCIPLINES.items():
-            with self.subTest(code):
-                self.assertEqual(len(spec.rated_dimension.roles) > 1, role_letters(code) is not None)
-
     async def test_lol_asks_three_positions_and_flex_and_saves_that_order(self) -> None:
         """R3-1: the top three of LoL's five positions, in order, plus Full flex; the full order is the site's."""
         target = setup_target(42, "lol", ["mid", "top", "support", "bot"], False)
-        self.assertEqual("42-lol-mts-0", target)
+        self.assertEqual("42-lol-204-0", target)
         self.assertEqual((42, "lol", ["mid", "top", "support"], False), parse_setup_target(target))
 
         form = seat_modal("en", 42, "lol", ["mid", "top", "support"], False).to_dict()
@@ -579,13 +573,13 @@ class SeatFormTests(IsolatedAsyncioTestCase):
         self.assertIs(True, service.seat["is_flex"])
         panel = dispatcher.reply(outcome, "mix.seat_set", "ru")
         text = _reply_text(panel)
-        self.assertIn("① Jungle — 2450", text)
-        self.assertIn("② Mid — без ранга", text)
-        self.assertIn("   Top — не играете", text)
+        self.assertIn("① Лес — 2450", text)
+        self.assertIn("② Мид — без ранга", text)
+        self.assertIn("   Топ — не играете", text)
         self.assertIn("Флекс: вкл", text)
         # The panel's own button reopens the form on exactly what was saved.
         _container, buttons = panel.to_components()
-        self.assertEqual("owt:mix.setup:42-lol-jm-1", buttons["components"][0]["custom_id"])
+        self.assertEqual("owt:mix.setup:42-lol-12-1", buttons["components"][0]["custom_id"])
 
     def test_the_lol_form_says_the_full_order_is_set_on_the_site(self) -> None:
         """Q5: three slots for five positions, so the first one says where the whole order lives (≤ 100 chars)."""
@@ -610,7 +604,7 @@ class MixSelfSignupTests(IsolatedAsyncioTestCase):
         _container, buttons = editable.to_components()
         self.assertEqual(
             [button["custom_id"] for button in buttons["components"]],
-            ["owt:mix.setup:42-overwatch-ts-0", "owt:mix.leave:42"],
+            ["owt:mix.setup:42-overwatch-02-0", "owt:mix.leave:42"],
         )
 
         locked = dispatcher.reply(
@@ -642,11 +636,11 @@ class MixSelfSignupTests(IsolatedAsyncioTestCase):
 
         self.assertIn("Пятничный микс", head)
         self.assertIn(":owt_ok: Вы в пуле", head)
-        self.assertIn("① :owt_tank: Танк — :owt_div_diamond_4: Diamond 4 · 3100", details)
-        self.assertIn("② :owt_support: Саппорт — без ранга", details)
+        self.assertIn("① :owt_ow_tank: Танк — :owt_div_ow_diamond_4: Diamond 4 · 3100", details)
+        self.assertIn("② :owt_ow_support: Саппорт — без ранга", details)
         # The role they did *not* pick is still on the card, so the panel
         # answers "and the others?" without a second click.
-        self.assertIn("   :owt_damage: Дамаг — не играете", details)
+        self.assertIn("   :owt_ow_damage: Дамаг — не играете", details)
         self.assertIn(":owt_flex: Флекс: выкл", details)
         self.assertIn("-# :owt_warn: Нет ранга: Саппорт", details)
 
@@ -654,7 +648,7 @@ class MixSelfSignupTests(IsolatedAsyncioTestCase):
         every_ranked["seat"]["roles"] = None
         _head, all_details = copy.mix_text("ru", every_ranked)
         self.assertIn("все роли с рангом", all_details)
-        self.assertIn(":owt_tank: Танк — :owt_div_diamond_4: Diamond 4 · 3100", all_details)
+        self.assertIn(":owt_ow_tank: Танк — :owt_div_ow_diamond_4: Diamond 4 · 3100", all_details)
         self.assertNotIn("①", all_details)
 
         no_seat_head, _details = copy.mix_text("ru", _mix_state(seat=None))
@@ -743,9 +737,7 @@ class MixSelfSignupTests(IsolatedAsyncioTestCase):
 
     async def test_a_one_role_game_offers_no_role_form_and_shows_only_the_rank(self) -> None:
         """R3-1: Deadlock has one role -- no form, no role lines, no flex; its rank wears its own ladder's emblem."""
-        state = _mix_state(
-            discipline="deadlock", discipline_roles=[{"code": "agent", "label": "Agent"}], discipline_flex=False
-        )
+        state = _mix_state(discipline="deadlock")
         state["seat"] = {
             **state["seat"],
             "roles": None,
@@ -760,14 +752,13 @@ class MixSelfSignupTests(IsolatedAsyncioTestCase):
         self.assertEqual(["owt:mix.leave:42"], [button["custom_id"] for button in buttons["components"]])
         self.assertEqual("Ранг: :owt_div_deadlock_emissary: Emissary 5 · 4100", details)
 
+        state["seat"]["ranks"], state["unranked_roles"] = {"agent": None}, ["agent"]
+        _head, unranked = copy.mix_text("ru", state)
+        self.assertEqual("Ранг: без ранга\n-# :owt_warn: Нет ранга — хост проставит", unranked)
+
     def test_a_seat_wears_its_own_games_emblem_never_an_overwatch_badge(self) -> None:
         """A LoL seat names its position, and its rank by LoL's own emblem."""
-        state = _mix_state(
-            discipline="lol",
-            discipline_roles=[
-                {"code": code, "label": code.title()} for code in ("top", "jungle", "mid", "bot", "support")
-            ],
-        )
+        state = _mix_state(discipline="lol")
         state["seat"] = {
             **state["seat"],
             "roles": [{"dimension": "position", "role": "mid"}],
@@ -778,8 +769,8 @@ class MixSelfSignupTests(IsolatedAsyncioTestCase):
 
         _head, details = copy.mix_text("ru", state)
 
-        self.assertIn("① Mid — :owt_div_lol_grandmaster: Grandmaster · 3100", details)
-        self.assertIn("   Top — не играете", details)
+        self.assertIn("① Мид — :owt_div_lol_grandmaster: Grandmaster · 3100", details)
+        self.assertIn("   Топ — не играете", details)
 
     def test_the_panel_says_when_the_player_is_away(self) -> None:
         away = _mix_state()
@@ -814,8 +805,59 @@ class MixSelfSignupTests(IsolatedAsyncioTestCase):
         self.assertIsNone(parse_custom_id("owt:mix.back:all"))
 
 
-class CurrentMixCommandTests(IsolatedAsyncioTestCase):
-    """``/mix``: the same seat panel, found from the guild instead of from a button."""
+class RegistrationCardTests(IsolatedAsyncioTestCase):
+    """«Моя заявка»: the registration's codes said in the words of its tournament's game."""
+
+    def _registration(self, *codes: str, **team: Any) -> dict[str, Any]:
+        roles = [
+            {"role": {"dimension": "d", "role": code}, "is_primary": index == 0} for index, code in enumerate(codes)
+        ]
+        return {"tournament_id": 3, "status": "approved", "roles": roles, "team": {"name": "T", **team}}
+
+    def test_roles_and_the_roster_slot_are_the_games_words_and_absent_where_there_is_one_role(self) -> None:
+        lol = copy.registration_text(
+            "ru", self._registration("mid", "jungle", slot_code="mid"), DisciplineLook.of("lol")
+        ).splitlines()
+        deadlock = copy.registration_text(
+            "ru", self._registration("agent", slot_code="agent", is_substitute=True), DisciplineLook.of("deadlock")
+        ).splitlines()
+
+        self.assertIn("**Роли:** Мид (основная), Лес", lol)
+        self.assertIn("**Команда:** T (Мид)", lol)
+        self.assertFalse([line for line in deadlock if line.startswith("**Роли")])
+        self.assertIn("**Команда:** T (замена)", deadlock)
+
+    def test_specialisations_of_one_role_read_as_that_role_once(self) -> None:
+        """A specialisation is the workspace's own code; the game has a word only for the role above it."""
+        registration = self._registration()
+        registration["roles"] = [
+            {"role": {"dimension": "player_role", "role": leaf, "parent": "damage"}, "is_primary": main}
+            for leaf, main in (("hitscan", False), ("flex_dps", True))
+        ]
+
+        text = copy.registration_text("ru", registration, DisciplineLook.of("overwatch"))
+
+        self.assertIn("**Роли:** Дамаг (основная)", text.splitlines())
+
+    async def test_the_card_asks_the_tournament_which_game_it_is(self) -> None:
+        rpc = _Rpc(
+            {
+                IDENTITY_SUBJECT: rpc_ok(IDENTITY),
+                "rpc.tournament.reg_pub_get_me": rpc_ok(self._registration("vanguard")),
+            }
+        )
+        tournaments = MagicMock(get_owner=AsyncMock(return_value=(7, "marvel_rivals")))
+        dispatcher = _dispatcher(tournaments=tournaments)
+
+        with patch.object(dispatcher_module, "request_rpc", rpc):
+            outcome = await dispatcher.perform(4242, "registration.view", "3-7")
+
+        self.assertEqual(tournaments.get_owner.await_args.args[1], 3)
+        self.assertIn("Авангард (основная)", _reply_text(dispatcher.reply(outcome, "registration.view", "ru")))
+
+
+class MixSeatCommandTests(IsolatedAsyncioTestCase):
+    """``/mix seat``: the same seat panel, found from the guild instead of from a button."""
 
     async def test_the_command_reads_the_workspace_off_the_guild_and_shows_the_seat(self) -> None:
         rpc = _Rpc({IDENTITY_SUBJECT: rpc_ok(IDENTITY), MIX_CURRENT_SUBJECT: rpc_ok(_mix_state())})
@@ -823,7 +865,7 @@ class CurrentMixCommandTests(IsolatedAsyncioTestCase):
         command = _interaction(guild_id=555)
 
         with patch.object(dispatcher_module, "request_rpc", rpc):
-            await _dispatcher(workspaces=workspaces).show_current_mix(command)
+            await _dispatcher(workspaces=workspaces).show_mix_seat(command)
 
         command.response.defer.assert_awaited_once_with(ephemeral=True, thinking=True)
         self.assertEqual(workspaces.list_ids_by_discord_guild.await_args.args[1], "555")
@@ -834,13 +876,27 @@ class CurrentMixCommandTests(IsolatedAsyncioTestCase):
         self.assertTrue(sent["ephemeral"])
         self.assertIn("Пятничный микс", _reply_text(sent["view"]))
 
+    async def test_a_named_mix_is_asked_for_inside_the_guilds_workspace(self) -> None:
+        """The workspace rides along, so a mix of another guild is "not found", never a seat."""
+        rpc = _Rpc({IDENTITY_SUBJECT: rpc_ok(IDENTITY), MIX_SEAT_SUBJECT: rpc_ok(_mix_state())})
+        workspaces = MagicMock(list_ids_by_discord_guild=AsyncMock(return_value=[7]))
+        command = _interaction(guild_id=555)
+
+        with patch.object(dispatcher_module, "request_rpc", rpc):
+            await _dispatcher(workspaces=workspaces).show_mix_seat(command, 42)
+
+        self.assertEqual(
+            rpc.calls[-1], (MIX_SEAT_SUBJECT, {"identity": IDENTITY, "workspace_id": 7, "custom_game_id": 42})
+        )
+        self.assertIn("Пятничный микс", _reply_text(command.followup.send.await_args.kwargs["view"]))
+
     async def test_no_open_mix_is_said_plainly_instead_of_as_a_failure(self) -> None:
         rpc = _Rpc({IDENTITY_SUBJECT: rpc_ok(IDENTITY), MIX_CURRENT_SUBJECT: rpc_error("not_found", "no mix")})
         workspaces = MagicMock(list_ids_by_discord_guild=AsyncMock(return_value=[7]))
         command = _interaction(guild_id=555)
 
         with patch.object(dispatcher_module, "request_rpc", rpc):
-            await _dispatcher(workspaces=workspaces).show_current_mix(command)
+            await _dispatcher(workspaces=workspaces).show_mix_seat(command)
 
         self.assertIn("Сейчас нет открытого микса", _reply_text(command.followup.send.await_args.kwargs["view"]))
 
@@ -850,7 +906,7 @@ class CurrentMixCommandTests(IsolatedAsyncioTestCase):
         command = _interaction(guild_id=555)
 
         with patch.object(dispatcher_module, "request_rpc", rpc):
-            await _dispatcher(workspaces=workspaces).show_current_mix(command)
+            await _dispatcher(workspaces=workspaces).show_mix_seat(command)
 
         self.assertEqual(rpc.calls, [])
         self.assertIn("Сейчас нет открытого микса", _reply_text(command.followup.send.await_args.kwargs["view"]))
@@ -969,24 +1025,46 @@ class VoiceControlsTests(IsolatedAsyncioTestCase):
 
     async def test_autocomplete_offers_the_open_mixes_matching_what_was_typed(self) -> None:
         hosted = [
-            {"id": 12, "name": "Пятничный микс", "lobby_count": 2},
-            {"id": 11, "name": "Training", "lobby_count": 1},
+            {"id": 12, "name": "Пятничный микс", "lobby_count": 2, "discipline": "overwatch"},
+            {"id": 11, "name": "Training", "lobby_count": 1, "discipline": "overwatch"},
         ]
         rpc = _Rpc({IDENTITY_SUBJECT: rpc_ok(IDENTITY), MIX_HOSTED_SUBJECT: rpc_ok(hosted)})
         workspaces = MagicMock(list_ids_by_discord_guild=AsyncMock(return_value=[7]))
 
         with patch.object(dispatcher_module, "request_rpc", rpc):
-            choices = await _dispatcher(workspaces=workspaces).hosted_mixes(_interaction(guild_id=555), "TRAIN")
+            choices = await _dispatcher(workspaces=workspaces).mix_choices(
+                _interaction(guild_id=555), "TRAIN", MIX_HOSTED_SUBJECT
+            )
 
         self.assertEqual([(choice.name, choice.value) for choice in choices], [("Training", 11)])
         self.assertEqual(rpc.calls[-1][1], {"identity": IDENTITY, "workspace_id": 7})
+
+    async def test_autocomplete_says_the_game_when_there_are_several_to_tell_apart(self) -> None:
+        mixes = [
+            {"id": 12, "name": "Friday mix", "lobby_count": 1, "discipline": "lol"},
+            {"id": 11, "name": "Friday mix", "lobby_count": 1, "discipline": "deadlock"},
+        ]
+        rpc = _Rpc({IDENTITY_SUBJECT: rpc_ok(IDENTITY), MIX_OPEN_SUBJECT: rpc_ok(mixes)})
+        workspaces = MagicMock(list_ids_by_discord_guild=AsyncMock(return_value=[7]))
+        dispatcher = _dispatcher(workspaces=workspaces)
+
+        with patch.object(dispatcher_module, "request_rpc", rpc):
+            both = await dispatcher.mix_choices(_interaction(guild_id=555), "friday", MIX_OPEN_SUBJECT)
+            typed = await dispatcher.mix_choices(_interaction(guild_id=555), "lol", MIX_OPEN_SUBJECT)
+
+        self.assertEqual(
+            [(choice.name, choice.value) for choice in both], [("LoL · Friday mix", 12), ("Deadlock · Friday mix", 11)]
+        )
+        self.assertEqual([choice.value for choice in typed], [12])
 
     async def test_autocomplete_offers_nothing_when_the_platform_refuses(self) -> None:
         rpc = _Rpc({IDENTITY_SUBJECT: rpc_ok(IDENTITY), MIX_HOSTED_SUBJECT: rpc_error("internal", "boom")})
         workspaces = MagicMock(list_ids_by_discord_guild=AsyncMock(return_value=[7]))
 
         with patch.object(dispatcher_module, "request_rpc", rpc):
-            choices = await _dispatcher(workspaces=workspaces).hosted_mixes(_interaction(guild_id=555), "")
+            choices = await _dispatcher(workspaces=workspaces).mix_choices(
+                _interaction(guild_id=555), "", MIX_HOSTED_SUBJECT
+            )
 
         self.assertEqual(choices, [])
 
@@ -999,7 +1077,8 @@ class SlashCopyTests(IsolatedAsyncioTestCase):
             allowed_installs=discord.app_commands.AppInstallationType(),
         )
         payload = await InteractionsCog.mix.get_translated_payload(tree, SlashTranslator())
-        move = next(option for option in payload["options"] if option["name"] == "move")
+        commands = {option["name"]: option for option in payload["options"]}
+        move = commands["move"]
         lobby_a = move["options"][1]["choices"][1]
 
         self.assertEqual(payload["description"], copy.text("ru", "slash_mix"))
@@ -1007,3 +1086,7 @@ class SlashCopyTests(IsolatedAsyncioTestCase):
         self.assertEqual(move["description_localizations"]["en-US"], copy.text("en", "slash_move"))
         self.assertEqual(move["description_localizations"]["de"], copy.text("en", "slash_move"))
         self.assertEqual((lobby_a["name"], lobby_a["name_localizations"]["en-GB"]), ("Лобби A", "Lobby A"))
+        # ``/mix seat`` alone still answers: naming a mix is a choice from a list, not a demand.
+        [mix_option] = commands["seat"]["options"]
+        self.assertEqual((mix_option["name"], mix_option["autocomplete"]), ("mix", True))
+        self.assertFalse(mix_option.get("required"))

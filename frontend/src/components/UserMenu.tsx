@@ -7,9 +7,15 @@ import { useTranslations } from "next-intl";
 
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { PlayerAvatar } from "@/components/PlayerAvatar";
+import { RecapEntryMenuCard } from "@/components/recap/RecapEntryMenuCard";
 import { useCanAccessAdminEntry } from "@/components/site/useCanAccessAdminEntry";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Popover, PopoverClose, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverTrigger
+} from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { Separator } from "@/components/ui/separator";
 import { getAuthProfileHref } from "@/lib/auth/profile-links";
@@ -47,7 +53,7 @@ type AccountMenuPanelProps = ComponentPropsWithoutRef<typeof PopoverContent> & {
 };
 
 /**
- * The account panel both surfaces open: identity, profile, settings, language
+ * The account panel both surfaces open: identity, the recap card in season, profile, settings, language
  * and sign-out. A Popover, not a DropdownMenu: `role="menu"` cannot hold the
  * segmented language control (a plain button inside a menu is unreachable).
  * Radix owns dismissal and focus restoration.
@@ -111,6 +117,7 @@ export function AccountMenuPanel({
           </span>
         </span>
       </div>
+      <RecapEntryMenuCard />
       <AccountMenuSeparator />
       {profileHref ? (
         <PopoverClose asChild>
@@ -134,7 +141,10 @@ export function AccountMenuPanel({
         <LanguageSwitcher />
       </div>
       <AccountMenuSeparator />
-      <RowButton className={cn(ACCOUNT_MENU_ITEM_CLASS, "text-[color:var(--aqt-fg-muted)]")} onClick={signOut}>
+      <RowButton
+        className={cn(ACCOUNT_MENU_ITEM_CLASS, "text-[color:var(--aqt-fg-muted)]")}
+        onClick={signOut}
+      >
         <LogOut className="size-4 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate">{t("common.logout")}</span>
       </RowButton>
@@ -163,7 +173,11 @@ const UserMenu = ({ user }: Readonly<{ user: AuthProfile }>) => {
           aria-label={t("common.openMenu")}
           className="relative shrink-0 overflow-hidden rounded-full border-2 hover:border-[color:var(--aqt-border-3)] data-[state=open]:border-[color:var(--aqt-border-3)]"
         >
-          <PlayerAvatar user={{ name: user.username, avatar_url: user.avatarUrl ?? null }} size={32} className="border-0" />
+          <PlayerAvatar
+            user={{ name: user.username, avatar_url: user.avatarUrl ?? null }}
+            size={32}
+            className="border-0"
+          />
         </Button>
       </PopoverTrigger>
       <AccountMenuPanel

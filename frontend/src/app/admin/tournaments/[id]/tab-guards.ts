@@ -91,6 +91,7 @@ export type MatchesSubTabKey = (typeof MATCHES_SUB_TABS)[number];
 export const SETTINGS_SECTIONS = [
   "general",
   "rules",
+  "prizes",
   "schedule",
   "roster",
   "registration",

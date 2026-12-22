@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { tournamentPicture } from "@/lib/tournament/art";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { prizeAmount } from "@/lib/tournament/prizes";
 import { stageProgress } from "@/lib/tournament/stage-progress";
 import { getTournamentStatusMeta, displayStatus } from "@/lib/tournament/status";
 import { tournamentHref } from "@/lib/tournament/url";
@@ -113,6 +114,15 @@ const TournamentCard = ({
             <>
               <span aria-hidden className="text-[color:var(--aqt-fg-dim)]">·</span>
               <span>{t(`common.formationMode.${formation}`)}</span>
+            </>
+          )}
+          {tournament.prize_pool?.amount != null && (
+            <>
+              <span aria-hidden className="text-[color:var(--aqt-fg-dim)]">·</span>
+              <span className="sr-only">{t("tournamentDetail.prizes.title")}</span>
+              <span className="font-semibold text-[color:var(--aqt-fg)]">
+                {prizeAmount(format, tournament.prize_pool.amount, tournament.prize_pool.currency)}
+              </span>
             </>
           )}
         </p>

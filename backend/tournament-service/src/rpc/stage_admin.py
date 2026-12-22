@@ -33,7 +33,7 @@ from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.audit import record_admin_audit
-from shared.services.tournament.computation import request_bracket_job
+from shared.services.tournament.computation import BracketOperation, request_bracket_job
 from src import schemas
 from src.core import auth
 from src.domain.bracket import BracketTemplate
@@ -200,34 +200,48 @@ def register(broker: Any, logger: Any) -> None:
 
     # ── generate (202; enqueues bracket job) ──────────────────────────────
 
-    @broker.subscriber("rpc.tournament.stage_generate")
-    async def _stage_generate(data: dict, msg: RabbitMessage) -> dict:
+    async def _queue_bracket(data: dict, operation: BracketOperation) -> dict:
         async def op(session: Any) -> Any:
             user = _identity(data)
             stage_id = _path_int(data, "stage_id")
             ws_id = await auth.get_stage_workspace_id(session, stage_id)
             ensure_workspace_permission(user, ws_id, "stage", "update")
+            tournament_id = await stage_service.get_tournament_id(session, stage_id)
+            regenerate = operation == "regenerate_stage"
+            before = {"match_count": await stage_service.check_regeneration(session, stage_id)} if regenerate else None
+            job = await request_bracket_job(
+                session,
+                tournament_id=tournament_id,
+                stage_id=stage_id,
+                operation=operation,
+                requested_by_user_id=int(user.id),
+            )
+            if job.operation != operation:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail="Another bracket job is already running."
+                )
             await record_admin_audit(
                 session,
-                action="stage.generate",
+                action="stage.regenerate" if regenerate else "stage.generate",
                 actor=user,
                 data=data,
                 workspace_id=ws_id,
                 entity_type="stage",
                 entity_id=stage_id,
-            )
-            tournament_id = await stage_service.get_tournament_id(session, stage_id)
-            job = await request_bracket_job(
-                session,
-                tournament_id=tournament_id,
-                stage_id=stage_id,
-                operation="generate_stage",
-                requested_by_user_id=int(user.id),
+                before=before,
             )
             await session.commit()
             return _dump(schemas.TournamentComputationJobRead.model_validate(job, from_attributes=True))
 
         return await _run(logger, op)
+
+    @broker.subscriber("rpc.tournament.stage_generate")
+    async def _stage_generate(data: dict, msg: RabbitMessage) -> dict:
+        return await _queue_bracket(data, "generate_stage")
+
+    @broker.subscriber("rpc.tournament.stage_regenerate")
+    async def _stage_regenerate(data: dict, msg: RabbitMessage) -> dict:
+        return await _queue_bracket(data, "regenerate_stage")
 
     # ── apply best-of to existing encounters (backfill) ───────────────────
 

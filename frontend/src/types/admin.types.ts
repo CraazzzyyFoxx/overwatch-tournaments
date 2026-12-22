@@ -3,6 +3,7 @@
 import type { CaptainReport, MatchParticipant, RawSourceStatus, ReplayCode } from "@/types/encounter.types";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import type { Schema } from "@/types/api";
+import type { PrizePool } from "@/types/tournament.types";
 import type { CatalogEntityRead, CatalogKind } from "@/types/catalog.types";
 
 // ─── Global Settings (parser.*) ───────────────────────────────────────────────
@@ -325,6 +326,16 @@ export interface TournamentUpdateInput {
   logs_official?: boolean;
   pov_stream_delay_s?: number;
   division_grid_version_id?: number | null;
+  /** Replaced whole; `null` removes the pool. */
+  prize_pool?: PrizePool | null;
+}
+
+/** A sponsor's editable fields. The logo travels on its own (`adminService.uploadSponsorLogo`). */
+export interface TournamentSponsorInput {
+  name: string;
+  label: string | null;
+  url: string | null;
+  sort_order: number;
 }
 
 interface TournamentPreviewAccessUser {

@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { DraftMutations } from "@/hooks/useDraftData";
 import type { DraftGating } from "@/lib/draft/logic";
 import { buildTeamViews, type RoomSelection } from "@/lib/draft/room-model";
-import { DEADLOCK_METADATA, OW_METADATA } from "@/test/discipline-metadata";
+import { DEADLOCK_METADATA, LOL_METADATA, OW_METADATA } from "@/test/discipline-metadata";
 import type { RosterShape } from "@/lib/roster/shape";
 import type { DraftBoard, DraftPick, DraftPlayer, DraftTeam } from "@/types/draft.types";
 import type { UserDraftCard } from "@/types/user.types";
@@ -552,6 +552,26 @@ describe("career stats", () => {
 
     expect(body.innerHTML).toContain("profile.stats.error");
     expect(body.innerHTML).toContain("profile.stats.retry");
+  });
+});
+
+describe("PickIsland in another game", () => {
+  it("names the role on the action by that game's word for it", async () => {
+    const jungle = { dimension: "position", role: "jungle" };
+    const { body } = await open({
+      subject: player({ primary_role: jungle, role_ranks: { jungle: 3000 } }),
+      gating: CAPTAIN_ON_TURN,
+      actingTeamId: 1,
+      selection: { playerId: 7, role: "jungle" },
+      canConfirm: true,
+      ontology: LOL_METADATA,
+      sessionPatch: {
+        discipline: "lol",
+        roster_shape: { ...SHAPE, dimension: "position", slots: { top: 1, jungle: 1, mid: 1, bot: 1, support: 1 } }
+      }
+    });
+
+    expect(body.querySelector("[data-draft-confirm]")?.textContent).toContain('"role":"jungle","label":"Jungle"');
   });
 });
 

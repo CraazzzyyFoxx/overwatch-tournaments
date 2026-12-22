@@ -234,7 +234,11 @@ def division_case_expr(
     rank_column: sa.ColumnElement[int],
     grid: DivisionGrid,
 ) -> sa.Case:
-    """``rank``'s division number on ``grid``; ranks below every band land on the floor tier, NULL stays NULL."""
+    """``rank``'s division number on ``grid``, as :func:`division_rank.resolve_tier_for_rank` resolves it.
+
+    A rank outside every band takes the nearest tier below it (above a closed top band: the top tier), one below
+    every band the floor tier; NULL stays NULL.
+    """
     whens: list[tuple[sa.ColumnElement[bool], Any]] = [(rank_column.is_(None), sa.null())]
     for tier in grid.tiers:
         if tier.rank_max is None:
@@ -242,6 +246,10 @@ def division_case_expr(
         else:
             condition = sa.and_(rank_column >= tier.rank_min, rank_column <= tier.rank_max)
         whens.append((condition, tier.number))
+    whens += [
+        (rank_column >= tier.rank_min, tier.number)
+        for tier in sorted(grid.tiers, key=lambda tier: tier.rank_min, reverse=True)
+    ]
 
     return sa.case(*whens, else_=grid.tiers[-1].number)
 

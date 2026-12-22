@@ -1479,20 +1479,13 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         state = await self.service.self_state(self.session, custom_game_id=11, auth_user=_auth(), workspace_id=1)
         self.assertEqual(state["seat"]["divisions"]["support"], {"name": "Grandmaster", "slug": "grandmaster"})
 
-    async def test_self_state_names_the_games_roles_for_the_bot(self) -> None:
-        """R3-1: the seat panel builds its role UI from these -- LoL's five positions with Full flex, Deadlock's one
-        role without (a one-role game has no role form at all)."""
+    async def test_self_state_names_the_game_whose_role_codes_it_carries(self) -> None:
+        """R3-1: the bot asks that game's module what the roles are called and whether there is one to choose."""
         self.games.get.return_value = _game(self_signup="pool", discipline="lol")
-        lol = await self.service.self_state(self.session, custom_game_id=11, auth_user=_auth(), workspace_id=1)
-        self.games.get.return_value = _game(self_signup="pool", discipline="deadlock")
-        deadlock = await self.service.self_state(self.session, custom_game_id=11, auth_user=_auth(), workspace_id=1)
 
-        self.assertEqual(("lol", True), (lol["discipline"], lol["discipline_flex"]))
-        self.assertEqual(["top", "jungle", "mid", "bot", "support"], [role["code"] for role in lol["discipline_roles"]])
-        self.assertEqual(
-            ("deadlock", [{"code": "agent", "label": "Agent"}], False),
-            (deadlock["discipline"], deadlock["discipline_roles"], deadlock["discipline_flex"]),
-        )
+        state = await self.service.self_state(self.session, custom_game_id=11, auth_user=_auth(), workspace_id=1)
+
+        self.assertEqual("lol", state["discipline"])
 
     async def test_self_state_says_which_lobby_this_player_sits_in(self) -> None:
         """Where a player sits is the same derivation the board shows -- the
@@ -1538,11 +1531,9 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             await self.service.self_state(self.session, custom_game_id=11, auth_user=_auth(), workspace_id=1)
         self.assertEqual(ctx.exception.status_code, 404)
 
-    async def test_self_current_answers_for_the_newest_mix_still_running(self) -> None:
-        """``/mix`` names no id: the newest mix that is not over is the one meant."""
-        self.games.list_for_workspace = AsyncMock(
-            return_value=[_game(id=13, status="cancelled"), _game(id=12), _game(id=11)]
-        )
+    async def test_self_current_answers_for_the_mix_the_player_means(self) -> None:
+        """Which one that is: ``OpenMixesTests``."""
+        self.games.open_for_player = AsyncMock(return_value=12)
         self.games.get.return_value = _game(id=12)
 
         state = await self.service.self_current(self.session, workspace_id=1, auth_user=_auth())
@@ -1551,9 +1542,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.games.get.assert_awaited_with(self.session, 12, options=())
 
     async def test_self_current_without_an_open_mix_404(self) -> None:
-        self.games.list_for_workspace = AsyncMock(
-            return_value=[_game(id=13, status="completed"), _game(id=12, status="cancelled")]
-        )
+        self.games.open_for_player = AsyncMock(return_value=None)
 
         with self.assertRaises(HTTPException) as ctx:
             await self.service.self_current(self.session, workspace_id=1, auth_user=_auth())
@@ -1603,6 +1592,34 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         [post] = commands
         self.assertEqual((post.action, post.message_ref), ("send", self.messages.rows[-1].id))
         self.assertIsNone(self.messages.rows[-1].payload_json)
+
+    async def test_a_mix_posts_to_its_games_own_channel_and_to_the_common_one_without_it(self) -> None:
+        """A workspace that runs two games need not show either audience the other's mixes."""
+        self.workspace_configs.get_by_workspace.return_value = _row(
+            config_json={"mix_discord_channel_id": "555", "mix_discord_channels": {"lol": "777"}}
+        )
+        for discipline, expected in (("lol", 777), ("overwatch", 555)):
+            with self.subTest(discipline):
+                self.games.get.return_value = _game(discipline=discipline)
+
+                channel_id, _commands = await self.service.signup_post(
+                    self.session, workspace_id=1, custom_game_id=11, self_signup="pool", actor_user_id=9
+                )
+
+                self.assertEqual(channel_id, expected)
+                self.assertEqual(self.messages.rows[-1].target, str(expected))
+
+    async def test_a_games_own_channel_is_enough_without_a_common_one(self) -> None:
+        self.workspace_configs.get_by_workspace.return_value = _row(
+            config_json={"mix_discord_channels": {"lol": "777"}}
+        )
+        self.games.get.return_value = _game(discipline="lol")
+
+        channel_id, _commands = await self.service.signup_post(
+            self.session, workspace_id=1, custom_game_id=11, self_signup="pool", actor_user_id=9
+        )
+
+        self.assertEqual(channel_id, 777)
 
     async def test_signup_post_claims_the_row_the_command_names(self) -> None:
         """The message exists as a row before the bot hears about it: without
@@ -1755,9 +1772,9 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
             await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
         self.assertEqual(ctx.exception.status_code, 404)
 
-    async def test_discord_view_names_the_games_roles_and_each_lobbys_stage(self) -> None:
-        """R3-1/R3-4: the bot builds its role UI from the game's own roles and prints every lobby's stage -- the
-        detail read's derivation -- with the clock of a running match (pre-game too) or a live draft's first pick."""
+    async def test_discord_view_names_the_game_and_each_lobbys_stage(self) -> None:
+        """R3-1/R3-4: the bot reads the roles off the game's module and prints every lobby's stage -- the detail
+        read's derivation -- with the clock of a running match (pre-game too) or a live draft's first pick."""
         self.games.get.return_value = _game(discipline="lol", lobby_count=3)
         self.lobby_rows[0] = _lobby(0, live_encounter_id=900)
         self.lobby_rows[1] = _lobby(1)
@@ -1771,17 +1788,7 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
 
         view = await self.service.discord_view(self.session, 11, [], board_url_base="https://owt.example")
 
-        self.assertEqual(("lol", True), (view["discipline"], view["discipline_flex"]))
-        self.assertEqual(
-            [
-                {"code": "top", "label": "Top"},
-                {"code": "jungle", "label": "Jungle"},
-                {"code": "mid", "label": "Mid"},
-                {"code": "bot", "label": "Bot"},
-                {"code": "support", "label": "Support"},
-            ],
-            view["discipline_roles"],
-        )
+        self.assertEqual("lol", view["discipline"])
         self.assertEqual(
             [
                 {"lobby_index": 0, "state": "live", "live_started_at": started.isoformat()},
@@ -4881,12 +4888,12 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
 
 
 class _AwaitableSession:
-    """A sync SQLAlchemy session behind the one awaitable ``hosted_active`` uses.
+    """A sync SQLAlchemy session behind the two awaitables these reads use.
 
-    The read is a single ``SELECT`` with the whole answer in its WHERE clause,
+    Each read is a single ``SELECT`` with the whole answer in its WHERE clause,
     so a mocked session would only prove it was called. The suite has no async
-    SQLite driver (see ``test_custom_game_undo_cascade.py``), and ``execute`` is
-    all this query needs.
+    SQLite driver (see ``test_custom_game_undo_cascade.py``), and ``execute``
+    and ``scalar`` are all these queries need.
     """
 
     def __init__(self, session: Session) -> None:
@@ -4895,16 +4902,25 @@ class _AwaitableSession:
     async def execute(self, statement):  # noqa: ANN001, ANN202
         return self._session.execute(statement)
 
+    async def scalar(self, statement):  # noqa: ANN001, ANN202
+        return self._session.scalar(statement)
 
-class HostedActiveMixesTests(IsolatedAsyncioTestCase):
-    """What ``/mix move``'s autocomplete offers: the open mixes this account may run."""
+
+class OpenMixesTests(IsolatedAsyncioTestCase):
+    """What the ``/mix`` commands offer: the open mixes this account may run (``move``), or sit in (``seat``)."""
 
     if sys.platform == "win32":
         loop_factory = asyncio.SelectorEventLoop
 
     def setUp(self) -> None:
         install_postgres_type_shims()
-        tables = [models.CustomGame.__table__, models.CustomGameCoHost.__table__]
+        tables = [
+            models.CustomGame.__table__,
+            models.CustomGameCoHost.__table__,
+            models.CustomGamePlayer.__table__,
+            models.WorkspaceMember.__table__,
+            models.User.__table__,
+        ]
         self.engine = sa.create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
         with self.engine.begin() as conn:
             for schema in sorted({table.schema for table in tables if table.schema}):
@@ -4942,7 +4958,10 @@ class HostedActiveMixesTests(IsolatedAsyncioTestCase):
 
         self.assertEqual(
             mixes,
-            [{"id": 12, "name": "Вторник", "lobby_count": 2}, {"id": 11, "name": "Понедельник", "lobby_count": 1}],
+            [
+                {"id": 12, "name": "Вторник", "lobby_count": 2, "discipline": "overwatch"},
+                {"id": 11, "name": "Понедельник", "lobby_count": 1, "discipline": "overwatch"},
+            ],
         )
 
     async def test_a_mix_that_is_over_or_in_another_workspace_is_not_offered(self) -> None:
@@ -4963,6 +4982,53 @@ class HostedActiveMixesTests(IsolatedAsyncioTestCase):
         mixes = await self.service.hosted_active(self.session, workspace_id=1, auth_user=auth_user)
 
         self.assertEqual([row["id"] for row in mixes], [11])
+
+    async def test_a_seat_may_be_asked_for_in_any_open_mix_whoever_hosts_it(self) -> None:
+        self._mix(11, "Чужой", host_user_id=99, discipline="lol")
+        self._mix(12, "Сыгранный", status="completed")
+
+        mixes = await self.service.open_active(self.session, workspace_id=1)
+
+        self.assertEqual(mixes, [{"id": 11, "name": "Чужой", "lobby_count": 1, "discipline": "lol"}])
+
+    async def test_no_open_mix_is_left_out_however_many_there_are(self) -> None:
+        """Discord shows 25 choices, but the bot picks them after what was typed."""
+        for game_id in range(1, 31):
+            self._mix(game_id, f"Микс {game_id}")
+
+        self.assertEqual(len(await self.service.open_active(self.session, workspace_id=1)), 30)
+
+    def _seat(self, custom_game_id: int, *, auth_user_id: int = 9) -> None:
+        """This account's player as a member of workspace 1, on the roster of a mix."""
+        for table, values in (
+            (models.User.__table__, {"id": 70, "name": "You", "auth_user_id": auth_user_id}),
+            (models.WorkspaceMember.__table__, {"id": 7, "workspace_id": 1, "player_id": 70}),
+        ):
+            if self.sync_session.scalar(sa.select(sa.func.count()).select_from(table)) == 0:
+                self.sync_session.execute(sa.insert(table).values(**values))
+        self.sync_session.execute(
+            sa.insert(models.CustomGamePlayer.__table__).values(
+                custom_game_id=custom_game_id, workspace_member_id=7, sort_order=0
+            )
+        )
+
+    async def test_the_mix_a_player_means_is_the_open_one_they_signed_up_for(self) -> None:
+        """Signed up for Deadlock while somebody opens a LoL mix: the newer one is not theirs."""
+        self._mix(11, "Мой", discipline="deadlock")
+        self._mix(12, "Новый", discipline="lol")
+        self._seat(11)
+
+        self.assertEqual(await self.service.games.open_for_player(self.session, 1, auth_user_id=9), 11)
+
+    async def test_without_a_seat_in_an_open_mix_it_is_the_newest_open_one(self) -> None:
+        self._mix(11, "Старый")
+        self._mix(12, "Новый")
+        self._mix(13, "Мой сыгранный", status="completed")
+        self._mix(14, "Соседний", workspace_id=2)
+        self._seat(13)
+
+        self.assertEqual(await self.service.games.open_for_player(self.session, 1, auth_user_id=9), 12)
+        self.assertIsNone(await self.service.games.open_for_player(self.session, 3, auth_user_id=9))
 
 
 class MixMapDisciplineTests(IsolatedAsyncioTestCase):

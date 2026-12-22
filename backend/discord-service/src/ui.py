@@ -1,25 +1,24 @@
 """The look every Discord surface shares: one palette and the bot's emoji set.
 
-Publishers (balancer-service, app-service) write an emoji as a shortcode,
-``:owt_<name>:`` (:func:`emoji`), and a button names one by ``<name>``.
-discord-service swaps both for the application emoji uploaded under
-``owt_<name>`` -- or for the Unicode fallback below when none is. The dev and
-prod bots are different applications with different emoji ids, so no id ever
-leaves the bot; the name is the whole contract.
+A renderer writes an emoji as a shortcode, ``:owt_<name>:`` (:func:`emoji`),
+and a button names one by ``<name>``. ``src.interactions.emoji`` swaps both for
+the application emoji uploaded under ``owt_<name>`` -- or for the Unicode
+fallback below when none is. The dev and prod bots are different applications
+with different emoji ids, so no id ever leaves the bot; the name is the whole
+contract.
 
-A rank badge is the emblem of the tier a rank lands in on its game's own
-ladder (:func:`division_emoji`), uploaded from the site's own picture
-(``frontend/public`` + the tier's ``icon_url``) under :func:`badge_name`. It
-has no Unicode fallback: until it is uploaded the rank shows without it.
+A game's own emoji -- its roles and rank emblems -- are not listed here: their
+names and pictures come from its module (:mod:`src.discipline_look`), which has
+no Unicode for them. A shortcode that must not vanish until its picture is
+uploaded carries the words to show instead (``:owt_ow_tank|Танк:``); any other
+leaves nothing.
 """
 
 from __future__ import annotations
 
 import re
-from pathlib import PurePosixPath
 
 from shared.disciplines import DISCIPLINES
-from shared.division_grid import DEFAULT_GRID, ladder_grid
 
 __all__ = (
     "AMBER",
@@ -28,14 +27,10 @@ __all__ = (
     "EMOJI_PREFIX",
     "GREEN",
     "RED",
-    "ROLE_EMOJI",
     "SHORTCODE",
     "TEAL",
-    "art_drawn_for",
-    "badge_name",
-    "division_emoji",
     "emoji",
-    "game_emoji",
+    "shortcode",
 )
 
 GREEN = 0x10B981
@@ -47,12 +42,9 @@ TEAL = 0x14B8A6
 
 EMOJI_PREFIX = "owt_"
 
-#: Every emoji a publisher may name, with what a reader sees until it is uploaded.
+#: The bot's own emoji, with what a reader sees until one is uploaded (``assets/emoji/<name>.png``).
 EMOJI: dict[str, str] = {
-    # roles
-    "tank": "🛡️",
-    "damage": "⚔️",
-    "support": "💉",
+    # Full flex: a seat with no role, in any game that has it
     "flex": "🔄",
     # statuses
     "ok": "✅",
@@ -92,54 +84,18 @@ EMOJI: dict[str, str] = {
     **{f"game_{code}": "🎮" for code in DISCIPLINES},
 }
 
-#: Role code -> emoji name: Overwatch's three roles, and Full flex in any game that has it.
-ROLE_EMOJI: dict[str, str] = {"tank": "tank", "damage": "damage", "support": "support", "flex": "flex"}
+#: A shortcode as it sits in card text: the emoji's name, then optionally the words shown until it is uploaded.
+#: Discord caps an emoji name at 32 characters, ``owt_`` included.
+SHORTCODE = re.compile(r":owt_([a-z0-9_]{1,28})(?:\|([^:|\n]+))?:")
 
-#: A shortcode as it sits in card text. Discord caps an emoji name at 32
-#: characters, ``owt_`` included.
-SHORTCODE = re.compile(r":owt_([a-z0-9_]{1,28}):")
 
-_DIVISION = re.compile(r"[^a-z0-9]+")
+def shortcode(name: str, until_uploaded: str = "") -> str:
+    """``name`` as card text spells it, unchecked: for the names a game's module brings."""
+    return f":{EMOJI_PREFIX}{name}{f'|{until_uploaded}' if until_uploaded else ''}:"
 
 
 def emoji(name: str) -> str:
-    """The shortcode for ``name``; a typo fails here, not as a blank in a channel."""
-    if name not in EMOJI and not name.startswith("div_"):
+    """The shortcode for one of :data:`EMOJI`; a typo fails here, not as a blank in a channel."""
+    if name not in EMOJI:
         raise KeyError(f"unknown Discord emoji {name!r}")
-    return f":{EMOJI_PREFIX}{name}:"
-
-
-def badge_name(discipline: str, icon_url: str) -> str:
-    """The emoji name of one ladder emblem: ``div_`` and its picture's file name, one emoji per picture.
-
-    Overwatch's pictures are one sub-tier each (``/divisions/gold-3.png`` -> ``div_gold_3``, the names uploaded before
-    any other game had badges). Another game's name carries its code, because two ladders share tier names
-    (``div_valorant_gold_3``), and one picture may serve several ranks (Deadlock's Mystic 1..6 are all
-    ``div_deadlock_mystic``).
-    """
-    stem = PurePosixPath(icon_url).stem
-    if ladder_grid(discipline) is not DEFAULT_GRID:
-        stem = f"{discipline}_{stem}"
-    return ("div_" + _DIVISION.sub("_", stem.lower()).strip("_"))[:28]
-
-
-def division_emoji(discipline: str, rank: int | None) -> str:
-    """The badge shortcode of the tier ``rank`` lands in on ``discipline``'s own ladder; ``""`` for no rank or a game
-    without a ladder -- never a workspace grid's tier, which has no emoji."""
-    ladder = ladder_grid(discipline)
-    if ladder is None or rank is None:
-        return ""
-    return emoji(badge_name(discipline, ladder.resolve_division(rank).icon_url))
-
-
-def game_emoji(discipline: str) -> str:
-    """The shortcode of ``discipline``'s icon; a game with no module of its own gets the plain gamepad."""
-    name = f"game_{discipline}"
-    return emoji(name) if name in EMOJI else "🎮"
-
-
-def art_drawn_for(discipline: str) -> bool:
-    """Whether the bot's role emoji were drawn for ``discipline``: Overwatch, told by the registry rather than by its
-    code -- the game whose own ladder is the grid (``DEFAULT_GRID``). Another game's roles go by name, even a code
-    Overwatch shares (LoL's ``support``)."""
-    return ladder_grid(discipline) is DEFAULT_GRID
+    return shortcode(name)

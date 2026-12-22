@@ -19,6 +19,7 @@ const SECTION_KEYS = [
   "thirdParty",
   "riotGames",
   "valve",
+  "netEase",
   "liability",
   "changes",
   "contact"

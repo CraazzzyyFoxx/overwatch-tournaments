@@ -16,7 +16,10 @@ from shared.core.errors import BaseAPIException
 from shared.models.encounter import Encounter
 from shared.models.tournament.flow import FlowEdge, FlowNode, FlowNodeResult
 from shared.models.tournament.stage import Stage, StageItem, StageItemInput
+from src import schemas
+from src.services.admin.encounter import encounter_service
 from src.services.admin.stage import stage_service
+from src.services.tournament.events import enqueue_tournament_recalculation
 from tests._encounter_layer import EncounterLayerCase
 
 #: Long enough for an unblocked call to finish, short enough to keep the suite quick.
@@ -61,6 +64,26 @@ class StageSeedGuardTests(EncounterLayerCase):
             self.assertFalse(seeding.done(), "seed_teams must queue behind the stage lock")
             await holder.rollback()
         await asyncio.wait_for(seeding, 10)
+
+    async def test_encounter_creation_takes_the_stage_before_the_recalculation_state(self) -> None:
+        async def create() -> None:
+            async with self.Session() as s:
+                await encounter_service.create_encounter(
+                    s,
+                    schemas.EncounterCreate(
+                        name="Extra", tournament_id=self.tournament_id, stage_id=self.stage_id, round=1
+                    ),
+                )
+
+        async with self.Session() as holder:
+            await stage_service._lock_stage(holder, self.stage_id)
+            creating = asyncio.create_task(create())
+            await asyncio.sleep(_BLOCKED_FOR)
+            self.assertFalse(creating.done(), "the new position must queue behind the stage lock")
+            await holder.execute(sa.text("SET LOCAL lock_timeout='2s'"))
+            await enqueue_tournament_recalculation(holder, self.tournament_id)
+            await holder.commit()
+        await asyncio.wait_for(creating, 10)
 
     async def test_reseat_waits_for_an_encounter_write_in_flight(self) -> None:
         # Group A ranks t0 first; the ready playoff still holds t1 on that seat, with its pairing already drawn.

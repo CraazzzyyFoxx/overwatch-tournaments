@@ -32,96 +32,6 @@
       "remove_when": "P9 relocates it into shared.disciplines.overwatch"
     },
     {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "tank",
-      "context": "\"ru\": {\"tank\": \"Танк\", \"damage\": \"Дамаг\", \"support\": \"Саппорт\", \"flex\": \"Флекс\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "damage",
-      "context": "\"ru\": {\"tank\": \"Танк\", \"damage\": \"Дамаг\", \"support\": \"Саппорт\", \"flex\": \"Флекс\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "support",
-      "context": "\"ru\": {\"tank\": \"Танк\", \"damage\": \"Дамаг\", \"support\": \"Саппорт\", \"flex\": \"Флекс\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "tank",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "damage",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "support",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "Tank",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "Damage",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/render/notifications.py",
-      "rule": "role-vocabulary",
-      "token": "Support",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "copy debt: Discord/notification role label dictionary (RU/EN copy); a role it does not list keeps its own code",
-      "owner": "P9",
-      "remove_when": "notification copy reads role names from the owner game's ontology"
-    },
-    {
       "path": "backend/stats-service/src/services/hero/queries.py",
       "rule": "catalog-label",
       "token": "hero_id",
@@ -265,7 +175,7 @@
       "path": "backend/stats-service/src/services/user/queries/encounters.py",
       "rule": "catalog-label",
       "token": "hero_id",
-      "context": "f.entity_id.label(\"hero_id\"),",
+      "context": "facts.c.entity_id.label(\"hero_id\"),",
       "count": 1,
       "reason": "OW-only stats/analytics code P5/P6 kept in core (LogStatsName/MatchEvent/HeroClass, MVP/impact SQL, OW-only services; C21)",
       "owner": "P9",
@@ -410,96 +320,6 @@
       "reason": "C21 measurement-script debt: an OW fixture seeded by a one-off benchmark",
       "owner": "P9",
       "remove_when": "the benchmark seeds through the module's declarations"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "tank",
-      "context": "\"ru\": {\"tank\": \"Танк\", \"damage\": \"Дамаг\", \"support\": \"Саппорт\", \"flex\": \"Флекс\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "damage",
-      "context": "\"ru\": {\"tank\": \"Танк\", \"damage\": \"Дамаг\", \"support\": \"Саппорт\", \"flex\": \"Флекс\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "support",
-      "context": "\"ru\": {\"tank\": \"Танк\", \"damage\": \"Дамаг\", \"support\": \"Саппорт\", \"flex\": \"Флекс\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "tank",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "damage",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "support",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "Tank",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "Damage",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
-    },
-    {
-      "path": "backend/discord-service/src/interactions/copy.py",
-      "rule": "role-vocabulary",
-      "token": "Support",
-      "context": "\"en\": {\"tank\": \"Tank\", \"damage\": \"Damage\", \"support\": \"Support\", \"flex\": \"Flex\"},",
-      "count": 1,
-      "reason": "C21 Discord-copy debt: the OW mix bot's role copy and its rated dimension",
-      "owner": "P9",
-      "remove_when": "the Discord mix bot reads roles from the mix game's ontology"
     },
     {
       "path": "backend/identity-service/src/schemas/oauth.py",
@@ -1452,64 +1272,34 @@
       "remove_when": "provider is removed"
     },
     {
-      "path": "backend/discord-service/src/ui.py",
-      "rule": "role-vocabulary",
-      "token": "tank",
-      "context": "\"tank\": \"🛡️\",",
+      "path": "backend/shared/core/social.py",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "MARVEL_RIVALS = \"marvel_rivals\"",
       "count": 1,
-      "reason": "C21 Discord-copy debt: OW role emoji names minted for the mix bot",
-      "owner": "P9",
-      "remove_when": "role emoji come from the module's role presentation"
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
     },
     {
-      "path": "backend/discord-service/src/ui.py",
-      "rule": "role-vocabulary",
-      "token": "damage",
-      "context": "\"damage\": \"⚔️\",",
+      "path": "backend/shared/core/social.py",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "MARVEL_RIVALS = \"marvel_rivals\"",
       "count": 1,
-      "reason": "C21 Discord-copy debt: OW role emoji names minted for the mix bot",
-      "owner": "P9",
-      "remove_when": "role emoji come from the module's role presentation"
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
     },
     {
-      "path": "backend/discord-service/src/ui.py",
-      "rule": "role-vocabulary",
-      "token": "support",
-      "context": "\"support\": \"💉\",",
+      "path": "backend/shared/core/social.py",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "handle_error_key=\"identity.marvel_rivals.format\",",
       "count": 1,
-      "reason": "C21 Discord-copy debt: OW role emoji names minted for the mix bot",
-      "owner": "P9",
-      "remove_when": "role emoji come from the module's role presentation"
-    },
-    {
-      "path": "backend/discord-service/src/ui.py",
-      "rule": "role-vocabulary",
-      "token": "tank",
-      "context": "ROLE_EMOJI: dict[str, str] = {\"tank\": \"tank\", \"damage\": \"damage\", \"support\": \"support\", \"f",
-      "count": 2,
-      "reason": "C21 Discord-copy debt: OW role emoji names minted for the mix bot",
-      "owner": "P9",
-      "remove_when": "role emoji come from the module's role presentation"
-    },
-    {
-      "path": "backend/discord-service/src/ui.py",
-      "rule": "role-vocabulary",
-      "token": "damage",
-      "context": "ROLE_EMOJI: dict[str, str] = {\"tank\": \"tank\", \"damage\": \"damage\", \"support\": \"support\", \"f",
-      "count": 2,
-      "reason": "C21 Discord-copy debt: OW role emoji names minted for the mix bot",
-      "owner": "P9",
-      "remove_when": "role emoji come from the module's role presentation"
-    },
-    {
-      "path": "backend/discord-service/src/ui.py",
-      "rule": "role-vocabulary",
-      "token": "support",
-      "context": "ROLE_EMOJI: dict[str, str] = {\"tank\": \"tank\", \"damage\": \"damage\", \"support\": \"support\", \"f",
-      "count": 2,
-      "reason": "C21 Discord-copy debt: OW role emoji names minted for the mix bot",
-      "owner": "P9",
-      "remove_when": "role emoji come from the module's role presentation"
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
     },
     {
       "path": "backend/shared/domain/pick_ban_rules/compile.py",
@@ -3162,6 +2952,26 @@
       "remove_when": "provider is removed"
     },
     {
+      "path": "frontend/src/lib/forms/builtin-keys.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/forms/builtin-keys.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
       "path": "frontend/src/lib/logs/browser-directory.ts",
       "rule": "discipline-code",
       "token": "overwatch",
@@ -3238,6 +3048,46 @@
       "context": "value: \"steam\",",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "\"marvel_rivals\"",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "value: \"marvel_rivals\",",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/social/providers.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "value: \"marvel_rivals\",",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
       "owner": "module",
       "remove_when": "provider is removed"
     },
@@ -3415,7 +3265,7 @@
       "path": "frontend/src/types/user.types.ts",
       "rule": "identity",
       "token": "battlenet",
-      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\";",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
       "owner": "module",
@@ -3425,7 +3275,7 @@
       "path": "frontend/src/types/user.types.ts",
       "rule": "identity",
       "token": "riot",
-      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\";",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
       "owner": "module",
@@ -3435,9 +3285,29 @@
       "path": "frontend/src/types/user.types.ts",
       "rule": "identity",
       "token": "steam",
-      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\";",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
       "count": 1,
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/types/user.types.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
+      "count": 1,
+      "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
+      "owner": "module",
+      "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/types/user.types.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "\"battlenet\" | \"discord\" | \"twitch\" | \"boosty\" | \"vk\" | \"youtube\" | \"riot\" | \"steam\" | \"marvel_rivals\";",
+      "count": 1,
+      "reason": "the marvel_rivals game provider's id is the Marvel Rivals discipline code: a provider registry row, not a game branch",
       "owner": "module",
       "remove_when": "provider is removed"
     },
@@ -3518,6 +3388,26 @@
       "context": "games: [\"deadlock\"]",
       "count": 1,
       "reason": "not a game assumption: a changelog entry records the games its release shipped (release-notes content)",
+      "owner": "P9",
+      "remove_when": "the release entry leaves the changelog"
+    },
+    {
+      "path": "frontend/src/lib/changelog/releases.ts",
+      "rule": "discipline-code",
+      "token": "marvel_rivals",
+      "context": "games: [\"marvel_rivals\"]",
+      "count": 1,
+      "reason": "not a game assumption: a changelog entry records the games its release shipped (release-notes content)",
+      "owner": "P9",
+      "remove_when": "the release entry leaves the changelog"
+    },
+    {
+      "path": "frontend/src/lib/changelog/releases.ts",
+      "rule": "identity",
+      "token": "marvel_rivals",
+      "context": "games: [\"marvel_rivals\"]",
+      "count": 1,
+      "reason": "not an identity: the game code equals its provider code; a changelog entry records the games its release shipped",
       "owner": "P9",
       "remove_when": "the release entry leaves the changelog"
     },
@@ -3790,6 +3680,1996 @@
       "reason": "i18n message key of the mix variant's lane heading (Deadlock lane matchup rule), not a stat read",
       "owner": "P9",
       "remove_when": "the mix view takes its lane label from the discipline's metadata"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "\"heroes\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "\"heroes\": [leader(item, \"seconds\") for item in row[\"heroes\"]],",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "\"damage_blocked\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "\"defensive_assists\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "\"eliminations\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"final_blows\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "first_picks",
+      "context": "\"first_picks\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "\"healing_dealt\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "\"hero_damage_dealt\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "multikills",
+      "context": "\"multikills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "\"objective_kills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "\"solo_kills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap.py",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "\"ultimates_used\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "and s[\"heroes\"] >= 4",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "lambda s: f\"{_pl(s['heroes'], 'герой', 'героя', 'героев')} с игровым временем. Пул шире, чем у многих.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "lambda s: s[\"heroes\"] >= 12 and s[\"seconds\"] >= 7200,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "title_line=lambda s: f\"{_pl(s['heroes'], 'герой', 'героя', 'героев')} в вашем пуле. Контрпик — это про вас.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "barrier_damage_dealt",
+      "context": "lambda s: f\"{_n(s['barrier_damage_dealt'])} урона по барьерам. Щиты соперников не выдерживали.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "barrier_damage_dealt",
+      "context": "lambda s: s[\"barrier_damage_dealt\"] >= 100000,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "lambda s: f\"{_n(s['damage_blocked'])} заблокированного урона. Райнхардт просит вернуть щит.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "lambda s: s[\"damage_blocked\"] >= 200000,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "title_line=lambda s: f\"{_n(s['damage_blocked'])} урона остановил ваш щит. За ним команда была в безопасности.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "\"eliminations\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "f\"{_pl(s['eliminations'], 'устранение', 'устранения', 'устранений')} при \"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "lambda s: f\"{_pl(s['eliminations'], 'устранение', 'устранения', 'устранений')} за год. Работа выполнена.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "lambda s: s[\"eliminations\"] >= 300 and s[\"deaths\"] > 0 and s[\"eliminations\"] >= 2 * s[\"deaths\"],",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "lambda s: s[\"eliminations\"] >= 800,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "environmental_kills",
+      "context": "f\"{_pl(s['environmental_kills'], 'соперник отправился', 'соперника отправились', 'соперников отправились')}\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "environmental_kills",
+      "context": "lambda s: s[\"environmental_kills\"] >= 3,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"final_blows\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "f\"{_pl(s['final_blows'], 'добивание', 'добивания', 'добиваний')}. Последнее слово часто было за вами.\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "lambda s: s[\"final_blows\"] >= 400,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "first_picks",
+      "context": "\"first_picks\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "first_picks",
+      "context": "lambda s: f\"{_times(s['first_picks'])} открывали бой первым убийством.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "first_picks",
+      "context": "lambda s: s[\"first_picks\"] >= 15 and s[\"feed\"] >= 5,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "f\"{_n(s['healing_dealt'])} лечения и {_n(s['hero_damage_dealt'])} урона по героям. \"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "lambda s: f\"{_n(s['healing_dealt'])} лечения за год. Аптечки на картах могли отдыхать.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "lambda s: s[\"healing_dealt\"] >= 100000,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "lambda s: s[\"healing_dealt\"] >= 30000 and s[\"hero_damage_dealt\"] >= 300000,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "title_line=lambda s: f\"{_n(s['healing_dealt'])} лечения. Ваша команда вставала на ноги снова и снова.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "f\"{_n(s['healing_dealt'])} лечения и {_n(s['hero_damage_dealt'])} урона по героям. \"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "lambda s: f\"{_n(s['hero_damage_dealt'])} урона по героям за год.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "lambda s: s[\"healing_dealt\"] >= 30000 and s[\"hero_damage_dealt\"] >= 300000,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "lambda s: s[\"hero_damage_dealt\"] >= 1000000,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "title_line=lambda s: f\"Больше миллиона урона по героям: {_n(s['hero_damage_dealt'])}. Соперники это запомнили.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "multikills",
+      "context": "f\"{_pl(s['multikills'], 'мультикилл', 'мультикилла', 'мультикиллов')} за год\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "multikills",
+      "context": "lambda s: s[\"multikills\"] >= 25,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "objective",
+      "context": "\"objective\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "f\"{_pl(s['objective_kills'], 'убийство', 'убийства', 'убийств')} на цели. Точка была вашей территорией.\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "lambda s: s[\"objective_kills\"] >= 150,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "\"solo_kills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "f\"{_pl(s['solo_kills'], 'убийство', 'убийства', 'убийств')} один на один. В дуэль с вами лучше не вступать.\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "lambda s: s[\"solo_kills\"] >= 80,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "support_kills",
+      "context": "\"support_kills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "support_kills",
+      "context": "f\"{_pl(s['support_kills'], 'добивание', 'добивания', 'добиваний')} героев поддержки. \"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "support_kills",
+      "context": "lambda s: s[\"support_kills\"] >= 80,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "f\"{_pl(s['ultimates_used'], 'ультимейт', 'ультимейта', 'ультимейтов')} за год. Зарядили — и сразу в ход.\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_awards.py",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "lambda s: s[\"ultimates_used\"] >= 250,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "\"hero\": (\"\", 0.0, \"\")",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "\"hero\": leader(row[\"hero\"], \"seconds\") if row[\"hero\"][0] else None,",
+      "count": 3,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "\"heroes\": len(row[\"most_played\"]),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "for hero, seconds, image in p[\"heroes\"]:",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "_COMBAT = (\"hero_damage_dealt\", \"healing_dealt\", \"damage_blocked\", \"eliminations\", \"deaths\", \"ultimates_used\")",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "_COMBAT = (\"hero_damage_dealt\", \"healing_dealt\", \"damage_blocked\", \"eliminations\", \"deaths\", \"ultimates_used\")",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "_COMBAT = (\"hero_damage_dealt\", \"healing_dealt\", \"damage_blocked\", \"eliminations\", \"deaths\", \"ultimates_used\")",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "_COMBAT = (\"hero_damage_dealt\", \"healing_dealt\", \"damage_blocked\", \"eliminations\", \"deaths\", \"ultimates_used\")",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_community.py",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "_COMBAT = (\"hero_damage_dealt\", \"healing_dealt\", \"damage_blocked\", \"eliminations\", \"deaths\", \"ultimates_used\")",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "\"damage\": (\"final_blows\", \"hero_damage_dealt\", \"solo_kills\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "_ROLE = {\"tank\": \"танки\", \"support\": \"поддержка\", \"damage\": \"урон\", \"flex\": \"флекс\"}",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "lanes = [sum(t[2] for t in log[\"times\"] if t[1] == lane) for lane in (\"tank\", \"damage\", \"support\")]",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "\"support\": (\"healing_dealt\", \"defensive_assists\", \"assists\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "_ROLE = {\"tank\": \"танки\", \"support\": \"поддержка\", \"damage\": \"урон\", \"flex\": \"флекс\"}",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "lanes = [sum(t[2] for t in log[\"times\"] if t[1] == lane) for lane in (\"tank\", \"damage\", \"support\")]",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "\"tank\": (\"damage_blocked\", \"objective_kills\", \"hero_damage_dealt\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "_ROLE = {\"tank\": \"танки\", \"support\": \"поддержка\", \"damage\": \"урон\", \"flex\": \"флекс\"}",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "lanes = [sum(t[2] for t in log[\"times\"] if t[1] == lane) for lane in (\"tank\", \"damage\", \"support\")]",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "\"damage_blocked\": \"Заблокированный урон\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "\"damage_blocked\": \"Щит явно работал сверхурочно.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "\"damage_blocked\": \"заблокированного урона\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "\"tank\": (\"damage_blocked\", \"objective_kills\", \"hero_damage_dealt\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "\"defensive_assists\": \"Защитные ассисты\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "\"defensive_assists\": (\"защитный ассист\", \"защитных ассиста\", \"защитных ассистов\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "\"support\": (\"healing_dealt\", \"defensive_assists\", \"assists\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "\"eliminations\": \"Устранения\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "\"eliminations\": (\"устранение\", \"устранения\", \"устранений\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "\"flex\": (\"eliminations\", \"assists\", \"final_blows\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "environmental_kills",
+      "context": "79.0 if s[\"environmental_kills\"] >= 2 and \"environment\" not in used else 0.0,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "environmental_kills",
+      "context": "s[\"environmental_kills\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"damage\": (\"final_blows\", \"hero_damage_dealt\", \"solo_kills\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"final_blows\": \"Добивания\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"final_blows\": \"Последнее слово часто было за вами.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"final_blows\": (\"добивание\", \"добивания\", \"добиваний\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"flex\": (\"eliminations\", \"assists\", \"final_blows\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "\"healing_dealt\": \"Аптечки на карте могли взять выходной.\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "\"healing_dealt\": \"Лечение\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "\"healing_dealt\": \"лечения\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "\"support\": (\"healing_dealt\", \"defensive_assists\", \"assists\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "\"damage\": (\"final_blows\", \"hero_damage_dealt\", \"solo_kills\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "\"hero_damage_dealt\": \"Урон героям\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "\"hero_damage_dealt\": \"урона по героям\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "\"tank\": (\"damage_blocked\", \"objective_kills\", \"hero_damage_dealt\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "hero_time_played",
+      "context": "duration = stats.get(\"hero_time_played\", 0.0)",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "\"objective_kills\": \"Убийства у цели\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "\"objective_kills\": (\"убийство у цели\", \"убийства у цели\", \"убийств у цели\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "\"tank\": (\"damage_blocked\", \"objective_kills\", \"hero_damage_dealt\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "\"damage\": (\"final_blows\", \"hero_damage_dealt\", \"solo_kills\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "\"solo_kills\": \"Соло-убийства\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_facts.py",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "\"solo_kills\": (\"соло-убийство\", \"соло-убийства\", \"соло-убийств\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "\"heroes\": [(hero, h[\"duration\"] / 1000, h[\"art\"]) for hero, h in ordered],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "\"heroes\": len(roles[\"heroes\"]),",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "\"heroes\": roles[\"heroes\"],",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "\"damage\": 0,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "**{f\"{lane}_ms\": sum(h[lane] for h in heroes.values()) for lane in (\"tank\", \"support\", \"damage\")},",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "for role, ms in ((\"tank\", tank), (\"support\", support), (\"damage\", damage)):",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "if lane in (\"tank\", \"support\", \"damage\"):",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "\"support\": 0,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "**{f\"{lane}_ms\": sum(h[lane] for h in heroes.values()) for lane in (\"tank\", \"support\", \"damage\")},",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "for role, ms in ((\"tank\", tank), (\"support\", support), (\"damage\", damage)):",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "if lane in (\"tank\", \"support\", \"damage\"):",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "\"tank\": 0,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "**{f\"{lane}_ms\": sum(h[lane] for h in heroes.values()) for lane in (\"tank\", \"support\", \"damage\")},",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "for role, ms in ((\"tank\", tank), (\"support\", support), (\"damage\", damage)):",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "if lane in (\"tank\", \"support\", \"damage\"):",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "best_damage_blocked=peaks.get(\"damage_blocked\", 0.0),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "best_eliminations=peaks.get(\"eliminations\", 0.0),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "kd=totals.get(\"eliminations\", 0.0) / deaths if deaths else 0.0,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "best_final_blows=peaks.get(\"final_blows\", 0.0),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "first_picks",
+      "context": "\"feed\": sum(\"first_picks\" in log[\"stats\"] for log in logs),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "best_healing_dealt=peaks.get(\"healing_dealt\", 0.0),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "best_hero_damage_dealt=peaks.get(\"hero_damage_dealt\", 0.0),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "hero_time_played",
+      "context": "seconds=totals.get(\"hero_time_played\", 0.0),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/domain/recap_stats.py",
+      "rule": "stat-code",
+      "token": "multikill_best",
+      "context": "best_multikill=peaks.get(\"multikill_best\", 0.0),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/services/recap.py",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "\"hero\": {\"name\": hero[\"name\"], \"image\": hero.get(\"image\")} if hero else None,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/services/recap.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "hero = player[\"heroes\"][0] if player[\"heroes\"] else None",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "backend/stats-service/src/services/recap.py",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "top = RecapProfile.stories[\"all\"][\"heroes\"][0][\"image\"].astext",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "case \"hero\": {",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "{expanded ? \"Свернуть\" : `Ещё ${remaining} ${word(remaining, hero ? \"hero\" : \"map\")}`}",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "items: RecapPlayer[\"heroes\"] | RecapPlayer[\"arenas\"];",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "stat(\"heroes\", c.heroes, \"Героев сыграно\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "stat(\"heroes\", stats.heroes, \"Героев\"),",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "\"damage_blocked\",",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "\"defensive_assists\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "\"eliminations\",",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"final_blows\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "first_picks",
+      "context": "\"first_picks\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "\"healing_dealt\",",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "\"hero_damage_dealt\",",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "multikills",
+      "context": "\"multikills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "\"objective_kills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "\"solo_kills\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "\"ultimates_used\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/SlideViews.tsx",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "\"ultimates_used\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/copy.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "heroKicker: (n: number) => `${countOf(n, \"hero\")} в матчах сообщества`,",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "\"heroes\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "role: \"support\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "\"damage_blocked\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "\"defensive_assists\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "\"eliminations\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "\"final_blows\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "\"healing_dealt\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/fixtures.ts",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "\"hero_damage_dealt\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/format.ts",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "return role === \"tank\" || role === \"damage\" || role === \"support\" || role === \"flex\";",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/format.ts",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "return role === \"tank\" || role === \"damage\" || role === \"support\" || role === \"flex\";",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/format.ts",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "return role === \"tank\" || role === \"damage\" || role === \"support\" || role === \"flex\";",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "if (player.heroes.length) slides.push(slide(\"hero\"));",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "tank: [\"damage_blocked\", \"hero_damage_dealt\", \"eliminations\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "support: [\"healing_dealt\", \"hero_damage_dealt\", \"defensive_assists\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "damage: [\"hero_damage_dealt\", \"eliminations\", \"solo_kills\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "flex: [\"hero_damage_dealt\", \"healing_dealt\", \"eliminations\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "none: [\"hero_damage_dealt\", \"healing_dealt\", \"eliminations\"]",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "tank: [\"damage_blocked\", \"hero_damage_dealt\", \"eliminations\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "flex: [\"hero_damage_dealt\", \"healing_dealt\", \"eliminations\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "none: [\"hero_damage_dealt\", \"healing_dealt\", \"eliminations\"]",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "support: [\"healing_dealt\", \"hero_damage_dealt\", \"defensive_assists\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "damage: [\"hero_damage_dealt\", \"eliminations\", \"solo_kills\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "flex: [\"hero_damage_dealt\", \"healing_dealt\", \"eliminations\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "none: [\"hero_damage_dealt\", \"healing_dealt\", \"eliminations\"]",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "support: [\"healing_dealt\", \"hero_damage_dealt\", \"defensive_assists\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "tank: [\"damage_blocked\", \"hero_damage_dealt\", \"eliminations\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/app/recap/[year]/slides.ts",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "damage: [\"hero_damage_dealt\", \"eliminations\", \"solo_kills\"],",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/components/recap/RecapCardModel.ts",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "const ROLES: readonly RecapRole[] = [\"tank\", \"damage\", \"support\", \"flex\", \"none\"];",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/components/recap/RecapCardModel.ts",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "const ROLES: readonly RecapRole[] = [\"tank\", \"damage\", \"support\", \"flex\", \"none\"];",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/components/recap/RecapCardModel.ts",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "const ROLES: readonly RecapRole[] = [\"tank\", \"damage\", \"support\", \"flex\", \"none\"];",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "catalog-label",
+      "token": "heroes",
+      "context": "| \"heroes\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "role-vocabulary",
+      "token": "damage",
+      "context": "export type RecapRole = \"tank\" | \"damage\" | \"support\" | \"flex\" | \"none\";",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "role-vocabulary",
+      "token": "support",
+      "context": "export type RecapRole = \"tank\" | \"damage\" | \"support\" | \"flex\" | \"none\";",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "role-vocabulary",
+      "token": "tank",
+      "context": "export type RecapRole = \"tank\" | \"damage\" | \"support\" | \"flex\" | \"none\";",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "damage_blocked",
+      "context": "| \"damage_blocked\"",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "defensive_assists",
+      "context": "| \"defensive_assists\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "| \"eliminations\"",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "final_blows",
+      "context": "| \"final_blows\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "first_picks",
+      "context": "| \"first_picks\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "healing_dealt",
+      "context": "| \"healing_dealt\"",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "hero_damage_dealt",
+      "context": "| \"hero_damage_dealt\"",
+      "count": 2,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "multikills",
+      "context": "| \"multikills\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "objective_kills",
+      "context": "| \"objective_kills\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "solo_kills",
+      "context": "| \"solo_kills\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "| \"ultimates_used\"",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/types/recap.types.ts",
+      "rule": "stat-code",
+      "token": "ultimates_used",
+      "context": "| \"ultimates_used\",",
+      "count": 1,
+      "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
+      "owner": "recap",
+      "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
     }
   ]
 }

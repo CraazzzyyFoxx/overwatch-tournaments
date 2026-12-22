@@ -3,6 +3,7 @@
 import pytest
 
 from shared.core.social import (
+    GAME_PROVIDERS,
     OAUTH_PROVIDERS,
     PROVIDERS,
     SOCIAL_PROVIDERS,
@@ -19,6 +20,7 @@ from shared.core.social import (
     oauth_handle_candidates,
     social_provider_for_oauth,
 )
+from shared.domain.forms.builtins import builtin_spec, default_pattern, identity_key
 
 
 def test_named_constants_match_the_catalog() -> None:
@@ -225,3 +227,33 @@ def test_a_riot_sign_on_stores_and_matches_the_riot_id() -> None:
     assert oauth_handle_candidates(
         SocialProvider.RIOT, username="Hide on bush#KR1", display_name="Hide on bush#KR1", provider_data=raw
     ) == {normalize_social_handle(SocialProvider.RIOT, "Hide on bush # kr1")}
+
+
+@pytest.mark.parametrize(
+    ("handle", "valid"),
+    [
+        ("123456789", True),
+        ("  2000123456 ", True),  # trimmed before the grammar runs
+        ("1", True),
+        ("12345678901234567890", True),
+        ("123456789012345678901", False),
+        ("12a456", False),
+        ("123 456", False),
+        ("１２３", False),  # full-width digits are not [0-9]
+    ],
+)
+def test_marvel_rivals_uid_grammar(handle: str, valid: bool) -> None:
+    assert matches_handle_pattern(SocialProvider.MARVEL_RIVALS, handle) is valid
+
+
+def test_a_marvel_rivals_uid_is_a_self_declared_game_handle_without_oauth() -> None:
+    spec = PROVIDERS[SocialProvider.MARVEL_RIVALS]
+    assert (spec.label, spec.default_max_count) == ("Marvel Rivals UID", 1)
+    assert spec.is_game_provider
+    assert not spec.can_be_verified
+    assert not is_oauth_provider(SocialProvider.MARVEL_RIVALS)
+    assert GAME_PROVIDERS[-1] == SocialProvider.MARVEL_RIVALS
+    assert display_social_handle(SocialProvider.MARVEL_RIVALS, " 123456789 ") == "123456789"
+    key = identity_key(SocialProvider.MARVEL_RIVALS)
+    assert default_pattern(key, "builtin") == "^[0-9]{1,20}$"
+    assert builtin_spec(key).fixed_visibility == "public"

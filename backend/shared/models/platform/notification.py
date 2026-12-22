@@ -232,8 +232,11 @@ class NotificationWorkspaceConfig(db.Base):
         primary_key=True,
         autoincrement=False,
     )
-    # NULL = no channel picked yet: broadcasts are skipped.
+    # Where every game without a channel of its own posts; NULL = none picked: those broadcasts are skipped.
     discord_channel_id: Mapped[int | None] = mapped_column(BigInteger(), nullable=True)
+    # ``{discipline code: channel id}``. Ids are strings: a JSON number does not hold a snowflake.
+    # NOTE: JSONB does not track in-place mutation -- always reassign.
+    discord_channels: Mapped[dict[str, str]] = mapped_column(JSONB(), nullable=False, server_default=text("'{}'"))
     locale: Mapped[str] = mapped_column(String(2), nullable=False, server_default=text("'ru'"))
     # NOTE: JSONB does not track in-place mutation -- always reassign.
     broadcast_kinds: Mapped[list[str]] = mapped_column(

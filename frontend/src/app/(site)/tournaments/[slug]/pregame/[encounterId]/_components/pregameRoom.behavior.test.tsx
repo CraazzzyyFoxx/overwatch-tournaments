@@ -698,6 +698,39 @@ describe("phase selection", () => {
     }
   );
 
+  describe("log upload", () => {
+    /** The room as this viewer sees it, answering its Upload logs button if any. */
+    async function uploadButtonFor(viewerTeamId: number | null) {
+      getEncounter.mockResolvedValue({ ...encounter(), tournament_id: 3, workspace_id: 1 } as unknown as Encounter);
+      getMetadata.mockImplementation(async (_axis: unknown, code: string) => ({
+        discipline: { code, character_classes: ["tank", "damage", "support"], capabilities: { log_upload: true } },
+        dimensions: [],
+        roles: []
+      }));
+      mockStates(
+        readyState({
+          session: session({ kind: "map" }),
+          viewer_team_id: viewerTeamId,
+          sequence: [step({ index: 0 })],
+          pool: [entry({ id: 1, item_id: 21 })]
+        }),
+        readyState({ session: session({ kind: "hero" }), viewer_team_id: viewerTeamId })
+      );
+      await render();
+      return Array.from(document.body.querySelectorAll("button")).find(
+        (b) => b.textContent?.trim() === en.accountSettings.logDirectory.uploadAction
+      );
+    }
+
+    it("offers a captain their own match's log upload without the organizer permission", async () => {
+      expect(await uploadButtonFor(HOME)).toBeTruthy();
+    });
+
+    it("offers a spectator no log upload", async () => {
+      expect(await uploadButtonFor(null)).toBeUndefined();
+    });
+  });
+
   it("renders the map phase first when both kinds are configured", async () => {
     mockStates(
       readyState({

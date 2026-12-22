@@ -15,7 +15,12 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import Image from "@/components/ui/image";
 import { SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger
+} from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
 import { SITE_NAME } from "@/config/site";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
@@ -24,6 +29,7 @@ import type { Formatter } from "@/lib/datetime";
 import { useFormatter } from "@/lib/datetime/client";
 import { announcementText } from "@/lib/notifications/announcement-text";
 import { notificationHref } from "@/lib/notifications/href";
+import { recapReady } from "@/lib/notifications/recap-ready";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { NotificationItem } from "@/types/notification.types";
@@ -201,12 +207,7 @@ export default function NotificationPanel({
               <TooltipContent>{t("notifications.configure")}</TooltipContent>
             </Tooltip>
             {isPhone && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className={TOOL_CLASS}
-                onClick={onClose}
-              >
+              <Button variant="ghost" size="icon" className={TOOL_CLASS} onClick={onClose}>
                 <X aria-hidden />
                 <span className="sr-only">{t("notifications.close")}</span>
               </Button>
@@ -411,7 +412,22 @@ function Row({
   const absolute = format.dateTime(published, { dateStyle: "medium", timeStyle: "short" });
 
   let body: ReactNode;
-  if (item.kind === "announcement.published") {
+  let cta: string | null = null;
+  const recap = item.kind === "recap.ready" ? recapReady(item.payload) : null;
+  if (item.kind === "recap.ready") {
+    if (!recap) {
+      body = t("notifications.unknownKind");
+    } else {
+      // `year` goes in as text: a number would be grouped as "2,026".
+      body = (
+        <>
+          <b className="block">{t("notifications.recap.title", { year: String(recap.year) })}</b>
+          <span className="block">{t("notifications.recap.body", { ...recap })}</span>
+        </>
+      );
+      cta = href ? t("notifications.recap.cta") : null;
+    }
+  } else if (item.kind === "announcement.published") {
     const title = announcementText(item.payload, locale)?.title;
     body = title
       ? t.rich("notifications.announcementText", { title, b: (chunks) => <b>{chunks}</b> })
@@ -469,6 +485,11 @@ function Row({
     <>
       {!item.is_read && <span className="sr-only">{t("notifications.unread")} </span>}
       {body}
+      {cta && (
+        <span className="mt-1 block font-medium text-[color:var(--aqt-blue)]">
+          {cta} <span aria-hidden>→</span>
+        </span>
+      )}
     </>
   );
 

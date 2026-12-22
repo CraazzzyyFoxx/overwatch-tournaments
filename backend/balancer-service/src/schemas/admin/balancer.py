@@ -5,6 +5,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 
+from shared.disciplines import DISCIPLINES
 from shared.schemas.base import BaseRead
 
 __all__ = (
@@ -64,8 +65,15 @@ class WorkspaceBalancerConfigUpsert(BaseModel):
     mix_discord_channel_id: str | None = Field(
         default=None,
         description=(
-            "Workspace-wide Discord channel every mix posts its matchup to; "
+            "Discord channel mixes post to when their game has none of its own; "
             "must be a text channel of the workspace's guild."
+        ),
+    )
+    mix_discord_channels: dict[str, str] | None = Field(
+        default=None,
+        description=(
+            "Game code -> the text channel mixes of that game post to instead. "
+            "The whole map; omitted or null keeps the stored one."
         ),
     )
     mix_voice_category_id: str | None = Field(
@@ -82,6 +90,17 @@ class WorkspaceBalancerConfigUpsert(BaseModel):
     @classmethod
     def _snowflake(cls, value: str | None, info: ValidationInfo) -> str | None:
         return _snowflake_or_none(value, info.field_name)
+
+    @field_validator("mix_discord_channels")
+    @classmethod
+    def _game_channels(cls, value: dict[str, str] | None) -> dict[str, str] | None:
+        if value is None:
+            return None
+        unknown = sorted(value.keys() - DISCIPLINES.keys())
+        if unknown:
+            raise ValueError(f"unknown games: {', '.join(unknown)}")
+        cleaned = {game: _snowflake_or_none(channel, "mix_discord_channels") for game, channel in value.items()}
+        return {game: channel for game, channel in cleaned.items() if channel is not None}
 
     @field_validator("mix_general_voice_channel_ids")
     @classmethod
@@ -103,6 +122,8 @@ class WorkspaceBalancerConfigRead(BaseRead):
     rank_delta_threshold: int | None
     rank_delta_hide_from_pool: bool
     mix_discord_channel_id: str | None = None
+    #: Game code -> its own channel; a game without one posts to ``mix_discord_channel_id``.
+    mix_discord_channels: dict[str, str] = Field(default_factory=dict)
     mix_voice_category_id: str | None = None
     mix_general_voice_channel_ids: list[str] = Field(default_factory=list)
     updated_by: int | None = None
@@ -110,7 +131,8 @@ class WorkspaceBalancerConfigRead(BaseRead):
 
 _RANKER_DOCS = {
     "rating_min": "Lowest open rating the ranker maps onto.",
-    "rating_max": "Highest open rating the ranker maps onto.",
+    "rating_max": "Rating scale: with rating_min and rating_avg it sets how many points a step of skill is worth. "
+    "Ratings are not capped by it.",
     "rating_avg": "The open rating an average player holds; the hidden scale is centred on it.",
     "gravity": "How strongly an uncertain hidden rating is pulled towards the average (the specification's g).",
     "gate_steepness": "How sharply the correction switches from 'ignore' to 'apply' (the specification's d).",

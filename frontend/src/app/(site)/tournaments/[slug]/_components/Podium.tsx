@@ -19,6 +19,8 @@ export type PodiumProps = {
   second: PodiumTeam;
   /** Absent for a single-elimination bracket, which crowns no third place. */
   third?: PodiumTeam | null;
+  /** What places 1–3 won, already worded; an empty string for a place with no prize. */
+  prizes?: readonly string[];
   className?: string;
 };
 
@@ -29,10 +31,11 @@ export type PodiumProps = {
  * place carries its medal (DESIGN §2: medals mark places 1–3 of a finished
  * competition) beside the word, so the order reads by colour, size and text.
  */
-export function Podium({ first, second, third, className }: Readonly<PodiumProps>) {
+export function Podium({ first, second, third, prizes, className }: Readonly<PodiumProps>) {
   const t = useTranslations();
   const tile = (team: PodiumTeam, place: 1 | 2 | 3) => {
     const champion = place === 1;
+    const prize = prizes?.[place - 1];
     const body = (
       <>
         <span className="inline-flex items-center gap-2">
@@ -51,6 +54,11 @@ export function Podium({ first, second, third, className }: Readonly<PodiumProps
         >
           {team.name}
         </span>
+        {prize ? (
+          <span className="aqt-tnum mt-1 block text-body font-semibold wrap-break-word text-[color:var(--aqt-fg)]">
+            {prize}
+          </span>
+        ) : null}
         {team.note ? (
           <span className="mt-1 block text-label leading-snug wrap-break-word text-[color:var(--aqt-fg-muted)]">
             {team.note}

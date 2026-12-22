@@ -66,6 +66,8 @@ func Groups() (public, admin []openapi.Group) {
 			Routes: concat(balancer.PublicRoutes, balancer.DraftReadRoutes, balancer.JobRoutes, balancer.DraftRoutes, balancer.BinaryPublicDocRoutes, balancer.LobbyCallbackDocRoutes)},
 		{Tag: "Ranks", Description: "OverFast rank history (public reads).",
 			Routes: openapi.PublicOnly(stats.Routes)},
+		{Tag: "Annual Recap", Description: "Year-in-review: the available years and scopes, a player's own story, a workspace community recap and shareable cards (all answers are `private, no-store`).",
+			Routes: stats.RecapRoutes},
 		{Tag: "Match Ingest", Description: "Submit one canonical owt.match/1 match document with a workspace API key (stats.ingest scope) and poll its ingest job.",
 			Routes: stats.IngestDocRoutes},
 		{Tag: "Auth", Description: "Authentication, sessions, profile, OAuth, API keys, player linking.",

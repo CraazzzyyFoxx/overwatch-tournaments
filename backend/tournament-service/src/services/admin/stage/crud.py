@@ -40,6 +40,11 @@ from src.services.tournament.events import enqueue_tournament_recalculation, pub
 _tournaments = TournamentRepository()
 
 
+def _assert_mutable_branches(stage: models.Stage) -> None:
+    if stage.stage_type in BRACKET_STAGE_TYPES:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Bracket stages keep a fixed set of branches")
+
+
 def _apply_stage_fields(stage: models.Stage, fields: dict[str, Any]) -> None:
     """Write validated ``StageCreate``/``StageUpdate`` fields onto the stage.
 
@@ -254,7 +259,7 @@ class StageCrudMixin(StageServiceBase):
         payload = data.model_dump()
         challonge_id = payload.pop("challonge_id", None)
         challonge_slug = payload.pop("challonge_slug", None)
-        stage = models.Stage(tournament_id=tournament_id)
+        stage = models.Stage(tournament_id=tournament_id, items=[])
         # Before the stage: ``stage.scoring_rule_id`` is NOT NULL, and every
         # encounter this stage generates points at the same row.
         stage.scoring_rule = models.ScoringRule(
@@ -263,6 +268,7 @@ class StageCrudMixin(StageServiceBase):
         )
         _apply_stage_fields(stage, payload)
         _normalize_individual_swiss(stage)
+        await self._shape_branches(session, stage)
         await self.stage_repo.create(session, stage)
         if challonge_id is not None:
             session.add(
@@ -407,7 +413,10 @@ class StageCrudMixin(StageServiceBase):
         thresholds_before = SwissThresholds.of(stage)
         rank_deltas_before = (stage.rank_win_delta, stage.rank_loss_delta)
         playoff_count_moved = await self._check_playoff_team_count_edit(session, stage, update_data)
+        previous = stage.stage_type
         _apply_stage_fields(stage, update_data)
+        if stage.stage_type != previous:
+            await self._shape_branches(session, stage, previous=previous)
         _normalize_individual_swiss(stage)
         table_changed = table_before is not None and table_before != _table_rules(stage)
         if table_changed and _ranking_signature(rule_before) == _ranking_signature(rule_after):
@@ -591,7 +600,10 @@ class StageCrudMixin(StageServiceBase):
         own inputs cascade (StageItemInput.stage_item_id is ON DELETE CASCADE).
         """
         item = await self.get_stage_item(session, stage_item_id)
-        tournament_id = await self.stage_repo.get_tournament_id(session, item.stage_id)
+        await self._lock_stage(session, item.stage_id)
+        stage = await self.get_stage(session, item.stage_id, populate_existing=True)
+        _assert_mutable_branches(stage)
+        tournament_id = stage.tournament_id
         workspace_id = await session.scalar(
             select(models.Tournament.workspace_id).where(models.Tournament.id == tournament_id)
         )
@@ -613,7 +625,9 @@ class StageCrudMixin(StageServiceBase):
     async def create_stage_item(
         self, session: AsyncSession, stage_id: int, data: schemas.StageItemCreate
     ) -> models.StageItem:
-        stage = await self.get_stage(session, stage_id)
+        await self._lock_stage(session, stage_id)
+        stage = await self.get_stage(session, stage_id, populate_existing=True)
+        _assert_mutable_branches(stage)
         tournament_id = stage.tournament_id
         item = models.StageItem(stage_id=stage_id, **data.model_dump())
         await self.stage_item_repo.create(session, item)
@@ -630,8 +644,15 @@ class StageCrudMixin(StageServiceBase):
         data: schemas.StageItemUpdate,
     ) -> models.StageItem:
         item = await self.get_stage_item(session, stage_item_id)
-        tournament_id = await self.stage_repo.get_tournament_id(session, item.stage_id)
+        await self._lock_stage(session, item.stage_id)
+        stage = await self.get_stage(session, item.stage_id, populate_existing=True)
+        tournament_id = stage.tournament_id
         update_data = data.model_dump(exclude_unset=True)
+        changes_type = update_data.get("type", item.type) != item.type
+        if changes_type or update_data.get("order", item.order) != item.order:
+            _assert_mutable_branches(stage)
+        if changes_type:
+            await self._assert_no_encounters(session, item.stage_id)
         for field, value in update_data.items():
             setattr(item, field, value)
         await self._publish_structure_changed(session, tournament_id)

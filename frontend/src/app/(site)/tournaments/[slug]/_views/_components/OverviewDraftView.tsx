@@ -15,19 +15,16 @@ import { Progress } from "@/components/ui/progress";
 import { RankCrest } from "@/components/RankCrest";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { useRoleCodeName } from "@/hooks/useRoleName";
 import { useFormatter } from "@/lib/datetime/client";
-import type { RoleOntology } from "@/lib/roster/ontology";
+import { showsRoles, type RoleOntology } from "@/lib/roster/ontology";
+import { OPEN_SLOT_CODE } from "@/lib/roster/shape";
 import type { DraftEntry, TournamentDraft } from "@/lib/tournament/insights-query";
 import type { Tournament } from "@/types/tournament.types";
 import type { DivisionGrid, DivisionGridVersion } from "@/types/workspace.types";
 
 import { useTournamentInsights } from "../../_hooks/useTournamentInsights";
-import {
-  baseRole,
-  isTournamentRole,
-  ROLE_ORDER,
-  type TournamentRole
-} from "../tournamentInsights.model";
+import { baseRole, ROLE_ORDER } from "../tournamentInsights.model";
 import { useViewerUserId } from "../useTournamentRoster";
 import { AboutTournamentCard, CardColumns, OverviewSection } from "./OverviewCards";
 
@@ -45,13 +42,15 @@ export function OverviewDraftView({
   slug,
   aboutCard,
   formatCard,
-  linksCard
+  linksCard,
+  prizesCard
 }: Readonly<{
   tournament: Tournament;
   slug: string;
   aboutCard: React.ReactNode;
   formatCard: React.ReactNode;
   linksCard: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const { draft } = useTournamentInsights(tournament);
   const ontology =
@@ -68,7 +67,13 @@ export function OverviewDraftView({
     <AboutTournamentCard aboutCard={aboutCard} formatCard={formatCard} linksCard={linksCard} />
   );
 
-  if (!draft) return <div className="grid min-w-0 gap-4">{reference}</div>;
+  if (!draft)
+    return (
+      <div className="grid min-w-0 gap-4">
+        {prizesCard}
+        {reference}
+      </div>
+    );
   return (
     <DraftBody
       slug={slug}
@@ -77,6 +82,7 @@ export function OverviewDraftView({
       ontology={ontology}
       grid={grid}
       reference={reference}
+      prizesCard={prizesCard}
     />
   );
 }
@@ -87,7 +93,8 @@ function DraftBody({
   viewerId,
   ontology,
   grid,
-  reference
+  reference,
+  prizesCard
 }: Readonly<{
   slug: string;
   draft: TournamentDraft;
@@ -95,9 +102,10 @@ function DraftBody({
   ontology: Ontology;
   grid: DivisionGrid | DivisionGridVersion;
   reference: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const t = useTranslations("tournamentDetail");
-  const tCommon = useTranslations("common");
+  const roleName = useRoleCodeName(ontology);
   const format = useFormatter();
   const state = useMemo<DraftState>(() => {
     const madeIds = new Set(draft.picks.map((pick) => pick.userId));
@@ -112,6 +120,7 @@ function DraftBody({
   const onClock = draft.onClock;
   const total = made.length + draft.upcoming.length;
   const onClockCaptain = onClock ? captainOf.get(onClock.teamId) : undefined;
+  const onClockRole = onClock?.role;
   const autopicks = made.filter((pick) => pick.autopick).length;
   const teamLabel = (teamId: number | null) =>
     t("overview.draft.teamOf", { captain: captainOf.get(teamId)?.display.name ?? "—" });
@@ -155,10 +164,9 @@ function DraftBody({
                   label={t("overview.draft.onClock")}
                   value={onClockCaptain ? onClockCaptain.display.name : "—"}
                   sub={
-                    onClock && isTournamentRole(baseRole(onClock.role))
-                      ? t("overview.draft.needs", {
-                          role: tCommon(`roles.${baseRole(onClock.role) as TournamentRole}`)
-                        })
+                    // The open slot asks for nobody in particular.
+                    onClockRole && onClockRole !== OPEN_SLOT_CODE && showsRoles(ontology)
+                      ? t("overview.draft.needs", { role: roleName(onClockRole) })
                       : undefined
                   }
                   size="md"
@@ -238,6 +246,7 @@ function DraftBody({
                 />
               </div>
             </OverviewSection>
+            {prizesCard}
             <PoolCard pool={state.pool} ontology={ontology} grid={grid} />
           </>
         }

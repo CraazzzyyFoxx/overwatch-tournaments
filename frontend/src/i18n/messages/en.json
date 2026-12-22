@@ -396,7 +396,14 @@
       "tank": "Tank",
       "damage": "Damage",
       "support": "Support",
-      "flex": "Flex"
+      "flex": "Flex",
+      "top": "Top",
+      "jungle": "Jungle",
+      "mid": "Mid",
+      "bot": "Bot",
+      "vanguard": "Vanguard",
+      "duelist": "Duelist",
+      "strategist": "Strategist"
     },
     "clearFilters": "Clear filters",
     "now": "Now",
@@ -628,6 +635,8 @@
       "riotPlaceholder": "Name#TAG",
       "steam": "Steam",
       "steamPlaceholder": "SteamID64 or profile link",
+      "marvel_rivals": "Marvel Rivals UID",
+      "marvel_rivalsPlaceholder": "Your in-game UID, digits only",
       "smurfs": "Smurf Accounts",
       "discord": "Discord",
       "twitch": "Twitch",
@@ -1218,7 +1227,7 @@
         },
         "matches": {
           "label": "Matches",
-          "desc": "Your match being scheduled or moved, disputed reports, and your mix lobby's ban room or draft starting while you are its captain."
+          "desc": "Your match being scheduled or moved, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain."
         },
         "team": {
           "label": "Teams",
@@ -1618,7 +1627,7 @@
         "fields": {
           "rating_min": "Min rating",
           "rating_avg": "Average",
-          "rating_max": "Max rating",
+          "rating_max": "Rating scale",
           "gravity": "Gravity",
           "gate_steepness": "Gate steepness",
           "sigma_init": "Initial sigma",
@@ -1630,7 +1639,7 @@
         },
         "variantHint": "Corrected follows the hidden rating faster; reference is the original specification.",
         "hiddenCount": "{count, plural, one {# hidden rating} other {# hidden ratings}} in this workspace.",
-        "scaleNote": "Changing the min, average, max or initial sigma recalculates all of them from match history.",
+        "scaleNote": "The scale sets how many points a step of skill is worth; ratings can go above it. Changing the min, average, scale or initial sigma recalculates all of them from match history.",
         "save": "Save",
         "saving": "Saving…",
         "saved": "Ranker settings saved.",
@@ -3744,6 +3753,15 @@
       "mapStats": "Map stats",
       "matchPage": "Match page"
     },
+    "prizes": {
+      "title": "Prize pool",
+      "place": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} place",
+      "places": "Places {from}–{to}",
+      "each": "{amount} each"
+    },
+    "sponsors": {
+      "title": "Sponsors"
+    },
     "podium": {
       "label": "Final placements",
       "place1": "Champion",
@@ -4224,6 +4242,20 @@
           "page": "Match page"
         }
       }
+    }
+  },
+  "recapEntry": {
+    "menu": {
+      "title": "My {year}",
+      "subtitle": "Your year in review",
+      "preview": "Preview"
+    },
+    "profile": {
+      "year": "{year} recap",
+      "archive": "Recaps by year"
+    },
+    "community": {
+      "cta": "{year} community recap"
     }
   },
   "getWorkspace": {
@@ -6028,6 +6060,7 @@
         "group_nearly_exhausted": "This group can be banned down to almost nothing.",
         "progressive_map_only": "A map-by-map pool exists for maps only: heroes are banned per map anyway.",
         "progressive_phase_one_map": "In a map-by-map pool every phase settles exactly one map: one pick or one decider.",
+        "phase_needs_map_by_map": "This phase only plays from map 2 on, but «One shared pool» settles the whole series in one run of the map-1 steps, so the room closes after the first pick. Choose «One shared pool, map by map».",
         "pool_exhausted": "The pool runs out before the series ends: add maps or ban fewer."
       },
       "preset": {
@@ -6042,6 +6075,7 @@
         "map_veto_loser_new_mode": "Ban down to one map, then the loser picks a map of a new mode",
         "lol_side_selection": "Side selection: higher seed, then previous loser",
         "deadlock_hero_bans": "Two bans each, A-B-A-B",
+        "marvel_rivals_mrc_ban_lock": "MRC: six bans, four locks, winner bans first",
         "valorant_vct_bo1": "VCT Bo1: six bans, side, decider",
         "lol_draft": "Draft: bans and picks by position",
         "lol_captains": "Draft: captains pick, then assign",
@@ -7881,11 +7915,11 @@
       "action": {
         "pickEmpty": "Pick",
         "pickPlayer": "Pick {player}",
-        "pickRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} other {flex}}",
+        "pickRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} vanguard {vanguard} duelist {duelist} strategist {strategist} flex {flex} other {{label}}}",
         "wait": "Waiting for your turn",
         "overrideEmpty": "Pick for the captain",
         "overridePlayer": "Pick {player} for the captain",
-        "overrideRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} other {flex}} for the captain"
+        "overrideRole": "Pick {player} as {role, select, tank {tank} damage {damage} support {support} vanguard {vanguard} duelist {duelist} strategist {strategist} flex {flex} other {{label}}} for the captain"
       },
       "overrideNotePlaceholder": "Override reason — goes to the journal",
       "overrideNoteLabel": "Override reason",
@@ -7975,6 +8009,10 @@
           "title": "Valve",
           "body": "{siteName} isn't endorsed by Valve and doesn't reflect the views or opinions of Valve or anyone officially involved in producing or managing Valve properties. Valve, Deadlock, and all associated properties are trademarks or registered trademarks of Valve Corporation. Deadlock data is provided by deadlock-api.com."
         },
+        "netEase": {
+          "title": "NetEase Games and Marvel",
+          "body": "{siteName} isn't endorsed by NetEase Games or Marvel and doesn't reflect the views or opinions of NetEase Games, Marvel or anyone officially involved in producing or managing Marvel Rivals. Marvel Rivals is a trademark of NetEase Games; Marvel and all related characters and names are trademarks of Marvel Entertainment, LLC. Marvel Rivals data is provided by marvelrivalsapi.com, an unofficial service."
+        },
         "liability": {
           "title": "No warranty, limited liability",
           "body": "{siteName} is provided \"as is\", built and maintained as an open-source community project, with no guarantee of uptime, accuracy of statistics, or fitness for a particular purpose. To the extent permitted by law, {siteName} and its maintainers aren't liable for damages arising from your use of the site."
@@ -8006,6 +8044,10 @@
         "valve": {
           "title": "Valve",
           "body": "{siteName} isn't endorsed by Valve and doesn't reflect the views or opinions of Valve or anyone officially involved in producing or managing Valve properties. Valve, Deadlock, and all associated properties are trademarks or registered trademarks of Valve Corporation. Deadlock data is provided by deadlock-api.com."
+        },
+        "netEase": {
+          "title": "NetEase Games and Marvel",
+          "body": "{siteName} isn't endorsed by NetEase Games or Marvel and doesn't reflect the views or opinions of NetEase Games, Marvel or anyone officially involved in producing or managing Marvel Rivals. Marvel Rivals is a trademark of NetEase Games; Marvel and all related characters and names are trademarks of Marvel Entertainment, LLC. Marvel Rivals data is provided by marvelrivalsapi.com, an unofficial service."
         },
         "use": {
           "title": "How we use it",
@@ -8144,6 +8186,7 @@
       "identity_battlenet": "Battle.net",
       "identity_riot": "Riot ID",
       "identity_steam": "Steam account",
+      "identity_marvel_rivals": "Marvel Rivals UID",
       "roles": "Roles",
       "stream_pov": "Stream POV",
       "reserve": "On call",
@@ -8785,6 +8828,11 @@
     "loadMore": "Show older",
     "configure": "Notification settings",
     "announcementText": "<b>Announcement.</b> {title}",
+    "recap": {
+      "title": "Your {year} Recap is ready!",
+      "body": "{variant, select, tournamentsSeries {{tournaments, plural, one {# tournament} other {# tournaments}}, {series, plural, one {# series} other {# series}} and a whole year of memories. Find out which title you earned.} tournamentsOnly {{tournaments, plural, one {# tournament} other {# tournaments}} and a whole year of memories. Find out which title you earned.} seriesOnly {{series, plural, one {# series} other {# series}} and a whole year of memories. Find out which title you earned.} mixesRounds {{mixes, plural, one {# mix} other {# mixes}}, {rounds, plural, one {# round} other {# rounds}} and a whole year of memories. Find out which title you earned.} mixesOnly {{mixes, plural, one {# mix} other {# mixes}} and a whole year of memories. Find out which title you earned.} other {The year was a quiet one, but your Recap is ready. Find out which title you earned.}}",
+      "cta": "Open Recap"
+    },
     "actions": {
       "checkIn": "Check in",
       "accept": "Accept",
@@ -8819,6 +8867,13 @@
       "cta": "What's new",
       "hide": "Hide"
     },
+    "recapCard": {
+      "label": "Year in review",
+      "kicker": "Your {year} in review is ready",
+      "title": "My {year}",
+      "cta": "Open",
+      "hide": "Hide"
+    },
     "kinds": {
       "team_invite": {
         "received": "<b>{team_name}</b> invited you to their roster for <b>{tournament_name}</b>",
@@ -8838,7 +8893,7 @@
         "scheduled": "{teams} in {tournament_name} {scheduled_at, select, none {is ready to play — the time is still to be announced} other {is scheduled for {scheduled_at}}}"
       },
       "mix": {
-        "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the hero ban room is open",
+        "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the pick-ban room is open",
         "draft_started": "You captain lobby {lobby} of <b>{mix_name}</b>: the draft has started — pick on your turn"
       },
       "announcement": {
@@ -8945,7 +9000,7 @@
           "scheduled": "Match scheduled"
         },
         "mix": {
-          "ban_room_opened": "Mix ban room opened",
+          "ban_room_opened": "Mix pick-ban room opened",
           "draft_started": "Mix draft started"
         },
         "team": {
@@ -10415,6 +10470,7 @@
       "empty": "No teams assigned yet. Pick a team below to fill the first slot.",
       "addTeam": "Add team",
       "noItems": "This stage has no structure items yet. Add a group or bracket lane below.",
+      "noBranches": "This stage has no bracket branches.",
       "itemName": "Structure item name",
       "typeLabel": "Type",
       "selectTeam": "Select team",
@@ -10481,6 +10537,9 @@
       "published": "Published to captains",
       "notVisible": "Not visible to captains",
       "generate": "Generate bracket",
+      "generateNewGroups": "Generate matches for new groups",
+      "fillPreview": "Fill bracket with teams",
+      "fillPreviewTitle": "Places the seeded teams into the existing matches. Match times and settings stay.",
       "regenerate": "Regenerate",
       "generateTitle": "Generates a preview. Captains can report once the stage is started.",
       "actions": "Actions for {name}",
@@ -10507,15 +10566,16 @@
       "mergeConfirm": "Merge stages",
       "revertTitle": "Revert stage to draft",
       "revertConfirm": "Revert to draft",
-      "regenerateTitle": "Generate bracket again",
-      "regenerateConfirm": "Generate",
+      "regenerateTitle": "Regenerate bracket",
+      "regenerateConfirm": "Regenerate bracket",
       "deleteStageDescription": "Delete \"{name}\"? This removes its structure and generated bracket data.",
       "deleteItemDescription": "Delete \"{name}\"? This removes its team slots and generated matches.",
       "removeSlotDescription": "Remove {label}? The slot is gone, not emptied: the seeds below it move up, and matches already naming the team keep it.",
       "reseedDescription": "Distribute {teams} teams across {groups} group(s) of \"{name}\" with a snake SR draft. Every manual assignment in this stage is cleared first.",
       "mergeDescription": "Move the groups, matches and standings of {count} stage(s) into \"{name}\". The merged stages leave the timeline.",
       "revertDescription": "Revert \"{name}\" back to draft. This only works while none of its matches has been played or reported.",
-      "regenerateDescription": "\"{name}\" already has generated matches. Existing matches are left untouched: for a grouped stage, only groups with no matches yet get a new bracket; for a bracket that is still all TBD, the seeded teams are written into it; otherwise this is blocked until you delete its existing matches.",
+      "regenerateDescription": "This deletes all matches in “{name}” and rebuilds the bracket from the current seeds. You keep the branches, seeds, round schedule, best-of settings and pick/ban rules. You lose manual edits to individual matches. You can only do this before any match starts.",
+      "regeneratePublishedWarning": "Captains of teams with a confirmed opponent will receive match notifications again.",
       "seedCaptain": "Seed by captain rank",
       "reseedCaptainTitle": "Reseed stage by captain rank",
       "reseedCaptainDescription": "Seed {teams} teams of \"{name}\" in the order of their captains' ranks: the strongest captain is seed 1. Every manual assignment in this stage is cleared first."
@@ -10945,6 +11005,7 @@
       "sections": {
         "general": "General",
         "rules": "Rules",
+        "prizes": "Prizes and sponsors",
         "schedule": "Schedule",
         "roster": "Roster shape",
         "registration": "Registration",
@@ -11242,6 +11303,48 @@
       "logsOfficial": "Accept match logs as official results",
       "logsOfficialDescription": "An uploaded log decides a game that has no accepted result yet, from the placements it shows. Accepted, confirmed or admin results are never overwritten; reopen a game to correct it."
     },
+    "prizes": {
+      "title": "Prize pool",
+      "total": "Total",
+      "totalHint": "Shown in the tournament header and in the tournaments list. Without a total they show nothing.",
+      "currency": "Currency",
+      "split": "Prizes by place",
+      "splitHint": "The amount is for each place: 5–8 with 1,000 means 1,000 for every one of those teams. A prize can also be described in words, instead of money or on top of it.",
+      "placeFrom": "From place",
+      "placeTo": "To place",
+      "amount": "Amount, {currency}",
+      "text": "Prize in words",
+      "textPlaceholder": "For example, a skin of your choice",
+      "addPlace": "Add place",
+      "removePlace": "Remove place",
+      "repeated": "Place {place} is listed twice. The pool cannot be saved with this split.",
+      "left": "Not split yet: {amount}",
+      "over": "The split exceeds the total by {amount}"
+    },
+    "sponsors": {
+      "title": "Sponsors",
+      "hint": "Logos run in a strip under the tournament header. PNG, WebP, JPEG or GIF up to 5 MB; the site's background is dark, so a black logo cannot be seen on it.",
+      "logo": "Logo",
+      "changeLogo": "Change logo: {name}",
+      "name": "Name",
+      "label": "Caption",
+      "labelPlaceholder": "For example, general partner",
+      "url": "Link",
+      "order": "Order",
+      "add": "Add sponsor",
+      "edit": "Edit",
+      "delete": "Delete",
+      "empty": "No sponsors yet.",
+      "editTitle": "Edit sponsor",
+      "dialogDescription": "Upload the logo in the table once the sponsor is saved. Without one the name is shown.",
+      "saving": "Saving…",
+      "saved": "Sponsor saved",
+      "deleted": "Sponsor deleted",
+      "deleteError": "Could not delete the sponsor",
+      "logoError": "Could not change the logo",
+      "deleteTitle": "Delete sponsor?",
+      "deleteDescription": "“{name}” and its logo will disappear from the tournament page. This cannot be undone."
+    },
     "povStreams": {
       "title": "Participant streams",
       "delay": "POV stream delay, seconds",
@@ -11271,6 +11374,8 @@
       "delete": "Delete",
       "monitoring": "Monitoring",
       "moreActions": "More match-log channel actions",
+      "notRead": "The bot does not read this game's match logs from Discord: remove the channel if another tournament needs it.",
+      "removeNotReadDescription": "Another tournament will be able to use this channel. This tournament and its logs stay as they are.",
       "displayNamePlaceholder": "#match-logs"
     },
     "challongeExtra": {
@@ -12114,7 +12219,7 @@
       "removedFromTeam": "Removed from team",
       "teamDisbanded": "Team disbanded",
       "teamRejected": "Team rejected",
-      "mixBanRoom": "Mix ban room opened",
+      "mixBanRoom": "Mix pick-ban room opened",
       "mixDraft": "Mix draft started",
       "dmSettingError": "Could not change the DM setting",
       "loadError": "Could not load notification settings.",
@@ -13287,6 +13392,9 @@
         "tank": "Tank",
         "damage": "Damage",
         "support": "Support",
+        "vanguard": "Vanguard",
+        "duelist": "Duelist",
+        "strategist": "Strategist",
         "Assassin": "Assassin",
         "Fighter": "Fighter",
         "Mage": "Mage",
@@ -13691,7 +13799,10 @@
         "languageHint": "Times render in each reader's own timezone, whatever the language.",
         "mixes": "Mixes",
         "announcementChannel": "Announcement channel",
-        "announcementChannelHint": "Every mix posts its matchup here. A workspace admin can point a single mix elsewhere.",
+        "announcementChannelHint": "Mixes post their signup card and lineups here.",
+        "gameChannels": "Channels by game",
+        "gameChannelsHint": "A game with its own channel posts there even when no common one is picked. The rest post to the common one.",
+        "commonChannel": "Common channel",
         "voiceCategory": "Voice category",
         "voiceCategoryHint": "Mixes move each team into a voice of this category. The bot needs View Channel, Connect and Move Members on it.",
         "mixVoiceCategory": "Mix voice category",
@@ -13715,6 +13826,8 @@
         "announcementLoading": "Loading announcement settings…",
         "announcementChannelAria": "Announcement Discord channel",
         "mixChannelAria": "Mix Discord channel",
+        "announcementGameChannelAria": "Announcement Discord channel: {game}",
+        "mixGameChannelAria": "Mix Discord channel: {game}",
         "viewChannel": "View Channel",
         "connect": "Connect",
         "moveMembers": "Move Members",
@@ -14530,6 +14643,7 @@
       "breadcrumbSettings": "Settings",
       "breadcrumbGeneral": "General",
       "breadcrumbRules": "Rules & scoring",
+      "breadcrumbPrizes": "Prizes and sponsors",
       "breadcrumbSchedule": "Schedule",
       "breadcrumbPreGame": "Pre-game phase",
       "breadcrumbReportForm": "Match report form",

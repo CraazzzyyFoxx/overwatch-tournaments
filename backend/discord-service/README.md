@@ -39,7 +39,8 @@ admin Discord screens to), named queues (`discord_commands`, `discord_member_rol
   (`done`, `failed` or `awaiting_link`, with its error text) when stats-service's result names that
   message. It never queries a latest-by-filename record to invent a verdict.
 - **Tournament channel bindings.** Which Discord channel a tournament collects logs from
-  (`rpc.discord.channel.*`), validated against the workspace's own guild.
+  (`rpc.discord.channel.*`), validated against the workspace's own guild, and only for a game whose
+  module decodes log files from Discord (`"discord" in spec.ingestors`: Overwatch today).
 - **Discord directory.** The only process holding a live guild cache, so it answers guild info, guild
   roles, guild channels, and per-member role sets on behalf of every other service — and the
   workspace Discord screens through `rpc.discord.workspace_*`.
@@ -68,7 +69,10 @@ Discord failure answers the body with a stable `error` code (`guild_not_found`, 
 only a text channel of the tournament workspace's guild: 409 `discord_guild_not_linked`, 422
 `discord_channel_not_in_guild`, 503 `discord_unavailable` when the channel lookup itself fails. A
 write reloads the watched-channel map in-process; `backfill` starts an in-process rescan of the last
-500 messages and answers at once (404 without an active binding).
+500 messages and answers at once (404 without an active binding). Both `upsert` and `backfill` answer
+422 `discord_logs_unsupported` for a tournament whose game reads no logs from Discord. A binding made
+before that check is not watched; `get` and `delete` still serve it, because a Discord channel is bound
+to one tournament and the organizer has to be able to free it.
 
 The other outbound RPCs are the ones a card button makes (see *User-facing surface*) and
 `rpc.balancer.custom.discord_view`, the mix view the bot renders mix cards from.
@@ -185,20 +189,43 @@ behind and the next sync makes another.
 ### User-facing surface
 
 **Look.** One palette and one emoji set for every surface, defined once in `src/ui.py`. The
-renderers (`src/render/`) write an emoji as a shortcode (`:owt_tank:`) in card text and by name
-(`emoji="tank"`) on a button; `src/interactions/emoji.py` swaps them for the
+renderers (`src/render/`) write an emoji as a shortcode (`:owt_host:`) in card text and by name
+(`emoji="host"`) on a button; `src/interactions/emoji.py` swaps them for the
 **application emoji** uploaded as `owt_<name>` (Developer Portal → the app → Emojis; they work in
 every guild and in DMs), loaded once in `setup_hook`. An emoji not uploaded shows its Unicode
-fallback; a rank badge (`div_*`) has none and simply disappears. The dev and prod
+fallback, a role the word its shortcode carries (`:owt_ow_tank|Танк:`), and a rank badge (`div_*`)
+simply disappears. The dev and prod
 bots are different applications with different emoji ids, which is why no id ever leaves this
 service — see *Operator tools* for the uploader.
+
+**Games.** The bot never compares a game's code. Every surface asks a `DisciplineLook`
+(`src/discipline_look.py`), read off the game's module in `shared.disciplines`: the names of its roles
+(`RoleSpec.name`, `RoleSpec.names["ru"]`), their icons and colours (`attrs`), the badges of its own
+ladder, the account a player links, whether there is a role to choose at all (one role is no role:
+nothing names, counts or marks it) and whether its logs come through Discord. A role with an icon is
+shown by its emoji, one without by its name. A new game reaches every card without a line here; it
+brings its module and:
+
+- `assets/emoji/game_<code>.png`, the game's own icon;
+- every role icon the module names as a file under `frontend/public`, with a PNG next to it when it is an
+  SVG (`tank.svg` → `tank.png`): Discord and Pillow read no SVG. The icon is a shape, filled with
+  `attrs.color` or a neutral grey;
+- a `short_name` no other game has: it is the prefix of the game's emoji names;
+- its roles in the site's `common.roles` messages, under the same names.
+
+`tests/test_every_discipline.py` takes every registered game, and a made-up one with no icons, no
+ladder, look-alike role codes and an account provider nobody has heard of, through the cards, the form and
+the picture that name a role; together with `tests/test_emoji_sync.py` it fails on anything of the above
+that is missing.
 
 **Cards.** Every card the bot sends on the platform's behalf is a `DiscordCard`
 (`src/render/card.py`) rendered from its `discord_message` row by `src.render.render` and laid out
 as Components V2 by `src/interactions/cards.py`: a notification from the payload its publisher
 stored on the row (`src/render/notifications.py`, ru/en by the workspace's notification locale,
 branded with the workspace name and the tournament logo or workspace icon as they are when the card
-is rendered), a mix card from the view balancer-service answers (`src/render/mix.py`). A
+is rendered; a roster slot is said in the tournament's game's words, and a workspace that runs more
+than one game has the game named on the first line, «GNC · League of Legends»), a mix card from the
+view balancer-service answers (`src/render/mix.py`). A
 notification never pings; a lineup pings its seated players and nobody else.
 
 **Card buttons.** Cards carry link buttons and action buttons. An action button's `custom_id` is
@@ -243,12 +270,13 @@ ephemeral messages only as an answer to a click, hence the trigger rather than a
 
 **Mix self-signup.** A host opens signup for a pickup mix; balancer-service claims a
 `mix.signup` row (`subject='mix:<id>'`, `slot='signup'`, no payload) and queues `send`, and the bot
-renders one **live** card into the workspace's channel from `rpc.balancer.custom.discord_view`: who
+renders one **live** card into the channel the workspace gave the mix's game (its own, else the common
+one) from `rpc.balancer.custom.discord_view`: who
 hosts, how many lobbies, where a new player lands, each lobby's stage (`signup.lobbies`, with a running
-match's or live draft's clock), the roster by first role in the mix's own game (`discipline_roles`:
-Overwatch roles and Full flex by emoji, other games' roles by name, none in a one-role game; a rank
-badge from the game's own ladder), away players marked and out of the role counters, a footer naming the
-game's identity provider (`DISCIPLINES[d].identity_provider`: Battle.net, Riot ID, Steam), and
+match's or live draft's clock), the roster by first role in the mix's own game (by emoji where the role
+has an icon, else by name, none in a one-role game; a rank
+badge from the game's own ladder), away players marked and out of the role counters, a footer asking for
+Discord and the game's provider only if it supports OAuth (Discord alone for Marvel Rivals), and
 «Join» / «My seat» / «Leave» / «Away» / «Back». Any mutation that changes what the card shows — a click here, an edit
 on the site, a host closing signup — emits `pickup_mix.changed`, and the bot's projector re-renders
 the mix's newest live signup card and every live lineup card of it (an event naming no mix — a
@@ -261,36 +289,42 @@ its row, which is how the card leaves the channel.
 Every `mix.*` action answers with the same self-state, rendered into the **seat panel**, an
 ephemeral card: participation and lobby, the role order with rank (and the division badge of the
 game's own ladder), the roles not played, flex, an «away» line, and notes (unranked roles, role edits locked by
-the host). The panel names the game's roles from the self state's `discipline_roles`; a one-role game
+the host). The self state names the game (`discipline`), whose module names the roles; a one-role game
 shows its rank alone. Its «Edit roles» (`mix.setup`, never offered for a one-role game such as
 Deadlock) opens a form — `min(3, role count)` radio groups over the mix game's rated roles («1st/2nd/3rd
 role», the first also offering «any ranked role»; for a game with more roles, LoL's five positions,
 the first says the full order is set on the site) and a flex checkbox when the game has Full flex —
-prefilled from the button's own target (`<game>-<discipline>-<order>-<flex>`, e.g. `42-overwatch-ts-1`,
-`42-lol-mts-0`; one letter per role, its code's first, unique per game; `a` = any ranked role,
-`x` = none), so the bot keeps no state. The submit (`owt:mix.seat_set:<game>-<discipline>`, fields
+prefilled from the button's own target (`<game>-<discipline>-<order>-<flex>`, up to 64 characters, e.g. `42-overwatch-02-1`,
+`42-lol-204-0`; a digit per role, its place in the module's order; `a` = any ranked role,
+`x` = none), so the bot keeps no state. A game of more than nine roles gets no form: a Discord radio
+group holds ten options. The submit (`owt:mix.seat_set:<game>-<discipline>`, fields
 `role1`.., `flex`) becomes one `self_update` whose order is the form's picks, so a LoL order of five
 comes back as three; a value the bot never minted is refused before any platform call, and the panel is
 replaced in place. Refusals are worded from the mix's own blocker codes (`signup_closed`,
 `roster_full`, `role_edit_off`, …); the link blockers add a profile link: `discord_not_linked`,
-the mix game's provider (`battlenet_not_linked` for Overwatch, `riot_not_linked` for League of
-Legends, `steam_not_linked` for Deadlock) and the provider-neutral `player_not_linked`.
+`<provider>_not_linked` for the account the mix's game asks for (one sentence for all, with the
+provider's name from `shared.core.social.PROVIDERS`) and the provider-neutral `player_not_linked`.
 
 A lobby captain's DMs (`mix.ban_room_opened`, `mix.draft_started`) are ordinary notifications
 rendered by `src/render/notifications.py`, with a «Lobby room» link to
 `/balancer/mix/<game>/lobby/<letter>`.
 
-**`/mix`** (guild-only) shows the same seat panel for the newest open mix of the workspace bound to
-that guild (`workspace.discord_guild_id` → `rpc.balancer.custom.self_current`), so a player never
-has to scroll for the signup post. It is the bot's only application command; its names and
+**`/mix seat`** (guild-only) shows the same seat panel without the signup post to click it from, in the
+workspace bound to that guild (`workspace.discord_guild_id`): for the open mix the player is on the
+roster of, else the newest open one (`rpc.balancer.custom.self_current`), or for the one they pick from
+its list of every open mix (`rpc.balancer.custom.open_active`, then `self_get`). `/mix move` and
+`/mix return` are the lineup card's voice buttons, over the open mixes the caller may run
+(`rpc.balancer.custom.hosted_active`). Both lists say the game when there are several: «LoL · Friday
+mix». `/mix` is the bot's only application command; its names and
 descriptions are Russian with English translations, installed when the operator tool below syncs
-the tree — never on boot.
+the tree — never on boot, so a changed option needs that tool run after the deploy.
 
 **Lineup post.** balancer-service claims a `mix.lineup` row (`slot='lineup:<lobby>:<match>'`); the
 bot renders one card from the view's lineup — mix · lobby · game, the map and the points a win
 moves, the lobby's in-game join code as inline code (when the host set one; a backtick in it reads as `'`),
-the matchup as a 1200×630 PNG it draws itself (`src/render/mix_lineup_image.py`, fonts and
-role glyphs in `assets/lineup`, map art and rank badges fetched over HTTP), and a line mentioning
+the matchup as a 1200×630 PNG it draws itself (`src/render/mix_lineup_image.py`, fonts in
+`assets/lineup`; map art, the game's role icons and rank badges fetched over HTTP; a role with no icon,
+or whose icon did not load, is written by name, and a one-role game keeps no role column), and a line mentioning
 every seated player with a linked Discord — the one post that pings. Only a lobby's newest live
 lineup card carries the voice buttons: posting a new one re-renders the lobby's older ones without
 them. A lineup whose match is recorded (or whose mix is over) is history and stays as it was posted.
@@ -312,16 +346,20 @@ message reflects its current result.
 Run from `backend/discord-service` with the service env (REST only, safe beside the live bot):
 
 - `python -m src.tools.emoji_sync [--dry-run] [--dir PATH]` — uploads every missing
-  `owt_<name>` application emoji: the set in `assets/emoji/<name>.png|gif|webp` (rendered by
-  `node frontend/scripts/gen-discord-emoji.mjs`: the site's role icons tinted with the role colours,
-  everything else lucide icons in the `--aqt-*` palette), plus every game's rank emblems: each
-  native ladder tier's `icon_url` under the checkout's `frontend/public`, named by `badge_name` in
-  `src/ui.py` — Overwatch's `/divisions/<slug>.png` as `div_<slug>`, another game's picture as
-  `div_<game>_<file>` (Deadlock's Mystic 1..6 all `div_deadlock_mystic`); ≤ 256 KiB. Signup rows,
+  `owt_<name>` application emoji: the bot's own set in `assets/emoji/<name>.png|gif|webp` (rendered by
+  `node frontend/scripts/gen-discord-emoji.mjs`: Flex, the lobby letters and lucide icons in the
+  `--aqt-*` palette; the games' own icons, `game_<code>.png`, are put there by hand), plus what every
+  game's module brings (`DisciplineLook.pictures`), read from the
+  checkout's `frontend/public`: its role icons filled with the role's colour, `<short name>_<role>`
+  (`ow_tank`, `mr_vanguard`), and its ladder's emblems, `div_<short name>_<file>` (`div_ow_gold_3`;
+  Deadlock's Mystic 1..6 are all `div_deadlock_mystic`); ≤ 256 KiB. Names are short on purpose: Discord
+  counts them in a card's 4000 characters. One past the 28 it allows is cut and gets a hash of the
+  whole, so two long names never share a picture. Signup rows,
   the seat panel and the lineup picture badge a rank with its game's own ladder (`ladder_grid`),
-  never with a workspace's own grid, whose tiers are bare numbers — so these 91 (45 Overwatch,
-  10 LoL, 11 Deadlock, 25 Valorant) are the only badges it needs. An existing name is never
-  replaced — delete it in the portal first, which blanks it in messages already posted. Once per
+  never with a workspace's own grid, whose tiers are bare numbers. The five ladders need **100 badges**:
+  45 Overwatch, 10 LoL, 11 Deadlock, 25 VALORANT and 9 Marvel Rivals (its 23 ranks share one picture
+  per tier); Overwatch and Marvel Rivals bring three role icons each. An existing name is never replaced
+  — delete it in the portal first, which blanks it in messages already posted. Once per
   application. Exits non-zero when Discord refused an upload; the Discord calls go through the
   egress proxy, like the bot's.
   **Normally it runs as the one-shot `discord-emoji` compose service** (profile `tools`, so `up`
@@ -377,8 +415,9 @@ event that names their message. See [`../../docs/database_erd.md`](../../docs/da
 
 Reads elsewhere: `workspace.discord_guild_id` (the guild a workspace posts into — the send guard,
 `/mix`, `rpc.discord.*`), `workspace.name` / `icon_url` and `tournament.logo_url` (a notification
-card's branding), `notification_workspace_config.locale` (the language of a notification card) and
-`discord_message` (below).
+card's branding), `tournament.discipline`, `custom_game.discipline` and `workspace.disciplines_enabled`
+(which game a card is about, and whether to say so), `notification_workspace_config.locale` (the
+language of a notification card) and `discord_message` (below).
 
 Reads `tournament.voice_settings` (and writes its `last_synced_at` and `sync_issues`) and owns
 `tournament.voice_channel`: what the bot made in Discord, one row per channel and per own category.
@@ -414,7 +453,7 @@ the page showing a mix refetches when its post lands, fails or disappears.
 - **balancer-service** — `rpc.balancer.custom.discord_view` for every mix card the bot renders, plus
   the mix card actions and `/mix`.
 - **tournament-service, app-service** — over the broker only, for the card actions.
-- **The site and its media** — the lineup picture's map art and rank badges, fetched over HTTP
+- **The site and its media** — the lineup picture's map art, role icons and rank badges, fetched over HTTP
   (`PUBLIC_SITE_URL`, the map image URLs the database stores).
 
 ## Configuration
@@ -429,8 +468,8 @@ actually changes behaviour:
 - `PROXY_TYPE` / `PROXY_IP` / `PROXY_PORT` / `PROXY_USERNAME` / `PROXY_PASSWORD` — egress proxy for all
   Discord traffic, both the gateway connection and attachment downloads.
 - `PUBLIC_SITE_URL` — from `common.env`; the base of every link a card or a button reply carries
-  (mix board, tournament pages, notification settings, link Discord) and of the rank badges a lineup
-  picture draws.
+  (mix board, tournament pages, notification settings, link Discord) and of the role icons and rank
+  badges a lineup picture draws.
 - `GATEWAY_HEARTBEAT_PATH` — where the watchdog records a live gateway session and where the
   healthcheck reads it back (default `/tmp/discord-worker.alive`). Both ends read this one variable;
   override it only if `/tmp` is not writable.
@@ -560,5 +599,6 @@ nothing outside the standard library, so it cannot report a configuration proble
 - **Two HTTP clients, neither to a service.** `AttachmentClientFactory`
   (`services/attachment_client.py`) fetches a log from Discord's CDN through the egress proxy; the
   bytes reach stats-service over RabbitMQ (`UploadMatchLogEvent`). `src/render` fetches a lineup
-  picture's map art and rank badges directly (3 s timeout, an in-process TTL cache of an hour; a
-  picture that fails to load is left out of the drawing, the post still goes).
+  picture's map art, role icons and rank badges directly (3 s timeout, an in-process TTL cache of an
+  hour; a picture that fails to load is left out of the drawing, a role icon for the role's name, and
+  the post still goes).

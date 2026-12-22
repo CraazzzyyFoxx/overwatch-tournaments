@@ -23,12 +23,22 @@ _VARIANTS = ("reference", "corrected")
 
 class MappingTests(TestCase):
     def test_a_settled_hidden_rating_projects_back_onto_the_open_one(self) -> None:
-        """``f(f^-1(R)) = R`` once the uncertainty (and with it the gravity) is gone."""
+        """``f(f^-1(R)) = R`` once the uncertainty (and with it the gravity) is gone, past ``rating_max`` too."""
         for settings in (RankerSettings(), RankerSettings(rating_min=500, rating_max=4900, rating_avg=3000)):
             ranker = Ranker(settings)
-            for open_rating in (settings.rating_min + 100, settings.rating_avg, 2000, 3500, settings.rating_max - 100):
+            above = (settings.rating_max - 100, settings.rating_max + 1000, 3 * settings.rating_max)
+            for open_rating in (settings.rating_min + 100, settings.rating_avg, 2000, 3500, *above):
                 settled = HiddenRating(ranker.initial(open_rating).mu, 0.0)
                 self.assertAlmostEqual(ranker.projection(settled), open_rating, places=6)
+
+    def test_a_newcomer_is_seeded_before_gravity(self) -> None:
+        """``initial`` inverts the scale on raw mu; the gravity of a fresh sigma still pulls the projection
+        towards the average, above ``rating_max`` as below it."""
+        ranker = Ranker()
+        for open_rating in (3500, 6000):
+            projected = ranker.projection(ranker.initial(open_rating))
+            self.assertGreater(projected, ranker.settings.rating_avg)
+            self.assertLess(projected, open_rating)
 
     def test_an_average_newcomer_projects_onto_the_average(self) -> None:
         ranker = Ranker()
@@ -67,16 +77,17 @@ class OpenDeltaTests(TestCase):
             self.assertLessEqual(abs(new_gap), abs(gap) + 1e-9)
             self.assertGreaterEqual(new_gap * gap, 0.0)
 
-    def test_a_rating_above_the_range_is_not_snapped_back_by_a_win(self) -> None:
-        """A champion stored above rating_max must not lose rating for winning."""
+    def test_a_leader_who_keeps_winning_climbs_past_rating_max(self) -> None:
+        """No ceiling: a 4900 player beating 4800s every match ends well above ``rating_max`` (5000)."""
         for variant in _VARIANTS:
             ranker = Ranker(RankerSettings(variant=variant))
-            old = ranker.initial(4800)
-            new = HiddenRating(old.mu + 5.0, old.sigma - 0.5)
-            self.assertEqual(ranker.open_delta(5200, old, new, outcome=1), 0.0)
-            loss = ranker.open_delta(5200, new, old, outcome=-1)
-            self.assertLess(loss, 0.0)
-            self.assertGreater(loss, -100.0)
+            hidden, open_rating = ranker.initial(4900), 4900.0
+            for _ in range(100):
+                field = ranker.initial(4800)
+                (new, *_mates), _rivals = ranker.rate([[hidden, *[field] * 4], [field] * 5], winner=1)
+                open_rating += ranker.open_delta(open_rating, hidden, new, outcome=1)
+                hidden = new
+            self.assertGreater(open_rating, ranker.settings.rating_max + 300, variant)
 
 
 class EffectiveTests(TestCase):

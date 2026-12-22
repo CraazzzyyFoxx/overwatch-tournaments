@@ -76,7 +76,6 @@ test("groups → re-formation → playoff", async ({ adminApi, anonApi, page }) 
   await waitNode(adminApi, t.id, groups.id, "completed");
 
   await balanceAndExport(adminApi, t.id, second.id);
-  await addItems(adminApi, playoff.stage_id!, 0, true);
   await startStage(adminApi, { node_id: playoff.id });
   await playOut(adminApi, t.id, playoff.stage_id!);
   await waitNode(adminApi, t.id, playoff.id, "completed");

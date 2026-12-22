@@ -181,7 +181,8 @@ export function OverviewLiveView({
   aboutCard,
   formatCard,
   linksCard,
-  phasesCard
+  phasesCard,
+  prizesCard
 }: Readonly<{
   tournament: Tournament;
   slug: string;
@@ -196,6 +197,7 @@ export function OverviewLiveView({
   formatCard: React.ReactNode;
   linksCard: React.ReactNode;
   phasesCard: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const t = useTranslations("tournamentDetail");
   const overviewHref = `/tournaments/${slug}`;
@@ -308,6 +310,7 @@ export function OverviewLiveView({
               stageEncounters={stageEncounters}
               heroBans={bans?.totalHeroBans ?? 0}
             />
+            {prizesCard}
             {bans ? (
               <BansCard
                 bans={bans}

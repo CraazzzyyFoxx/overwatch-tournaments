@@ -9,7 +9,7 @@ else happens.
 ``perform`` knows nothing about Discord responses, so a slash command can call
 it as is; ``handle`` is the button's glue: acknowledge, perform, answer the
 clicker privately, and in a DM take the spent buttons off the card.
-``show_current_mix`` is ``/mix seat``: the same two RPCs, with the workspace read
+``show_mix_seat`` is ``/mix seat``: the same two RPCs, with the workspace read
 from the guild the command was typed in rather than from a button's target;
 ``run_voice`` is ``/mix move|return``, which is the lineup card's voice button
 with the mix named by the command instead of by the button. Both only ask: the
@@ -19,7 +19,7 @@ confirm button on that private prompt is what moves people.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import discord
@@ -29,14 +29,15 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared.messaging.rpc import request_rpc
-from shared.repository import CustomGameRepository, WorkspaceRepository
+from shared.repository import CustomGameRepository, TournamentRepository, WorkspaceRepository
 from src.core.broker import optional_broker
+from src.discipline_look import DisciplineLook
 from src.interactions import copy
 from src.interactions.actions import (
     ACTIONS,
+    form_roles,
     parse_setup_target,
     parse_voice_target,
-    role_letters,
     setup_target,
     voice_target,
 )
@@ -44,12 +45,22 @@ from src.interactions.cards import card_view, seat_modal, settle
 from src.render.card import DiscordActionButton, DiscordButton, DiscordCard, DiscordLinkButton
 from src.ui import AMBER, BLUE, GREEN, RED, emoji
 
-__all__ = ("IDENTITY_SUBJECT", "MIX_CURRENT_SUBJECT", "MIX_HOSTED_SUBJECT", "ActionDispatcher", "Outcome")
+__all__ = (
+    "IDENTITY_SUBJECT",
+    "MIX_CURRENT_SUBJECT",
+    "MIX_HOSTED_SUBJECT",
+    "MIX_OPEN_SUBJECT",
+    "MIX_SEAT_SUBJECT",
+    "ActionDispatcher",
+    "Outcome",
+)
 
 IDENTITY_SUBJECT = "rpc.identity.discord_identity"
-#: ``/mix``: the caller's seat in whichever mix this guild's workspace has open.
+#: ``/mix seat``: the caller's seat in the open mix they mean, or in the one they named.
 MIX_CURRENT_SUBJECT = "rpc.balancer.custom.self_current"
-#: ``/mix move|return``'s autocomplete: the open mixes the caller may run.
+MIX_SEAT_SUBJECT = "rpc.balancer.custom.self_get"
+#: The autocompletes: every open mix of the workspace (``seat``), or the ones the caller may run (``move|return``).
+MIX_OPEN_SUBJECT = "rpc.balancer.custom.open_active"
 MIX_HOSTED_SUBJECT = "rpc.balancer.custom.hosted_active"
 
 #: Envelope codes that say "the platform is having a bad moment", not "no".
@@ -73,6 +84,8 @@ class Outcome:
     data: Any = None
     code: str | None = None
     message: str = ""
+    #: The game of the tournament ``data`` belongs to, where the answer does not say it itself.
+    discipline: str = ""
 
 
 def _refusal_code(error: Mapping[str, Any] | None) -> str | None:
@@ -101,8 +114,8 @@ _VOICE_PROMPTS = {"voice.move": "voice.move_confirm", "voice.return": "voice.ret
 _AUTOCOMPLETE_TIMEOUT = 2.0
 
 
-def _refusal(outcome: Outcome, known: frozenset[str]) -> str | None:
-    """The refusal code behind an envelope, if it is one the bot words itself.
+def _refusal_codes(outcome: Outcome) -> tuple[str, str]:
+    """Where an envelope may carry the refusal's machine code, most specific first.
 
     The services raise ``HTTPException(detail="<code>")`` with a bare string, and
     ``shared.rpc.common.http_error`` puts a string detail in the envelope's
@@ -110,11 +123,7 @@ def _refusal(outcome: Outcome, known: frozenset[str]) -> str | None:
     status it was raised with (``conflict``). Both are read, so moving the code
     into ``details["fields"]`` later would still land here.
     """
-    for candidate in (outcome.code, outcome.message):
-        code = (candidate or "").strip()
-        if code in known:
-            return code
-    return None
+    return (outcome.code or "").strip(), outcome.message.strip()
 
 
 def _say(name: str, sentence: str) -> str:
@@ -131,6 +140,7 @@ class ActionDispatcher:
         session_maker: async_sessionmaker[AsyncSession] | None = None,
         workspaces: WorkspaceRepository = WorkspaceRepository(),
         games: CustomGameRepository = CustomGameRepository(),
+        tournaments: TournamentRepository = TournamentRepository(),
         timeout: float = 5.0,
     ) -> None:
         self._site = site_url.rstrip("/")
@@ -138,6 +148,7 @@ class ActionDispatcher:
         self._session_maker = session_maker
         self._workspaces = workspaces
         self._games = games
+        self._tournaments = tournaments
         self._timeout = timeout
         # Keyed by Discord user id; holds the identity payload alone, never a
         # refusal (see IDENTITY_CACHE_TTL). One per dispatcher, i.e. one per bot.
@@ -158,7 +169,23 @@ class ActionDispatcher:
             # A form value the bot never minted: refused here, so a mangled
             # submit costs neither an identity lookup nor a platform call.
             return Outcome("failed", code="bad_values")
-        return await self._call(discord_user_id, action.subject, request, timeout=action.timeout)
+        outcome = await self._call(discord_user_id, action.subject, request, timeout=action.timeout)
+        if action_name == "registration.view" and isinstance(outcome.data, Mapping):
+            # The registration names its roles by code; whose codes they are is the tournament's to say.
+            return replace(outcome, discipline=await self._tournament_discipline(outcome.data.get("tournament_id")))
+        return outcome
+
+    async def _tournament_discipline(self, tournament_id: Any) -> str:
+        """The tournament's game; ``""`` when it cannot be read -- the card then leaves the roles out."""
+        if not isinstance(tournament_id, int) or self._session_maker is None:
+            return ""
+        try:
+            async with self._session_maker() as session:
+                owner = await self._tournaments.get_owner(session, tournament_id)
+        except Exception:
+            logger.exception(f"Discord registration card could not read the game of tournament {tournament_id}")
+            return ""
+        return owner[1] if owner is not None else ""
 
     async def _call(
         self, discord_user_id: int, subject: str, request: Mapping[str, Any], *, timeout: float | None = None
@@ -229,7 +256,8 @@ class ActionDispatcher:
             if action_name == "registration.view":
                 if not isinstance(outcome.data, Mapping):
                     return self._card(AMBER, _say("info", copy.text(locale, "not_registered")))
-                return self._card(BLUE, copy.registration_text(locale, outcome.data))
+                look = DisciplineLook.of(outcome.discipline)
+                return self._card(BLUE, copy.registration_text(locale, outcome.data, look))
             if action_name in _VOICE_ACTIONS:
                 return self._voice_card(outcome.data, locale)
             if action_name.startswith(_MIX_PREFIX):
@@ -246,22 +274,22 @@ class ActionDispatcher:
             return self._card(RED, _say("error", copy.text(locale, "inactive")))
         if outcome.status == "unavailable":
             return self._card(AMBER, _say("offline", copy.text(locale, "unavailable")))
-        refusal = _refusal(outcome, copy.VOICE_REFUSALS) if action_name in _VOICE_ACTIONS else None
-        if refusal is not None:
-            # The mix or the workspace is missing a voice: a setting to fix, not a failure.
-            return self._card(AMBER, _say("lock", copy.error_text(locale, refusal, "")))
-        blocker = _refusal(outcome, copy.MIX_BLOCKERS) if action_name.startswith(_MIX_PREFIX) else None
-        if blocker is not None:
-            fix = (
-                [
-                    DiscordLinkButton(
-                        label=copy.text(locale, "open_profile"), url=f"{self._site}/?settings=profile", emoji="link"
-                    )
-                ]
-                if blocker in copy.LINK_BLOCKERS
-                else []
-            )
-            return self._card(AMBER, _say("lock", copy.mix_blocker_text(locale, blocker)), *fix)
+        for code in _refusal_codes(outcome):
+            if action_name in _VOICE_ACTIONS and code in copy.VOICE_REFUSALS:
+                # The mix or the workspace is missing a voice: a setting to fix, not a failure.
+                return self._card(AMBER, _say("lock", copy.error_text(locale, code, "")))
+            blocker = copy.mix_blocker_text(locale, code) if action_name.startswith(_MIX_PREFIX) else None
+            if blocker is not None:
+                fix = (
+                    [
+                        DiscordLinkButton(
+                            label=copy.text(locale, "open_profile"), url=f"{self._site}/?settings=profile", emoji="link"
+                        )
+                    ]
+                    if copy.profile_fixes(code)
+                    else []
+                )
+                return self._card(AMBER, _say("lock", blocker), *fix)
         # Both self-service tournament reads answer a plain 404 when the caller
         # has no registration there; that is the one "no" worth rewording.
         if outcome.code == "not_found" and action_name in ("check_in", "registration.view"):
@@ -297,7 +325,7 @@ class ActionDispatcher:
         buttons: list[DiscordButton] = []
         discipline = str(state.get("discipline") or "")
         # A one-role game has no role form at all (spec §12.1 R3-1).
-        if policy.get("can_edit_roles") and role_letters(discipline) is not None:
+        if policy.get("can_edit_roles") and form_roles(discipline):
             roles = seat.get("roles") if seat else None
             buttons.append(
                 DiscordActionButton(
@@ -420,34 +448,38 @@ class ActionDispatcher:
         if outcome.status == "ok":
             await self._settle_dm(interaction, action_name, locale)
 
-    async def show_current_mix(self, interaction: discord.Interaction) -> None:
-        """``/mix``: the caller's seat in this guild's open mix, for the caller alone."""
+    async def show_mix_seat(self, interaction: discord.Interaction, custom_game_id: int | None = None) -> None:
+        """``/mix seat``: the caller's seat in the mix they named, or in the one they mean, for the caller alone."""
         locale = copy.locale_of(interaction.locale)
         await interaction.response.defer(ephemeral=True, thinking=True)
-        outcome = await self._current_mix(interaction)
+        outcome = await self._mix_seat(interaction, custom_game_id)
         logger.bind(
             guild_id=interaction.guild_id, status=outcome.status, code=outcome.code, discord_user_id=interaction.user.id
-        ).info(f"Discord /mix: {outcome.status}")
+        ).info(f"Discord /mix seat: {outcome.status}")
         if outcome.status == "failed" and outcome.code == "not_found":
             view = self._card(AMBER, _say("info", copy.text(locale, "mix_none")))
         else:
             view = self.reply(outcome, _MIX_CURRENT_ACTION, locale)
         await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
-    async def _current_mix(self, interaction: discord.Interaction) -> Outcome:
+    async def _mix_seat(self, interaction: discord.Interaction, custom_game_id: int | None) -> Outcome:
         try:
             workspace_id = await self._workspace_id(interaction.guild_id)
         except Exception:
-            logger.exception("Discord /mix could not resolve the guild's workspace")
+            logger.exception("Discord /mix seat could not resolve the guild's workspace")
             return Outcome("unavailable")
         if workspace_id is None:
             # A guild nobody wired to a workspace has no mix to show, which
             # reads to the caller exactly like a workspace without one.
             return Outcome("failed", code="not_found")
+        # The workspace rides along with a named mix too: another guild's mix is a "not found", not a seat.
+        subject, request = MIX_CURRENT_SUBJECT, {"workspace_id": workspace_id}
+        if custom_game_id is not None:
+            subject, request = MIX_SEAT_SUBJECT, {**request, "custom_game_id": custom_game_id}
         try:
-            return await self._call(interaction.user.id, MIX_CURRENT_SUBJECT, {"workspace_id": workspace_id})
+            return await self._call(interaction.user.id, subject, request)
         except Exception:
-            logger.exception("Discord /mix crashed")
+            logger.exception("Discord /mix seat crashed")
             return Outcome("unavailable")
 
     async def run_voice(
@@ -460,25 +492,39 @@ class ActionDispatcher:
         view = await self._voice_prompt(interaction.guild_id, action_name, target, locale)
         await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
 
-    async def hosted_mixes(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[int]]:
-        """The caller's open mixes in this guild's workspace, filtered by what they typed."""
+    async def mix_choices(
+        self, interaction: discord.Interaction, current: str, subject: str
+    ) -> list[app_commands.Choice[int]]:
+        """This guild's open mixes as ``subject`` lists them, filtered by what was typed; each says its game when
+        there are several to tell apart (``LoL · Friday mix``)."""
         try:
             workspace_id = await self._workspace_id(interaction.guild_id)
             if workspace_id is None:
                 return []
             outcome = await self._call(
-                interaction.user.id, MIX_HOSTED_SUBJECT, {"workspace_id": workspace_id}, timeout=_AUTOCOMPLETE_TIMEOUT
+                interaction.user.id, subject, {"workspace_id": workspace_id}, timeout=_AUTOCOMPLETE_TIMEOUT
             )
         except Exception:
             logger.exception("Discord /mix autocomplete crashed")
             return []
         if outcome.status != "ok" or not isinstance(outcome.data, list):
             return []
+        rows = [row for row in outcome.data if isinstance(row, Mapping)]
+        several = len({row.get("discipline") for row in rows}) > 1
         needle = current.casefold()
+        choices = [
+            (
+                f"{DisciplineLook.of(str(row['discipline'])).short_name} · {row['name']}"
+                if several
+                else str(row["name"]),
+                row,
+            )
+            for row in rows
+        ]
         return [
-            app_commands.Choice(name=str(row["name"])[:100], value=int(row["id"]))
-            for row in outcome.data
-            if isinstance(row, Mapping) and needle in str(row.get("name", "")).casefold()
+            app_commands.Choice(name=name[:100], value=int(row["id"]))
+            for name, row in choices
+            if needle in name.casefold()
         ][:25]
 
     async def _workspace_id(self, guild_id: int | None) -> int | None:

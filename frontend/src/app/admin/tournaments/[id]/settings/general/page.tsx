@@ -101,7 +101,7 @@ function GeneralForm({
             onChange={(event) => patch({ slug: event.target.value })}
           />
         </SettingRow>
-        <SettingRow htmlFor="settings-description" label={t("descriptionLabel")} stacked>
+        <SettingRow htmlFor="settings-description" label={t("descriptionLabel")} stacked fill>
           <Textarea
             id="settings-description"
             rows={4}
@@ -113,6 +113,9 @@ function GeneralForm({
         </SettingRow>
       </SettingGroup>
 
+      {/* One column of the other groups: two grid items make one stretched row,
+          so the details card runs as tall as this column. */}
+      <div className="flex flex-col gap-4">
       <SettingGroup id="format" title={t("groups.format.title")}>
         <SettingRow htmlFor="settings-division-grid-version" label={t("divisionGrid")}>
           {gridsQuery.isLoading ? (
@@ -168,6 +171,7 @@ function GeneralForm({
       </SettingGroup>
 
       <BrandingGroup tournament={tournament} tournamentId={tournamentId} disabled={disabled} />
+      </div>
       </SettingsGrid>
 
       <SaveBar onDirtyChange={reportUnsaved} dirty={dirty} summary={summary} error={error} saving={saving} onDiscard={discard} onSave={save} />

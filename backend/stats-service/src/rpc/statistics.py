@@ -47,14 +47,15 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             await c.gate_tournament(session, data, c.q1(data, "tournament_id", int))
             ws = await c.analytics_context(session, c.q_workspace_scope(data), discipline)
             qp = build_query_model(schemas.CharacterLeaderboardQueryParams, data.get("query"))
-            return await character_service.get_hero_leaderboard(
-                session,
-                discipline=discipline,
-                entity_id=c.require_id(data),
-                params=schemas.CharacterLeaderboardParams.from_query_params(qp),
-                workspace_id=ws.id,
-                grid=ws.grid,
-            )
+            async with c.olap(session) as olap:
+                return await character_service.get_hero_leaderboard(
+                    olap,
+                    discipline=discipline,
+                    entity_id=c.require_id(data),
+                    params=schemas.CharacterLeaderboardParams.from_query_params(qp),
+                    workspace_id=ws.id,
+                    grid=ws.grid,
+                )
 
         return await c.envelope(logger, "statistics.character_leaderboard", op, session_factory=_SF)
 

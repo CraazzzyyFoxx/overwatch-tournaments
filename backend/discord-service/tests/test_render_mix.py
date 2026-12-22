@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import sys
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -20,15 +21,14 @@ from PIL import Image  # noqa: E402
 from shared import models  # noqa: E402
 from shared.schemas.rpc import RpcReply  # noqa: E402
 from shared.services import discord_messages  # noqa: E402
+from src.discipline_look import DisciplineLook  # noqa: E402
 from src.render import KEEP, render  # noqa: E402
 from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card  # noqa: E402
-from src.render.mix_lineup_image import render_png  # noqa: E402
+from src.render.mix_lineup_image import LineupRole, render_png  # noqa: E402
 from src.ui import SHORTCODE  # noqa: E402
 
 BOARD_URL = "https://owt.example/balancer/mix/42"
 NOW = datetime(2026, 10, 6, 18, 0, tzinfo=UTC)
-OW_ROLES = (("tank", "Tank"), ("damage", "Damage"), ("support", "Support"))
-LOL_ROLES = (("top", "Top"), ("jungle", "Jungle"), ("mid", "Mid"), ("bot", "Bot"), ("support", "Support"))
 
 
 def _document(*rosters: dict[str, list[tuple[str, int]]]) -> dict:
@@ -67,13 +67,11 @@ def _signup(**overrides):
         "lobby_count": 1,
         "players": [],
         "discipline": "overwatch",
-        "roles": OW_ROLES,
-        "flex": True,
         "lobbies": [],
         "updated_at": NOW,
     }
     kwargs.update(overrides)
-    return signup_card(**kwargs)
+    return signup_card(look=DisciplineLook.of(kwargs.pop("discipline")), **kwargs)
 
 
 def _player(
@@ -85,6 +83,11 @@ def _player(
     away: bool = False,
 ) -> SignupPlayer:
     return SignupPlayer(name=name, role=role, benched=benched, rank=rank, away=away)
+
+
+def _rendered(card: Any) -> str:
+    """The card's text as Discord counts it: every shortcode swapped for the uploaded ``<:owt_name:id>``."""
+    return SHORTCODE.sub(lambda match: f"<:owt_{match[1]}:{'9' * 19}>", card.text + (card.details or ""))
 
 
 # ── the signup card ────────────────────────────────────────────────────────
@@ -114,7 +117,9 @@ def test_the_card_counts_the_roster_by_role_with_full_flex_under_its_icon() -> N
     card = _signup(players=[_player(role) for role in ("tank", "damage", "support", "damage", "flex", "flex", None)])
 
     assert ":owt_players: **7** записано" in (card.details or "")
-    assert ":owt_tank: 1 · :owt_damage: 2 · :owt_support: 1 · :owt_flex: 2" in (card.details or "")
+    assert ":owt_ow_tank|Танк: 1 · :owt_ow_damage|Дамаг: 2 · :owt_ow_support|Саппорт: 1 · :owt_flex: 2" in (
+        card.details or ""
+    )
 
 
 def test_an_open_card_explains_the_two_clicks_and_stamps_when_it_was_rendered() -> None:
@@ -197,11 +202,11 @@ def test_the_card_lists_one_player_a_line_with_role_badge_and_rank() -> None:
 
     assert (card.details or "").splitlines()[1:7] == [
         "**Игроки**",
-        ":owt_damage: :owt_div_platinum_1: Ana · 2450",
-        r":owt_support: \_Cid\_ · без ранга",
+        ":owt_ow_damage|Дамаг: :owt_div_ow_platinum_1: Ana · 2450",
+        r":owt_ow_support|Саппорт: \_Cid\_ · без ранга",
         "Dee · без ранга",
         ":owt_bench: **Скамейка**",
-        ":owt_flex: :owt_div_champion_1: Bob · 4950",
+        ":owt_flex: :owt_div_ow_champion_1: Bob · 4950",
     ]
 
 
@@ -220,10 +225,8 @@ def test_a_full_roster_is_cut_at_what_discord_renders_and_counted_not_refused() 
         + [_player("flex", "x", benched=True, rank=2500) for _ in range(10)]
     )
 
-    details = card.details or ""
-    shortcodes = len(SHORTCODE.findall(card.text + details))
-    assert len(card.text) + len(details) + 21 * shortcodes < 4000
-    lines = details.splitlines()
+    assert len(_rendered(card)) < 4000
+    lines = (card.details or "").splitlines()
     pool = lines[lines.index("**Игроки**") + 1 : lines.index(":owt_bench: **Скамейка**")]
     assert pool[-1] == f"-# и ещё {90 - (len(pool) - 1)}"
     # Whatever room the pool left, every benched player is shown or counted.
@@ -243,9 +246,8 @@ def test_six_running_lobbies_and_a_full_roster_still_fit_what_discord_renders() 
         + [_player("flex", "x", benched=True, rank=2500) for _ in range(10)],
     )
 
-    details = card.details or ""
-    assert len(card.text) + len(details) + 21 * len(SHORTCODE.findall(card.text + details)) <= 4000
-    assert [line for line in details.splitlines() if line.startswith(":owt_lobby_")] == [
+    assert len(_rendered(card)) <= 4000
+    assert [line for line in (card.details or "").splitlines() if line.startswith(":owt_lobby_")] == [
         f":owt_lobby_{letter}: Лобби {letter.upper()} — Идёт матч · начат <t:{int(NOW.timestamp())}:R>"
         for letter in "abcdef"
     ]
@@ -254,9 +256,7 @@ def test_six_running_lobbies_and_a_full_roster_still_fit_what_discord_renders() 
 def test_a_one_role_game_counts_heads_marks_no_role_and_asks_only_to_join() -> None:
     """R3-1: Deadlock has one role -- no role counters, no role mark, nothing to set up; its rank wears its own
     ladder's emblem (4100 is Emissary 5); Q3: the account it asks to link is the game's own."""
-    card = _signup(
-        discipline="deadlock", roles=(("agent", "Agent"),), flex=False, players=[_player("agent", "Ana", rank=4100)]
-    )
+    card = _signup(discipline="deadlock", players=[_player("agent", "Ana", rank=4100)])
 
     lines = (card.details or "").splitlines()
     assert lines[0] == ":owt_players: **1** записано"
@@ -266,19 +266,26 @@ def test_a_one_role_game_counts_heads_marks_no_role_and_asks_only_to_join() -> N
     assert lines[-1] == f"-# Нужны привязанные Discord и Steam · обновлено <t:{int(NOW.timestamp())}:R>"
 
 
-def test_lol_counts_its_positions_by_name_and_full_flex_by_its_icon() -> None:
-    card = _signup(discipline="lol", roles=LOL_ROLES, players=[_player(role) for role in ("mid", "mid", "top", "flex")])
+def test_an_open_card_for_a_game_without_oauth_asks_only_for_discord() -> None:
+    details = _signup(discipline="marvel_rivals").details or ""
+
+    assert details.splitlines()[-1] == f"-# Нужен привязанный Discord · обновлено <t:{int(NOW.timestamp())}:R>"
+    assert "Marvel Rivals UID" not in details
+
+
+def test_a_game_with_no_role_icons_counts_its_roles_by_name_and_full_flex_by_its_icon() -> None:
+    card = _signup(discipline="lol", players=[_player(role) for role in ("mid", "mid", "top", "flex")])
 
     assert (card.details or "").splitlines()[0] == (
-        ":owt_players: **4** записано · Top 1 · Jungle 0 · Mid 2 · Bot 0 · Support 0 · :owt_flex: 1"
+        ":owt_players: **4** записано · Топ 1 · Лес 0 · Мид 2 · Бот 0 · Саппорт 0 · :owt_flex: 1"
     )
 
 
 def test_a_row_wears_its_own_games_emblem_never_an_overwatch_badge() -> None:
     """2450 is LoL's Diamond IV -- on the Overwatch ladder it would read Platinum 1."""
-    card = _signup(discipline="lol", roles=LOL_ROLES, players=[_player("mid", "Ana", rank=2450)])
+    card = _signup(discipline="lol", players=[_player("mid", "Ana", rank=2450)])
 
-    assert "Mid :owt_div_lol_diamond: Ana · 2450" in (card.details or "").splitlines()
+    assert "Мид :owt_div_lol_diamond: Ana · 2450" in (card.details or "").splitlines()
 
 
 def test_an_away_player_is_marked_and_leaves_the_role_counters() -> None:
@@ -286,8 +293,11 @@ def test_an_away_player_is_marked_and_leaves_the_role_counters() -> None:
     card = _signup(players=[_player("tank", "Ana", rank=2450, away=True), _player("tank", "Bob")])
 
     lines = (card.details or "").splitlines()
-    assert lines[0] == ":owt_players: **2** записано · :owt_tank: 1 · :owt_damage: 0 · :owt_support: 0 · :owt_flex: 0"
-    assert ":owt_tank: :owt_div_platinum_1: Ana · 2450 · отошёл" in lines
+    assert lines[0] == (
+        ":owt_players: **2** записано · :owt_ow_tank|Танк: 1 · :owt_ow_damage|Дамаг: 0 · :owt_ow_support|Саппорт: 0"
+        " · :owt_flex: 0"
+    )
+    assert ":owt_ow_tank|Танк: :owt_div_ow_platinum_1: Ana · 2450 · отошёл" in lines
 
 
 def test_each_lobby_shows_its_stage_and_a_running_match_or_draft_its_clock() -> None:
@@ -356,7 +366,7 @@ def _picture(document: dict, **overrides):
         "discipline": "overwatch",
     }
     kwargs.update(overrides)
-    return lineup_picture(**kwargs)
+    return lineup_picture(look=DisciplineLook.of(kwargs.pop("discipline")), **kwargs)
 
 
 def test_the_picture_seats_every_player_under_their_team_with_the_division_they_sit_in() -> None:
@@ -368,11 +378,11 @@ def test_the_picture_seats_every_player_under_their_team_with_the_division_they_
     first, second = _picture(document, team_names={1: "Синие"}).teams
 
     assert (first.name, second.name) == ("Команда 1", "Синие")
-    assert [(seat.role, seat.name, seat.rating, seat.captain) for seat in first.seats] == [
-        ("tank", "Ana", 3000, False),
-        ("damage", "Bob", 2900, False),
-        ("damage", "Cid", 2800, False),
-        ("support", "Dee", 2700, True),
+    assert [(seat.role.name, seat.name, seat.rating, seat.captain) for seat in first.seats] == [
+        ("Танк", "Ana", 3000, False),
+        ("Дамаг", "Bob", 2900, False),
+        ("Дамаг", "Cid", 2800, False),
+        ("Саппорт", "Dee", 2700, True),
     ]
     # The badge is the grid tier's own picture; the in-code ladder's site-relative path is resolved on the site.
     assert first.seats[0].division_icon == "https://owt.example/divisions/diamond-5.png"
@@ -425,9 +435,10 @@ def test_the_picture_carries_the_gap_the_points_and_the_maps_art() -> None:
 
     assert picture.pills == ("Разрыв по рангу 100", "Победа +25")
     assert (picture.map_name, picture.gamemode) == ("Busan", "Контроль")
-    # Everything fetched before drawing: the map's art and one badge per distinct tier.
+    # Everything fetched before drawing: the map's art, one icon per role and one badge per distinct tier.
     assert picture.image_urls == {
         "https://s3.example/busan.jpg",
+        "https://owt.example/disciplines/overwatch/roles/tank.png",
         "https://owt.example/divisions/diamond-5.png",
         "https://owt.example/divisions/emerald-1.png",
     }
@@ -475,6 +486,20 @@ def test_the_picture_draws_as_a_card_sized_png_whatever_the_names_and_whatever_f
             assert (image.format, image.size) == ("PNG", (1200, 630))
 
 
+def test_a_long_role_name_leaves_the_player_theirs() -> None:
+    """A role without an icon is written out, whatever length some game gives it."""
+    role = LineupRole(name="Хранитель долгого дозора " * 3)
+
+    def drawn(player: str) -> bytes:
+        picture = _picture(_document({"Tank": [(player, 3000)]}, {"Tank": [("Bob", 2900)]}))
+        teams = tuple(
+            replace(team, seats=tuple(replace(seat, role=role) for seat in team.seats)) for team in picture.teams
+        )
+        return render_png(replace(picture, teams=teams), {})
+
+    assert drawn("Ana") != drawn("Cid")
+
+
 def test_the_card_shows_its_picture_and_pings_the_seated_players_it_was_given_ids_for() -> None:
     card = _lineup()
 
@@ -508,8 +533,6 @@ def _view(**lineup: Any) -> dict:
         "status": "draft",
         "board_url": BOARD_URL,
         "discipline": "overwatch",
-        "discipline_roles": [{"code": code, "label": label} for code, label in OW_ROLES],
-        "discipline_flex": True,
         "signup": {
             "mix_name": "Friday Scrim",
             "host_name": "Foxx",
@@ -577,19 +600,14 @@ class RenderMixRowTests(IsolatedAsyncioTestCase):
         self.assertEqual(request.await_args.args[1], {"custom_game_id": 42, "lineups": []})
         self.assertEqual(request.await_args.args[2], "rpc.balancer.custom.discord_view")
         self.assertTrue(result.card.text.startswith("## :owt_live: Запись на микс «Friday Scrim»"))
-        self.assertIn(":owt_damage: :owt_div_platinum_1: Ana · 2450", result.card.details)
+        self.assertIn(":owt_ow_damage|Дамаг: :owt_div_ow_platinum_1: Ana · 2450", result.card.details)
         self.assertIn(f"<t:{int(NOW.timestamp())}:R>", result.card.details)
         self.assertEqual(result.card.rows[0][0].url, BOARD_URL)
         self.assertIsNone(result.file)
         self.assertEqual(result.allowed_mentions.to_dict(), discord.AllowedMentions.none().to_dict())
 
-    async def test_a_signup_row_reads_the_games_roles_lobbies_and_away_marks_from_the_view(self) -> None:
-        view = _view()
-        view.update(
-            discipline="lol",
-            discipline_roles=[{"code": code, "label": label} for code, label in LOL_ROLES],
-            discipline_flex=True,
-        )
+    async def test_a_signup_row_reads_the_game_the_lobbies_and_the_away_marks_from_the_view(self) -> None:
+        view = {**_view(), "discipline": "lol"}
         view["signup"]["players"] = [{"name": "Ana", "role": "mid", "benched": False, "rank": 2450, "away": True}]
         view["signup"]["lobbies"] = [{"lobby_index": 0, "state": "live", "live_started_at": NOW.isoformat()}]
 
@@ -597,10 +615,10 @@ class RenderMixRowTests(IsolatedAsyncioTestCase):
 
         lines = result.card.details.splitlines()
         self.assertEqual(
-            ":owt_players: **1** записано · Top 0 · Jungle 0 · Mid 0 · Bot 0 · Support 0 · :owt_flex: 0", lines[0]
+            ":owt_players: **1** записано · Топ 0 · Лес 0 · Мид 0 · Бот 0 · Саппорт 0 · :owt_flex: 0", lines[0]
         )
         self.assertEqual(f":owt_lobby_a: Лобби A — Идёт матч · начат <t:{int(NOW.timestamp())}:R>", lines[1])
-        self.assertIn("Mid :owt_div_lol_diamond: Ana · 2450 · отошёл", lines)
+        self.assertIn("Мид :owt_div_lol_diamond: Ana · 2450 · отошёл", lines)
 
     async def test_a_mix_balancer_no_longer_knows_has_nothing_to_show(self) -> None:
         missing = RpcReply(ok=False, error={"code": "not_found", "message": "gone"})

@@ -1,7 +1,7 @@
 """Store cumulative points by closed round for opt-in team Swiss standings.
 
 Revision ID: swissprog01
-Revises: mvfast01
+Revises: prize01
 
 Existing standings keep NULL. Only recalculating a stage that opts in writes a history.
 """
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "swissprog01"
-down_revision: str | Sequence[str] | None = "mvfast01"
+down_revision: str | Sequence[str] | None = "prize01"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -585,6 +585,7 @@ class WorkspaceNotificationConfigRpcTests(_SettingsCase):
                 "workspace_id": WORKSPACE,
                 "discord_guild_id": GUILD,
                 "discord_channel_id": None,
+                "discord_channels": {},
                 "locale": "ru",
                 "broadcast_kinds": ["registration.opened", "check_in.opened"],
                 "broadcastable_kinds": ["check_in.opened", "encounter.scheduled", "registration.opened"],
@@ -618,6 +619,23 @@ class WorkspaceNotificationConfigRpcTests(_SettingsCase):
         self.assertEqual(answer["data"]["locale"], "en")
         self.assertEqual(answer["data"]["broadcast_kinds"], ["check_in.opened"])
         self.assertEqual(self.stored().discord_channel_id, int(CHANNEL))
+
+    async def test_a_games_own_channel_is_checked_stored_and_kept_by_a_form_that_does_not_know_it(self) -> None:
+        self.workspace()
+        guild = [{"id": CHANNEL, "name": "general", "type": "text"}, {"id": "5", "name": "lol", "type": "text"}]
+        body = {"discord_channel_id": CHANNEL, "broadcast_kinds": []}
+
+        foreign = await self.update({**body, "discord_channels": {"lol": "6"}}, channels=guild)
+        self.assertEqual(foreign["error"]["message"], "discord_channel_not_in_guild", foreign)
+        unknown = await self.update({**body, "discord_channels": {"chess": "5"}}, channels=guild)
+        self.assertEqual(unknown["error"]["code"], "unprocessable", unknown)
+        self.assertIsNone(self.stored())
+
+        saved = await self.update({**body, "discord_channels": {"lol": "5", "deadlock": ""}}, channels=guild)
+        self.assertEqual(saved["data"]["discord_channels"], {"lol": "5"}, saved)
+        self.assertEqual((await self.update(body, channels=guild))["data"]["discord_channels"], {"lol": "5"})
+        cleared = await self.update({**body, "discord_channels": {}}, channels=guild)
+        self.assertEqual(cleared["data"]["discord_channels"], {})
 
     async def test_a_channel_outside_the_guild_is_refused(self) -> None:
         """Otherwise workspace A points the bot at workspace B's server."""

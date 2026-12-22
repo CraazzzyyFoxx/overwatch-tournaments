@@ -36,12 +36,11 @@ export async function applyPreset(page: Page, tournamentId: number, preset: stri
   await expect(page.getByRole("button", { name: "Save flow", exact: true })).toHaveCount(0, { timeout: 60_000 });
 }
 
-/** `groups` round-robin groups, or one bracket, in a draft stage (`order` follows the call order). */
-export async function addItems(api: Api, stageId: number, groups: number, bracket = false) {
+/** Add round-robin groups to a draft stage. */
+export async function addItems(api: Api, stageId: number, groups: number) {
   for (let g = 0; g < groups; g++) {
     await api.post(`/api/v1/admin/stages/${stageId}/items`, { name: `Group ${String.fromCharCode(65 + g)}`, type: "group", order: g }, 201);
   }
-  if (bracket) await api.post(`/api/v1/admin/stages/${stageId}/items`, { name: "Bracket", type: "single_bracket", order: groups }, 201);
 }
 
 /**

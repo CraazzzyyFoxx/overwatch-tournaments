@@ -13,6 +13,7 @@ import en from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
 import type { Release } from "@/lib/changelog/releases";
 import type { NotificationItem } from "@/types/notification.types";
+import type { RecapCatalog, RecapSeason } from "@/types/recap.types";
 
 import { FloatStack } from "./FloatStack";
 
@@ -30,6 +31,7 @@ let items: Item[] = [];
 let announcements: NotificationItem[] = [];
 let pathname = "/";
 let discipline = "overwatch";
+let catalog: RecapCatalog = { years: [], admin: false, authenticated: true };
 
 const invite = (id: number, slotCode = "tank"): Item => ({
   id,
@@ -46,6 +48,15 @@ const checkIn = (id: number): Item => ({
   payload: { tournament_name: `Cup ${id}`, tournament_id: 5, closes_at: "2030-01-01T00:00:00Z" }
 });
 const RELEASE: Release = { version: "2.0.0", date: "2026-10-23", title: { ru: "Четыре игры", en: "Four games" } };
+const season = (patch: Partial<RecapSeason> = {}): RecapSeason => ({
+  year: 2026,
+  asOf: "2026-12-20",
+  phase: "open",
+  personal: true,
+  scopes: [],
+  heroImage: null,
+  ...patch
+});
 const ANNOUNCEMENT: NotificationItem = {
   id: 50,
   audience: "global",
@@ -58,7 +69,8 @@ const ANNOUNCEMENT: NotificationItem = {
 };
 
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
-vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => ({ user: { id: 1 } }) }));
+vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => ({ status: "authenticated", user: { id: 1 } }) }));
+vi.mock("@/components/recap/RecapEntryClient", () => ({ fetchRecapCatalog: async () => catalog }));
 vi.mock("@/hooks/useMinuteClock", () => ({ useMinuteClock: () => 0 }));
 vi.mock("@/hooks/useNotifications", () => ({
   useNotifications: () => ({ items, markOneRead: () => {} })
@@ -113,8 +125,13 @@ beforeEach(() => {
   announcements = [];
   pathname = "/";
   discipline = "overwatch";
+  catalog = { years: [], admin: false, authenticated: true };
   window.sessionStorage.clear();
   document.cookie = "owt-release-seen=; max-age=0; path=/";
+  document.cookie = "owt-recap-seen=; max-age=0; path=/";
+  // Inside the 2026 campaign; only the clock is faked, the stack's own timers run.
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(Date.parse("2026-12-21T12:00:00Z"));
 });
 
 afterEach(async () => {
@@ -122,6 +139,70 @@ afterEach(async () => {
     for (const root of mounted.splice(0)) root.unmount();
   });
   document.body.innerHTML = "";
+  vi.useRealTimers();
+});
+
+describe("FloatStack recap card", () => {
+  it("announces the viewer's own recap as the event card, and as a row beside anything else", async () => {
+    catalog = { ...catalog, years: [season()] };
+    const alone = section(await render("en"), en.notifications.recapCard.label);
+    expect(alone?.textContent).toContain("My 2026");
+    expect(alone?.querySelector('a[href="/recap/2026"]')).not.toBeNull();
+
+    items = [checkIn(1)];
+    const crowded = await render("ru");
+    expect(section(crowded, ru.notifications.recapCard.label)).toBeNull();
+    expect(section(crowded, ru.notifications.floatStack.label)?.textContent).toContain("Ваши итоги 2026 года готовы");
+  });
+
+  it("stays away from a viewer without a story of their own and from an admin's preview", async () => {
+    catalog = { ...catalog, years: [season({ personal: false })] };
+    expect(section(await render("en"), en.notifications.recapCard.label)).toBeNull();
+
+    catalog = { years: [season({ phase: "preview" })], admin: true, authenticated: true };
+    expect(section(await render("en"), en.notifications.recapCard.label)).toBeNull();
+  });
+
+  it("is gone for the year once closed or once the recap is opened", async () => {
+    catalog = { ...catalog, years: [season()] };
+    const container = await render("en");
+    const hide = [...(section(container, en.notifications.recapCard.label)?.querySelectorAll("button") ?? [])].find(
+      (button) => button.textContent === en.notifications.recapCard.hide
+    );
+    await act(async () => hide?.click());
+
+    expect(section(container, en.notifications.recapCard.label)).toBeNull();
+    expect(section(await render("en"), en.notifications.recapCard.label)).toBeNull();
+
+    document.cookie = "owt-recap-seen=; max-age=0; path=/";
+    pathname = "/recap/2026";
+    expect(section(await render("en"), en.notifications.recapCard.label)).toBeNull();
+    expect(document.cookie).toContain("owt-recap-seen=2026");
+  });
+
+  it("keeps the release visible as a row under the recap card", async () => {
+    catalog = { ...catalog, years: [season()] };
+    const container = await render("en", RELEASE);
+
+    expect(section(container, en.notifications.recapCard.label)).not.toBeNull();
+    expect(section(container, en.notifications.release.label)).toBeNull();
+    const rows = [...(section(container, en.notifications.floatStack.label)?.querySelectorAll("li") ?? [])];
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Version 2.0 is out")]);
+  });
+
+  it("puts urgent rows first, then the recap and the release as rows", async () => {
+    catalog = { ...catalog, years: [season()] };
+    items = [checkIn(1)];
+    const container = await render("en", RELEASE);
+    const rows = [...(section(container, en.notifications.floatStack.label)?.querySelectorAll("li") ?? [])];
+
+    expect(section(container, en.notifications.recapCard.label)).toBeNull();
+    expect(rows.map((row) => row.textContent)).toEqual([
+      expect.stringContaining("Check-in for Cup 1 is open"),
+      expect.stringContaining("Your 2026 in review is ready"),
+      expect.stringContaining("Version 2.0 is out")
+    ]);
+  });
 });
 
 describe("FloatStack invite row", () => {

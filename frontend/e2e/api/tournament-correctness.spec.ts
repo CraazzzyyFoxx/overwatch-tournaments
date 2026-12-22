@@ -482,7 +482,6 @@ for (const [groupCount, seeding] of [
       { name: "Playoffs", stage_type: "single_elimination", best_of: { default: 1 }, order: 1, seed_ranking: seeding },
       201
     );
-    await adminApi.post(`/api/v1/admin/stages/${playoff.id}/items`, { name: "Bracket", type: "single_bracket", order: 0 }, 201);
     const filterNodeId = await wireGroupsToPlayoff(adminApi, tournament.id, created, playoff);
 
     const groupStage = await adminApi.get<Stage>(`/api/v1/admin/stages/${created.id}`);
@@ -654,7 +653,6 @@ test("ffa: two lobbies scored by a placement table; ties go to game wins, the he
     { name: "Playoffs", stage_type: "single_elimination", best_of: { default: 1 }, order: 1 },
     201
   );
-  await adminApi.post(`/api/v1/admin/stages/${playoff.id}/items`, { name: "Bracket", type: "single_bracket", order: 0 }, 201);
   const filterNodeId = await wireGroupsToPlayoff(adminApi, tournament.id, ffa, playoff);
 
   const stage = await adminApi.get<Stage>(`/api/v1/admin/stages/${ffa.id}`);

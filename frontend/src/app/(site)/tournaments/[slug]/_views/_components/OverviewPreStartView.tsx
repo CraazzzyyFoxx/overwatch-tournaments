@@ -9,25 +9,24 @@ import { ProfileStat } from "@/components/profile/atoms";
 import { Separator } from "@/components/ui/separator";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
+import { useRoleCodeName } from "@/hooks/useRoleName";
 import { useFormatter } from "@/lib/datetime/client";
 import { formationModes, nodesOfKind, registrationIntake } from "@/lib/tournament/flow-nodes";
 import { displayStatus } from "@/lib/tournament/status";
-import { roleColor, type RoleOntology } from "@/lib/roster/ontology";
+import { roleColor, showsRoles, type RoleOntology } from "@/lib/roster/ontology";
+import { roleOf } from "@/lib/roster/role-ref";
 import { cn } from "@/lib/utils";
 import type { Registration, RegistrationListResponse } from "@/types/registration.types";
 import type { Tournament } from "@/types/tournament.types";
 
 import { hasPoolFormation } from "../participants.model";
-import { baseRole, isTournamentRole, ROLE_ORDER } from "../tournamentInsights.model";
+import { ROLE_ORDER } from "../tournamentInsights.model";
 import { registrationDisplay } from "../tournamentOverview.model";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
 
 const OUT = new Set(["withdrawn", "rejected", "declined", "cancelled"]);
 const primaryRole = (registration: Registration) =>
-  baseRole(
-    registration.roles.find((role) => role.is_primary)?.role.role ??
-      registration.roles[0]?.role.role
-  );
+  roleOf(registration.roles.find((role) => role.is_primary)?.role ?? registration.roles[0]?.role);
 
 /**
  * Before the first match: announcement, registration and check-in. How the field is filling — by role, against the
@@ -40,7 +39,8 @@ export function OverviewPreStartView({
   aboutCard,
   formatCard,
   linksCard,
-  phasesCard
+  phasesCard,
+  prizesCard
 }: Readonly<{
   tournament: Tournament;
   slug: string;
@@ -49,6 +49,7 @@ export function OverviewPreStartView({
   formatCard: React.ReactNode;
   linksCard: React.ReactNode;
   phasesCard: React.ReactNode;
+  prizesCard: React.ReactNode;
 }>) {
   const overviewHref = `/tournaments/${slug}`;
   const shown = displayStatus(tournament);
@@ -66,7 +67,15 @@ export function OverviewPreStartView({
       {phase === "announcement" ? (
         // Nothing is filling yet: when registration opens beside the schedule, then the reference, full width.
         <>
-          <CardColumns main={<AnnouncementCard tournament={tournament} />} side={phasesCard} />
+          <CardColumns
+            main={<AnnouncementCard tournament={tournament} />}
+            side={
+              <>
+                {phasesCard}
+                {prizesCard}
+              </>
+            }
+          />
           <AboutTournamentCard
             aboutCard={aboutCard}
             formatCard={formatCard}
@@ -106,6 +115,7 @@ export function OverviewPreStartView({
                 capacity={registrationList?.max_participants ?? null}
                 teamRegistration={registrationIntake(tournament) === "team"}
               />
+              {prizesCard}
               {phase === "registration" ? (
                 <LatestCard active={active} ontology={ontology} />
               ) : (
@@ -376,7 +386,7 @@ function RegistrationRows({
   ontology: RoleOntology | null;
   trailing?: (registration: Registration) => React.ReactNode;
 }>) {
-  const tCommon = useTranslations("common");
+  const roleName = useRoleCodeName(ontology);
   return (
     <ol className="-my-2 divide-y divide-[color:var(--aqt-border)]">
       {registrations.map((registration) => {
@@ -395,7 +405,7 @@ function RegistrationRows({
               <PlayerName display={registrationDisplay(registration)} className="text-caption" />
               {/* Kept when empty: every row one height, which `FittedRegistrationRows` counts on. */}
               <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">
-                {isTournamentRole(base) ? tCommon(`roles.${base}`) : "\u00a0"}
+                {base && showsRoles(ontology) ? roleName(base) : "\u00a0"}
               </span>
             </span>
             <span className="aqt-tnum text-label text-[color:var(--aqt-fg-muted)]">

@@ -1,4 +1,5 @@
 import typing
+from decimal import Decimal
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import aggregate_order_by
@@ -12,7 +13,20 @@ from shared.services.tournament.visibility import visible_tournaments_predicate
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat
 
-__all__ = ("LOW_SAMPLE_TOURNAMENTS", "MAP_STAT_RECORDS", "StatisticsQueries", "encounter_query")
+__all__ = ("LOW_SAMPLE_TOURNAMENTS", "MAP_STAT_RECORDS", "StatisticsQueries", "TournamentRanks", "encounter_query")
+
+
+class TournamentRanks(typing.TypedDict):
+    """Every player's tournament ranks, keyed by player (``WorkspaceMember.player_id``).
+
+    ``stats``: ``(stat, value, rank desc, rank asc, ranked rows per stat)`` per averaged stat the player has;
+    ``mvp``: ``(average placement, rank, ranked players)``; ``winrate``: ``(win rate, rank, highest rank)``.
+    A player without rows in one of them is absent from it.
+    """
+
+    stats: dict[int, list[tuple[enums.LogStatsName, Decimal, int, int, int]]]
+    mvp: dict[int, tuple[Decimal, int, int]]
+    winrate: dict[int, tuple[Decimal, int, int]]
 
 
 _seat = Seat(name="statistics_seat")
@@ -858,22 +872,22 @@ class StatisticsQueries(DisciplineQueries):
         result = await session.execute(query)
         return result.first()
 
-    async def get_tournament_user_ranks(
+    async def get_tournament_ranks(
         self,
         session: AsyncSession,
-        tournament: models.Tournament,
-        user_id: int,
+        tournament_id: int,
         stats_names: list[enums.LogStatsName],
-    ) -> tuple[list[tuple[enums.LogStatsName, int, typing.Any, int, int, int]], sa.Row | None]:
-        """``get_tournament_avg_match_stat_for_user_bulk`` and ``get_tournament_mvp_stat_for_user`` in one statement.
+    ) -> TournamentRanks:
+        """Every player's ``stats_names`` averages, MVP placement and win rate in the tournament, with their ranks.
 
-        Each of those reads every fact of every tournament match through ``player_facts`` (90k index rows to keep 13k
-        and 4k); here the tournament's totals are read once from the tables, MATERIALIZED, and both rankings
-        aggregate that. Returns ``(stat rows, mvp row)`` in those two functions' shapes.
+        A rank needs the whole tournament anyway, so one call serves every player's card
+        (``UserService._tournament_ranks_cached``). The averages and the MVP placement are
+        ``get_tournament_avg_match_stat_for_user_bulk`` and ``get_tournament_mvp_stat_for_user`` in one statement: the
+        tournament's totals are read once from the tables, MATERIALIZED, and both rankings aggregate that.
         """
         f, d, m, wm = models.StatsFact, models.StatDef, models.StatsMatch, models.WorkspaceMember
         mvp_codes = [enums.LogStatsName.ImpactRank]
-        matches = self._tournament_match_ids_cte(tournament.id, cte_name="tournament_rank_matches")
+        matches = self._tournament_match_ids_cte(tournament_id, cte_name="tournament_rank_matches")
         facts = (
             sa.select(
                 wm.player_id.label("user_id"), f.match_id, f.workspace_member_id, d.code.label("stat_code"), f.value
@@ -929,8 +943,8 @@ class StatisticsQueries(DisciplineQueries):
                 stats.c.rank,
                 stats.c.rank_asc,
                 sa.select(sa.func.count(stats.c.user_id) / len(stats_names)).scalar_subquery().label("total"),
-            ).where(stats.c.user_id == user_id),
-            # The MVP row: no stat name, its ascending rank in both rank columns.
+            ),
+            # The MVP rows: no stat name, the ascending rank in both rank columns.
             sa.select(
                 sa.literal(None, sa.String).label("name"),
                 mvp.c.user_id,
@@ -938,11 +952,19 @@ class StatisticsQueries(DisciplineQueries):
                 mvp.c.rank,
                 mvp.c.rank,
                 sa.select(sa.func.count(mvp.c.user_id)).scalar_subquery(),
-            ).where(mvp.c.user_id == user_id),
+            ),
         )
-        rows = (await session.execute(query)).all()
-        stat_rows = [(enums.LogStatsName(row.name), *row[1:]) for row in rows if row.name is not None]
-        return stat_rows, next((row for row in rows if row.name is None), None)
+        ranks: TournamentRanks = {
+            "stats": {},
+            "mvp": {},
+            "winrate": await self.get_tournament_winrates(session, tournament_id),
+        }
+        for name, user_id, value, rank, rank_asc, total in (await session.execute(query)).all():
+            if name is None:
+                ranks["mvp"][user_id] = (value, rank, total)
+            else:
+                ranks["stats"].setdefault(user_id, []).append((enums.LogStatsName(name), value, rank, rank_asc, total))
+        return ranks
 
     async def get_tournament_mvp_stat_leaderboard(
         self,
@@ -1014,12 +1036,11 @@ class StatisticsQueries(DisciplineQueries):
         result = await session.execute(self._ranked_leaderboard_query(stats_query, limit))
         return result.all()  # type: ignore
 
-    async def get_tournament_winrate(
-        self, session: AsyncSession, tournament: models.Tournament, user_id: int
-    ) -> tuple[int, float, int, int] | None:
-        """A user's tournament win rate as ``(user id, win rate, rank, ranked user count)``,
-        or ``None`` when the user has no encounters in the tournament. Team-less seats (an
-        individual Swiss lobby) count beside the team ones.
+    async def get_tournament_winrates(
+        self, session: AsyncSession, tournament_id: int
+    ) -> dict[int, tuple[Decimal, int, int]]:
+        """Every player's tournament win rate as ``{player: (win rate, rank, highest rank)}``; a player without
+        encounters in the tournament is absent. Team-less seats (an individual Swiss lobby) count beside the team ones.
         """
 
         seat, loose = Seat(name="winrate_seat"), Seat(name="winrate_loose_seat")
@@ -1036,7 +1057,7 @@ class StatisticsQueries(DisciplineQueries):
         )
         teamless_sides = loose.teamless_sides(models.WorkspaceMember.player_id, loose.maps_won, loose.maps_lost)
         sides = sa.union_all(
-            *(q.where(models.Encounter.tournament_id == tournament.id) for q in (team_sides, teamless_sides))
+            *(q.where(models.Encounter.tournament_id == tournament_id) for q in (team_sides, teamless_sides))
         ).subquery("tournament_winrate_sides")
         winrate = sa.func.coalesce(
             sa.func.sum(sides.c.maps_won)
@@ -1054,9 +1075,6 @@ class StatisticsQueries(DisciplineQueries):
             .group_by(sides.c.user_id)
         ).subquery()
 
-        query = sa.select(stats_query, sa.select(sa.func.max(stats_query.c.rank)).scalar_subquery()).where(
-            stats_query.c.user_id == user_id
-        )
-
-        result = await session.execute(query)
-        return result.first()
+        query = sa.select(stats_query, sa.select(sa.func.max(stats_query.c.rank)).scalar_subquery())
+        rows = (await session.execute(query)).all()
+        return {user_id: (winrate, rank, highest) for user_id, winrate, rank, highest in rows}

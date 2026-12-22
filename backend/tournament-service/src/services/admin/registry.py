@@ -35,6 +35,7 @@ from src.services.admin.team import team_service
 from src.services.admin.tournament import tournament_service
 from src.services.admin.tournament_link import TournamentLinkService
 from src.services.admin.tournament_link import tournament_link_service as tlink_service
+from src.services.admin.tournament_sponsor import tournament_sponsor_service
 from src.services.encounter.flows import EncounterFlowsService
 from src.services.encounter.flows import flows_service as encounter_flows
 from src.services.standings.flows import StandingsFlowsService
@@ -95,7 +96,15 @@ def _dump(obj: Any) -> Any:
 #: What a tournament / team write replies with: the CRUD serializers below and the
 #: image upload/delete subjects (``src/rpc/{tournament,team}_binary.py``) share
 #: these, so the admin form reads every write's reply the same way.
-TOURNAMENT_ENTITIES = ["stages", "roster_shape", "division_grid_version", "rules", "flow_nodes"]
+TOURNAMENT_ENTITIES = [
+    "stages",
+    "roster_shape",
+    "division_grid_version",
+    "rules",
+    "prize_pool",
+    "sponsors",
+    "flow_nodes",
+]
 TEAM_ENTITIES = ["tournament", "players", "players.user", "captain"]
 
 
@@ -195,6 +204,9 @@ class AdminRegistryService:
 
     async def _ser_tournament_link(self, session: AsyncSession, m: Any) -> Any:
         return _dump(schemas.TournamentLinkRead.model_validate(m, from_attributes=True))
+
+    async def _ser_tournament_sponsor(self, session: AsyncSession, m: Any) -> Any:
+        return _dump(schemas.TournamentSponsorRead.model_validate(m, from_attributes=True))
 
     # --- service hooks that need the caller, not just the row ---
 
@@ -385,6 +397,23 @@ REGISTRY: dict[str, EntityConfig] = {
         list_fn=registry_service._list_tournament_links,
         not_found_detail="Tournament link not found",
         actions=frozenset({"create", "update", "delete", "list"}),
+    ),
+    # No ``list``: every sponsor is public, so the admin reads them off the tournament. No ``delete``: it takes
+    # the logo's files along (``src/rpc/sponsor_binary.py``).
+    "tournament_sponsor": EntityConfig(
+        entity="tournament_sponsor",
+        model=None,
+        permission_resource="tournament",
+        serializer=registry_service._ser_tournament_sponsor,
+        create_schema=schemas.TournamentSponsorCreate,
+        update_schema=schemas.TournamentSponsorUpdate,
+        create_action="update",
+        resolve_ws_from_id=auth.get_tournament_sponsor_workspace_id,
+        resolve_ws_for_create=registry_service._ws_via_tournament_body,
+        service_create=lambda s, p, d: tournament_sponsor_service.create_sponsor(s, p),
+        service_update=lambda s, i, p, d: tournament_sponsor_service.update_sponsor(s, i, p),
+        not_found_detail="Tournament sponsor not found",
+        actions=frozenset({"create", "update"}),
     ),
 }
 

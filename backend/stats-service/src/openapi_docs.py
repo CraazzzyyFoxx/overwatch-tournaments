@@ -24,7 +24,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.logs.upload": {
         "summary": "Upload match logs",
-        "description": "Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.",
+        "description": "Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter may upload its logs with `encounter_id` alone), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.",
     },
     "rpc.stats.logs.process_tournament": {
         "summary": "Process tournament logs",
@@ -422,5 +422,30 @@ DOCS: dict[str, dict] = {
     "rpc.stats.achievements.users": {
         "summary": "Achievement earners",
         "description": "Permission: public; no authentication required. Returns a paginated list of players who earned a given achievement.",
+    },
+    # ── annual recap ─────────────────────────────────────────────────────────
+    "rpc.stats.recap.catalog": {
+        "summary": "Annual recap catalog",
+        "description": "Permission: public; an optional identity personalises the answer. Returns `{years, admin, authenticated}`: the available years, newest first, each `{year, asOf, phase (preview|open|frozen), personal, heroImage, scopes[{id, name, personal}]}` — only years and scopes that exist for the viewer. Calendar years are Europe/Moscow: a future year is a `preview` visible only to an authenticated active superuser, the recap is `open` from Dec 25 and `frozen` from Jan 1, past years stay available. `heroImage` is the image URL of the viewer's own most-played hero in the `all` aggregate, or null — never another player's, and null when the viewer has no such story or the aggregate is not public. The one in-site `recap.ready` notification per account and season is written by the stats worker, not by this call. Never cached: `Cache-Control: private, no-store`.",
+    },
+    "rpc.stats.recap.story": {
+        "summary": "Own annual recap story",
+        "description": "Permission: authenticated. Returns the viewer's own story of the path `year` for the `scope` (`all` or a numeric workspace id): `{year, asOf, phase, scope{id, name}, player, shares}`, where `shares` maps each card kind (`personal`, `awards`, `duo`) the viewer has published to its share token. `player_id` is honoured for an active superuser only (admin preview of another player); anyone else always gets their own story, and no other player's history or any player directory is exposed. A future year is a preview for superusers only. Never cached: `Cache-Control: private, no-store`.",
+    },
+    "rpc.stats.recap.community": {
+        "summary": "Community annual recap",
+        "description": "Permission: public; an optional identity decides preview visibility. Returns `{year, asOf, phase, scope{id, name}, community}` — the aggregate recap of the path `year` for one workspace `scope`, or the `all` aggregate. Shareable by URL once the recap is open; before that only an authenticated active superuser sees it. Never cached: `Cache-Control: private, no-store`.",
+    },
+    "rpc.stats.recap.publish": {
+        "summary": "Publish a recap card",
+        "description": "Permission: authenticated. Takes no body. Snapshots the viewer's own recap card of `kind` (`personal`, `awards` or `duo`) for the path `year` and `scope` — limited strictly to the fields shown on that card — and returns `{token}`, a random URL-safe token readable by anyone at `GET /recap/cards/{token}`. Only an explicit call publishes; viewing or downloading a card never does. An admin preview cannot be shared before the recap is open. Never cached: `Cache-Control: private, no-store`.",
+    },
+    "rpc.stats.recap.revoke": {
+        "summary": "Revoke a recap card",
+        "description": "Permission: authenticated. Takes no body. Withdraws the viewer's own published card of `kind` for the path `year` and `scope` and returns `{revoked}` — false when nothing was published. The token stops resolving at once. Never cached: `Cache-Control: private, no-store`.",
+    },
+    "rpc.stats.recap.card": {
+        "summary": "Read a shared recap card",
+        "description": "Permission: public; no authentication required. Returns the snapshot a player published, by its share token: a card object discriminated by `kind` (`personal`, `awards`, `duo`) with `year` and the display `scope` name, holding only the fields of that card — never a profile or history. 404 for an unknown or revoked token. Never cached: `Cache-Control: private, no-store`.",
     },
 }

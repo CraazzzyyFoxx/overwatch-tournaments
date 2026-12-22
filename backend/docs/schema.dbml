@@ -2125,7 +2125,7 @@ Table rank.career_snapshot {
   digest VARCHAR(32) [not null]
   captured_at timestamptz [not null, default: `now()`]
   indexes {
-    (social_account_id, platform, queue, character) [name: "ix_career_snapshot_series_captured"]
+    (social_account_id, platform, queue, character) [name: "ix_career_snapshot_series_latest"]
   }
 }
 

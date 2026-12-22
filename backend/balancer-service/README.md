@@ -130,7 +130,7 @@ The worker subscribes to `rpc.balancer.*` and consumes one durable job queue. Me
 | `rpc.balancer.teams.*` / `admin.teams_import` | Team roster import from an uploaded file, and export of a tournament's registered teams |
 | `rpc.balancer.jobs.*` | Async balancing: `create` (uploaded roster), `create_for_tournament` (the tournament's own pool, nothing uploaded), `status`, `result` |
 | `rpc.balancer.draft.*` | Board and session reads, feasibility/suggestions/pick options, admin lifecycle, pick actions, export |
-| `rpc.balancer.custom.*` | Mix lifecycle, lineup, host/co-host grants, role mask, balance, seat swaps, outcomes, rotation, Discord posts (`post_signup`, `post_discord`, `delete_discord_post`), the bot's render input (`discord_view`, internal), the player's own seat (`self_*`, including `self_current` — the newest open mix of a workspace, for the bot's `/mix`), the game source's bot lobby (`create_bot_lobby`, `ingest_status`, `bot_lobby_callback`; see **Bot lobby** below) |
+| `rpc.balancer.custom.*` | Mix lifecycle, lineup, host/co-host grants, role mask, balance, seat swaps, outcomes, rotation, Discord posts (`post_signup`, `post_discord`, `delete_discord_post`), the bot's render input (`discord_view`, internal), the player's own seat (`self_*`, including `self_current` — the open mix the player is in, else the workspace's newest, for the bot's `/mix seat`, and `open_active` — every open mix, for its list), the game source's bot lobby (`create_bot_lobby`, `ingest_status`, `bot_lobby_callback`; see **Bot lobby** below) |
 | `rpc.balancer.players.*` | Workspace roster page, rank writes per layer, ranking-author list |
 | `rpc.balancer.ranks.list` | Read-only admin overview: every rank value of every workspace member, one flat row per value |
 
@@ -324,6 +324,10 @@ mixes balance on the **effective rating**. The idea and its specification are
 - **After a match** the open rating moves by the match's impulse on the hidden projection plus a pull
   towards the hidden rating, never against the result. The applied amount is frozen per seat in
   `mix.round_member.rank_delta_applied`; undo gives back exactly that.
+- **No ceiling.** Below `rating_avg` the open scale is the specification's sigmoid onto
+  `[rating_min, rating_max]`; above it the sigmoid carries on as its tangent, so a player who keeps
+  winning keeps climbing past `rating_max`. `rating_max` is the scale's steepness (shown as *Rating
+  scale*), not a cap; only `rating_min` bounds the open rating.
 - **The hidden book is derived** — a fold over the workspace's recorded mix rounds by role ID.
   Undo, a change of `rating_min`/`rating_max`/`rating_avg`/`sigma_init`, and the admin's *Recalculate
   hidden ratings* (`admin.workspace_ranker_rebuild`, beside *Ranker settings*) replay it from scratch;
@@ -385,7 +389,7 @@ Entity diagrams: [`../../docs/database_erd.md`](../../docs/database_erd.md) —
 - **Identity** — not called. The gateway injects the resolved identity into the RPC message and the
   worker rehydrates an `AuthUser` from it; permission checks are local.
 - **discord-service** — over RPC only (`shared.services.discord_client.DiscordClient`): the guild's
-  channels when a workspace admin sets the mix channel / voice category / general voices, the
+  channels when a workspace admin sets the mix channels / voice category / general voices, the
   category's voices for a mix's voice picker, and voice moves.
 
 The only external API is the game source behind the bot lobby (deadlock-api, called directly with

@@ -2306,7 +2306,7 @@ CREATE TABLE rank.career_snapshot (
 	FOREIGN KEY(social_account_id) REFERENCES players.social_account (id) ON DELETE CASCADE
 );
 
-CREATE INDEX ix_career_snapshot_series_captured ON rank.career_snapshot (social_account_id, platform, queue, character, captured_at DESC);
+CREATE INDEX ix_career_snapshot_series_latest ON rank.career_snapshot (social_account_id, platform, queue, character, captured_at DESC, id DESC) INCLUDE (discipline, season, digest);
 
 CREATE TABLE rank.character_rate (
 	id BIGSERIAL NOT NULL,

@@ -31,10 +31,13 @@ from shared.repository.discord_message import LIVE_STATUSES
 from shared.repository.notification import NotificationWorkspaceConfigRepository
 from shared.services import discord_messages
 from src.core.config import settings
+from src.discipline_look import DisciplineLook
 from src.render.card import DiscordCard
 from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card
 from src.render.mix_lineup_image import LineupPicture, render_png
 from src.render.notifications import DELIVERABLE_KINDS, render_discord
+from src.render.recap import KIND as RECAP_KIND
+from src.render.recap import render_recap
 
 __all__ = ("KEEP", "Rendered", "lineup_key", "render")
 
@@ -86,6 +89,9 @@ async def render(session: AsyncSession, row: models.DiscordMessage, *, broker: A
     """
     if row.kind in DELIVERABLE_KINDS:
         return await _notification(session, row)
+    if row.kind == RECAP_KIND:
+        card = render_recap(row.payload_json, site_url=settings.public_site_url)
+        return Rendered(card) if card is not None else None
     if row.kind == "mix.signup":
         return await _signup(row, broker)
     if row.kind == "mix.lineup":
@@ -103,15 +109,17 @@ async def _notification(session: AsyncSession, row: models.DiscordMessage) -> Re
         logger.error(f"❌ discord_message {row.id} ({row.kind}) carries no payload to render")
         return None
     config = await _configs.for_workspace(session, row.workspace_id) if row.workspace_id is not None else None
-    workspace_name, image_url = await _branding(session, row.workspace_id, payload)
+    context = await _context(session, row.workspace_id, payload)
     try:
         card = render_discord(
             row.kind,
             payload,
             locale=config.locale if config is not None else "ru",
             site_url=settings.public_site_url,
-            workspace_name=workspace_name,
-            image_url=image_url,
+            workspace_name=context.workspace_name,
+            look=context.look,
+            name_game=context.name_game,
+            image_url=context.image_url,
             personal=row.channel == "discord_dm",
         )
     except (KeyError, ValueError) as exc:
@@ -122,30 +130,55 @@ async def _notification(session: AsyncSession, row: models.DiscordMessage) -> Re
     return Rendered(card)
 
 
-async def _branding(
-    session: AsyncSession, workspace_id: int | None, payload: Mapping[str, Any]
-) -> tuple[str | None, str | None]:
-    """The organizer's name, and the card's picture: tournament logo, else workspace icon.
+@dataclass(frozen=True, slots=True)
+class _Context:
+    """What a notification's payload does not carry: whose event it is, and which game's."""
 
-    Read when the card is rendered rather than snapshotted into the payload, so
-    the card shows the organizer's current branding; a row deleted since just
-    leaves it plain.
-    """
-    name = icon = logo = None
+    workspace_name: str | None
+    #: The tournament's logo, else the workspace's icon.
+    image_url: str | None
+    #: The tournament's or the mix's game; ``None`` for an event of neither.
+    look: DisciplineLook | None
+    #: Whether readers need telling which game it is: the workspace runs more than this one.
+    name_game: bool
+
+
+async def _context(session: AsyncSession, workspace_id: int | None, payload: Mapping[str, Any]) -> _Context:
+    """Read when the card is rendered rather than snapshotted into the payload, so the card shows the organizer's
+    current branding; a row deleted since just leaves it plain."""
+    name = icon = logo = code = None
+    games: Iterable[str] = ()
     if workspace_id is not None:
         found = (
             await session.execute(
-                sa.select(models.Workspace.name, models.Workspace.icon_url).where(models.Workspace.id == workspace_id)
+                sa.select(models.Workspace.name, models.Workspace.icon_url, models.Workspace.disciplines_enabled).where(
+                    models.Workspace.id == workspace_id
+                )
             )
         ).first()
         if found is not None:
-            name, icon = found
-    tournament_id = payload.get("tournament_id")
+            name, icon, games = found
+    tournament_id, custom_game_id = payload.get("tournament_id"), payload.get("custom_game_id")
     if isinstance(tournament_id, int):
-        logo = (
-            await session.execute(sa.select(models.Tournament.logo_url).where(models.Tournament.id == tournament_id))
+        found = (
+            await session.execute(
+                sa.select(models.Tournament.logo_url, models.Tournament.discipline).where(
+                    models.Tournament.id == tournament_id
+                )
+            )
+        ).first()
+        if found is not None:
+            logo, code = found
+    elif isinstance(custom_game_id, int):
+        code = (
+            await session.execute(sa.select(models.CustomGame.discipline).where(models.CustomGame.id == custom_game_id))
         ).scalar_one_or_none()
-    return name, logo or icon
+    return _Context(
+        workspace_name=name,
+        image_url=logo or icon,
+        look=DisciplineLook.of(code) if code else None,
+        name_game=code is not None and any(game != code for game in games or ()),
+    )
 
 
 # --- mixes -------------------------------------------------------------------
@@ -193,9 +226,7 @@ async def _signup(row: models.DiscordMessage, broker: Any) -> Rendered | None:
             for player in signup["players"]
         ],
         updated_at=datetime.fromisoformat(signup["updated_at"]),
-        discipline=str(view.get("discipline") or ""),
-        roles=[(str(role["code"]), str(role["label"])) for role in view.get("discipline_roles") or ()],
-        flex=bool(view.get("discipline_flex")),
+        look=DisciplineLook.of(view["discipline"]),
         lobbies=[
             SignupLobby(
                 index=int(lobby["lobby_index"]),
@@ -258,7 +289,7 @@ async def _lineup(session: AsyncSession, row: models.DiscordMessage, broker: Any
         points_per_win=lineup.get("points_per_win"),
         board_url=view["board_url"],
         lobby_label=lineup.get("lobby_label"),
-        discipline=str(view.get("discipline") or ""),
+        look=DisciplineLook.of(view["discipline"]),
     )
     card = lineup_card(
         mix_name=mix_name,

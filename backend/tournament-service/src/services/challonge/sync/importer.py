@@ -14,6 +14,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.repository.flow_node import FlowNodeRepository
 from shared.services.encounter.events import enqueue_encounter_completed
 from src import schemas
+from src.services.admin.stage import stage_service
 from src.services.challonge.sync._types import _ImportSource, _source_lookup_key, _SourceFetch, _UpsertResult
 from src.services.challonge.sync.helpers import _fetch_all_sources, _import_invalidated_resources
 from src.services.challonge.sync.locking import _sync_job_lock
@@ -83,6 +84,8 @@ class ImportMixin:
             await session.commit()
 
             raw_fetches = await _fetch_all_sources(sources)
+            if not dry_run:
+                await self._lock_unstarted_stages(session, tournament_id)
             fetches: list[tuple[_ImportSource, _SourceFetch]] = []
             for source, fetch_result in raw_fetches:
                 if isinstance(fetch_result, Exception):
@@ -380,6 +383,33 @@ class ImportMixin:
             formation.config = {**formation.config, "mode": "manual"}
         await flow_node_service.transition(session, formation.id, FlowNodeStatus.FORMING, actor=None)
         await flow_node_service.transition(session, formation.id, FlowNodeStatus.COMPLETED, actor=None)
+
+    @staticmethod
+    async def _lock_unstarted_stages(session: AsyncSession, tournament_id: int) -> None:
+        """Lock what ``_start_challonge_stage_nodes`` may seat, before the import writes anything.
+
+        Lock order is tournament, stages, encounters, recalculation state. Stages already underway are not seated and
+        stay unlocked; the ones this import creates are its own until it commits.
+        """
+        stage_ids = (
+            await session.scalars(
+                sa.select(models.FlowNode.stage_id)
+                .where(
+                    models.FlowNode.tournament_id == tournament_id,
+                    models.FlowNode.kind == FlowNodeKind.STAGE,
+                    models.FlowNode.status.in_([FlowNodeStatus.DRAFT, FlowNodeStatus.READY]),
+                )
+                .order_by(models.FlowNode.id)
+            )
+        ).all()
+        if not stage_ids:
+            return
+        # By id: ``lock_tournament`` would refresh the tournament the import is still reading.
+        await session.execute(
+            sa.select(models.Tournament.id).where(models.Tournament.id == tournament_id).with_for_update(key_share=True)
+        )
+        for stage_id in stage_ids:
+            await stage_service._lock_stage(session, stage_id)
 
     @staticmethod
     async def _start_challonge_stage_nodes(session: AsyncSession, tournament_id: int) -> None:

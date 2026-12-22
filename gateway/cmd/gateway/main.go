@@ -312,6 +312,7 @@ func run() error {
 	mux.HandleFunc("POST /api/v1/admin/teams/{team_id}/image", tournamentBinary.TeamImageUpload)
 	mux.HandleFunc("POST /api/v1/registration-teams/{team_id}/image", tournamentBinary.RegistrationTeamImageUpload)
 	mux.HandleFunc("POST /api/v1/admin/tournaments/{tournament_id}/images/{slot}", tournamentBinary.TournamentImageUpload)
+	mux.HandleFunc("POST /api/v1/admin/tournament-sponsors/{sponsor_id}/logo", tournamentBinary.SponsorLogoUpload)
 	mux.HandleFunc("POST /api/v1/admin/balancer/tournaments/{tournament_id}/registration-notes/{note_id}/attachments", tournamentBinary.RegistrationNoteAttachmentUpload)
 	// analytics-service: typed RPC reads + job-control.
 	analyticsEdge := edge.NewRaw(rpcClient, logger, resolver.Identity)
@@ -329,6 +330,10 @@ func run() error {
 	respcache.RegisterCached(mux, statsEdge, stats.PublicReadRoutes, stats.PublicCacheableReads, respCache)
 	// achievements get surface: ambiguous (/{id}/users vs /user/{user_id}) -> subtree.
 	mux.Handle("/api/v1/achievements/", statsEdge.Subtree(stats.AchievementsSubtreeRoutes))
+	// Annual recap: ordered subtree (cards/{token} vs {year}/...); both spellings so /api/v1/recap never 301s.
+	recap := statsEdge.Subtree(stats.RecapRoutes)
+	mux.Handle("/api/v1/recap", recap)
+	mux.Handle("/api/v1/recap/", recap)
 	// Multipart match-log upload (files[] -> base64 RPC body) the JSON dispatcher
 	// can't handle.
 	statsBinary := stats.NewBinary(rpcClient, resolver.Resolve, logger)

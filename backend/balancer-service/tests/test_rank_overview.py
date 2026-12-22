@@ -40,7 +40,7 @@ from shared.services.division_grid.access import get_effective_division_grid  # 
 from shared.services.member_rank import MIX_ORDER, TOURNAMENT_ORDER, member_rank_service  # noqa: E402
 from shared.services.ontology import project_disciplines, rated_leaf  # noqa: E402
 from shared.testing import create_test_async_engine, division_grid  # noqa: E402
-from src.domain.mix_ranker import HiddenRating, Ranker  # noqa: E402
+from src.domain.mix_ranker import HiddenRating, Ranker, RankerSettings  # noqa: E402
 from src.rpc import ranks as ranks_rpc  # noqa: E402
 from src.schemas.ranks import LAYERS  # noqa: E402
 from src.services.mix_ranker import mix_ranker_service  # noqa: E402
@@ -54,6 +54,7 @@ from src.services.mix_rounds import (  # noqa: E402
 from src.services.rank_overview import (  # noqa: E402
     RankOverviewFilters,
     _grid_rank_case,
+    _hidden_projection,
     rank_overview_queries,
 )
 
@@ -246,6 +247,31 @@ class GridRankCaseTests(IsolatedAsyncioTestCase):
         tier, which would invent a rank for a role the player never placed in."""
         grid = division_grid(1, ((10, 3, 3000, None), (11, 2, 2000, 2999), (12, 1, 1000, 1999)))
         assert await self._mapped(grid, None) is None
+
+
+class HiddenProjectionTests(IsolatedAsyncioTestCase):
+    """``_hidden_projection`` is the SQL twin of ``Ranker.projection``, evaluated by Postgres: below the
+    average, just above it and far past ``rating_max``, where the scale has no ceiling."""
+
+    if sys.platform == "win32":
+        loop_factory = asyncio.SelectorEventLoop
+
+    async def asyncSetUp(self) -> None:
+        self.engine = create_test_async_engine()
+        self.Session = async_sessionmaker(self.engine, expire_on_commit=False)
+
+    async def asyncTearDown(self) -> None:
+        await self.engine.dispose()
+
+    async def test_sql_matches_the_ranker_on_both_sides_of_the_average(self) -> None:
+        settings = RankerSettings()
+        async with self.Session() as session:
+            for mu, sigma in ((-150.0, 25.0), (150.0, 20.0), (600.0, 3.0)):
+                sql = _hidden_projection(sa.literal(mu, sa.Float), sa.literal(sigma, sa.Float), settings)
+                assert await session.scalar(sa.select(sql)) == round(
+                    Ranker(settings).projection(HiddenRating(mu, sigma))
+                ), (mu, sigma)
+        assert round(Ranker(settings).projection(HiddenRating(600.0, 3.0))) > settings.rating_max
 
 
 class RankOverviewQueryTests(IsolatedAsyncioTestCase):
@@ -540,7 +566,7 @@ class RankOverviewQueryTests(IsolatedAsyncioTestCase):
         # The hidden rating reaches the wire on the open scale, through the
         # workspace's ranker (defaults here), not as the raw hidden mu.
         hidden = by_layer["hidden"][0]
-        assert hidden["rank_value"] == round(Ranker().projection(HiddenRating(150.0, 20.0))) == 3647
+        assert hidden["rank_value"] == round(Ranker().projection(HiddenRating(150.0, 20.0))) == 3737
         assert hidden["sigma"] == 20.0
 
         registration = by_layer["registration"][0]

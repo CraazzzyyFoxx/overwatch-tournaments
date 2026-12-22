@@ -1,6 +1,7 @@
 import typing
 from pathlib import Path
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 __all__ = ("BaseServiceSettings",)
@@ -90,6 +91,16 @@ class BaseServiceSettings(BaseSettings):
     # 200); false disables the cache for an older pooler or
     # max_prepared_statements = 0. Env: DB_PGBOUNCER_PREPARED_STATEMENTS.
     db_pgbouncer_prepared_statements: bool = True
+    # Workload classes: every engine's sessions run with their class's work_mem (per sort or hash node; hashes get
+    # hash_mem_multiplier times it). oltp bounds the short reads and writes; olap is for the large statistics
+    # aggregates. DB_WORKLOAD is the class of the process's default engine (background workers run olap). stats-svc
+    # runs its large aggregates on a second, olap engine whose pool of DB_OLAP_POOL_SIZE without overflow caps how many
+    # of them one process runs at once, and so their memory. A unit Postgres rejects would fail every transaction, so
+    # the values are checked here, at startup.
+    db_workload: typing.Literal["oltp", "olap"] = "oltp"
+    db_oltp_work_mem: typing.Annotated[str, Field(pattern=r"^[1-9][0-9]*(kB|MB|GB)$")] = "8MB"
+    db_olap_work_mem: typing.Annotated[str, Field(pattern=r"^[1-9][0-9]*(kB|MB|GB)$")] = "32MB"
+    db_olap_pool_size: typing.Annotated[int, Field(ge=1)] = 8
 
     # Logging
     log_level: str = "info"

@@ -2,6 +2,8 @@ from datetime import date
 
 from pydantic import BaseModel, Field
 
+from src.schemas.prize import PrizePool
+
 __all__ = (
     "TournamentArchiveSet",
     "TournamentCreate",
@@ -53,6 +55,8 @@ class TournamentUpdate(BaseModel):
     # 900 is Twitch's maximum broadcast delay; the column carries the same CHECK.
     pov_stream_delay_s: int | None = Field(default=None, ge=0, le=900)
     division_grid_version_id: int | None = None
+    # Replaced whole; ``null`` removes the pool.
+    prize_pool: PrizePool | None = None
 
 
 class TournamentArchiveSet(BaseModel):

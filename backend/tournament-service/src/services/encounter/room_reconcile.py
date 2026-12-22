@@ -8,7 +8,7 @@ room by being looked at. Three things heal it instead:
   covers captain actions, undo, readiness, resets, map reports, corrections and
   the organizer's controls in one place. The few room-moving writes that emit
   nothing stage it themselves: team changes through
-  :func:`request_room_reconcile`, stage activation through
+  :func:`request_room_reconcile`, stage activation and generation through
   :func:`request_stage_reconcile`, pick-ban config edits through
   :func:`request_tournament_reconcile`;
 * a one-second DUE-ROOM tick, for the only change nothing writes: a step's

@@ -3,12 +3,12 @@
  *
  *   node scripts/gen-discord-emoji.mjs
  *
- * Role artwork is module-owned (public/disciplines/overwatch/roles); Flex is core.
- * The standalone Discord palette below is intentionally distinct from ontology
- * attrs colors: the white originals must read on both Discord themes. It does
- * not depend on frontend role CSS tokens. Other glyphs use lucide silhouettes.
- * Names are backend/discord-service/src/ui.py's EMOJI keys; upload them with
- * `python -m src.tools.emoji_sync` (backend/discord-service).
+ * Only the bot's own set: a game's role icons and rank emblems are not drawn here,
+ * the upload makes them from the game's module and public/disciplines/<game>/.
+ * Flex is core. The standalone Discord palette below does not depend on frontend
+ * CSS tokens: every glyph must read on both Discord themes. The other glyphs use
+ * lucide silhouettes. Names are backend/discord-service/src/ui.py's EMOJI keys;
+ * upload them with `python -m src.tools.emoji_sync` (backend/discord-service).
  */
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -36,11 +36,8 @@ function hsl(h, s, l) {
   return `#${[f(0), f(8), f(4)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("")}`;
 }
 
-// Discord presentation, not role ontology and not a globals.css dependency.
+// Discord presentation, not a globals.css dependency.
 const C = {
-  tank: hsl(209, 82, 65),
-  damage: hsl(337, 81, 66),
-  support: hsl(150, 57, 52),
   violet: hsl(270, 70, 62),
   emerald: hsl(150, 57, 52),
   up: hsl(146, 60, 58),
@@ -90,14 +87,6 @@ const LETTERS = {
   lobby_f: ["M15 7H9.5v10M9.5 12H14", C.emerald],
 };
 
-// Paths are relative to public/: Overwatch's role artwork is module-owned, Flex is core.
-const ROLES = {
-  tank: ["disciplines/overwatch/roles/tank.png", C.tank],
-  damage: ["disciplines/overwatch/roles/damage.png", C.damage],
-  support: ["disciplines/overwatch/roles/support.png", C.support],
-  flex: ["roles/Flex.svg", C.violet],
-};
-
 function png(svg) {
   return sharp(Buffer.from(svg), { density: 384 }).resize(SIZE, SIZE).png().toBuffer();
 }
@@ -112,12 +101,12 @@ function letterSvg(path, color) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${SIZE}" height="${SIZE}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="${STROKE}" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="${path}"/></svg>`;
 }
 
-/** The role picture's own silhouette, filled with the role colour and centred on a square. */
-async function role(file, color) {
-  const source = await readFile(join(FRONTEND, "public", file));
+/** Flex's own silhouette, filled with its colour and centred on a square. */
+async function flex() {
+  const source = await readFile(join(FRONTEND, "public", "roles", "Flex.svg"));
   const inner = Math.round(SIZE * 0.84);
-  // The originals sit in wide transparent margins; trimmed first, the role
-  // fills the same square a lucide icon does.
+  // The original sits in wide transparent margins; trimmed first, it fills the
+  // same square a lucide icon does.
   const trimmed = await sharp(source, { density: 384 }).png().trim().toBuffer();
   const glyph = await sharp(trimmed)
     .resize(inner, inner, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
@@ -125,7 +114,7 @@ async function role(file, color) {
     .png()
     .toBuffer();
   const alpha = await sharp(glyph).extractChannel("alpha").toBuffer();
-  const tinted = await sharp({ create: { width: inner, height: inner, channels: 3, background: color } })
+  const tinted = await sharp({ create: { width: inner, height: inner, channels: 3, background: C.violet } })
     .joinChannel(alpha)
     .png()
     .toBuffer();
@@ -138,7 +127,7 @@ async function role(file, color) {
 
 await mkdir(OUT, { recursive: true });
 const jobs = [
-  ...Object.entries(ROLES).map(([name, [file, color]]) => [name, () => role(file, color)]),
+  ["flex", flex],
   ...Object.entries(ICONS).map(([name, [icon, color]]) => [name, () => png(lucideSvg(icon, color))]),
   ...Object.entries(LETTERS).map(([name, [path, color]]) => [name, () => png(letterSvg(path, color))]),
 ];

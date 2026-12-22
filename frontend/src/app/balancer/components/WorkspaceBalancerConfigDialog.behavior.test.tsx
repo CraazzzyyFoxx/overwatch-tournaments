@@ -72,6 +72,7 @@ const CONFIG: WorkspaceBalancerConfig = {
   rank_delta_threshold: 500,
   rank_delta_hide_from_pool: true,
   mix_discord_channel_id: "555555555555555555",
+  mix_discord_channels: {},
   mix_voice_category_id: "10",
   mix_general_voice_channel_ids: ["1"],
   updated_by: null,

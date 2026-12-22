@@ -1,7 +1,8 @@
 """A workspace's notification delivery settings: read, and write with checks.
 
-One row, three values (channel, locale, which kinds), and one rule worth the
-module: **the channel must belong to this workspace's own verified guild**.
+One row, four values (the channel, the games' own channels, locale, which
+kinds), and one rule worth the module: **every channel must belong to this
+workspace's own verified guild**.
 Without that check an administrator of workspace A could point the bot at a
 channel in guild B -- the bot is in both, so Discord itself would allow it --
 and make the platform post into a server they do not administer.
@@ -44,6 +45,7 @@ def _read(workspace: Any, stored: Any) -> schemas.NotificationWorkspaceConfigRea
         discord_channel_id=(
             str(stored.discord_channel_id) if stored is not None and stored.discord_channel_id is not None else None
         ),
+        discord_channels=dict(stored.discord_channels or {}) if stored is not None else {},
         locale=stored.locale if stored is not None else "ru",
         broadcast_kinds=list(stored.broadcast_kinds or []) if stored is not None else list(DEFAULT_BROADCAST_KINDS),
         broadcastable_kinds=list(_BROADCASTABLE),
@@ -63,15 +65,15 @@ async def write_config(
     *,
     list_channels: ChannelReader,
 ) -> schemas.NotificationWorkspaceConfigRead:
-    """Store the settings after proving the channel is this workspace's to use.
+    """Store the settings after proving every channel is this workspace's to use.
 
-    The locale and the kind list are validated by the schema; only the channel
-    needs Discord. An unreachable Discord is a 503, never a silent accept: a
+    The locale and the kind list are validated by the schema; only channels
+    need Discord. An unreachable Discord is a 503, never a silent accept: a
     stored channel that was never checked is exactly the cross-guild post this
     module exists to prevent.
     """
-    channel_id: int | None = None
-    if body.discord_channel_id is not None:
+    wanted = {body.discord_channel_id, *(body.discord_channels or {}).values()} - {None}
+    if wanted:
         guild_id = workspace.discord_guild_id
         if not guild_id:
             raise HTTPException(status_code=409, detail="discord_guild_not_linked")
@@ -82,14 +84,14 @@ async def write_config(
         # The listing carries voices and categories too; a notification posts a
         # message, so only a text channel (ids as strings) is a valid target.
         valid = {str(channel.get("id")) for channel in channels if channel.get("type") == "text"}
-        if body.discord_channel_id not in valid:
+        if not wanted <= valid:
             raise HTTPException(status_code=422, detail="discord_channel_not_in_guild")
-        channel_id = int(body.discord_channel_id)
 
     stored = await repository.upsert(
         session,
         workspace_id=workspace.id,
-        discord_channel_id=channel_id,
+        discord_channel_id=int(body.discord_channel_id) if body.discord_channel_id is not None else None,
+        discord_channels=body.discord_channels,
         locale=body.locale,
         broadcast_kinds=list(body.broadcast_kinds),
     )

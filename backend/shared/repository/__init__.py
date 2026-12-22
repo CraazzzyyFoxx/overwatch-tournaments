@@ -80,6 +80,7 @@ from .ranks import (
     RankFetchLogRepository,
     RankSnapshotRepository,
 )
+from .recap import RecapRepository
 from .registration import (
     RegistrationEntryRepository,
     RegistrationNoteAttachmentRepository,
@@ -150,6 +151,7 @@ from .tournament import (
     TournamentPreviewAccessRepository,
     TournamentRecalculationStateRepository,
     TournamentRepository,
+    TournamentSponsorRepository,
 )
 from .workspace import (
     PermissionRepository,
@@ -266,6 +268,7 @@ __all__ = (
     "QuotaPlanLimitRepository",
     "QuotaPlanRepository",
     "QuotaWorkspaceLimitRepository",
+    "RecapRepository",
     "RankAccountStateRepository",
     "RankFetchLogRepository",
     "RankSnapshotRepository",
@@ -311,6 +314,7 @@ __all__ = (
     "TournamentPreviewAccessRepository",
     "TournamentRecalculationStateRepository",
     "TournamentRepository",
+    "TournamentSponsorRepository",
     "UserBalancerConfigRepository",
     "UserMergeAuditRepository",
     "UserPermissionDenyRepository",

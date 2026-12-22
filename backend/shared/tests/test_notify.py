@@ -456,7 +456,7 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
     def test_every_personal_kind_has_exactly_one_group(self) -> None:
         # A kind outside every group is silently never DMed; one that is not a
         # registered kind is a typo.
-        never_personal = {"registration.opened", "announcement.published"}
+        never_personal = {"registration.opened", "announcement.published", "recap.ready"}
         self.assertEqual(set(NOTIFICATION_KINDS) - never_personal, set(NOTIFICATION_KIND_GROUPS))
         self.assertTrue(BROADCASTABLE_KINDS <= set(NOTIFICATION_KINDS))
 
@@ -467,6 +467,8 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
         self.assertTrue(wants_discord_dm({"matches": False}, "check_in.opened", workspace_id=1))
         # Not personal: never DMed, whatever is stored.
         self.assertFalse(wants_discord_dm({}, "registration.opened", workspace_id=1))
+        # Personal but in-app only: no group, so never DMed.
+        self.assertFalse(wants_discord_dm({}, "recap.ready", workspace_id=None))
         # Garbage in the JSONB is not an opt-out.
         self.assertTrue(wants_discord_dm({"team": "no"}, "team.kicked", workspace_id=1))
 

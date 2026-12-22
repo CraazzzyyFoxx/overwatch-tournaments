@@ -48,6 +48,8 @@ appears, use exactly this translation for consistency across the app.
 | Blind ban / per-player ban | Бан вслепую / бан по игроку | first-map ban vs a ban aimed at one opponent |
 | Autopick | Автопик | a draft pick the clock made |
 | Form | Форма | a team's last results (W/D/L) |
+| Prize pool | Призовой фонд | the announced total; its parts are «призы по местам» |
+| Sponsor | Спонсор | «партнёр» only in an organizer's own caption |
 
 ## Admin console terms
 

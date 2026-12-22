@@ -147,6 +147,9 @@ class RoleSpec:
     code: str
     name: str
     attrs: Mapping[str, str | None] = field(default_factory=dict, hash=False)
+    #: The role's name in other languages (``{"ru": "Танк"}``), the words players of the game use; ``name`` is the
+    #: English one and stands in for a missing language. Not projected: the site words roles in its own messages.
+    names: Mapping[str, str] = field(default_factory=dict, hash=False)
 
 
 @dataclass(frozen=True, slots=True)

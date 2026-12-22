@@ -78,7 +78,7 @@ def start_observability(service_name: str, readiness: Readiness) -> None:
         sampler_arg=settings.otel_traces_sampler_arg,
         environment=settings.environment,
         release=settings.sentry_release,
-        engine=db.async_engine,
+        engine=(db.async_engine, db.olap_engine),
     )
     start_worker_metrics_server(settings.worker_metrics_port, ready=readiness)
 

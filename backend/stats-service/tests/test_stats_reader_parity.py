@@ -903,14 +903,8 @@ def test_native_mvp_reads_impact_rank_only(
                 await session.execute(sa.update(facts).where(*whole).values(value=expected))
                 row = await statistics_queries.get_tournament_mvp_stat_for_user(session, tournament, ids["player"])
                 assert row is not None and row.value == expected
-                _, merged = await statistics_queries.get_tournament_user_ranks(
-                    session, tournament, ids["player"], [enums.LogStatsName.KDA]
-                )
-                assert merged is not None and (merged.value, merged.rank, merged.total) == (
-                    row.value,
-                    row.rank,
-                    row.total,
-                )
+                ranks = await statistics_queries.get_tournament_ranks(session, tournament.id, [enums.LogStatsName.KDA])
+                assert ranks["mvp"].get(ids["player"]) == (row.value, row.rank, row.total)
                 leaderboard = await statistics_queries.get_tournament_mvp_stat_leaderboard(session, tournament.id)
                 assert next(item.value for item in leaderboard if item.user_id == ids["player"]) == expected
                 assert await users.encounters.count_user_mvp_maps(session, ids["player"], ids["workspace"]) == int(
@@ -1114,10 +1108,8 @@ def test_native_ow_readers_exclude_same_player_foreign_discipline(
                 )
                 == []
             )
-            assert await statistics_queries.get_tournament_user_ranks(session, foreign, ids["player"], ALL_STATS) == (
-                [],
-                None,
-            )
+            foreign_ranks = await statistics_queries.get_tournament_ranks(session, foreign.id, ALL_STATS)
+            assert (foreign_ranks["stats"].get(ids["player"]), foreign_ranks["mvp"].get(ids["player"])) == (None, None)
             assert (
                 await statistics_queries.get_tournament_stat_leaderboard(
                     session,

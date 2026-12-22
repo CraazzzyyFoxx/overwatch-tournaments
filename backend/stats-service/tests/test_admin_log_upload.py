@@ -175,6 +175,47 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual(["done.log"], [call.kwargs["filename"] for call in store_mock.await_args_list])
 
+    async def _upload_without_log_create(self, *, captain: bool) -> tuple[dict, AsyncMock]:
+        rpc_logs._SF = _session_factory(SimpleNamespace(add=lambda row: None, rollback=AsyncMock()))
+        refused = AsyncMock(side_effect=HTTPException(status_code=403, detail="Permission denied"))
+        with (
+            patch.object(rpc_logs.auth, "require_tournament_id_permission", refused),
+            patch.object(rpc_logs.auth, "captains_tournament_encounter", AsyncMock(return_value=captain)) as check,
+            patch.object(uploads.upload_service._tournaments, "get", AsyncMock(return_value=CUP)),
+            patch.object(uploads, "_validate_attached_encounter", AsyncMock(return_value=SimpleNamespace(id=9))),
+            patch.object(uploads.upload_service, "validate_log_filename", side_effect=lambda name: name),
+            patch.object(uploads.upload_service, "resolve_auth_uploader_id", AsyncMock(return_value=777)),
+            patch.object(
+                uploads.upload_service,
+                "store_uploaded_log_bytes",
+                AsyncMock(
+                    return_value=SimpleNamespace(id=1, discipline="overwatch", filename="m.log", hint_encounter_id=9)
+                ),
+            ),
+            patch.object(uploads, "quota", SimpleNamespace(charge=AsyncMock())),
+        ):
+            envelope = await self.broker.handlers["rpc.stats.logs.upload"](
+                {
+                    "identity": _active_identity(),
+                    "tournament_id": 42,
+                    "encounter_id": 9,
+                    "files": [{"filename": "m.log", "content_b64": FINISHED_B64}],
+                },
+                msg=None,
+            )
+        return envelope, check
+
+    async def test_captain_without_log_create_uploads_their_match(self) -> None:
+        envelope, check = await self._upload_without_log_create(captain=True)
+        self.assertTrue(envelope["ok"], envelope)
+        self.assertEqual(["m.log"], [item["filename"] for item in envelope["data"]["uploaded"]])
+        self.assertEqual({"tournament_id": 42, "encounter_id": 9}, check.await_args.kwargs)
+
+    async def test_non_captain_without_log_create_is_refused(self) -> None:
+        envelope, _check = await self._upload_without_log_create(captain=False)
+        self.assertFalse(envelope["ok"], envelope)
+        self.assertEqual("forbidden", envelope["error"]["code"])
+
     async def test_history_rejects_unknown_status(self) -> None:
         rpc_logs._SF = _session_factory(SimpleNamespace())
 

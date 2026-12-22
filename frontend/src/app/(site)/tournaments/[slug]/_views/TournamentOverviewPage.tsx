@@ -12,6 +12,7 @@ import { OverviewCompletedView } from "./_components/OverviewCompletedView";
 import { OverviewDraftView } from "./_components/OverviewDraftView";
 import { OverviewLiveView } from "./_components/OverviewLiveView";
 import { OverviewPreStartView } from "./_components/OverviewPreStartView";
+import { OverviewPrizesCard } from "./_components/OverviewPrizesCard";
 import {
   OverviewAboutCard,
   OverviewFormatCard,
@@ -100,6 +101,11 @@ export default function TournamentOverviewPage({
       <OverviewLinksCard tournament={tournament} />
     ) : null;
 
+  // A pool with only a total is the hero's fact and has no split to show.
+  const prizesCard = tournament.prize_pool?.places.length ? (
+    <OverviewPrizesCard pool={tournament.prize_pool} />
+  ) : null;
+
   // ---- the mini bracket / group table / FFA lobbies (§3 ⑥) -----------------
   const miniBracket =
     data.hasMiniBracket && stage !== null ? (
@@ -135,6 +141,7 @@ export default function TournamentOverviewPage({
           aboutCard={aboutCard}
           formatCard={formatCard}
           linksCard={linksCard}
+          prizesCard={prizesCard}
         />
       ) : (
         <OverviewPreStartView
@@ -145,6 +152,7 @@ export default function TournamentOverviewPage({
           formatCard={formatCard}
           linksCard={linksCard}
           phasesCard={phasesCard}
+          prizesCard={prizesCard}
         />
       )
     ) : variant === "live" ? (
@@ -162,6 +170,7 @@ export default function TournamentOverviewPage({
         formatCard={formatCard}
         linksCard={linksCard}
         phasesCard={phasesCard}
+        prizesCard={prizesCard}
       />
     ) : (
       <OverviewCompletedView
@@ -180,6 +189,7 @@ export default function TournamentOverviewPage({
         aboutCard={aboutCard}
         formatCard={formatCard}
         linksCard={linksCard}
+        prizesCard={prizesCard}
       />
     );
 
