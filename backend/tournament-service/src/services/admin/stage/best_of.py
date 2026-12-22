@@ -1,6 +1,6 @@
 """Re-applying a stage's best-of configuration to the encounters it already has."""
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 
 from sqlalchemy import false, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +12,7 @@ from src.domain.admin.best_of import best_of_config, resolve_best_of, resolve_sw
 from src.domain.bracket import SwissThresholds
 from src.services.admin.stage.base import StageServiceBase
 from src.services.admin.stage_common import BRACKET_STAGE_TYPES
-from src.services.bracket.swiss_state import bye_rounds
+from src.services.bracket.swiss_state import bye_rounds_by_scope
 from src.services.encounter.ffa import ffa_encounter_service
 from src.services.standings.service import rank_group, standings_service
 from src.services.tournament.events import enqueue_tournament_recalculation
@@ -123,7 +123,7 @@ class StageBestOfMixin(StageServiceBase):
         stored without a round predates round tracking and counts everywhere.
         """
         items = {item.id: item for item in stage.items}
-        byes = await bye_rounds(session, stage.id)
+        byes = await bye_rounds_by_scope(session, [stage.id])
         by_scope: defaultdict[int | None, list] = defaultdict(list)
         for encounter in await standings_service.load_stage_encounters(session, stage.id):
             by_scope[encounter.stage_item_id].append(encounter)
@@ -131,18 +131,18 @@ class StageBestOfMixin(StageServiceBase):
         stakes: dict[int, tuple[bool, bool]] = {}
         for stage_item_id, encounters in by_scope.items():
             for round_number in {encounter.round for encounter in encounters}:
-                bye_counts = Counter(
-                    team_id
-                    for team_id, bye_round in byes.get(stage_item_id, ())
-                    if bye_round is None or bye_round < round_number
-                )
                 ranked = rank_group(
                     stage,
                     items.get(stage_item_id),
                     [encounter for encounter in encounters if encounter.round < round_number],
-                    bye_counts=bye_counts,
+                    byes=[
+                        (team_id, bye_round)
+                        for team_id, bye_round in byes.get((stage.id, stage_item_id), ())
+                        if bye_round is None or bye_round < round_number
+                    ],
+                    for_pairing=True,
                 )
-                records = {team.team_id: (team.wins + bye_counts[team.team_id], team.loses) for team in ranked}
+                records = {team.team_id: (team.wins + team.byes, team.loses) for team in ranked}
                 for encounter in encounters:
                     if encounter.round == round_number:
                         stakes[encounter.id] = thresholds.stakes(

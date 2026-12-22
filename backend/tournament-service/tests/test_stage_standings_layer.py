@@ -236,6 +236,13 @@ class StageScoringCrudTests(StageLayerCase):
                 )
         self.assertEqual(409, ctx.exception.status_code)
 
+        async with self.Session() as s:
+            with self.assertRaises(BaseAPIException) as blocked:
+                await stage_service.update_stage(
+                    s, group.id, schemas.StageUpdate(tiebreak_order=["points", "match_wins"])
+                )
+        self.assertEqual(409, blocked.exception.status_code)
+
     async def test_rule_values_maps_the_preset_the_stage_type_implies(self) -> None:
         self.assertEqual("wins", rule_values(enums.StageType.SWISS, {})["preset"])
         self.assertEqual("points", rule_values(enums.StageType.FFA_LEAGUE, {})["preset"])

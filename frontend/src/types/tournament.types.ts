@@ -351,6 +351,8 @@ export interface Standings {
   score_differential: number | null;
   ranking_context: Record<string, string | number | null> | null;
   tb_metrics: Record<string, number | null> | null;
+  /** Cumulative points by closed round for team Swiss with Progressive Score enabled. */
+  progressive_rounds?: Record<string, number> | null;
   source_rule_profile: string | null;
   tiebreak_order: string[] | null;
 

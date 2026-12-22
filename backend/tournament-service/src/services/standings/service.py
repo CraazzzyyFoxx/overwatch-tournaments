@@ -32,7 +32,7 @@ from shared.services.participant_result import write_participant_results
 from src import schemas
 from src.domain.bracket.swiss import SwissThresholds
 from src.domain.stage.pins import apply_pins
-from src.services.bracket.swiss_state import bye_counts_by_scope, stopped_scopes
+from src.services.bracket.swiss_state import bye_rounds_by_scope, stopped_scopes
 from src.services.encounter.ffa import ffa_encounter_service
 from src.services.individual_swiss.standings import recalculate_individual_stage
 
@@ -92,6 +92,7 @@ KNOWN_TIEBREAK_METRICS = frozenset(
         "head_to_head",
         "buchholz",
         "median_buchholz",
+        "progressive_score",
         "score_differential",
         "map_differential",
         "wins_as_higher_stage_specific_metric",
@@ -125,6 +126,9 @@ class RankedStageTeam:
     #: relative order is the team-id fallback, not earned. A pinned team is never
     #: in a cluster: its place was decided, not tied.
     tie_group: int | None = None
+    byes: int = 0
+    progressive_rounds: dict[str, float] | None = None
+    progressive_score: float = 0.0
 
 
 def _entity_requested(in_entities: list[str], entity: str) -> bool:
@@ -350,7 +354,7 @@ def stage_rules(stage: models.Stage) -> ScoringRules:
     return compile_rules(stage.scoring_rule)
 
 
-def _tiebreak_order(stage: models.Stage, *, rules: ScoringRules | None = None) -> list[str]:
+def _tiebreak_order(stage: models.Stage, *, rules: ScoringRules | None = None, for_pairing: bool = False) -> list[str]:
     """``rules`` is passed by the FFA builder, which already compiled them.
 
     Without them only the column keys are read off the rule row: the standings read asks this too, and compiling
@@ -364,6 +368,9 @@ def _tiebreak_order(stage: models.Stage, *, rules: ScoringRules | None = None) -
         columns = ()
     if stage.tiebreak_order is not None:
         normalized = normalize_tiebreak_order(stage.tiebreak_order, ffa_columns=columns)
+        # Monrad's stable sort inherits this order for equal points and Buchholz, including who gets a bye.
+        if (for_pairing or stage.stage_type != StageType.SWISS) and "progressive_score" in normalized:
+            normalized.remove("progressive_score")
         # A stored list with nothing the engine knows would rank by team id alone.
         if normalized:
             return normalized
@@ -407,6 +414,8 @@ def _metric_value(team: RankedStageTeam, metric: str) -> float | int:
         return round_half_up(team.buchholz, STANDING_DIGITS)
     if metric == "median_buchholz":
         return round_half_up(team.median_buchholz, STANDING_DIGITS)
+    if metric == "progressive_score":
+        return team.progressive_score
     if metric in {"score_differential", "map_differential"}:
         return team.score_differential
     if metric == "wins_as_higher_stage_specific_metric":
@@ -530,11 +539,41 @@ def _calculate_head_to_head(
                 teams_by_id[winner].head_to_head += 1
 
 
+def progressive_score(rounds: typing.Mapping[str, float]) -> float:
+    return round_half_up(sum(rounds.values()), STANDING_DIGITS)
+
+
+def _calculate_progress(
+    teams: dict[int, RankedStageTeam],
+    gains: dict[int, dict[int, float]],
+    byes: typing.Sequence[tuple[int, int | None]],
+    bye_points: float,
+) -> None:
+    closed = sorted(gains)
+    for team_id, bye_round in byes:
+        # Undated byes predate round tracking and count from the start, as in Swiss stakes.
+        if bye_round is None:
+            if not closed:
+                continue
+            bye_round = closed[0]
+        if bye_round in gains:
+            scores = gains[bye_round]
+            scores[team_id] = scores.get(team_id, 0.0) + bye_points
+    for team in teams.values():
+        running = 0.0
+        rounds: dict[str, float] = {}
+        for number in closed:
+            running += gains[number].get(team.team_id, 0.0)
+            rounds[str(number)] = round_half_up(running, STANDING_DIGITS)
+        team.progressive_rounds = rounds
+        team.progressive_score = progressive_score(rounds)
+
+
 def prepare_teams_for_groups(
     encounters: typing.Sequence[StageEncounter],
     *,
     seed_team_ids: typing.Sequence[int] | None = None,
-    bye_counts: dict[int, int] | None = None,
+    byes: typing.Sequence[tuple[int, int | None]] = (),
     bye_points: float = 1.0,
     win_points: float = 1.0,
     draw_points: float = 0.5,
@@ -549,6 +588,8 @@ def prepare_teams_for_groups(
     between TWO numbers and is therefore only summed for two-seat encounters.
     """
     completed_encounters = _completed_encounters_in_finished_rounds(encounters)
+    order = normalize_tiebreak_order(tiebreak_order or RULE_PRESET_DEFAULTS["bracket_default"])
+    gains: defaultdict[int, dict[int, float]] | None = defaultdict(dict) if "progressive_score" in order else None
     team_cache: dict[int, RankedStageTeam] = {}
 
     for team_id in seed_team_ids or []:
@@ -556,12 +597,12 @@ def prepare_teams_for_groups(
 
     for encounter in completed_encounters:
         seats = encounter.seats
-        for seat in seats:
-            team_cache.setdefault(seat.team_id, RankedStageTeam(team_id=seat.team_id))
         places = encounter.places()
         drawn = sum(1 for place in places.values() if place == 1) > 1
         for seat in seats:
-            team = team_cache[seat.team_id]
+            team = team_cache.get(seat.team_id)
+            if team is None:
+                team = team_cache[seat.team_id] = RankedStageTeam(team_id=seat.team_id)
             team.matches += 1
             team.opponents.extend(other.team_id for other in seats if other is not seat)
             if encounter.is_duel:
@@ -569,23 +610,29 @@ def prepare_teams_for_groups(
                 team.score_differential += int(seat.score) - int(opponent.score)
             if places[seat.team_id] != 1:
                 team.loses += 1
-                team.points += loss_points
+                points = loss_points
             elif drawn:
                 team.draws += 1
-                team.points += draw_points
+                points = draw_points
             else:
                 team.wins += 1
-                team.points += win_points
+                points = win_points
+            team.points += points
+            if gains is not None:
+                scores = gains[encounter.round]
+                scores[team.team_id] = scores.get(team.team_id, 0.0) + points
 
-    for team_id, bye_count in (bye_counts or {}).items():
-        team_cache.setdefault(team_id, RankedStageTeam(team_id=team_id))
-        team_cache[team_id].points += max(0, bye_count) * bye_points
+    for team_id, _ in byes:
+        team = team_cache.get(team_id)
+        if team is None:
+            team = team_cache[team_id] = RankedStageTeam(team_id=team_id)
+        team.byes += 1
+        team.points += bye_points
 
+    if gains is not None:
+        _calculate_progress(team_cache, gains, byes, bye_points)
     _calculate_buchholz(team_cache)
     _calculate_head_to_head(team_cache, completed_encounters)
-    # Normalized here too: a caller passing a raw stage order (tests, the Swiss
-    # pairing preview) must rank by the same list the stored standings did.
-    order = normalize_tiebreak_order(tiebreak_order or RULE_PRESET_DEFAULTS["bracket_default"])
     ordered = _sort_ranked_teams(list(team_cache.values()), tiebreak_order=order)
     assign_tie_groups(ordered, tiebreak_order=order)
     return ordered
@@ -770,7 +817,8 @@ def rank_group(
     stage_item: models.StageItem | None,
     encounters: typing.Sequence[StageEncounter],
     *,
-    bye_counts: typing.Mapping[int, int] = _EMPTY,
+    byes: typing.Sequence[tuple[int, int | None]] = (),
+    for_pairing: bool = False,
 ) -> list[RankedStageTeam]:
     """One group's ranking on its results, before any pin.
 
@@ -783,12 +831,12 @@ def rank_group(
     return prepare_teams_for_groups(
         encounters,
         seed_team_ids=_stage_item_team_ids(stage_item),
-        bye_counts=dict(bye_counts) if stage.stage_type == StageType.SWISS else {},
+        byes=byes if stage.stage_type == StageType.SWISS else (),
         bye_points=win_points if stage.swiss_bye_points is None else stage.swiss_bye_points,
         win_points=win_points,
         draw_points=draw_points,
         loss_points=loss_points,
-        tiebreak_order=_tiebreak_order(stage),
+        tiebreak_order=_tiebreak_order(stage, for_pairing=for_pairing),
     )
 
 
@@ -799,14 +847,14 @@ def _build_group_stage_standings(
     encounters: typing.Sequence[StageEncounter],
     *,
     pins: typing.Mapping[int, int] = _EMPTY,
-    bye_counts: typing.Mapping[int, int] = _EMPTY,
+    byes: typing.Sequence[tuple[int, int | None]] = (),
 ) -> list[models.Standing]:
     if not encounters and not _stage_item_team_ids(stage_item):
         return []
 
     tiebreak_order = _tiebreak_order(stage)
     thresholds = SwissThresholds.of(stage) if stage.stage_type == StageType.SWISS else SwissThresholds()
-    teams = rank_group(stage, stage_item, encounters, bye_counts=bye_counts)
+    teams = rank_group(stage, stage_item, encounters, byes=byes)
     # Pinned after ranking, never inside ``rank_group``: that one also feeds the
     # Swiss pairing, which must pair on real results.
     teams, pinned = _pin_group_table(teams, pins, tiebreak_order=tiebreak_order)
@@ -831,7 +879,8 @@ def _build_group_stage_standings(
                 tie_group=team.tie_group,
                 tb=team.head_to_head,
                 is_pinned=team.team_id in pinned,
-                swiss_status=thresholds.status(team.wins + bye_counts.get(team.team_id, 0), team.loses),
+                swiss_status=thresholds.status(team.wins + team.byes, team.loses),
+                progressive_rounds=team.progressive_rounds,
                 score_differential=team.score_differential,
                 stage=stage,
                 stage_item=stage_item,
@@ -1084,6 +1133,7 @@ _STANDING_VALUES = (
     "score_differential",
     "is_pinned",
     "swiss_status",
+    "progressive_rounds",
 )
 
 
@@ -1443,7 +1493,7 @@ class StandingsService:
     ) -> StandingsRecalculation:
         stages = sorted(getattr(tournament, "stages", []) or [], key=lambda stage: stage.order)
         pins = await self.get_pins_by_table(session, tournament.id)
-        byes = await bye_counts_by_scope(session, [stage.id for stage in stages if stage.stage_type == StageType.SWISS])
+        byes = await bye_rounds_by_scope(session, [stage.id for stage in stages if stage.stage_type == StageType.SWISS])
         all_standings: list[models.Standing] = []
         encounters: dict[int, list[StageEncounter]] = {}
         personal_changed = False
@@ -1469,7 +1519,7 @@ class StandingsService:
                                 stage_item,
                                 item_encounters,
                                 pins=pins.get((stage.id, stage_item.id), _EMPTY),
-                                bye_counts=byes.get((stage.id, stage_item.id), _EMPTY),
+                                byes=byes.get((stage.id, stage_item.id), ()),
                             )
                         )
                 else:
@@ -1480,7 +1530,7 @@ class StandingsService:
                             None,
                             stage_encounters,
                             pins=pins.get((stage.id, None), _EMPTY),
-                            bye_counts=byes.get((stage.id, None), _EMPTY),
+                            byes=byes.get((stage.id, None), ()),
                         )
                     )
             elif stage.stage_type in ELIMINATION_STAGE_TYPES:

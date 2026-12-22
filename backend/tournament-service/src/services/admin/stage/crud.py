@@ -34,6 +34,7 @@ from src.services.flow.corrections import assert_stage_correction_allowed
 from src.services.individual_swiss.standings import DEFAULT_PLAYOFF_TEAMS, stage_players
 from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.round_schedule import apply_round_schedule
+from src.services.standings import service as standings
 from src.services.tournament.events import enqueue_tournament_recalculation, publish_tournament_invalidation
 
 _tournaments = TournamentRepository()
@@ -139,6 +140,16 @@ def rule_values(stage_type: enums.StageType, block: dict[str, Any]) -> dict[str,
         "game_formula": block.get("formula") or DEFAULT_FORMULA,
         "end_formula": POINTS_END_FORMULA,
     }
+
+
+def _table_rules(stage: models.Stage) -> tuple[Any, ...]:
+    """Stage-level ranking inputs that are not stored on the encounter scoring rule."""
+    order = standings._tiebreak_order(stage)
+    if stage.stage_type not in standings.GROUP_STAGE_TYPES:
+        return (order,)
+    win, draw, loss = standings._scoring(stage)
+    bye = win if stage.swiss_bye_points is None else stage.swiss_bye_points
+    return order, win, draw, loss, bye
 
 
 def _ranking_signature(rule: dict[str, Any]) -> tuple[Any, ...]:
@@ -388,11 +399,19 @@ class StageCrudMixin(StageServiceBase):
         if rule_after != rule_before:
             await self._assert_scoring_editable(session, stage, rule_before, rule_after)
 
+        table_before = (
+            _table_rules(stage)
+            if update_data.keys() & {"tiebreak_order", "ranking_preset", "scoring", "swiss_bye_points"}
+            else None
+        )
         thresholds_before = SwissThresholds.of(stage)
         rank_deltas_before = (stage.rank_win_delta, stage.rank_loss_delta)
         playoff_count_moved = await self._check_playoff_team_count_edit(session, stage, update_data)
         _apply_stage_fields(stage, update_data)
         _normalize_individual_swiss(stage)
+        table_changed = table_before is not None and table_before != _table_rules(stage)
+        if table_changed and _ranking_signature(rule_before) == _ranking_signature(rule_after):
+            await assert_stage_correction_allowed(session, stage.id)
         if "name" in update_data and stage.node is not None:
             stage.node.name = stage.name
         # The rule row is EDITED, never replaced: every encounter of the stage
@@ -408,6 +427,7 @@ class StageCrudMixin(StageServiceBase):
         # player's rank from the results already confirmed.
         if (
             rule_after != rule_before
+            or table_changed
             or SwissThresholds.of(stage) != thresholds_before
             or playoff_count_moved
             or (stage.rank_win_delta, stage.rank_loss_delta) != rank_deltas_before

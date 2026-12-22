@@ -147,8 +147,24 @@ class StandingsFlowsService:
                 )
             matches_history = _history_for_standing(standing, histories_by_team.get(standing.team_id, []))
 
+        row = standing.to_dict()
+        tb_metrics: dict[str, int | float | None] = {
+            "points": standing.points,
+            "match_wins": standing.win,
+            "head_to_head": standing.tb,
+            "median_buchholz": standing.buchholz,
+            "buchholz": standing.full_buchholz,
+            "score_differential": standing.score_differential,
+        }
+        if standing.progressive_rounds is not None:
+            if tiebreak_order and "progressive_score" in tiebreak_order:
+                tb_metrics["progressive_score"] = service.progressive_score(standing.progressive_rounds)
+            else:
+                # The organizer may have disabled the rule since the last recalculation.
+                row.pop("progressive_rounds")
+
         return schemas.StandingRead(
-            **standing.to_dict(),
+            **row,
             team=team,
             stage=stage,
             stage_item=stage_item,
@@ -158,14 +174,7 @@ class StandingsFlowsService:
                 "stage_name": stage_model.name if stage_model else None,
                 "stage_item_name": stage_item_model.name if stage_item_model else None,
             },
-            tb_metrics={
-                "points": standing.points,
-                "match_wins": standing.win,
-                "head_to_head": standing.tb,
-                "median_buchholz": standing.buchholz,
-                "buchholz": standing.full_buchholz,
-                "score_differential": standing.score_differential,
-            },
+            tb_metrics=tb_metrics,
             source_rule_profile=source_rule_profile,
             tiebreak_order=tiebreak_order,
             matches_history=sort_matches(matches_history),
@@ -176,7 +185,7 @@ class StandingsFlowsService:
     @versioned(
         generations=tournament_generations("{tournament_id}", STANDINGS),
         ttl=config.settings.standings_cache_ttl,
-        key="standings_by_tournament:v4:{tournament_id}:{entities}",
+        key="standings_by_tournament:v5:{tournament_id}:{entities}",
         prefix="fastapi:",
     )
     async def get_by_tournament(
