@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import encounterService from "@/services/encounter.service";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { readTimeline } from "./timeline";
+import { readObjectives, readTimeline } from "./timeline";
 
 /**
  * A match's event timeline, read once per match for every tab that draws it (the breakdown's flow and the
@@ -20,6 +20,9 @@ export function useMatchTimeline(matchId: number, enabled = true) {
     enabled
   });
   const data = query.data;
-  const timeline = useMemo(() => (data ? readTimeline(data.events, data.entities) : null), [data]);
+  const timeline = useMemo(
+    () => (data ? { ...readTimeline(data.events, data.entities), objectives: readObjectives(data.events) } : null),
+    [data]
+  );
   return { status: query.status, refetch: query.refetch, timeline };
 }

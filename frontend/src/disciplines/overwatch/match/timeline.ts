@@ -37,6 +37,24 @@ export interface TimelineMark {
   related_team_id: number | null;
 }
 
+/** A capture, the payload's way, or a round's end: written only for a log without kills. */
+export interface TimelineObjective {
+  time: number;
+  round: number;
+  kind: "objective_captured" | "payload_progress" | "round_end";
+  /** `encounter_team_id` of whose numbers come first; `null` where the log does not say who captured. */
+  team_id: number | null;
+  /** "point" | "checkpoint" | "destination" */
+  objective: string | null;
+  number: number | null;
+  /** Percent: of the route for a payload, of the hold for a control point. */
+  progress: number | null;
+  opponent_progress: number | null;
+  /** The match score once the round is over. */
+  score: number | null;
+  opponent_score: number | null;
+}
+
 const num = (value: unknown): number | null => (typeof value === "number" ? value : null);
 const flag = (value: unknown): boolean | null => (typeof value === "boolean" ? value : null);
 
@@ -91,6 +109,37 @@ export function readTimeline(
  * whole-match aggregate: it folds into round 1 so no phantom round is drawn.
  */
 export const timelineRound = (segment: number): number => Math.max(segment, 1);
+
+const OBJECTIVES: readonly string[] = ["objective_captured", "payload_progress", "round_end"];
+
+/**
+ * The objective events in the order served. The payload is logged every tenth of the route; only how far a round got
+ * past its last capture says something the captures do not.
+ */
+export function readObjectives(events: readonly MatchEvent[]): TimelineObjective[] {
+  const rows = events
+    .filter((event) => OBJECTIVES.includes(event.type))
+    .map((event) => {
+      const data = event.data ?? {};
+      return {
+        time: event.t,
+        round: event.segment,
+        kind: event.type as TimelineObjective["kind"],
+        team_id: event.actor_team_id,
+        objective: typeof data.objective === "string" ? data.objective : null,
+        number: num(data.number),
+        progress: num(data.progress),
+        opponent_progress: num(data.opponent_progress),
+        score: num(data.score),
+        opponent_score: num(data.opponent_score)
+      };
+    });
+  const lastOf = new Map<number, number>();
+  rows.forEach((row, index) => {
+    if (row.kind !== "round_end") lastOf.set(row.round, index);
+  });
+  return rows.filter((row, index) => row.kind !== "payload_progress" || lastOf.get(row.round) === index);
+}
 
 export type TimelineSide = "home" | "away";
 

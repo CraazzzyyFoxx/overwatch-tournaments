@@ -88,4 +88,8 @@ EVENT_TYPES: tuple[EventTypeSpec, ...] = (
     EventTypeSpec("mercy_rez", "Mercy resurrection"),
     EventTypeSpec("echo_duplicate_start", "Echo duplicate start"),
     EventTypeSpec("echo_duplicate_end", "Echo duplicate end"),
+    # Only for a log without kills (``objectives``).
+    EventTypeSpec("objective_captured", "Objective captured"),
+    EventTypeSpec("payload_progress", "Payload progress"),
+    EventTypeSpec("round_end", "Round end"),
 )

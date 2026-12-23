@@ -11,6 +11,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { FightFocus } from "./MatchStats";
+import ObjectiveTimeline from "./ObjectiveTimeline";
 import {
   readFights,
   timelineRound,
@@ -19,6 +20,7 @@ import {
   type TimelineMark,
   type TimelineSide
 } from "./timeline";
+import { FAINT_TEXT, formatClock, MUTED_TEXT, Pair, SEAT_TEXT } from "./timelineAtoms";
 import { useMatchTimeline } from "./useMatchTimeline";
 import type { OwTeam } from "./view";
 
@@ -34,19 +36,7 @@ interface KillFeedTimelineProps {
   focus: FightFocus | null;
 }
 
-// Literal class strings, so Tailwind sees them.
-const SEAT_TEXT: Record<TimelineSide, string> = {
-  home: "text-[color:var(--aqt-teal)]",
-  away: "text-[color:var(--aqt-rose)]"
-};
 const SEAT_FILL: Record<TimelineSide, string> = { home: "var(--aqt-teal)", away: "var(--aqt-rose)" };
-const FAINT_TEXT = "text-[color:var(--aqt-fg-faint)]";
-const MUTED_TEXT = "text-[color:var(--aqt-fg-muted)]";
-
-const formatClock = (seconds: number) => {
-  const s = Math.max(0, Math.floor(seconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-};
 
 const span = (from: number, to: number) => `${formatClock(from)}–${formatClock(to)}`;
 
@@ -85,29 +75,6 @@ function bringIntoView(id: string) {
   el.animate(
     [{ backgroundColor: "color-mix(in srgb, var(--aqt-teal) 14%, transparent)" }, { backgroundColor: "transparent" }],
     { duration: 1200, easing: "ease-out" }
-  );
-}
-
-/** A small score ("3 : 2", "1 – 5"): tabular, with room around the separator. */
-function Pair({
-  home,
-  away,
-  sep,
-  homeClass,
-  awayClass
-}: Readonly<{
-  home: number | string;
-  away: number | string;
-  sep: string;
-  homeClass?: string;
-  awayClass?: string;
-}>) {
-  return (
-    <span className="aqt-tnum inline-flex items-baseline gap-[0.35em] whitespace-nowrap">
-      <span className={cn("min-w-[1ch] text-center", homeClass)}>{home}</span>
-      <span className={FAINT_TEXT}>{sep}</span>
-      <span className={cn("min-w-[1ch] text-center", awayClass)}>{away}</span>
-    </span>
   );
 }
 
@@ -241,6 +208,8 @@ const KillFeedTimeline = ({ matchId, members, home, away, round, focus }: KillFe
     );
   }
   if (rounds.length === 0) {
+    const objectives = (timeline?.objectives ?? []).filter((row) => round === 0 || row.round === round);
+    if (objectives.length > 0) return <ObjectiveTimeline objectives={objectives} home={home} away={away} />;
     return <p className="py-8 text-center text-caption text-[color:var(--aqt-fg-dim)]">{t("matches.timeline.empty")}</p>;
   }
 
