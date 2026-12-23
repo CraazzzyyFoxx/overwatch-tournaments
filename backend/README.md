@@ -281,9 +281,9 @@ Wire/runtime changes:
   not log array order; each carries its own `source_position`, optional `tournament_team_id`, the bound game's
   official `result` and its observed segment-0 `team_facts` (an unobserved fact is an absent key, never zero). There
   is no home/away pair. The original 7,348-match parity snapshot contained 3,691 reversed observations. Analytics
-  retains original `source_position`; observed scores never replace official results. Only a proven game determines
-  map ordering; unbound observations remain visible as unordered history and continue to contribute ordinary
-  statistics.
+  retains original `source_position`; observed scores never replace official results. Only a proven game numbers a
+  map; an unbound observation is listed with the series' other maps, without a number or a result, and continues to
+  contribute ordinary statistics. `scripts/bind_match_history.py` binds the historical logs their series proves.
 - `GET /api/v1/matches/{id}` adds a `statistics` document of the match's members (event-only members included),
   segments (positive only; segment 0 is the whole match) and every fact at every grain with the characters the facts
   name, and `GET /api/v1/matches/{id}/kill-feed` serves the whole event timeline; both use the match's own discipline,

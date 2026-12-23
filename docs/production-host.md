@@ -214,6 +214,16 @@ awk '$1 == "owt_backup_last_status" { print } $1 == "owt_backup_last_success_tim
   /var/lib/node_exporter/textfile/owt_backup.prom
 ```
 
+- The Compose file says what the container runs with. A limit changed by `docker update` is lost when the container is
+  recreated: on 2026-12-23 the file still said 7 GB, the container had 9. Both numbers must be the same, else correct
+  the file first:
+
+```bash
+docker inspect db_postgres --format '{{.HostConfig.Memory}}'
+docker compose -f /root/postgres/docker-compose.yml config --format json |
+  python3 -c 'import json, sys; print(json.load(sys.stdin)["services"]["postgres"]["mem_limit"])'
+```
+
 - You kept any TOAST errors for step 5. Recreating the container deletes its log:
 
 ```bash

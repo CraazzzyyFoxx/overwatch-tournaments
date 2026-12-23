@@ -145,7 +145,6 @@ const EncounterPage = async (props: { params: Promise<{ id: number }> }) => {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-[color:var(--aqt-fg-dim)]">
           {match.log_name ? <span title={t("matches.logName")}>{match.log_name}</span> : null}
           <RawLogStatus raw_status={match.raw_status} raw_available={match.raw_available} />
-          {match.map_index == null ? <span>{t("encounters.history.unconfirmed")}</span> : null}
         </div>
       </header>
       <MatchStatistics match={match} />

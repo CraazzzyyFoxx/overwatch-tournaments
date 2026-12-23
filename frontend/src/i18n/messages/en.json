@@ -4859,7 +4859,6 @@
       "pipUnplayed": "not played",
       "challonge": "Challonge",
       "statMaps": "Maps played",
-      "statObservations": "Parsed observations",
       "statMapsSub": "{format} · {one}–{two} on maps",
       "statDuration": "Series time",
       "statDurationSub": "{value} average per map",
@@ -4870,6 +4869,8 @@
       "scoreboard": "Series result",
       "mapsMeta": "{played} of {slots} slots played",
       "mapNotPlayed": "Not played",
+      "mapUnconfirmed": "Result not confirmed",
+      "mapWithoutLog": "Map without a log",
       "mapInProgress": "In progress",
       "mapInProgressHint": "The result of this map has not been reported yet",
       "mapScoreAria": "{first} {firstScore}, {second} {secondScore}",
@@ -4911,10 +4912,6 @@
       "mapsUnplayed": "{count, plural, one {# more map} other {# more maps}} not played"
     },
     "history": {
-      "title": "Unordered historical observations",
-      "description": "Game binding and play order are unconfirmed. Every observation remains included in ordinary statistics.",
-      "unconfirmed": "Game binding is unconfirmed",
-      "slotsWithoutBinding": "{count, plural, one {# official game slot has no confirmed observation binding} other {# official game slots have no confirmed observation binding}}",
       "participation": "Participation #{id}",
       "retiredParticipation": "Historical participation"
     },

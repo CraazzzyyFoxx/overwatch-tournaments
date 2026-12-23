@@ -4859,7 +4859,6 @@
       "pipUnplayed": "не сыграна",
       "challonge": "Challonge",
       "statMaps": "Сыграно карт",
-      "statObservations": "Разобрано наблюдений",
       "statMapsSub": "{format} · {one}–{two} по картам",
       "statDuration": "Время серии",
       "statDurationSub": "в среднем {value} на карту",
@@ -4870,6 +4869,8 @@
       "scoreboard": "Результат серии",
       "mapsMeta": "Сыграно {played} из {slots} слотов",
       "mapNotPlayed": "Не сыграна",
+      "mapUnconfirmed": "Результат не подтверждён",
+      "mapWithoutLog": "Карта без лога",
       "mapInProgress": "Идёт сейчас",
       "mapInProgressHint": "Результат этой карты ещё не внесён",
       "mapScoreAria": "{first} {firstScore}, {second} {secondScore}",
@@ -4911,10 +4912,6 @@
       "mapsUnplayed": "{count, plural, one {Ещё # карта не сыграна} few {Ещё # карты не сыграны} many {Ещё # карт не сыграно} other {Ещё # карты не сыграно}}"
     },
     "history": {
-      "title": "Исторические наблюдения без известного порядка",
-      "description": "Привязка к игре и порядок не подтверждены. Каждое наблюдение по-прежнему учитывается в обычной статистике.",
-      "unconfirmed": "Привязка к игре не подтверждена",
-      "slotsWithoutBinding": "{count, plural, one {У # официальной игры нет подтверждённой привязки наблюдения} few {У # официальных игр нет подтверждённой привязки наблюдения} many {У # официальных игр нет подтверждённой привязки наблюдения} other {У # официальных игр нет подтверждённой привязки наблюдения}}",
       "participation": "Участие №{id}",
       "retiredParticipation": "Историческое участие"
     },
