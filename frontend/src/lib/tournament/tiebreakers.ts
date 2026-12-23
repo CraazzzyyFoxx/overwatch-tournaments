@@ -21,6 +21,7 @@ export type TiebreakerMetricId =
   | "head_to_head"
   | "median_buchholz"
   | "buchholz"
+  | "progressive_score"
   | "score_differential"
   | "ffa_game_wins"
   | "ffa_best_placement"
@@ -39,6 +40,7 @@ const TIEBREAKER_LABELS: Record<string, string> = {
   head_to_head: "Head-to-Head",
   median_buchholz: "Median Buchholz",
   buchholz: "Buchholz",
+  progressive_score: "Progressive Score",
   score_differential: "Score Differential",
   ffa_game_wins: "Game Wins",
   ffa_best_placement: "Best Placement",
@@ -46,14 +48,17 @@ const TIEBREAKER_LABELS: Record<string, string> = {
 };
 
 // Ordered catalog presented in the stage editor.
-export const ALL_TIEBREAKERS: { id: TiebreakerId; label: string }[] = [
+const SWISS_TIEBREAKERS: { id: TiebreakerId; label: string }[] = [
   { id: "points", label: TIEBREAKER_LABELS.points },
   { id: "head_to_head", label: TIEBREAKER_LABELS.head_to_head },
   { id: "median_buchholz", label: TIEBREAKER_LABELS.median_buchholz },
   { id: "buchholz", label: TIEBREAKER_LABELS.buchholz },
+  { id: "progressive_score", label: TIEBREAKER_LABELS.progressive_score },
   { id: "match_wins", label: TIEBREAKER_LABELS.match_wins },
   { id: "score_differential", label: TIEBREAKER_LABELS.score_differential }
 ];
+
+const DUEL_TIEBREAKERS = SWISS_TIEBREAKERS.filter((metric) => metric.id !== "progressive_score");
 
 /**
  * The fixed part of the FFA catalog, in `ffa_default` order (backend
@@ -87,9 +92,8 @@ export function tiebreakersForStageType(
   stageType: StageType,
   ffaColumns: readonly TiebreakerColumn[] = []
 ): { id: TiebreakerId; label: string }[] {
-  return stageType === "ffa_league"
-    ? [...FFA_TIEBREAKERS, ...ffaStatTiebreakers(ffaColumns)]
-    : ALL_TIEBREAKERS;
+  if (stageType === "ffa_league") return [...FFA_TIEBREAKERS, ...ffaStatTiebreakers(ffaColumns)];
+  return stageType === "swiss" ? SWISS_TIEBREAKERS : DUEL_TIEBREAKERS;
 }
 
 /**

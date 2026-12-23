@@ -14,10 +14,14 @@ from unittest.mock import AsyncMock, patch
 
 import sqlalchemy as sa
 
+from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.models.tournament.computation import TournamentComputationJob, TournamentRecalculationState
 from shared.models.tournament.flow import FlowNode, FlowNodeResult
+from shared.models.tournament.stage import Stage, StageItem
 from shared.models.tournament.standings import Standing
+from src import schemas
+from src.services.admin.stage import stage_service
 from src.services.computation import standings_worker
 from src.services.computation.jobs import jobs_service
 from src.services.standings.service import standings_service
@@ -99,6 +103,44 @@ class StandingsJobTests(EncounterLayerCase):
                     .order_by(TournamentComputationJob.id)
                 )
             )
+
+    async def test_changing_only_progress_replays_existing_swiss_results_without_another_match(self) -> None:
+        async with self.Session() as s:
+            stage = await s.get_one(Stage, self.stage_id)
+            stage.stage_type = enums.StageType.SWISS
+            stage.max_rounds = 2
+            stage.tiebreak_order = ["points"]
+            (await s.get_one(StageItem, self.item_id)).type = enums.StageItemType.GROUP
+            await s.commit()
+        await self.encounter(0, 1, scores=[0, 2], round_number=1)
+        await self.encounter(0, 1, scores=[2, 0], round_number=2)
+        await self._run(await self._request())
+
+        async def edit(order: list[str]) -> list[tuple]:
+            async with self.Session() as s:
+                await stage_service.update_stage(s, self.stage_id, schemas.StageUpdate(tiebreak_order=order))
+                job_id = await s.scalar(
+                    sa.select(TournamentComputationJob.id).where(
+                        TournamentComputationJob.tournament_id == self.tournament_id,
+                        TournamentComputationJob.status == "pending",
+                    )
+                )
+            assert job_id is not None
+            await self._run(job_id)
+            async with self.Session() as s:
+                return list(
+                    await s.execute(
+                        sa.select(Standing.team_id, Standing.tie_group, Standing.progressive_rounds)
+                        .where(Standing.stage_id == self.stage_id)
+                        .order_by(Standing.position)
+                    )
+                )
+
+        self.assertEqual(
+            await edit(["points", "progressive_score"]),
+            [(self.teams[1], None, {"1": 1, "2": 1}), (self.teams[0], None, {"1": 0, "2": 1})],
+        )
+        self.assertEqual(await edit(["points"]), [(self.teams[0], 1, None), (self.teams[1], 1, None)])
 
     async def test_requests_queued_behind_one_job_are_answered_by_it(self) -> None:
         await self.encounter(0, 1, scores=[2, 0])

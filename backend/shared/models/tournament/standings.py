@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, String
+from sqlalchemy import JSON, Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from shared.core import db
@@ -53,6 +53,8 @@ class Standing(db.TimeStampIntegerMixin):
     #: ``buchholz`` (it sits later in the default Swiss order) and not derivable
     #: from what else is stored, since opponents' points are not.
     full_buchholz: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: Cumulative points by closed Swiss round. NULL when disabled, {} before the first round closes.
+    progressive_rounds: Mapped[dict[str, float] | None] = mapped_column(JSON(none_as_null=True), nullable=True)
     #: Position of the head of this row's tie cluster; equal values across rows
     #: mean no configured tiebreaker could separate them and their order was
     #: assigned. NULL when the row stands alone. Read-only: recomputed on every

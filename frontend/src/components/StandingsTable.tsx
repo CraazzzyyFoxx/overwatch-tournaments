@@ -11,17 +11,15 @@ import { straddlingTieGroups } from "@/lib/tournament/tie-clusters";
 import type { StandingsCuts } from "@/lib/flow/standingsCuts";
 import { useTranslations } from "next-intl";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
-import {
-  FFA_STAT_PREFIX,
-  formatBuchholz,
-  tiebreakerLabel,
-  type TiebreakerMetricId
-} from "@/lib/tournament/tiebreakers";
+import { formatBuchholz } from "@/lib/tournament/tiebreakers";
+import { useTiebreakerLabel } from "@/lib/tournament/useTiebreakerLabel";
 import tournamentService from "@/services/tournament.service";
 import TeamName from "@/components/TeamName";
 import { ResTag, type ResTagKind } from "@/components/match/cells";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 
 interface StandingTableProps {
@@ -178,6 +176,61 @@ function TeamCell({ standing, showGroup }: Readonly<{ standing: Standings; showG
   );
 }
 
+function ProgressBreakdown({ rounds, total }: { rounds: Standings["progressive_rounds"]; total: number }) {
+  const t = useTranslations();
+  return (
+    <>
+      <p className="mb-3 text-caption text-[color:var(--aqt-fg-muted)]">
+        {t("standings.progressiveFormula")}
+      </p>
+      <dl className="space-y-1 text-sm tabular-nums">
+        {/* Object.entries enumerates integer round keys numerically, not lexicographically. */}
+        {Object.entries(rounds ?? {}).map(([round, points]) => (
+          <div key={round} className="flex justify-between gap-4">
+            <dt>{t("standings.progressiveRound", { round })}</dt>
+            <dd>{points}</dd>
+          </div>
+        ))}
+        <div className="flex justify-between gap-4 border-t border-[color:var(--aqt-border)] pt-1 font-semibold">
+          <dt>{t("standings.progressiveTotal")}</dt>
+          <dd>{total}</dd>
+        </div>
+      </dl>
+    </>
+  );
+}
+
+function ProgressScore({ standing }: { standing: Standings }) {
+  const t = useTranslations();
+  const total = standing.tb_metrics?.progressive_score;
+  if (total == null) return "—";
+
+  const label = `${standing.team?.name ?? t("common.tbd")} · ${t("standings.progressiveBreakdown")}`;
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="inline"
+          aria-label={`${label}: ${total}`}
+          className="-my-1.5 min-h-8 min-w-8 justify-end gap-1 tabular-nums hover:bg-transparent hover:text-[color:var(--aqt-teal)]"
+        >
+          {total}
+          <Info aria-hidden className="size-3.5" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        aria-label={label}
+        className="max-h-[min(60dvh,var(--radix-popover-content-available-height))] w-[min(17rem,calc(100vw-2rem))] overflow-y-auto p-3"
+      >
+        <ProgressBreakdown rounds={standing.progressive_rounds} total={total} />
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 const StandingsTable = ({
   standings,
   is_groups,
@@ -191,7 +244,9 @@ const StandingsTable = ({
   const stagesQuery = useQuery(getStandingsStagesQueryOptions(tournamentId, providedStages));
   const stages = providedStages ?? stagesQuery.data ?? [];
 
-  const stage = standings[0]?.stage;
+  const stage = stages.find((candidate) => candidate.id === standings[0]?.stage_id) ?? standings[0]?.stage;
+  const showProgress =
+    is_groups && stage?.stage_type === "swiss" && standings[0]?.tiebreak_order?.includes("progressive_score");
   const sortedStandings = [...standings].sort((a, b) => {
     const left = is_groups ? a.position : a.overall_position;
     const right = is_groups ? b.position : b.overall_position;
@@ -210,28 +265,12 @@ const StandingsTable = ({
     new Set(lines.flatMap((cut) => [...straddlingTieGroups(sortedStandings, cut)]));
   const tiedAtCut = tiedAt(advanceCuts);
   const tiedAtUpperCut = tiedAt(upperCuts);
-  const columnCount = is_groups ? 8 : 6;
+  const columnCount = showProgress ? 9 : is_groups ? 8 : 6;
 
   const tieClusterTitle = t("standings.tieCluster");
   const pinnedTitle = t("standings.pinnedPlace");
 
-  // "Ranked by …" legend — resolve metric ids through i18n, falling back to the
-  // shared English labels when a key is missing.
-  // A column sum names the organizer's column: its label comes from the stage
-  // this table already loads (`stages`, above); the bare key stands in only
-  // while that query is still in flight.
-  const scoringColumns =
-    stages.find((candidate) => candidate.id === stage?.id)?.scoring.columns ?? [];
-  const labelFor = (id: string) => {
-    if (id.startsWith(FFA_STAT_PREFIX)) {
-      const columnKey = id.slice(FFA_STAT_PREFIX.length);
-      const column = scoringColumns.find((candidate) => candidate.key === columnKey);
-      return t("common.tiebreakerMetrics.ffa_stat", { label: column?.label ?? columnKey });
-    }
-    const key = `common.tiebreakerMetrics.${id as TiebreakerMetricId}` as const;
-    const label = t(key);
-    return label === key ? undefined : label;
-  };
+  const labelFor = useTiebreakerLabel(stage?.scoring.columns ?? []);
 
   return (
     <div>
@@ -240,7 +279,7 @@ const StandingsTable = ({
         aria-label={t("tournamentDetail.publicPages.standings.tableLabel")}
         tabIndex={0}
       >
-        <Table wrapperClassName="overflow-visible" className="min-w-184">
+        <Table wrapperClassName="overflow-visible" className={showProgress ? "min-w-208" : "min-w-184"}>
           <TableHeader>
             {is_groups ? (
               <TableRow>
@@ -277,6 +316,16 @@ const StandingsTable = ({
                 >
                   {t("common.buchholz")}
                 </TableHead>
+                {showProgress && (
+                  <TableHead
+                    scope="col"
+                    className={cn(HEAD, "text-right")}
+                    style={{ width: 96 }}
+                    title={t("standings.progressiveFormula")}
+                  >
+                    {t("standings.progressiveScore")}
+                  </TableHead>
+                )}
                 <TableHead
                   scope="col"
                   className={cn(HEAD, "text-right")}
@@ -444,6 +493,11 @@ const StandingsTable = ({
                             </>
                           )}
                         </TableCell>
+                        {showProgress && (
+                          <TableCell className={cn(CELL, "text-right")}>
+                            <ProgressScore standing={standing} />
+                          </TableCell>
+                        )}
                         <TableCell className={cn(CELL, "text-right")}>
                           <MapDiff diff={standing.score_differential ?? maps.diff} />
                         </TableCell>
@@ -518,7 +572,7 @@ const StandingsTable = ({
           </Eyebrow>
           <div className="flex flex-wrap items-center gap-1.5">
             {sortedStandings[0].tiebreak_order.map((metricId, idx) => {
-              const label = tiebreakerLabel(metricId, labelFor);
+              const label = labelFor(metricId);
               return (
                 <React.Fragment key={metricId}>
                   {/* Ordering separator beside real text, so it takes the same

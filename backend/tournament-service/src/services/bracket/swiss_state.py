@@ -9,7 +9,7 @@ Writes go through the caller's session; nothing here commits.
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import defaultdict
 from collections.abc import Collection
 
 import sqlalchemy as sa
@@ -19,8 +19,7 @@ from shared.models.tournament.stage import SwissBye, SwissStoppedScope
 from shared.repository import SwissByeRepository, SwissStoppedScopeRepository
 
 __all__ = (
-    "bye_counts_by_scope",
-    "bye_rounds",
+    "bye_rounds_by_scope",
     "clear_swiss_byes",
     "clear_swiss_scope_stopped",
     "mark_swiss_scope_stopped",
@@ -41,27 +40,20 @@ async def swiss_bye_team_ids(session: AsyncSession, stage_id: int, stage_item_id
     return await _byes.team_ids(session, stage_id, stage_item_id)
 
 
-async def bye_counts_by_scope(session: AsyncSession, stage_ids: Collection[int]) -> dict[Scope, dict[int, int]]:
-    """``(stage_id, stage_item_id) -> {team_id: byes}`` for every given stage."""
+async def bye_rounds_by_scope(
+    session: AsyncSession, stage_ids: Collection[int]
+) -> dict[Scope, list[tuple[int, int | None]]]:
+    """Each group's (team, round) byes. Legacy byes have no round number."""
     if not stage_ids:
         return {}
     result = await session.execute(
-        sa.select(SwissBye.stage_id, SwissBye.stage_item_id, SwissBye.team_id).where(SwissBye.stage_id.in_(stage_ids))
+        sa.select(SwissBye.stage_id, SwissBye.stage_item_id, SwissBye.team_id, SwissBye.round).where(
+            SwissBye.stage_id.in_(stage_ids)
+        )
     )
-    counts: defaultdict[Scope, Counter[int]] = defaultdict(Counter)
-    for stage_id, stage_item_id, team_id in result.all():
-        counts[(stage_id, stage_item_id)][team_id] += 1
-    return {scope: dict(counter) for scope, counter in counts.items()}
-
-
-async def bye_rounds(session: AsyncSession, stage_id: int) -> dict[int | None, list[tuple[int, int | None]]]:
-    """``stage_item_id -> [(team_id, round)]`` for every bye of the stage."""
-    result = await session.execute(
-        sa.select(SwissBye.stage_item_id, SwissBye.team_id, SwissBye.round).where(SwissBye.stage_id == stage_id)
-    )
-    rounds: defaultdict[int | None, list[tuple[int, int | None]]] = defaultdict(list)
-    for stage_item_id, team_id, round_number in result.all():
-        rounds[stage_item_id].append((team_id, round_number))
+    rounds: defaultdict[Scope, list[tuple[int, int | None]]] = defaultdict(list)
+    for stage_id, stage_item_id, team_id, round_number in result:
+        rounds[(stage_id, stage_item_id)].append((team_id, round_number))
     return dict(rounds)
 
 

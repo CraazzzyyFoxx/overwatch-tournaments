@@ -170,8 +170,8 @@ async function settle(times = 12) {
   }
 }
 
-async function mount() {
-  getStages.mockResolvedValue([roundRobinStage()]);
+async function mount(stage = roundRobinStage()) {
+  getStages.mockResolvedValue([stage]);
   getTournament.mockResolvedValue({ id: 84, name: "Cup" });
   getStagesProgress.mockResolvedValue([]);
   getTeams.mockResolvedValue({ results: [] });
@@ -241,12 +241,95 @@ beforeEach(() => {
 });
 
 describe("Stage editor tiebreakers, per-metric on/off", () => {
+  it("opts into Progressive Score after both Buchholz metrics, without changing Swiss defaults", async () => {
+    await mount({ ...roundRobinStage(), stage_type: "swiss" });
+
+    expect(toggle("Progressive Score").getAttribute("aria-checked")).toBe("false");
+    await click(toggle("Progressive Score"));
+    await save();
+
+    expect(savedOrder()).toEqual([
+      "points",
+      "median_buchholz",
+      "buchholz",
+      "progressive_score",
+      "match_wins",
+      "score_differential",
+      "head_to_head"
+    ]);
+  });
+
+  it("inserts after the last enabled Buchholz without moving the other metrics", async () => {
+    await mount({
+      ...roundRobinStage(),
+      stage_type: "swiss",
+      tiebreak_order: ["points", "buchholz", "head_to_head", "median_buchholz", "match_wins"]
+    });
+
+    await click(toggle("Progressive Score"));
+    await save();
+
+    expect(savedOrder()).toEqual([
+      "points",
+      "buchholz",
+      "head_to_head",
+      "median_buchholz",
+      "progressive_score",
+      "match_wins"
+    ]);
+  });
+
+  it("can turn off Progressive Score without restoring disabled Buchholz metrics", async () => {
+    await mount({
+      ...roundRobinStage(),
+      stage_type: "swiss",
+      tiebreak_order: ["points", "progressive_score", "head_to_head"]
+    });
+
+    await click(toggle("Progressive Score"));
+    await save();
+
+    expect(savedOrder()).toEqual(["points", "head_to_head"]);
+  });
+
+  it("edits a saved Progressive Score in place instead of restoring its suggested position", async () => {
+    await mount({
+      ...roundRobinStage(),
+      stage_type: "swiss",
+      tiebreak_order: ["points", "progressive_score", "match_wins", "buchholz"]
+    });
+
+    await click(moveButtons("Progressive Score")[1]);
+    await save();
+
+    expect(savedOrder()).toEqual(["points", "match_wins", "progressive_score", "buchholz"]);
+  });
+
+  it("resets a custom Swiss order to a preset without Progressive Score", async () => {
+    await mount({
+      ...roundRobinStage(),
+      stage_type: "swiss",
+      tiebreak_order: ["points", "progressive_score"]
+    });
+
+    const reset = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent === en.adminBracket.settings.resetDefaults
+    );
+    if (!reset) throw new Error("no preset reset control");
+    await click(reset);
+    expect(toggle("Progressive Score").getAttribute("aria-checked")).toBe("false");
+    await save();
+
+    expect(savedOrder()).not.toContain("progressive_score");
+    expect(savedOrder()).toContain("buchholz");
+  });
+
   it("saves the full default order while nothing is switched off", async () => {
     await mount();
 
     // A no-op section still has to produce the order the engine will use, or
     // "disabled" below would be indistinguishable from "never rendered".
-    await click(moveButtons("Match Wins")[0]);
+    await click(moveButtons(en.common.tiebreakerMetrics.match_wins)[0]);
     await save();
 
     expect(updateStage).toHaveBeenCalledTimes(1);
@@ -264,7 +347,7 @@ describe("Stage editor tiebreakers, per-metric on/off", () => {
     await mount();
 
     await click(toggle("Buchholz"));
-    await click(toggle("Match Wins"));
+    await click(toggle(en.common.tiebreakerMetrics.match_wins));
     await save();
 
     expect(updateStage).toHaveBeenCalledTimes(1);
@@ -309,7 +392,7 @@ describe("Stage editor tiebreakers, per-metric on/off", () => {
 
     expect(toggle("Points").getAttribute("aria-checked")).toBe("true");
     // Nothing changed, so there is nothing to save.
-    await click(moveButtons("Match Wins")[0]);
+    await click(moveButtons(en.common.tiebreakerMetrics.match_wins)[0]);
     await save();
     expect(savedOrder()[0]).toBe("points");
   });

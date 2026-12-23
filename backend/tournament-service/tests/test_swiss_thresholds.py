@@ -146,7 +146,7 @@ class StandingsStatusTests(TestCase):
             self._duel(4, 2, 4, 2),
         ]
 
-        rows = standings._build_group_stage_standings(tournament, stage, None, encounters, bye_counts={4: 1})
+        rows = standings._build_group_stage_standings(tournament, stage, None, encounters, byes=[(4, 3)])
 
         self.assertEqual(
             {1: "qualified", 2: "eliminated", 3: None, 4: "qualified"},

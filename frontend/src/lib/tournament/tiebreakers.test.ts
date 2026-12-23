@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  ALL_TIEBREAKERS,
   FFA_STAT_PREFIX,
   FFA_TIEBREAKERS,
   ffaStatTiebreakers,
@@ -48,28 +47,25 @@ describe("tiebreakersForStageType", () => {
   it("offers no column sums on a duel stage", () => {
     const ids = tiebreakersForStageType("round_robin", COLUMNS).map((metric) => metric.id);
 
-    expect(ids).toEqual(ALL_TIEBREAKERS.map((metric) => metric.id));
     expect(ids.some((id) => id.startsWith(FFA_STAT_PREFIX))).toBe(false);
   });
 
-  it("keeps the duel catalog for every non-FFA stage type", () => {
+  it("offers Progressive Score only for team Swiss", () => {
+    expect(tiebreakersForStageType("swiss")).toContainEqual({
+      id: "progressive_score",
+      label: "Progressive Score"
+    });
+    const ordinary = tiebreakersForStageType("swiss").filter(
+      (metric) => metric.id !== "progressive_score"
+    );
     for (const stageType of [
-      "swiss",
+      "individual_swiss",
       "round_robin",
       "single_elimination",
       "double_elimination"
     ] as const) {
-      expect(tiebreakersForStageType(stageType)).toEqual(ALL_TIEBREAKERS);
+      expect(tiebreakersForStageType(stageType)).toEqual(ordinary);
     }
-
-    expect(tiebreakersForStageType("swiss").map((metric) => metric.id)).toEqual([
-      "points",
-      "head_to_head",
-      "median_buchholz",
-      "buchholz",
-      "match_wins",
-      "score_differential"
-    ]);
   });
 
   it("never offers a placement metric on a duel stage", () => {

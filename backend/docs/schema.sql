@@ -3893,6 +3893,7 @@ CREATE TABLE tournament.standing (
 	points FLOAT NOT NULL,
 	buchholz FLOAT,
 	full_buchholz FLOAT,
+	progressive_rounds JSON,
 	tie_group INTEGER,
 	tb INTEGER,
 	score_differential INTEGER,

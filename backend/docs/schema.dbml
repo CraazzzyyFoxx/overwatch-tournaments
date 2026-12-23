@@ -3476,6 +3476,7 @@ Table tournament.standing {
   points float [not null]
   buchholz float
   full_buchholz float
+  progressive_rounds json
   tie_group int
   tb int
   score_differential int

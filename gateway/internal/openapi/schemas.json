@@ -60993,6 +60993,21 @@
           "title": "Position",
           "type": "integer"
         },
+        "progressive_rounds": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "number"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Progressive Rounds"
+        },
         "ranking_context": {
           "anyOf": [
             {
