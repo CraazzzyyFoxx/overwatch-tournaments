@@ -357,6 +357,10 @@ class TournamentPlayerStat(BaseModel):
 
 class TournamentPlayerStatsRow(BaseModel):
     player_id: int  # user id (models.User.id), as in ``LobbyLeaderboardEntry``
+    #: Named here because a stand-in plays without a roster row to be named by.
+    display: PersonDisplayRead
+    #: The maps the ``impact_rank`` average is taken over; 0 without one.
+    maps: int
     #: By stat code; only the stats the player has data for.
     stats: dict[str, TournamentPlayerStat]
 

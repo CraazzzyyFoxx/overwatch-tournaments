@@ -3509,7 +3509,11 @@
         "finalScore": "{score} in the final",
         "exitedIn": "Eliminated in {round}",
         "record": "{wins}–{losses} record",
-        "grandFinal": "Grand final"
+        "grandFinal": "Grand final",
+        "mvp": "MVP",
+        "mvpPlace": "average place",
+        "mvpMaps": "{maps, plural, one {map} other {maps}}",
+        "mvpKda": "KDA"
       },
       "reference": {
         "title": "About the tournament"
@@ -3530,7 +3534,8 @@
         "seriesSub": "{draws, plural, =0 {} one {# draw, } other {# draws, }}maps {won}:{lost}"
       },
       "leaders": {
-        "title": "Best by role"
+        "title": "Best by role",
+        "hint": "Average place by impact among the map's ten players, 1 is the best. Counts players with at least {maps, plural, one {# map} other {# maps}}."
       },
       "draftCard": {
         "title": "Draft",
