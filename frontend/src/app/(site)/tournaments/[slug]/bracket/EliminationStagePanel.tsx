@@ -22,7 +22,7 @@ import { isStagePreview } from "./bracketData";
 import type { BracketTabs } from "./bracketStages.model";
 import { BracketScroller } from "./BracketScroller";
 import { ResponsiveBracket } from "./ResponsiveBracket";
-import { StagePanelHeader, ViewTabs } from "./StagePanelChrome";
+import { StagePanelHeader, useStageFormatName, ViewTabs } from "./StagePanelChrome";
 
 type EliminationStagePanelProps = {
   stage: Stage;
@@ -113,62 +113,61 @@ export function EliminationStagePanel({
   const t = useTranslations();
   const hasStandings = standings.length > 0;
   const isPreview = isStagePreview(stage);
+  const formatName = useStageFormatName();
 
   return (
-    <Card asChild>
-      <Tabs
-        defaultValue={defaultView === "standings" && hasStandings ? "standings" : "bracket"}
-        className="overflow-hidden"
-      >
-        <StagePanelHeader
-          bracketTabs={bracketTabs}
-          title={stage.name}
-          subtitle={stage.stage_type.replace(/_/g, " ")}
-          isPreview={isPreview}
-          railSuffix={isPreview && <Badge variant="outline">{t("common.bracketPreview")}</Badge>}
-          viewTabs={<ViewTabs hasStandings={hasStandings} bracketValue="bracket" />}
-        />
+    <Tabs
+      defaultValue={defaultView === "standings" && hasStandings ? "standings" : "bracket"}
+      className="grid min-w-0 gap-3.5 *:min-w-0"
+    >
+      <StagePanelHeader
+        bracketTabs={bracketTabs}
+        title={stage.name}
+        subtitle={formatName(stage.stage_type)}
+        isPreview={isPreview}
+        railSuffix={isPreview && <Badge variant="outline">{t("common.bracketPreview")}</Badge>}
+        viewTabs={<ViewTabs hasStandings={hasStandings} bracketValue="bracket" />}
+      />
 
-        {hasStandings && (
-          <TabsContent value="standings" className="mt-0">
-            <div className="min-w-0 overflow-x-auto">
-              <StandingsTable
-                standings={standings}
-                stages={stages}
-                is_groups={false}
-                crownTop={crownTop}
-              />
-            </div>
-          </TabsContent>
-        )}
-
-        <TabsContent value="bracket" className="mt-0 p-4">
-          {encounters.length === 0 ? (
-            stage.status === "completed" ? (
-              <div className="py-8 text-center text-[color:var(--aqt-fg-muted)]">
-                {t("common.noMatches", { stage: stage.name })}
-              </div>
-            ) : (
-              <ProjectedBracket stage={stage} workspaceId={workspaceId} />
-            )
-          ) : (
-            <BracketScroller>
-              <ResponsiveBracket
-                encounters={encounters}
-                type={stage.stage_type}
-                onEdit={onEdit}
-                onReport={onReport}
-                canEdit={canEdit}
-                canReport={canReport}
-                onSwapSlots={onSwapSlots}
-                liveTeamStreams={liveTeamStreams}
-                interactive={!isPreview}
-                highlightMatchId={highlightMatchId}
-              />
-            </BracketScroller>
-          )}
+      {hasStandings && (
+        <TabsContent value="standings" className="mt-0">
+          <Card className="min-w-0 overflow-x-auto">
+            <StandingsTable
+              standings={standings}
+              stages={stages}
+              is_groups={false}
+              crownTop={crownTop}
+            />
+          </Card>
         </TabsContent>
-      </Tabs>
-    </Card>
+      )}
+
+      <TabsContent value="bracket" className="mt-0">
+        {encounters.length === 0 ? (
+          stage.status === "completed" ? (
+            <div className="py-8 text-center text-[color:var(--aqt-fg-muted)]">
+              {t("common.noMatches", { stage: stage.name })}
+            </div>
+          ) : (
+            <ProjectedBracket stage={stage} workspaceId={workspaceId} />
+          )
+        ) : (
+          <BracketScroller>
+            <ResponsiveBracket
+              encounters={encounters}
+              type={stage.stage_type}
+              onEdit={onEdit}
+              onReport={onReport}
+              canEdit={canEdit}
+              canReport={canReport}
+              onSwapSlots={onSwapSlots}
+              liveTeamStreams={liveTeamStreams}
+              interactive={!isPreview}
+              highlightMatchId={highlightMatchId}
+            />
+          </BracketScroller>
+        )}
+      </TabsContent>
+    </Tabs>
   );
 }

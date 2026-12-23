@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 
@@ -36,7 +35,7 @@ const MatchesFilterBar = ({
     { key: "has_logs", label: t("users.matches.filters.hasLogs") }
   ];
   return (
-    <Card className="mb-3.5 p-2.5">
+    <div className="mb-3.5">
       <FilterChipGroup label={t("common.filters")}>
         {filters.map((f) => (
           <FilterChip key={f.key} active={activeFilter === f.key} onClick={() => onApplyFilter(f.key)}>
@@ -52,7 +51,7 @@ const MatchesFilterBar = ({
           className="aqt-tnum"
         />
       </FilterChipGroup>
-    </Card>
+    </div>
   );
 };
 

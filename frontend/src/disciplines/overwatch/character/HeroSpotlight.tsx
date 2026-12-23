@@ -59,9 +59,9 @@ const HeroSpotlight = ({
           from sm, and above the radar from lg. */}
       <div className="grid gap-x-8 gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto]">
         <div className="flex min-w-0 items-center gap-4">
-          <CatalogEntityImage entity={hero.character} size={56} rounded="lg" decorative />
+          <CatalogEntityImage entity={hero.character} size={104} rounded="lg" decorative />
           <div className="flex min-w-0 flex-col gap-1">
-            <h2 className="aqt-display m-0 truncate text-title font-bold text-[color:var(--aqt-fg)]">
+            <h2 className="aqt-display m-0 truncate text-headline font-bold text-[color:var(--aqt-fg)]">
               {hero.character.name}
             </h2>
             {cls ? (

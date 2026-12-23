@@ -37,7 +37,7 @@ interface PickPillProps {
   overrideMode: boolean;
 }
 
-/** The collapsed floating layer: whose turn, the clock, and what a click on the pool does. */
+/** The collapsed floating layer: whose turn and the clock, once the stage has scrolled away. */
 export function PickPill({ board, gating, actingTeam, overrideMode }: Readonly<PickPillProps>) {
   const t = useTranslations("draftRedesign");
   const pick = board.current_pick;
@@ -57,12 +57,6 @@ export function PickPill({ board, gating, actingTeam, overrideMode }: Readonly<P
       : myIn != null && myIn > 0
         ? t("island.pill.turnMineIn", { team: clockTeamName, n: myIn })
         : t("island.pill.turn", { team: clockTeamName });
-  const hint = overrideMode
-    ? t("island.pill.hintOverride")
-    : myTurn
-      ? t("island.pill.hintMine")
-      : t("island.pill.hintPrepare");
-
   return (
     <div
       role="status"
@@ -83,14 +77,13 @@ export function PickPill({ board, gating, actingTeam, overrideMode }: Readonly<P
       </span>
       <Separator orientation="vertical" className="h-[22px] bg-[color:var(--aqt-border-2)]" />
       <span
-        className="text-ui font-semibold"
+        className="min-w-0 truncate text-ui font-semibold"
         style={{
           color: overrideMode ? "var(--aqt-amber)" : myTurn ? "var(--aqt-teal)" : "var(--aqt-fg-muted)"
         }}
       >
         {label}
       </span>
-      <span className="hidden min-w-0 truncate text-body text-[color:var(--aqt-fg-muted)] sm:inline">{hint}</span>
     </div>
   );
 }

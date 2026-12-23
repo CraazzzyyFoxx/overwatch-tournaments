@@ -88,6 +88,7 @@ export function BansCard({
   return (
     <OverviewSection
       title={title ?? t("overview.bans.title")}
+      subtitle={t("overview.bans.size", { bans: bans.totalHeroBans, series: bans.series })}
       action={<SectionLink href={`${overviewHref}/stats?tab=bans`}>{t("common.more")}</SectionLink>}
     >
       <ol className="grid gap-1.5">

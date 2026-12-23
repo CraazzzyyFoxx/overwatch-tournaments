@@ -9,7 +9,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { HeroFrame } from "@/components/site/PageHero";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { DraftBoardSkeleton } from "@/components/draft/DraftRoomSkeleton";
+import { DraftRoomSkeleton } from "@/components/draft/DraftRoomSkeleton";
 import { RoomChat } from "@/components/chat/RoomChat";
 import { shouldShowInitialDraftSkeleton } from "@/components/draft/draft-loading-state";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
@@ -37,6 +37,8 @@ export type DraftOwner = {
   /** The back link's label and target. */
   name: string;
   href: string;
+  /** The tournament's own mark, beside the room's title. */
+  logoUrl?: string | null;
   /** The owner's own grid when it pins one (a tournament's version); null reads the game's workspace grid. */
   divisionGrid: DivisionGrid | null;
   /** Whoever runs this draft: a tournament's `team.create` holder, a mix's host or co-host. */
@@ -106,10 +108,10 @@ export function DraftBoard({ sessionId, owner }: Readonly<DraftBoardProps>) {
   };
 
   if (shouldShowInitialDraftSkeleton(boardQuery)) {
-    return <DraftBoardSkeleton />;
+    return <DraftRoomSkeleton />;
   }
 
-  // Every dead end keeps a way out: the room has no site navigation around it.
+  // Every dead end keeps a way back to the tournament.
   const back = { href: owner.href, label: t("room.back") };
 
   if (boardQuery.isError && !board) {
@@ -149,7 +151,7 @@ export function DraftBoard({ sessionId, owner }: Readonly<DraftBoardProps>) {
   );
 
   return (
-    <div className="w-full pb-[env(safe-area-inset-bottom)]">
+    <div className="w-full pb-[env(safe-area-inset-bottom)] max-xl:pb-24">
       <DraftWorkspace
         owner={owner}
         board={board}
@@ -200,7 +202,7 @@ export function DraftStateFrame({
   back?: { href: string; label: string };
 }>) {
   return (
-    <div className="mx-auto max-w-[1720px] px-4 py-5 sm:px-6">
+    <div className="w-full pb-5">
       <HeroFrame>
         <div className="flex min-h-64 flex-col items-start justify-center gap-3 px-6 py-12 md:px-10">
           {icon}

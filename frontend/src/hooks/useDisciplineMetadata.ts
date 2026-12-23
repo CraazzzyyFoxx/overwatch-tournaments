@@ -30,5 +30,7 @@ export function useDisciplineMetadata(axis: WorkspaceAxis, code: string | null, 
     queryFn: ({ signal }) => disciplineService.metadata(axis, code as string, { signal }),
     enabled: code !== null,
     initialData,
+    // A private community answers 404 to a guest: a profile's rows from it keep their codes, nothing has failed.
+    meta: { quietNotFound: true },
   });
 }

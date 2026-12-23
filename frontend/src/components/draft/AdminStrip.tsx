@@ -78,13 +78,13 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
   };
 
   return (
-    <div className="border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)]">
+    <div className="overflow-hidden rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]">
       <div
         role="group"
         aria-label={t("admin.dock")}
-        className="mx-auto flex max-w-[1720px] flex-wrap items-center gap-x-5 gap-y-2 px-4 py-1.5 sm:px-6"
+        className="flex flex-wrap items-center gap-x-5 gap-y-2 px-4 py-2"
       >
-        <span className="text-label font-medium text-[color:var(--aqt-fg-muted)]">
+        <span className="text-caption font-medium text-[color:var(--aqt-fg-muted)]">
           {t("shell.admin.label")}
         </span>
         {/* Two clusters, spaced wider apart than their buttons: the clock (pause
@@ -103,7 +103,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
           >
             {paused ? t("admin.resume") : t("admin.pause")}
           </Button>
-          <div className="inline-flex divide-x divide-[color:var(--aqt-border-2)] overflow-hidden rounded-md border border-[color:var(--aqt-border-2)]">
+          <div className="inline-flex divide-x divide-[color:var(--aqt-border-2)] overflow-hidden rounded-lg border border-[color:var(--aqt-border-2)]">
             {EXTEND_STEPS.map((seconds) => (
               <Button
                 key={seconds}

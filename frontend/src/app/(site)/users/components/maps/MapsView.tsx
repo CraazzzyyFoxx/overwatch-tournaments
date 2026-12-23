@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import userService from "@/services/user.service";
 import { UserMapsSummary } from "@/types/user.types";
 import { CardSurface, ProfileStat } from "@/components/profile/atoms";
+import { StatBand } from "@/components/site/StatBand";
 import MapRow from "@/app/(site)/users/components/maps/MapRow";
 import MapsFilters from "@/app/(site)/users/components/maps/MapsFilters";
 import { DataPagination } from "@craazzzyyfoxx/admin-kit/ui/data-pagination";
@@ -129,62 +130,49 @@ const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
   const pageMaps = perPage === -1 ? sortedMaps : sortedMaps.slice((page - 1) * perPage, page * perPage);
 
   const overall = summary?.overall;
+  const mapRecord = (entry: { win_rate: number; count: number }) => (
+    <>
+      <b className="font-semibold" style={{ color: winrateColor(entry.win_rate * 100) }}>
+        {(entry.win_rate * 100).toFixed(0)}%
+      </b>{" "}
+      · {t("users.maps.gamesCount", { count: entry.count })}
+    </>
+  );
 
   return (
     <div className="aqt-player flex flex-col gap-3.5">
-      {/* Top stats */}
-      <CardSurface>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-4">
-          <ProfileStat
-            label={t("users.maps.overallWinrate")}
-            value={overall ? `${(overall.win_rate * 100).toFixed(1)}%` : "—"}
-            color={overall ? winrateColor(overall.win_rate * 100) : undefined}
-            sub={
-              overall
-                ? `${overall.win}-${overall.loss}-${overall.draw} · ${t("users.maps.gamesCount", { count: overall.total_games })}`
-                : "—"
-            }
-          />
-          <ProfileStat
-            label={t("users.maps.mostPlayed")}
-            value={
-              summary?.most_played ? (
-                <>
-                  {summary.most_played.count}
-                  <span className="text-title text-[color:var(--aqt-fg-faint)]">{t("users.maps.gamesUnit")}</span>
-                </>
-              ) : (
-                "—"
-              )
-            }
-            sub={
-              summary?.most_played
-                ? [summary.most_played.map.name, summary.most_played.map.parent?.name].filter(Boolean).join(" · ")
-                : "—"
-            }
-          />
-          <ProfileStat
-            label={t("users.maps.bestMap")}
-            value={summary?.best ? `${(summary.best.win_rate * 100).toFixed(0)}%` : "—"}
-            color={summary?.best ? winrateColor(summary.best.win_rate * 100) : undefined}
-            sub={
-              summary?.best
-                ? `${summary.best.map.name} · ${t("users.maps.gamesShort", { count: String(summary.best.count) })}`
-                : "—"
-            }
-          />
-          <ProfileStat
-            label={t("users.maps.weakest")}
-            value={summary?.worst ? `${(summary.worst.win_rate * 100).toFixed(0)}%` : "—"}
-            color={summary?.worst ? winrateColor(summary.worst.win_rate * 100) : undefined}
-            sub={
-              summary?.worst
-                ? `${summary.worst.map.name} · ${t("users.maps.gamesShort", { count: String(summary.worst.count) })}`
-                : "—"
-            }
-          />
-        </div>
-      </CardSurface>
+      <StatBand
+        label={t("users.maps.overallWinrate")}
+        stats={[
+          {
+            key: "winrate",
+            label: t("users.maps.overallWinrate"),
+            value: overall ? `${(overall.win_rate * 100).toFixed(1)}%` : "—",
+            color: overall ? winrateColor(overall.win_rate * 100) : undefined,
+            note: overall
+              ? `${overall.win}–${overall.loss}–${overall.draw} · ${t("users.maps.gamesCount", { count: overall.total_games })}`
+              : null
+          },
+          {
+            key: "mostPlayed",
+            label: t("users.maps.mostPlayed"),
+            value: summary?.most_played?.map.name ?? "—",
+            note: summary?.most_played ? t("users.maps.gamesCount", { count: summary.most_played.count }) : null
+          },
+          {
+            key: "best",
+            label: t("users.maps.bestMap"),
+            value: summary?.best?.map.name ?? "—",
+            note: summary?.best ? mapRecord(summary.best) : null
+          },
+          {
+            key: "worst",
+            label: t("users.maps.weakest"),
+            value: summary?.worst?.map.name ?? "—",
+            note: summary?.worst ? mapRecord(summary.worst) : null
+          }
+        ]}
+      />
 
       {/* Mode breakdown */}
       <CardSurface
@@ -194,7 +182,11 @@ const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
           games: allMaps.reduce((s, m) => s + m.count, 0)
         })}
       >
-        <div className="-m-2 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-6">
+        {/* As many columns as the game has modes, so none is left alone on a second row. */}
+        <div
+          className="-m-2 grid grid-cols-2 gap-x-3 gap-y-3 sm:grid-cols-4 xl:grid-cols-[repeat(var(--modes),minmax(0,1fr))]"
+          style={{ "--modes": Math.min(8, modeStats.length) } as React.CSSProperties}
+        >
           {modeStats.map((b) => {
             const totalDecisive = b.win + b.loss;
             const wr = totalDecisive > 0 ? (b.win / totalDecisive) * 100 : 0;
@@ -212,7 +204,7 @@ const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
                   label={<span style={active ? { color: "var(--aqt-teal)" } : undefined}>{b.mode}</span>}
                   value={`${wr.toFixed(0)}%`}
                   color={totalDecisive > 0 ? winrateColor(wr) : undefined}
-                  sub={`${b.win}-${b.loss} · ${t("users.maps.mapsCount", { count: b.maps.size })} · ${t("users.maps.gamesCount", { count: b.games })}`}
+                  sub={`${b.win}–${b.loss} · ${t("users.maps.mapsCount", { count: b.maps.size })}`}
                 >
                   <div className="mt-1 h-1 w-full rounded-full bg-[color:var(--aqt-border)]">
                     <div

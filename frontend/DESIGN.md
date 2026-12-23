@@ -39,8 +39,12 @@ players: every screen answers a concrete question ("who won", "who carried",
 
 - _Editorial_: hairline rules, open sections, mixed-case headings, whitespace
   as the grouping device.
-- _Tactical_: a broadcast-overlay voice for data — small uppercase labels,
-  tabular figures, a heavy display face on scores.
+- _Tactical_: tabular figures and a heavy display face on scores. Labels are
+  quiet: sentence case on the site, small uppercase in the admin (§3).
+- _An app, not a set of pages_: the shell (§7) stays and the content changes.
+  A page about one object (a tournament, a match, a player, a community) wears
+  that object's own picture behind its header, so each looks like its subject
+  and all of them alike.
 - Dials: **variance 3** (calm, grid-aligned, predictable), **motion 4**
   (transitions, small one-shot reveals, hover glow and picture zoom; §10),
   **density 6** ("analytics comfortable": denser than marketing, never
@@ -67,7 +71,7 @@ Arbitrary Tailwind colours need the `color:` hint:
 | Token                  | Value                    | Role                                             |
 | ---------------------- | ------------------------ | ------------------------------------------------ |
 | `--aqt-bg`             | `hsl(220 21% 5%)`        | page background                                  |
-| `--aqt-bg-2`           | `hsl(220 22% 7%)`        | hero frame, raised page band                     |
+| `--aqt-bg-2`           | `hsl(220 22% 7%)`        | `HeroFrame`, raised page band                    |
 | `--aqt-card`           | `hsl(220 22% 8%)`        | section card                                     |
 | `--aqt-card-2`         | `hsl(222 24% 11%)`       | nested surface, bar track on a card, floating panel fill |
 | `--aqt-overlay-1`      | `hsl(0 0% 100% / 0.015)` | group card fill (`TEAM_CARD_CLASS`)              |
@@ -132,21 +136,27 @@ carries its line-height, weight stays explicit):
 
 | Utility         | Size / lh           | Use                                                                                                |
 | --------------- | ------------------- | -------------------------------------------------------------------------------------------------- |
-| `text-label`    | 12 / 1.25           | eyebrows, column heads, fact labels, counters — with `uppercase tracking-label` when it is a label |
+| `text-label`    | 12 / 1.25           | the admin's eyebrows and column heads (`uppercase tracking-label`), counters, the smallest meta    |
 | `text-caption`  | 13 / 1.4            | secondary text, meta lines, table cells                                                            |
 | `text-body`     | 14 / 1.5            | body copy                                                                                          |
 | `text-ui`       | 15 / 1.5            | row primary text, stage headings (`font-semibold`)                                                 |
 | `text-heading`  | 18 / 1.3            | card and block sub-headings                                                                        |
 | `text-title`    | 22 / 1.15 / −0.01em | section `h2`, mixed case, display face                                                             |
-| `text-headline` | 30 / 1.1 / −0.02em  | compact hero titles                                                                                |
-| `text-display`  | clamp(32–56) / 1.03 | page-hero `h1`                                                                                     |
-| `text-figure`   | clamp(56–96) / 1 / −0.045em | the one hero figure of a numbers block (the home bento's player count) |
+| `text-headline` | 30 / 1.1 / −0.02em  | a list page's `h1` (`PageHero`), `StatBand` figures                                                |
+| `text-display`  | clamp(32–56) / 1.03 | scores, the clock of a live room, a landing's `h1`                                                 |
+| `text-figure`   | clamp(56–96) / 1 / −0.045em | the one hero figure of a numbers block (the `/statistics` bento's player count) |
 
 - `tracking-label` (0.08em) is the only tracking for uppercase text. Not
   `tracking-[0.06em]`, not 0.04em.
 - No `text-[Npx]` (`lint:design` R12), no `font-size: 11px`. Missing a size? Add a role.
 - Numbers that line up use `.aqt-tnum`.
-- Uppercase is for labels the product writes ("ROLE", "AVG SR"), never for
+- **The label voice belongs to the zone.** `Eyebrow` / `eyebrowClass` and
+  anything else in `uppercase tracking-label` is uppercase in the admin; inside
+  the site's shell (`[data-site-shell]`) one rule in `globals.css` sets the
+  same classes in sentence case, `text-caption`, 500: uppercase over every
+  figure shouted the least important words on the page. Write the component,
+  never the case.
+- Uppercase is for labels the admin writes ("ROLE", "AVG SR"), never for
   user content (team names, tournament names, nicknames).
 - `cn()` (`lib/utils.ts`) knows these role names; keep using it, or
   tailwind-merge files `text-label` under colour and drops it.
@@ -200,7 +210,7 @@ plain fact. That ends here.
 | You want to show                                 | Do this instead of a chip                                                                                                              |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | A format (`Bo3`), a round, a stage               | the card/section header that groups the rows (`metricValue`, the `meta` of the encounter page's `SectionHead`) — said once |
-| A label:value fact ("Teams 16", "Format League") | a `<dl>` fact (label `text-label uppercase tracking-label`, value below) or `Label value` text                                         |
+| A label:value fact ("Teams 16", "Format League") | a page's headline figures: `StatBand`; else a `<dl>` fact (`Eyebrow` label, value below) or `Label value` text                         |
 | A qualifier of a title ("Tank · 19.7%")          | muted inline text: `<span class="text-[color:var(--aqt-fg-dim)] font-normal">· 19.7%</span>`                                           |
 | A list of meta facts                             | one `text-caption text-[color:var(--aqt-fg-muted)]` line joined with `·` (dot in `--aqt-fg-dim`)                                       |
 | Winner / loser                                   | colour the score (teal winner, muted loser) and weight the name                                                                        |
@@ -230,7 +240,7 @@ plain fact. That ends here.
 | ------------------------------ | ----------------------- | ----------------------------------------------------- |
 | Group card (`TournamentTeamCardFrame`) | 12px (`Card` + `TEAM_CARD_CLASS`) | `--aqt-overlay-1` fill, `--aqt-overlay-border` border |
 | Section card (`Card`, `.card`) | 12px (`rounded-xl`)     | `--aqt-card` fill, `--aqt-border` border, never a shadow (`Card` has no variant) |
-| Page hero (`HeroFrame`)        | 14px (`--aqt-radius`)   | `--aqt-bg-2`, one teal hairline, one corner glow      |
+| Framed band (`HeroFrame`)      | 16px (`rounded-2xl`)    | `--aqt-bg`, one teal hairline, one corner glow; `plain` is `--aqt-bg-2` without both. Marketing sections, an empty draft, the admin's draft controls |
 | Text fields                    | 8px (`--aqt-radius-sm`) | `controlSurfaceClass` (`ui/input.tsx`): `--aqt-overlay-2`, `--aqt-border-2`, a well you type into; the default of `Input`, `Textarea`, `NumberInput`, `TimeInput`, `SearchField`, `InputGroup`, and of `segmentedFrame` (6px pills inside) |
 | Button (`ui/button.tsx`)       | 8px (`rounded-lg`) on every boxed size, `xs`/`icon-xs` included; `inline`/`label` have no box | filled: its tone + `--aqt-sheen` top line; `outline`: `--aqt-overlay-3` + `--aqt-border-2` + an `--aqt-overlay-3` top line |
 | Select / combobox trigger, filter chip | 8px (`rounded-lg`) | the `outline` button's surface (`outlineSurfaceClass`): what you press is raised, beside a search field that stays a well. Triggers wear it through one class, `selectTriggerClass` (`ui/button.tsx`), no press; `--aqt-border-3` while its panel is open; a dimmed `--aqt-fg-dim` placeholder; public forms take `variant="surface"`. An active `FilterChip` takes the tone tint |
@@ -295,21 +305,24 @@ own layer).
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Titled group card          | `TournamentTeamCardFrame` (`components/TournamentTeamCard.tsx`): `name`, optional `leadingTag` / `positionTag`, `metricLabel` + `metricValue` on the right, `slot` (1 teal, 2 rose) for a seat's top edge. Teams, match rounds, map-pool rounds and stat role columns all use it. A card that cannot be the frame (the Teams list's `<details>`) wears its parts: `Card asChild` + `TEAM_CARD_CLASS`, `TEAM_CARD_HEADER`, `TEAM_CARD_NAME`, `TeamCardMetric`, `TeamCardDivider`. Do not retype them by hand. |
 | Section card               | `Card` (`ui/card.tsx`, keeps `data-ui="card"`): fill + border, never a shadow; `CardTitle` is `text-heading` (a smaller title goes on `CardTitle`'s own `className`: `asChild` does not merge classes) — never a hand-typed `rounded-xl border bg-card` |
-| Page hero                  | `PageHero` / `HeroFrame` (`components/site/PageHero.tsx`); `variant="plain"` on `/` and `/get-workspace`                                                                                                                                                                                               |
+| Page head, a list or a tool | `PageHero` (`components/site/PageHero.tsx`): the name, `count` only where nothing else on the page counts, one `lede`, `actions`. It stands on the page's own ground, never in a card |
+| Page head, one object      | `<ObjectBackdrop src kind>` (`components/site/ObjectBackdrop.tsx`) + `<header data-over-art>`: the mark, the `h1` in `OBJECT_TITLE_CLASS`, one line of facts, actions at the end. `scene` (default) keeps the picture clear of the title, `field` lies evenly under a scoreboard, `figure` is a cut-out portrait, `glow` an avatar's colours alone. The picture is decorative and first the object's own (§13, tournament pictures); no picture, no backdrop. Outline buttons and selects under `[data-over-art]` get a ground of their own in `globals.css`: no call-site background |
+| Headline figures           | `StatBand` (`components/site/StatBand.tsx`): two to six figures as one ruled panel the width of the page, each a label, a figure and the line it is measured against (`note`), colour for quality only. For pages whose figures are their subject; it replaces tiles |
+| Match head                 | `SeriesBoard` (names, `text-display` score between them, one `lines` slot per side), `EncounterCrumbs`, `MapArt` (`components/match/*`): the match page and its pre-game room share them |
 | Profile section / open KPI | `CardSurface`, `ProfileStat`, `SummaryCellBox` (`components/profile/atoms.tsx`): uppercase label, Onest figure, dim sub line, colour only for quality                                                                                                                                                  |
 | Empty / error / not-found  | `PageStateCard` (`ui/page-state-card.tsx`, a `Card`, title `text-body`); on tournament sections `TournamentPageState` (adds `refresh-error` under stale content); inside a card, `EmptyNote` and, for a failed read, `LoadErrorNote` (`kit/EmptyNote.tsx`)                                                                         |
 | Skeletons                  | `ui/skeleton.tsx` (`variant="text"` for one line of text; stops pulsing under reduced motion); tournament sections `_components/TournamentSkeletons.tsx`; open sections draw their own skeleton beside the section (`LeadersSkeleton`, `statistics/_components/*Skeleton`)            |
 | Link with hover prefetch   | `HoverPrefetchLink`; "← Back to …" text link `BackLink` (`components/site/BackLink.tsx`)                                                                                                                                                                                                              |
 | Team identity              | `TeamName` / `TeamLogo` (`components/TeamName.tsx`) — no fallback glyph when a team has no image                                                                                                                                                                                                       |
-| Tournament picture         | `tournamentPicture` (`lib/tournament/art.ts`): the organizer's cover, else the map last played in the tournament, else a still of one of the game's maps fixed by the tournament's id (§13); the home's cards and the tournament list draw the same picture. `TournamentCover` (`components/tournaments/TournamentCover.tsx`) frames it at 16:9 for the list's cards, the name drawn on a teal wash when there is no picture, the logo in its corner; the caller styles the frame |
+| Tournament picture         | `tournamentPicture` (`lib/tournament/art.ts`): the organizer's cover, else the map last played in the tournament, else a still of one of the game's maps fixed by the tournament's id (§13); the home, the tournament list, the tournament's own header and its rooms draw the same picture. `TournamentCover` (`components/tournaments/TournamentCover.tsx`) frames it at 16:9 for the list's cards, the name drawn on a teal wash when there is no picture, the logo in its corner; the caller styles the frame |
 | Player identity            | `PlayerName` (profile link); a bare handle `HandleLabel` (`components/HandleLabel.tsx`: name + faint `#tag`, the tag truncates first) over `splitHandle` (`lib/player.ts`) — never `split("#")`; avatar `PlayerAvatar`; roster rows `RosterPlayer` / `RosterRole` / `RosterRank` (`TournamentTeamCard.tsx`) |
 | Role / division marker     | `PlayerRoleIcon`; `DivisionIcon` (`tooltip` names the division); a crest from a rank or a division `RankCrest` (`components/RankCrest.tsx`)                                                                                                                                                          |
 | Hero / map images          | `CatalogEntityImage` (`components/catalog/CatalogEntityImage.tsx`): hero faces square, map stills `shape="wide"` (4:3); initials when there is no image                                                                                                                                             |
 | Group colour               | `groupHue(name)`, `groupIndex(name)`, `groupDisplayName(name, word)` (`lib/tournament/group.ts`)                                                                                                                                                                                                       |
 | Media queries              | `useMediaQuery(query)` (`hooks/useMediaQuery.ts`), `usePrefersReducedMotion()` — never a hand-rolled `matchMedia` listener                                                                                                                                                                         |
-| Autoplay                   | `useAutoplay(count, intervalMs, held?)` (`hooks/useAutoplay.ts`) for anything that turns by itself: a pause/play `Button`, a hold while hovered or focused, and `held` for an outside hold such as `useOffscreen` (`hooks/useOffscreen.ts`); it starts stopped under reduced motion. The spotlight, the home hero's feed, the product tours and the `/get-workspace` domain stepper turn through it |
-| Product tour               | `OrganizerTabs` (`components/site/OrganizerTabs.tsx`): feature tabs beside a tilted, glowing product screenshot that crossfades, with a progress line, a pause button and an optional docs link per tab. The home's organizer banner and the `/get-workspace` tour are both this one component |
-| One-shot reveal            | `NumbersReveal` (`app/(site)/(home)/_components/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. The bento (`as="dl"`) and the leaders block use it |
+| Autoplay                   | `useAutoplay(count, intervalMs, held?)` (`hooks/useAutoplay.ts`) for anything that turns by itself: a pause/play `Button`, a hold while hovered or focused, and `held` for an outside hold such as `useOffscreen` (`hooks/useOffscreen.ts`); it starts stopped under reduced motion. The spotlight, the product tour and the `/get-workspace` domain stepper turn through it |
+| Product tour               | `OrganizerTabs` (`components/site/OrganizerTabs.tsx`): feature tabs beside a tilted, glowing product screenshot that crossfades, with a progress line, a pause button and an optional docs link per tab. The `/get-workspace` tour |
+| One-shot reveal            | `NumbersReveal` (`app/(site)/(home)/_components/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. The `/statistics` bento (`as="dl"`), the titles podium and the `/get-workspace` community row use it |
 
 ### Controls
 
@@ -366,23 +379,57 @@ the last-resort `global-error`) are listed in the script with their reason.
 | Eyebrow / uppercase label | `Eyebrow` (`as` also `th` / `legend`) / `eyebrowClass(tone, className?)` (`ui/eyebrow.tsx`), tone `faint` (default) · `dim` · `muted` |
 | W/L/D square       | `ResTag` (`components/match/cells.tsx`)                                    |
 | MVP placement      | `MvpOrdinal` (`disciplines/overwatch/match/MvpOrdinal.tsx`): gold for 1st only |
-| Platform totals    | the home bento `PlatformNumbers` (§13); `LeadersContent` (`components/site/leaders.tsx`) on the community page; `KpiFigure` from the same file for totals that sit beside another block (the `/get-workspace` community row); `HeroStat` figures in the `/statistics` hero (`statistics/_components/OverallFigures.tsx`) |
+| Platform totals    | `StatBand` on a community's own pages (`HallOfFame`, and `OverallFigures` on its host's `/statistics`); the platform's `/statistics` draws the bento `PlatformNumbers`. The home states none |
 | Tournament facts   | `tournamentFacts` + `FactsRow` / `IconFact` (`components/tournaments/TournamentFacts.tsx`): dates, players and teams, or before the start the date, a countdown and the applications, each after its icon; `StageBar` for a running tournament's stage |
 | Tournament spotlight | `TournamentSpotlight` (`components/tournaments/TournamentSpotlight.tsx`): one tournament on a large stage, thumbnails switch it, autoplay every 7 s with a pause button. Built, not mounted yet |
-| Platform record    | `RecordFigure`, `RecordHolder`, `RecordContext` (`statistics/_components/records.tsx`): one record's figure, holder and where it happened, the same on `/statistics`, in the home leaders block and in the home hero's feed |
+| Platform record    | `RecordFigure`, `RecordHolder`, `RecordContext` (`statistics/_components/records.tsx`): one record's figure, holder and where it happened, on `/statistics` |
 | Markdown           | `components/Markdown.tsx`; editing `components/MarkdownEditor.tsx`         |
 | Spinner (rare)     | `ui/spinner.tsx`, the one spinner (`animate-spin` elsewhere fails R14). Only for a wait the reader started or is watching: inside the control whose action is pending (`isPending ? <Spinner /> : <Icon />`), the icon of a running step or job beside its state in words, or a background refetch beside the stale content. Content that is loading draws its skeleton (§9) |
 
 ## 7. Layout
 
-- Site container: `max-w-site` (1520px = 1440px content + `xl:px-10`), gutters
-  `px-4 md:px-6 xl:px-10`; `/balancer/mix` uses the same shell. The draft room
-  stays at `max-w-screen-3xl` (1720px).
+### The shell
+
+`SiteShell` (`components/site/SiteShell.tsx`) is the whole public site,
+community hosts and `/balancer/mix` included: a sidebar from `md`, a top bar,
+the page, a bottom bar on a phone. Pages never draw a header, a footer or a
+section menu of their own.
+
+- **Sidebar** (`SiteSidebar`): open beside the page from `2xl` (the reader's
+  choice, kept in a cookie), an 84px rail with named icons below it; opened
+  there it lies over the page and never squeezes it. It holds the scope (the
+  community rail and the game), the sections, the tournament that matters now
+  (`SidebarNow`, silent where the page already shows it) and the reader's card.
+  A tenant host has no community rail.
+- **Top bar** (`SiteTopBar`, 56px): the section, then the page's own `h1` once
+  that has scrolled under the bar, search and the bell. Clear over an object's
+  picture, a surface of its own once content passes under it. It reads the
+  first `h1` of `<main>`, so a page has exactly one.
+- **Phone**: `SiteBottomNav` (four places and a "More" sheet) instead of the
+  sidebar.
+- **Footer** (`SiteFooter`): in the sidebar's tone, only what has no other
+  home: guides by reader, a community's links, legal.
+- **Rooms** (`ROOMS`: the draft, the pre-game room, a scrim): the sidebar steps
+  back to its rail, there is no footer and no bottom bar, and the page takes
+  the window's full width. A room opens with a stage (whose turn it is, for how
+  long, what comes next), then the board it is about. A bar the reader commits
+  with (`OverlayBar`) stands at the foot only while there is something to
+  commit, except on a phone, where it also carries the clock.
+- **Fixed surfaces** stand on the page, not on the window: start at
+  `--aqt-page-start` (the sidebar's width), sit above `--aqt-bottom-nav-h`,
+  stick under `--aqt-sticky-top`.
+
+### Measure
+
+- Content is `max-w-site` (1520px = 1440px content + `xl:px-10`), gutters
+  `px-4 md:px-6 xl:px-10`. A bracket, a season table, a ranking and a
+  tournament's statistics (`WIDE_PAGES`) and the rooms use every pixel.
 - Breakpoints (`--breakpoint-*` in `globals.css`): `xs` 320, `xs1` 540,
   `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1520, `3xl` 1720.
-- Verify every change at **390, 768, 1024, 1440**. The page body never
-  scrolls sideways; measure `document.documentElement.scrollWidth` against
-  `innerWidth`, do not eyeball it.
+- Verify every change at **390, 768, 1024, 1440, 1920** (the last one has the
+  sidebar open). The page body never scrolls sideways; measure
+  `document.documentElement.scrollWidth` against `innerWidth`, do not eyeball
+  it.
 
 ### Grids
 
@@ -442,15 +489,16 @@ system.
 | **Expanding row**                   | native `<details>` + `summary list-none [&::-webkit-details-marker]:hidden`, `ChevronDown group-open:rotate-180`, focus ring inset; several can be open                                                                                          | `MatchRow.tsx`, `_views/_components/TeamListRow.tsx`                                    |
 | **Leader-scaled bar**               | `h-1.5 rounded-full` track `--aqt-overlay-2`, fill = value / leader, exact value printed beside it; `role="progressbar"` with `aria-valuetext`                                                                                                   | `_views/TournamentStatsPage.tsx` (`getHeroPlaytimeMetric`)                              |
 | **Ranked column**                   | zero-padded rank (`01`) in `text-label text-[color:var(--aqt-fg-faint)]`, icon, name, value right-aligned `.aqt-tnum`                                                                                                                            | `TournamentStatsPage.tsx`                                                               |
-| **Header with board + facts**       | crumbs and actions → board (team · display score · team) → pills (≤2 states) + `<dl>` facts; an `sr-only` `h1` names the matchup; a fact with no data is omitted, not dashed                                                                     | `encounters/[id]/components/EncounterHeader.tsx`                                        |
+| **Header with board + facts**       | crumbs and actions → `SeriesBoard` (team · display score · team), over the map's picture → `StatBand` facts; at most two state pills among the crumbs; an `sr-only` `h1` names the matchup; a fact with no data is omitted, not dashed                                              | `encounters/[id]/components/EncounterHeader.tsx`                                        |
 | **Tabs only with content**          | build the tab list from what has data; one tab → no tab bar; first tab is the bare URL                                                                                                                                                           | `encounters/[id]/page.tsx`                                                              |
 | **Collapsed empties**               | unplayed slots become one line ("2 more maps not played"), not a ghost row each                                                                                                                                                                  | `encounters/[id]/page.tsx` (`unplayedCount`)                                            |
 | **Card that drops what is obvious** | a finished tournament card shows no status pill and no progress bar                                                                                                                                                                              | `tournaments/components/TournamentCard.tsx`                                             |
 | **Search highlight**                | `<mark className={MARK_CLASS}>` on the matched token                                                                                                                                                                                             | `_views/tournamentTeams.model.ts`                                                       |
 | **Inline roster**                   | role glyph + nick, captain crown, in one truncating caption line                                                                                                                                                                                 | `TeamListRow.tsx`                                                                       |
 | **Add at the list's foot**          | a `<form>` row closing the list it adds to: `Plus` glyph, borderless input, outline Add; Enter submits, the field clears and keeps focus; what the list already fixes (game, parent) is never asked; a refusal shows under the field             | `admin/settings/sub-roles/page.tsx` (`AddSubRole`)                                      |
-| **Event overview**                  | hero: name → status pill under it → ONE phase fact (`HeroPhaseFact`: the next boundary, or the stage being played) with one caption line, counts only once the field is set; then a full-width lead (timeline before the start, now-playing while live, podium after) → `OverviewColumns` 2:1, the phase's story left and a reference stack right split by hairlines; sections open (`OverviewSection`: `text-title`, `text-heading` in the narrow column), only dense blocks framed | `tournaments/[slug]/_views/_components/OverviewCards.tsx`, `OverviewRegistrationView.tsx` |
-| **Timeline with a "now"**           | the phase the tournament is in is always a step, scheduled or not (no time → "Now"); teal marks that step only; the countdown lives in the hero, never repeated on the step                                                                     | `_views/tournamentSchedule.model.ts`, `_components/PhaseTimeline.tsx`                   |
+| **Event overview**                  | one header on every tab, the same height, so switching tabs moves nothing: picture, mark, name with its status pill, one line of facts (whose, when, how many, the phase: `HeroPhaseFact`), sponsors, the prize pool and actions at the end. Then the phase's lead (figures while it registers, live matches while it runs, `ResultCard` once over) and `CardColumns` 2:1. A card is as tall as its content; only one that can fill the room (`OverviewSection fill`) reaches the other column's foot | `tournaments/[slug]/_components/TournamentClientLayout.tsx`, `_views/_components/Overview*View.tsx` |
+| **Timeline with a "now"**           | the phase the tournament is in is always a step, scheduled or not (no time → "Now"); teal marks that step only                                                                     | `_views/tournamentSchedule.model.ts`, `_components/PhaseTimeline.tsx`                   |
+| **A live room's stage**             | the past, the present and the next as cards in one row, the present one wider, in the hue of whose move it is, with the clock as a thin line along its foot; a phone puts the present first, full width. The card keeps its height whatever it says, so the board below never moves under a hand about to pick, and repeats none of it                                                  | `components/draft/DraftStage.tsx`, `pregame/[encounterId]/_components/PregameStage.tsx` |
 
 ## 9. States
 
@@ -476,17 +524,15 @@ system.
   into view its figures count up and its bars, charts, cells or rows fill in
   (about a second, a short stagger at most), once per page view, never again
   on a re-scroll. A block already on screen when the page hydrates shows its
-  final state, and so does everything under reduced motion. The home's
-  numbers bento (`NumbersReveal`, §13) is the reference; a running
-  tournament's stage bar grows in (`.aqt-bar-grow`).
+  final state, and so does everything under reduced motion. The titles
+  podium (`PlatformLeaders`, through `NumbersReveal`) is the reference; a
+  running tournament's stage bar grows in (`.aqt-bar-grow`).
 - No perpetual loops — except the live pulse (`StatusDot pulse`) on
-  something that is live, and autoplay that has a pause
-  button: the home's community carousel (§13, its rail's own logic) and,
-  through `useAutoplay`, the home hero's results feed (every 4.8 s, also held
-  while off screen), the product tours (`OrganizerTabs`, every 6 s), the
+  something that is live, and autoplay that has a pause button, through
+  `useAutoplay`: the product tour (`OrganizerTabs`, every 6 s), the
   `/get-workspace` domain stepper (every 5 s) and the tournament spotlight
   (`TournamentSpotlight`: every 7 s). Each holds while hovered or focused and
-  starts stopped under reduced motion.
+  starts stopped under reduced motion. Nothing on the home moves by itself.
 - The settings page change goes through `kit/SettingsContinuation` (the old
   page lifts away in 180ms, the new one rises from where its ghost was in
   320ms; reversed going back), which says which way the reader went. A pick
@@ -561,86 +607,39 @@ system.
   never `overflow: hidden`.
 - Verify names with the browser's accessibility tree, not by reading JSX.
 
-## 13. Public marketing pages
+## 13. The home and the marketing pages
 
-`/` and `/get-workspace` keep the dark theme and teal accent. `SectionStack` is
-contained at `max-w-7xl` with responsive 56–96px section gaps. `HeroFrame
-variant="plain"` uses `--aqt-bg-2` without the accent hairline or corner glow;
-the home hero adds a near-black `135deg` gradient from `--aqt-bg-2` to
-`--aqt-bg` inside the same 1px frame.
+**`/` is the app's first screen, not a landing**: what goes on now and what the
+reader can do about it. What the platform is, its figures and its tools live on
+`/get-workspace`, `/statistics` and in the docs. The page has no visible `h1`
+(an `sr-only` one names it) and answers to the scope in the sidebar: a picked
+community or game narrows every block (`home-scope.ts`). In order:
 
-`/` is the product's landing, for players, organizers and partners alike, in
-this order:
+1. **Now** (`NowOnPlatform`): the one tournament that matters, across the full
+   width over its own picture: its status, name, community, the facts, one
+   button. While it registers, the roles it still needs (`RoleIntake`). Other
+   active ones stand beside it. With nothing active, the last tournament and
+   who won it.
+2. **The reader's own line** (`MyPanel`): their next match, then the last four
+   with their results. A guest has none.
+3. **The latest champions** (`Champions`): four finished tournaments, each told
+   by who won it, under its picture.
+4. **How the last one was decided** (`RecentResults`): the deciding series on
+   top, then the way to it, ordered by the bracket. Beside it **the most
+   titles** (`PlatformLeaders`): the top three on a podium in medal colours
+   with their main character and career, the fourth and fifth as rows.
 
-1. **The hero**: what the platform is (the h1, `text-display`, its accent
-   word teal, then the lede), the player search, the tournament list and the
-   two small links. Beside it (under it on a phone) a feed of the platform's
-   latest results (`HeroFeed`, behind its own Suspense boundary so the copy
-   never waits): the latest finals, records the leaders block does not show
-   (`LEADER_RECORDS`), and the maps of the latest series with logs, each card
-   tagged by kind. A new card slides in on top every 4.8 s; under reduced
-   motion the feed is a still list. Each read fails on its own and drops only
-   its cards.
-2. **The tournaments**, a showcase (`NowOnPlatform`): what runs first (live,
-   then open), then the newest finished ones, five in all. With nothing active
-   it is titled "Recent tournaments". The first is the featured card: its
-   picture at 16:9 under a bottom scrim, the status pill on frosted glass
-   (none for a finished one), the community, the name in the display face, a
-   running one's stage bar, then its icon facts (`FactsRow`). The other four
-   are rows, beside it from `lg` and under it below: a 16:9 thumbnail, the
-   pill while running or open, the name, the community and one icon fact.
-   Hovered, the featured card's frame turns teal with a soft glow, its picture
-   leans in (`.aqt-zoom`) and "Open tournament" fades in; a row takes the
-   overlay fill and the same picture zoom.
-3. **The platform in numbers** (`PlatformNumbers`), a bento over every
-   community and all time, the audience a partner reaches: players (the big
-   tile: the figure in `text-figure`, a dot per player with the champions in
-   gold, the teams and tournament days), tournaments with a bar per start
-   year, communities with their avatars, hours as days (past 60, weeks)
-   without a break, maps with the first installed game's mode split and most
-   played map, and encounters with finals, upsets and the average map length.
-   Each figure counts up and each chart fills once, as the bento first
-   scrolls into view (`NumbersReveal`); already on screen, or under reduced
-   motion, it shows the final state. Zero is shown; a figure the read does
-   not carry leaves its tile out; when the totals cannot be read the block is
-   absent, while any other read failing drops only its chart.
-4. **The communities**, a carousel (`DirectoryRail`) right under the figures
-   that count them: whole cards, three across from 1100px, two from 640px, one
-   on a phone; arrows and dots, swipe and drag. A card is a framed tile with
-   the showcase's hover glow, led by the community's logo (communities have no
-   banner, and a tournament's picture would only repeat the showcase): the
-   logo with a soft teal glow, the status pill while a tournament runs or
-   opens, the name, the verified custom domain, that tournament's name ("Now"
-   or "Next"), the description on one line, and the tournaments and players
-   counting up once (`NumbersReveal`). It advances
-   one card every 6 s while nobody is pointing at it, focused in it or
-   scrolled away, and stops for good once the visitor steers it; the pause
-   button restarts it. Under `prefers-reduced-motion` it starts paused. The
-   last card is a dashed teal "Your community here" linking to
-   `/get-workspace`. `#directory` is its anchor, the footer's "Communities"
-   link.
-5. **What the platform does** (`PlatformFeatures`): six rows, each a real
-   screenshot beside its audience, a title, two lines and a link: the player
-   profile and the hero ratings (players), registration, the balancer and
-   mixes, brackets (organizers), matches parsed from logs (everyone). Rows
-   alternate sides from 1024px; on a phone the screenshot comes first. The
-   window is the organizer tour's: 16:10 from the top-left, fading out at the
-   bottom. Captures come from `public/showcase/` and the 2.0.0 release notes
-   (`public/changelog/2.0.0/`, one per interface language).
-6. **Platform leaders** (`PlatformLeaders`): the titles podium (every game
-   under "all games", the game's own under one): the top three on 2-1-3
-   columns in medal colours with a crown on the first, each with their main
-   character and career line, rising 3→2→1 as the block first scrolls into
-   view, the fourth and fifth as rows. Beside it the four platform records of
-   `LEADER_RECORDS` (win streak, biggest upset, most eliminations on a map,
-   the longest map) as tiles with counting figures, linking to the records on
-   `/statistics#records`. The log records are one game's: the page's, or under
-   all games the first one installed, named in the board's line.
-7. **The organizer banner** (`OrganizerBanner`): the copy and the CTA beside
-   four feature tabs (registration, balancer and mixes, brackets, matches and
-   statistics) that switch a tilted product screenshot with a teal glow
-   (`PlatformFeatures`' captures, per interface language); the tabs advance
-   every 6 s with a progress line and a pause button. Flat on a phone.
+Every block reads behind its own Suspense boundary and fails on its own.
+
+On a community's host `/` is that community's page (`CommunityPage`), the same
+one `/workspace/<slug>` shows: its latest event's picture and its mark, what
+runs now, its champions, its figures and leaders, its statistics.
+`/communities` is the catalogue: a card per community with its tournament
+("now" or "next") and a dashed place for the reader's own.
+
+A picture card (a champion, a community, the feature) answers the pointer the
+same way: a teal frame, a soft glow under it, the picture leaning in
+(`.aqt-zoom`).
 
 Every tournament card, on the home page and in the tournament list, has a
 picture (`tournamentPicture`, `lib/tournament/art.ts`). The organizer's cover
@@ -659,7 +658,9 @@ are out, rather than flash a picture it would swap; a failed read falls
 through to the next source, and only when none has a picture is the name
 drawn. Pictures are always `alt=""`.
 
-`/get-workspace`, in order: the hero with the community form and a live
+`/get-workspace` is the landing for organizers. `SectionStack` sets its rhythm
+(`--section-gap`), `HeroFrame` frames its hero and closing banner. In order:
+the hero with the community form and a live
 preview (`CommunityPreview`: a tilted browser window whose community page
 builds from the typed name and address, the three steps under it in their
 final state), the community row (totals counting up beside up to six linked
@@ -842,7 +843,8 @@ Rules on every admin screen:
       hand-rolled spinner).
 - [ ] Skeleton matches the layout; `empty`, `error`, `filtered-empty` all
       render.
-- [ ] Checked at 390 / 768 / 1024 / 1440; no horizontal page scroll.
+- [ ] Checked at 390 / 768 / 1024 / 1440 / 1920; no horizontal page scroll,
+      one `h1`.
 - [ ] Everything interactive has hover, visible focus and an accessible name.
 - [ ] Reused the §6 primitives; nothing hand-rolled that already exists.
 - [ ] No native control outside `components/ui/`; no font or height override

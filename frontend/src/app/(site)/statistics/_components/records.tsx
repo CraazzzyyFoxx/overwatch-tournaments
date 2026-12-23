@@ -19,7 +19,7 @@ const LINK_CLASS =
   "rounded-sm text-[color:var(--aqt-fg)] transition-colors hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]";
 
 /** A record's figure as text, and the dim words saying what it counts (or `null`). */
-export function useRecordFigure(record: StatRecord, format: Formatter): { figure: string; unit: string | null } {
+function useRecordFigure(record: StatRecord, format: Formatter): { figure: string; unit: string | null } {
   const t = useTranslations("statistics.records");
   const { value } = record;
   const figure = format.number(value, { maximumFractionDigits: 0 });

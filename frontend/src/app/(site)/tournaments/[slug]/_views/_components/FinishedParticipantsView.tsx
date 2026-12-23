@@ -7,7 +7,8 @@ import { useTranslations } from "next-intl";
 import DivisionIcon from "@/components/DivisionIcon";
 import PlayerName from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
-import { CardSurface, ProfileStat } from "@/components/profile/atoms";
+import { CardSurface } from "@/components/profile/atoms";
+import { StatBand } from "@/components/site/StatBand";
 import TeamName from "@/components/TeamName";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
@@ -345,43 +346,43 @@ function DraftSummary({
   );
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <CardSurface title={t("overview.draftCard.title")}>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-          <ProfileStat
-            label={t("participants.results.captainsCount")}
-            value={draft.captains.length}
-            sub={
-              playedCaptains !== draft.captains.length
-                ? t("participants.results.played", { count: playedCaptains })
-                : undefined
-            }
-            size="md"
-          />
-          <ProfileStat label={t("participants.results.rounds")} value={draft.rounds} size="md" />
-          <ProfileStat
-            label={t("participants.results.picks")}
-            value={draft.picks.length}
-            size="md"
-          />
-          <ProfileStat label={t("participants.results.autopicks")} value={autopicks} size="md" />
-          {srs.length > 0 ? (
-            <>
-              <ProfileStat
-                label={t("participants.results.avgTeamSr")}
-                value={srOf(srs.reduce((sum, sr) => sum + sr, 0) / srs.length)}
-                size="md"
-              />
-              <ProfileStat
-                label={t("participants.results.srSpread")}
-                value={srOf(Math.max(...srs) - Math.min(...srs))}
-                sub={t("participants.results.srSpreadSub")}
-                size="md"
-              />
-            </>
-          ) : null}
-        </div>
-      </CardSurface>
+    <div className="grid gap-4 lg:grid-cols-2">
+      <StatBand
+        className="lg:col-span-full"
+        label={t("overview.draftCard.title")}
+        stats={[
+          {
+            key: "captains",
+            label: t("participants.results.captainsCount"),
+            value: draft.captains.length,
+            note:
+              playedCaptains === draft.captains.length
+                ? null
+                : t("participants.results.played", { count: playedCaptains })
+          },
+          {
+            key: "picks",
+            label: t("participants.results.picks"),
+            value: draft.picks.length,
+            note: t("participants.results.picksNote", { rounds: draft.rounds, auto: autopicks })
+          },
+          ...(srs.length > 0
+            ? [
+                {
+                  key: "sr",
+                  label: t("participants.results.avgTeamSr"),
+                  value: srOf(srs.reduce((sum, sr) => sum + sr, 0) / srs.length)
+                },
+                {
+                  key: "spread",
+                  label: t("participants.results.srSpread"),
+                  value: srOf(Math.max(...srs) - Math.min(...srs)),
+                  note: t("participants.results.srSpreadSub")
+                }
+              ]
+            : [])
+        ]}
+      />
       <CardSurface
         title={t("participants.results.strength")}
         subtitle={wideOnly(t("participants.results.strengthSub"))}

@@ -1,4 +1,5 @@
 import {
+  CHARACTER_PICK_BAN_KIND,
   characterClassOf,
   acceptedScore,
   appliedItemsByTeam,
@@ -15,13 +16,26 @@ import type {
   PregameCharacterBoard,
   PregameCharacterRound
 } from "@/disciplines/types";
-import { seatsBySlot } from "@/lib/encounter/seats";
+import { seatsBySlot, type Duel } from "@/lib/encounter/seats";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
 import type { PickBanEntry, PickBanGame, PickBanKind, PickBanState } from "@/types/tournament.types";
 
-import type { PregamePhase, PregamePhaseStatus, PregameSeriesMap } from "./PregameHeader";
-
 type ItemLookup = Record<number, PickBanItemLike | undefined>;
+
+/** One step of the round the room is on: a pick-ban, then the map's result. */
+export type PregamePhase = PickBanKind | "report" | "done";
+
+/** One map of this series, in play order. */
+export interface PregameSeriesMap {
+  /** Which map of the series this is, 1-based. */
+  round: number;
+  name: string;
+  item: PickBanItemLike | undefined;
+  /** The confirmed score; null until the map is played and reconciled. */
+  score: Duel<number> | null;
+  /** `awaiting`: the map the loop waits on, being played or not yet reported. `upcoming`: not reached. */
+  state: "played" | "awaiting" | "upcoming";
+}
 
 export interface PregameLoopState {
   /** The encounter's live seats in slot order — every per-team read below is keyed by their ids. */
@@ -44,7 +58,8 @@ export interface PregameLoopState {
   /** The map whose result the report screen collects — `null` outside it. */
   reportRound: number | null;
   phase: PregamePhase;
-  phases: PregamePhaseStatus[];
+  /** The phases a round of this encounter goes through, in order. */
+  phases: Exclude<PregamePhase, "done">[];
   /** Which map of the series the room is on. */
   round: number | null;
 }
@@ -165,11 +180,9 @@ export function derivePregameLoop(
     reportRound: pendingRound ?? freeplayRound,
     phase,
     phases: [
-      ...(mapApplies ? [{ phase: "map" as const, done: !mapPhaseOpen }] : []),
-      ...(heroApplies ? [{ phase: "hero" as const, done: !heroPhaseOpen }] : []),
-      ...(mapApplies || awaitingFreeplayReport || phase === "report"
-        ? [{ phase: "report" as const, done: phase === "done" }]
-        : [])
+      ...(mapApplies ? (["map"] as const) : []),
+      ...(heroApplies ? [CHARACTER_PICK_BAN_KIND] : []),
+      ...(mapApplies || awaitingFreeplayReport || phase === "report" ? (["report"] as const) : [])
     ],
     // During the map phase that is the round being vetoed (one past the settled
     // ones); afterwards it is the round whose map is waiting to be played. A
@@ -182,7 +195,7 @@ export function derivePregameLoop(
 }
 
 /**
- * The series' history for the header filmstrip. A confirmed game is settled
+ * The maps the series has named, for the stage. A confirmed game is settled
  * and shows its accepted score; of the rest, the first is the position the
  * loop is waiting on and every later one has not been reached yet.
  */

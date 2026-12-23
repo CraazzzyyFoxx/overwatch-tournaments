@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowLeft, ChevronDown, FileUp, ShieldAlert, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, FileUp, ShieldAlert, ShieldCheck, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 
@@ -13,7 +13,7 @@ import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
-import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { EncounterRostersModal } from "@/components/EncounterRostersModal";
 import { MatchImport } from "@/components/pick-ban/MatchImport";
 import { LogUploadDialog } from "@/components/logs/LogUploadDialog";
@@ -25,6 +25,7 @@ import type { PickBanKind } from "@/types/tournament.types";
 import { RoomChat } from "@/components/chat/RoomChat";
 import { encounterChatRoom } from "@/lib/realtime/chat-rooms";
 import {
+  CHARACTER_PICK_BAN_KIND,
   PICK_BAN_UNAVAILABLE_COPY,
   gameAtPosition,
   pickBanSeats
@@ -37,10 +38,11 @@ import { PickBanSideAssignment } from "@/components/pick-ban/PickBanSideChoice";
 import { useSideLabel } from "@/components/pick-ban/useSideLabel";
 import { FfaPregameRoom } from "./FfaPregameRoom";
 import { PregameAdminPanel } from "./PregameAdminPanel";
-import { PregameHeader } from "./PregameHeader";
 import { PregameFinalReport } from "./PregameFinalReport";
 import { PregameMapResult } from "./PregameMapResult";
 import { PregameReadiness } from "./PregameReadiness";
+import { PregameStage } from "./PregameStage";
+import { RoomSkeleton } from "./RoomSkeleton";
 import { EmptyRoomCard, UNAVAILABLE_ICON } from "./EmptyRoomCard";
 import { PickBanPanel } from "@/components/pick-ban/PickBanPanel";
 import type { PickBanAdminSlot } from "@/components/pick-ban/usePickBanController";
@@ -106,15 +108,6 @@ export function PregameRoom(props: Readonly<PregameRoomProps>) {
   );
 }
 
-function RoomSkeleton() {
-  return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(260px,1fr)_2fr]">
-      <Skeleton className="h-72 w-full rounded-xl" />
-      <Skeleton className="h-96 w-full rounded-xl" />
-    </div>
-  );
-}
-
 /**
  * Unified pre-game room: one screen for the whole pre-game loop, which runs
  * once per map of the series —
@@ -122,9 +115,10 @@ function RoomSkeleton() {
  *   map veto (this round's map) -> hero bans (for that map) -> the map is
  *   played and both captains report it -> that result opens the next map
  *
- * — until the series is decided. Both pick-ban kinds run on the same generic
- * `PickBanSession` engine, so one room renders either with the same
- * `PickBanGrid`/`PickBanStepTimeline`, and the backend keeps the loop honest:
+ * — until the series is decided. `PregameStage` stands on every one of them:
+ * the score, the maps, whose move it is. Both pick-ban kinds run on the same
+ * generic `PickBanSession` engine, so one room renders either with the same
+ * `PickBanPanel`, and the backend keeps the loop honest:
  * a map round is only appended once the previous map's result is confirmed
  * (`pick_ban_session.advance_to_next_round`), and a hero round only once its
  * map is picked (`pick_ban_session.sync_hero_rounds`).
@@ -225,6 +219,8 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
   const roomSides = heroState.sides.length > 0 ? heroState.sides : mapState.sides;
   const sideLabel = (code: string) => sideLabelOf(encounter.discipline, code);
   const sideLabels = roomSides.map(sideLabel);
+  const activeKind: PickBanKind =
+    loop.phase === CHARACTER_PICK_BAN_KIND || !loop.mapApplies ? CHARACTER_PICK_BAN_KIND : "map";
   // The readiness gate already shows both rosters inline; every later screen
   // has its pool or report there, so the rosters sit one click away instead.
   const showRostersButton = !loop.waitingOnReadiness;
@@ -234,15 +230,33 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     (viewerTeamId != null || hasWorkspacePermission(workspaceId, "log.create")) &&
     room.metadata.status === "ready" &&
     room.metadata.metadata.discipline.capabilities.log_upload;
-  const header = (
-    <>
-      <PregameHeader
+  const bans = new Map(
+    series.map((map) => [
+      map.round,
+      heroBoardForRound(
+        heroState,
+        map.round,
+        room.heroesById,
+        heroName,
+        room.characterClasses
+      ).banned.flatMap((group) => group.items)
+    ])
+  );
+  /** Every screen of the room stands under the same stage; it only says what the room waits for. */
+  const screen = (
+    children: ReactNode,
+    {
+      playing = null,
+      notice = null
+    }: Partial<Pick<ComponentProps<typeof PregameStage>, "playing" | "notice">> = {}
+  ) => (
+    <div className="flex flex-col gap-5 pb-6">
+      <PregameStage
         encounter={encounter}
-        state={loop.statesByKind[loop.phase === "hero" || !loop.mapApplies ? "hero" : "map"]}
-        activePhase={loop.phase}
-        phases={loop.phases}
-        round={loop.round}
+        loop={loop}
+        kind={activeKind}
         series={series}
+        bans={bans}
         seriesScore={
           seriesSummary != null
             ? {
@@ -251,38 +265,46 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
               }
             : null
         }
+        viewerTeamId={viewerTeamId}
+        seats={seats}
+        itemsById={room.itemsByKind[activeKind]}
+        sideLabels={sideLabels}
+        playing={playing}
+        notice={notice}
+        scrim={!seriesReport}
         returnTo={returnTo}
+        actions={
+          <>
+            {showRostersButton ? (
+              <EncounterRostersModal
+                encounterId={encounterId}
+                teamNames={[seatNameAt(0), seatNameAt(1)]}
+                trigger={
+                  <Button type="button" variant="outline">
+                    <Users aria-hidden />
+                    {t("rosters")}
+                  </Button>
+                }
+              />
+            ) : null}
+            {canUploadLog ? (
+              <LogUploadDialog
+                scope={{ tournamentId: encounter.tournament_id, encounterId }}
+                encounters={[encounter]}
+                autoUpload
+                onUploaded={room.invalidateRoom}
+                trigger={
+                  <Button type="button" variant="outline">
+                    <FileUp aria-hidden />
+                    {/* A phone's row has no room for both words beside the tournament's name. */}
+                    <span className="max-sm:sr-only">{logT("uploadAction")}</span>
+                  </Button>
+                }
+              />
+            ) : null}
+          </>
+        }
       />
-      {showRostersButton || canUploadLog ? (
-        <div className="flex flex-wrap gap-2">
-          {showRostersButton ? (
-            <EncounterRostersModal
-              encounterId={encounterId}
-              teamNames={[seatNameAt(0), seatNameAt(1)]}
-              trigger={
-                <Button type="button" variant="outline" size="sm">
-                  <Users className="h-4 w-4" aria-hidden />
-                  {t("rosters")}
-                </Button>
-              }
-            />
-          ) : null}
-          {canUploadLog ? (
-            <LogUploadDialog
-              scope={{ tournamentId: encounter.tournament_id, encounterId }}
-              encounters={[encounter]}
-              autoUpload
-              onUploaded={room.invalidateRoom}
-              trigger={
-                <Button type="button" variant="outline" size="sm">
-                  <FileUp className="h-4 w-4" aria-hidden />
-                  {logT("uploadAction")}
-                </Button>
-              }
-            />
-          ) : null}
-        </div>
-      ) : null}
       {/* A cancelled kind leaves no phase behind, so without this line the
           room simply looks like one that never had a veto — and the captains
           naming their own map have no idea why. */}
@@ -291,14 +313,14 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
           {t("cancelledNotice", { phase: t(`phase.${kind}`) })}
         </EmptyNote>
       ))}
-    </>
+      {children}
+    </div>
   );
 
   // One organizer surface per screen, on every phase — the readiness gate, the
   // board, the map report and the closing screen all need overrides, and the
   // panel picks what to offer from the sessions that exist. `grid` is only
   // non-null where a pool is actually on screen to select from.
-  const activeKind: PickBanKind = loop.phase === "hero" ? "hero" : "map";
   const adminPanel = (grid: PickBanAdminSlot | null = null) =>
     isAdmin ? (
       <Collapsible open={adminOpen} onOpenChange={setAdminOpen}>
@@ -310,7 +332,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
             className="group/trigger h-auto min-h-11 max-w-full whitespace-normal text-left"
           >
             <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden />
-            {t(adminOpen ? "admin.hideUi" : "admin.showUi")}
+            {t("admin.panel")}
             <ChevronDown className={triggerChevronClass} aria-hidden />
           </Button>
         </CollapsibleTrigger>
@@ -334,48 +356,64 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     ) : null;
 
   if (loop.waitingOnReadiness) {
-    // One real card, header and all — no skeleton column beside it. Neither
-    // session exists yet, so there is no pool and no step sequence to render,
-    // and a shimmer that can only resolve when a human clicks "I'm ready" in
-    // another browser reads as a page stuck loading.
-    return (
-      <Card>
-        <CardContent className="flex flex-col gap-5 p-5">
-          {header}
-          <PregameReadiness
-            encounter={encounter}
-            readiness={mapState.readiness}
-            viewerTeamId={room.viewerTeamId}
-            pending={room.readyPending}
-            onReady={room.markReady}
-          />
-          {adminPanel()}
-        </CardContent>
-      </Card>
+    const viewerReady = viewerTeamId != null && mapState.readiness[String(viewerTeamId)] === true;
+    return screen(
+      <>
+        <PregameReadiness encounter={encounter} />
+        {adminPanel()}
+      </>,
+      {
+        notice: {
+          title: t("notReadyTitle"),
+          hint: t("notReadyHint"),
+          yours: viewerTeamId != null && !viewerReady,
+          action:
+            viewerTeamId == null ? null : viewerReady ? (
+              <p className="flex items-center gap-2 text-body font-medium text-[color:var(--aqt-positive)]">
+                <Check className="size-4 shrink-0" aria-hidden />
+                {t("ready.confirmed")}
+              </p>
+            ) : (
+              <Button size="lg" onClick={room.markReady} disabled={room.readyPending}>
+                {room.readyPending ? <Spinner /> : null}
+                {room.readyPending ? t("ready.sending") : t("ready.button")}
+              </Button>
+            )
+        }
+      }
     );
   }
 
+  // The map the round is played on: the one waiting for its result, or -- with no veto -- the one its game names.
+  const playingRound = loop.pendingRound ?? loop.reportRound;
+  const playingGame = playingRound != null ? gameAtPosition(loop.games, playingRound) : null;
+  const playingMapId = loop.pendingMap?.item_id ?? playingGame?.map_id ?? null;
+  const playingItem = playingMapId != null ? room.mapsById[playingMapId] : undefined;
+  // Once a log names the game's mode, a map several modes share (Midtown) says which one was played.
+  const playingEncounterGame = encounter.games?.find((game) => game.position === playingRound);
+  const playingMode = modeBeyondMap(playingEncounterGame?.map, playingEncounterGame?.mode);
+  const playingName =
+    playingMapId == null
+      ? null
+      : [playingItem?.name ?? t("map.itemNumber", { id: playingMapId }), playingMode?.name]
+          .filter(Boolean)
+          .join(" · ");
+  const playing =
+    loop.phase !== "map" && playingName != null
+      ? { name: playingName, picture: playingItem?.image_path ?? null }
+      : null;
+
   if (loop.phase === "report" && loop.reportRound != null) {
-    const reportGame = gameAtPosition(loop.games, loop.reportRound);
-    const reportMapId = loop.pendingMap?.item_id ?? reportGame?.map_id ?? null;
     const reportSides = heroState.starting_sides ?? mapState.starting_sides;
-    const reportMapItem = reportMapId != null ? room.mapsById[reportMapId] : undefined;
-    const reportMapName =
-      reportMapItem?.name ??
-      (reportMapId != null ? t("map.itemNumber", { id: reportMapId }) : t("mapResult.pickMap"));
-    // Once a log names the game's mode, a map several modes share (Midtown) says which one was played.
-    const reportEncounterGame = encounter.games?.find((game) => game.position === loop.reportRound);
-    const reportMode = modeBeyondMap(reportEncounterGame?.map, reportEncounterGame?.mode);
-    return (
-      <div className="flex flex-col gap-4">
+    const reportMapName = playingName ?? t("mapResult.pickMap");
+    return screen(
+      <>
         <PregameMapResult
           encounterId={encounterId}
-          mapName={reportMode == null ? reportMapName : `${reportMapName} · ${reportMode.name}`}
-          mapImagePath={reportMapItem?.image_path ?? null}
-          round={loop.reportRound}
+          mapName={reportMapName}
           viewerTeamId={viewerTeamId}
           teams={loop.teams}
-          game={reportGame}
+          game={playingGame}
           metadata={room.metadata}
           heroBoard={heroBoardForRound(
             heroState,
@@ -406,7 +444,6 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
               invalidateKeys={[room.mapKey, room.heroKey]}
             />
           }
-          header={header}
           invalidateKeys={[room.mapKey, room.heroKey, ["encounter-detail", encounterId]]}
           mapChoices={
             loop.pendingMap == null
@@ -419,24 +456,34 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
             it, and ruling means correcting the game's result — which is in
             this panel, with no pool on screen to select from. */}
         {adminPanel()}
-      </div>
+      </>,
+      {
+        playing,
+        notice: {
+          title: reportMapName,
+          hint: t("mapResult.eyebrow"),
+          yours:
+            viewerTeamId != null &&
+            playingGame?.claims.every((claim) => claim.claimant_team_id !== viewerTeamId)
+        }
+      }
     );
   }
 
   if (loop.phase === "done") {
-    return (
-      <div className="flex flex-col gap-4">
+    return screen(
+      <>
         <PregameFinalReport
           encounter={encounter}
           viewerTeamId={viewerTeamId}
           reportable={seriesReport}
+          series={series}
           heroRounds={buildHeroRounds(heroState, series, room.heroesById, heroName, room.characterClasses)}
           metadata={room.metadata}
-          header={header}
           returnTo={returnTo}
         />
         {adminPanel()}
-      </div>
+      </>
     );
   }
 
@@ -444,17 +491,10 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
 
   if (activeState.session == null) {
     const copy = PICK_BAN_UNAVAILABLE_COPY[activeState.reason ?? "not_configured"];
-    return (
-      <div className="flex flex-col gap-4">
-        <EmptyRoomCard
-          icon={UNAVAILABLE_ICON[copy.icon]}
-          title={t(copy.titleKey)}
-          hint={t(copy.hintKey)}
-          returnTo={returnTo}
-        />
-        {adminPanel()}
-      </div>
-    );
+    return screen(adminPanel(), {
+      playing,
+      notice: { title: t(copy.titleKey), hint: t(copy.hintKey) }
+    });
   }
 
   // A per-player ban looks back at the previous map's parsed match; only the tournament room has one to read.
@@ -463,22 +503,20 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     ? (buildSeriesSlots(encounter).find((slot) => slot.index === previousRound)?.match?.id ?? null)
     : ((encounter.matches ?? []).find((match) => match.map_index === previousRound)?.id ?? null);
 
-  return (
-    <div className="flex flex-col gap-4">
-      <PickBanPanel
-        key={activeKind}
-        kind={activeKind}
-        encounterId={encounterId}
-        encounter={encounter}
-        state={activeState}
-        session={activeState.session}
-        queryKey={activeKind === "map" ? room.mapKey : room.heroKey}
-        itemsById={room.itemsByKind[activeKind]}
-        isAdmin={isAdmin && adminOpen}
-        adminPanel={adminPanel}
-        header={header}
-        previousMatchId={previousMatchId}
-      />
-    </div>
+  return screen(
+    <PickBanPanel
+      key={activeKind}
+      kind={activeKind}
+      encounterId={encounterId}
+      encounter={encounter}
+      state={activeState}
+      session={activeState.session}
+      queryKey={activeKind === "map" ? room.mapKey : room.heroKey}
+      itemsById={room.itemsByKind[activeKind]}
+      isAdmin={isAdmin && adminOpen}
+      adminPanel={adminPanel}
+      previousMatchId={previousMatchId}
+    />,
+    { playing }
   );
 }

@@ -417,7 +417,7 @@ describe("the stage switcher", () => {
     await render();
 
     expect(stageChips()).toEqual([
-      { label: `${en.tournamentDetail.mapPool.allStages}3`, pressed: true },
+      { label: en.tournamentDetail.mapPool.allStages, pressed: true },
       { label: "Group stage1", pressed: false },
       { label: "Playoff2", pressed: false }
     ]);

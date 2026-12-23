@@ -1,11 +1,11 @@
 "use client";
 
 import { Suspense, useEffect } from "react";
-import { Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { CardSurface } from "@/components/profile/atoms";
 import ComparePageHero from "@/app/(site)/users/compare/components/ComparePageHero";
+import CompareStart from "@/app/(site)/users/compare/components/CompareStart";
 import CompareFiltersPanel from "@/app/(site)/users/compare/components/CompareFiltersPanel";
 import CompareUnifiedTable, {
   CompareUnifiedTableSkeleton
@@ -230,15 +230,7 @@ const PageContent = ({ scope, initial }: Readonly<{ scope: StatsScope; initial: 
         </>
       ) : (
         <CardSurface>
-          <div
-            aria-live="polite"
-            className="flex flex-col items-center justify-center gap-3 py-16 text-center"
-          >
-            <Users className="h-10 w-10 text-[color:var(--aqt-fg-dim)]" />
-            <p className="text-sm text-[color:var(--aqt-fg-muted)]">
-              {t("users.compare.selectUserPrompt")}
-            </p>
-          </div>
+          <CompareStart onPick={(userId) => compareParams.updateParams({ user_id: userId })} />
         </CardSurface>
       )}
     </div>

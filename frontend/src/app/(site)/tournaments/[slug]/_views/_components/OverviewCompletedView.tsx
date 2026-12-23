@@ -21,20 +21,17 @@ import { getPlayerSlug } from "@/lib/player";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { TournamentInsights } from "@/lib/tournament/insights-query";
 import { prizeOfPlace, prizesBelow } from "@/lib/tournament/prizes";
-import { cn } from "@/lib/utils";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
 import type { Team } from "@/types/team.types";
 import type { StageSummary, Standings, Tournament } from "@/types/tournament.types";
 import type { CharacterPlaytime } from "@/types/user.types";
 
 import { useTournamentInsights } from "../../_hooks/useTournamentInsights";
-import { Podium, type PodiumTeam } from "../../_components/Podium";
 import { usePrizeText } from "../../_components/usePrizeText";
 import {
   aggregateBans,
   baseRole,
   isTournamentRole,
-  rankLabel,
   ROLE_ORDER,
   seriesFor,
   type TeamSeries
@@ -43,16 +40,17 @@ import {
   ELIMINATION_TYPES,
   findGrandFinal,
   findLowerFinal,
-  rosterNames,
-  tournamentDaySpan
+  rosterNames
 } from "../tournamentOverview.model";
 import {
   useTournamentRoster,
   useViewerUserId,
+  type RosterEntry,
   type TournamentRoster
 } from "../useTournamentRoster";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
 import { BansCard, TeamSeriesRow, useHeroCatalog } from "./OverviewInsightCards";
+import { ResultCard, type PodiumTeam } from "./ResultCard";
 
 type Ontology = RoleOntology | null;
 
@@ -160,7 +158,7 @@ function useCompletedPodium({
     return { id, name: entry.name, image_url, note };
   };
 
-  let podium: { first: PodiumTeam; second: PodiumTeam; third: PodiumTeam | null } | null = null;
+  let podium: { first: PodiumTeam; second: PodiumTeam; third: PodiumTeam | null; fromFinal: boolean } | null = null;
 
   if (grandFinal) {
     // A drawn final has no champion; slot 1 stands in, as it always led the card.
@@ -191,7 +189,7 @@ function useCompletedPodium({
         })
       );
     }
-    if (first && second) podium = { first, second, third };
+    if (first && second) podium = { first, second, third, fromFinal: true };
   } else if (podiumNeedsStandings && (!stage || !ELIMINATION_TYPES[stage.stage_type])) {
     // Group-only: third by standings (plan §5).
     // One row per team: across consecutive group stages a team owns several
@@ -224,7 +222,7 @@ function useCompletedPodium({
       teamById.get(ranked[2]?.team_id ?? -1) ?? ranked[2]?.team,
       note(ranked[2], false)
     );
-    if (first && second) podium = { first, second, third };
+    if (first && second) podium = { first, second, third, fromFinal: false };
   }
 
   return podium;
@@ -269,7 +267,6 @@ export function OverviewCompletedView({
   linksCard: React.ReactNode;
   prizesCard: React.ReactNode;
 }>) {
-  const t = useTranslations("tournamentDetail");
   const overviewHref = `/tournaments/${slug}`;
   const insights = useTournamentInsights(tournament);
   const podium = useCompletedPodium({
@@ -293,7 +290,6 @@ export function OverviewCompletedView({
   const grandFinal = stageId === null ? null : findGrandFinal(encounters, stageId);
   const prizePool = tournament.prize_pool;
   const prizeText = usePrizeText(prizePool);
-  const restOfPrizes = prizePool ? prizesBelow(prizePool, podium?.third ? 3 : 2) : [];
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -312,35 +308,21 @@ export function OverviewCompletedView({
         main={
           <>
             {podium ? (
-              <OverviewSection
-                title={t("overview.result.title")}
-                action={
-                  grandFinal ? (
-                    <SectionLink href={`/encounters/${grandFinal.id}`}>
-                      {t("overview.result.grandFinal")}
-                    </SectionLink>
-                  ) : null
-                }
-              >
-                <Podium
-                  first={podium.first}
-                  second={podium.second}
-                  third={podium.third}
-                  prizes={[1, 2, 3].map((place) => {
-                    const prize = prizePool ? prizeOfPlace(prizePool, place) : null;
-                    return prize ? prizeText.prize(prize) : "";
-                  })}
-                />
-                {restOfPrizes.length > 0 ? (
-                  <ul className="aqt-tnum mt-5 flex flex-wrap justify-center gap-x-6 gap-y-1 text-caption text-[color:var(--aqt-fg-muted)]">
-                    {restOfPrizes.map((row) => (
-                      <li key={row.place_from}>
-                        {prizeText.place(row)}: {prizeText.prize(row)}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </OverviewSection>
+              <ResultCard
+                {...podium}
+                champion={teams.find((team) => team.id === podium.first.id)}
+                final={podium.fromFinal ? grandFinal : null}
+                tournament={tournament}
+                ontology={ontology}
+                prizes={[1, 2, 3].map((place) => {
+                  const prize = prizePool ? prizeOfPlace(prizePool, place) : null;
+                  return prize ? prizeText.prize(prize) : "";
+                })}
+                rest={(prizePool ? prizesBelow(prizePool, podium.third ? 3 : 2) : []).map((row) => ({
+                  place: prizeText.place(row),
+                  prize: prizeText.prize(row)
+                }))}
+              />
             ) : null}
             <RoleLeadersCard
               roster={roster}
@@ -359,13 +341,6 @@ export function OverviewCompletedView({
         }
         side={
           <>
-            <NumbersCard
-              tournament={tournament}
-              encounters={encounters}
-              insights={insights}
-              heroBans={bans?.totalHeroBans}
-              series={bans?.series}
-            />
             {/* No podium to carry the prizes (an FFA league, an unfinished table): the split keeps its card. */}
             {podium ? null : prizesCard}
             {bans ? (
@@ -569,6 +544,11 @@ function RoleLeadersCard({
     return { role, rows };
   }).filter((column) => column.rows.length > 0);
   if (columns.length === 0) return null;
+  const place = ({ player }: RosterEntry) =>
+    format.number(insights.players[player.user_id]?.impact_rank?.value ?? 0, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
 
   return (
     <OverviewSection
@@ -579,98 +559,36 @@ function RoleLeadersCard({
         </SectionLink>
       }
     >
-      <div className="grid gap-5 sm:grid-cols-3">
+      <div className="grid gap-x-10 gap-y-7 sm:grid-cols-3">
         {columns.map(({ role, rows }) => (
-          <div key={role} className="min-w-0">
-            <p className="mb-2 flex items-center gap-2 text-caption font-semibold">
+          <section key={role} className="grid min-w-0 content-start gap-3">
+            <h3 className="flex items-center gap-2 text-caption font-medium text-[color:var(--aqt-fg-muted)]">
               <PlayerRoleIcon role={rows[0].player.role} ontology={ontology} size={16} decorative />
               {t(`roles.${role}`)}
-            </p>
-            <ol className="grid gap-2">
-              {rows.map(({ player, team }, index) => (
-                <li
-                  key={player.id}
-                  className="grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2"
-                >
-                  <span
-                    aria-hidden
-                    className="aqt-tnum text-label text-[color:var(--aqt-fg-faint)]"
-                  >
-                    {rankLabel(index)}
-                  </span>
-                  <span className="min-w-0">
-                    <PlayerName display={player.display} className="text-caption" />
-                    <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">
-                      {team.name}
-                    </span>
-                  </span>
-                  <span
-                    className={cn(
-                      "aqt-tnum text-caption font-semibold",
-                      index === 0 && "text-[color:var(--aqt-teal)]"
-                    )}
-                  >
-                    {format.number(insights.players[player.user_id]?.impact_rank?.value ?? 0, {
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2
-                    })}
-                  </span>
-                </li>
-              ))}
-            </ol>
-          </div>
+            </h3>
+            {/* The leader is the headline; second and third are the context under it, as on the statistics tab. */}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
+              <span className="min-w-0">
+                <PlayerName display={rows[0].player.display} className="text-ui" />
+                <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">{rows[0].team.name}</span>
+              </span>
+              <span className="aqt-tnum font-display text-title font-bold leading-none">{place(rows[0])}</span>
+            </div>
+            {rows.length > 1 ? (
+              <ol start={2} className="grid gap-1.5 border-t border-[color:var(--aqt-border)] pt-2.5">
+                {rows.slice(1).map((row, index) => (
+                  <li key={row.player.id} className="grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2">
+                    <span aria-hidden className="aqt-tnum text-label text-[color:var(--aqt-fg-faint)]">{index + 2}</span>
+                    <PlayerName display={row.player.display} className="text-caption" />
+                    <span className="aqt-tnum text-caption text-[color:var(--aqt-fg-muted)]">{place(row)}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </section>
         ))}
       </div>
       <p className="mt-4 text-label text-[color:var(--aqt-fg-dim)]">{t("stats.performanceHint")}</p>
-    </OverviewSection>
-  );
-}
-
-function NumbersCard({
-  tournament,
-  encounters,
-  insights,
-  heroBans,
-  series
-}: Readonly<{
-  tournament: Tournament;
-  encounters: readonly Encounter[];
-  insights: TournamentInsights;
-  heroBans: number | undefined;
-  series: number | undefined;
-}>) {
-  const t = useTranslations("tournamentDetail");
-  const format = useFormatter();
-  const days = tournamentDaySpan(tournament.start_date, tournament.end_date);
-  const autopicks = insights.draft?.picks.filter((pick) => pick.autopick).length ?? 0;
-  return (
-    <OverviewSection title={t("overview.numbers.title")}>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-        <ProfileStat
-          label={t("overview.numbers.matches")}
-          value={format.number(encounters.length)}
-          size="md"
-        />
-        {days !== null ? (
-          <ProfileStat label={t("overview.numbers.days")} value={days} size="md" />
-        ) : null}
-        {heroBans ? (
-          <ProfileStat
-            label={t("overview.numbers.heroBans")}
-            value={format.number(heroBans)}
-            sub={t("overview.numbers.inSeries", { count: series ?? 0 })}
-            size="md"
-          />
-        ) : null}
-        {insights.draft ? (
-          <ProfileStat
-            label={t("overview.numbers.draftPicks")}
-            value={format.number(insights.draft.picks.length)}
-            sub={t("overview.numbers.autopicks", { count: autopicks })}
-            size="md"
-          />
-        ) : null}
-      </div>
     </OverviewSection>
   );
 }
@@ -711,6 +629,10 @@ function DraftCard({
   return (
     <OverviewSection
       title={t("overview.draftCard.title")}
+      subtitle={t("overview.draftCard.size", {
+        picks: draft.picks.length,
+        auto: draft.picks.filter((pick) => pick.autopick).length
+      })}
       action={
         <SectionLink href={`${overviewHref}/participants`}>
           {t("overview.draftCard.allPicks")}

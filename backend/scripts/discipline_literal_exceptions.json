@@ -2162,36 +2162,6 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/PregameHeader.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "export type PregamePhase = \"map\" | \"hero\" | \"report\" | \"done\";",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/PregameRoom.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "state={loop.statesByKind[loop.phase === \"hero\" || !loop.mapApplies ? \"hero\" : \"map\"]}",
-      "count": 2,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/PregameRoom.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const activeKind: PickBanKind = loop.phase === \"hero\" ? \"hero\" : \"map\";",
-      "count": 2,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
       "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/PregameRoom.tsx",
       "rule": "catalog-label",
       "token": "hero",
@@ -2246,16 +2216,6 @@
       "rule": "catalog-label",
       "token": "hero",
       "context": "? \"hero\"",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/pregameRoom.model.ts",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "...(heroApplies ? [{ phase: \"hero\" as const, done: !heroPhaseOpen }] : []),",
       "count": 1,
       "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
       "owner": "P9",
@@ -2325,7 +2285,7 @@
       "path": "frontend/src/app/(site)/users/compare/components/ComparePageHero.tsx",
       "rule": "catalog-label",
       "token": "hero",
-      "context": "<ToggleGroupItem value=\"hero\" className=\"flex-1 whitespace-nowrap\">",
+      "context": "<ToggleGroupItem value=\"hero\" className=\"flex-1 whitespace-nowrap sm:flex-none\">",
       "count": 1,
       "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
       "owner": "P9",
@@ -2395,7 +2355,7 @@
       "path": "frontend/src/app/(site)/users/heroes-compare/components/HeroLeaderboardContent.tsx",
       "rule": "catalog-label",
       "token": "hero_id",
-      "context": "const heroId = searchParams.get(\"hero_id\") ? Number(searchParams.get(\"hero_id\")) : undefin",
+      "context": "const chosenHeroId = searchParams.get(\"hero_id\") ? Number(searchParams.get(\"hero_id\")) : undefined;",
       "count": 2,
       "reason": "P1 legacy catalog URL compatibility: old hero/map/gamemode ids in retained browser params",
       "owner": "P9",
@@ -2782,50 +2742,10 @@
       "remove_when": "identifier is migrated with its data/URL"
     },
     {
-      "path": "frontend/src/components/pick-ban/CharacterBansBoard.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "<PickBanItemThumb kind=\"hero\" item={champion.item} name={champion.name} size={22} muted />",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/components/pick-ban/CharacterBansBoard.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "<PickBanItemThumb kind=\"hero\" item={action.item} name={action.name} size={26} muted={isBan} />",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/components/pick-ban/PickBanDraftTray.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const slotShape = kind === \"hero\" ? \"w-[30px] rounded-full\" : \"w-10 rounded-md\";",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
       "path": "frontend/src/components/pick-ban/PickBanDraftTray.tsx",
       "rule": "catalog-label",
       "token": "hero",
       "context": "kind === \"hero\" ? \"rounded-full\" : \"rounded-md\"",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/components/pick-ban/PickBanGrid.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "kind === \"hero\" && roundGroups ? (currentRound ?? roundGroups.at(-1)?.round ?? null) : nul",
       "count": 1,
       "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
       "owner": "P9",
@@ -2842,40 +2762,10 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
-      "path": "frontend/src/components/pick-ban/PickBanGrid.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "kind === \"hero\" && (classFilter !== null || needle !== \"\")",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/components/pick-ban/PickBanGrid.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const renderTile = kind === \"hero\" ? heroTile : tile;",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
       "path": "frontend/src/components/pick-ban/PickBanItemThumb.tsx",
       "rule": "catalog-label",
       "token": "hero",
       "context": "shape={kind === \"hero\" ? \"square\" : \"wide\"}",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/components/pick-ban/PickBanTargetBoard.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "<PickBanItemThumb kind=\"hero\" item={assigned} name={assignedName} size={32} />",
       "count": 1,
       "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
       "owner": "P9",
@@ -3420,16 +3310,6 @@
       "reason": "not a game branch: the cache namespace of deadlock-api's item assets, and query keys must live in the domain factory (no-restricted-syntax)",
       "owner": "module",
       "remove_when": "item assets come from another source"
-    },
-    {
-      "path": "frontend/src/app/(site)/(home)/_components/home-records.ts",
-      "rule": "stat-code",
-      "token": "eliminations",
-      "context": "export const LEADER_RECORDS = [\"win_streak\", \"biggest_upset\", \"eliminations\", \"longest_map\"]",
-      "count": 1,
-      "reason": "wire identifier: a stats.StatRecord code (the platform records feed), not a stat definition",
-      "owner": "P9",
-      "remove_when": "the home leaders block reads its featured records from the API"
     },
     {
       "path": "frontend/src/app/(site)/tournaments/[slug]/_views/TournamentStatsPage.tsx",

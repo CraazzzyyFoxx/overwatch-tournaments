@@ -53,5 +53,10 @@ export const userQueryKeys = {
   compare: (subjectUserId: KeyPart, axis: UserAxis, discipline: string, filters: unknown) =>
     ["user-stats", subjectUserId, axis, discipline, "compare", filters] as const,
   characterCompare: (subjectUserId: KeyPart, axis: UserAxis, discipline: string, filters: unknown) =>
-    ["user-stats", subjectUserId, axis, discipline, "character-compare", filters] as const
+    ["user-stats", subjectUserId, axis, discipline, "character-compare", filters] as const,
+  /** The signed-in player's ranks in the sidebar card, of one game across every community. */
+  sidebarRanks: (userId: KeyPart, discipline: string | null) =>
+    ["user-stats", userId, "all", discipline, "sidebar-ranks"] as const,
+  /** Players offered by the site's command palette for the typed text. */
+  paletteSearch: (query: string) => ["users", "palette", query] as const
 };

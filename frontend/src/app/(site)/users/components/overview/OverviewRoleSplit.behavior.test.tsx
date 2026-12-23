@@ -40,10 +40,10 @@ function render() {
 describe("profile role split", () => {
   it("includes every leaf and unassigned maps in parent totals and pool shares", () => {
     const html = render();
-    expect(html).toContain("10W · 20L");
+    expect(html).toContain("10–20");
     expect(html).toContain("33.3%");
     expect(html).toContain("75.0%");
-    expect(html).toContain("5W · 5L");
+    expect(html).toContain("5–5");
     expect(html).toContain("25.0%");
   });
 

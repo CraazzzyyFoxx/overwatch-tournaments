@@ -3,7 +3,6 @@
 import { LayoutGrid, List } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { FilterChip } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { getTournamentStatusMeta } from "@/lib/tournament/status";
@@ -76,8 +75,8 @@ const TournamentsFilters = ({
        width line, and sort beside the view toggle. From `md` it is the single
        toolbar row again. Below `md` every control is 40px: the 32px toolbar
        row is under the touch minimum. */
-    <Card className="flex flex-col gap-2.5 p-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
-      <div className="-mx-2.5 flex items-center gap-x-5 gap-y-2 overflow-x-auto px-2.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
+    <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
+      <div className="flex items-center gap-x-5 gap-y-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
         <div
           role="group"
           aria-label={t("common.status")}
@@ -165,7 +164,7 @@ const TournamentsFilters = ({
           </ToggleGroupItem>
         </ToggleGroup>
       </div>
-    </Card>
+    </div>
   );
 };
 

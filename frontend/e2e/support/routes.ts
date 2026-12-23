@@ -112,6 +112,7 @@ export const ROUTES: PageRoute[] = [
   site("achievements", () => "/achievements"),
   site("achievements/[id]", (d) => `/achievements/${d.achievementId}`),
   site("changelog", () => "/changelog"),
+  site("communities", () => "/communities"),
   site("docs", () => "/docs"),
   site("docs/[section]", () => "/docs/players"),
   site("docs/[section]/[slug]", () => "/docs/players/quickstart"),
@@ -150,7 +151,7 @@ export const ROUTES: PageRoute[] = [
   { file: "balancer/mix/page.tsx", access: "public", url: () => "/balancer/mix" },
   { file: "balancer/mix/[gameId]/page.tsx", access: "public", url: (d) => `/balancer/mix/${d.mixId}` },
   { file: "balancer/mix/[gameId]/lobby/[letter]/page.tsx", access: "public", url: (d) => `/balancer/mix/${d.mixId}/lobby/a` },
-  { file: "draft/[id]/page.tsx", access: "public", url: (d) => `/draft/${d.draft.id}` },
+  { file: "(site)/draft/[id]/page.tsx", access: "public", url: (d) => `/draft/${d.draft.id}` },
 
   // ── admin ─────────────────────────────────────────────────────────────
   admin("", () => "/admin"),

@@ -1,11 +1,13 @@
 import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 
-import { HeroCoord, PageHero } from "@/components/site/PageHero";
+import { PageHero } from "@/components/site/PageHero";
 import { MoreLink, SectionStack } from "@/components/site/open-layout";
 import { ServerGameScopeNotice } from "@/components/workspace/ServerGameScopeNotice";
 import { resolveServerPageGame } from "@/lib/site/discipline-server";
+import { isTenantHost } from "@/lib/site/tenant-host";
 
+import { PlatformNumbers, PlatformNumbersSkeleton } from "../(home)/_components/PlatformNumbers";
 import { HeroMetaSection, HeroMetaSkeleton } from "./_components/HeroMetaSection";
 import { MapsSection, MapsSkeleton } from "./_components/MapsSection";
 import { OverallFigures, OverallFiguresSkeleton } from "./_components/OverallFigures";
@@ -25,7 +27,7 @@ type Param = string | string[] | undefined;
 export default async function StatisticsPage({
   searchParams
 }: Readonly<{ searchParams: Promise<{ discipline?: Param; sort?: Param; q?: Param; page?: Param }> }>) {
-  const [t, params] = await Promise.all([getTranslations("statistics"), searchParams]);
+  const [t, params, tenant] = await Promise.all([getTranslations("statistics"), searchParams, isTenantHost()]);
   const { init, resolution } = await resolveServerPageGame("multi", params.discipline);
   const page = resolution?.game ?? null;
   const boards = page?.kind === "all" || page?.kind === "game";
@@ -37,16 +39,18 @@ export default async function StatisticsPage({
 
   return (
     <SectionStack>
-      <PageHero
-        eyebrow={<HeroCoord>{t("eyebrow")}</HeroCoord>}
-        title={t("title")}
-        lede={t("description")}
-        stamp={
-          <Suspense fallback={<OverallFiguresSkeleton />}>
-            <OverallFigures />
-          </Suspense>
-        }
-      />
+      <PageHero title={t("title")} />
+
+      {/* A community's own host counts the community alone; the platform's block has no such reading. */}
+      {tenant ? (
+        <Suspense fallback={<OverallFiguresSkeleton />}>
+          <OverallFigures />
+        </Suspense>
+      ) : (
+        <Suspense fallback={<PlatformNumbersSkeleton />}>
+          <PlatformNumbers />
+        </Suspense>
+      )}
 
       <ServerGameScopeNotice initial={init} />
 

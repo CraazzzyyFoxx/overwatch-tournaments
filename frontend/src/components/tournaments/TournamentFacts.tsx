@@ -51,7 +51,7 @@ export function tournamentFacts(
   >,
   t: Translate,
   format: Formatter,
-  now: number | null
+  now: number | null = Date.now()
 ): TournamentFact[] {
   const start = new Date(tournament.start_date);
   const dateTime = start.toISOString();
@@ -78,7 +78,8 @@ export function tournamentFacts(
   const facts: TournamentFact[] = [
     { kind: "dates", text: formatDateRange(format, start, tournament.end_date), dateTime }
   ];
-  if (tournament.participants_count !== null) {
+  // Zero players in a played tournament is a roster nobody entered, not a count.
+  if (tournament.participants_count) {
     facts.push({
       kind: "players",
       text: t("tournamentsList.card.playersCount", { count: tournament.participants_count })
@@ -91,7 +92,7 @@ export function tournamentFacts(
 }
 
 /** One fact after its icon. */
-export function IconFact({ fact }: Readonly<{ fact: TournamentFact }>) {
+function IconFact({ fact }: Readonly<{ fact: TournamentFact }>) {
   const Icon = FACT_ICON[fact.kind];
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">

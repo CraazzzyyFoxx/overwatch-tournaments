@@ -31,7 +31,7 @@ const STACK_ID = "dock-stack";
 // while one is mounted AND runs under this stack: the stack stands on it
 // rather than over the controls it carries.
 const STACK_CLASS =
-  "fixed bottom-[calc(1rem+var(--dock-lift,0px))] end-4 z-40 flex flex-col-reverse items-end gap-3 supports-[padding:max(0px)]:mb-[max(0px,env(safe-area-inset-bottom))]";
+  "fixed bottom-[calc(1rem+var(--dock-lift,0px)+var(--aqt-bottom-nav-h))] end-4 z-40 flex flex-col-reverse items-end gap-3 supports-[padding:max(0px)]:mb-[max(0px,env(safe-area-inset-bottom))]";
 
 /**
  * The floating glass every surface over arbitrary page content shares — a dock,

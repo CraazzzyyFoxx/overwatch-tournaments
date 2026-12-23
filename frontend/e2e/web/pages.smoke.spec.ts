@@ -20,7 +20,7 @@ import { createUser, type TestUser } from "../support/users";
 
 const APP_DIR = path.join(import.meta.dirname, "..", "..", "src", "app");
 const WORKSPACE_COOKIE = "owt-workspace-id";
-const NOT_FOUND_TITLE = "That route is off the board.";
+const NOT_FOUND_TITLE = "Page not found";
 
 /** Two full-roster teams in a generated single-elimination stage: one open encounter. */
 async function seedBracket(api: Api, tournamentId: number) {

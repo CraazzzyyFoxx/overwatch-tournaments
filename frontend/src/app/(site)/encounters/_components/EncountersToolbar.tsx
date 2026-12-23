@@ -6,7 +6,6 @@ import { ChartColumn, List, X } from "lucide-react";
 import { useFormatter } from "@/lib/datetime/client";
 import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -88,14 +87,13 @@ export function EncountersToolbar({
 
   return (
     <div className="z-30 -mx-4 bg-[color:var(--aqt-bg)]/95 px-4 py-2 backdrop-blur md:sticky md:top-[var(--aqt-header-h)] md:-mx-6 md:px-6 xl:-mx-10 xl:px-10">
-      <Card asChild>
         <section
           aria-label={t("encounters.toolbar.label")}
-          className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 p-2.5 md:flex md:flex-col md:items-stretch"
+          className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 md:flex md:flex-col md:items-stretch"
         >
           <div className="contents md:flex md:flex-wrap md:items-center md:gap-2">
             {/* Phone: one horizontally scrollable row rather than segments wrapping under each other. */}
-            <div className="-mx-2.5 min-w-0 overflow-x-auto px-2.5 [scrollbar-width:none] max-md:order-1 max-md:col-span-3 [&::-webkit-scrollbar]:hidden md:mx-0 md:overflow-visible md:px-0">
+            <div className="min-w-0 overflow-x-auto [scrollbar-width:none] max-md:order-1 max-md:col-span-3 [&::-webkit-scrollbar]:hidden md:mx-0 md:overflow-visible md:px-0">
               <ToggleGroup
                 variant="pill"
                 size="sm"
@@ -216,7 +214,6 @@ export function EncountersToolbar({
             />
           </div>
         </section>
-      </Card>
     </div>
   );
 }

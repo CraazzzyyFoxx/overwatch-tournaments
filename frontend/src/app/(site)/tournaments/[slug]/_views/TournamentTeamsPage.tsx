@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { PersonLabel } from "@/components/PlayerName";
 import { TournamentTeamCard } from "@/components/TournamentTeamCard";
+import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { FilterChip } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import {
@@ -28,7 +29,7 @@ import { TournamentPageState } from "../_components/TournamentPageState";
 import { TournamentTeamsSkeleton } from "../_components/TournamentSkeletons";
 import { UpdatingBadge } from "../_components/UpdatingBadge";
 import { ViewSegment, readViewParam } from "../_components/ViewSegment";
-import { TeamListRow } from "./_components/TeamListRow";
+import { TeamListHead, TeamListRow } from "./_components/TeamListRow";
 import {
   compareTeams,
   MARK_CLASS,
@@ -153,7 +154,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
                   onValueChange={(value) => setParams({ q: value || null })}
                   label={t("tournamentDetail.teams.searchLabel")}
                   placeholder={t("tournamentDetail.teams.searchPlaceholder")}
-                  containerClassName="w-[11rem]"
+                  containerClassName="w-[12.5rem]"
                   className="py-1"
                 />
                 <Select
@@ -166,7 +167,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
                   <SelectTrigger
                     aria-label={t("tournamentDetail.sortTeams")}
                     size="sm"
-                    className="w-[10.5rem]"
+                    className="w-[12.5rem]"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -284,12 +285,14 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
               })}
             </div>
           ) : (
-            <div className="space-y-2">
+            <Card className="overflow-hidden">
+              <TeamListHead tournament={tournament} hasPlacement={hasPlacement} />
               {visibleTeams.map((team) => (
                 <TeamListRow
                   key={team.id}
                   team={team}
                   tournament={tournament}
+                  hasPlacement={hasPlacement}
                   slug={slug}
                   record={records?.get(team.id) ?? null}
                   needle={needle}
@@ -300,7 +303,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
                   ontology={ontology}
                 />
               ))}
-            </div>
+            </Card>
           )}
         </>
       )}

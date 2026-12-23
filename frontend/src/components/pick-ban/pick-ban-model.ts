@@ -284,7 +284,7 @@ export function pickBanReserveMap(session: PickBanSession | null): Map<number, n
  * maps". Each piece is null/false when it adds nothing, so the caller never
  * renders "×1" or a lifetime on a step that has no ban to outlive the map.
  */
-export interface PickBanStepSummary {
+interface PickBanStepSummary {
   action: PickBanStepAction;
   /** The acting participations (`EncounterTeam.id`), in resolved order; empty for an engine-resolved step. */
   actors: number[];
@@ -317,38 +317,7 @@ export function stepSummary(step: PickBanResolvedStep): PickBanStepSummary {
   };
 }
 
-export interface PickBanStepRoundGroup {
-  /** The round (map-of-the-series) these steps resolve; 1-based. */
-  round: number;
-  steps: PickBanResolvedStep[];
-}
-
-/**
- * The resolved sequence split across the rounds it resolves, or null for a
- * flat (non-progressive) session.
- *
- * Each step carries its own `round` now, so the grouping is read straight off
- * the sequence instead of being inferred from how many pool entries a round
- * has — a blind step takes five items from each side in ONE step, and the old
- * entry-counting split would have torn that round apart.
- */
-export function stepRoundGroups(
-  sequence: PickBanResolvedStep[]
-): PickBanStepRoundGroup[] | null {
-  const byRound = new Map<number, PickBanResolvedStep[]>();
-  for (const step of sequence) {
-    if (step.round == null) continue;
-    const bucket = byRound.get(step.round);
-    if (bucket) bucket.push(step);
-    else byRound.set(step.round, [step]);
-  }
-  if (byRound.size === 0) return null;
-  return [...byRound.entries()]
-    .sort(([left], [right]) => left - right)
-    .map(([round, steps]) => ({ round, steps }));
-}
-
-export interface PickBanRoundGroup {
+interface PickBanRoundGroup {
   /** The round (map-of-the-series) this group resolves; 1-based. */
   round: number;
   entries: PickBanEntry[];
@@ -374,23 +343,6 @@ export function poolRoundGroups(pool: PickBanEntry[]): PickBanRoundGroup[] | nul
   return [...byRound.entries()]
     .sort(([left], [right]) => left - right)
     .map(([round, entries]) => ({ round, entries }));
-}
-
-export type PickBanRoundState = "current" | "resolved" | "upcoming";
-
-/**
- * Where `group` stands, given the server's `current_round`.
- *
- * `current_round` is null for a completed sequence as well as a flat one, so
- * "resolved" is decided by the group having nothing left to act on rather
- * than by comparing against it.
- */
-export function roundState(
-  group: PickBanRoundGroup,
-  currentRound: number | null
-): PickBanRoundState {
-  if (group.round === currentRound) return "current";
-  return group.entries.some((entry) => entry.status === "available") ? "upcoming" : "resolved";
 }
 
 // ─── Submissions ────────────────────────────────────────────────────────────
@@ -531,32 +483,6 @@ export function carriedBanEntries(pool: PickBanEntry[], round: number | null): P
 /** Everything banned for `round`, carried bans included — what the lobby has to disable. */
 export function bannedEntries(pool: PickBanEntry[], round: number | null): PickBanEntry[] {
   return pool.filter((entry) => entry.status === "banned" && inRound(entry, round));
-}
-
-/**
- * Ids of the bans in `groups` that no longer bind `round`, the round in force.
- *
- * A round's board carries exactly the earlier bans whose `lifetime` still
- * covers it, each naming its origin round, so an earlier ban is active iff
- * `round` holds a ban of the same item from the same origin. The origin
- * matters: a hero can be banned again once an earlier ban on it ran out.
- */
-export function expiredBanIds(groups: PickBanRoundGroup[], round: number): Set<number> {
-  const origin = (entry: PickBanEntry) => `${entry.carried_from_round ?? entry.round}:${entry.item_id}`;
-  const active = new Set(
-    groups
-      .find((group) => group.round === round)
-      ?.entries.filter((entry) => entry.status === "banned")
-      .map(origin)
-  );
-  const expired = new Set<number>();
-  for (const group of groups) {
-    if (group.round >= round) continue;
-    for (const entry of group.entries) {
-      if (entry.status === "banned" && !active.has(origin(entry))) expired.add(entry.id);
-    }
-  }
-  return expired;
 }
 
 export type PickBanStatusLabelKey = `status.${PickBanEntryStatus | "remaining"}`;

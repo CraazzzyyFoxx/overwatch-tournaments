@@ -35,7 +35,7 @@ export function ClosingCta() {
   }
 
   return (
-    <HeroFrame variant="plain">
+    <HeroFrame plain>
       {/* The organizer banner's corner bloom. */}
       <span
         aria-hidden

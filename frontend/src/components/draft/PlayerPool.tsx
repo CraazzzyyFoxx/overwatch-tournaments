@@ -1,26 +1,27 @@
 "use client";
 
-import { useMemo, useRef, useState, type CSSProperties } from "react";
-import { AlertCircle, AlertTriangle } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { ArrowDown, ArrowUp } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
+import { HandleLabel } from "@/components/HandleLabel";
+import { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
+import { RankCrest } from "@/components/RankCrest";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Combobox, ComboboxCheck } from "@craazzzyyfoxx/admin-kit/ui/combobox";
-import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
+import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
-  draftSummary,
   poolRoleColumns,
   roleMarket,
   type PlayerFit,
   type QueueControls,
+  type RoleMarket,
   type RoomSelection,
   type TeamView
 } from "@/lib/draft/room-model";
@@ -35,8 +36,9 @@ import {
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { tint } from "@/lib/colors";
 import { roleTint, showsRoles, slotCodeOrder, type RoleOntology } from "@/lib/roster/ontology";
+import { roleOf } from "@/lib/roster/role-ref";
 import { cn } from "@/lib/utils";
-import type { DraftBoard, DraftPickOptionsResponse, DraftRole } from "@/types/draft.types";
+import type { DraftBoard, DraftPick, DraftPickOptionsResponse, DraftPlayer, DraftRole } from "@/types/draft.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 import { getHeroIconUrl } from "@/lib/player";
 
@@ -50,6 +52,8 @@ interface PlayerPoolProps {
   teamViews: ReadonlyMap<number, TeamView>;
   /** Team the viewer selects for; null → read-only rows and no fit column. */
   actingTeam: TeamView | null;
+  /** The acting team is the viewer's own, not one an organizer picks for. */
+  actingIsMine: boolean;
   selection: RoomSelection | null;
   profileId: number | null;
   onSelect: (playerId: number, role: DraftRole) => void;
@@ -70,6 +74,191 @@ interface PlayerPoolProps {
   bottomInset: number;
 }
 
+interface Tile {
+  key: DraftPoolRoleFilter;
+  label: string;
+  count: number;
+  role: DraftRole | null;
+  market?: RoleMarket;
+}
+
+/** A role as a filter and as a market: who is left on it against the seats still open for it. */
+function RoleTile({
+  tile,
+  active,
+  ontology,
+  onPress
+}: Readonly<{ tile: Tile; active: boolean; ontology: RoleOntology | null; onPress: () => void }>) {
+  const t = useTranslations("draftRedesign");
+  const { market } = tile;
+  const hue = tile.role ? roleTint(ontology, tile.role) : "var(--aqt-teal)";
+  const supply = market ? market.primary + market.secondary : 0;
+  const reach = market ? Math.max(market.openSlots, supply, 1) : 1;
+  const barColor = market?.deficit ? "var(--aqt-rose)" : hue;
+  // Shortage is a fact, not a hue: the word carries it, the colour only repeats it.
+  const shortage = market?.deficit ? "deficit" : market?.tight ? "tight" : null;
+  const title = market
+    ? `${t("pool.market.title", {
+        role: tile.label,
+        open: market.openSlots,
+        primary: market.primary,
+        secondary: market.secondary
+      })}${shortage ? ` ${t(`pool.market.${shortage}`)}` : ""}`
+    : undefined;
+  return (
+    <RowButton
+      aria-pressed={active}
+      aria-label={t("pool.chip.aria", { label: tile.label, count: tile.count })}
+      title={title}
+      onClick={onPress}
+      className="relative flex min-w-0 flex-col justify-center gap-0.5 overflow-hidden rounded-lg border px-2 py-2 text-left"
+      style={{
+        borderColor: active ? tint(hue, 60) : "var(--aqt-border-2)",
+        background: active ? tint(hue, 14) : "var(--aqt-overlay-2)"
+      }}
+    >
+      <span className="flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
+        {tile.role && <PlayerRoleIcon role={tile.role} ontology={ontology} size={16} decorative />}
+        <span className="truncate">{tile.label}</span>
+      </span>
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
+        <b className="text-ui font-semibold tabular-nums text-[color:var(--aqt-fg)]">{tile.count}</b>
+        {market ? (
+          <span
+            className={cn(
+              "truncate text-label tabular-nums",
+              market.deficit
+                ? "font-medium text-[color:var(--aqt-rose-text)]"
+                : market.tight
+                  ? "font-medium text-[color:var(--aqt-amber)]"
+                  : "text-[color:var(--aqt-fg-dim)]"
+            )}
+          >
+            {shortage
+              ? t(`pool.market.${shortage}Label`)
+              : t("pool.tile.slots", { count: market.openSlots })}
+          </span>
+        ) : null}
+      </span>
+      {market ? (
+        <span aria-hidden className="absolute inset-x-0 bottom-0 flex h-[3px] bg-[color:var(--aqt-overlay-3)]">
+          <span style={{ width: `${(market.primary / reach) * 100}%`, background: barColor }} />
+          <span style={{ width: `${(market.secondary / reach) * 100}%`, background: tint(barColor, 45) }} />
+        </span>
+      ) : null}
+    </RowButton>
+  );
+}
+
+function SortHead({
+  label,
+  active,
+  ascending = false,
+  onPress
+}: Readonly<{ label: string; active: boolean; ascending?: boolean; onPress: () => void }>) {
+  const Arrow = ascending ? ArrowUp : ArrowDown;
+  return (
+    <Button
+      type="button"
+      variant="link"
+      size="inline"
+      aria-pressed={active}
+      onClick={onPress}
+      className={cn(
+        "justify-self-start gap-1 font-medium max-sm:min-h-9",
+        active ? "text-[color:var(--aqt-fg)]" : "text-[color:var(--aqt-fg-dim)]"
+      )}
+    >
+      {label}
+      {active ? <Arrow aria-hidden className="size-3.5" /> : null}
+    </Button>
+  );
+}
+
+/** A finished draft as it happened: every pick in order, whom it brought, on what rating, to which team. */
+function PickList({
+  rows,
+  picks,
+  filtered,
+  teamViews,
+  profileId,
+  divisionGrid,
+  ontology,
+  onOpenProfile
+}: Readonly<{
+  rows: readonly DraftPlayer[];
+  picks: ReadonlyMap<number, DraftPick>;
+  /** A filtered list has gaps, so it drops the round heads. */
+  filtered: boolean;
+  teamViews: ReadonlyMap<number, TeamView>;
+  profileId: number | null;
+  divisionGrid: DivisionGrid;
+  ontology: RoleOntology | null;
+  onOpenProfile: (playerId: number) => void;
+}>) {
+  const t = useTranslations("draftRedesign");
+  const named = showsRoles(ontology);
+  return (
+    <ol aria-label={t("stage.results.picks")}>
+      {rows.map((player, index) => {
+        const pick = picks.get(player.id);
+        const previous = index > 0 ? picks.get(rows[index - 1].id) : undefined;
+        const opensRound = !filtered && pick != null && pick.round_no !== previous?.round_no;
+        const team = player.drafted_by_team_id == null ? undefined : teamViews.get(player.drafted_by_team_id)?.team;
+        const how = pick?.is_admin_override ? t("badge.override") : pick?.is_autopick ? t("badge.auto") : null;
+        return (
+          <li key={player.id}>
+            {opensRound ? (
+              <h3 className="border-b border-[color:var(--aqt-border)] px-4 pb-2 pt-4 text-caption font-semibold text-[color:var(--aqt-fg-muted)]">
+                {t("stage.round", { n: pick.round_no })}
+              </h3>
+            ) : null}
+            <RowButton
+              data-player-name={player.id}
+              aria-current={profileId === player.id ? "true" : undefined}
+              title={t("pool.row.open")}
+              onClick={() => onOpenProfile(player.id)}
+              // On a phone the team stands under the name: side by side both were cut to a letter.
+              className="grid min-h-13 w-full grid-cols-[28px_20px_minmax(0,1fr)_72px] items-center gap-x-2.5 border-b border-[color:var(--aqt-border)] px-4 py-1.5 text-left sm:min-h-11 sm:grid-cols-[28px_20px_minmax(0,1.1fr)_72px_minmax(0,1fr)] sm:py-0"
+            >
+              <span className="text-caption tabular-nums text-[color:var(--aqt-fg-dim)] max-sm:row-span-2">
+                {pick?.overall_no ?? "—"}
+              </span>
+              <span className="flex max-sm:row-span-2">
+                {named && pick?.target_role ? (
+                  <PlayerRoleIcon role={roleOf(pick.target_role)} ontology={ontology} size={18} />
+                ) : null}
+              </span>
+              <span className="flex min-w-0 items-baseline gap-2">
+                <PersonLabel display={player.display} tag="hidden" className="text-body font-semibold" />
+                {how ? (
+                  <span
+                    title={pick?.is_admin_override ? t("teams.history.overrideTitle") : t("teams.history.autoTitle")}
+                    className="shrink-0 text-label text-[color:var(--aqt-fg-dim)]"
+                  >
+                    {how}
+                  </span>
+                ) : null}
+              </span>
+              <RankCrest
+                rank={pick?.target_rank_value ?? player.effective_rank}
+                grid={divisionGrid}
+                size={20}
+                showValue
+                className="text-caption text-[color:var(--aqt-fg-muted)] max-sm:row-span-2"
+              />
+              <HandleLabel
+                handle={team?.name ?? t("unknownTeam")}
+                className="text-body text-[color:var(--aqt-fg-muted)] max-sm:col-start-3 max-sm:row-start-2 max-sm:text-caption"
+              />
+            </RowButton>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 export function PlayerPool({
   board,
   pool,
@@ -77,6 +266,7 @@ export function PlayerPool({
   onViewParamsChange,
   teamViews,
   actingTeam,
+  actingIsMine,
   selection,
   profileId,
   onSelect,
@@ -110,10 +300,6 @@ export function PlayerPool({
     [session.roster_shape, board.players, ontology]
   );
   const market = useMemo(() => (named ? roleMarket(board, teamViews) : []), [named, board, teamViews]);
-  const summary = useMemo(
-    () => (finished ? draftSummary(board, teamViews) : null),
-    [finished, board, teamViews]
-  );
   const heroOptions = useMemo(() => {
     const seen = new Map<string, string | null>();
     for (const player of pool.filtered) {
@@ -125,38 +311,54 @@ export function PlayerPool({
       .map(([slug, imagePath]) => ({ slug, imagePath }))
       .sort((left, right) => left.slug.localeCompare(right.slug));
   }, [pool.filtered]);
-  const rows = useMemo(
+  const matching = useMemo(
     () =>
       heroFilter.size === 0
         ? pool.filtered
         : pool.filtered.filter((player) => allPlayerHeroes(player).some((hero) => heroFilter.has(hero.slug))),
     [pool.filtered, heroFilter]
   );
+  // Once the draft is over the list is its picks, in the order they were made.
+  const pickByPlayer = useMemo(
+    () =>
+      new Map(
+        board.picks.flatMap((pick) => (pick.picked_player_id == null ? [] : [[pick.picked_player_id, pick] as const]))
+      ),
+    [board.picks]
+  );
+  const rows = useMemo(() => {
+    if (!finished) return matching;
+    const order = (player: DraftPlayer) => pickByPlayer.get(player.id)?.overall_no ?? Number.MAX_SAFE_INTEGER;
+    return [...matching].sort((left, right) => order(left) - order(right));
+  }, [finished, matching, pickByPlayer]);
 
   const tabCounts: Record<DraftPoolTab, number> = {
     available: pool.available.length,
     shortlist: pool.shortlist.length,
     all: pool.all.length
   };
-  // Counts answer "who is left per role"; once the draft is over nobody is, and the chips are plain filters.
-  const chips: { key: DraftPoolRoleFilter; label: string; count: number | null; role: DraftRole | null }[] = [
+  const marketByRole = new Map(market.map((entry) => [entry.role, entry]));
+  // "Who is left per role"; once the draft is over nobody is, and the tiles are plain filters. A second press lifts one.
+  const tiles: Tile[] = [
     ...(actingTeam
       ? [
           {
             key: "need" as const,
-            label: t("pool.chip.need", { team: actingTeam.team.name }),
+            label: actingIsMine ? t("pool.tile.fits") : t("pool.chip.need", { team: actingTeam.team.name }),
             count: pool.needCount ?? 0,
             role: null
           }
         ]
       : []),
-    { key: "all", label: t("pool.chip.all"), count: finished ? null : pool.available.length, role: null },
     ...(named
       ? columns.map((role) => ({
           key: role,
           label: slotLabel(role),
-          count: finished ? null : (pool.roleCounts[role] ?? 0),
-          role
+          count: finished
+            ? board.picks.filter((pick) => pick.picked_player_id != null && roleOf(pick.target_role) === role).length
+            : (pool.roleCounts[role] ?? 0),
+          role,
+          market: finished ? undefined : marketByRole.get(role)
         }))
       : [])
   ];
@@ -182,81 +384,39 @@ export function PlayerPool({
     >
       <Card asChild className="flex min-w-0 flex-col overflow-clip xl:h-full">
         <section aria-labelledby={headingId}>
-          <div className="flex flex-col gap-3 border-b border-[color:var(--aqt-border)] px-4 pb-3 pt-3.5">
-            <div className="flex flex-wrap items-center gap-3.5">
-              <h2 id={headingId} className="font-onest text-heading font-semibold">
-                {t("pool.title")}
-              </h2>
+          <h2 id={headingId} className="sr-only">
+            {t("pool.title")}
+          </h2>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-[color:var(--aqt-border)] px-4 pt-1">
+            <TabsList aria-label={t("pool.tabsLabel")} className="w-auto border-b-0">
+              {DRAFT_POOL_TABS.filter((entry) =>
+                // A finished draft has nobody available and nothing left to queue: only everyone remains.
+                finished ? entry === "all" : entry !== "shortlist" || queue != null
+              ).map((entry) => (
+                <TabsTrigger key={entry} value={entry} badge={tabCounts[entry]} className="h-11">
+                  {finished ? t("stage.results.picks") : t(`pool.tab.${entry}`)}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <div className="ms-auto flex min-w-0 flex-[1_1_190px] items-center justify-end gap-1.5 py-1.5">
               <SearchField
                 ref={searchRef}
                 label={t("pool.search")}
                 defaultValue={viewParams.query}
                 onChange={(event) => onViewParamsChange({ query: event.target.value })}
                 placeholder={t("pool.search")}
-                containerClassName="ml-auto min-w-[180px] flex-[0_1_280px]"
+                containerClassName="min-w-0 flex-1"
                 className="max-sm:h-11"
               />
-            </div>
-            <TabsList aria-label={t("pool.tabsLabel")}>
-              {DRAFT_POOL_TABS.filter((entry) =>
-                // A finished draft has nobody available and nothing left to queue: only everyone remains.
-                finished ? entry === "all" : entry !== "shortlist" || queue != null
-              ).map((entry) => (
-                <TabsTrigger key={entry} value={entry} badge={tabCounts[entry]} className="max-sm:h-11">
-                  {t(`pool.tab.${entry}`)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <FilterChipGroup label={t("pool.roleFilter")}>
-                {chips.map((chip) => (
-                  <FilterChip
-                    key={chip.key}
-                    active={viewParams.role === chip.key}
-                    accent={chip.role ? roleTint(ontology, chip.role) : undefined}
-                    aria-label={
-                      chip.count == null ? undefined : t("pool.chip.aria", { label: chip.label, count: chip.count })
-                    }
-                    count={chip.count}
-                    onClick={() => onViewParamsChange({ role: chip.key })}
-                    className="min-h-11 max-w-full sm:min-h-8"
-                  >
-                    {chip.role && <PlayerRoleIcon role={chip.role} ontology={ontology} size={17} decorative />}
-                    <span className="truncate">{chip.label}</span>
-                  </FilterChip>
-                ))}
-              </FilterChipGroup>
-              <div className="ml-auto flex items-center gap-1">
-                <span id={`${headingId}-sort`} className="mr-1 text-label font-medium text-[color:var(--aqt-fg-faint)]">
-                  {t("pool.sortLabel")}
-                </span>
-                <ToggleGroup
-                  variant="pill"
-                  size="sm"
-                  value={viewParams.sort}
-                  onValueChange={(sort) => onViewParamsChange({ sort: sort as DraftViewParams["sort"] })}
-                  aria-labelledby={`${headingId}-sort`}
-                >
-                  {(["rank", "name"] as const).map((sort) => (
-                    <ToggleGroupItem key={sort} value={sort} className="min-h-11 sm:min-h-0">
-                      {t(`pool.sort.${sort}`)}
-                    </ToggleGroupItem>
-                  ))}
-                </ToggleGroup>
-                {/* Uncontrolled: it stays open while heroes are toggled. */}
+              {heroOptions.length > 0 ? (
+                /* Uncontrolled: it stays open while heroes are toggled. */
                 <Combobox
                   trigger={
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant={heroFilter.size > 0 ? "accent" : "outline"}
                       size="sm"
-                      className={cn(
-                        "min-h-11 rounded-[7px] px-2.5 sm:min-h-7",
-                        heroFilter.size > 0
-                          ? "bg-[color:var(--aqt-overlay-3)] text-[color:var(--aqt-fg)]"
-                          : "text-[color:var(--aqt-fg-muted)]"
-                      )}
+                      className="shrink-0 max-sm:h-11"
                     >
                       {t("heroFilter")}
                       {heroFilter.size > 0 && <span className="tabular-nums">{heroFilter.size}</span>}
@@ -288,176 +448,97 @@ export function PlayerPool({
                     ))}
                   </CommandGroup>
                 </Combobox>
-              </div>
+              ) : null}
             </div>
-
-            {market.length > 0 && !finished && (
-              <ul
-                aria-label={t("pool.market.label")}
-                className="grid gap-x-[18px] gap-y-3"
-                style={{ gridTemplateColumns: `repeat(auto-fit, minmax(min(100%, 200px), 1fr))` }}
-              >
-                {market.map((entry) => {
-                  const supply = entry.primary + entry.secondary;
-                  const denominator = Math.max(entry.openSlots, supply, 1);
-                  const barColor = entry.deficit ? "var(--aqt-rose)" : roleTint(ontology, entry.role);
-                  const roleLabel = slotLabel(entry.role);
-                  // Shortage is a fact, not a hue: the icon + word carry it, the colour only repeats it.
-                  const shortage = entry.deficit ? "deficit" : entry.tight ? "tight" : null;
-                  const ShortageIcon = entry.deficit ? AlertTriangle : AlertCircle;
-                  const title = `${t("pool.market.title", {
-                    role: roleLabel,
-                    open: entry.openSlots,
-                    primary: entry.primary,
-                    secondary: entry.secondary
-                  })}${shortage ? ` ${t(`pool.market.${shortage}`)}` : ""}`;
-                  return (
-                    <li key={entry.role} title={title}>
-                      <span className="sr-only">{title}</span>
-                      <div
-                        className="flex flex-wrap items-center gap-x-[7px] gap-y-0.5 text-body text-[color:var(--aqt-fg-muted)]"
-                        aria-hidden="true"
-                      >
-                        <PlayerRoleIcon role={entry.role} ontology={ontology} size={17} decorative />
-                        <span className="min-w-0 truncate">{roleLabel}</span>
-                        <span className="shrink-0 whitespace-nowrap tabular-nums">
-                          {t("pool.market.slots", { count: entry.openSlots })}
-                        </span>
-                        {shortage && (
-                          <span
-                            className={cn(
-                              "flex shrink-0 items-center gap-1 font-medium",
-                              entry.deficit ? "text-[color:var(--aqt-rose-text)]" : "text-[color:var(--aqt-amber)]"
-                            )}
-                          >
-                            <ShortageIcon className="h-[15px] w-[15px]" aria-hidden="true" />
-                            {t(`pool.market.${shortage}Label`)}
-                          </span>
-                        )}
-                        <span
-                          className={cn(
-                            "ml-auto shrink-0 whitespace-nowrap font-semibold tabular-nums",
-                            entry.deficit
-                              ? "text-[color:var(--aqt-rose-text)]"
-                              : entry.tight
-                                ? "text-[color:var(--aqt-amber)]"
-                                : "text-[color:var(--aqt-fg)]"
-                          )}
-                        >
-                          {entry.secondary > 0
-                            ? t("pool.market.supplyWithSecondary", {
-                                primary: entry.primary,
-                                secondary: entry.secondary,
-                                total: supply
-                              })
-                            : t("pool.market.supply", { primary: entry.primary, total: supply })}
-                        </span>
-                      </div>
-                      <div
-                        className="mt-[7px] flex h-[5px] overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]"
-                        aria-hidden="true"
-                      >
-                        <span style={{ width: `${(entry.primary / denominator) * 100}%`, background: barColor }} />
-                        <span
-                          style={{
-                            width: `${(entry.secondary / denominator) * 100}%`,
-                            background: tint(barColor, 45)
-                          }}
-                        />
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
           </div>
 
-          {summary && (
-            <div className="border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] px-5 py-[18px]">
-              <h3 className="font-onest text-ui font-semibold">{t("pool.summary.title")}</h3>
-              <dl className="mt-3.5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-                {[
-                  {
-                    key: "spread" as const,
-                    value: summary.spread == null ? "—" : String(Math.round(summary.spread)),
-                    sub: t("pool.summary.spreadSub")
-                  },
-                  { key: "offRole" as const, value: String(summary.offRole), sub: t("pool.summary.offRoleSub") },
-                  {
-                    key: "autopicks" as const,
-                    value: String(summary.autopicks),
-                    sub: t("pool.summary.autopicksSub", { total: summary.picks })
-                  },
-                  { key: "overrides" as const, value: String(summary.overrides), sub: t("pool.summary.overridesSub") }
-                ].map((tile) => (
-                  <div key={tile.key} className="flex flex-col">
-                    <dt className="text-label font-medium text-[color:var(--aqt-fg-faint)]">
-                      {t(`pool.summary.${tile.key}`)}
-                    </dt>
-                    <dd className="mt-1 font-onest text-headline font-bold tabular-nums">{tile.value}</dd>
-                    <dd className="mt-0.5 text-caption text-[color:var(--aqt-fg-muted)]">{tile.sub}</dd>
-                  </div>
-                ))}
-              </dl>
+          {tiles.length > 0 ? (
+            <div
+              role="group"
+              aria-label={t("pool.roleFilter")}
+              className="grid grid-cols-[repeat(auto-fit,minmax(92px,1fr))] gap-2 border-b border-[color:var(--aqt-border)] px-4 py-3"
+            >
+              {tiles.map((tile) => (
+                <RoleTile
+                  key={tile.key}
+                  tile={tile}
+                  active={viewParams.role === tile.key}
+                  ontology={ontology}
+                  onPress={() => onViewParamsChange({ role: viewParams.role === tile.key ? "all" : tile.key })}
+                />
+              ))}
             </div>
-          )}
+          ) : null}
 
           <TabsContent
             value={tab}
-            className="mt-0 min-h-0 flex-1 ring-offset-0 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)] focus-visible:ring-offset-0 xl:scroll-pb-[var(--draft-layer-h,0px)] xl:overflow-y-auto"
-            style={{ "--pool-roles": `${Math.max(columns.length, 1)}fr`, paddingBottom: bottomInset } as CSSProperties}
+            // `relative` keeps the rows' screen-reader text inside the box: unanchored it would stretch the page.
+            className="@container/pool relative mt-0 min-h-0 flex-1 ring-offset-0 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)] focus-visible:ring-offset-0 xl:scroll-pb-[var(--draft-layer-h,0px)] xl:overflow-y-auto"
+            style={{ paddingBottom: bottomInset }}
           >
-            <div
-              aria-hidden="true"
-              className={cn(
-                POOL_GRID,
-                eyebrowClass("muted"),
-                "sticky top-[var(--draft-tabs-h,0px)] z-10 hidden border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-4 py-2 sm:grid"
-              )}
-            >
-              <span>{t("pool.col.player")}</span>
-              <span
-                className="grid gap-1.5"
-                style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}
+            {finished || rows.length === 0 ? null : (
+              <div
+                className={cn(
+                  POOL_GRID,
+                  "sticky top-[var(--draft-tabs-h,0px)] z-10 h-9 items-center border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-4 text-caption text-[color:var(--aqt-fg-dim)]"
+                )}
               >
-                {named && columns.map((role) => (
-                  <span key={role} className="flex min-w-0 items-center gap-1.5" style={{ color: roleTint(ontology, role) }}>
-                    <PlayerRoleIcon role={role} ontology={ontology} size={16} decorative />
-                    <span className="truncate">{slotLabel(role)}</span>
-                  </span>
-                ))}
-              </span>
-              <span className="text-right">{actingTeam && t("pool.col.fit")}</span>
-              <span />
-            </div>
+                <SortHead
+                  label={t("pool.col.player")}
+                  active={viewParams.sort === "name"}
+                  ascending
+                  onPress={() => onViewParamsChange({ sort: "name" })}
+                />
+                <SortHead
+                  label={t("rank")}
+                  active={viewParams.sort === "rank"}
+                  onPress={() => onViewParamsChange({ sort: "rank" })}
+                />
+                <span className="truncate text-right">{actingTeam && t("pool.col.fit")}</span>
+                <span />
+              </div>
+            )}
 
             {rows.length > 0 ? (
-              <div role="list" aria-label={t("pool.title")}>
-                {rows.map((player) => (
-                  <PoolRow
-                    key={player.id}
-                    player={player}
-                    columns={columns}
-                    tab={tab}
-                    roleFilter={viewParams.role}
-                    teamViews={teamViews}
-                    actingTeam={actingTeam}
-                    selectedRole={selection?.playerId === player.id ? selection.role : null}
-                    isProfile={profileId === player.id}
-                    fit={fit?.get(player.id)}
-                    queue={queue}
-                    queueEditable={queueEditable}
-                    options={options}
-                    safetyRequired={safetyRequired}
-                    divisionGrid={divisionGrid}
-                    ontology={ontology}
-                    idPrefix={headingId}
-                    onSelect={onSelect}
-                    onOpenProfile={onOpenProfile}
-                    onPrefetchCard={onPrefetchCard}
-                  />
-                ))}
-              </div>
+              finished ? (
+                <PickList
+                  rows={rows}
+                  picks={pickByPlayer}
+                  filtered={filtersOn}
+                  teamViews={teamViews}
+                  profileId={profileId}
+                  divisionGrid={divisionGrid}
+                  ontology={ontology}
+                  onOpenProfile={onOpenProfile}
+                />
+              ) : (
+                <div role="list" aria-label={t("pool.title")}>
+                  {rows.map((player) => (
+                    <PoolRow
+                      key={player.id}
+                      player={player}
+                      columns={columns}
+                      tab={tab}
+                      roleFilter={viewParams.role}
+                      teamViews={teamViews}
+                      actingTeam={actingTeam}
+                      selectedRole={selection?.playerId === player.id ? selection.role : null}
+                      isProfile={profileId === player.id}
+                      fit={fit?.get(player.id)}
+                      queue={queue}
+                      queueEditable={queueEditable}
+                      options={options}
+                      safetyRequired={safetyRequired}
+                      divisionGrid={divisionGrid}
+                      ontology={ontology}
+                      idPrefix={headingId}
+                      onSelect={onSelect}
+                      onOpenProfile={onOpenProfile}
+                      onPrefetchCard={onPrefetchCard}
+                    />
+                  ))}
+                </div>
+              )
             ) : (
               <PoolEmpty
                 kind={

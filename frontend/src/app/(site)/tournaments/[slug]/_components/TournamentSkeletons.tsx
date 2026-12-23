@@ -1,14 +1,10 @@
 "use client";
 
 import React from "react";
-import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 
-import { PageHero } from "@/components/site/PageHero";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-
-import { isTournamentOverviewPath } from "./tournament-section-nav";
 
 /** A row of controls standing in for a toolbar. */
 const CONTROLS = "flex min-w-0 max-w-full items-center gap-2 overflow-hidden py-0.5";
@@ -86,48 +82,22 @@ function TournamentPageSkeletonLayout({ children }: Readonly<{ children: React.R
 
 export function TournamentShellSkeleton() {
   const t = useTranslations();
-  // The resolved shell draws the full hero on the overview and a one-row header
-  // on every other section (see `TournamentClientLayout`). Without the same
-  // split here the fallback stood ~220px tall in front of a ~60px header, and
-  // every direct load of a section jumped once the overview resolved. The slug
-  // is not known yet, so the route SHAPE answers it.
-  const isOverview = isTournamentOverviewPath(usePathname());
-
   return (
     <SkeletonRegion variant="shell" message={t("common.loading")}>
       <div className="min-w-0 space-y-4 text-body">
-        {isOverview ? (
-          <PageHero
-            align="start"
-            eyebrow={<Skeleton style={{ width: "14rem", height: "0.65rem" }} />}
-            title={<Skeleton style={{ width: "min(28rem, 70vw)", height: "2.4rem" }} />}
-            meta={<Skeleton style={{ width: "6.5rem", height: "1.5rem" }} />}
-            stamp={
-              <span className="grid gap-1.5">
-                <Skeleton style={{ width: "4rem", height: "0.65rem" }} />
-                <Skeleton style={{ width: "11rem", height: "1.9rem" }} />
-                <Skeleton style={{ width: "15rem", height: "0.8rem" }} />
-              </span>
-            }
-          />
-        ) : (
-          /* The compact header's own box: 40px mark, name, state, in the same
-             framed row at the same height. */
-          <div
-            className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-2)] px-3 py-2.5 sm:px-4"
-            data-shell-region="compact-header"
-          >
-            <Skeleton style={{ width: "2.5rem", height: "2.5rem", flex: "0 0 auto" }} />
-            <Skeleton style={{ width: "min(18rem, 50vw)", height: "1.25rem" }} />
-            <Skeleton style={{ width: "5rem", height: "1.25rem", flex: "0 0 auto" }} />
+        <div className="flex items-center gap-4 pb-2 md:gap-5 md:pt-5">
+          <Skeleton className="size-16 shrink-0 rounded-2xl max-sm:hidden md:size-[88px]" />
+          <div className="grid gap-3">
+            <Skeleton style={{ width: "min(24rem, 70vw)", height: "2.4rem" }} />
+            <Skeleton style={{ width: "min(20rem, 60vw)", height: "0.9rem" }} />
           </div>
-        )}
+        </div>
 
         <div
-          className="sticky top-14 z-40 min-w-0 max-w-full bg-[linear-gradient(180deg,var(--aqt-bg)_78%,transparent)] pt-2"
+          className="min-w-0 max-w-full pt-2"
           data-shell-region="tabs"
         >
-          <div className="grid w-full min-w-0 max-w-full grid-cols-[2rem_minmax(0,1fr)_2rem] items-stretch border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)]/96">
+          <div className="grid w-full min-w-0 max-w-full grid-cols-[2rem_minmax(0,1fr)_2rem] items-stretch border-b border-[color:var(--aqt-border-2)]">
             <Skeleton style={{ width: "2rem", height: "2.75rem" }} />
             <div className={CONTROLS}>
               {Array.from({ length: 6 }, (_, index) => (

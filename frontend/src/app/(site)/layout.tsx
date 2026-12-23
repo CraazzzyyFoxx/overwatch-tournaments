@@ -1,7 +1,6 @@
 import React from "react";
 import { cookies, headers } from "next/headers";
-import Header from "@/components/Header";
-import { Footer } from "@/components/Footer";
+import { SiteShell } from "@/components/site/SiteShell";
 import { FloatStack } from "@/components/notifications/FloatStack";
 import disciplineService from "@/services/discipline.service";
 import notificationService from "@/services/notification.service";
@@ -11,6 +10,7 @@ import {
   DISMISSED_ANNOUNCEMENTS_COOKIE,
   withoutDismissedAnnouncements
 } from "@/lib/notifications/announcement-dismissed";
+import { SIDEBAR_COOKIE_NAMES, SITE_SHELL_WIDE_COOKIE, parseSidebarOpenCookie } from "@/lib/site/sidebar-cookies";
 import { deriveWorkspacePalette } from "@/lib/workspace/theme";
 import { InstalledGames } from "@/components/workspace/InstalledGames";
 import { WorkspaceThemeSync } from "@/components/workspace/WorkspaceThemeSync";
@@ -85,29 +85,34 @@ export default async function SiteLayout({
         <div className="site-theme min-h-screen w-full" style={style}>
           <WorkspaceHostLock workspaceId={tenantMode && workspace ? workspace.id : null} />
           <WorkspaceThemeSync />
-          <div className="mx-auto h-full w-full max-w-site px-4 md:px-6 xl:px-10">
-            <Header
-              tenantMode={tenantMode}
-              tenantWorkspace={
-                tenantMode && workspace
-                  ? { id: workspace.id, name: workspace.name, icon_url: workspace.icon_url }
-                  : undefined
-              }
-            />
-            <FloatStack
-              initialAnnouncements={withoutDismissedAnnouncements(
-                announcements,
-                cookieStore.get(DISMISSED_ANNOUNCEMENTS_COOKIE)?.value
-              )}
-              tenantWorkspaceId={tenantMode && workspace ? workspace.id : null}
-              // A community's own host speaks for the community, not for the platform's releases.
-              release={tenantMode ? null : releaseForCard(cookieStore.get(RELEASE_SEEN_COOKIE)?.value)}
-            />
-            <main id="main-content" tabIndex={-1} className="flex flex-col gap-4 pt-5 md:gap-8">
-              {children}
-            </main>
-            <Footer tenant={tenantMode ? workspace : null} />
-          </div>
+          <SiteShell
+            tenantMode={tenantMode}
+            tenantWorkspace={
+              tenantMode && workspace
+                ? {
+                    id: workspace.id,
+                    name: workspace.name,
+                    icon_url: workspace.icon_url,
+                    discord_url: workspace.discord_url,
+                    twitch_url: workspace.twitch_url,
+                    boosty_url: workspace.boosty_url
+                  }
+                : undefined
+            }
+            sidebarPinned={parseSidebarOpenCookie(cookieStore.get(SIDEBAR_COOKIE_NAMES.site)?.value)}
+            wideHint={cookieStore.get(SITE_SHELL_WIDE_COOKIE)?.value === "1"}
+          >
+            {children}
+          </SiteShell>
+          <FloatStack
+            initialAnnouncements={withoutDismissedAnnouncements(
+              announcements,
+              cookieStore.get(DISMISSED_ANNOUNCEMENTS_COOKIE)?.value
+            )}
+            tenantWorkspaceId={tenantMode && workspace ? workspace.id : null}
+            // A community's own host speaks for the community, not for the platform's releases.
+            release={tenantMode ? null : releaseForCard(cookieStore.get(RELEASE_SEEN_COOKIE)?.value)}
+          />
         </div>
       </InstalledGames>
     </ZoneIntlProvider>

@@ -54,7 +54,6 @@ const MatchesTable = ({
   const t = useTranslations();
   const headers = [
     t("users.matches.colTournament"),
-    t("users.matches.colStage"),
     t("users.matches.colMatch"),
     t("users.matches.colScore"),
     t("common.characters"),
@@ -135,7 +134,7 @@ const MatchesTable = ({
               ))}
               {encounters.length === 0 ? (
                 <TableRow className="hover:bg-transparent">
-                  <TableCell colSpan={8} className="px-3.5 py-10 text-center text-[color:var(--aqt-fg-dim)]">
+                  <TableCell colSpan={7} className="px-3.5 py-10 text-center text-[color:var(--aqt-fg-dim)]">
                     {t("users.matches.noMatches")}
                   </TableCell>
                 </TableRow>

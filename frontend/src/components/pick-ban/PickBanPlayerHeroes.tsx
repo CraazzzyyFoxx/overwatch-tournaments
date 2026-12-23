@@ -11,6 +11,7 @@ import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import encounterService from "@/services/encounter.service";
 
+/** The heroes an opponent played on the previous map, in portraits: what a ban against them is weighed on. */
 export function PickBanPlayerHeroes({
   playerId,
   matchId
@@ -30,54 +31,43 @@ export function PickBanPlayerHeroes({
       ?.flatMap((seat) => seat.team?.players ?? [])
       .find((candidate) => candidate.id === playerId)?.user_id ?? null;
 
-  const status = (text: string) => (
-    <p role="status" className="text-xs text-[color:var(--aqt-fg-muted)]">
-      {text}
-    </p>
-  );
-  const retry = (refetch: () => unknown, busy: boolean) => (
-    <div className="flex flex-wrap items-center gap-2">
-      {status(t("error"))}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={busy}
-        onClick={() => void refetch()}
-      >
-        {t("retry")}
-      </Button>
-    </div>
-  );
-
-  let body;
-  if (matchId == null) {
-    body = <p className="text-xs text-[color:var(--aqt-fg-muted)]">{t("noLog")}</p>;
-  } else if (history.isPending || (match && metadata.isPending)) {
-    body = (
-      <div role="status" className="flex flex-wrap gap-2">
+  // Nothing to look back at (the first map, no parsed log) is not worth a line per player.
+  if (matchId == null) return null;
+  if (history.isPending || (match && metadata.isPending)) {
+    return (
+      <div role="status" className="flex gap-1">
         <span className="sr-only">{t("loading")}</span>
-        {[0, 1, 2].map((chip) => (
-          <Skeleton key={chip} aria-hidden className="h-9 w-24 rounded-lg" />
+        {[0, 1, 2].map((hero) => (
+          <Skeleton key={hero} aria-hidden className="size-6 rounded-full" />
         ))}
       </div>
     );
-  } else if (history.isError) {
-    body = retry(history.refetch, history.isFetching);
-  } else if (metadata.isError) {
-    body = retry(metadata.refetch, metadata.isFetching);
-  } else if (match && metadata.data) {
-    body = (
-      <DisciplineWidget
-        discipline={match.discipline}
-        load={loadMatchUI}
-        slot="matchCharacters"
-        capabilities={metadata.data.discipline.capabilities}
-        props={{ match, userId, metadata: metadata.data }}
-        fallback={<p className="text-xs text-[color:var(--aqt-fg-muted)]">{t("empty")}</p>}
-      />
+  }
+  if (history.isError || metadata.isError) {
+    const read = history.isError ? history : metadata;
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        title={t("error")}
+        className="pointer-events-auto"
+        disabled={read.isFetching}
+        onClick={() => void read.refetch()}
+      >
+        {t("retry")}
+      </Button>
     );
   }
-
-  return <div className="min-w-0 px-3 pb-2.5">{body}</div>;
+  if (!match || !metadata.data) return null;
+  return (
+    <DisciplineWidget
+      discipline={match.discipline}
+      load={loadMatchUI}
+      slot="matchCharacters"
+      capabilities={metadata.data.discipline.capabilities}
+      props={{ match, userId, metadata: metadata.data }}
+      fallback={null}
+    />
+  );
 }

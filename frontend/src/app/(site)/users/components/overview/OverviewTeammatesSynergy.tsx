@@ -47,7 +47,7 @@ const OverviewTeammatesSynergy = ({ teammates, totalCount, totalMaps }: Props) =
       action={
         <Dialog>
           <DialogTrigger asChild>
-            <Button variant="link" size="inline" className="[&_svg]:size-3">
+            <Button variant="link" size="inline" className="gap-1 text-caption [&_svg]:size-3">
               {t("common.all")}
               <ArrowRight aria-hidden />
             </Button>

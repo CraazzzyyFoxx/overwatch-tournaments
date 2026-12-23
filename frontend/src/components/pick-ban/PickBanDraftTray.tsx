@@ -14,6 +14,7 @@ import type {
   PickBanSubmissionItem
 } from "@/types/tournament.types";
 
+import { CHARACTER_PICK_BAN_KIND } from "./pick-ban-model";
 import type { PickBanItemLike } from "./PickBanGrid";
 import { PickBanItemThumb } from "./PickBanItemThumb";
 
@@ -105,16 +106,16 @@ export function PickBanDraftTray({
   const lockable = !locked && !dirty && issues.length === 0;
   const emptySlots = Math.max(0, step.count - items.length);
   // Same box the thumb draws: heroes are circles, maps 4:3 stills.
-  const slotShape = kind === "hero" ? "w-[30px] rounded-full" : "w-10 rounded-md";
+  const slotShape = kind === CHARACTER_PICK_BAN_KIND ? "size-8.5 rounded-full" : "h-8.5 w-11 rounded-md";
 
   return (
-    <div data-pick-ban-draft className="flex min-w-0 flex-col gap-1.5 sm:items-end">
-      <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
+    <div data-pick-ban-draft className="flex min-w-0 grow flex-col gap-1.5 sm:grow-0 sm:items-end">
+      <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:flex-nowrap sm:gap-3.5">
         {opponentTeamId != null ? (
           <span
             data-opponent-progress={opponentProgress?.filled ?? 0}
             className={cn(
-              "whitespace-nowrap text-xs",
+              "whitespace-nowrap text-caption",
               opponentProgress?.locked
                 ? "text-[color:var(--aqt-positive)]"
                 : "text-[color:var(--aqt-fg-muted)]"
@@ -130,63 +131,70 @@ export function PickBanDraftTray({
           </span>
         ) : null}
 
-        <ul aria-label={t("draft.title")} className="flex flex-wrap items-center gap-1.5">
-          {items.map((item, index) => {
-            const name = itemsById[item.item_id]?.name ?? t(`${kind}.itemNumber`, { id: item.item_id });
-            const forPlayer =
-              item.target_player_id != null ? targetName(item.target_player_id) : null;
-            const label =
-              forPlayer != null ? `${name} ${t("draft.forPlayer", { player: forPlayer })}` : name;
-            const thumb = (
-              <PickBanItemThumb kind={kind} item={itemsById[item.item_id]} name={name} size={30} />
-            );
-            return (
-              <li key={`${item.item_id}-${index}`} data-draft-item={item.item_id} className="flex">
-                {locked ? (
-                  thumb
-                ) : (
-                  <RowButton
-                    aria-label={t("draft.remove", { item: label })}
-                    onClick={() => onRemove(index)}
-                    className={cn("group relative flex w-auto", kind === "hero" ? "rounded-full" : "rounded-md")}
-                  >
-                    {thumb}
-                    <span
-                      aria-hidden
-                      className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-[color:var(--aqt-card)] text-[color:var(--aqt-fg-faint)] ring-1 ring-[color:var(--aqt-border-2)] group-hover:text-[color:var(--aqt-rose)] group-focus-visible:text-[color:var(--aqt-rose)]"
+        {/* A per-player step keeps its slots on the players' board; here their count is enough. */}
+        {step.target != null ? (
+          <span className="whitespace-nowrap text-body font-semibold tabular-nums">
+            {`${items.length} / ${step.count}`}
+          </span>
+        ) : (
+          <ul aria-label={t("draft.title")} className="flex flex-wrap items-center gap-1.5">
+            {items.map((item, index) => {
+              const name = itemsById[item.item_id]?.name ?? t(`${kind}.itemNumber`, { id: item.item_id });
+              const forPlayer =
+                item.target_player_id != null ? targetName(item.target_player_id) : null;
+              const label =
+                forPlayer != null ? `${name} ${t("draft.forPlayer", { player: forPlayer })}` : name;
+              const thumb = (
+                <PickBanItemThumb kind={kind} item={itemsById[item.item_id]} name={name} size={34} />
+              );
+              return (
+                <li key={`${item.item_id}-${index}`} data-draft-item={item.item_id} className="flex">
+                  {locked ? (
+                    thumb
+                  ) : (
+                    <RowButton
+                      aria-label={t("draft.remove", { item: label })}
+                      onClick={() => onRemove(index)}
+                      className={cn("group relative flex w-auto", kind === "hero" ? "rounded-full" : "rounded-md")}
                     >
-                      <X className="h-3 w-3" />
-                    </span>
-                  </RowButton>
+                      {thumb}
+                      <span
+                        aria-hidden
+                        className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full bg-[color:var(--aqt-card)] text-[color:var(--aqt-fg-faint)] ring-1 ring-[color:var(--aqt-border-2)] group-hover:text-[color:var(--aqt-rose)] group-focus-visible:text-[color:var(--aqt-rose)]"
+                      >
+                        <X className="h-3 w-3" />
+                      </span>
+                    </RowButton>
+                  )}
+                </li>
+              );
+            })}
+            {Array.from({ length: emptySlots }, (_, index) => (
+              <li
+                key={`empty-${index}`}
+                aria-hidden
+                className={cn(
+                  "shrink-0 border border-dashed border-[color:var(--aqt-border-3)]",
+                  slotShape
                 )}
-              </li>
-            );
-          })}
-          {Array.from({ length: emptySlots }, (_, index) => (
-            <li
-              key={`empty-${index}`}
-              aria-hidden
-              className={cn(
-                "h-[30px] shrink-0 border border-dashed border-[color:var(--aqt-border-2)]",
-                slotShape
-              )}
-            />
-          ))}
-        </ul>
+              />
+            ))}
+          </ul>
+        )}
 
         {locked ? (
-          <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium text-[color:var(--aqt-positive)]">
+          <span className="flex items-center gap-1.5 whitespace-nowrap text-body font-medium text-[color:var(--aqt-positive)]">
             <Lock className="h-3.5 w-3.5" aria-hidden />
             {t("draft.lockedWaiting", { team: opponentName })}
           </span>
         ) : (
           <Button
-            size="sm"
-            className="min-h-11 flex-1 sm:flex-initial"
+            size="lg"
+            className="flex-1 sm:flex-initial"
             disabled={!lockable || locking}
             onClick={onLock}
           >
-            {locking ? <Spinner className="mr-2" /> : <Lock className="mr-2 h-4 w-4" aria-hidden />}
+            {locking ? <Spinner /> : <Lock aria-hidden />}
             {t("draft.lock")}
           </Button>
         )}
@@ -195,7 +203,7 @@ export function PickBanDraftTray({
       {issues.length > 0 && !locked ? (
         <ul data-draft-issues className="flex flex-col gap-0.5 sm:items-end">
           {issues.map((issue) => (
-            <li key={issue} className="text-xs text-[color:var(--aqt-amber)]">
+            <li key={issue} className="text-caption text-[color:var(--aqt-amber)]">
               {isDraftIssueCode(issue) ? t(`draftIssue.${issue}`) : issue}
             </li>
           ))}

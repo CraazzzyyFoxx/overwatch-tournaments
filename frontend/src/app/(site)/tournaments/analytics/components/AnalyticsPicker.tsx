@@ -1,7 +1,5 @@
 "use client";
 
-import React from "react";
-
 import type { Tournament } from "@/types/tournament.types";
 import { SelectContent, SelectGroup, SelectItem } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -14,21 +12,17 @@ interface AnalyticsPickerProps {
   loadingTournaments: boolean;
   isErrorTournaments: boolean;
   onTournamentChange: (value: string) => void;
-  /** The game's own controls (its ranking picker), beside the tournament select. */
-  controls?: React.ReactNode;
 }
 
 /**
- * The tournament selector (plus the game board's own controls) as a compact,
- * label-less control row in the hero's right column; each select carries a tooltip.
+ * The tournament select of the page before one is resolved; after that the page's title is the switcher.
  */
 export default function AnalyticsPicker({
   tournaments,
   tournamentId,
   loadingTournaments,
   isErrorTournaments,
-  onTournamentChange,
-  controls
+  onTournamentChange
 }: Readonly<AnalyticsPickerProps>) {
   const t = useTranslations();
 
@@ -62,7 +56,6 @@ export default function AnalyticsPicker({
           </SelectContent>
         </TooltipSelect>
       )}
-      {controls}
     </div>
   );
 }

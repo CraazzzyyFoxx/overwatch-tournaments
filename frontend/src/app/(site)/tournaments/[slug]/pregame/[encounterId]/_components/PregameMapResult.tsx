@@ -1,14 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import Image from "@/components/ui/image";
 import { AlertTriangle, Check, Equal, Hourglass, Lock, X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { TeamLogo, type TeamNameInput } from "@/components/TeamName";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { SIDE_TEXT } from "@/components/match/EncounterAtoms";
 import { MapReportDialog } from "@/components/pick-ban/MapReportDialog";
 import { acceptedScore, pickBanSeats } from "@/components/pick-ban/pick-ban-model";
 import type { PregameCharacterBoard } from "@/disciplines/types";
@@ -24,10 +23,6 @@ interface PregameMapResultProps {
   encounterId: number;
   /** The map's name, already resolved against the catalog by the room. */
   mapName: string;
-  /** The map's still, for the phase's banner. Empty when the catalog has none. */
-  mapImagePath: string | null;
-  /** Which map of the series this is, 1-based. */
-  round: number;
   /** The participation the viewer captains; null for a spectator: they watch the step, they never file a report. */
   viewerTeamId: number | null;
   /** The encounter's live seats: names, logos and the slot order of the two claim tiles. */
@@ -59,7 +54,6 @@ interface PregameMapResultProps {
    * room's query keys and catalog, neither of which this screen otherwise knows about.
    */
   heroUndo?: React.ReactNode;
-  header: React.ReactNode;
   /** Query keys to invalidate once a report lands. */
   invalidateKeys: unknown[][];
   /** Catalog for naming the played map when there was no veto pick. */
@@ -77,11 +71,8 @@ type ClaimState = "waiting" | "sealed" | "filed";
  * map's bans (backend: `map_report.submit_map_report` ->
  * `pick_ban_session.advance_to_next_round`).
  *
- * Rendered as the reconciliation it is: the map's still as the banner (the map
- * is the subject of this screen, so its art carries the identity instead of its
- * name in bold), then the two claims side by side with a verdict glyph between
- * them — equals once they agree, a cross once they do not. That diagram is the
- * mechanic; the prose under it is a caption, not the explanation.
+ * Two things stand here, in the order the captains need them: what to switch off in the lobby, then the two claims
+ * with a verdict between them: equals once they agree, a cross once they do not. The stage above names the map.
  *
  * The opponent's numbers stay hidden until both reports are in: the two are
  * meant to be independent claims that reconcile, and showing one first would
@@ -93,8 +84,6 @@ type ClaimState = "waiting" | "sealed" | "filed";
 export function PregameMapResult({
   encounterId,
   mapName,
-  mapImagePath,
-  round,
   viewerTeamId,
   teams,
   game,
@@ -102,7 +91,6 @@ export function PregameMapResult({
   metadata,
   sides,
   heroUndo,
-  header,
   invalidateKeys,
   mapChoices,
   matchImport
@@ -140,152 +128,98 @@ export function PregameMapResult({
           two: claim.results.find((line) => line.encounter_team_id === seatTwo?.id)?.score ?? 0
         };
 
+  const setup = hasBoard || sides != null;
+
   return (
     <>
-      <Card>
-        <CardContent className="flex flex-col gap-5 p-5">
-          {header}
-
-          <section className="overflow-hidden rounded-xl border border-[color:var(--aqt-border)]">
-            {/* Map banner: the still is the heading, the name sits on top of it.
-              With no still in the catalog the block collapses to the caption
-              alone rather than reserving 8rem of flat surface for nothing. */}
-            <div
-              className={cn(
-                "relative flex w-full flex-col justify-end bg-[color:var(--aqt-card-2)]",
-                mapImagePath ? "h-32 sm:h-40" : null
-              )}
-            >
-              {mapImagePath ? (
-                <>
-                  <Image
-                    src={mapImagePath}
-                    alt=""
-                    fill
-                    sizes="(max-width: 1024px) 100vw, 1024px"
-                    className="object-cover object-center"
-                    priority
-                  />
-                  {/* Two scrims: one lifting the base for the caption, one from the
-                    left so a bright skybox never sits under the map's name. */}
-                  <span
-                    aria-hidden
-                    className="absolute inset-0"
-                    style={{
-                      background:
-                        "linear-gradient(to top, var(--aqt-card) 0%, color-mix(in srgb, var(--aqt-card) 82%, transparent) 34%, color-mix(in srgb, var(--aqt-card) 20%, transparent) 72%, transparent 100%)"
-                    }}
-                  />
-                  <span
-                    aria-hidden
-                    className="absolute inset-0"
-                    style={{
-                      background:
-                        "linear-gradient(to right, color-mix(in srgb, var(--aqt-card) 78%, transparent) 0%, transparent 55%)"
-                    }}
-                  />
-                </>
+      <div
+        className={cn(
+          "grid grid-cols-[minmax(0,1fr)] items-start gap-4",
+          setup && "lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+        )}
+      >
+        {setup ? (
+          <Card>
+            <CardContent className="flex flex-col gap-6 pt-6">
+              {sides}
+              {hasBoard ? (
+                <PregameCharacterBans
+                  encounterId={encounterId}
+                  metadata={metadata}
+                  board={heroBoard}
+                  teams={teams}
+                />
               ) : null}
-              <div className="relative flex flex-col gap-0.5 p-4">
-                <span className="text-label font-bold uppercase tracking-label text-[color:var(--aqt-teal)]">
-                  {t("round.label", { n: round })} · {t("mapResult.eyebrow")}
-                </span>
-                <h2 className="font-onest text-2xl font-semibold leading-tight tracking-[-0.015em] sm:text-3xl">
-                  {mapName}
-                </h2>
-              </div>
+              {/* Directly under the list it corrects: a wrong ban is noticed
+                  HERE, reading the lobby setup, not back in the closed grid. */}
+              {heroUndo}
+            </CardContent>
+          </Card>
+        ) : null}
+
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle asChild className="font-display text-title font-bold">
+              <h2>{t("mapResult.title")}</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-5">
+            {/* `minmax(0,…)`, never plain `1fr`: a grid item would not shrink under a long team name. */}
+            <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-3 sm:gap-5">
+              <ClaimTile
+                name={seatOne?.name ?? t("tbd")}
+                team={seatTeam(seatOne)}
+                report={claimScore(claimOne)}
+                revealed={visibleTo(seatOne)}
+                slot={1}
+              />
+              <Verdict bothFiled={bothFiled} disputed={disputed} />
+              <ClaimTile
+                name={seatTwo?.name ?? t("tbd")}
+                team={seatTeam(seatTwo)}
+                report={claimScore(claimTwo)}
+                revealed={visibleTo(seatTwo)}
+                slot={2}
+              />
             </div>
 
-            {/* Between the banner and the claims, because that is the order the
-                captains need it in: the bans belong to the map above (they are
-                set up in its lobby) and are read before there is any result to
-                file below. */}
-            {hasBoard || sides != null ? (
-              <div className="flex flex-col gap-3 border-y border-[color:var(--aqt-border)] p-4">
-                {sides != null ? <div className="mx-auto w-full max-w-2xl">{sides}</div> : null}
-                {/* Same width as the claim row below, so the bans and the score
-                    they belong to read as one column rather than two widths. */}
-                {hasBoard ? (
-                  <div className="mx-auto w-full max-w-2xl">
-                    <PregameCharacterBans
-                      encounterId={encounterId}
-                      metadata={metadata}
-                      board={heroBoard}
-                      teams={teams}
-                    />
-                  </div>
-                ) : null}
-                {/* Directly under the list it corrects: a wrong ban is noticed
-                    HERE, reading the lobby setup, not back in the closed grid. */}
-                {heroUndo != null ? (
-                  <div className="mx-auto w-full max-w-2xl">{heroUndo}</div>
-                ) : null}
-              </div>
+            {viewerTeamId != null && game != null ? (
+              <Button
+                size="lg"
+                className="w-full"
+                onClick={() => setDialogOpen(true)}
+                variant={ownClaim == null && accepted == null ? "default" : "outline"}
+              >
+                {accepted != null
+                  ? t("mapResult.view")
+                  : ownClaim == null
+                    ? t("mapResult.report")
+                    : t("mapResult.amend")}
+              </Button>
             ) : null}
 
-            <div className="flex flex-col gap-4 p-4">
-              {/* Stacked below `sm`: side by side there, three columns on a
-                  phone clip both team names and wrap every status label. From
-                  `sm` up the tracks are `minmax(0,…)`, never plain `1fr` --
-                  grid items default to `min-width:auto` and would not shrink. */}
-              <div className="mx-auto grid w-full max-w-2xl grid-cols-1 items-stretch gap-2 sm:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] sm:gap-4">
-                <ClaimTile
-                  name={seatOne?.name ?? t("tbd")}
-                  team={seatTeam(seatOne)}
-                  report={claimScore(claimOne)}
-                  revealed={visibleTo(seatOne)}
-                  accentVar="--aqt-teal"
-                />
-                <Verdict bothFiled={bothFiled} disputed={disputed} />
-                <ClaimTile
-                  name={seatTwo?.name ?? t("tbd")}
-                  team={seatTeam(seatTwo)}
-                  report={claimScore(claimTwo)}
-                  revealed={visibleTo(seatTwo)}
-                  accentVar="--aqt-rose"
-                />
-              </div>
-
-              {accepted != null ? (
-                <p
-                  data-game-state="confirmed"
-                  className="flex items-start gap-2 text-sm text-[color:var(--aqt-positive)]"
-                >
-                  <Check className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  {t("mapResult.accepted", { first: accepted.one, second: accepted.two })}
-                </p>
-              ) : disputed ? (
-                <p
-                  data-game-state="disputed"
-                  className="flex items-start gap-2 text-sm text-[color:var(--aqt-amber)]"
-                >
-                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-                  {t("mapReport.disputedHint")}
-                </p>
-              ) : (
-                <p className="text-xs leading-relaxed text-[color:var(--aqt-fg-muted)]">
-                  {t("mapResult.hint")}
-                </p>
-              )}
-
-              {viewerTeamId != null && game != null ? (
-                <div>
-                  <Button
-                    onClick={() => setDialogOpen(true)}
-                    variant={ownClaim == null || accepted != null ? "default" : "outline"}
-                  >
-                    {accepted != null
-                      ? t("mapResult.view")
-                      : ownClaim == null
-                        ? t("mapResult.report")
-                        : t("mapResult.amend")}
-                  </Button>
-                </div>
-              ) : null}
-            </div>
-          </section>
-        </CardContent>
-      </Card>
+            {accepted != null ? (
+              <p
+                data-game-state="confirmed"
+                className="flex items-start gap-2 text-body text-[color:var(--aqt-positive)]"
+              >
+                <Check className="mt-0.5 size-4 shrink-0" aria-hidden />
+                {t("mapResult.accepted", { first: accepted.one, second: accepted.two })}
+              </p>
+            ) : disputed ? (
+              <p
+                data-game-state="disputed"
+                className="flex items-start gap-2 text-body text-[color:var(--aqt-amber)]"
+              >
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+                {t("mapReport.disputedHint")}
+              </p>
+            ) : (
+              <p className="text-body text-[color:var(--aqt-fg-muted)]">{t("mapResult.hint")}</p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       {viewerTeamId != null && dialogOpen && game != null ? (
         <MapReportDialog
@@ -306,23 +240,22 @@ export function PregameMapResult({
 }
 
 /**
- * One seat's claim: logo, team, and either its two digits or the reason they
- * are not on screen. The digit slab stays the same size in every state, so the
- * tile does not resize under the reader as reports land.
+ * One seat's claim: the team, and either its two digits or the reason they are not on screen. The digits keep their
+ * size in every state, so nothing moves under the reader as reports land.
  */
 function ClaimTile({
   name,
   team,
   report,
   revealed,
-  accentVar
+  slot
 }: Readonly<{
   name: string;
   team: TeamNameInput | null | undefined;
   /** The claim as a scoreline in slot order, or null while it is unfiled. */
   report: Duel<number> | null;
   revealed: boolean;
-  accentVar: "--aqt-teal" | "--aqt-rose";
+  slot: 1 | 2;
 }>) {
   const t = useTranslations("pickBan.room");
   const state: ClaimState = report == null ? "waiting" : revealed ? "filed" : "sealed";
@@ -331,65 +264,44 @@ function ClaimTile({
     report == null
       ? t("mapResult.pending", { team: name })
       : revealed
-        ? t("mapResult.filedScore", {
-            team: name,
-            first: report.one,
-            second: report.two
-          })
+        ? t("mapResult.filedScore", { team: name, first: report.one, second: report.two })
         : t("mapResult.filed", { team: name });
 
   return (
-    <div
-      data-claim={state}
-      className={cn(
-        "flex flex-col gap-2 rounded-xl border px-3 py-3 text-center",
-        state === "waiting"
-          ? "border-dashed border-[color:var(--aqt-border-2)]"
-          : "border-[color:var(--aqt-border)] bg-[color:var(--aqt-card-2)]/40"
-      )}
-    >
+    <div data-claim={state} className="flex min-w-0 flex-col items-center gap-2.5 text-center">
       <span className="sr-only">{announced}</span>
-      {/* Full width + `justify-center` rather than the column's `items-center`:
-          a non-stretch cross alignment would size this row to min-content and
-          the team name would overflow the tile instead of truncating. */}
-      <span className="flex min-w-0 items-center justify-center gap-1.5">
+      <span className="flex w-full min-w-0 items-center justify-center gap-2" aria-hidden>
         <TeamLogo team={team} size="sm" />
         <span
           title={name}
-          className="min-w-0 truncate text-xs font-semibold"
-          style={{ color: `var(${accentVar})` }}
-          aria-hidden
+          className={cn("min-w-0 truncate text-body font-semibold", SIDE_TEXT[slot])}
         >
           {name}
         </span>
       </span>
 
-      <span
-        aria-hidden
-        className="font-onest text-[clamp(1.4rem,3vw,1.9rem)] font-semibold leading-none tabular-nums"
-      >
+      <span aria-hidden className="font-display text-display font-bold leading-none tabular-nums">
         {state === "filed" && report != null ? (
           <>
             {report.one}
-            <span className="text-[0.62em] text-[color:var(--aqt-fg-faint)]">:</span>
+            <span className="text-[color:var(--aqt-fg-faint)]">:</span>
             {report.two}
           </>
         ) : (
-          <span className="text-[color:var(--aqt-fg-faint)]">
-            ?<span className="text-[0.62em]">:</span>?
-          </span>
+          <span className="text-[color:var(--aqt-fg-faint)]">?:?</span>
         )}
       </span>
 
       <span
         aria-hidden
         className={cn(
-          eyebrowClass(),
-          "inline-flex items-center gap-1",
-          state !== "waiting" && "text-[color:var(--aqt-positive)]"
+          "inline-flex items-center gap-1.5 text-caption",
+          state === "waiting"
+            ? "text-[color:var(--aqt-fg-muted)]"
+            : "text-[color:var(--aqt-positive)]"
         )}
       >
-        <StateIcon className="h-3 w-3" />
+        <StateIcon className="size-3.5 shrink-0" />
         {t(`mapResult.claim.${state}`)}
       </span>
     </div>
@@ -406,33 +318,20 @@ function Verdict({ bothFiled, disputed }: Readonly<{ bothFiled: boolean; dispute
   );
 
   return (
-    <output className="flex flex-col items-center justify-center gap-1.5 self-center">
-      <span
+    <output className="flex items-center self-center" title={label}>
+      <span className="sr-only">{label}</span>
+      <Icon
         aria-hidden
         className={cn(
-          "grid h-8 w-8 place-items-center rounded-full border",
-          tone === "good"
-            ? "border-[color:var(--aqt-positive)]/45 bg-[color:var(--aqt-positive)]/12 text-[color:var(--aqt-positive)]"
-            : tone === "bad"
-              ? "border-[color:var(--aqt-amber)]/45 bg-[color:var(--aqt-amber)]/12 text-[color:var(--aqt-amber)]"
-              : "border-[color:var(--aqt-border-2)] text-[color:var(--aqt-fg-faint)]"
-        )}
-      >
-        <Icon className="h-4 w-4" strokeWidth={2.5} />
-      </span>
-      <span
-        className={cn(
-          eyebrowClass(),
-          "max-w-[7.5rem] text-center leading-tight",
+          "size-6",
           tone === "good"
             ? "text-[color:var(--aqt-positive)]"
             : tone === "bad"
               ? "text-[color:var(--aqt-amber)]"
-              : null
+              : "text-[color:var(--aqt-fg-faint)]"
         )}
-      >
-        {label}
-      </span>
+        strokeWidth={2.5}
+      />
     </output>
   );
 }

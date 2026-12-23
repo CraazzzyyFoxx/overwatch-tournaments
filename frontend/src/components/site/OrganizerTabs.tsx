@@ -128,7 +128,7 @@ export function OrganizerTabs({
   return (
     // `clip`, not `hidden`: the screenshot bleeds past the edge, and a hidden
     // overflow is still a scroll container that focus could scroll it into.
-    <HeroFrame variant="plain" className="overflow-clip">
+    <HeroFrame plain className="overflow-clip">
       {/* The hero tint's bloom, at 13%: the hero's own 26% would sink the
           "What's inside" label, mid-left here, under AA. */}
       <span

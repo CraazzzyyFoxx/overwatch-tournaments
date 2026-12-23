@@ -6,8 +6,7 @@ import { getFormatter } from "@/lib/datetime/server";
 import { MessageSquare } from "lucide-react";
 
 import { LinkTabs } from "@/components/kit/LinkTabs";
-import { BackLink } from "@/components/site/BackLink";
-import { HeroCoord, HeroStamp, PageHero } from "@/components/site/PageHero";
+import { HeroStamp, PageHero } from "@/components/site/PageHero";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -15,6 +14,7 @@ import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import MatchLogIndicator from "@/components/match/MatchLogIndicator";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
 import { SITE_NAME, SITE_URL } from "@/config/site";
+import { cn } from "@/lib/utils";
 import encounterService from "@/services/encounter.service";
 import ffaService from "@/services/ffa.service";
 import flowService from "@/services/flow.service";
@@ -41,12 +41,12 @@ import { Badge } from "@/components/ui/badge";
 import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
 import {
   buildSeriesSlots,
-  countMapWins,
   formatCloseness,
   formatSeriesClock,
   getSeriesSeconds
 } from "@/lib/encounter/detail";
 import { mapWithModeName } from "@/lib/catalog/mode";
+import { EncounterCrumbs } from "@/components/match/EncounterCrumbs";
 import { SURFACE, SectionHead } from "@/components/match/EncounterAtoms";
 
 /** A crumb that links: the crumb row's own colour, teal under the pointer. */
@@ -152,8 +152,6 @@ const EncounterPage = async (props: {
     two: seatTwo?.name ?? t("common.tbd")
   };
   const tournamentGrid = encounter.tournament?.division_grid_version ?? null;
-  const stageLabel =
-    encounter.stage_item?.name ?? encounter.stage?.name ?? t("common.unassignedStage");
 
   const observations = encounter.matches ?? [];
   const hasUnboundHistory = observations.some((match) => match.map_index == null);
@@ -174,7 +172,6 @@ const EncounterPage = async (props: {
       ? []
       : [{ index: slot.index, matchId: slot.match.id, summary: slot.match, game: slot.game, score: slot.parsedScore }]
   );
-  const mapWins = countMapWins(encounter);
   const state = getEncounterState(encounter);
   const clockUnits = {
     h: t("common.duration.h"),
@@ -206,37 +203,19 @@ const EncounterPage = async (props: {
   const tabHref = (tab: EncounterTab) =>
     tab === tabs[0] ? `/encounters/${encounter.id}` : `/encounters/${encounter.id}?tab=${tab}`;
 
-  const dateFacts = (
+  // One moment: when it ended, else started, else is planned for.
+  const moment = (
     [
-      ["scheduledAt", encounter.scheduled_at],
-      ["startedAt", encounter.started_at],
       ["endedAt", encounter.ended_at],
-      ["confirmedAt", encounter.confirmed_at]
+      ["startedAt", encounter.started_at],
+      ["scheduledAt", encounter.scheduled_at]
     ] as const
-  ).flatMap(([key, value]) =>
-    value
-      ? [
-          {
-            label: t(`encounters.detail.${key}`),
-            value: format.dateTime(new Date(value), DATE_TIME)
-          }
-        ]
-      : []
-  );
+  ).find(([, value]) => value);
   // A stat with nothing to say is left out rather than printed as a dash.
   const facts: EncounterHeaderFact[] = [
-    ...(playedSlots.length > 0 || withStats
-      ? [
-          {
-            label: t(hasUnboundHistory ? "encounters.detail.statObservations" : "encounters.detail.statMaps"),
-            value: String(hasUnboundHistory ? observations.length : playedSlots.length),
-            sub: t("encounters.detail.statMapsSub", {
-              format: t("encounters.bestOfShort", { count: encounter.best_of }),
-              one: mapWins.one,
-              two: mapWins.two
-            })
-          }
-        ]
+    // The score and the list below count the maps; only observations no map is bound to need a count of their own.
+    ...(hasUnboundHistory
+      ? [{ label: t("encounters.detail.statObservations"), value: String(observations.length) }]
       : []),
     ...(seriesClock
       ? [
@@ -250,9 +229,14 @@ const EncounterPage = async (props: {
         ]
       : []),
     ...(closeness ? [{ label: t("encounters.col.closeness"), value: closeness }] : []),
-    ...dateFacts,
-    ...(encounter.challonge_id != null
-      ? [{ label: t("encounters.detail.challonge"), value: `#${encounter.challonge_id}` }]
+    ...(moment
+      ? [
+          {
+            label: t(`encounters.detail.${moment[0]}`),
+            value: format.dateTime(new Date(moment[1] as string), { day: "numeric", month: "long" }),
+            sub: format.dateTime(new Date(moment[1] as string), { year: "numeric", hour: "2-digit", minute: "2-digit" })
+          }
+        ]
       : [])
   ];
   // Stage, format, "final" and "confirmed" are already said by the crumbs, the
@@ -265,28 +249,8 @@ const EncounterPage = async (props: {
       <HydrationBoundary state={dehydrate(queryClient)}>
         <EncounterHeader
           encounter={encounter}
-          crumbs={
-            <>
-              <BackLink href="/encounters">{t("encounters.detail.back")}</BackLink>
-              <span className="inline-flex flex-wrap items-center gap-2">
-                <Link href={`/tournaments/${encounter.tournament_id}`} className={CRUMB_LINK}>
-                  {encounter.tournament?.name ?? t("common.tournament")}
-                </Link>
-                <span aria-hidden className={CRUMB_SEP}>
-                  /
-                </span>
-                <span>{stageLabel}</span>
-                <span aria-hidden className={CRUMB_SEP}>
-                  /
-                </span>
-                <span>{t("encounters.roundNum", { round: encounter.round })}</span>
-                <span aria-hidden className={CRUMB_SEP}>
-                  /
-                </span>
-                <span>{t("encounters.bestOfShort", { count: encounter.best_of })}</span>
-              </span>
-            </>
-          }
+          picture={series.at(-1)?.summary.map?.image_path ?? slots.find((slot) => slot.game?.map)?.game?.map?.image_path}
+          crumbs={<EncounterCrumbs encounter={encounter} />}
           actions={
             <>
               <PregameRoomLink
@@ -338,10 +302,11 @@ const EncounterPage = async (props: {
             <section aria-label={t("common.maps")}>
               <SectionHead
                 title={t("common.maps")}
-                meta={t("encounters.detail.mapsMeta", {
-                  played: playedSlots.length,
-                  slots: slots.length
-                })}
+                meta={
+                  unplayedCount > 0
+                    ? t("encounters.detail.mapsMeta", { played: playedSlots.length, slots: slots.length })
+                    : undefined
+                }
               />
               <Card className="flex flex-col divide-y divide-[color:var(--aqt-overlay-border)] overflow-hidden">
                 {listedSlots.map((slot) => (
@@ -456,21 +421,14 @@ const FfaLobbyPage = async ({ encounter }: Readonly<{ encounter: Encounter }>) =
     <div className={SURFACE}>
       <EntityWorkspace workspaceId={encounter.tournament?.workspace_id} discipline={encounter.discipline} />
       <PageHero
-        align="start"
-        titleClassName="text-[clamp(1.35rem,2.4vw,2rem)]"
         eyebrow={
-          <>
-            <BackLink href="/encounters">{t("encounters.detail.back")}</BackLink>
-            <HeroCoord className="inline-flex flex-wrap items-center gap-2">
-              <Link href={`/tournaments/${encounter.tournament_id}`} className={CRUMB_LINK}>
-                {encounter.tournament?.name ?? t("common.tournament")}
-              </Link>
-              <span aria-hidden className={CRUMB_SEP}>
-                /
-              </span>
-              <span>{stageLabel}</span>
-            </HeroCoord>
-          </>
+          <span className="inline-flex flex-wrap items-center gap-2 text-ui text-[color:var(--aqt-fg-muted)]">
+            <Link href={`/tournaments/${encounter.tournament_id}`} className={cn(CRUMB_LINK, "font-semibold text-[color:var(--aqt-fg)]")}>
+              {encounter.tournament?.name ?? t("common.tournament")}
+            </Link>
+            <span aria-hidden className={CRUMB_SEP}>·</span>
+            <span>{stageLabel}</span>
+          </span>
         }
         title={lobby.name}
         meta={

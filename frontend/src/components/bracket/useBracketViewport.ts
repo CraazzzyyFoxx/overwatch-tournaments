@@ -6,6 +6,8 @@ import { CARD_HEIGHT, CARD_WIDTH } from "./layout";
 
 export const MIN_SCALE = 0.4;
 export const MAX_SCALE = 2;
+/** The smallest scale a tree opens at to be seen whole; a wider one opens at 1:1 and scrolls. */
+const OPEN_SCALE = 0.75;
 /** Zoom steps per 1:1 — 10%. */
 const ZOOM_MARKS = 10;
 
@@ -108,6 +110,13 @@ export function useBracketViewport(params: {
       elRef.current = el;
       if (!el) return;
       el.addEventListener("wheel", onWheel, { passive: false });
+      // A tree a little wider than its frame opens whole: cut at the edge, its final read as missing.
+      const whole = layoutWidth > 0 ? el.clientWidth / layoutWidth : 1;
+      if (!el.dataset.bracketOpened && whole < 1 && whole >= OPEN_SCALE) {
+        scaleRef.current = whole;
+        setScale(whole);
+      }
+      el.dataset.bracketOpened = "1";
       // Applied per scroller element, once. `dataset` rather than a ref flag
       // because a re-render (hover, a poll landing) must not yank a viewer who
       // has already panned somewhere else.
@@ -117,7 +126,7 @@ export function useBracketViewport(params: {
       el.scrollLeft = Math.max(0, focus.x * s - (el.clientWidth - CARD_WIDTH * s) / 2);
       el.scrollTop = Math.max(0, focus.y * s - (el.clientHeight - CARD_HEIGHT * s) / 2);
     },
-    [focus, onWheel]
+    [focus, layoutWidth, onWheel]
   );
 
   const onPointerDown = useCallback((event: PointerEvent<HTMLDivElement>) => {

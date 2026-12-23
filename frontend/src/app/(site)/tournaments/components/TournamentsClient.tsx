@@ -7,7 +7,6 @@ import { useDebounce } from "use-debounce";
 
 import tournamentService from "@/services/tournament.service";
 import encounterService from "@/services/encounter.service";
-import statisticsService from "@/services/statistics.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { TOURNAMENT_PHASES } from "@/lib/tournament/lifecycle";
@@ -72,13 +71,8 @@ const TournamentsClient = ({
 }: Readonly<{ scope: StatsScope; initial?: GameScopeInit }>) => {
   const t = useTranslations();
   const currentWorkspaceId = useWorkspaceStore((s) => s.currentWorkspaceId);
-  const workspaces = useWorkspaceStore((s) => s.workspaces);
   // One value carries the workspace dimension of every read and its cache key.
   const workspaceId: number | "all" | null = scope === "all" ? "all" : currentWorkspaceId;
-  const workspaceName =
-    scope === "all"
-      ? t("common.scope.all")
-      : workspaces.find((w) => w.id === currentWorkspaceId)?.name;
 
   // The directory's game (spec §4.3, multi): `?discipline=`, else the saved scope, else every game. Only the list
   // and its facets know games server-side; they wait for the resolution and never read a guessed one.
@@ -192,12 +186,6 @@ const TournamentsClient = ({
   });
 
   // Platform-wide totals have no per-game reader: they are shown for all games only.
-  const { data: overall } = useQuery({
-    queryKey: tournamentQueryKeys.overallStatistics(workspaceId),
-    queryFn: () =>
-      statisticsService.getOverallStatistics(workspaceId != null ? { workspaceId } : undefined),
-    enabled: resolution?.game.kind === "all"
-  });
 
   const results = useMemo(
     () => listPages?.pages.flatMap((page) => page.results) ?? [],
@@ -243,12 +231,7 @@ const TournamentsClient = ({
 
   return (
     <div className="space-y-6 text-body">
-      <TournamentsHero
-        workspaceName={workspaceName}
-        liveEvents={facets?.live ?? 0}
-        totalPlayers={disciplineFilter === null ? (overall?.players ?? 0) : null}
-        totalTeams={disciplineFilter === null ? (overall?.teams ?? 0) : null}
-      />
+      <TournamentsHero />
 
       <FeaturedLive groups={liveGroups} />
 

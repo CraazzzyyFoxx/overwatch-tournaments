@@ -14,7 +14,7 @@ import React from "react";
 import AuthBootstrap from "@/components/auth/AuthBootstrap";
 import WorkspaceBootstrap from "@/components/workspace/WorkspaceBootstrap";
 import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
-import { ApiError, getApiErrorMessage, isDivisionGridRequired } from "@/lib/api/error";
+import { ApiError, getApiErrorMessage, isDivisionGridRequired, isNotFoundError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
 
 /** The translated message of a known flow refusal; set by `Providers`, which sits under the intl provider. */
@@ -40,6 +40,7 @@ export function makeQueryClient() {
       onError: (error, query) => {
         if (query.meta?.suppressErrorToast) return;
         if (query.meta?.rendersGridRefusal && isDivisionGridRequired(error)) return;
+        if (query.meta?.quietNotFound && isNotFoundError(error)) return;
         // 401s are owned by the token-refresh / login flow — don't spam logged-out users.
         if (error instanceof ApiError && error.status === 401) return;
         // Only the initial load (no cached data) — avoids spamming on background refetches.

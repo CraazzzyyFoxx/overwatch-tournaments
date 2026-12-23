@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import PlayerName from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { ProfileStat } from "@/components/profile/atoms";
+import { StatBand } from "@/components/site/StatBand";
 import { Separator } from "@/components/ui/separator";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
@@ -53,7 +54,8 @@ export function OverviewPreStartView({
 }>) {
   const overviewHref = `/tournaments/${slug}`;
   const shown = displayStatus(tournament);
-  const phase = shown === "check_in" ? "check_in" : shown === "announcement" ? "announcement" : "registration";
+  const phase =
+    shown === "check_in" ? "check_in" : shown === "announcement" ? "announcement" : "registration";
   const ontology =
     useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
 
@@ -83,47 +85,51 @@ export function OverviewPreStartView({
           />
         </>
       ) : (
-        <CardColumns
-          main={
-            <>
-              {/* Only a pool is cut into rosters by role: solo and team-registration fields have no shape to fill. */}
-              {hasPoolFormation(tournament) ? (
-                <FieldCard
-                  tournament={tournament}
-                  registrations={phase === "check_in" ? active.filter((r) => r.checked_in) : active}
-                  phase={phase}
-                  ontology={ontology}
-                  overviewHref={overviewHref}
-                />
-              ) : null}
-              {/* The schedule joins the reference here: beside the field and its lists it would leave this column
+        <>
+          <RegistrationNumbers
+            field={field}
+            active={active}
+            phase={phase}
+            capacity={registrationList?.max_participants ?? null}
+            teamRegistration={registrationIntake(tournament) === "team"}
+          />
+          <CardColumns
+            main={
+              <>
+                {/* Only a pool is cut into rosters by role: solo and team-registration fields have no shape to fill. */}
+                {hasPoolFormation(tournament) ? (
+                  <FieldCard
+                    tournament={tournament}
+                    registrations={
+                      phase === "check_in" ? active.filter((r) => r.checked_in) : active
+                    }
+                    phase={phase}
+                    ontology={ontology}
+                    overviewHref={overviewHref}
+                  />
+                ) : null}
+                {/* The schedule joins the reference here: beside the field and its lists it would leave this column
                   a card short. */}
-              <AboutTournamentCard
-                aboutCard={aboutCard}
-                formatCard={formatCard}
-                linksCard={linksCard}
-                phasesCard={phasesCard}
-              />
-            </>
-          }
-          side={
-            <>
-              <RegistrationNumbersCard
-                field={field}
-                active={active}
-                phase={phase}
-                capacity={registrationList?.max_participants ?? null}
-                teamRegistration={registrationIntake(tournament) === "team"}
-              />
-              {prizesCard}
-              {phase === "registration" ? (
-                <LatestCard active={active} ontology={ontology} />
-              ) : (
-                <NotCheckedInCard active={active} ontology={ontology} />
-              )}
-            </>
-          }
-        />
+                <AboutTournamentCard
+                  aboutCard={aboutCard}
+                  formatCard={formatCard}
+                  linksCard={linksCard}
+                  phasesCard={phasesCard}
+                />
+              </>
+            }
+            side={
+              <>
+                {prizesCard}
+                {phase === "registration" ? (
+                  <LatestCard active={active} ontology={ontology} />
+                ) : (
+                  <NotCheckedInCard active={active} ontology={ontology} />
+                )}
+              </>
+            }
+          />
+        </>
       )}
     </div>
   );
@@ -233,7 +239,7 @@ function FieldCard({
   );
 }
 
-function RegistrationNumbersCard({
+function RegistrationNumbers({
   field,
   active,
   phase,
@@ -260,63 +266,73 @@ function RegistrationNumbersCard({
           .length
       };
   const checkedIn = active.filter((registration) => registration.checked_in).length;
+  const left = field.length - active.length;
   return (
-    <OverviewSection title={t("overview.regNumbers.title")}>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-        <ProfileStat
-          label={t("overview.regNumbers.applications")}
-          value={active.length}
-          sub={capacity ? t("common.ofTotal", { total: capacity }) : undefined}
-          size="md"
-        />
-        <ProfileStat label={t("overview.regNumbers.approved")} value={approved} size="md" />
-        {phase === "check_in" ? (
-          <ProfileStat
-            label={t("overview.regNumbers.checkedIn")}
-            value={checkedIn}
-            sub={t("common.ofTotal", { total: approved })}
-            size="md"
-          />
-        ) : (
-          <ProfileStat
-            label={t("overview.regNumbers.onReview")}
-            value={active.length - approved}
-            size="md"
-          />
-        )}
-        <ProfileStat
-          label={t(lastStat.label)}
-          value={lastStat.value}
-          sub={
-            field.length - active.length > 0
-              ? t("overview.regNumbers.withdrawn", { count: field.length - active.length })
-              : undefined
-          }
-          size="md"
-        />
-      </div>
-    </OverviewSection>
+    <StatBand
+      label={t("overview.regNumbers.title")}
+      stats={[
+        {
+          key: "applications",
+          label: t("overview.regNumbers.applications"),
+          value: active.length,
+          note: capacity
+            ? t("common.ofTotal", { total: capacity })
+            : left > 0
+              ? t("overview.regNumbers.withdrawn", { count: left })
+              : null
+        },
+        { key: "approved", label: t("overview.regNumbers.approved"), value: approved },
+        phase === "check_in"
+          ? {
+              key: "checkedIn",
+              label: t("overview.regNumbers.checkedIn"),
+              value: checkedIn,
+              note: t("common.ofTotal", { total: approved })
+            }
+          : {
+              key: "onReview",
+              label: t("overview.regNumbers.onReview"),
+              value: active.length - approved
+            },
+        { key: "last", label: t(lastStat.label), value: lastStat.value }
+      ]}
+    />
   );
 }
 
-/** Rows in the side column's list where the column stacks (below `lg`) and has no height to fill. */
+/**
+ * A side list this short is simply as tall as it is; a longer one is cut to the column beside it, and to this many
+ * rows where the columns stack (below `lg`).
+ */
 const LIST_ROWS = 10;
 
+interface RegistrationListProps {
+  registrations: readonly Registration[];
+  ontology: RoleOntology | null;
+  trailing?: (registration: Registration) => React.ReactNode;
+  /** The line under a list that leaves rows out. */
+  more?: (count: number) => string;
+}
+
+/** The side column's list: whole while it is short, else as many rows as its card (`fill`) has room for. */
+function RegistrationList({ more, ...rows }: Readonly<RegistrationListProps>) {
+  return rows.registrations.length > LIST_ROWS ? (
+    <FittedRegistrationRows {...rows} more={more} />
+  ) : (
+    <RegistrationRows {...rows} />
+  );
+}
+
 /**
- * The side column's list, as many rows as its card has room for. From `lg` the list sits out of flow, so the card's
- * height comes from the column beside it, and the rows (plus `more` under them, when some are left out) fill it.
+ * As many rows as the card has room for. From `lg` the list sits out of flow, so the card's height comes from the
+ * column beside it, and the rows (plus `more` under them, when some are left out) fill it.
  */
 function FittedRegistrationRows({
   registrations,
   ontology,
   trailing,
   more
-}: Readonly<{
-  registrations: readonly Registration[];
-  ontology: RoleOntology | null;
-  trailing?: (registration: Registration) => React.ReactNode;
-  more?: (count: number) => string;
-}>) {
+}: Readonly<RegistrationListProps>) {
   const boxRef = useRef<HTMLDivElement>(null);
   const footRef = useRef<HTMLParagraphElement>(null);
   const [rows, setRows] = useState(LIST_ROWS);
@@ -339,7 +355,9 @@ function FittedRegistrationRows({
       // Where zero rows would end, and what `more` adds under the list's end.
       const boxRect = box.getBoundingClientRect();
       const start = rect.top - boxRect.top + marginBottom;
-      const foot = footRef.current ? footRef.current.getBoundingClientRect().bottom - rect.bottom - marginBottom : 0;
+      const foot = footRef.current
+        ? footRef.current.getBoundingClientRect().bottom - rect.bottom - marginBottom
+        : 0;
       const room = boxRect.height - start;
       // Half a pixel of tolerance: subpixel layout, clipped from the last row's padding at worst.
       const fits = (space: number) => Math.floor((space - last + 0.5) / pitch) + 1;
@@ -430,8 +448,8 @@ function LatestCard({
     String(b.submitted_at).localeCompare(String(a.submitted_at))
   );
   return (
-    <OverviewSection title={t("overview.latest.title")} fill>
-      <FittedRegistrationRows
+    <OverviewSection title={t("overview.latest.title")} fill={latest.length > LIST_ROWS}>
+      <RegistrationList
         registrations={latest}
         ontology={ontology}
         trailing={(registration) =>
@@ -454,13 +472,13 @@ function NotCheckedInCard({
     (registration) => registration.status === "approved" && !registration.checked_in
   );
   return (
-    <OverviewSection title={t("overview.notCheckedIn.title")} fill>
+    <OverviewSection title={t("overview.notCheckedIn.title")} fill={waiting.length > LIST_ROWS}>
       {waiting.length === 0 ? (
         <p className="text-caption text-[color:var(--aqt-fg-muted)]">
           {t("overview.notCheckedIn.none")}
         </p>
       ) : (
-        <FittedRegistrationRows
+        <RegistrationList
           registrations={waiting}
           ontology={ontology}
           more={(count) => t("overview.notCheckedIn.more", { count })}
@@ -500,7 +518,9 @@ function AnnouncementCard({ tournament }: Readonly<{ tournament: Tournament }>) 
             day: "numeric",
             month: "long"
           })}
-          sub={t(`overview.formation.${formationModes(tournament).has("draft") ? "draft" : "other"}`)}
+          sub={t(
+            `overview.formation.${formationModes(tournament).has("draft") ? "draft" : "other"}`
+          )}
         />
       </div>
       <p className="mt-5 max-w-[62ch] text-caption text-[color:var(--aqt-fg-muted)]">

@@ -31,17 +31,16 @@ export default async function ChangelogPage() {
 
   return (
     <>
-      <PageHero compact title={t("title")} lede={t("lede")} />
+      <PageHero title={t("title")} lede={t("lede")} />
       {entries.map(({ release, Content }) => {
         const id = `v${release.version}`;
         return (
           // The meta column (version, date) beside the entry from `lg`; above the title below it.
-          // From `md` the entry starts where the hero's title does: its 1px frame plus PageHero compact's `md:px-6`.
           <article
             key={id}
             id={id}
             aria-labelledby={`${id}-title`}
-            className="mt-12 grid max-w-287 scroll-mt-[var(--aqt-sticky-top)] grid-cols-1 gap-4.5 md:mt-14 md:pl-6.25 lg:grid-cols-[10.5rem_minmax(0,1fr)] lg:gap-12"
+            className="mt-6 grid max-w-287 scroll-mt-[var(--aqt-sticky-top)] grid-cols-1 gap-4.5 border-t border-[color:var(--aqt-border)] pt-8 md:pt-10 lg:grid-cols-[10.5rem_minmax(0,1fr)] lg:gap-12"
           >
             <div className="flex items-center gap-3 self-start lg:sticky lg:top-[var(--aqt-sticky-top)] lg:flex-col lg:items-start lg:gap-2.5">
               <Button variant="outline" size="sm" asChild>

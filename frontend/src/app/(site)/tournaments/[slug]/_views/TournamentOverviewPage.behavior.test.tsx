@@ -690,6 +690,10 @@ function encounterList(results: Encounter[]) {
 
 const COPY = en.tournamentDetail.overview;
 
+/** The finished tournament's result: the champion, the final, who stood beside them. */
+const podium = () =>
+  container.querySelector<HTMLElement>(`[aria-label="${en.tournamentDetail.podium.label}"]`);
+
 describe("before the tournament starts", () => {
   it("counts the field by primary role against the roster shape", async () => {
     tournament = makeTournament("live", SIGN_UP);
@@ -771,7 +775,8 @@ describe("before the tournament starts", () => {
     await mount();
 
     expect(card(COPY.field.title)).toBeNull();
-    const numbers = card(COPY.regNumbers.title)?.textContent ?? "";
+    const numbers =
+      container.querySelector(`[aria-label="${COPY.regNumbers.title}"]`)?.textContent ?? "";
     expect(numbers).toContain(`${COPY.regNumbers.applications}3`);
     expect(numbers).toContain(`${COPY.regNumbers.teams}2`);
   });
@@ -1008,17 +1013,17 @@ describe("once it is over", () => {
   it("opens on the result, with third place off the lower-bracket final", async () => {
     await mount();
 
-    expect(headings()).toContain(COPY.result.title);
-    const podium = container.querySelector(`[aria-label="${en.tournamentDetail.podium.label}"]`);
-    expect(podium).not.toBeNull();
-    const text = podium?.textContent ?? "";
+    expect(podium()).not.toBeNull();
+    expect(headings()[0]).toBe("Alpha");
+    const text = podium()?.textContent ?? "";
     expect(text).toContain("Alpha");
     expect(text).toContain("Beta");
     expect(text).toContain("Gamma");
     expect(text).not.toContain("Delta");
     // The champion's roster comes off the teams read, the finalists' notes off
     // the bracket: "2–3 in the final", "Eliminated in LB Final".
-    expect(text).toContain("yaLucky · Kenny");
+    expect(text).toContain("yaLucky");
+    expect(text).toContain("Kenny");
     expect(text).toContain(COPY.result.finalScore.replace("{score}", "2–3"));
     expect(text).toContain(COPY.result.exitedIn.replace("{round}", "LB Final"));
   });
@@ -1031,7 +1036,7 @@ describe("once it is over", () => {
       makeStanding(2, DELTA, 3, 2, [1, 0, 1])
     ]);
     await mount();
-    const result = card(COPY.result.title);
+    const result = podium();
     expect(result?.textContent).toContain("Alpha");
     expect(result?.textContent).toContain("Beta");
     expect(result?.textContent).toContain("Delta");
@@ -1046,10 +1051,9 @@ describe("once it is over", () => {
     ]));
     getStandings.mockResolvedValue([]);
     await mount();
-    const podium = container.querySelector(`[aria-label="${en.tournamentDetail.podium.label}"]`);
-    expect(podium?.textContent).toContain("Alpha");
-    expect(podium?.textContent).not.toContain("Gamma");
-    expect(podium?.textContent).not.toContain("Delta");
+    expect(podium()?.textContent).toContain("Alpha");
+    expect(podium()?.textContent).not.toContain("Gamma");
+    expect(podium()?.textContent).not.toContain("Delta");
   });
 
   it.each(["title", "reset"])("does not crown a winner while the %s is open, even after bronze", async (pending) => {
@@ -1061,7 +1065,7 @@ describe("once it is over", () => {
     matches.push(makeEncounter(5, 2, GAMMA, DELTA, [0, 2], { is_third_place: true }));
     getAllEncounters.mockResolvedValue(encounterList(matches));
     await mount();
-    expect(card(COPY.result.title)).toBeNull();
+    expect(podium()).toBeNull();
   });
 
   it("ranks the most banned heroes once the pick-ban outcomes answer", async () => {
@@ -1076,9 +1080,7 @@ describe("once it is over", () => {
     } satisfies PickBanOutcomesResponse);
     await mount();
 
-    expect(
-      container.querySelector(`[aria-label="${en.tournamentDetail.podium.label}"]`)
-    ).not.toBeNull();
+    expect(podium()).not.toBeNull();
     const bans = Array.from(card(COPY.bans.title)?.querySelectorAll("ol > li") ?? []).map(
       (row) => row.textContent ?? ""
     );
@@ -1087,9 +1089,7 @@ describe("once it is over", () => {
     expect(bans[0]).toMatch(/3$/);
     expect(bans[1]).toContain("Ana");
     expect(bans[1]).toMatch(/1$/);
-    // The numbers count the same bans: four, over two series.
-    const numbers = card(COPY.numbers.title)?.textContent ?? "";
-    expect(numbers).toContain(`${COPY.numbers.heroBans}4in 2 series`);
+    expect(card(COPY.bans.title)?.textContent).toContain("4 in 2 series");
   });
 
   it("draws no bans card when the series struck only maps", async () => {
@@ -1099,7 +1099,7 @@ describe("once it is over", () => {
     } satisfies PickBanOutcomesResponse);
     await mount();
 
-    expect(headings()).toContain(COPY.result.title);
+    expect(podium()).not.toBeNull();
     expect(card(COPY.bans.title)).toBeNull();
   });
 
@@ -1109,18 +1109,14 @@ describe("once it is over", () => {
     getTournamentBoard.mockRejectedValue(new Error("draft down"));
     await mount();
 
-    expect(
-      container.querySelector(`[aria-label="${en.tournamentDetail.podium.label}"]`)
-    ).not.toBeNull();
+    expect(podium()).not.toBeNull();
     const titles = headings();
-    expect(titles).toContain(COPY.numbers.title);
     expect(titles).not.toContain(COPY.bans.title);
     expect(titles).not.toContain(COPY.leaders.title);
     expect(titles).not.toContain(COPY.draftCard.title);
-    expect(card(COPY.numbers.title)?.textContent).not.toContain(COPY.numbers.heroBans);
   });
 
-  it("counts the tournament up and lists its most played heroes", async () => {
+  it("lists its most played heroes", async () => {
     getCharacterPlaytime.mockResolvedValue({
       results: [
         {
@@ -1135,10 +1131,6 @@ describe("once it is over", () => {
     await mount();
 
     expect(card(COPY.heroes.title)?.textContent).toContain("Kiriko");
-    // 4 matches over two calendar days.
-    const numbers = card(COPY.numbers.title)?.textContent ?? "";
-    expect(numbers).toContain(`${COPY.numbers.matches}4`);
-    expect(numbers).toContain(`${COPY.numbers.days}2`);
   });
 
   it("drops to third-by-standings when the tournament never had a bracket", async () => {
@@ -1153,11 +1145,10 @@ describe("once it is over", () => {
     ]);
     await mount();
 
-    const podium = container.querySelector(`[aria-label="${en.tournamentDetail.podium.label}"]`);
-    expect(podium?.textContent).toContain("Gamma");
-    expect(podium?.textContent).toContain("Alpha");
-    expect(podium?.textContent).toContain("Beta");
-    expect(podium?.textContent).toContain(en.tournamentDetail.podium.place3);
+    expect(podium()?.querySelector("h2")?.textContent).toBe("Alpha");
+    const [second, third] = podium()?.querySelectorAll('ol[start="2"] > li') ?? [];
+    expect(second.textContent).toMatch(/^2.*Beta/);
+    expect(third.textContent).toMatch(/^3.*Gamma/);
   });
 });
 

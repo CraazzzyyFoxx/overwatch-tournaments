@@ -7,8 +7,8 @@ import type { TestUser } from "./users";
 export type Kind = "map" | "hero";
 export type Ruleset = Record<string, unknown>;
 export type CatalogItem = { id: number; name: string };
-/** One side of the encounter: the tournament team, its participation (`EncounterTeam.id`) and its captain. */
-export type Seat = { teamId: number; participationId: number; name: string; captain: TestUser };
+/** One side of the encounter: the tournament team, its participation (`EncounterTeam.id`) and slot, and its captain. */
+export type Seat = { teamId: number; participationId: number; slot: number; name: string; captain: TestUser };
 export type Room = BracketSeed & { encounterId: number; a: Seat; b: Seat; maps: CatalogItem[]; heroes: CatalogItem[] };
 export type PoolEntry = { item_id: number; status: string; picked_by_team_id: number | null; action_index: number | null };
 export type Game = { id: number; position: number; map_id: number | null; state: string; result_version: number };
@@ -161,7 +161,7 @@ export async function seedRoom(
     const team = seed.teams[index];
     const participation = encounter.teams.find((t) => t.team_id === team.id);
     if (!participation || !team.captain) throw new Error(`${team.name} is not seated in encounter ${encounter.id}`);
-    return { teamId: team.id, participationId: participation.id, name: team.name, captain: team.captain };
+    return { teamId: team.id, participationId: participation.id, slot: participation.slot, name: team.name, captain: team.captain };
   };
   return { ...seed, ...catalog, encounterId: encounter.id, a: seat(0), b: seat(1) };
 }

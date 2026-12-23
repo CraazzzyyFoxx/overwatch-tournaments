@@ -308,13 +308,6 @@ export function turnsUntil(board: DraftBoard, teamId: number): number | null {
   return index < 0 ? null : index;
 }
 
-/** The next `count` picks after the one on the clock. */
-export function nextPicks(board: DraftBoard, count: number): DraftPick[] {
-  const remaining = remainingPicks(board);
-  const start = remaining[0]?.status === "on_clock" ? 1 : 0;
-  return remaining.slice(start, start + count);
-}
-
 /** Resolved picks, newest first. */
 export function pickHistory(board: DraftBoard): DraftPick[] {
   return byOverall(board.picks.filter(isResolvedPick)).reverse();

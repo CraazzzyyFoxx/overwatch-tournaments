@@ -8,6 +8,7 @@ import { ResTag } from "@/components/match/cells";
 import { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { ProfileStat } from "@/components/profile/atoms";
+import { StatBand } from "@/components/site/StatBand";
 import TeamName, { TeamLogo } from "@/components/TeamName";
 import { Badge } from "@/components/ui/badge";
 import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -290,6 +291,11 @@ export function OverviewLiveView({
           presenter={presenter}
         />
       ) : null}
+      <LiveNumbers
+        encounters={encounters}
+        stageEncounters={stageEncounters}
+        heroBans={bans?.totalHeroBans ?? 0}
+      />
       {wideNow ? nowSection : null}
       <CardColumns
         main={
@@ -305,11 +311,6 @@ export function OverviewLiveView({
         }
         side={
           <>
-            <LiveNumbersCard
-              encounters={encounters}
-              stageEncounters={stageEncounters}
-              heroBans={bans?.totalHeroBans ?? 0}
-            />
             {prizesCard}
             {bans ? (
               <BansCard
@@ -330,7 +331,7 @@ export function OverviewLiveView({
   );
 }
 
-function LiveNumbersCard({
+function LiveNumbers({
   encounters,
   stageEncounters,
   heroBans
@@ -348,23 +349,20 @@ function LiveNumbersCard({
     0
   );
   return (
-    <OverviewSection title={t("overview.live.numbers")}>
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5">
-        <ProfileStat
-          label={t("overview.live.stagePlayed")}
-          value={stageDone}
-          sub={t("common.ofTotal", { total: stageEncounters.length })}
-          size="md"
-        />
-        <ProfileStat label={t("overview.live.matchesPlayed")} value={done.length} size="md" />
-        <ProfileStat label={t("overview.live.mapsPlayed")} value={format.number(maps)} size="md" />
-        <ProfileStat
-          label={t("overview.numbers.heroBans")}
-          value={format.number(heroBans)}
-          size="md"
-        />
-      </div>
-    </OverviewSection>
+    <StatBand
+      label={t("overview.live.numbers")}
+      stats={[
+        {
+          key: "stage",
+          label: t("overview.live.stagePlayed"),
+          value: stageDone,
+          note: t("common.ofTotal", { total: stageEncounters.length })
+        },
+        { key: "matches", label: t("overview.live.matchesPlayed"), value: done.length },
+        { key: "maps", label: t("overview.live.mapsPlayed"), value: format.number(maps) },
+        { key: "bans", label: t("overview.numbers.heroBans"), value: format.number(heroBans) }
+      ]}
+    />
   );
 }
 

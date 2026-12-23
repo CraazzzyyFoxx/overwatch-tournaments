@@ -98,20 +98,11 @@ export function TeamsPanel({
     [board, teamViews, filter, sort, followed, myTeamId]
   );
   const clockColor = clockAccent(board);
-  const totalPicks = board.picks.length;
-
-  const caption =
-    tab === "order"
-      ? t("teams.caption.order", { kind, count: totalPicks })
-      : tab === "queue"
-        ? t("teams.caption.queue", { pick: board.current_pick?.overall_no ?? totalPicks, total: totalPicks })
-        : teams.length === teamViews.size
-          ? t("teams.caption.rosters", { count: teamViews.size })
-          : t("teams.caption.rostersFiltered", { shown: teams.length, total: teamViews.size });
-
+  const over = board.session.status === "completed" || board.session.status === "cancelled";
   const tabs: { value: DraftTeamsTab; label: string; count: string }[] = [
     { value: "rosters", label: t("teams.tabs.rosters"), count: String(teamViews.size) },
-    { value: "queue", label: t("teams.tabs.queue"), count: String(remaining.length) },
+    // Nothing is queued once the draft is over: its picks are the panel beside this one.
+    ...(over ? [] : [{ value: "queue" as const, label: t("teams.tabs.queue"), count: String(remaining.length) }]),
     { value: "order", label: t("teams.tabs.order"), count: t("teams.tabs.orderCount", { count: rounds.length }) }
   ];
 
@@ -119,24 +110,19 @@ export function TeamsPanel({
     <Card asChild className="flex min-h-0 flex-col overflow-hidden xl:h-full">
       <section aria-labelledby={headingId}>
         <Tabs
-          value={tab}
+          value={over && tab === "queue" ? "rosters" : tab}
           onValueChange={(value) => {
             if (isTeamsTab(value)) onTabChange(value);
           }}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <div className="flex flex-col gap-2 px-4 pb-3 pt-3.5">
-            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1">
-              <h2 id={headingId} className="font-onest text-heading font-semibold">
-                {t("teams.title")}
-              </h2>
-              <span className="ml-auto whitespace-nowrap text-caption tabular-nums text-[color:var(--aqt-fg-dim)]">
-                {caption}
-              </span>
-            </div>
-            <TabsList aria-label={t("teams.tabsLabel")}>
+          <h2 id={headingId} className="sr-only">
+            {t("teams.title")}
+          </h2>
+          <div className="border-b border-[color:var(--aqt-border)] px-4 pt-1">
+            <TabsList aria-label={t("teams.tabsLabel")} className="w-auto border-b-0">
               {tabs.map((entry) => (
-                <TabsTrigger key={entry.value} value={entry.value} badge={entry.count} className="max-sm:h-11">
+                <TabsTrigger key={entry.value} value={entry.value} badge={entry.count} className="h-11">
                   {entry.label}
                 </TabsTrigger>
               ))}

@@ -36,7 +36,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const listTournaments = vi.fn();
 const getFacets = vi.fn();
 const getOverview = vi.fn();
-const getOverallStatistics = vi.fn();
 
 vi.mock("@/services/discipline.service", () => ({
   default: {
@@ -62,9 +61,6 @@ vi.mock("@/services/encounter.service", () => ({
 }));
 vi.mock("@/services/catalog.service", () => ({
   default: { list: async () => ({ page: 1, per_page: -1, total: 0, results: [] }) }
-}));
-vi.mock("@/services/statistics.service", () => ({
-  default: { getOverallStatistics: (...args: unknown[]) => getOverallStatistics(...args) }
 }));
 
 /**
@@ -294,7 +290,6 @@ beforeEach(() => {
   );
   getFacets.mockReset().mockResolvedValue(facets());
   getOverview.mockReset().mockResolvedValue({ live: [] });
-  getOverallStatistics.mockReset().mockResolvedValue({ players: 1453, teams: 210 });
 });
 
 afterEach(() => {
@@ -415,45 +410,20 @@ describe("tournaments list", () => {
     expect(chipCount(en.common.statusBadge.completed)).toBe("30");
   });
 
-  it("reports live events from the unfiltered facet, not from the loaded rows", async () => {
-    const container = await mount();
-
-    // `facets.live` is 3 while the loaded page holds no live tournament at all.
-    const label = Array.from(container.querySelectorAll("span")).find(
-      (node) => node.textContent?.trim() === en.tournamentsList.hero.liveNow
-    );
-    expect(label?.closest("div")?.textContent).toContain("3");
-  });
-
-  it("says nothing about live events when none are running", async () => {
-    // A zero in the hero's most prominent slot advertises an empty site, so the
-    // stat is absent rather than zero.
-    getFacets.mockResolvedValue(facets({ live: 0 }));
-
-    const container = await mount();
-
-    expect(container.textContent).not.toContain(en.tournamentsList.hero.liveNow);
-  });
-
   it("reads every workspace when the visitor chose all workspaces", async () => {
-    const container = await mount("", "all");
+    await mount("", "all");
 
     expect(listCalls()).toEqual([expect.objectContaining({ workspaceId: "all" })]);
     expect(getFacets).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "all" }), expect.anything());
     expect(getOverview).toHaveBeenCalledWith("", { discipline: null }, "all");
-    expect(getOverallStatistics).toHaveBeenCalledWith({ workspaceId: "all" });
-    expect(container.textContent).toContain(en.common.scope.all);
   });
 
-  it("lists and counts one game's tournaments when a game is chosen, with no all-games totals", async () => {
+  it("lists and counts one game's tournaments when a game is chosen", async () => {
     const container = await mount("?discipline=lol");
 
     expect(listCalls()).toEqual([expect.objectContaining({ discipline: "lol" })]);
     expect(getFacets).toHaveBeenCalledWith(expect.objectContaining({ discipline: "lol" }), expect.anything());
     expect(getOverview).toHaveBeenCalledWith("", { discipline: "lol" }, 1);
-    // The platform totals have no per-game reader: a game's page states none rather than another scope's.
-    expect(getOverallStatistics).not.toHaveBeenCalled();
-    expect(container.textContent).not.toContain(en.common.playersLabel);
     // One game on screen: no card repeats it.
     expect(cards(container)[0]?.textContent).not.toContain("Overwatch");
   });
@@ -462,7 +432,6 @@ describe("tournaments list", () => {
     await mount("?discipline=all");
 
     expect(listCalls()).toEqual([expect.objectContaining({ discipline: null })]);
-    expect(getOverallStatistics).toHaveBeenCalled();
   });
 
   it("shows an unknown game as an error and requests no list", async () => {

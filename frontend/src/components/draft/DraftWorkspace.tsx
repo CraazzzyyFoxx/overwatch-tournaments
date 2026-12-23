@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -46,13 +47,12 @@ import { slotCodeOrder, type LadderedOntology } from "@/lib/roster/ontology";
 
 import { AdminStrip } from "./AdminStrip";
 import type { DraftOwner } from "./DraftBoard";
+import { DraftStage } from "./DraftStage";
 import { DRAFT_PANEL_HEIGHT_CLASS } from "./DraftRoomSkeleton";
 import { PickIsland } from "./PickIsland";
 import { PickPill } from "./PickPill";
 import { PlayerPool } from "./PlayerPool";
 import { RoomBanner } from "./RoomBanner";
-import { RoomClockStrip } from "./RoomClockStrip";
-import { RoomHeader } from "./RoomHeader";
 import { TeamsPanel } from "./TeamsPanel";
 
 interface DraftWorkspaceProps {
@@ -332,7 +332,11 @@ export function DraftWorkspace({
     const root = rootRef.current;
     const header = headerRef.current;
     if (!root || !header) return;
-    const sync = () => root.style.setProperty("--draft-header-h", `${header.offsetHeight}px`);
+    const sync = () => {
+      // From the page's top: the app's own bar stands above the stage.
+      const top = header.getBoundingClientRect().top + window.scrollY;
+      root.style.setProperty("--draft-header-h", `${top + header.offsetHeight}px`);
+    };
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(header);
@@ -350,7 +354,8 @@ export function DraftWorkspace({
       root.style.setProperty("--draft-tabs-h", "0px");
       return;
     }
-    const sync = () => root.style.setProperty("--draft-tabs-h", `${bar.offsetHeight}px`);
+    // The bar itself stands under the app's top bar.
+    const sync = () => root.style.setProperty("--draft-tabs-h", `calc(var(--aqt-header-h) + ${bar.offsetHeight}px)`);
     sync();
     const observer = new ResizeObserver(sync);
     observer.observe(bar);
@@ -364,7 +369,9 @@ export function DraftWorkspace({
   // that much less of it than of the page. The Teams lists measure their own
   // share at xl (`useDraftLayerPad`).
   const layerRef = useRef<HTMLDivElement>(null);
-  const [bottomInset, setBottomInset] = useState(96);
+  const [floating, setFloating] = useState(96);
+  // At xl the lists end above the chat's button in the corner.
+  const bottomInset = wide ? 56 : floating;
   useEffect(() => {
     const layer = layerRef.current;
     const root = rootRef.current;
@@ -372,7 +379,7 @@ export function DraftWorkspace({
     const html = document.documentElement;
     const observer = new ResizeObserver(() => {
       const inset = Math.ceil(layer.offsetHeight) + 16;
-      setBottomInset(inset);
+      setFloating(inset);
       root.style.setProperty("--draft-layer-h", `${Math.max(0, inset - 20)}px`);
       html.style.scrollPaddingBottom = `${inset}px`;
     });
@@ -380,8 +387,20 @@ export function DraftWorkspace({
     return () => {
       observer.disconnect();
       html.style.scrollPaddingBottom = "";
+      root.style.removeProperty("--draft-layer-h");
     };
-  }, []);
+  }, [wide]);
+
+  // Beside the pool the card's own action row reaches the corner the chat's button stands in: the button steps above it.
+  const actionInCorner = wide && subject?.status === "available" && actingTeam != null;
+  useEffect(() => {
+    if (!actionInCorner) return;
+    const root = document.documentElement;
+    root.style.setProperty("--dock-lift", "76px");
+    return () => {
+      root.style.removeProperty("--dock-lift");
+    };
+  }, [actionInCorner]);
 
   const renderPool = (headingId: string) => (
     <PlayerPool
@@ -391,6 +410,7 @@ export function DraftWorkspace({
       onViewParamsChange={onViewParamsChange}
       teamViews={teamViews}
       actingTeam={actingTeam}
+      actingIsMine={actingTeam != null && actingTeam.team.id === gating.myTeamId}
       selection={selection}
       profileId={profileId}
       onSelect={onSelect}
@@ -432,38 +452,60 @@ export function DraftWorkspace({
     />
   );
 
+  const card = (
+    /* Always mounted: with `player = null` it keeps only its live region, so a
+       pick's announcement outlives the card closing. */
+    <PickIsland
+      board={board}
+      docked={wide}
+      cardRef={cardRef}
+      gating={gating}
+      player={subject}
+      selection={selection}
+      onSelectRole={onSelectRole}
+      onClose={dismiss}
+      actingTeam={actingTeam}
+      overrideMode={overrideMode}
+      showTargets={showTargets}
+      target={target}
+      onTargetChange={setTarget}
+      canConfirm={canConfirm}
+      connectionState={connectionState}
+      mutations={mutations}
+      // Beside the pool the stage above says whom the autopick would take.
+      autopickPreview={wide ? null : autopickPreview}
+      queue={queue}
+      divisionGrid={divisionGrid}
+      ontology={ontology}
+      onPicked={clearAll}
+    />
+  );
+
   return (
-    <div ref={rootRef} className="min-h-svh tabular-nums">
-      <header
-        ref={headerRef}
-        className="relative z-30 border-b border-[color:var(--aqt-border)] bg-[color:color-mix(in_srgb,var(--aqt-bg)_88%,transparent)] backdrop-blur-xl"
-      >
-        <RoomHeader
+    <div ref={rootRef} className="grid grid-cols-[minmax(0,1fr)] gap-3.5 tabular-nums">
+      <header ref={headerRef} className="grid grid-cols-[minmax(0,1fr)] gap-3">
+        <DraftStage
           owner={owner}
           board={board}
           gating={gating}
           presence={presence}
           connectionState={connectionState}
-        />
-        <RoomClockStrip
-          ontology={ontology}
-          board={board}
-          gating={gating}
+          teamViews={teamViews}
           followed={followed}
           onlineCaptainIds={onlineCaptainIds}
-          onViewParamsChange={onViewParamsChange}
+          autopickPreview={autopickPreview}
+          ontology={ontology}
         />
+        <RoomBanner board={board} gating={gating} />
         {gating.isAdmin && (
           <AdminStrip board={board} mutations={mutations} onlineCaptainIds={onlineCaptainIds} ontology={ontology} />
         )}
-        <RoomBanner board={board} gating={gating} autopickPreview={autopickPreview} />
         {optionsLoading && gating.isMyPick && (
-          <output className="mx-auto block max-w-[1720px] px-4 pb-2 text-sm text-[color:var(--aqt-fg-muted)] sm:px-6">
-            {t("checkingSafeOptions")}
-          </output>
+          // Heard, not shown: a line that comes and goes with every read moved the board under the captain's hand.
+          <output className="sr-only">{t("checkingSafeOptions")}</output>
         )}
         {optionsUnavailable && (
-          <output className="mx-auto flex max-w-[1720px] flex-wrap items-center gap-2 px-4 pb-2 text-sm text-[color:var(--aqt-fg-muted)] sm:px-6">
+          <output className="flex flex-wrap items-center gap-2 text-caption text-[color:var(--aqt-fg-muted)]">
             {t("safeOptionsUnavailable")}
             <Button
               type="button"
@@ -478,25 +520,28 @@ export function DraftWorkspace({
         )}
       </header>
 
-      <div className="mx-auto max-w-[1720px] px-4 pb-5 pt-3.5 sm:px-6">
-        {wide ? (
-          <div className="flex items-start gap-3.5">
-            <div className={cn("min-w-0 flex-[1.2_1_600px]", DRAFT_PANEL_HEIGHT_CLASS)}>
-              {renderPool("player-pool-heading")}
-            </div>
-            <div className={cn("min-w-[520px] flex-[1_1_600px]", DRAFT_PANEL_HEIGHT_CLASS)}>
-              {renderTeams("teams-panel-heading")}
-            </div>
+      {wide ? (
+        // A finished draft is its rosters first; while it runs, whoever is left comes first. The player card stands in
+        // for the teams, which stay mounted under it and keep their place.
+        <div className={cn("flex items-start gap-3.5 pb-5", finished && "flex-row-reverse")}>
+          <div className={cn("min-w-0 grow basis-0", DRAFT_PANEL_HEIGHT_CLASS)}>
+            {renderPool("player-pool-heading")}
           </div>
-        ) : (
-          // Radix Tabs, not hand-rolled roles: it wires aria-controls, roving
-          // tabindex and arrow-key traversal that a plain button row lacks.
+          <div className={cn("min-w-0 basis-0 grow-[1.6]", DRAFT_PANEL_HEIGHT_CLASS)}>
+            <div className={cn("h-full", subject && "hidden")}>{renderTeams("teams-panel-heading")}</div>
+            {card}
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Radix Tabs, not hand-rolled roles: it wires aria-controls, roving
+              tabindex and arrow-key traversal that a plain button row lacks. */}
           <Tabs value={viewParams.view} onValueChange={(view) => onViewParamsChange({ view: view as DraftMobileView })}>
             {/* The switch between the two panels stays reachable: 80 rows down
                 the pool, going back to Teams is a tap, not a scroll. */}
             <div
               ref={tabsBarRef}
-              className="sticky top-0 z-20 -mx-4 -mt-3.5 bg-[color:color-mix(in_srgb,var(--aqt-bg)_88%,transparent)] px-4 pb-2 pt-3.5 backdrop-blur-xl sm:-mx-6 sm:px-6"
+              className="sticky top-[var(--aqt-header-h)] z-20 -mx-4 bg-[color:var(--aqt-bg)] px-4 pb-2 md:-mx-6 md:px-6"
             >
               <TabsList aria-label={t("mobileViews")}>
                 {DRAFT_MOBILE_VIEWS.map((view) => (
@@ -506,53 +551,30 @@ export function DraftWorkspace({
                 ))}
               </TabsList>
             </div>
-            <TabsContent value="pool" className="mt-3.5">
+            <TabsContent value="pool" className="mt-1.5">
               {renderPool("player-pool-heading")}
             </TabsContent>
-            <TabsContent value="teams" className="mt-3.5">
+            <TabsContent value="teams" className="mt-1.5">
               {renderTeams("teams-panel-heading")}
             </TabsContent>
           </Tabs>
-        )}
-      </div>
-
-      {/* Bottom-centre, above everything but modals. From `lg` the layer is
-          centred in the space left of the RoomChat dock (bottom-end, 22rem)
-          so the card never covers the conversation. Below `sm` it is a
-          full-width sheet. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex justify-center sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))] lg:pe-[24rem]">
-        <div ref={layerRef} data-draft-layer className="pointer-events-auto w-full sm:w-[min(780px,100%)]">
-          {/* Always mounted: with `player = null` it keeps only its live
-              region, so a pick's announcement outlives the card closing. */}
-          <PickIsland
-            board={board}
-            cardRef={cardRef}
-            gating={gating}
-            player={subject}
-            selection={selection}
-            onSelectRole={onSelectRole}
-            onClose={dismiss}
-            actingTeam={actingTeam}
-            overrideMode={overrideMode}
-            showTargets={showTargets}
-            target={target}
-            onTargetChange={setTarget}
-            canConfirm={canConfirm}
-            connectionState={connectionState}
-            mutations={mutations}
-            autopickPreview={autopickPreview}
-            queue={queue}
-            divisionGrid={divisionGrid}
-            ontology={ontology}
-            onPicked={clearAll}
-          />
-          {subject == null && actingTeam != null && currentPick != null && (
-            <div className="px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-0">
-              <PickPill board={board} gating={gating} actingTeam={actingTeam} overrideMode={overrideMode} />
-            </div>
+          {/* Over the page's foot, above everything but modals; below `sm` a full-width sheet. In <body>: the shell
+              isolates the page, and the chat's button there would stand over the card's own action. */}
+          {createPortal(
+            <div className="pointer-events-none fixed bottom-0 end-0 start-[var(--aqt-page-start)] z-[60] flex justify-center sm:px-4 sm:pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <div ref={layerRef} data-draft-layer className="pointer-events-auto w-full sm:w-[min(780px,100%)]">
+                {card}
+                {subject == null && actingTeam != null && currentPick != null && (
+                  <div className="pointer-events-none px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:p-0">
+                    <PickPill board={board} gating={gating} actingTeam={actingTeam} overrideMode={overrideMode} />
+                  </div>
+                )}
+              </div>
+            </div>,
+            document.body
           )}
-        </div>
-      </div>
+        </>
+      )}
     </div>
   );
 }

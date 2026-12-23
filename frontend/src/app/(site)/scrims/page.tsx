@@ -12,7 +12,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { HeroCoord, PageHero } from "@/components/site/PageHero";
+import { PageHero } from "@/components/site/PageHero";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -252,7 +252,6 @@ export default function ScrimsPage() {
   return (
     <div className="space-y-6">
       <PageHero
-        eyebrow={<HeroCoord>{t("hero.eyebrow")}</HeroCoord>}
         title={t("hero.title")}
         lede={t("hero.lede")}
         actions={

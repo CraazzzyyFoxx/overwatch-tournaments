@@ -11,7 +11,8 @@ import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { characterClassOf } from "@/components/pick-ban/pick-ban-model";
 import PlayerName from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
-import { CardSurface, ProfileStat } from "@/components/profile/atoms";
+import { CardSurface } from "@/components/profile/atoms";
+import { StatBand } from "@/components/site/StatBand";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
@@ -383,34 +384,44 @@ function BansTab({ tournament }: Readonly<{ tournament: Tournament }>) {
   const roleTotal = byRole.reduce((sum, row) => sum + row.bans, 0) || 1;
   const banSwatch = "size-2 shrink-0 rounded-full bg-[color:var(--aqt-rose)]";
 
+  // Bans aimed at a player are recorded by some tournaments only.
+  const tricks = oneTricks(bans)
+    .slice(0, 9)
+    .flatMap((row) => {
+      const entry = roster.byPlayer.get(row.playerId);
+      return entry ? [{ row, entry }] : [];
+    });
+
   return (
     <div className="grid gap-4">
-      <CardSurface
-        title={t(
+      <StatBand
+        label={t(
           isTournamentStatusEnded(tournament.status)
             ? "stats.bans.summary"
             : "stats.bans.summarySoFar"
         )}
-      >
-        <div className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-4">
-          <ProfileStat
-            label={t("overview.numbers.heroBans")}
-            value={format.number(bans.totalHeroBans)}
-          />
-          <ProfileStat label={t("stats.bans.seriesWithBans")} value={bans.series} />
-          <ProfileStat
-            label={t("stats.bans.distinctHeroes")}
-            value={bans.heroes.length}
-            sub={heroes.size ? t("common.ofTotal", { total: heroes.size }) : undefined}
-          />
-          <ProfileStat
-            label={t("stats.bans.perSeries")}
-            value={format.number(bans.totalHeroBans / Math.max(1, bans.series), {
+        stats={[
+          {
+            key: "bans",
+            label: t("overview.numbers.heroBans"),
+            value: format.number(bans.totalHeroBans)
+          },
+          { key: "series", label: t("stats.bans.seriesWithBans"), value: bans.series },
+          {
+            key: "characters",
+            label: t("stats.bans.distinctHeroes"),
+            value: bans.heroes.length,
+            note: heroes.size ? t("common.ofTotal", { total: heroes.size }) : null
+          },
+          {
+            key: "perSeries",
+            label: t("stats.bans.perSeries"),
+            value: format.number(bans.totalHeroBans / Math.max(1, bans.series), {
               maximumFractionDigits: 1
-            })}
-          />
-        </div>
-      </CardSurface>
+            })
+          }
+        ]}
+      />
 
       <CardColumns
         even
@@ -491,17 +502,14 @@ function BansTab({ tournament }: Readonly<{ tournament: Tournament }>) {
         }
         side={
           <>
-            <CardSurface
-              title={t("stats.bans.oneTricks")}
-              subtitle={wideOnly(t("stats.bans.oneTricksSub"))}
-            >
-              <ol className="grid gap-3">
-                {oneTricks(bans)
-                  .slice(0, 9)
-                  .map((row, index) => {
-                    const entry = roster.byPlayer.get(row.playerId);
+            {tricks.length > 0 ? (
+              <CardSurface
+                title={t("stats.bans.oneTricks")}
+                subtitle={wideOnly(t("stats.bans.oneTricksSub"))}
+              >
+                <ol className="grid gap-3">
+                  {tricks.map(({ row, entry }, index) => {
                     const hero = heroes.get(row.heroId) ?? null;
-                    if (!entry) return null;
                     return (
                       <li
                         key={row.playerId}
@@ -534,11 +542,12 @@ function BansTab({ tournament }: Readonly<{ tournament: Tournament }>) {
                       </li>
                     );
                   })}
-              </ol>
-              <p className="mt-4 text-label text-[color:var(--aqt-fg-dim)]">
-                {t("stats.bans.oneTricksNote")}
-              </p>
-            </CardSurface>
+                </ol>
+                <p className="mt-4 text-label text-[color:var(--aqt-fg-dim)]">
+                  {t("stats.bans.oneTricksNote")}
+                </p>
+              </CardSurface>
+            ) : null}
 
             <CardSurface title={t("stats.bans.byRole")}>
               <ul className="grid gap-3">

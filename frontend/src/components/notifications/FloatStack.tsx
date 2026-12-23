@@ -52,12 +52,12 @@ const PHONE_ROWS = 2;
 const CONTAINER_CLASS = cn(
   // Always mounted, even with nothing to show: the screen-reader status line
   // lives inside and `display:none` would silence it. Empty, it has no height.
-  "pointer-events-none fixed inset-x-0 bottom-0 z-40 grid grid-cols-[minmax(0,1fr)] gap-2",
-  // From 640 a card pinned under the header plate, over the page rather than in
-  // its flow: nothing moves when it comes or goes. `z-[45]` keeps it above the
-  // pages' own z-40 sticky tab bars that pin into the same strip, and under the
-  // header and modals (z-50).
-  "sm:bottom-auto sm:top-[calc(10px+var(--aqt-header-h)+8px)] sm:z-[45] sm:mx-auto sm:w-[min(680px,calc(100%-2rem))]"
+  "pointer-events-none fixed end-0 start-[var(--aqt-page-start)] bottom-[var(--aqt-bottom-nav-h)] z-40 grid grid-cols-[minmax(0,1fr)] gap-2",
+  // From 640 a card pinned under the top bar, over the page rather than in its
+  // flow: nothing moves when it comes or goes. In the trailing corner, clear of
+  // the page's title. `z-[45]` keeps it above the pages' own z-40 sticky tab
+  // bars that pin into the same strip, and under the header and modals (z-50).
+  "sm:bottom-auto sm:top-[calc(var(--aqt-header-h)+8px)] sm:z-[45] sm:me-4 sm:ms-auto sm:w-[min(560px,calc(100%-2rem))] md:me-6"
 );
 const SURFACE_CLASS =
   "pointer-events-auto relative overflow-hidden border shadow-[0_18px_40px_-12px_rgb(0_0_0/0.65),0_2px_6px_rgb(0_0_0/0.3)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 sm:rounded-[14px] sm:shadow-[0_14px_30px_-14px_rgb(0_0_0/0.7)] motion-safe:sm:slide-in-from-top-2";
@@ -108,7 +108,7 @@ type Row =
  *
  * In the DOM right after the header, so a keyboard reader reaches an urgent
  * action before the page body rather than after the footer. Phones get a sheet
- * along the bottom edge, from 640px a card pinned under the header plate: both
+ * along the bottom edge, from 640px a card in the corner under the top bar: both
  * float over the page and never push it down.
  */
 export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }: Readonly<FloatStackProps>) {

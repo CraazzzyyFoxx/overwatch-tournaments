@@ -5,7 +5,6 @@ import { Ban, EyeOff, PauseCircle, Shield } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { OverlayBar } from "@/components/ui/overlay-bar";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -46,15 +45,11 @@ interface PickBanCommandBarProps {
 }
 
 /**
- * Fixed bottom overlay for the pregame room, anchored via the shared
- * `OverlayBar` shell. Always shows the step/countdown status (every viewer),
- * and additionally the viewer's own commit control: the ban/pick/protect
- * confirmation on an OPEN step, the draft tray and its Lock on a BLIND one.
+ * The bar every viewer of the room keeps in sight: the clock and whose turn it is, and on their own turn the viewer's
+ * commit control: the ban/pick/protect confirmation on an OPEN step, the draft tray and its Lock on a BLIND one.
  *
- * "Whose turn" is no longer one side: a v2 step can put BOTH captains on the
- * clock at once, and `acting_sides` is exactly the ones that have not locked —
- * so the banner shrinks from "both teams" to "waiting for X" on its own as the
- * first side finishes.
+ * A step can put BOTH captains on the clock at once, and `acting_team_ids` is exactly the ones that have not locked,
+ * so the line shrinks from "both teams" to "waiting for X" on its own as the first side finishes.
  */
 export function PickBanCommandBar({
   state,
@@ -107,86 +102,90 @@ export function PickBanCommandBar({
                     action: t(`action.${summary.action}`)
                   });
 
-  const confirmLabel =
-    captainAction === "pick" && forMember != null
-      ? t("captain.confirmPickFor", { item: selectedItemName ?? "—", member: forMember })
+  // Nothing chosen yet: the button names the action alone.
+  const item = selectedItemName ?? "";
+  const confirmLabel = (
+    captainAction === "pick" && forMember != null && selectedItemName != null
+      ? t("captain.confirmPickFor", { item, member: forMember })
       : captainAction === "ban"
-        ? t("captain.confirmBan", { item: selectedItemName ?? "—" })
+        ? t("captain.confirmBan", { item })
         : captainAction === "protect"
-          ? t("captain.confirmProtect", { item: selectedItemName ?? "—" })
-          : captainAction === "side_pick"
-            ? t("captain.confirmSide", { side: selectedItemName ?? "—" })
-            : t("captain.confirmPick", { item: selectedItemName ?? "—" });
+          ? t("captain.confirmProtect", { item })
+          : captainAction === "side_pick" && selectedItemName != null
+            ? t("captain.confirmSide", { side: item })
+            : t("captain.confirmPick", { item })
+  ).trim();
   const sidePick = captainAction === "side_pick";
 
+  // A pick made for a player keeps saying for whom until the hero is chosen; the button says it after.
+  const chosen =
+    selectedItemName ??
+    (forMember != null ? turnBanner : t(sidePick ? "captain.chooseSideHint" : "captain.selectHint"));
+
   return (
-    <OverlayBar tone={yourTurn ? "accent" : "neutral"} ariaLabel={t("commandBar")}>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
-        <div className="flex min-w-0 flex-1 items-center gap-3 sm:contents">
+    <OverlayBar tone={yourTurn ? "accent" : "neutral"} ariaLabel={t("commandBar")} className="max-w-5xl">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+        <div className="flex min-w-0 flex-1 basis-60 items-center gap-3.5">
           {deadline != null && step?.timer_seconds != null ? (
             <PickBanCountdown deadline={deadline} totalSeconds={step.timer_seconds} />
           ) : null}
-          <div className="min-w-0 flex-1">
-            <p className={cn(eyebrowClass(), "text-[color:var(--aqt-teal)]")}>
-              {yourTurn ? t("captain.yourTurn") : "\u00A0"}
-            </p>
-            <p className="flex min-w-0 items-center gap-1.5 truncate text-sm font-medium">
+          {captainAction != null && selectedItemName != null && !sidePick ? (
+            <PickBanItemThumb kind={kind} item={selectedItem} name={selectedItemName} size={40} />
+          ) : null}
+          <div className="min-w-0">
+            {yourTurn && !draftOpen ? (
+              <p className="text-caption font-semibold text-[color:var(--aqt-teal)]">{t("captain.yourTurn")}</p>
+            ) : null}
+            <p className="flex min-w-0 items-center gap-1.5 text-body font-medium">
               {paused ? (
-                <PauseCircle
-                  className="h-4 w-4 shrink-0 text-[color:var(--aqt-amber)]"
-                  aria-hidden
-                />
+                <PauseCircle className="size-4 shrink-0 text-[color:var(--aqt-amber)]" aria-hidden />
+              ) : summary?.blind && !state.is_complete ? (
+                <EyeOff className="size-4 shrink-0 text-[color:var(--aqt-teal)]" aria-hidden />
               ) : null}
-              {summary?.blind && !state.is_complete && !paused ? (
-                <EyeOff className="h-3.5 w-3.5 shrink-0 text-[color:var(--aqt-teal)]" aria-hidden />
-              ) : null}
-              {turnBanner ?? "\u00A0"}
+              {/* On their own turn the captain reads what they are about to take, not whose turn it is. */}
+              <span className="min-w-0 truncate">
+                {captainAction != null ? chosen : draftOpen ? t("draft.title") : turnBanner}
+              </span>
             </p>
           </div>
         </div>
         {captainAction != null ? (
-          <div className="flex items-center gap-2 sm:ml-auto sm:shrink-0">
-            {/* The art of what is about to be banned/picked, next to its name:
-                the pool tile the captain clicked is often scrolled out of view
-                by the time they reach this bar. */}
-            <span className="flex min-w-0 items-center gap-2 text-sm text-[color:var(--aqt-fg-muted)]">
-              {selectedItemName != null && !sidePick ? (
-                <PickBanItemThumb
-                  kind={kind}
-                  item={selectedItem}
-                  name={selectedItemName}
-                  size={26}
-                />
-              ) : null}
-              <span className="hidden min-w-0 truncate sm:inline">
-                {selectedItemName ?? t(sidePick ? "captain.chooseSideHint" : "captain.selectHint")}
-              </span>
-            </span>
+          // A phone's bar gives the height back until there is something to confirm.
+          <div
+            className={cn(
+              "flex min-w-0 grow items-center gap-2 sm:grow-0",
+              selectedItemId == null && "max-sm:hidden"
+            )}
+          >
             {selectedItemId != null ? (
-              <Button size="sm" variant="ghost" disabled={pending} onClick={onCancel}>
+              <Button variant="ghost" disabled={pending} onClick={onCancel}>
                 {t("captain.cancel")}
               </Button>
             ) : null}
             <Button
-              size="sm"
-              className="min-h-11 min-w-0 flex-1 sm:flex-initial"
+              size="lg"
+              className="min-w-0 flex-1"
               variant={captainAction === "ban" ? "destructive" : "default"}
               disabled={selectedItemId == null || pending}
               onClick={() => {
                 if (selectedItemId != null) onConfirm(selectedItemId);
               }}
             >
-              {captainAction === "ban" ? <Ban className="mr-2 h-4 w-4" aria-hidden /> : null}
-              {captainAction === "protect" ? <Shield className="mr-2 h-4 w-4" aria-hidden /> : null}
-              {pending ? <Spinner className="mr-2" /> : null}
+              {pending ? (
+                <Spinner />
+              ) : captainAction === "ban" ? (
+                <Ban aria-hidden />
+              ) : captainAction === "protect" ? (
+                <Shield aria-hidden />
+              ) : null}
               {/* Truncated, not overflowing the phone's bar: a hero and a player name can be long. */}
               <span className="min-w-0 truncate">{pending ? t("captain.sending") : confirmLabel}</span>
             </Button>
           </div>
         ) : draft != null ? (
-          <div className="sm:ml-auto sm:shrink-0">{draft}</div>
+          draft
         ) : hint != null ? (
-          <p className="text-caption text-[color:var(--aqt-fg-muted)] sm:ml-auto sm:shrink-0">{hint}</p>
+          <p className="text-caption text-[color:var(--aqt-fg-muted)]">{hint}</p>
         ) : null}
       </div>
     </OverlayBar>

@@ -5,7 +5,6 @@ import { ArrowDown, ArrowUp } from "lucide-react";
 
 import { TournamentCombobox } from "@/components/tournaments/TournamentCombobox";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@craazzzyyfoxx/admin-kit/ui/select";
 
@@ -54,7 +53,7 @@ const MapsFilters = ({
     name: t("users.maps.sortName")
   };
   return (
-    <Card className="flex flex-wrap items-center gap-2 p-2.5">
+    <div className="flex flex-wrap items-center gap-2">
       <div className="w-48">
         <TournamentCombobox
           tournaments={tournaments}
@@ -90,7 +89,7 @@ const MapsFilters = ({
         </SelectContent>
       </Select>
       <Select value={sort} onValueChange={(v) => onSortChange(v as SortKey)}>
-        <SelectTrigger size="sm" variant="surface" title={t("common.sortBy")} className="w-[150px]">
+        <SelectTrigger size="sm" variant="surface" title={t("common.sortBy")} className="w-[205px]">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -120,7 +119,7 @@ const MapsFilters = ({
         onValueChange={onSearchChange}
         containerClassName="ml-auto min-w-[180px] max-w-[300px] flex-1"
       />
-    </Card>
+    </div>
   );
 };
 

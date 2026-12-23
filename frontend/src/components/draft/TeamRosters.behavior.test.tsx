@@ -275,7 +275,7 @@ describe("team rows", () => {
     const html = renderRosters(board, { myTeamId: 2 });
 
     expect(html).toContain("teams.sub.picking");
-    expect(html).toContain("teams.sub.mine:{&quot;status&quot;:&quot;teams.sub.in:{\\&quot;n\\&quot;:1}&quot;}");
+    expect(html).toContain("teams.sub.in:{&quot;n&quot;:1}");
   });
 
   test("the follow star is a named toggle", () => {

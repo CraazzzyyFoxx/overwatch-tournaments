@@ -498,10 +498,13 @@ async function settle(ticks = 3) {
 
 /** The Overwatch bans board is a module slot — a lazy chunk — so wait for it to mount. */
 async function untilBans() {
-  for (let tries = 0; tries < 100 && !document.body.querySelector("[data-hero-bans]"); tries += 1) {
+  for (let tries = 0; tries < 100 && !document.body.querySelector("[data-character-bans]"); tries += 1) {
     await settle(1);
   }
 }
+
+/** The stage's cards, one per map of the series in play order. */
+const seriesCards = () => Array.from(document.body.querySelectorAll<HTMLElement>("[data-series-map]"));
 
 /** Past the blind draft's ~300ms autosave debounce, then let the response land. */
 async function debounce() {
@@ -528,11 +531,13 @@ async function render(props: { seriesReport?: boolean } = {}) {
   await settle();
 }
 
-async function showAdminUi() {
-  const toggle = Array.from(document.body.querySelectorAll("button")).find(
-    (button) => button.textContent?.trim() === ROOM.admin.showUi
+const adminToggle = () =>
+  Array.from(document.body.querySelectorAll("button")).find(
+    (button) => button.textContent?.trim() === ROOM.admin.panel
   );
-  await act(async () => toggle!.click());
+
+async function showAdminUi() {
+  await act(async () => adminToggle()!.click());
   await settle();
 }
 
@@ -588,7 +593,7 @@ describe("readiness gate", () => {
     expect(markReady).toHaveBeenCalledWith(4242);
   });
 
-  it("shows a waiting-on-opponent message instead of a button once the viewer's own side is ready", async () => {
+  it("shows whom the room waits for instead of a button once the viewer's own side is ready", async () => {
     getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
     mockStates(
       unavailableState("not_ready", { [HOME]: true, [AWAY]: false }),
@@ -597,7 +602,7 @@ describe("readiness gate", () => {
     await render();
 
     expect(document.body.textContent).toContain(ROOM.ready.confirmed);
-    expect(document.body.textContent).toContain(ROOM.ready.waitingOpponent);
+    expect(document.body.querySelector('[data-seat-state="2"]')?.textContent).toContain(ROOM.ready.statePending);
     const button = Array.from(document.body.querySelectorAll("button")).find(
       (b) => b.textContent?.trim() === ROOM.ready.button
     );
@@ -766,8 +771,6 @@ describe("phase selection", () => {
     await render();
 
     expect(document.body.textContent).toContain(ROOM.hero.title);
-    // Hero Pool tiles are icon-only now -- the name surfaces as the button's
-    // accessible name/tooltip, not as visible text content.
     expect(document.body.querySelector('button[title="Hero 101"]')).toBeTruthy();
   });
 
@@ -1009,7 +1012,7 @@ describe("phase selection", () => {
     if (hasLog) {
       expect(Array.from(row.querySelectorAll("ul img")).map((image) => image.getAttribute("alt"))).toEqual(["Tank A", "Tank B"]);
     } else {
-      expect(row.textContent).toContain(ROOM.playerHeroes.noLog);
+      // Another map's log is never passed off as the previous one's.
       expect(row.querySelector("ul")).toBeNull();
     }
   });
@@ -1213,10 +1216,7 @@ describe("phase selection", () => {
     expect(document.body.textContent).not.toContain(DISPUTE_LABEL);
   });
 
-  it("charts the series' play order once, in the header", async () => {
-    // The pool card used to repeat the whole play order under the grid — the
-    // same maps the header's series filmstrip already charts, twice on one
-    // screen. These two are the only ordered lists the room draws.
+  it("charts a settled map once, on the stage, and leaves it out of the next round's pool", async () => {
     mockStates(
       readyState({
         session: session({ kind: "map" }),
@@ -1239,12 +1239,12 @@ describe("phase selection", () => {
     );
     await render();
 
-    expect(document.body.textContent).toContain(ROOM.map.title);
-    expect(
-      Array.from(document.body.querySelectorAll("ol")).map((list) =>
-        list.getAttribute("aria-label")
-      )
-    ).toEqual([ROOM.phase.rail, ROOM.series.label]);
+    expect(seriesCards()[0].textContent).toContain("Map 21");
+    const pool = Array.from(document.body.querySelectorAll("[data-pick-ban-round] button"));
+    expect(pool.map((tile) => tile.textContent)).toEqual([
+      expect.stringContaining("Map 22"),
+      expect.stringContaining("Map 23")
+    ]);
   });
 
   it("draws a protected hero as protected, never as banned", async () => {
@@ -1359,17 +1359,17 @@ describe("phase selection", () => {
     await untilBans();
 
     expect(document.body.textContent).toContain(ROOM.heroBans.eyebrow);
-    const sides = Array.from(document.body.querySelectorAll<HTMLElement>("[data-hero-bans]"));
-    expect(sides.map((tile) => tile.dataset.heroBans)).toEqual(["1", "2"]);
+    const sides = Array.from(document.body.querySelectorAll<HTMLElement>("[data-character-bans]"));
+    expect(sides.map((tile) => tile.dataset.characterBans)).toEqual(["1", "2"]);
     expect(sides[0].textContent).toContain("Hero 101");
     expect(sides[1].textContent).toContain("Hero 102");
     expect(sides[1].textContent).toContain("Hero 103");
     expect(sides[0].textContent).not.toContain("Hero 102");
-    expect(document.body.textContent).not.toContain("Hero 104");
+    expect(document.body.textContent).not.toContain(ROOM.hero.itemNumber.replace("{id}", "104"));
     // A protect is not a ban: it is marked apart and sorted after them, because
     // a protected hero must stay ENABLED in the lobby.
-    const awayRows = Array.from(sides[1].querySelectorAll<HTMLElement>("[data-hero-action]"));
-    expect(awayRows.map((row) => row.dataset.heroAction)).toEqual(["ban", "protect"]);
+    const awayRows = Array.from(sides[1].querySelectorAll<HTMLElement>("[data-character-action]"));
+    expect(awayRows.map((row) => row.dataset.characterAction)).toEqual(["ban", "protect"]);
     expect(awayRows[1].textContent).toContain(ROOM.heroBans.state.protect);
   });
 
@@ -1419,22 +1419,13 @@ describe("phase selection", () => {
 
     // The carried ban sits in the column of the side that spent it, wearing
     // the map it was spent on rather than passing as this round's work.
-    const sides = Array.from(document.body.querySelectorAll<HTMLElement>("[data-hero-bans]"));
+    const sides = Array.from(document.body.querySelectorAll<HTMLElement>("[data-character-bans]"));
     expect(sides[0].textContent).toContain("Tank A");
     expect(sides[0].querySelector('[data-carried-from="1"]')).toBeTruthy();
     expect(sides[1].querySelector("[data-carried-from]")).toBeNull();
 
     // The lobby needs the final bans, carried ones included — and only them:
     // what is still playable is not the list anyone transfers.
-    const unavailable = document.body.querySelector<HTMLElement>("[data-hero-unavailable]");
-    expect(unavailable?.textContent).toContain(ROOM.heroBans.unavailableOn.replace("{n}", "2"));
-    expect(
-      Array.from(unavailable!.querySelectorAll<HTMLElement>("[data-hero-banned]")).map(
-        (row) => row.dataset.heroBanned
-      )
-    ).toEqual(["201", "202"]);
-    expect(unavailable?.textContent).not.toContain("Support A");
-
     const copy = Array.from(document.body.querySelectorAll("button")).find(
       (button) => button.textContent?.trim() === ROOM.heroBans.copy
     );
@@ -1458,7 +1449,7 @@ describe("phase selection", () => {
 
     expect(document.body.textContent).toContain(ROOM.mapResult.report);
     expect(document.body.textContent).not.toContain(ROOM.heroBans.eyebrow);
-    expect(document.body.querySelector("[data-hero-bans]")).toBeNull();
+    expect(document.body.querySelector("[data-character-bans]")).toBeNull();
   });
 
   it("renders League's own bans board on the result screen, never Overwatch's", async () => {
@@ -1478,15 +1469,13 @@ describe("phase selection", () => {
       })
     );
     await render();
-    for (let tries = 0; tries < 100 && !document.body.querySelector("[data-character-bans]"); tries += 1) {
-      await settle(1);
-    }
+    await untilBans();
 
     expect(document.body.textContent).toContain(ROOM.mapResult.report);
     expect(document.body.querySelector('[data-character-bans="1"]')?.textContent).toContain("Hero 101");
     expect(document.body.textContent).toContain(ROOM.characterBans.eyebrow);
     // The Overwatch board and its lobby copy stay out; nothing claims an error.
-    expect(document.body.querySelector("[data-hero-bans]")).toBeNull();
+    expect(document.body.textContent).not.toContain(ROOM.heroBans.eyebrow);
     expect(document.body.textContent).not.toContain(ROOM.heroBans.copy);
     expect(document.body.querySelector('[role="alert"]')).toBeNull();
   });
@@ -1721,16 +1710,13 @@ describe("phase selection", () => {
     );
     await render();
 
-    const strip = document.body.querySelector(`ol[aria-label="${ROOM.series.label}"]`);
-    expect(strip).toBeTruthy();
     // Map 1 is settled and carries its confirmed score; map 2 is the one whose
-    // result the loop is still waiting on.
-    const items = Array.from(strip?.querySelectorAll("li") ?? []);
-    expect(items).toHaveLength(2);
+    // result the loop is still waiting on; map 3 has no name yet.
+    const items = seriesCards();
+    expect(items.map((card) => card.dataset.seriesMap)).toEqual(["played", "now", "unnamed"]);
     expect(items[0].textContent).toContain("Map 21");
     expect(items[0].textContent).toContain("3:1");
     expect(items[1].textContent).toContain("Map 22");
-    expect(items[1].textContent).toContain(ROOM.series.awaiting);
     expect(items[1].textContent).not.toMatch(/\d:\d/);
   });
 
@@ -1770,18 +1756,15 @@ describe("phase selection", () => {
     );
     await render();
 
-    const items = Array.from(
-      document.body.querySelectorAll(`ol[aria-label="${ROOM.series.label}"] li`)
-    );
-    expect(items).toHaveLength(3);
+    // Only the first unplayed map is the one being awaited; the rest are simply
+    // maps of the series that have not been reached.
+    const items = seriesCards();
+    expect(items.map((card) => card.dataset.seriesMap)).toEqual(["now", "upcoming", "upcoming"]);
+    // The dimmed art is not the only thing that says so.
+    expect(items[1].textContent).toContain(ROOM.series.upcoming);
     // Not one of them is settled, so not one of them shows digits — including
     // map 21 and map 23, which both HAVE a Match row.
     for (const item of items) expect(item.textContent).not.toMatch(/\d:\d/);
-    // Only the first unplayed map is the one being awaited; the rest are simply
-    // maps of the series that have not been reached.
-    expect(items[0].textContent).toContain(ROOM.series.awaiting);
-    expect(items[1].textContent).toContain(ROOM.series.upcoming);
-    expect(items[2].textContent).toContain(ROOM.series.upcoming);
   });
 
   it("keeps an earlier play's claims and score off a map the series plays twice", async () => {
@@ -1825,13 +1808,10 @@ describe("phase selection", () => {
     expect(document.body.textContent).toContain(ROOM.mapResult.report);
 
     // Each settled position carries ITS OWN score; the third play has none.
-    const items = Array.from(
-      document.body.querySelectorAll(`ol[aria-label="${ROOM.series.label}"] li`)
-    );
-    expect(items).toHaveLength(3);
+    const items = seriesCards();
+    expect(items.map((card) => card.dataset.seriesMap)).toEqual(["played", "played", "now"]);
     expect(items[0].textContent).toContain("2:1");
     expect(items[1].textContent).toContain("0:2");
-    expect(items[2].textContent).toContain(ROOM.series.awaiting);
     expect(items[2].textContent).not.toMatch(/\d:\d/);
   });
 
@@ -1893,9 +1873,9 @@ describe("phase selection", () => {
     );
     await render();
 
-    expect(document.body.textContent).toContain(
-      ROOM.electOpener.waiting.replace("{team}", "Quiet Foxes")
-    );
+    const now = document.body.querySelector('[data-series-map="now"]');
+    expect(now?.textContent).toContain(ROOM.stage.opener);
+    expect(now?.textContent).toContain("Quiet Foxes");
   });
 
   /** A series with every position picked, banned, played and confirmed. */
@@ -1954,10 +1934,9 @@ describe("phase selection", () => {
     expect(document.body.textContent).toContain(en.matchReport.submit);
   });
 
-  it("closes with nothing but the header for anyone who captains neither side", async () => {
+  it("asks anyone who captains neither side for no series report", async () => {
     // A spectator, or an admin who is not a captain, has no report to file: the
-    // captain report is per-team. Nothing is rendered in its place — the header
-    // already carries the score, the completed mark and the way back.
+    // captain report is per-team.
     settledSeries(null);
     await render();
 
@@ -2021,21 +2000,18 @@ describe("phase selection", () => {
     await render();
     await untilBans();
 
-    const record = document.body.querySelector<HTMLElement>("[data-hero-record]");
-    const text = record?.textContent ?? "";
-    expect(document.body.textContent).toContain(ROOM.heroBans.seriesTitle);
-    // One block per map, each captioned by its own round and map — not one
-    // caption claiming to describe "this map" on a screen where there is none.
-    expect(text).toContain("Round 1");
-    expect(text).toContain("Round 2");
-    expect(text).toContain("Map 21");
-    expect(text).toContain("Map 22");
-    expect(text).toContain("Hero 101");
-    expect(text).toContain("Hero 102");
-    expect(record?.querySelectorAll("[data-hero-bans]")).toHaveLength(4);
-    // The lobby-setup hint belongs to a map about to be played, never here.
-    expect(text).not.toContain(ROOM.heroBans.hint);
-    expect(text).not.toContain(ROOM.heroBans.seriesEyebrow);
+    const record = document.body.querySelector<HTMLElement>("[data-hero-record]")!;
+    // One block per map, each with its own name, score and bans.
+    const blocks = Array.from(record.children);
+    expect(blocks).toHaveLength(2);
+    for (const own of ["Map 21", "2:1", "Hero 101"]) expect(blocks[0].textContent).toContain(own);
+    for (const own of ["Map 22", "2:0", "Hero 102"]) expect(blocks[1].textContent).toContain(own);
+    expect(blocks[0].textContent).not.toContain("Hero 102");
+    expect(blocks[1].textContent).not.toContain("Hero 101");
+    // The lobby-setup hint belongs to a map about to be played, never here;
+    // neither do bans claimed for the whole series.
+    expect(record.textContent).not.toContain(ROOM.heroBans.hint);
+    expect(record.textContent).not.toContain(ROOM.heroBans.seriesTitle);
   });
 
   describe("the game's metadata, which its bans slot needs", () => {
@@ -2102,7 +2078,7 @@ describe("phase selection", () => {
 
     for (const [name, screen, marker] of [
       ["map-result", mapResultScreen, ROOM.mapResult.report],
-      ["closing", closingScreen, ROOM.heroBans.seriesTitle]
+      ["closing", closingScreen, "Map 21"]
     ] as const) {
       it(`${name} screen: a failed metadata read says so, keeps the room, and a retry brings the bans back`, async () => {
         screen();
@@ -2112,7 +2088,7 @@ describe("phase selection", () => {
 
         const alert = document.body.querySelector('[role="alert"]');
         expect(alert?.textContent).toContain(ROOM.heroBans.metadataError);
-        expect(document.body.querySelector("[data-hero-bans]")).toBeNull();
+        expect(document.body.querySelector("[data-character-bans]")).toBeNull();
         // The rest of the screen is intact: only the bans' display settings are missing.
         expect(document.body.textContent).toContain(marker);
 
@@ -2120,8 +2096,7 @@ describe("phase selection", () => {
         await act(async () => retryButton()!.click());
         await untilBans();
 
-        expect(document.body.querySelector("[data-hero-bans]")).not.toBeNull();
-        expect(document.body.textContent).toContain("Hero 101");
+        expect(document.body.querySelector("[data-character-bans]")?.textContent).toContain("Hero 101");
         expect(document.body.textContent).not.toContain(ROOM.heroBans.metadataError);
       });
 
@@ -2132,14 +2107,14 @@ describe("phase selection", () => {
         await render();
         await settle(5);
 
-        expect(document.body.querySelector("[data-hero-bans]")).toBeNull();
+        expect(document.body.querySelector("[data-character-bans]")).toBeNull();
         expect(document.body.textContent).not.toContain(ROOM.heroBans.metadataError);
         expect(document.body.textContent).toContain(marker);
 
         await act(async () => slow.resolve(OW_METADATA));
         await untilBans();
 
-        expect(document.body.querySelector("[data-hero-bans]")).not.toBeNull();
+        expect(document.body.querySelector("[data-character-bans]")).not.toBeNull();
         expect(document.body.textContent).not.toContain(ROOM.heroBans.metadataError);
       });
     }
@@ -2175,14 +2150,15 @@ describe("phase selection", () => {
     await render();
     await untilBans();
 
-    const record = document.body.querySelector<HTMLElement>("[data-hero-record]");
-    expect(record?.textContent).toContain(ROOM.heroBans.seriesEyebrow);
-    // No per-map caption inside the record: the set covered every map, so
-    // naming one of them would be a claim nobody made.
-    expect(record?.textContent).not.toContain("Map 21");
-    expect(record?.textContent).not.toContain("Map 22");
+    const record = document.body.querySelector<HTMLElement>("[data-hero-record]")!;
     // Two sides, one block — not two blocks of two sides.
-    expect(record?.querySelectorAll("[data-hero-bans]")).toHaveLength(2);
+    expect(record.querySelectorAll("[data-character-bans]")).toHaveLength(2);
+    // The set covered every map, so the block that holds it names none of them.
+    const [block] = Array.from(record.children).filter((child) => child.querySelector("[data-character-bans]"));
+    expect(block.textContent).toContain(ROOM.heroBans.seriesTitle);
+    expect(block.textContent).toContain("Hero 101");
+    expect(block.textContent).not.toContain("Map 21");
+    expect(block.textContent).not.toContain("Map 22");
   });
 
   it("leaves the closing screen without a bans block when nothing was banned", async () => {
@@ -2207,11 +2183,11 @@ describe("phase selection", () => {
     await render();
 
     expect(document.body.textContent).not.toContain(ROOM.heroBans.seriesTitle);
-    expect(document.body.querySelector("[data-hero-bans]")).toBeNull();
+    expect(document.body.querySelector("[data-character-bans]")).toBeNull();
   });
 
   it("charts a confirmed position's accepted score with no Match row at all", async () => {
-    // A scrim writes no `matches.match` rows, so the filmstrip's score comes
+    // A scrim writes no `matches.match` rows, so the card's score comes
     // from the game the captains confirmed — otherwise every map of a scrim
     // showed as played with nothing on it, which is what made the loop look
     // stuck even though it was advancing correctly.
@@ -2245,12 +2221,11 @@ describe("phase selection", () => {
     );
     await render({ seriesReport: false });
 
-    const items = Array.from(
-      document.body.querySelectorAll(`ol[aria-label="${ROOM.series.label}"] li`)
-    );
+    const items = seriesCards();
     expect(items[0].textContent).toContain("2:1");
     // Map 2 is picked but not played: still no score, and still the one awaited.
-    expect(items[1].textContent).toContain(ROOM.series.awaiting);
+    expect(items[1].dataset.seriesMap).toBe("now");
+    expect(items[1].textContent).toContain("Map 22");
     expect(items[1].textContent).not.toMatch(/\d:\d/);
   });
 
@@ -2291,10 +2266,9 @@ describe("phase selection", () => {
     );
     await render({ seriesReport: false });
 
-    const items = Array.from(
-      document.body.querySelectorAll(`ol[aria-label="${ROOM.series.label}"] li`)
-    );
-    expect(items[0].textContent).not.toMatch(/\d:\d/);
+    const [disputed] = seriesCards();
+    expect(disputed.textContent).toContain("Map 21");
+    expect(disputed.textContent).not.toMatch(/\d:\d/);
   });
 
   it("goes straight to hero when the encounter has no map rule set at all", async () => {
@@ -2347,8 +2321,8 @@ describe("phase selection", () => {
 });
 
 describe("return navigation", () => {
-  const backArrow = () =>
-    document.body.querySelector<HTMLAnchorElement>(`a[aria-label="${ROOM.back}"]`);
+  const backLink = () =>
+    Array.from(document.body.querySelectorAll("a")).find((link) => link.textContent?.trim() === ROOM.back);
 
   async function renderRoom() {
     mockStates(
@@ -2368,56 +2342,25 @@ describe("return navigation", () => {
     search = new URLSearchParams({ from: "/tournaments/87/bracket?stage=5" });
     await renderRoom();
 
-    expect(backArrow()?.getAttribute("href")).toBe("/tournaments/87/bracket?stage=5");
+    expect(backLink()?.getAttribute("href")).toBe("/tournaments/87/bracket?stage=5");
   });
 
   it("falls back to the encounter without a caller to return to", async () => {
     await renderRoom();
 
-    expect(backArrow()?.getAttribute("href")).toBe("/encounters/4242");
+    expect(backLink()?.getAttribute("href")).toBe("/encounters/4242");
   });
 
   it("refuses an off-site destination", async () => {
     search = new URLSearchParams({ from: "//evil.example.com/phish" });
     await renderRoom();
 
-    expect(backArrow()?.getAttribute("href")).toBe("/encounters/4242");
+    expect(backLink()?.getAttribute("href")).toBe("/encounters/4242");
   });
 });
 
-describe("merged header layout", () => {
-  it("keeps the room header inside the Map Pool card, with the first-pick note moved into Steps", async () => {
-    mockStates(
-      readyState({
-        session: session({ kind: "map" }),
-        sequence: [step({ index: 0 }), step({ index: 1, actors: [AWAY] })],
-        pool: [entry({ id: 1, item_id: 21 }), entry({ id: 2, item_id: 22 })]
-      }),
-      readyState({ session: session({ kind: "hero" }) })
-    );
-    await render();
-
-    const cards = Array.from(document.body.querySelectorAll('[data-slot="card"]'));
-    const poolCard = cards.find((card) => card.textContent?.includes(ROOM.map.title));
-    const stepsCard = cards.find((card) => card.textContent?.includes(ROOM.steps.title));
-    expect(poolCard).toBeTruthy();
-    expect(stepsCard).toBeTruthy();
-    expect(stepsCard).not.toBe(poolCard);
-
-    // The former standalone header (back/title, team matchup) now lives inside the Map Pool card.
-    expect(poolCard?.textContent).toContain(ROOM.title);
-    expect(poolCard?.textContent).toContain("Bright Wolves");
-    expect(poolCard?.textContent).toContain("Quiet Foxes");
-
-    // "{team} goes first" moved out of the header and into the Steps card.
-    const firstBanner = ROOM.firstBanner.replace("{team}", "Bright Wolves");
-    expect(stepsCard?.textContent).toContain(firstBanner);
-    expect(poolCard?.textContent).not.toContain(firstBanner);
-  });
-});
-
-describe("Hero Pool tile redesign", () => {
-  it("filters icon-only hero tiles by role via the Filters chip group", async () => {
+describe("hero pool", () => {
+  it("groups the heroes under their class", async () => {
     getAllHeroes.mockResolvedValue({
       results: [
         { id: 101, name: "Ana", slug: "ana", image_path: "", attrs: { class: "support" } },
@@ -2440,26 +2383,17 @@ describe("Hero Pool tile redesign", () => {
     );
     await render();
 
-    expect(document.body.querySelector('button[title="Ana"]')).toBeTruthy();
-    expect(document.body.querySelector('button[title="Reinhardt"]')).toBeTruthy();
-
-    const filterGroup = document.body.querySelector('[role="group"][aria-label="Filters"]');
-    expect(filterGroup).toBeTruthy();
-    const tankChip = Array.from(filterGroup!.querySelectorAll("button")).find((b) =>
-      b.textContent?.includes("Tank")
-    );
-    expect(tankChip).toBeTruthy();
-
-    await act(async () => {
-      tankChip!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    });
-    await settle();
-
-    expect(document.body.querySelector('button[title="Reinhardt"]')).toBeTruthy();
-    expect(document.body.querySelector('button[title="Ana"]')).toBeFalsy();
+    const heroesOf = (label: string) => {
+      const heading = Array.from(document.body.querySelectorAll("h3")).find((node) =>
+        node.textContent?.startsWith(label)
+      );
+      return Array.from(heading?.parentElement?.querySelectorAll("button") ?? []).map((tile) => tile.title);
+    };
+    expect(heroesOf(en.common.roles.tank)).toEqual(["Reinhardt"]);
+    expect(heroesOf(en.common.roles.support)).toEqual(["Ana"]);
   });
 
-  it("crosses out an unavailable hero tile instead of a status badge", async () => {
+  it("crosses out an unavailable hero tile", async () => {
     mockStates(
       unavailableState("not_configured"),
       readyState({
@@ -2476,9 +2410,6 @@ describe("Hero Pool tile redesign", () => {
     const bannedTile = document.body.querySelector('button[title="Hero 102"]');
     expect(availableTile?.querySelector("svg.lucide-ban")).toBeFalsy();
     expect(bannedTile?.querySelector("svg.lucide-ban")).toBeTruthy();
-    // Icon-only tile: no visible status badge/name text (unlike the old badge
-    // footer) -- only the fallback-avatar initials can legitimately show.
-    expect(bannedTile?.textContent).not.toContain("Banned");
   });
 });
 
@@ -2567,6 +2498,8 @@ describe("side selection", () => {
       (button) => button.textContent?.trim() === label
     );
   const confirmSide = (side: string) => buttonIn(document.body, ROOM.captain.confirmSide.replace("{side}", side));
+  /** The confirm button while no side is chosen: it names the action alone. */
+  const confirmNothing = () => buttonIn(document.body, ROOM.captain.confirmPick.replace("{item}", "").trim());
 
   async function nextAnswer(hero: PickBanState) {
     mockStates(unavailableState("not_configured", { [HOME]: true, [AWAY]: true }), hero);
@@ -2601,7 +2534,7 @@ describe("side selection", () => {
     }
     blue.focus();
     expect(document.activeElement).toBe(blue);
-    expect(confirmSide("—")?.disabled).toBe(true);
+    expect(confirmNothing()?.disabled).toBe(true);
 
     await act(async () => blue.click());
     await settle();
@@ -2635,7 +2568,7 @@ describe("side selection", () => {
 
     const group = choiceGroup(ROOM.captain.chooseSideHint);
     expect(group.querySelector('[aria-pressed="true"]')).toBeNull();
-    expect(confirmSide("—")?.disabled).toBe(true);
+    expect(confirmNothing()?.disabled).toBe(true);
     expect(performPickBanAction).not.toHaveBeenCalled();
   });
 
@@ -2667,7 +2600,7 @@ describe("side selection", () => {
 
     const group = choiceGroup(ROOM.captain.chooseSideHint);
     expect(group.querySelector('[aria-pressed="true"]')).toBeNull();
-    expect(confirmSide("—")?.disabled).toBe(true);
+    expect(confirmNothing()?.disabled).toBe(true);
     expect(confirmSide(SIDE.red)).toBeUndefined();
   });
 
@@ -2699,7 +2632,7 @@ describe("side selection", () => {
     );
 
     expect(document.querySelector('[aria-label="' + ROOM.commandBar + '"]')?.textContent).not.toContain("Hero 101");
-    expect(confirmSide("—")?.disabled).toBe(true);
+    expect(confirmNothing()?.disabled).toBe(true);
     await act(async () => buttonIn(choiceGroup(ROOM.captain.chooseSideHint), SIDE.red)!.click());
     await settle();
     await act(async () => confirmSide(SIDE.red)!.click());
@@ -2719,10 +2652,10 @@ describe("side selection", () => {
     const group = choiceGroup(ROOM.captain.chooseSideHint);
     expect(buttonIn(group, SIDE.blue)?.disabled).toBe(true);
     expect(buttonIn(group, SIDE.red)?.disabled).toBe(true);
-    expect(confirmSide("—")).toBeUndefined();
+    expect(confirmNothing()).toBeUndefined();
   });
 
-  it("speaks in sides on the timeline, the undo and the assignment, never in champions", async () => {
+  it("speaks in sides on the round's steps, the undo and the assignment, never in champions", async () => {
     const chosen = sideStep({ index: 0 });
     const ban = step({ index: 1, actors: [AWAY] });
     mockStates(
@@ -2743,7 +2676,7 @@ describe("side selection", () => {
     await render();
 
     const row = document.body.querySelector('[data-pick-ban-step="0"]');
-    expect(row?.textContent).toContain(ROOM.step.side.side_pick.replace("{team}", "Bright Wolves"));
+    expect(row?.textContent).toContain("Bright Wolves");
     expect(row?.textContent).toContain(SIDE.blue);
 
     const undo = Array.from(document.body.querySelectorAll("div")).find(
@@ -3057,10 +2990,7 @@ describe("admin controls", () => {
     await settle();
     expect(adminPickBanReopen).toHaveBeenCalledWith(4242, "hero");
 
-    const toggle = Array.from(document.body.querySelectorAll("button")).find(
-      (button) => button.textContent?.trim() === ROOM.admin.hideUi
-    );
-    await act(async () => toggle!.click());
+    await act(async () => adminToggle()!.click());
     await settle();
     expect(tile("Tank A")?.disabled).toBe(true);
   });
@@ -3186,7 +3116,7 @@ describe("admin controls", () => {
     await render();
 
     expect(document.body.textContent).not.toContain(ROOM.admin.title);
-    expect(document.body.textContent).not.toContain(ROOM.admin.showUi);
+    expect(adminToggle()).toBeUndefined();
   });
 
   it("lets an organizer mark an absent captain's side ready", async () => {
@@ -3203,9 +3133,7 @@ describe("admin controls", () => {
     await render();
 
     expect(document.body.textContent).not.toContain(ROOM.admin.readinessTitle);
-    const toggle = Array.from(document.body.querySelectorAll("button")).find(
-      (button) => button.textContent?.trim() === ROOM.admin.showUi
-    );
+    const toggle = adminToggle();
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
     await showAdminUi();
     expect(toggle?.getAttribute("aria-expanded")).toBe("true");
@@ -3368,7 +3296,7 @@ describe("organizer session controls", () => {
     await showAdminUi();
 
     expect(document.body.textContent).toContain(ROOM.pausedBanner);
-    expect(document.body.textContent).not.toContain(ROOM.timer.label);
+    expect(document.body.querySelector('[role="timer"]')).toBeNull();
     // Resume is what an organizer gets offered once it is held.
     expect(byLabel(ROOM.admin.resume)).toBeTruthy();
   });

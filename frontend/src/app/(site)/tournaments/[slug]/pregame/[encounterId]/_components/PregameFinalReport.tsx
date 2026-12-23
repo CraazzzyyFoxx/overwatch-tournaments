@@ -1,20 +1,20 @@
 "use client";
 
-import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { MatchReportForm, matchReportDraftKey } from "@/components/tournaments/MatchReportForm";
-import { PickBanItemThumb } from "@/components/pick-ban/PickBanItemThumb";
+import { SIDE_TEXT } from "@/components/match/EncounterAtoms";
+import { MapArt } from "@/components/match/MapArt";
 import type { PregameCharacterRound } from "@/disciplines/types";
 import type { Encounter } from "@/types/encounter.types";
 
 import { PregameCharacterBans } from "./PregameCharacterBans";
+import type { PregameSeriesMap } from "./pregameRoom.model";
 import type { RoomMetadata } from "./usePregameRoomData";
 
 interface PregameFinalReportProps {
@@ -25,21 +25,17 @@ interface PregameFinalReportProps {
    * Whether a series report exists to be filed at all. False for a scrim room:
    * it publishes no result, and the form is built from a per-tournament config
    * the scrims container does not have — so the closing screen carries nothing
-   * but the header and the series' own ban record.
+   * but the series' own ban record.
    */
   reportable?: boolean;
-  /**
-   * Every map's hero bans, in play order — the series' own record, kept on the
-   * screen that closes it. Nothing else here names what the maps were played
-   * under, and a captain filing the report (or an organizer reading a dispute)
-   * would otherwise have to reopen a grid that is already complete.
-   */
-  heroRounds?: PregameCharacterRound[];
+  /** The maps of the series, in play order, with their accepted scores. */
+  series: PregameSeriesMap[];
+  /** What each map was played without; one round-less set when the bans covered the whole series. */
+  heroRounds: PregameCharacterRound[];
   /**
    * The room's game's metadata, as the bans' module slot needs it: loading, failed (with a retry) or ready.
    */
   metadata: RoomMetadata;
-  header: ReactNode;
   /** Where the room hands the viewer back — the page they opened it from. */
   returnTo: string;
 }
@@ -51,7 +47,7 @@ interface PregameFinalReportProps {
  * and whatever custom fields the organizer configured.
  *
  * Anyone with nothing to file — a spectator, an admin who captains neither
- * team, or a scrim captain — gets only the header and the series' ban record.
+ * team, or a scrim captain — gets only the series' ban record.
  *
  * Filing it returns the viewer to `returnTo` rather than the encounter page —
  * mid-tournament the room is opened from the bracket, and that is where the
@@ -61,13 +57,23 @@ export function PregameFinalReport({
   encounter,
   viewerTeamId,
   reportable = true,
-  heroRounds = [],
+  series,
+  heroRounds,
   metadata,
-  header,
   returnTo
 }: Readonly<PregameFinalReportProps>) {
   const t = useTranslations("pickBan.room");
   const router = useRouter();
+
+  const maps = [
+    ...series.map((map) => ({
+      ...map,
+      board: heroRounds.find((block) => block.round === map.round) ?? null
+    })),
+    ...heroRounds
+      .filter((block) => !series.some((map) => map.round === block.round))
+      .map((block) => ({ round: null, name: null, item: undefined, score: null, board: block }))
+  ];
 
   // Captains may still file reports after the official result is confirmed.
   const settled = viewerTeamId == null || !reportable;
@@ -82,86 +88,73 @@ export function PregameFinalReport({
   );
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-5 p-5">
-        {header}
-        {settled ? null : (
-          <section className="flex flex-col gap-2 rounded-xl border border-[color:var(--aqt-border)] p-4">
-            <h2 className="font-onest text-lg font-semibold">{t("finalReport.title")}</h2>
-            <p className="text-sm leading-relaxed text-[color:var(--aqt-fg-muted)]">
-              {t("finalReport.hint")}
-            </p>
+    <>
+      {settled ? null : (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle asChild className="font-display text-title font-bold">
+              <h2>{t("finalReport.title")}</h2>
+            </CardTitle>
+            <p className="text-body text-[color:var(--aqt-fg-muted)]">{t("finalReport.hint")}</p>
+          </CardHeader>
+          <CardContent>
             <MatchReportForm
               key={matchReportDraftKey(encounter)}
               encounter={encounter}
               onSubmitted={() => router.push(returnTo)}
               cancelAction={back}
-              fieldsClassName="mt-2"
             />
-          </section>
-        )}
+          </CardContent>
+        </Card>
+      )}
 
-        {/* Below the report, not above it: the report is what the captain came
-            to file, and a Bo5's worth of ban blocks between the header and the
-            form would push it off the first screen. Here it reads as what it
-            is — the series' record, once the deciding is over. */}
-        {heroRounds.length > 0 ? (
-          <section
-            data-hero-record
-            className="flex flex-col gap-3 rounded-xl border border-[color:var(--aqt-border)] p-4"
+      {/* Below the report, not above it: the report is what the captain came to file. */}
+      <ol aria-label={t("series.label")} data-hero-record className="flex flex-wrap gap-4">
+        {maps.map(({ round, name, item, score, board }) => (
+          <li
+            key={round ?? "series"}
+            className="min-w-0 max-w-3xl flex-[1_1_min(100%,24rem)] overflow-hidden rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]"
           >
-            <h2 className="font-onest text-lg font-semibold">{t("heroBans.seriesTitle")}</h2>
-            {/* One ROW per map, its still anchoring the left: side by side the
-                four team cards of two maps read as one row of four teams, and
-                the map each pair belonged to got lost. A rule between rows and
-                a fixed caption column make the series read down the page the
-                way it was played. */}
-            <ol className="flex flex-col divide-y divide-[color:var(--aqt-border)]">
-              {heroRounds.map((block) => (
-                <li
-                  key={block.round ?? "series"}
-                  className="grid gap-3 py-4 first:pt-1 last:pb-1 lg:grid-cols-[11rem_minmax(0,1fr)] lg:gap-6"
-                >
-                  {block.round == null || block.mapName == null ? (
-                    <span className="text-label font-bold uppercase tracking-label text-[color:var(--aqt-rose)]">
-                      {t("heroBans.seriesEyebrow")}
-                    </span>
-                  ) : (
-                    // The map's own still, not just its name: the header's
-                    // filmstrip identifies each map by art, and a text-only
-                    // caption made the reader match names back up to it.
-                    <div className="flex items-center gap-3 lg:flex-col lg:items-start lg:gap-2">
-                      <PickBanItemThumb
-                        kind="map"
-                        item={block.mapItem}
-                        name={block.mapName}
-                        size={60}
-                      />
-                      <div className="flex min-w-0 flex-col">
-                        <Eyebrow>{t("round.label", { n: block.round })}</Eyebrow>
-                        <span
-                          title={block.mapName}
-                          className="truncate font-onest text-sm font-semibold"
-                        >
-                          {block.mapName}
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                  <PregameCharacterBans
-                    encounterId={encounter.id}
-                    metadata={metadata}
-                    board={block}
-                    teams={encounter.teams}
-                    eyebrow={null}
-                    hint={null}
-                  />
-                </li>
-              ))}
-            </ol>
-          </section>
-        ) : null}
-      </CardContent>
-    </Card>
+            {round == null ? (
+              <p className="px-5 pt-5 font-display text-title font-bold">
+                {t("heroBans.seriesTitle")}
+              </p>
+            ) : (
+              <div className="relative isolate flex h-36 items-end justify-between gap-4 overflow-hidden px-5 pb-4">
+                {item?.image_path ? (
+                  <MapArt src={item.image_path} sizes="(max-width: 768px) 100vw, 50vw" />
+                ) : null}
+                <div className="min-w-0">
+                  <p className="text-body text-[color:var(--aqt-fg-muted)]">
+                    {t("stage.map", { n: round })}
+                  </p>
+                  <p className="truncate font-display text-headline font-bold leading-tight">
+                    {name}
+                  </p>
+                </div>
+                {score != null ? (
+                  <p className="shrink-0 font-display text-display font-extrabold leading-none tabular-nums">
+                    <span className={SIDE_TEXT[1]}>{score.one}</span>
+                    <span className="text-[color:var(--aqt-fg-faint)]">:</span>
+                    <span className={SIDE_TEXT[2]}>{score.two}</span>
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {board != null ? (
+              <div className="p-5">
+                <PregameCharacterBans
+                  encounterId={encounter.id}
+                  metadata={metadata}
+                  board={board}
+                  teams={encounter.teams}
+                  record
+                />
+              </div>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </>
   );
 }
