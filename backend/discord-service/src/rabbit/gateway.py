@@ -157,7 +157,7 @@ class DiscordRabbitGateway:
         if self._broker is None:
             return
         try:
-            await self._broker.close()
+            await self._broker.stop()
         finally:
             self._broker = None
             set_worker_broker(None)

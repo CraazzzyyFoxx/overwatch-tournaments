@@ -93,32 +93,29 @@ export function PickBanUndoControl({
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-xl border p-3 sm:flex-row sm:items-center sm:gap-3",
-        requestedBy != null
-          ? "border-[color:var(--aqt-amber)]/45 bg-[color:var(--aqt-amber)]/8"
-          : "border-dashed border-[color:var(--aqt-border-2)]",
+        "flex flex-wrap items-center gap-x-4 gap-y-2.5 text-body",
+        // Quiet until somebody asks: then it is a question the other captain has to answer.
+        requestedBy != null &&
+          "rounded-xl border border-[color:color-mix(in_srgb,var(--aqt-amber)_45%,transparent)] bg-[color:color-mix(in_srgb,var(--aqt-amber)_8%,transparent)] p-3.5",
         className
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2.5">
-        <Undo2
-          aria-hidden
-          className={cn(
-            "h-4 w-4 shrink-0",
-            requestedBy != null
-              ? "text-[color:var(--aqt-amber)]"
-              : "text-[color:var(--aqt-fg-faint)]"
-          )}
-        />
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm font-medium leading-tight">{line}</span>
+      <div className="min-w-0 flex-1 basis-72">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span
+            className={cn(
+              requestedBy != null ? "font-semibold text-[color:var(--aqt-fg)]" : "text-[color:var(--aqt-fg-muted)]"
+            )}
+          >
+            {line}
+          </span>
           {/* What exactly goes back — more than one item when a decider rode
               along, which is the case a captain would otherwise not expect. */}
           <span className="flex min-w-0 flex-wrap items-center gap-1.5">
             {undo.item_ids.map((itemId) => {
               if (undo.action === "side_pick") {
                 return (
-                  <span key={itemId} className="text-xs font-medium text-[color:var(--aqt-fg-muted)]">
+                  <span key={itemId} className="text-caption text-[color:var(--aqt-fg)]">
                     {sideLabels[itemId] ?? `#${itemId}`}
                   </span>
                 );
@@ -127,7 +124,8 @@ export function PickBanUndoControl({
               return (
                 <span key={itemId} className="flex min-w-0 items-center gap-1">
                   <PickBanItemThumb kind={kind} item={itemsById[itemId]} name={name} size={20} />
-                  <span className="min-w-0 truncate text-xs text-[color:var(--aqt-fg-muted)]">
+                  {/* A whole blind step taken back: its faces are enough, the lists above name them. */}
+                  <span className={cn("min-w-0 truncate text-caption", undo.item_ids.length > 4 && "sr-only")}>
                     {name}
                   </span>
                 </span>
@@ -138,7 +136,7 @@ export function PickBanUndoControl({
       </div>
 
       {viewerTeamId != null ? (
-        <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
+        <div className="flex shrink-0 items-center gap-2">
           {theirs ? (
             <>
               <Button
@@ -147,14 +145,14 @@ export function PickBanUndoControl({
                 disabled={pending}
                 onClick={() => mutation.mutate(false)}
               >
-                <X className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                <X aria-hidden />
                 {t("undo.decline")}
               </Button>
               <Button size="sm" disabled={pending} onClick={() => mutation.mutate(true)}>
                 {pending ? (
-                  <Spinner className="mr-1.5 size-3.5" />
+                  <Spinner />
                 ) : (
-                  <Check className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                  <Check aria-hidden />
                 )}
                 {t("undo.agree")}
               </Button>
@@ -176,9 +174,9 @@ export function PickBanUndoControl({
               onClick={() => mutation.mutate(true)}
             >
               {pending ? (
-                <Spinner className="mr-1.5 size-3.5" />
+                <Spinner />
               ) : (
-                <Undo2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                <Undo2 aria-hidden />
               )}
               {t("undo.ask")}
             </Button>

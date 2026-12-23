@@ -48,12 +48,12 @@ const SPEC =
 const TYPE_ONLY =
   /^[ \t]*(?:import\s+type\s+(?:\{[^}]*\}|\*\s+as\s+[\w$]+|[\w$]+)|export\s+type\s+(?:\{[^}]*\}|\*(?:\s+as\s+[\w$]+)?))\s*from\s*(["'])[^"']+\1;?/gm;
 
-/** Route zones, by their first path segment under src/app. */
+/** Route zones by path under src/app, the most specific first: the draft room sits in the site's shell with its own bundle. */
 const ROUTE_ZONES = {
-  admin: "admin",
+  "(site)/draft": "tools",
   "(site)": "web",
+  admin: "admin",
   balancer: "tools",
-  draft: "tools",
 };
 
 /**
@@ -92,8 +92,8 @@ function resolveSpec(spec, fromFile) {
 
 const zoneOf = (id) => {
   if (!id.startsWith("app/")) return null;
-  const segment = id.slice(4).split("/")[0];
-  return ROUTE_ZONES[segment] ?? "root";
+  const route = Object.keys(ROUTE_ZONES).find((prefix) => id.startsWith(`app/${prefix}/`));
+  return route ? ROUTE_ZONES[route] : "root";
 };
 
 const findings = [];

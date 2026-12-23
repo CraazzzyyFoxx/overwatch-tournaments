@@ -793,6 +793,27 @@ class TournamentLinkRepository(BaseRepository[models.TournamentLink]):
         return by_tournament
 
 
+class TournamentSponsorRepository(BaseRepository[models.TournamentSponsor]):
+    def __init__(self) -> None:
+        super().__init__(models.TournamentSponsor)
+
+    async def list_for_tournaments(
+        self, session: AsyncSession, tournament_ids: Sequence[int]
+    ) -> dict[int, list[models.TournamentSponsor]]:
+        """Every tournament's sponsors in organizer order, in one query."""
+        by_tournament: dict[int, list[models.TournamentSponsor]] = {tid: [] for tid in tournament_ids}
+        if not tournament_ids:
+            return by_tournament
+        result = await session.scalars(
+            self.select()
+            .where(models.TournamentSponsor.tournament_id.in_(tournament_ids))
+            .order_by(models.TournamentSponsor.sort_order.asc(), models.TournamentSponsor.id.asc())
+        )
+        for sponsor in result:
+            by_tournament[sponsor.tournament_id].append(sponsor)
+        return by_tournament
+
+
 class StageItemInputRepository(BaseRepository[models.StageItemInput]):
     def __init__(self) -> None:
         super().__init__(models.StageItemInput)

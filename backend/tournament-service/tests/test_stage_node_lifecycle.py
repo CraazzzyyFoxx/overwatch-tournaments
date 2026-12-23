@@ -43,14 +43,13 @@ class StageNodeTests(FlowCase):
         """A stage with one item seating ``teams`` as FINAL inputs."""
         stage_id, node_id = await self.stage(stage_type, order=order, name=f"S{order}")
         async with self.Session() as s:
-            item_type = (
-                enums.StageItemType.SINGLE_BRACKET
-                if stage_type == enums.StageType.SINGLE_ELIMINATION
-                else enums.StageItemType.GROUP
-            )
-            item = models.StageItem(stage_id=stage_id, name="A", type=item_type, order=0)
-            s.add(item)
-            await s.flush()
+            stage = await stage_service.get_stage(s, stage_id)
+            if stage.items:
+                item = stage.items[0]
+            else:
+                item = models.StageItem(stage_id=stage_id, name="A", type=enums.StageItemType.GROUP, order=0)
+                s.add(item)
+                await s.flush()
             s.add_all(
                 models.StageItemInput(
                     stage_item_id=item.id,

@@ -55,7 +55,7 @@ export function DraftOrderGrid({
       tabIndex={0}
       role="region"
       aria-label={t("teams.tabs.order")}
-      className="min-h-0 flex-1 overflow-auto border-t border-[color:var(--aqt-border)] pb-[var(--draft-layer-h,0px)] outline-hidden [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)]"
+      className="relative min-h-0 flex-1 overflow-auto border-t border-[color:var(--aqt-border)] pb-[var(--draft-layer-h,0px)] xl:pb-14 outline-hidden [scrollbar-gutter:stable] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)]"
     >
       <p className="border-b border-[color:var(--aqt-border)] px-4 py-2.5 text-caption text-[color:var(--aqt-fg-muted)] [text-wrap:pretty]">
         {t(`teams.order.note.${kind}`)}

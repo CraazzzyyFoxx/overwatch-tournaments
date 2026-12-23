@@ -197,7 +197,7 @@ describe("users/components/shared/encounter-perspective.ts", () => {
 });
 
 describe("users/components/tournaments/tournaments-history.helpers.ts", () => {
-  it("reproduces every captured medal, winrate and stage record from the real native wire", () => {
+  it("reproduces every captured winrate and stage record from the real native wire", () => {
     const fixture = read(PRE, "tournaments-history-helpers.json");
     const selfIds: Record<string, { self_user_id: number }> = fixture.input_old_wire;
     const perResponse: Record<string, unknown> = {};
@@ -218,7 +218,6 @@ describe("users/components/tournaments/tournaments-history.helpers.ts", () => {
               const pct = history.mapsWinratePct(t.maps_won, t.maps_lost);
               return {
                 id: t.id,
-                medal: history.placementMedal(t.placement),
                 maps_winrate_pct: pct,
                 winrate_color: history.winrateColor(pct),
                 stages: history.groupEncountersByStage(t, selfId).map((stage) => ({
@@ -231,7 +230,7 @@ describe("users/components/tournaments/tournaments-history.helpers.ts", () => {
         }
       }
     }
-    type Captured = { per_response: Record<string, { tournaments: Record<string, unknown>[] }>; medals: unknown };
+    type Captured = { per_response: Record<string, { tournaments: Record<string, unknown>[] }> };
     const captured = fixture.output as Captured;
     const withoutRoleColors = {
       per_response: Object.fromEntries(
@@ -240,8 +239,9 @@ describe("users/components/tournaments/tournaments-history.helpers.ts", () => {
           {
             ...value,
             tournaments: value.tournaments.map((t) => {
-              const { role_color: _role, player_role_colors: _players, ...rest } = t;
+              const { role_color: _role, player_role_colors: _players, medal: _medal, ...rest } = t;
               void _role;
+              void _medal;
               void _players;
               return rest;
             })
@@ -251,9 +251,6 @@ describe("users/components/tournaments/tournaments-history.helpers.ts", () => {
     };
     expect(Object.keys(perResponse).length).toBe(18);
     expect(norm({ per_response: perResponse })).toEqual(removedFields(withoutRoleColors));
-    expect(
-      norm([1, 2, 3, 4, null].map((p) => [String(p), history.placementMedal(p)]))
-    ).toEqual(captured.medals);
   });
 
   it("drops only hero colours that were the seed default", () => {

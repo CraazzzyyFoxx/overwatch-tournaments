@@ -10,9 +10,9 @@ import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useDraftPlayerCardQuery, type DraftMutations } from "@/hooks/useDraftData";
+import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { usePickCountdown } from "@/hooks/usePickCountdown";
 import { describeApiError } from "@/lib/api/error";
 import type { DraftGating } from "@/lib/draft/logic";
@@ -23,15 +23,14 @@ import {
   type RoomSelection,
   type TeamView
 } from "@/lib/draft/room-model";
-import { playerRoles, rosterRoleForPlayer } from "@/lib/draft/workspace-model";
+import { rosterRoleForPlayer } from "@/lib/draft/workspace-model";
 import { notify } from "@/lib/notify";
-import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { showsRoles, type LadderedOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type { DraftAutopickPreview, DraftBoard, DraftPlayer, DraftRole } from "@/types/draft.types";
 import type { RealtimeConnectionState } from "@/types/realtime.types";
 import type { DivisionGrid } from "@/types/workspace.types";
-import { formatSubRoleLabel, getPlayerSlug } from "@/lib/player";
+import { getPlayerSlug } from "@/lib/player";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 
 import { CareerStats, CareerTables } from "./island/PlayerCareer";
@@ -41,6 +40,8 @@ import { actionBorder, clockColor, isMyTurnFor } from "./PickPill";
 
 interface PickIslandProps {
   board: DraftBoard;
+  /** Fills the panel beside the pool instead of floating over the page. */
+  docked: boolean;
   /** The card element: the room focuses it when a user opens the card. */
   cardRef: RefObject<HTMLDivElement | null>;
   gating: DraftGating;
@@ -67,26 +68,18 @@ interface PickIslandProps {
   onPicked: () => void;
 }
 
-const VIEW_PANEL =
-  "mt-0 ring-offset-0 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)] focus-visible:ring-offset-0";
-
-type CardView = "info" | "stats";
-
 /**
- * The floating player card and, for a seat that can act on this player, the
- * pick action. Stays mounted with `player = null` so the result announcement
- * outlives the card closing on a successful pick.
+ * The player card and, for a seat that can act on this player, the pick action:
+ * beside the pool on a wide screen, over the page's foot on a narrow one. Stays
+ * mounted with `player = null` so the result announcement outlives the card
+ * closing on a successful pick.
  */
 export function PickIsland(props: Readonly<PickIslandProps>) {
-  const { board, cardRef, gating, player, selection, onSelectRole, onClose, actingTeam, overrideMode } = props;
+  const { board, docked, cardRef, gating, player, selection, onSelectRole, onClose, actingTeam, overrideMode } = props;
   const { showTargets, target, onTargetChange, queue, divisionGrid, ontology } = props;
   const t = useTranslations("draftRedesign");
   const [announcement, setAnnouncement] = useState("");
   const cardQuery = useDraftPlayerCardQuery(player?.user_id ?? null, board.session.discipline);
-  // Held here, not per player: the island outlives every card, so a captain
-  // comparing players keeps the view they chose.
-  const [view, setView] = useState<CardView>("info");
-  const slotLabel = useSlotLabel(ontology);
 
   const liveRegion = (
     <p className="sr-only" aria-live="polite">
@@ -111,19 +104,6 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
         ? t("island.status.captain", { team: draftedTeam.name })
         : t("island.status.picked", { team: draftedTeam.name });
 
-  // The header marks roles with their icons; the words stay in the hover title
-  // and in each icon's accessible name.
-  const priority = playerRoles(player).map((role) => ({
-    role,
-    subRole: formatSubRoleLabel(player.role_sub_roles?.[role])
-  }));
-  const priorityLine = priority
-    .map(({ role, subRole }, index) =>
-      subRole
-        ? t("island.rolePriorityItemSub", { n: index + 1, role: slotLabel(role), subRole })
-        : t("island.rolePriorityItem", { n: index + 1, role: slotLabel(role) })
-    )
-    .join(" · ");
   const tiles = (
     <RoleTiles
       player={player}
@@ -151,25 +131,18 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
         role="dialog"
         tabIndex={-1}
         aria-labelledby="pick-island-title"
-        className="flex max-h-[85svh] w-full flex-col overflow-hidden rounded-t-2xl border bg-[color:var(--aqt-card-2)] shadow-[0_18px_50px_rgb(0_0_0/0.45)] sm:max-h-[calc(100svh-40px)] sm:rounded-2xl"
+        className={cn(
+          "flex w-full flex-col overflow-hidden border outline-hidden",
+          docked
+            ? "h-full rounded-xl bg-[color:var(--aqt-card)] [--stat-ground:var(--aqt-card)] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-150"
+            : "max-h-[85svh] rounded-t-2xl bg-[color:var(--aqt-card-2)] shadow-[0_18px_50px_rgb(0_0_0/0.45)] sm:max-h-[calc(100svh-40px)] sm:rounded-2xl"
+        )}
         style={{ borderColor: actionBorder(board, myTurn, overrideMode) }}
       >
-        <div className="flex flex-wrap items-center gap-3 px-3.5 pb-2.5 pt-3">
-          <RankCrest rank={player.effective_rank} grid={divisionGrid} size={52} />
+        <div className="flex flex-wrap items-center gap-3 px-4 pb-3 pt-3.5">
+          <RankCrest rank={player.effective_rank} grid={divisionGrid} size={48} />
           <div className="min-w-0 flex-1">
-            <p
-              className="flex min-w-0 items-center gap-1.5 text-label font-semibold"
-              style={{ color: available ? "var(--aqt-teal)" : "var(--aqt-fg-muted)" }}
-            >
-              <span className="truncate">{statusText}</span>
-              {draftedRole && showsRoles(ontology) && (
-                <>
-                  <span aria-hidden>·</span>
-                  <PlayerRoleIcon role={draftedRole} ontology={ontology} size={14} />
-                </>
-              )}
-            </p>
-            <div className="mt-0.5 flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <h2 id="pick-island-title" className="min-w-0 truncate font-onest text-title font-semibold">
                 {profileSlug ? (
                   <Link
@@ -189,37 +162,24 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
                   aria-label={t("captain")}
                 />
               )}
-              {player.is_flex && (
-                <span className="shrink-0 rounded border border-[color:var(--aqt-border-2)] px-1.5 text-label font-medium text-[color:var(--aqt-fg-muted)]">
-                  {t("flex")}
-                </span>
-              )}
-              {player.primary_role == null && (
-                <span className="shrink-0 rounded border border-[color:var(--aqt-border-2)] px-1.5 text-label font-medium text-[color:var(--aqt-fg-muted)]">
-                  {t("noRole")}
-                </span>
-              )}
             </div>
-            {priority.length > 0 && showsRoles(ontology) && (
-              <p
-                className="mt-0.5 flex min-w-0 items-center gap-1.5 text-body text-[color:var(--aqt-fg-muted)]"
-                title={priorityLine}
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
+              <span
+                className="truncate"
+                style={available ? { color: "var(--aqt-teal)" } : undefined}
               >
-                <span className="shrink-0">{t("island.rolePriority")}</span>
-                {priority.map(({ role, subRole }, index) => (
-                  <span key={role} className="flex min-w-0 items-center gap-1">
-                    {index > 0 && (
-                      <span aria-hidden className="me-0.5 text-[color:var(--aqt-fg-faint)]">
-                        ·
-                      </span>
-                    )}
-                    <span className="tabular-nums">{index + 1}.</span>
-                    <PlayerRoleIcon role={role} ontology={ontology} size={16} />
-                    {subRole && <span className="truncate">{subRole}</span>}
-                  </span>
-                ))}
-              </p>
-            )}
+                {[
+                  statusText,
+                  player.is_flex ? t("flex") : null,
+                  player.primary_role == null ? t("noRole") : null
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
+              </span>
+              {draftedRole && showsRoles(ontology) && (
+                <PlayerRoleIcon role={draftedRole} ontology={ontology} size={16} />
+              )}
+            </p>
           </div>
           {showTargets && (
             <ToggleGroup
@@ -260,49 +220,18 @@ export function PickIsland(props: Readonly<PickIslandProps>) {
           </Button>
         </div>
 
-        <Tabs
-          value={view}
-          onValueChange={(value) => setView(value as CardView)}
-          className="flex min-h-0 flex-1 flex-col"
-        >
-          <div className="px-3.5">
-            <TabsList aria-label={t("island.view.label")}>
-              <TabsTrigger
-                value="info"
-                badge={(player.custom_fields?.length ?? 0) + (player.notes?.trim() ? 1 : 0)}
-                className="max-sm:h-11"
-              >
-                {t("island.view.info")}
-              </TabsTrigger>
-              <TabsTrigger value="stats" className="max-sm:h-11">
-                {t("island.view.stats")}
-              </TabsTrigger>
-            </TabsList>
-          </div>
-          {/* Pinned above the scroll: the switch never scrolls away. Both views
-              open on the role tiles, the pick surface. */}
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            <TabsContent value="info" className={VIEW_PANEL}>
-              {tiles}
-              <div className="border-t border-[color:var(--aqt-border)]">
-                <RegistrationSection player={player} ontology={ontology} />
-              </div>
-            </TabsContent>
-            <TabsContent value="stats" className={VIEW_PANEL}>
-              {tiles}
-              <div className="border-t border-[color:var(--aqt-border)]">
-                {hasAccount ? (
-                  <>
-                    <CareerStats query={cardQuery} />
-                    <CareerTables card={cardQuery.data} pending={cardPending} divisionGrid={divisionGrid} ontology={ontology} />
-                  </>
-                ) : (
-                  <p className="px-3.5 py-3 text-body text-[color:var(--aqt-fg-muted)]">{t("island.noAccount")}</p>
-                )}
-              </div>
-            </TabsContent>
-          </div>
-        </Tabs>
+        <div className="@container/card relative min-h-0 flex-1 divide-y divide-[color:var(--aqt-border)] overflow-y-auto overscroll-contain border-t border-[color:var(--aqt-border)]">
+          {tiles}
+          {hasAccount ? (
+            <div>
+              <CareerStats query={cardQuery} />
+              <CareerTables card={cardQuery.data} pending={cardPending} divisionGrid={divisionGrid} ontology={ontology} />
+            </div>
+          ) : (
+            <p className="px-4 py-3 text-body text-[color:var(--aqt-fg-muted)]">{t("island.noAccount")}</p>
+          )}
+          <RegistrationSection player={player} ontology={ontology} />
+        </div>
 
         {actingTeam != null && available && (
           <IslandFooter
@@ -424,7 +353,7 @@ function IslandFooter({
   const captainTag = actingTeam.roster.find((entry) => entry.is_captain)?.display.name ?? actingTeam.team.name;
 
   return (
-    <div className="border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-3.5 pb-3 pt-2.5">
+    <div className="border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] px-4 pb-3.5 pt-3">
       {overrideMode && (
         <p className="mb-2 text-label text-[color:var(--aqt-amber)]">{t("island.hint.override", { captain: captainTag })}</p>
       )}

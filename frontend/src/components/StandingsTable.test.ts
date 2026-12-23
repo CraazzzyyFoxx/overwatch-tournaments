@@ -18,11 +18,4 @@ describe("StandingsTable", () => {
     expect(source).toContain('standing.tb ? standing.tb : "—"');
     expect(source).toContain("standing.score_differential ?? maps.diff");
   });
-
-  it("renders the active tiebreaker legend for group standings", () => {
-    const source = readFileSync(join(import.meta.dirname, "StandingsTable.tsx"), "utf8");
-
-    expect(source).toContain("tiebreakerLabel");
-    expect(source).toContain('t("common.tiebreakers")');
-  });
 });

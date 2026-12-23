@@ -89,8 +89,6 @@ vi.mock("@/services/encounter.service", () => ({
   default: { getAll: async () => page, getOverview: async () => overview, getSavedViews: async () => [] }
 }));
 // The layout's chrome has its own suites.
-vi.mock("@/components/Header", () => ({ default: () => null }));
-vi.mock("@/components/Footer", () => ({ Footer: () => null }));
 vi.mock("@/components/notifications/FloatStack", () => ({ FloatStack: () => null }));
 vi.mock("@/services/notification.service", () => ({ default: { activeAnnouncements: async () => [] } }));
 vi.mock("@/i18n/ZoneIntlProvider", () => ({ default: ({ children }: { children: ReactNode }) => children }));

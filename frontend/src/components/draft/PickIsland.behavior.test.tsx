@@ -252,17 +252,6 @@ function buttonStartingWith(prefix: string): HTMLButtonElement | undefined {
   );
 }
 
-/** Radix selects a tab on mousedown, not on click. */
-async function showStats() {
-  const tab = Array.from(document.body.querySelectorAll<HTMLElement>("[role='tab']")).find((node) =>
-    node.textContent?.startsWith("island.view.stats")
-  );
-  await act(async () => {
-    tab!.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, button: 0 }));
-  });
-  await settle();
-}
-
 function tile(role: string): HTMLElement | null {
   return document.body.querySelector<HTMLElement>(`[role='group'] [title^='${role.charAt(0).toUpperCase()}${role.slice(1)}']`);
 }
@@ -483,7 +472,7 @@ describe("role tiles", () => {
 });
 
 describe("registration answers", () => {
-  it("opens on the information view with every public answer, a checkbox no as a word", async () => {
+  it("shows every public answer, a checkbox no as a word", async () => {
     const { body } = await open({
       subject: player({
         notes: "Plays evenings",
@@ -505,7 +494,6 @@ describe("registration answers", () => {
 describe("career stats", () => {
   it("fetches nothing and says why there are no stats for a player without an account", async () => {
     const { body } = await open({ subject: player({ user_id: null }) });
-    await showStats();
 
     expect(getDraftCard).not.toHaveBeenCalled();
     expect(body.innerHTML).toContain("island.noAccount");
@@ -515,10 +503,7 @@ describe("career stats", () => {
 
   it("shows the winrate verdict, per-role maps and the recent tournaments", async () => {
     const { body } = await open({ subject: player({ user_id: 42 }) });
-    // The role tiles sit above the switch, so the per-role record shows on either view.
     expect(tile("support")?.textContent).toContain("65%");
-    await showStats();
-
     // The card is read in the draft session's own game.
     expect(getDraftCard).toHaveBeenCalledWith(42, "overwatch");
     expect(body.textContent).toContain("60%");
@@ -531,7 +516,6 @@ describe("career stats", () => {
   it("hides the winrate under ten maps", async () => {
     getDraftCard.mockResolvedValue(card({ maps: 6, maps_won: 5, maps_lost: 1 }));
     const { body } = await open({ subject: player({ user_id: 42 }) });
-    await showStats();
 
     expect(body.textContent).not.toContain("83%");
     expect(body.innerHTML).toContain("island.stats.lowSample");
@@ -540,7 +524,6 @@ describe("career stats", () => {
   it("says it is the player's first tournament when there is no history", async () => {
     getDraftCard.mockResolvedValue(card({ tournaments: 0, maps: 0, characters: [], recent_tournaments: [], roles: [] }));
     const { body } = await open({ subject: player({ user_id: 42 }) });
-    await showStats();
 
     expect(body.innerHTML).toContain("island.firstTournament");
   });
@@ -548,7 +531,6 @@ describe("career stats", () => {
   it("offers a retry when the card read fails", async () => {
     getDraftCard.mockRejectedValue(new Error("boom"));
     const { body } = await open({ subject: player({ user_id: 42 }) });
-    await showStats();
 
     expect(body.innerHTML).toContain("profile.stats.error");
     expect(body.innerHTML).toContain("profile.stats.retry");
@@ -591,7 +573,7 @@ describe("PickIsland in a one-role game", () => {
       }
     });
 
-    expect(body.textContent).not.toContain("island.rolePriority");
+    expect(body.textContent).not.toContain("island.priority");
     expect(body.textContent).not.toContain("Agent");
     expect(body.querySelector('[aria-label^="island.tile.select:"]')).toBeNull();
     expect(body.querySelector('[aria-label^="island.tile.selectPlayer"]')).not.toBeNull();

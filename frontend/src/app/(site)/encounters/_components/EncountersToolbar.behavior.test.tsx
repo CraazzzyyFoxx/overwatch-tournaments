@@ -197,9 +197,8 @@ describe("the encounters toolbar", () => {
   it("counts the segments under the current filters while the hero keeps the global numbers", async () => {
     await mount("/encounters?best_of=5");
 
-    expect(container.textContent).toContain("+4 in 7 days");
-    expect(container.textContent).toContain("30 of 120");
-    expect(container.textContent).toContain("25%");
+    // 30 of the 120 completed ones, not of the 36 under the filter.
+    expect(container.textContent).toContain("4 encounters in the last week. 25% of finished ones have logs.");
     expect(segments()).toEqual([
       ["All40", "true"],
       ["Live1", "false"],

@@ -226,14 +226,17 @@ describe("draft accessibility contracts", () => {
 
     expect(flex).not.toMatch(poolRole("tank"));
     expect(flex).toContain(pickAs("Ana", "damage"));
-    expect(flex).not.toContain("pool.market.label");
+    expect(flex).not.toContain("pool.market.title");
     expect(ow).toMatch(poolRole("tank"));
-    expect(ow).toContain("pool.market.label");
+    expect(ow).toContain("pool.market.title");
   });
 
   test("a one-slot roster offers only the role its slot seats", () => {
     const html = renderPool({ slots: { damage: 1 } });
+    const filterBy = (role: string) => `pool.chip.aria:{&quot;label&quot;:&quot;${role}&quot;`;
 
+    expect(html).toContain(filterBy("Damage"));
+    expect(html).not.toContain(filterBy("Support"));
     expect(html).toContain(pickAs("Ana", "damage"));
     expect(html).not.toContain(pickAs("Ana", "support"));
   });

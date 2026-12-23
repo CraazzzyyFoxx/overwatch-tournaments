@@ -25,20 +25,15 @@ export const SIDE_TEXT = {
 /** The dim data-voice meta beside a card title or a value. */
 export const CARD_SUB = "font-[family-name:var(--aqt-data)] text-label text-[color:var(--aqt-fg-dim)]";
 
-/* The header: crumbs and actions, the board, then the series facts. Below
-   `md` the board stacks, both teams reading left to right. */
-export const HEADER_CARD =
-  "overflow-hidden border-t-2 border-t-[color:color-mix(in_srgb,var(--aqt-teal)_55%,var(--aqt-border))]";
-export const HEADER_TOP =
-  "flex flex-wrap items-center justify-between gap-3 px-3.5 py-3 md:px-6 md:pb-0 md:pt-3.5";
-export const BOARD =
-  "grid grid-cols-1 items-center justify-items-center gap-4.5 px-3.5 py-4.5 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:justify-items-stretch md:gap-7 md:px-6 md:py-5.5";
-export const BOARD_SIDE = "flex w-full min-w-0 items-center gap-3.5";
-/** Slot 2 mirrors from `md`, so both logos sit beside the score and the matchup reads inward. */
-export const BOARD_SIDE_TWO = "md:flex-row-reverse md:text-right";
+/* The header, over the map's picture: crumbs and actions, the board, then the series facts. The board is one row at
+   every width: the score between the two teams, both reading toward it. */
+export const HEADER = "grid gap-6 md:gap-8 md:pt-3";
+export const HEADER_TOP = "flex min-h-9 flex-wrap items-center justify-between gap-3";
+export const BOARD = "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 md:gap-10";
+export const BOARD_SIDE = "flex w-full min-w-0 flex-col items-start gap-2 md:flex-row md:items-center md:gap-4";
+/** Slot 2 mirrors, so the matchup reads inward and (from `md`) both logos sit beside the score. */
+export const BOARD_SIDE_TWO = "items-end text-right md:flex-row-reverse";
 export const BOARD_CENTER = "flex flex-col items-center gap-2.5";
-export const HEADER_FOOT =
-  "flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t border-[color:var(--aqt-border)] px-3.5 py-3 md:px-6 md:py-3.5";
 
 /* One map per row. Every desktop track is fixed or `1fr`: each row is its own
    grid, so an `auto` track would size to that row and the score column would
@@ -81,7 +76,7 @@ export function CardHead({
 }: Readonly<{ title: React.ReactNode; children?: React.ReactNode }>) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--aqt-border)] px-4.5 py-3.5">
-      <CardTitle asChild className="font-display text-body font-bold uppercase tracking-label">
+      <CardTitle asChild className="font-display text-ui font-semibold">
         <h3>{title}</h3>
       </CardTitle>
       {children}

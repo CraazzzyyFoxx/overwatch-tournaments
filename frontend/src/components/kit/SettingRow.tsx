@@ -57,6 +57,9 @@ export interface SettingRowCount {
  * alone); pair it with `invalidProps(htmlFor, error)` on the control. `count`
  * sits at the end of the label line.
  *
+ * `fill` gives the row, and its control, the height its card has left over: a
+ * card stretched to its grid row ends in a taller textarea, not empty space.
+ *
  * Lived inside `RegistrationFormBuilder` until the registration policy moved
  * into the settings rail; every settings section now builds rows from it, and
  * a second copy of a 12-line layout primitive is how two settings pages start
@@ -69,6 +72,7 @@ export function SettingRow({
   stacked = false,
   error,
   count,
+  fill = false,
   children
 }: Readonly<{
   htmlFor?: string;
@@ -77,6 +81,7 @@ export function SettingRow({
   stacked?: boolean;
   error?: string;
   count?: SettingRowCount;
+  fill?: boolean;
   children: ReactNode;
 }>) {
   const fallbackId = useId();
@@ -85,8 +90,10 @@ export function SettingRow({
 
   return (
     <div
+      data-fill={fill || undefined}
       className={cn(
         "grid gap-2 py-3 first:pt-0 last:pb-0",
+        fill && "flex-1 grid-rows-[auto_1fr]",
         // The container, not the viewport, decides: a settings card is one
         // column of a `SettingsGrid`, and a dialog is narrower still.
         !stacked && "@md:grid-cols-[minmax(0,1fr)_minmax(auto,14rem)] @md:items-center @md:gap-6"
@@ -118,8 +125,14 @@ export function SettingRow({
           </p>
         ) : null}
       </div>
-      <div className="min-w-0">
-        <div className={cn("flex min-w-0 items-center", !stacked && "@md:justify-end")}>
+      <div className={cn("min-w-0", fill && "flex flex-col")}>
+        <div
+          className={cn(
+            "flex min-w-0",
+            fill ? "flex-1 items-stretch" : "items-center",
+            !stacked && "@md:justify-end"
+          )}
+        >
           {children}
         </div>
         {error ? (
@@ -190,7 +203,7 @@ export function SettingGroup({
   return (
     // `scroll-mt-16` keeps a jumped-to group clear of the admin top bar; a
     // flush body is clipped to the card's corners.
-    <Card asChild className={cn("scroll-mt-16", flush && "overflow-hidden", wide && "col-span-full")}>
+    <Card asChild className={cn("flex scroll-mt-16 flex-col", flush && "overflow-hidden", wide && "col-span-full")}>
       <section id={id} ref={ref} aria-labelledby={titleId}>
         {/* `min-w-48`: past that the actions wrap under the title instead of squeezing it. */}
         <header className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
@@ -214,10 +227,11 @@ export function SettingGroup({
               make a group with actions taller than one without. */}
           {actions ? <div className="-my-1 flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
         </header>
-        {/* `empty:hidden`: a collapsed group is its header alone. */}
+        {/* `empty:hidden`: a collapsed group is its header alone. A `fill` row
+            takes what a stretched card has beyond its content. */}
         <div
           className={cn(
-            "@container border-t border-border empty:hidden",
+            "@container flex-1 border-t border-border empty:hidden has-[>[data-fill]]:flex has-[>[data-fill]]:flex-col",
             !flush && "divide-y divide-border/60 px-5 py-3"
           )}
         >

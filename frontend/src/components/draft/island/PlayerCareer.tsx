@@ -34,9 +34,10 @@ function placeColor(place: number | null): string {
 }
 
 const EYEBROW = eyebrowClass("muted");
+/** Five figures: a row of five, or two pairs and one across in a narrow card. */
 const STATS_GRID =
-  "grid grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-px bg-[color:var(--aqt-border)]";
-const STAT_CELL = "flex min-w-0 flex-col gap-0.5 bg-[color:var(--aqt-card-2)] px-3.5 py-2.5";
+  "grid grid-cols-2 gap-px bg-[color:var(--aqt-border)] *:last:col-span-2 @lg/card:grid-cols-5 @lg/card:*:last:col-span-1";
+const STAT_CELL = "flex min-w-0 flex-col gap-0.5 bg-[color:var(--stat-ground,var(--aqt-card-2))] px-4 py-3";
 const STAT_VALUE = "whitespace-nowrap font-onest text-heading font-semibold leading-tight tabular-nums";
 
 interface Stat {
@@ -79,7 +80,7 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
 
   if (query.isError) {
     return (
-      <div className="flex items-center gap-3 px-3.5 py-3 text-sm text-[color:var(--aqt-fg-muted)]">
+      <div className="flex items-center gap-3 px-4 py-3 text-body text-[color:var(--aqt-fg-muted)]">
         <p className="min-w-0 flex-1">{t("profile.stats.error")}</p>
         <Button variant="outline" size="sm" onClick={() => query.refetch()}>
           {t("profile.stats.retry")}
@@ -91,7 +92,7 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
   const card = query.data;
   if (card.tournaments === 0) {
     return (
-      <p className="px-3.5 py-3 text-sm text-[color:var(--aqt-fg-muted)]">
+      <p className="px-4 py-3 text-body text-[color:var(--aqt-fg-muted)]">
         {t("island.firstTournament")}
       </p>
     );
@@ -176,8 +177,8 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
   );
 }
 
-const HERO_GRID = "grid grid-cols-[28px_minmax(0,1fr)_48px_92px] items-center gap-2.5 px-3.5";
-const HISTORY_GRID = "grid grid-cols-[minmax(0,1fr)_18px_84px_56px] items-center gap-2.5 px-3.5";
+const HERO_GRID = "grid grid-cols-[28px_minmax(0,1fr)_48px_92px] items-center gap-2.5 px-4";
+const HISTORY_GRID = "grid grid-cols-[minmax(0,1fr)_18px_84px_56px] items-center gap-2.5 px-4";
 const TABLES_GRID = "grid grid-cols-[repeat(auto-fit,minmax(290px,1fr))] border-t border-[color:var(--aqt-border)]";
 const TABLE_SECTION = "min-w-0 pb-2 pt-2.5";
 const HISTORY_SECTION = `${TABLE_SECTION} border-[color:var(--aqt-border)] [&:not(:first-child)]:border-l`;

@@ -9,7 +9,6 @@ import { Eye, Swords } from "lucide-react";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { PageStateCard } from "@/components/ui/page-state-card";
-import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { getApiErrorMessage } from "@/lib/api/error";
 import { duelSeats } from "@/lib/encounter/seats";
 import { notify } from "@/lib/notify";
@@ -19,6 +18,7 @@ import type { ScrimRoom } from "@/types/scrim.types";
 
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
 import { PregameRoom } from "@/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/PregameRoom";
+import { RoomSkeleton } from "@/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/RoomSkeleton";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { scrimQueryKeys } from "@/lib/scrims/query-keys";
 
@@ -119,7 +119,7 @@ export default function ScrimRoomPage() {
   });
 
   if (roomQuery.isPending) {
-    return <Skeleton className="h-96 w-full rounded-xl" />;
+    return <RoomSkeleton />;
   }
 
   // Missing/hidden tokens are 404; authorization and transport failures retain

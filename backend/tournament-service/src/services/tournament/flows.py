@@ -22,6 +22,7 @@ from src import schemas
 from src.core import config
 from src.schemas import flow as flow_schemas
 from src.services.admin.tournament_link import tournament_link_service
+from src.services.admin.tournament_sponsor import tournament_sponsor_service
 from src.services.draft_guards import has_unfinished_draft_session, unfinished_draft_tournament_ids
 from src.services.registration.service import registration_service
 from src.services.registration_team_guards import has_registered_teams, registered_team_tournament_ids
@@ -40,8 +41,10 @@ READ_ENTITIES = frozenset(
         "division_grid_version",
         "roster_shape",
         "links",
+        "sponsors",
         "flow_nodes",
         "rules",
+        "prize_pool",
     }
 )
 
@@ -94,6 +97,7 @@ class TournamentFlowsService:
         draft_locked_ids: set[int] | None = None,
         teams_locked_ids: set[int] | None = None,
         links_by_tournament: typing.Mapping[int, list[schemas.TournamentLinkRead]] | None = None,
+        sponsors_by_tournament: typing.Mapping[int, list[models.TournamentSponsor]] | None = None,
     ) -> schemas.TournamentRead:
         """Convert a tournament to ``TournamentRead`` with the requested ``entities``.
 
@@ -176,6 +180,14 @@ class TournamentFlowsService:
                     schemas.TournamentLinkRead.model_validate(row, from_attributes=True)
                     for row in await tournament_link_service.list_links(session, tournament.id, active_only=True)
                 ]
+        sponsors: list[schemas.TournamentSponsorRead] = []
+        if _entity_requested(entities, "sponsors"):
+            if sponsors_by_tournament is None:
+                sponsors_by_tournament = await tournament_sponsor_service.list_sponsors_bulk(session, [tournament.id])
+            sponsors = [
+                schemas.TournamentSponsorRead.model_validate(row, from_attributes=True)
+                for row in sponsors_by_tournament[tournament.id]
+            ]
         flow_nodes: list[flow_schemas.TournamentFlowNodeRead] = []
         if _entity_requested(entities, "flow_nodes"):
             nodes = (
@@ -253,6 +265,8 @@ class TournamentFlowsService:
             registrations_count=registrations_count,
             teams_count=teams_count,
             links=links,
+            sponsors=sponsors,
+            prize_pool=tournament.prize_pool if _entity_requested(entities, "prize_pool") else None,
             flow_nodes=flow_nodes,
         )
 
@@ -483,6 +497,11 @@ class TournamentFlowsService:
                 tournament_id: [schemas.TournamentLinkRead.model_validate(row, from_attributes=True) for row in rows]
                 for tournament_id, rows in raw_links.items()
             }
+        sponsors_by_tournament = (
+            await tournament_sponsor_service.list_sponsors_bulk(session, tournament_ids)
+            if _entity_requested(params.entities, "sponsors")
+            else None
+        )
         return pagination.Paginated(
             results=[
                 await self.to_pydantic(
@@ -498,6 +517,7 @@ class TournamentFlowsService:
                     draft_locked_ids=draft_locked_ids,
                     teams_locked_ids=teams_locked_ids,
                     links_by_tournament=links_by_tournament,
+                    sponsors_by_tournament=sponsors_by_tournament,
                 )
                 for result in results
             ],

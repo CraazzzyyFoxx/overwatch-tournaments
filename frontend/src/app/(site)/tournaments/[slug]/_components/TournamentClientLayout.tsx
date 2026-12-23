@@ -1,7 +1,12 @@
 "use client";
 
 import React from "react";
+import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
+import { OBJECT_TITLE_CLASS } from "@/components/site/PageHero";
 import Image from "@/components/ui/image";
+import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
+import { useTournamentPicture } from "@/hooks/useTournamentPicture";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { usePathname } from "next/navigation";
@@ -10,7 +15,7 @@ import { ExternalLink, Radio } from "lucide-react";
 import { TournamentStreamDocks } from "./TournamentStreamDocks";
 import TournamentRegisterButton from "./TournamentRegisterButton";
 import { HeroPhaseFact } from "./HeroPhaseFact";
-import { NextPhaseChip } from "./NextPhaseChip";
+import { SponsorStrip } from "./SponsorStrip";
 import {
   areStreamsVisible,
   getTournamentStatusMeta,
@@ -21,6 +26,7 @@ import {
 import { kindOf } from "@/lib/flow/kinds";
 import { draftFormationNode } from "@/lib/tournament/flow-nodes";
 import { formatDateRange } from "@/lib/datetime";
+import { prizeAmount } from "@/lib/tournament/prizes";
 import { useFormatter } from "@/lib/datetime/client";
 import { useInvalidation } from "@/hooks/useInvalidation";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
@@ -30,14 +36,9 @@ import { useTournamentHasMapPool } from "../_hooks/useTournamentMapPool";
 
 import { useTranslations } from "next-intl";
 import TournamentSectionNav from "./TournamentSectionNav";
-import {
-  collapsedRailTitle,
-  hasStreamSection,
-  isTournamentOverviewPath
-} from "./tournament-section-nav";
+import { hasStreamSection, isTournamentOverviewPath } from "./tournament-section-nav";
 import { TournamentShellSkeleton } from "./TournamentSkeletons";
 import TournamentShellError from "../TournamentShellError";
-import { PageHero, HeroCoord } from "@/components/site/PageHero";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { hasTeamLineup } from "../_views/tournamentOverview.model";
@@ -47,36 +48,6 @@ type TournamentClientLayoutProps = {
   children: React.ReactNode;
 };
 
-/**
- * Whether the page's header block — the overview's hero, or the one-row header
- * every other section gets — has scrolled under the site header. Drives the rail's
- * collapsed slots: the rail is the only sticky surface this page adds under the
- * site header, so the tournament's name moves INTO it rather than into a second
- * bar. `false` on the server and until the observer fires, so SSR never renders
- * the collapsed state.
- */
-function useScrolledPast<T extends HTMLElement>(): [(node: T | null) => void, boolean] {
-  const [past, setPast] = React.useState(false);
-  const observerRef = React.useRef<IntersectionObserver | null>(null);
-  // A callback ref, not an effect on mount: the hero mounts AFTER the shell's
-  // skeleton, so a mount-time effect would observe nothing.
-  const attach = React.useCallback((node: T | null) => {
-    observerRef.current?.disconnect();
-    observerRef.current = null;
-    if (!node || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      ([entry]) => setPast(!entry.isIntersecting && entry.boundingClientRect.top < 0),
-      // The site header covers the top 3.5rem; the hero counts as gone once it
-      // slides under that band, not only once it leaves the window.
-      { rootMargin: "-56px 0px 0px 0px" }
-    );
-    observer.observe(node);
-    observerRef.current = observer;
-  }, []);
-  React.useEffect(() => () => observerRef.current?.disconnect(), []);
-  return [attach, past];
-}
-
 export default function TournamentClientLayout({
   slug,
   children
@@ -84,6 +55,7 @@ export default function TournamentClientLayout({
   const t = useTranslations();
   const format = useFormatter();
   const pathname = usePathname();
+  const inRoom = pathname?.includes("/pregame/") ?? false;
   const tournamentQuery = useTournamentQuery(slug);
   const tournament = tournamentQuery.data;
   // Known immediately once the overview resolves; `undefined` while pending —
@@ -123,18 +95,27 @@ export default function TournamentClientLayout({
   // subscription of its own: `tournament.streams` arrives on the invalidation
   // topic above, and an invalidation of a key nobody observes costs nothing.
   const streamsTournamentId =
-    tournament && areStreamsVisible(displayStatus(tournament)) ? tournamentId : undefined;
+    tournament && !inRoom && areStreamsVisible(displayStatus(tournament))
+      ? tournamentId
+      : undefined;
   const streams = useTournamentStreamsQuery(streamsTournamentId).data;
   // The past broadcasts are the Stream tab's other reason to exist, and the one
   // that outlives the event. Read from check-in on, when the poller starts
   // recording; no realtime resource carries them (see the query's staleTime).
   const vods = useTournamentVodsQuery(
-    tournament && mayHavePastBroadcasts(displayStatus(tournament)) ? tournamentId : undefined
+    tournament && !inRoom && mayHavePastBroadcasts(displayStatus(tournament))
+      ? tournamentId
+      : undefined
   ).data;
 
-  const hasMapPool = useTournamentHasMapPool(tournamentId);
+  const hasMapPool = useTournamentHasMapPool(inRoom ? undefined : tournamentId);
+  const picture = useTournamentPicture(inRoom ? undefined : tournament);
+  const community = useWorkspaceStore((state) =>
+    state.workspaces.find((item) => item.id === tournament?.workspace_id)
+  );
 
-  const [heroRef, heroScrolledPast] = useScrolledPast<HTMLDivElement>();
+  // The pre-game room is a place of its own: its stage names the match, and the captains need the height.
+  if (inRoom) return children;
 
   // The chrome is still resolving, but the tab below it is NOT waiting on this
   // query: each tab page is a server component that prefetched its own reads
@@ -221,6 +202,7 @@ export default function TournamentClientLayout({
   const counts = hasTeamLineup(tournament)
     ? t("tournamentDetail.header.teamsAndPlayers", { teams: teamsCount, players })
     : null;
+  const prizePool = tournament.prize_pool;
 
   return (
     <div className="space-y-4 text-body">
@@ -237,115 +219,76 @@ export default function TournamentClientLayout({
           <p className="text-xs opacity-70">{t("tournamentDetail.previewBannerDescription")}</p>
         </div>
       )}
-      {isOverviewSection ? (
-        <div ref={heroRef}>
-          <PageHero
-            /* Cover fades in from the right. Without one, only the CTAs move
-               into that column — stamps stay under the title. */
-            coverUrl={tournament.cover_image_url}
-            coverFade={tournament.cover_image_url ? "right" : undefined}
-            align={tournament.cover_image_url ? "start" : "end"}
-            eyebrow={
-              <HeroCoord className="inline-flex flex-wrap items-center gap-x-4 gap-y-1">
-                <HoverPrefetchLink
-                  href="/tournaments"
-                  className="transition-colors hover:text-[color:var(--aqt-teal)]"
-                >
-                  {t("common.tournaments")}
-                </HoverPrefetchLink>
-                <span className="opacity-50">/</span>
-                <span>{formatDateRange(format, tournament.start_date, tournament.end_date)}</span>
-              </HeroCoord>
-            }
-            title={
-              <span className="flex items-center gap-x-3">
-                {tournament.logo_url ? (
-                  /* Decorative — the h1 beside it is the name. */
-                  <Image
-                    src={tournament.logo_url}
-                    alt=""
-                    aria-hidden
-                    width={56}
-                    height={56}
-                    loading="lazy"
-                    decoding="async"
-                    className="size-14 shrink-0 rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg)] object-cover"
-                  />
-                ) : null}
-                <span className="min-w-0">{tournament.name}</span>
-              </span>
-            }
-            /* Under the name, not beside it: after a long name the pill landed
-               on the cover art, where it could not be read. */
-            meta={
-              <TournamentStatusPill status={statusVariant}>
+      {/* One header on every section, over the tournament's own picture: the mark, the name, the state, the facts. It
+          never changes height between tabs, so switching them moves nothing. The top bar takes the name over once this
+          scrolls away. */}
+      <ObjectBackdrop src={picture} />
+      <header
+        data-over-art=""
+        className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 pb-2 md:pt-5"
+      >
+        <div className="flex min-w-0 flex-1 basis-80 items-center gap-4 md:gap-5">
+          {tournament.logo_url ? (
+            <Image
+              src={tournament.logo_url}
+              alt=""
+              width={88}
+              height={88}
+              decoding="async"
+              className="size-16 shrink-0 rounded-2xl border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] object-cover max-sm:hidden md:size-[88px]"
+            />
+          ) : community ? (
+            <WorkspaceAvatar
+              workspace={community}
+              size={88}
+              className="max-md:!size-16 max-md:!rounded-2xl max-sm:hidden"
+            />
+          ) : null}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5">
+              <h1 className={OBJECT_TITLE_CLASS}>
+                {isOverviewSection ? (
+                  tournament.name
+                ) : (
+                  <HoverPrefetchLink
+                    href={overviewHref}
+                    className="transition-colors hover:text-[color:var(--aqt-teal)]"
+                  >
+                    {tournament.name}
+                  </HoverPrefetchLink>
+                )}
+              </h1>
+              <TournamentStatusPill status={statusVariant} className="shrink-0">
                 {t(`common.statusBadge.${displayStatus(tournament)}`)}
               </TournamentStatusPill>
-            }
-            stamp={
-              <>
-                <HeroPhaseFact tournament={tournament} counts={counts} />
-                {tournament.cover_image_url && heroActions ? (
-                  <span className="flex basis-full flex-wrap items-center gap-2.5">
-                    {heroActions}
-                  </span>
-                ) : null}
-              </>
-            }
-            aside={
-              tournament.cover_image_url || !heroActions ? undefined : (
-                <div className="flex flex-wrap items-center gap-2.5 lg:justify-end">
-                  {heroActions}
-                </div>
-              )
-            }
-          />
+            </div>
+            <HeroPhaseFact
+              tournament={tournament}
+              dates={formatDateRange(format, tournament.start_date, tournament.end_date)}
+              counts={counts}
+              community={community}
+            />
+            {tournament.sponsors?.length ? <SponsorStrip sponsors={tournament.sponsors} /> : null}
+          </div>
         </div>
-      ) : (
-        /* Every other section opens on its own content. The banner, the
-           breadcrumb and the stamps are the overview's answer to "what is this
-           tournament"; repeating them above a bracket or a match list cost
-           ~220px before the content a reader navigated to. What is left is what
-           keeps the reader oriented — the mark, the name, the state, the dates —
-           in one row, with the actions that are not reachable from any tab. */
-        <div
-          ref={heroRef}
-          className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-2)] px-3 py-2.5 sm:px-4"
-        >
-          <HoverPrefetchLink
-            href={overviewHref}
-            className="flex min-h-10 min-w-0 items-center gap-2.5 transition-colors hover:text-[color:var(--aqt-teal)]"
-          >
-            {tournament.logo_url ? (
-              <Image
-                src={tournament.logo_url}
-                alt=""
-                aria-hidden
-                width={40}
-                height={40}
-                loading="lazy"
-                decoding="async"
-                className="size-10 shrink-0 rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg)] object-cover"
-              />
+        {prizePool?.amount != null || heroActions ? (
+          <div className="flex flex-wrap items-end gap-x-8 gap-y-3">
+            {prizePool?.amount != null ? (
+              <p className="flex flex-col">
+                <span className="text-caption text-[color:var(--aqt-fg-muted)]">
+                  {t("tournamentDetail.prizes.title")}
+                </span>
+                <b className="aqt-tnum font-display text-headline font-bold leading-tight">
+                  {prizeAmount(format, prizePool.amount, prizePool.currency)}
+                </b>
+              </p>
             ) : null}
-            <span className="truncate font-onest text-base font-bold leading-tight">
-              {tournament.name}
-            </span>
-          </HoverPrefetchLink>
-          <TournamentStatusPill status={statusVariant} className="shrink-0">
-            {t(`common.statusBadge.${displayStatus(tournament)}`)}
-          </TournamentStatusPill>
-          <span className="text-caption text-[color:var(--aqt-fg-faint)]">
-            {formatDateRange(format, tournament.start_date, tournament.end_date)}
-          </span>
-          {registerButton || draftButton ? (
-            <span className="ms-auto flex flex-wrap items-center gap-2.5">
-              {registerButton}
-              {draftButton}
-            </span>
-          ) : null}
-        </div>
-      )}
+            {heroActions ? (
+              <div className="flex flex-wrap items-center gap-2.5">{heroActions}</div>
+            ) : null}
+          </div>
+        ) : null}
+      </header>
 
       <TournamentSectionNav
         tournamentId={tournament.slug}
@@ -356,14 +299,6 @@ export default function TournamentClientLayout({
         hasRules={Boolean(tournament.rules?.trim())}
         hasMapPool={hasMapPool}
         hasLeaderboard={(tournament.flow_nodes ?? []).some((n) => kindOf(n) === "leaderboard")}
-        collapsed={heroScrolledPast}
-        collapsedTitle={<span title={tournament.name}>{collapsedRailTitle(tournament.name)}</span>}
-        collapsedActions={
-          <>
-            <NextPhaseChip tournament={tournament} href={`${overviewHref}#phases`} />
-            {!isEnded ? <TournamentRegisterButton tournament={tournament} size="sm" /> : null}
-          </>
-        }
       />
 
       {/* The docks are fixed to the bottom-trailing corner, so they take no

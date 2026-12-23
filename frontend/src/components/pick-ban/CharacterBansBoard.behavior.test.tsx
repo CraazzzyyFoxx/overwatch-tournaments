@@ -59,7 +59,7 @@ async function render(board: PregameCharacterBoard) {
 }
 
 describe("League's pregame bans", () => {
-  it("lists each team's bans in the game's class order, badges a carried ban, and offers no lobby copy", async () => {
+  it("lists each team's bans in the game's class order, badges a carried ban, names a rolled one apart, and offers no lobby copy", async () => {
     await render({
       round: 2,
       actions: [
@@ -74,7 +74,8 @@ describe("League's pregame bans", () => {
           group: "mage",
           items: [
             { itemId: 1, name: "Annie", item: undefined },
-            { itemId: 4, name: "Lux", item: undefined }
+            { itemId: 4, name: "Lux", item: undefined },
+            { itemId: 5, name: "Zoe", item: undefined }
           ]
         }
       ]
@@ -98,10 +99,10 @@ describe("League's pregame bans", () => {
     const carried = columns[1].querySelector<HTMLElement>('[data-carried-from="1"]');
     expect(carried?.textContent).toBe(ROOM.carried.badge.replace("{n}", "1"));
 
-    expect(container.textContent).toContain(ROOM.heroBans.unavailableOn.replace("{n}", "2"));
+    // Nobody spent Zoe: the engine rolled the ban, so it stands outside both teams' lists.
     expect(
-      [...container.querySelectorAll("[data-character-banned]")].map((row) => row.lastElementChild?.textContent)
-    ).toEqual(["Yorick", "Annie", "Lux"]);
+      [...container.querySelectorAll("[data-character-rolled] [title]")].map((hero) => hero.getAttribute("title"))
+    ).toEqual(["Zoe"]);
 
     expect(container.querySelector("button")).toBeNull();
     expect(container.textContent).not.toContain(ROOM.heroBans.copy);

@@ -374,7 +374,6 @@ export async function seedGroupsToPlayoffs(api: Api) {
     { name: "Playoffs", stage_type: "single_elimination", best_of: { default: 1 }, order: 1, seed_ranking: "cross" },
     201
   );
-  await api.post(`/api/v1/admin/stages/${playoff.id}/items`, { name: "Bracket", type: "single_bracket", order: 0 }, 201);
   const filterNodeId = await wireGroupsToPlayoff(api, tournament.id, created, playoff);
   const groupStage = await api.get<Stage>(`/api/v1/admin/stages/${created.id}`);
   return {

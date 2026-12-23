@@ -26,6 +26,8 @@ export interface EditableAvatarProps {
    * two axes need to be told apart.
    */
   width?: number;
+  /** "contain" shows the whole image: a sponsor's wordmark must not be cropped to the frame. Default "cover". */
+  fit?: "cover" | "contain";
   /** "circle" for user/player avatars, "rounded" for workspace icons. Default "circle". */
   shape?: "circle" | "rounded";
   /** When false, renders read-only (no overlay, dropzone, or delete). Default true. */
@@ -79,6 +81,7 @@ export function EditableAvatar({
   name,
   size = 80,
   width,
+  fit = "cover",
   shape = "circle",
   editable = true,
   busy = false,
@@ -139,7 +142,10 @@ export function EditableAvatar({
           alt={name ?? t("alt")}
           width={width ?? size}
           height={size}
-          className="h-full w-full select-none object-cover"
+          className={cn(
+            "h-full w-full select-none",
+            fit === "contain" ? "object-contain" : "object-cover"
+          )}
           onError={() => setFailedSrc(imageSrc)}
         />
       ) : (

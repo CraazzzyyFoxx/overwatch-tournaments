@@ -1,119 +1,34 @@
-import Image from "@/components/ui/image";
 import Link from "next/link";
-import type { LucideIcon } from "lucide-react";
-import { ArrowRight, Home, Swords, Trophy, Users } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
+import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
+import { OBJECT_TITLE_CLASS } from "@/components/site/PageHero";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
-
-const QUICK_LINKS: { href: string; key: "tournaments" | "players" | "encounters"; icon: LucideIcon }[] =
-  [
-    { href: "/tournaments", key: "tournaments", icon: Trophy },
-    { href: "/users", key: "players", icon: Users },
-    { href: "/encounters", key: "encounters", icon: Swords }
-  ];
 
 /**
  * The 404 page body. Rendered by two boundaries: `app/not-found.tsx` for URLs
  * that match no route at all, and `app/(site)/not-found.tsx` for a `notFound()`
  * thrown by a site page (a missing player, tournament, …) — the latter keeps
- * the site header and footer, which the root boundary cannot.
+ * the site's shell, which the root boundary cannot.
  */
 export async function NotFoundView() {
-  const t = await getTranslations();
+  const t = await getTranslations("notFound");
 
   return (
-    <div className="flex flex-1 items-center py-4 md:py-8">
-      <section className="relative isolate w-full overflow-hidden rounded-[32px] border border-[color:var(--aqt-border)] px-6 py-8 sm:px-8 sm:py-10 lg:px-12 lg:py-12">
-        <div
-          aria-hidden
-          className="absolute right-5 top-5 text-[4rem] font-black leading-none tracking-[-0.08em] text-[color:var(--aqt-fg)]/5 sm:text-[5.5rem] lg:text-[7rem]"
-        >
-          404
+    <>
+      <ObjectBackdrop src="/not-found.avif" />
+      <div data-over-art="" className="grid max-w-xl justify-items-start gap-3 py-8 md:py-16">
+        <h1 className={OBJECT_TITLE_CLASS}>{t("title")}</h1>
+        <p className="text-ui text-[color:var(--aqt-fg-muted)]">{t("description")}</p>
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <Button asChild size="lg">
+            <Link href="/">{t("backHome")}</Link>
+          </Button>
+          <Button asChild size="lg" variant="outline">
+            <Link href="/tournaments">{t("browseTournaments")}</Link>
+          </Button>
         </div>
-
-        <div className="relative grid gap-8 lg:grid-cols-[minmax(0,1fr),24rem] lg:items-start lg:gap-10 xl:grid-cols-[minmax(0,1fr),27rem]">
-          <div className="max-w-2xl pt-2">
-            <Eyebrow as="p">{t("notFound.eyebrow")}</Eyebrow>
-
-            <h1 className="mt-4 max-w-xl font-onest text-4xl font-semibold tracking-[-0.04em] text-[color:var(--aqt-fg)] sm:text-5xl lg:text-6xl">
-              {t("notFound.title")}
-            </h1>
-
-            {/* One explanation, stated once. The old page repeated the same
-                "moved, expired, or never existed" sentence three times. */}
-            <p className="mt-5 max-w-prose text-base leading-7 text-[color:var(--aqt-fg-muted)]">
-              {t("notFound.description")}
-            </p>
-
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg" className="rounded-full px-6">
-                <Link href="/">
-                  <Home className="size-4" aria-hidden />
-                  {t("notFound.backHome")}
-                </Link>
-              </Button>
-
-              <Button asChild size="lg" variant="outline" className="rounded-full px-6">
-                <Link href="/tournaments">
-                  <Trophy className="size-4" aria-hidden />
-                  {t("notFound.browseTournaments")}
-                </Link>
-              </Button>
-            </div>
-          </div>
-
-          <div className="space-y-4 lg:w-full lg:justify-self-end">
-            <Card className="relative overflow-hidden p-3">
-              <div className="relative aspect-[5/4] overflow-hidden rounded-[24px] border border-[color:var(--aqt-border)]">
-                <Image
-                  src="/not-found.avif"
-                  alt=""
-                  fill
-                  sizes="(min-width: 1280px) 27rem, (min-width: 1024px) 24rem, 100vw"
-                  className="object-cover opacity-70"
-                />
-              </div>
-            </Card>
-
-            <Card className="p-4 sm:p-5">
-              <Eyebrow as="p" tone="dim" className="px-1">
-                {t("notFound.quickRecovery")}
-              </Eyebrow>
-
-              <div className="mt-4 grid gap-3">
-                {QUICK_LINKS.map(({ href, key, icon: Icon }) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    className="group flex items-center gap-4 rounded-[22px] border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] p-4 outline-hidden transition-colors duration-200 hover:bg-[color:var(--aqt-overlay-3)] focus-visible:ring-2 focus-visible:ring-[color:var(--aqt-teal)]"
-                  >
-                    <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-2)] text-[color:var(--aqt-fg)]">
-                      <Icon className="size-4" aria-hidden />
-                    </span>
-
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-sm font-semibold text-[color:var(--aqt-fg)]">
-                        {t(`notFound.links.${key}.title`)}
-                      </span>
-                      <span className="mt-1 block text-sm leading-6 text-[color:var(--aqt-fg-muted)]">
-                        {t(`notFound.links.${key}.description`)}
-                      </span>
-                    </span>
-
-                    <ArrowRight
-                      aria-hidden
-                      className="size-4 shrink-0 text-[color:var(--aqt-fg-dim)] transition-transform duration-200 group-hover:translate-x-1 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0"
-                    />
-                  </Link>
-                ))}
-              </div>
-            </Card>
-          </div>
-        </div>
-      </section>
-    </div>
+      </div>
+    </>
   );
 }

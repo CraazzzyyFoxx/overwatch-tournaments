@@ -2,6 +2,7 @@ import typing
 from datetime import datetime
 
 from sqlalchemy import Boolean, CheckConstraint, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from shared.core import db, enums
@@ -117,6 +118,9 @@ class Tournament(db.TimeStampIntegerMixin):
     # meaningful state rather than a placeholder path.
     cover_image_url: Mapped[str | None] = mapped_column(String(), nullable=True)
     logo_url: Mapped[str | None] = mapped_column(String(), nullable=True)
+    #: Currency, total and prizes by place: a dumped ``PrizePool`` (tournament-service ``src.schemas.prize``),
+    #: always read and written whole. JSONB does not track in-place mutation -- always reassign.
+    prize_pool: Mapped[dict[str, typing.Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
     workspace: Mapped[Workspace] = relationship()
     division_grid_version: Mapped[DivisionGridVersion | None] = relationship(

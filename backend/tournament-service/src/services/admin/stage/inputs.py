@@ -81,8 +81,10 @@ class StageInputsMixin(StageServiceBase):
         stage_item_id: int,
         data: schemas.StageItemInputCreate,
     ) -> models.StageItemInput:
+        await self._lock_stage(session, (await self.get_stage_item(session, stage_item_id)).stage_id)
+        # Re-read under the lock: a format change may have replaced the item meanwhile.
         stage_item = await self.stage_item_repo.get(
-            session, stage_item_id, options=[selectinload(models.StageItem.stage)]
+            session, stage_item_id, options=[selectinload(models.StageItem.stage)], populate_existing=True
         )
         if not stage_item:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stage item not found")
@@ -249,18 +251,3 @@ class StageInputsMixin(StageServiceBase):
         inp.stage_item_id = target_item_id
         inp.seat_source = "manual"
         await self._reseat_slots(session, *([target] if target is source else [source, target]))
-
-    async def _reseat_slots(self, session: AsyncSession, *items: list[models.StageItemInput]) -> None:
-        """Number each list's inputs 1..N in list order.
-
-        Through negative slots first: ``uq_stage_item_input_item_slot`` is checked
-        row by row, so renumbering in place can hand a row the slot a neighbour
-        has not given up yet.
-        """
-        for temporary, row in enumerate((row for rows in items for row in rows), 1):
-            row.slot = -temporary
-        await session.flush()
-        for rows in items:
-            for slot, row in enumerate(rows, 1):
-                row.slot = slot
-        await session.flush()

@@ -183,7 +183,7 @@ async function settle(times = 12) {
 async function mount(lobbies: FfaLobby[]) {
   getStages.mockResolvedValue([ffaStage()]);
   getTournament.mockResolvedValue({ id: 84, name: "Cup" });
-  getStagesProgress.mockResolvedValue([{ stage_id: 10, total: 2, completed: 0 }]);
+  getStagesProgress.mockResolvedValue([{ stage_id: 10, total: 2, completed: 0, items: [] }]);
   getTeams.mockResolvedValue({ results: [] });
   // The duel list the section used to read: an FFA stage is simply absent here.
   getEncounters.mockResolvedValue({ results: [], total: 0 });

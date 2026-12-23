@@ -56,6 +56,7 @@ export interface GameScopeInit {
 }
 
 const PLATFORM_ROOTS: readonly string[] = [
+  "/communities",
   "/admin/content",
   "/admin/collectors",
   "/admin/workspaces",

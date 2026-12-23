@@ -6,7 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 
 import { AchievementArt } from "@/components/achievements/AchievementArt";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { GameLabel } from "@/components/workspace/GameLabel";
+import { GameIcon } from "@/components/workspace/GameIcon";
 import { cn } from "@/lib/utils";
 import { classifyRarity, localizedText, rarityVarClass } from "@/lib/achievements/rarity";
 import type { Achievement } from "@/types/achievement.types";
@@ -36,8 +36,6 @@ const AchievementTile = ({
       asChild
       className={cn(
         "group/tile relative isolate block aspect-square overflow-hidden transition-colors duration-150 hover:border-[color:var(--aqt-teal)] focus-visible:border-[color:var(--aqt-teal)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-        // The rarity hairline along the top edge.
-        "before:absolute before:inset-x-0 before:top-0 before:z-3 before:h-0.5 before:bg-linear-to-r before:from-[hsl(var(--rar))] before:to-[hsl(var(--rar)/0.15)]",
         // Unearned rules sit at 0% and would read as mythic; they stay neutral.
         rarityVarClass(holders > 0 ? classifyRarity(achievement.rarity * 100) : "common")
       )}
@@ -68,7 +66,12 @@ const AchievementTile = ({
             data-tile-meta
             className="flex items-center justify-between gap-2 font-[family-name:var(--aqt-data)] text-label font-bold text-[color:var(--aqt-fg-muted)]"
           >
-            {games ? <GameLabel code={achievement.discipline} games={games} /> : null}
+            {/* The mark alone: the name was cut to "Over..." on every tile. A game not installed has only its code. */}
+            {!games ? null : games.has(achievement.discipline) ? (
+              <GameIcon slug={achievement.discipline} game={games.get(achievement.discipline)} />
+            ) : (
+              <span className="truncate">{achievement.discipline}</span>
+            )}
             {holders > 0 ? (
               <>
                 <span className="text-[hsl(var(--rar))] tabular-nums">{(achievement.rarity * 100).toFixed(2)}%</span>

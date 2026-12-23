@@ -14,9 +14,9 @@ next to the linter and fails the build on any violation.
 
 | Zone | Owns | Size |
 | --- | --- | --- |
-| `web` | `src/app/(site)/**` — home, tournaments, users/stats, docs, legal, invite, scrims | 315 files / 65k lines |
+| `web` | `src/app/(site)/**` except the draft room — home, tournaments, users/stats, docs, legal, invite, scrims | 315 files / 65k lines |
 | `admin` | `src/app/admin/**` **and** `src/components/admin/**` | 359 files / 80k lines |
-| `tools` | `src/app/balancer/**`, `src/app/draft/**` | 81 files / 21k lines |
+| `tools` | `src/app/balancer/**`, `src/app/(site)/draft/**` | 81 files / 21k lines |
 | *shared* | everything below | 657 files / 104k lines |
 
 `src/app/api/**` (route handlers) and `src/app/actions/**` (server actions) are Next's
@@ -41,8 +41,8 @@ src/components/*            every other feature component library (balancer, dra
 **Z1 — a route zone must not import another route zone.**
 `app/(site)/…` may not import `app/admin/…`, and vice versa. Cross-zone navigation is a full
 page load in any future split, so anything two zones both need is shared code, not a reach
-across the fence. `app/balancer` and `app/draft` are one zone (`tools`) and may import each
-other.
+across the fence. `app/balancer` and `app/(site)/draft` are one zone (`tools`) and may import
+each other.
 
 **Z2 — nothing outside `src/app` may import from `src/app`.**
 A `lib/` module that imports a route inverts the dependency: the shared layer then cannot be
@@ -155,8 +155,9 @@ builder's. Each zone ships its own slice:
 **The bundle is mounted by the layout that owns the zone**, not chosen from the request path.
 `src/i18n/ZoneIntlProvider.tsx` takes a zone and hands that slice to the client; `app/layout.tsx`
 mounts `root` for the chrome it renders outside `{children}` (auth modal, account settings,
-cookie notice, toaster) and `app/(site)`, `app/admin`, `app/balancer` and `app/draft` each mount
-their own inside it. Rule Z5 of the gate checks that every zone does.
+cookie notice, toaster) and `app/(site)`, `app/admin`, `app/balancer` and `app/(site)/draft` each
+mount their own inside it: the draft room stands in the site's shell, which keeps the `web` bundle,
+and reads `tools` below it. Rule Z5 of the gate checks that every zone does.
 
 This is not a style preference. A client-side navigation re-renders only the segments below the
 deepest *shared* layout, so the first version — one provider in the root layout, fed by an

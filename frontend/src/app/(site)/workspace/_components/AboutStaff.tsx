@@ -3,16 +3,12 @@ import { getTranslations } from "next-intl/server";
 import { Crown, Scale, ShieldCheck, type LucideIcon } from "lucide-react";
 
 import { Markdown } from "@/components/Markdown";
-import {
-  Column,
-  ColumnHead,
-  Section,
-  SectionHead
-} from "@/components/site/open-layout";
+import { PersonLabel } from "@/components/PlayerName";
+import { Section, SectionHead } from "@/components/site/open-layout";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { getFormatLocale } from "@/lib/datetime/server";
-import { getPlayerSlug } from "@/lib/player";
+import { canonicalDisplay, getPlayerSlug } from "@/lib/player";
 import { tournamentHref } from "@/lib/tournament/url";
 import { getUtcOffsetLabel } from "@/lib/workspace/timezone";
 import workspaceService from "@/services/workspace.service";
@@ -33,7 +29,6 @@ export async function AboutStaffSkeleton({ workspace }: Readonly<{ workspace: Wo
   return (
     <Section labelledBy={TITLE_ID}>
       <SectionHead
-        rubric={workspace.about ? t("about.rubric") : undefined}
         title={workspace.about ? t("about.title") : t("about.staffTitle")}
         titleId={TITLE_ID}
       />
@@ -66,7 +61,6 @@ export async function AboutStaff({ workspace }: Readonly<{ workspace: Workspace 
     return (
       <Section labelledBy={TITLE_ID}>
         <SectionHead
-          rubric={t("about.rubric")}
           title={t("about.staffTitle")}
           titleId={TITLE_ID}
         />
@@ -77,7 +71,7 @@ export async function AboutStaff({ workspace }: Readonly<{ workspace: Workspace 
 
   return (
     <Section labelledBy={TITLE_ID}>
-      <SectionHead rubric={t("about.rubric")} title={t("about.title")} titleId={TITLE_ID} />
+      <SectionHead title={t("about.title")} titleId={TITLE_ID} />
       <div className="grid items-start gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div>
           <Markdown
@@ -87,10 +81,10 @@ export async function AboutStaff({ workspace }: Readonly<{ workspace: Workspace 
           <AboutFacts workspace={workspace} />
         </div>
         {staff.length > 0 ? (
-          <Column>
-            <ColumnHead title={t("about.staffTitle")} />
+          <div className="min-w-0">
+            <h3 className="mb-2 text-heading font-semibold">{t("about.staffTitle")}</h3>
             <StaffList staff={staff} />
-          </Column>
+          </div>
         ) : null}
       </div>
     </Section>
@@ -148,7 +142,7 @@ async function AboutFacts({ workspace }: Readonly<{ workspace: Workspace }>) {
 async function StaffList({ staff }: Readonly<{ staff: WorkspaceStaffMember[] }>) {
   const t = await getTranslations("workspace");
   return (
-    <ul>
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-x-4 gap-y-1">
       {staff.map((member) => {
         const Icon = ROLE_ICON[member.role];
         return (
@@ -156,15 +150,13 @@ async function StaffList({ staff }: Readonly<{ staff: WorkspaceStaffMember[] }>)
             <Link
               href={`/users/${getPlayerSlug(member.name)}`}
               prefetch={false}
-              className="flex min-h-14 items-center gap-3 border-b border-[color:var(--aqt-border)]"
+              className="-mx-2 flex min-h-14 items-center gap-3 rounded-lg px-2 transition-colors hover:bg-[color:var(--aqt-overlay-2)]"
             >
               <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-3)] text-[color:var(--aqt-fg-dim)]">
                 <Icon className="size-3.5" aria-hidden />
               </span>
               <span className="min-w-0">
-                <span className="block truncate font-semibold text-[color:var(--aqt-fg)]">
-                  {member.name}
-                </span>
+                <PersonLabel display={canonicalDisplay(member.name)} className="block font-semibold text-[color:var(--aqt-fg)]" />
                 <small className="text-caption text-[color:var(--aqt-fg-dim)]">
                   {t(`about.role.${member.role}`)}
                 </small>

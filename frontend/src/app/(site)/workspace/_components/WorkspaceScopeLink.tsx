@@ -19,14 +19,14 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 export function WorkspaceScopeLink({
   workspaceId,
   href,
-  className,
-  "aria-label": ariaLabel,
-  children
+  children,
+  ...rest
 }: Readonly<{
   workspaceId: number;
   href: string;
   className?: string;
   "aria-label"?: string;
+  "data-variant"?: string;
   children: ReactNode;
 }>) {
   const router = useRouter();
@@ -37,8 +37,7 @@ export function WorkspaceScopeLink({
     <Link
       href={href}
       prefetch={false}
-      className={className}
-      aria-label={ariaLabel}
+      {...rest}
       onClick={(event) => {
         // Leave modified clicks (new tab/window) to the browser.
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -66,7 +65,7 @@ export function ScopedMoreLink({
     <WorkspaceScopeLink
       workspaceId={workspaceId}
       href={href}
-      className="group/more inline-flex min-h-8 items-center gap-1.5 rounded-md font-[family-name:var(--aqt-data)] text-label font-semibold uppercase tracking-label text-[color:var(--aqt-teal)] hover:text-[color:color-mix(in_srgb,var(--aqt-teal)_78%,white)]"
+      className="group/more inline-flex min-h-8 items-center gap-1.5 rounded-md text-caption font-semibold text-[color:var(--aqt-teal)] hover:text-[color:color-mix(in_srgb,var(--aqt-teal)_78%,white)]"
     >
       {children}
       <ArrowRight

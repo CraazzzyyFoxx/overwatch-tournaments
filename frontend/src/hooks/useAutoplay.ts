@@ -10,7 +10,7 @@ export interface AutoplayHoldProps {
   onBlur: (event: FocusEvent<HTMLElement>) => void;
 }
 
-export interface Autoplay {
+interface Autoplay {
   /** The current item, wrapped: the caller's list can shrink under it. */
   index: number;
   /** A pick; it also starts a fresh interval. */

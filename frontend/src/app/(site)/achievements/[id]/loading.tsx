@@ -1,37 +1,24 @@
 import { useTranslations } from "next-intl";
 
 import { CardSurface } from "@/components/profile/atoms";
-import { HeroFrame } from "@/components/site/PageHero";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 /**
- * Mirrors the detail page: the crest hero (`AchievementDetailHeader`), "How to
+ * Mirrors the detail page: the crest and the name (`AchievementDetailHeader`), "How to
  * earn" with its canvas, then the earners list in its own loading rows.
  */
 export default function Loading() {
   const t = useTranslations();
   return (
     <div aria-busy className="aqt-player space-y-6">
-      <HeroFrame>
-        <div className="flex flex-col gap-7 px-6 py-8 md:px-10 md:py-9 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex min-w-0 flex-col gap-5 sm:flex-row sm:items-start">
-            <Skeleton className="aspect-square w-[clamp(96px,12vw,132px)] shrink-0 rounded-2xl" />
-            <div className="flex min-w-0 flex-col gap-3">
-              <Skeleton className="h-3 w-32" />
-              <Skeleton className="h-10 w-72 max-w-full" />
-              <Skeleton className="h-4 w-96 max-w-full" />
-              <div className="mt-1 flex gap-2">
-                <Skeleton className="h-6 w-20 rounded-full" />
-                <Skeleton className="h-6 w-24 rounded-full" />
-              </div>
-            </div>
-          </div>
-          <div className="flex shrink-0 gap-x-10 gap-y-5 border-t border-[color:var(--aqt-border)] pt-6 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-10">
-            <Skeleton className="h-12 w-20" />
-            <Skeleton className="h-12 w-20" />
-          </div>
+      <div className="flex min-w-0 items-center gap-4 md:gap-6 md:pt-5">
+        <Skeleton className="aspect-square w-[clamp(80px,10vw,120px)] shrink-0 rounded-2xl" />
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          <Skeleton className="h-10 w-72 max-w-full" />
+          <Skeleton className="h-4 w-96 max-w-full" />
+          <Skeleton className="h-4 w-64 max-w-full" />
         </div>
-      </HeroFrame>
+      </div>
 
       <CardSurface title={t("achievements.conditionText.title")}>
         <div className="space-y-2">

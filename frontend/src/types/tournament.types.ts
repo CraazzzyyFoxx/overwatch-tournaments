@@ -188,6 +188,36 @@ export interface Stage extends StageSummary {
 
 // ─── Tournament ─────────────────────────────────────────────────────────────
 
+export type PrizeCurrency = "RUB" | "USD" | "EUR" | "KZT" | "BYN" | "UAH";
+
+/** What a place, or each place of a range, wins: money, a described prize or both. Reads omit an empty field. */
+export interface PrizePlace {
+  place_from: number;
+  place_to: number;
+  /** Whole currency units. */
+  amount?: number | null;
+  text?: string | null;
+}
+
+export interface PrizePool {
+  currency: PrizeCurrency;
+  /** The announced total, not the sum of `places`; absent for a pool of described prizes only. */
+  amount?: number | null;
+  /** In place order, without overlaps. */
+  places: PrizePlace[];
+}
+
+export interface TournamentSponsor {
+  id: number;
+  tournament_id: number;
+  name: string;
+  /** What the sponsor is to the tournament, in the organizer's words. */
+  label?: string | null;
+  url?: string | null;
+  logo_url?: string | null;
+  sort_order: number;
+}
+
 export interface Tournament {
   id: number;
   created_at: Date;
@@ -257,6 +287,10 @@ export interface Tournament {
    * responses still sitting in a client cache from before this field existed.
    */
   links?: TournamentLink[];
+  /** Opt-in (`sponsors`), in organizer order; absent on a read that did not ask. */
+  sponsors?: TournamentSponsor[];
+  /** Opt-in (`prize_pool`); absent when there is none or the read did not ask. */
+  prize_pool?: PrizePool | null;
   /**
    * The registration, formation, stage and leaderboard nodes with their status and schedule. Opt-in (`flow_nodes`),
    * absent on a read that did not ask; read through `nodesOfKind` (`lib/tournament/flow-nodes`).
@@ -351,6 +385,8 @@ export interface Standings {
   score_differential: number | null;
   ranking_context: Record<string, string | number | null> | null;
   tb_metrics: Record<string, number | null> | null;
+  /** Cumulative points by closed round for team Swiss with Progressive Score enabled. */
+  progressive_rounds?: Record<string, number> | null;
   source_rule_profile: string | null;
   tiebreak_order: string[] | null;
 

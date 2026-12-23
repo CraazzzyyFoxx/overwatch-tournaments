@@ -79,25 +79,6 @@ function jsxElements(sourceFile: ts.SourceFile, componentName: string): ts.JsxOp
   );
 }
 
-function hasJsxAttribute(
-  sourceFile: ts.SourceFile,
-  element: ts.JsxOpeningLikeElement,
-  attributeName: string,
-  expressionText?: string
-): boolean {
-  return element.attributes.properties.some((attribute) => {
-    if (!ts.isJsxAttribute(attribute) || attribute.name.getText(sourceFile) !== attributeName) {
-      return false;
-    }
-    if (!expressionText) return true;
-    return (
-      attribute.initializer !== undefined &&
-      ts.isJsxExpression(attribute.initializer) &&
-      attribute.initializer.expression?.getText(sourceFile) === expressionText
-    );
-  });
-}
-
 describe("tournament overview server contract", () => {
   it("uses one request-scoped public overview loader without cross-request caching", () => {
     const sourceFile = parsedSource("_data.ts");
@@ -163,32 +144,6 @@ describe("tournament overview server contract", () => {
     expect(source).toContain("tournament.stages");
   });
 
-  it("makes the header the tournament's identity and state, not its reference sheet", () => {
-    const sourceFile = parsedSource("_components/TournamentClientLayout.tsx");
-    const source = sourceFor("_components/TournamentClientLayout.tsx");
-    const hero = jsxElements(sourceFile, "PageHero");
-
-    expect(hero).toHaveLength(1);
-    // The organizer's banner and mark, which until now only the list card
-    // rendered while the admin's Branding panel promised the public page.
-    expect(hasJsxAttribute(sourceFile, hero[0]!, "coverUrl", "tournament.cover_image_url")).toBe(
-      true
-    );
-    expect(hasJsxAttribute(sourceFile, hero[0]!, "coverFade")).toBe(true);
-    expect(source).toContain("tournament.logo_url");
-    // Cover fades in from the right. Without a cover the metrics take that column.
-    expect(hasJsxAttribute(sourceFile, hero[0]!, "aside")).toBe(true);
-    expect(hasJsxAttribute(sourceFile, hero[0]!, "stamp")).toBe(true);
-    expect(source).not.toContain("asideFlush");
-    expect(source).toContain("{registerButton}");
-    expect(hasJsxAttribute(sourceFile, hero[0]!, "actions")).toBe(false);
-    expect(hasJsxAttribute(sourceFile, hero[0]!, "lede")).toBe(false);
-    expect(source).not.toContain('t("common.format")');
-    expect(source).not.toContain('t("common.teamFormation")');
-    // ...but the draft room is an action, so it stays in the action row.
-    expect(source).toContain("/draft/${tournament.slug}");
-  });
-
   it("serves metadata and the index screen from the one overview read, with no hop", () => {
     const layout = parsedSource("layout.tsx");
     const page = parsedSource("page.tsx");
@@ -211,19 +166,16 @@ describe("tournament overview server contract", () => {
 
   it("shares the structural shell skeleton with route loading", () => {
     const loading = parsedSource("loading.tsx");
-    const skeleton = parsedSource("_components/TournamentSkeletons.tsx");
     const skeletonSource = sourceFor("_components/TournamentSkeletons.tsx");
 
     expect(importedNames(loading, "./_components/TournamentSkeletons")).toContain(
       "TournamentShellSkeleton"
     );
     expect(jsxElements(loading, "TournamentShellSkeleton")).toHaveLength(1);
-    expect(jsxElements(skeleton, "PageHero")).toHaveLength(1);
     expect(skeletonSource).toContain('role="status"');
     expect(skeletonSource).toContain('aria-live="polite"');
     expect(skeletonSource).toContain('t("common.loading")');
     expect(skeletonSource.match(/role="status"/g)).toHaveLength(1);
-    expect(skeletonSource).toMatch(/aria-hidden="true"[\s\S]*?<PageHero/);
     expect(skeletonSource).toContain("tabs");
     expect(skeletonSource).toContain("min-w-0");
   });

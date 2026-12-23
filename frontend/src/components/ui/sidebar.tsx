@@ -164,6 +164,8 @@ const Sidebar = React.forwardRef<
     side?: "left" | "right";
     variant?: "sidebar" | "floating" | "inset";
     collapsible?: "offcanvas" | "icon" | "none";
+    /** The column the sidebar reserves beside the page; narrower than the sidebar itself lays it over the page. */
+    gapClassName?: string;
   }
 >(
   (
@@ -171,6 +173,7 @@ const Sidebar = React.forwardRef<
       side = "left",
       variant = "sidebar",
       collapsible = "offcanvas",
+      gapClassName,
       className,
       children,
       ...props
@@ -228,7 +231,8 @@ const Sidebar = React.forwardRef<
           "w-[var(--sidebar-width)] data-[collapsible=offcanvas]:w-0",
           variant === "floating" || variant === "inset"
             ? "data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)_+_theme(spacing.4))]"
-            : "data-[collapsible=icon]:w-[var(--sidebar-width-icon)]"
+            : "data-[collapsible=icon]:w-[var(--sidebar-width-icon)]",
+          gapClassName
         )}
         data-state={state}
         data-collapsible={state === "collapsed" ? collapsible : ""}
@@ -535,5 +539,6 @@ export {
   SidebarMenuItem,
   SidebarProvider,
   SidebarRail,
-  SidebarTrigger
+  SidebarTrigger,
+  useSidebar
 };

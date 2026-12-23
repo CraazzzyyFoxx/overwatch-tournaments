@@ -120,9 +120,12 @@ class StageLayerCase(IsolatedAsyncioTestCase):
                     **({"scoring": schemas.StageScoring(**scoring)} if scoring else {}),
                 ),
             )
-            item = StageItem(stage_id=stage.id, name="A", type=enums.StageItemType.GROUP, order=0)
-            s.add(item)
-            await s.flush()
+            if stage.items:
+                item = stage.items[0]
+            else:
+                item = StageItem(stage_id=stage.id, name="A", type=enums.StageItemType.GROUP, order=0)
+                s.add(item)
+                await s.flush()
             for slot, team_id in enumerate(teams or [], 1):
                 s.add(
                     StageItemInput(
@@ -235,6 +238,13 @@ class StageScoringCrudTests(StageLayerCase):
                     schemas.StageUpdate(scoring=schemas.StageScoring(preset="points", formula="score")),
                 )
         self.assertEqual(409, ctx.exception.status_code)
+
+        async with self.Session() as s:
+            with self.assertRaises(BaseAPIException) as blocked:
+                await stage_service.update_stage(
+                    s, group.id, schemas.StageUpdate(tiebreak_order=["points", "match_wins"])
+                )
+        self.assertEqual(409, blocked.exception.status_code)
 
     async def test_rule_values_maps_the_preset_the_stage_type_implies(self) -> None:
         self.assertEqual("wins", rule_values(enums.StageType.SWISS, {})["preset"])
@@ -742,7 +752,6 @@ class PlayoffWiringTests(StageLayerCase):
                         )
                     )
                     group_of[team_id] = item.id
-            s.add(StageItem(stage_id=playoff.id, name="Bracket", type=enums.StageItemType.SINGLE_BRACKET, order=0))
             await s.commit()
         async with self.Session() as s:
             cards = await stage_service.generate_encounters(s, groups.id, notify=False)

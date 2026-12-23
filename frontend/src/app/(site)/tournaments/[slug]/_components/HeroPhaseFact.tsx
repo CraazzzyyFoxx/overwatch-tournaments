@@ -2,29 +2,34 @@
 
 import { useTranslations } from "next-intl";
 
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { getTournamentStatusMeta, displayStatus } from "@/lib/tournament/status";
 import { pickCurrentStage } from "@/lib/tournament/stages";
 import type { Tournament } from "@/types/tournament.types";
+import type { WorkspaceListItem } from "@/types/workspace.types";
 
 import { useTournamentPlayedCount } from "../_hooks/useTournamentPlayedCount";
 import { useNextPhase } from "./NextPhaseChip";
 
 /**
- * The hero's one big fact about this moment of the tournament, under its name:
- * before the start, the next boundary ("Start · in 12 hours", with the date
- * under it); while it is played, the stage being played and how much of it is
- * done. A finished tournament gets none — the result right under the tabs is
- * its answer — and keeps only the counts line.
+ * The line under the tournament's name: whose it is, when, how many play, and where it stands. Before the start that
+ * is the next boundary ("Start in 12 hours"), while it is played the stage and how much of it is done; a finished
+ * tournament's answer is the result right under the tabs.
  *
- * `counts` is "14 teams · 70 players", passed in only once the field is set
- * (`hasTeamLineup`): before that the overview's registration block owns the
- * numbers, and the hero repeating them would say one fact twice.
+ * `counts` is "14 teams · 70 players", passed in only once the field is set (`hasTeamLineup`): before that the
+ * overview's registration block owns the numbers, and the header repeating them would say one fact twice.
  */
 export function HeroPhaseFact({
   tournament,
-  counts
-}: Readonly<{ tournament: Tournament; counts: string | null }>) {
+  dates,
+  counts,
+  community
+}: Readonly<{
+  tournament: Tournament;
+  dates: string;
+  counts: string | null;
+  community: Pick<WorkspaceListItem, "name" | "slug"> | undefined;
+}>) {
   const t = useTranslations();
   const isLive = getTournamentStatusMeta(displayStatus(tournament)).variant === "live";
   const next = useNextPhase(tournament);
@@ -45,29 +50,37 @@ export function HeroPhaseFact({
         }
       : null;
 
-  if (fact === null && counts === null) return null;
+  const parts = [
+    community ? (
+      <HoverPrefetchLink
+        key="community"
+        href={`/workspace/${community.slug}`}
+        className="font-semibold text-[color:var(--aqt-fg)] transition-colors hover:text-[color:var(--aqt-teal)]"
+      >
+        {community.name}
+      </HoverPrefetchLink>
+    ) : null,
+    dates,
+    counts,
+    fact ? (
+      <span key="fact">
+        {fact.label} <b className="font-semibold text-[color:var(--aqt-fg)]">{fact.value}</b>
+        {stage && fact.detail ? <>, {fact.detail}</> : null}
+      </span>
+    ) : null
+  ].filter((part) => part !== null);
 
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      {fact ? (
-        <>
-          <Eyebrow>{fact.label}</Eyebrow>
-          <span className="font-onest text-headline font-bold text-[color:var(--aqt-fg)]">
-            {fact.value}
-          </span>
-        </>
-      ) : null}
-      {fact?.detail || counts ? (
-        <p className="aqt-tnum text-caption text-[color:var(--aqt-fg-muted)]">
-          {fact?.detail}
-          {/* Two lines below `sm`, one above: on a phone the cover sits behind
-              the right half of the hero, and a short line stays clear of it. */}
-          {fact?.detail && counts ? (
-            <span className="hidden text-[color:var(--aqt-fg-dim)] sm:inline"> · </span>
-          ) : null}
-          {counts ? <span className="block sm:inline">{counts}</span> : null}
-        </p>
-      ) : null}
-    </div>
+    // Every part carries its dot in the padding before it; the clip hides the dot of a part that starts a line.
+    <p className="aqt-tnum -ms-5 mt-2 flex flex-wrap gap-y-0.5 text-ui text-[color:var(--aqt-fg-muted)] [clip-path:inset(-4px_-4px_-4px_16px)]">
+      {parts.map((part, index) => (
+        <span
+          key={index}
+          className="relative ps-5 before:absolute before:start-2 before:text-[color:var(--aqt-fg-dim)] before:content-['·']"
+        >
+          {part}
+        </span>
+      ))}
+    </p>
   );
 }

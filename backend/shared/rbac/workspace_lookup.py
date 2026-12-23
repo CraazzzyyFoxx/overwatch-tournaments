@@ -48,6 +48,7 @@ __all__ = (
     "get_ingest_job_workspace_id",
     "get_registration_workspace_id",
     "get_tournament_link_workspace_id",
+    "get_tournament_sponsor_workspace_id",
     "require_tournament_id_permission",
     "require_encounter_ids_permission",
 )
@@ -237,6 +238,20 @@ async def get_tournament_link_workspace_id(session: AsyncSession, link_id: int) 
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Tournament link not found",
+        )
+    return int(workspace_id)
+
+
+async def get_tournament_sponsor_workspace_id(session: AsyncSession, sponsor_id: int) -> int:
+    workspace_id = await session.scalar(
+        sa.select(models.Tournament.workspace_id)
+        .join(models.TournamentSponsor, models.TournamentSponsor.tournament_id == models.Tournament.id)
+        .where(models.TournamentSponsor.id == sponsor_id)
+    )
+    if workspace_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Tournament sponsor not found",
         )
     return int(workspace_id)
 

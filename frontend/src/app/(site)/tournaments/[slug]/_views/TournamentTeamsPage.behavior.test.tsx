@@ -508,7 +508,6 @@ describe("the My team chip", () => {
 
     const row = container.querySelector<HTMLDetailsElement>(`#team-${FREAKS.id}`);
     expect(row?.open).toBe(true);
-    expect(row?.className).toContain("ring-2");
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 });

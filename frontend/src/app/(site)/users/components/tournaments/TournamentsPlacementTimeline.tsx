@@ -2,15 +2,14 @@
 
 import React from "react";
 import { useTranslations } from "next-intl";
-import { CardSurface, ProfileStat } from "@/components/profile/atoms";
+import { CardSurface } from "@/components/profile/atoms";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { UserTournament } from "@/types/user.types";
 
 interface Props {
   tournaments: UserTournament[];
-  /** The career Titles figure. */
-  tournamentsWon: number;
   /** Tournament ids that belong to the currently-selected dossier event. */
   selectedIds?: number[];
   /** Selecting a point selects that event in the dossier (and scrolls to it). */
@@ -23,7 +22,7 @@ const DOT_HUE = {
   silver: "[--dot:var(--aqt-medal-silver)]",
   bronze: "[--dot:var(--aqt-medal-bronze)]",
   mid: "[--dot:var(--aqt-teal)]",
-  bottom: "[--dot:var(--aqt-rose)]"
+  bottom: "[--dot:var(--aqt-fg-dim)]"
 } as const;
 
 const SWATCH = "inline-block size-2.5 rounded-full bg-[color:var(--dot)]";
@@ -39,7 +38,7 @@ const colorClass = (placement: number, field: number): keyof typeof DOT_HUE => {
   return placement / field < 0.5 ? "mid" : "bottom";
 };
 
-const TournamentsPlacementTimeline = ({ tournaments, tournamentsWon, selectedIds = [], onSelect }: Props) => {
+const TournamentsPlacementTimeline = ({ tournaments, selectedIds = [], onSelect }: Props) => {
   const tr = useTranslations();
   const valid = tournaments
     .filter((t) => t.placement && t.count_teams)
@@ -51,31 +50,23 @@ const TournamentsPlacementTimeline = ({ tournaments, tournamentsWon, selectedIds
 
   const podiumCount = valid.filter((t) => t.placement <= 3).length;
   const podiumRate = Math.round((podiumCount / n) * 100);
-  const bestPlacement = Math.min(...valid.map((t) => t.placement));
 
   return (
     <CardSurface
       title={tr("users.tournaments.timeline.title")}
       subtitle={
         <span title={tr("users.tournaments.timeline.subtitleHint")}>
-          {tr("users.tournaments.timeline.subtitle", { count: n })}
+          {tr("users.tournaments.timeline.summary", { count: n, podium: podiumCount, rate: podiumRate })}
         </span>
       }
     >
-      <div className="grid grid-cols-2 gap-x-6 gap-y-5 md:grid-cols-3">
-        <ProfileStat
-          label={tr("users.tournaments.kpi.titles")}
-          value={String(tournamentsWon)}
-          color={tournamentsWon > 0 ? "var(--aqt-gold)" : undefined}
-        />
-        <ProfileStat
-          label={tr("users.tournaments.kpi.podiumRate")}
-          value={`${podiumRate}%`}
-          sub={tr("users.tournaments.kpi.ofEvents", { podium: String(podiumCount), total: String(n) })}
-        />
-        <ProfileStat label={tr("users.tournaments.kpi.best")} value={String(bestPlacement)} />
-      </div>
-      <div className="relative mt-5 h-50 overflow-hidden rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)]">
+      <div className="relative h-50 overflow-hidden">
+        {/* A line per third, so a point reads against the field without a frame around the plot. */}
+        <div aria-hidden className="absolute top-3.5 right-3.5 bottom-7.5 left-12.5 flex flex-col justify-between">
+          {[0, 1, 2, 3].map((line) => (
+            <Separator key={line} />
+          ))}
+        </div>
         <div className={cn(AXIS, "absolute top-2 bottom-7.5 left-2 flex w-9 flex-col justify-between pr-1.5 text-right")}>
           <span>{tr("users.tournaments.timeline.axisTop")}</span>
           <span>33%</span>
@@ -122,7 +113,7 @@ const TournamentsPlacementTimeline = ({ tournaments, tournamentsWon, selectedIds
           {n > 1 ? <span>{valid[n - 1].name}</span> : null}
         </div>
       </div>
-      <div className="mt-3.5 flex flex-wrap gap-3.5 border-t border-[color:var(--aqt-border)] pt-3.5 text-label text-[color:var(--aqt-fg-muted)]">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 pl-12.5 text-label text-[color:var(--aqt-fg-muted)]">
         <span className="inline-flex items-center gap-1.5">
           <span className={cn(SWATCH, DOT_HUE.gold)} />
           {tr("users.tournaments.timeline.legend.first")}

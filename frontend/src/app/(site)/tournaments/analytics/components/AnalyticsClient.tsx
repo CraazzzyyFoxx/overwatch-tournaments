@@ -7,7 +7,11 @@ import { useTranslations } from "next-intl";
 
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { HeroFrame } from "@/components/site/PageHero";
+import { TournamentCombobox } from "@/components/tournaments/TournamentCombobox";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 import AnalyticsPicker from "@/app/(site)/tournaments/analytics/components/AnalyticsPicker";
 import TournamentHero from "@/app/(site)/tournaments/analytics/components/TournamentHero";
 import { DisciplineWidget } from "@/disciplines/DisciplineWidget";
@@ -124,8 +128,23 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
             loadingTournaments={tournamentsQuery.isPending || gamesQuery.isPending}
             isErrorTournaments={tournamentsQuery.isError || gamesQuery.isError}
             onTournamentChange={pushTournamentId}
-            controls={parts.controls}
           />
+        }
+        switcher={
+          activeTournament ? (
+            <TournamentCombobox
+              tournaments={tournaments}
+              value={activeTournament.id}
+              onValueChange={(id) => id !== undefined && pushTournamentId(String(id))}
+              clearable={false}
+              trigger={
+                <Button variant="ghost" size="inline" className="group/trigger max-w-full whitespace-normal px-0 text-left font-[inherit] text-[length:inherit] leading-[inherit] tracking-[inherit]">
+                  {activeTournament.name}
+                  <ChevronDown aria-hidden className={cn(triggerChevronClass, "size-6")} />
+                </Button>
+              }
+            />
+          ) : null
         }
       />
     );
@@ -236,26 +255,15 @@ const AnalyticsContentSkeleton = () => (
   </div>
 );
 
-/** The hero's frame and columns while the tournament resolves. */
+/** The header while the tournament resolves. */
 const AnalyticsHeroSkeleton = () => (
-  <HeroFrame>
-    <div className="grid gap-8 px-6 py-8 md:px-10 md:py-9 lg:grid-cols-[1.5fr_1fr] lg:items-end lg:gap-12">
-      <div className="space-y-4">
-        <Skeleton className="h-3 w-52" />
-        <Skeleton className="h-12 w-full max-w-2xl" />
-        <Skeleton className="h-4 w-64" />
-        <Skeleton className="h-10 w-full max-w-[30rem]" />
-      </div>
-      <div className="flex flex-col gap-6">
-        <div className="grid grid-cols-2 gap-x-7 gap-y-5 sm:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <Skeleton key={index} className="h-14" />
-          ))}
-        </div>
-        <Skeleton className="h-8 w-full max-w-[27.5rem]" />
-      </div>
+  <div className="grid gap-5 md:pt-5">
+    <div className="grid gap-3">
+      <Skeleton className="h-11 w-80 max-w-full" />
+      <Skeleton className="h-4 w-64 max-w-full" />
     </div>
-  </HeroFrame>
+    <Skeleton className="h-28 w-full rounded-xl" />
+  </div>
 );
 
 const AnalyticsPageFallback = () => (

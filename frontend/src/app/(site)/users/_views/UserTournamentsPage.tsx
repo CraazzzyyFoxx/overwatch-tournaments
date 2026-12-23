@@ -1,4 +1,4 @@
-import { User, UserProfile } from "@/types/user.types";
+import type { User } from "@/types/user.types";
 import type { StatsScope } from "@/lib/site/stats-scope";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import userService from "@/services/user.service";
@@ -15,14 +15,11 @@ export const UserTournamentsPageSkeleton = () => {
 
 export const UserTournamentsPage = async ({
   user,
-  profile,
   scope,
   discipline,
   showGames = false
 }: {
   user: User;
-  /** Supplies the career Titles figure shown above the placement timeline. */
-  profile: UserProfile;
   scope: StatsScope;
   discipline: string | null;
   /** "All games": rows mark their game. */
@@ -36,7 +33,6 @@ export const UserTournamentsPage = async ({
       <TournamentsHistory
         tournaments={tournaments}
         selfUserId={user.id}
-        tournamentsWon={profile.tournaments_won}
         showGames={showGames}
       />
     </div>

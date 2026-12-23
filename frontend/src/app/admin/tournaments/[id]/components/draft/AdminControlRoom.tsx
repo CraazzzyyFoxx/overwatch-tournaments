@@ -10,11 +10,11 @@ import { useDraftFeasibilityQuery, useDraftRealtime } from "@/hooks/useDraftData
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { StatusPill } from "@/components/kit/StatusPill";
 import { type Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
-import { HeroCoord, HeroFrame } from "@/components/site/PageHero";
+import { HeroFrame } from "@/components/site/PageHero";
 import { FLOW_NODE_PARAM } from "@/hooks/useFlowNodeParam";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import type { DraftBoard } from "@/types/draft.types";
@@ -107,7 +107,7 @@ export function AdminControlRoom({
           </div>
           <div className="flex shrink-0 flex-col gap-5 lg:items-end">
             <div className="lg:text-right">
-              <HeroCoord>{t("clock")}</HeroCoord>
+              <Eyebrow>{t("clock")}</Eyebrow>
               <div className="mt-1 font-onest text-4xl font-semibold">
                 {/* compact: at this size the long forms ("autopicking…") wrap
                     the strip on a phone, and PAUSE/AUTO say the same thing. */}

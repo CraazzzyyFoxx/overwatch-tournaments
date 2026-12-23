@@ -26,10 +26,14 @@ export interface FinishedTournament {
  */
 export async function getFinishedTournaments({
   workspaceId,
+  discipline = null,
   limit
-}: Readonly<{ workspaceId: number | "all"; limit: number }>): Promise<FinishedTournament[]> {
+}: Readonly<{ workspaceId: number | "all"; discipline?: string | null; limit: number }>): Promise<
+  FinishedTournament[]
+> {
   const page = await tournamentService.listTournaments({
     workspaceId,
+    discipline,
     status: "completed",
     sort: "start_date",
     order: "desc",

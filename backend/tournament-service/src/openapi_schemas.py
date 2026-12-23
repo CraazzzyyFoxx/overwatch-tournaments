@@ -135,6 +135,9 @@ OPERATIONS: dict[str, Op] = {
     "rpc.tournament.admin.create#tournament_link": Op(
         request=schemas.TournamentLinkCreate, response=schemas.TournamentLinkRead
     ),
+    "rpc.tournament.admin.create#tournament_sponsor": Op(
+        request=schemas.TournamentSponsorCreate, response=schemas.TournamentSponsorRead
+    ),
     "rpc.tournament.admin.update#tournament": Op(request=schemas.TournamentUpdate, response=schemas.TournamentRead),
     "rpc.tournament.admin.update#team": Op(request=schemas.TeamUpdate, response=schemas.TeamRead),
     "rpc.tournament.admin.update#player": Op(request=schemas.PlayerUpdate, response=schemas.PlayerRead),
@@ -150,6 +153,9 @@ OPERATIONS: dict[str, Op] = {
     ),
     "rpc.tournament.admin.update#tournament_link": Op(
         request=schemas.TournamentLinkUpdate, response=schemas.TournamentLinkRead
+    ),
+    "rpc.tournament.admin.update#tournament_sponsor": Op(
+        request=schemas.TournamentSponsorUpdate, response=schemas.TournamentSponsorRead
     ),
     "rpc.tournament.admin.get#tournament": Op(response=schemas.TournamentRead),
     "rpc.tournament.admin.get#team": Op(response=schemas.TeamRead),
@@ -179,6 +185,9 @@ OPERATIONS: dict[str, Op] = {
     # ── bespoke: tournament cover/logo (binary upload + delete) ────────────
     "rpc.tournament.tournaments.image_upload": Op(response=schemas.TournamentRead),
     "rpc.tournament.tournaments.image_delete": Op(response=schemas.TournamentRead),
+    # ── bespoke: tournament sponsor logo (binary upload + delete) ──────────
+    "rpc.tournament.sponsors.logo_upload": Op(response=schemas.TournamentSponsorRead),
+    "rpc.tournament.sponsors.logo_delete": Op(response=schemas.TournamentSponsorRead),
     "rpc.tournament.team_format.get": Op(response=TeamFormatRead),
     "rpc.tournament.team_format.put": Op(request=TeamFormatWrite, response=TeamFormatRead),
     # ── bespoke: registered-team image (binary upload + delete) ────────────
@@ -212,6 +221,7 @@ OPERATIONS: dict[str, Op] = {
     # ── bespoke: stage workflow ────────────────────────────────────────────
     "rpc.tournament.stage_merge": Op(request=schemas.MergeGroupStagesRequest, response=schemas.StageRead),
     "rpc.tournament.stage_generate": Op(response=schemas.TournamentComputationJobRead),
+    "rpc.tournament.stage_regenerate": Op(response=schemas.TournamentComputationJobRead),
     "rpc.tournament.stage_seed": Op(request=schemas.SeedTeamsRequest, response=schemas.StageRead),
     "rpc.tournament.stage_bracket_template_get": Op(response=schemas.BracketTemplateRead),
     "rpc.tournament.stage_bracket_template_set": Op(request=BracketTemplate, response=schemas.BracketTemplateRead),

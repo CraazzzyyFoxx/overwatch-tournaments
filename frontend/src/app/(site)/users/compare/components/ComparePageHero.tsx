@@ -1,11 +1,10 @@
 "use client";
 
-import Link from "next/link";
-import { ChevronRight, CircleHelp } from "lucide-react";
+import { CircleHelp } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { CompareScope } from "@/app/(site)/users/compare/types";
-import { PageHero, HeroCoord } from "@/components/site/PageHero";
+import { PageHero } from "@/components/site/PageHero";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -27,18 +26,7 @@ const ComparePageHero = ({ gameHint, scope, onScopeChange }: ComparePageHeroProp
 
   return (
     <PageHero
-      compact
-      eyebrow={
-        <HeroCoord className="inline-flex items-center gap-2">
-          <Link href="/users" className="transition-colors hover:text-[color:var(--aqt-teal)]">
-            {t("users.compare.hero.usersBreadcrumb")}
-          </Link>
-          <ChevronRight aria-hidden className="h-3 w-3 opacity-50" />
-          <span>{t("users.compare.hero.breadcrumb")}</span>
-        </HeroCoord>
-      }
       title={t("users.compare.hero.title")}
-      lede={t("users.compare.hero.lede")}
       actions={
         <Popover>
           <PopoverTrigger asChild>
@@ -79,10 +67,10 @@ const ComparePageHero = ({ gameHint, scope, onScopeChange }: ComparePageHeroProp
             aria-label={t("users.compare.filters.compareScope")}
             className="w-full sm:w-auto"
           >
-            <ToggleGroupItem value="overall" className="flex-1 whitespace-nowrap">
+            <ToggleGroupItem value="overall" className="flex-1 whitespace-nowrap sm:flex-none">
               {t("users.compare.filters.overallPerformance")}
             </ToggleGroupItem>
-            <ToggleGroupItem value="hero" className="flex-1 whitespace-nowrap">
+            <ToggleGroupItem value="hero" className="flex-1 whitespace-nowrap sm:flex-none">
               {t("users.compare.filters.heroMapPerformance")}
             </ToggleGroupItem>
           </ToggleGroup>

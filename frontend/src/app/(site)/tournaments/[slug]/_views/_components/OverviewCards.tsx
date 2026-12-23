@@ -27,6 +27,7 @@ export function OverviewInlineSections({ children }: Readonly<{ children: ReactN
  */
 export function OverviewSection({
   title,
+  subtitle,
   action,
   id,
   className,
@@ -34,17 +35,23 @@ export function OverviewSection({
   children
 }: Readonly<{
   title?: string;
+  /** The block's own size ("294 in 77 series"), beside its title: a figure lives with what it counts. */
+  subtitle?: ReactNode;
   action?: ReactNode;
   id?: string;
   className?: string;
-  /** The card body stretches to the card's height, so content can size itself to the room it is given. */
+  /** The card reaches the bottom of the column beside it, and its content sizes itself to that room. */
   fill?: boolean;
   children: ReactNode;
 }>) {
   const inline = useContext(InlineContext);
   return (
-    // A card section is a flex column, so the stretch `CardColumns` gives the section reaches its card.
-    <section className={cn("min-w-0 scroll-mt-28", !inline && "flex flex-col", className)} id={id}>
+    // A card section is a flex column, so the stretch `CardColumns` gives a `fill` section reaches its card.
+    <section
+      className={cn("min-w-0 scroll-mt-28", !inline && "flex flex-col", className)}
+      id={id}
+      data-fill={fill || undefined}
+    >
       {inline ? (
         <>
           {title ? (
@@ -57,6 +64,7 @@ export function OverviewSection({
       ) : (
         <CardSurface
           title={title}
+          subtitle={subtitle}
           action={action}
           className={cn("flex-1", fill && "flex flex-col")}
           bodyClassName={fill ? "flex min-h-0 flex-1 flex-col" : undefined}
@@ -82,19 +90,21 @@ export function SectionLink({ href, children }: Readonly<{ href: string; childre
 }
 
 /**
- * The page's two columns, ending on one line: from `lg` each column is a flex stack whose last card grows to the
- * other column's bottom. Cards must be the direct children. `even` splits 1:1, the default is the 2:1 main/side split.
+ * The page's two columns, each a stack of cards as tall as its content: a card stretched to the other column's bottom
+ * was a framed void. Only a `fill` section reaches it, having the content to fill it with. `even` splits 1:1, the
+ * default is the 2:1 main/side split.
  */
 export function CardColumns({
   main,
   side,
   even = false
 }: Readonly<{ main: ReactNode; side: ReactNode; even?: boolean }>) {
-  const column = "flex min-w-0 flex-col gap-4 lg:[&>*:last-child]:flex-1";
+  const column =
+    "flex min-w-0 flex-col gap-4 lg:has-[>[data-fill]]:self-stretch lg:[&>[data-fill]]:flex-1";
   return (
     <div
       className={cn(
-        "grid min-w-0 gap-4",
+        "grid min-w-0 items-start gap-4",
         even ? "lg:grid-cols-2" : "lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]"
       )}
     >

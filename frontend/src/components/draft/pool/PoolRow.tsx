@@ -35,17 +35,14 @@ import type { DivisionGrid } from "@/types/workspace.types";
 import { formatSubRoleLabel, getHeroIconUrl } from "@/lib/player";
 
 /**
- * Shared by the column header and every row. Phones stack the role cells under
- * the name; from `sm` up the roles get one track, `--pool-roles` fr wide (one fr
- * per role column), set on the scroll container.
+ * Shared by the column header and every row: the player, the roles they can be picked on, the fit, the heart. In a
+ * narrow panel a player of several roles gives them a line of their own.
  */
-export const POOL_GRID =
-  "grid grid-cols-[minmax(0,1fr)_56px_32px] gap-x-2 sm:grid-cols-[minmax(128px,0.7fr)_minmax(0,var(--pool-roles))_56px_32px]";
-
-const PRIORITY_KEYS = ["primary", "second", "third"] as const;
+export const POOL_GRID = "grid grid-cols-[minmax(0,1fr)_auto_52px_32px] gap-x-3";
 
 interface PoolRowProps {
   player: DraftPlayer;
+  /** The roles the roster has seats for: a row offers no other. */
   columns: readonly DraftRole[];
   tab: DraftPoolTab;
   roleFilter: DraftPoolRoleFilter;
@@ -97,8 +94,9 @@ export function PoolRow({
   const slotLabel = useSlotLabel(ontology);
   const name = player.display.name;
   const roles = playerRoles(player);
+  const seats = roles.filter((role) => columns.includes(role));
   const available = player.status === "available";
-  // The team this row selects for; `null` → every role is a read-only chip.
+  // The team this row selects for; `null` → every role is a read-only fact.
   const actor = available ? actingTeam : null;
   const blocked = actor != null && seatableRoles(player, actor).length === 0;
   const clickRole = actor == null ? null : bestSeatRole(player, actor, roleFilter);
@@ -109,13 +107,18 @@ export function PoolRow({
   const queueIndex = queue?.ids.indexOf(player.id) ?? -1;
   const queued = queueIndex >= 0;
 
+  const taken = !available && tab !== "available";
+  const subRole = roles.length > 0 ? formatSubRoleLabel(player.role_sub_roles?.[roles[0]]) : null;
+  // One line under the name: why they cannot be taken, where they went, or how they play.
   const note = blocked
     ? actor.full
       ? t("pool.note.full", { team: actor.team.name })
       : t("pool.note.noSlot", { roles: roles.map((role) => slotLabel(role)).join(", ") })
-    : !available && tab !== "available"
+    : taken
       ? t("pool.note.taken", { team: takenTeam?.team.name ?? t("unknownTeam") })
-      : null;
+      : roles.length === 0
+        ? t("noRole")
+        : [subRole, player.is_flex ? t("flex") : null].filter(Boolean).join(", ");
 
   const onRow = () => {
     if (clickRole != null) onSelect(player.id, clickRole);
@@ -132,7 +135,7 @@ export function PoolRow({
       title={clickRole != null ? t("pool.row.select") : t("pool.row.open")}
       style={
         {
-          "--row-bg": selected ? tint("var(--aqt-teal)", 9) : isProfile ? "var(--aqt-overlay-3)" : "transparent",
+          "--row-bg": selected ? tint("var(--aqt-teal)", 10) : isProfile ? "var(--aqt-overlay-3)" : "transparent",
           boxShadow: selected
             ? "inset 3px 0 0 var(--aqt-teal)"
             : isProfile
@@ -142,16 +145,16 @@ export function PoolRow({
       }
       className={cn(
         POOL_GRID,
-        "min-h-16 cursor-pointer items-center gap-y-2 border-b border-[color:var(--aqt-border)] bg-[color:var(--row-bg)] px-4 pb-1.5 pt-2.5",
+        "min-h-13 cursor-pointer items-center gap-y-2 border-b border-[color:var(--aqt-border)] bg-[color:var(--row-bg)] px-4 py-2",
         // Hover must not wipe the selected / open-profile tint it would replace.
         !selected && !isProfile && "hover:bg-[color:var(--aqt-overlay-2)]"
       )}
     >
       <div className={cn("min-w-0", dimmed && "opacity-55")}>
-        <div className="flex min-w-0 items-center gap-2 text-body">
+        <div className="flex min-w-0 items-center gap-2">
           {tab === "shortlist" && queued && (
             <span className="shrink-0 text-caption font-semibold tabular-nums text-[color:var(--aqt-teal)]">
-              #{queueIndex + 1}
+              {queueIndex + 1}
             </span>
           )}
           {/* The name always opens the card; the row and role cells are what pick. */}
@@ -166,63 +169,54 @@ export function PoolRow({
             // Focus target when the pick card closes and its opener is gone.
             data-player-name={player.id}
             title={name}
-            className="min-w-0 font-semibold text-[color:var(--aqt-fg)] hover:text-[color:var(--aqt-teal)]"
+            className="min-w-0 text-ui font-semibold text-[color:var(--aqt-fg)] hover:text-[color:var(--aqt-teal)]"
           >
             <PersonLabel display={player.display} tag="hidden" />
           </Button>
           {player.is_captain && (
-            <Crown className="h-[15px] w-[15px] shrink-0 text-[color:var(--aqt-warm)]" role="img" aria-label={t("captain")} />
-          )}
-          {player.is_flex && (
-            <span className="shrink-0 rounded border border-[color:var(--aqt-border-2)] px-[5px] text-label font-medium text-[color:var(--aqt-fg-muted)]">
-              {t("flex")}
-            </span>
+            <Crown className="size-3.5 shrink-0 text-[color:var(--aqt-warm)]" role="img" aria-label={t("captain")} />
           )}
         </div>
-        {note != null ? (
+        {note ? (
           <div
             className={cn(
-              "mt-0.5 truncate text-caption",
-              blocked ? "text-[color:var(--aqt-rose-text)]" : "text-[color:var(--aqt-fg-muted)]"
+              "truncate text-caption",
+              blocked ? "text-[color:var(--aqt-rose-text)]" : "text-[color:var(--aqt-fg-dim)]"
             )}
           >
             {note}
           </div>
-        ) : roles.length === 0 ? (
-          <div className="mt-0.5 truncate text-caption text-[color:var(--aqt-fg-faint)]">{t("noRole")}</div>
         ) : null}
       </div>
 
       <div
-        className="col-span-3 row-start-2 grid min-w-0 gap-[5px] pt-1 sm:col-span-1 sm:row-start-auto sm:pt-0"
-        style={{ gridTemplateColumns: `repeat(${Math.max(columns.length, 1)}, minmax(0, 1fr))` }}
+        className={cn(
+          "flex min-w-0 flex-wrap items-center gap-1.5",
+          seats.length > 1 ? "@max-[560px]/pool:col-span-full @max-[560px]/pool:row-start-2" : undefined
+        )}
       >
-        {columns.map((role) => {
-          const index = roles.indexOf(role);
-          if (index < 0) return <span key={role} aria-hidden="true" />;
-          return (
-            <RoleCell
-              key={role}
-              player={player}
-              name={name}
-              role={role}
-              index={index}
-              total={roles.length}
-              actor={actor}
-              on={selectedRole === role}
-              dimmed={dimmed}
-              options={options}
-              safetyRequired={safetyRequired}
-              divisionGrid={divisionGrid}
-              ontology={ontology}
-              reasonId={`${idPrefix}-${player.id}-${role}-reason`}
-              onSelect={onSelect}
-            />
-          );
-        })}
+        {seats.map((role) => (
+          <RoleCell
+            key={role}
+            player={player}
+            name={name}
+            role={role}
+            index={roles.indexOf(role)}
+            total={roles.length}
+            actor={actor}
+            on={selectedRole === role}
+            dimmed={dimmed}
+            options={options}
+            safetyRequired={safetyRequired}
+            divisionGrid={divisionGrid}
+            ontology={ontology}
+            reasonId={`${idPrefix}-${player.id}-${role}-reason`}
+            onSelect={onSelect}
+          />
+        ))}
       </div>
 
-      <div className="min-w-0 text-right">
+      <div className="col-start-3 row-start-1 min-w-0 text-right">
         <RightCell
           player={player}
           available={available}
@@ -263,14 +257,14 @@ export function PoolRow({
             queue.toggle(player.id);
           }}
           className={cn(
-            "size-11 justify-self-end rounded-lg sm:size-8",
+            "col-start-4 row-start-1 size-11 justify-self-end rounded-lg sm:size-8",
             queued ? "text-[color:var(--aqt-teal)]" : "text-[color:var(--aqt-fg-faint)]"
           )}
         >
           <Heart className={cn(queued && "fill-current")} aria-hidden="true" />
         </Button>
       ) : (
-        <span />
+        <span className="col-start-4 row-start-1" />
       )}
     </div>
   );
@@ -329,13 +323,13 @@ function RightCell({
       const label = `${slotLabel(cell.role)}${cell.offRole ? ` · ${t("pool.right.offRole")}` : ""}`;
       return (
         <div className={cn("flex justify-end", cell.offRole && "opacity-60 grayscale")} title={label}>
-          <PlayerRoleIcon role={cell.role} ontology={ontology} size={22} label={label} />
+          <PlayerRoleIcon role={cell.role} ontology={ontology} size={20} label={label} />
         </div>
       );
     }
-    return (
+    return player.is_captain ? null : (
       <div className={cn(main, "text-[color:var(--aqt-fg)]")} title={takenTeam?.team.name}>
-        {player.is_captain ? t("pool.right.captain") : "—"}
+        —
       </div>
     );
   }
@@ -352,12 +346,12 @@ function RightCell({
       : t("pool.fitTitle", { team: actingTeam.team.name, role: slotLabel(fit.role) });
   return (
     <div title={title}>
-      <div className={cn(main, "tabular-nums")} style={{ color }}>
+      <div className={cn(main, "leading-none tabular-nums")} style={{ color }}>
         <span className="sr-only">{title}: </span>
         {fit.score}
       </div>
-      <div className="ml-auto mt-[5px] h-1 w-full max-w-11 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]">
-        <div className="h-full" style={{ width: `${fit.score}%`, background: color }} />
+      <div className="ml-auto mt-1.5 h-1 w-full max-w-11 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]">
+        <div className="h-full rounded-full" style={{ width: `${fit.score}%`, background: color }} />
       </div>
     </div>
   );
@@ -384,7 +378,7 @@ function RoleCell({
   role: DraftRole;
   index: number;
   total: number;
-  /** Acting team when the viewer can pick this (available) player; `null` → chip. */
+  /** Acting team when the viewer can pick this (available) player; `null` → a fact. */
   actor: TeamView | null;
   on: boolean;
   dimmed: boolean;
@@ -406,66 +400,48 @@ function RoleCell({
   const division = resolveDivisionFromRank(divisionGrid, rank);
   const divisionLabel = division == null ? null : getDivisionLabel(divisionGrid, division);
   const subRole = formatSubRoleLabel(player.role_sub_roles?.[role]);
-  const heroes = roleTopHeroes(player, role).slice(0, 3);
-  const prioTitle = t("pool.cell.priority", { n: index + 1, total });
+  const heroes = primary ? roleTopHeroes(player, role).slice(0, 3) : [];
   const summary = [
-    named ? `${roleLabel}${primary ? ` (${t("pool.cell.primaryMark")})` : ""}` : null,
+    named ? roleLabel : null,
+    subRole,
     rank ?? "—",
-    divisionLabel
+    divisionLabel,
+    named && total > 1 ? t("pool.cell.priority", { n: index + 1, total }) : null
   ]
     .filter(Boolean)
     .join(" · ");
 
   const body = (
     <>
-      {named && (
-        <span
-          title={prioTitle}
-          className={cn(
-            "pointer-events-none absolute -top-[7px] left-[7px] whitespace-nowrap bg-[color:var(--aqt-card)] px-1 text-label font-semibold leading-none",
-            primary ? "text-[color:var(--aqt-fg)]" : "text-[color:var(--aqt-fg-muted)]"
-          )}
-        >
-          {t(`pool.cell.${PRIORITY_KEYS[index] ?? "third"}`)}
+      {/* Hero faces are the first thing to give way to a narrow panel. */}
+      {heroes.length > 0 && (
+        <span className="hidden shrink-0 pe-1 @[620px]/pool:flex">
+          {heroes.map((hero, heroIndex) => (
+            <CatalogEntityImage
+              key={hero.slug}
+              entity={{ name: hero.slug.replace(/-/g, " "), image_path: getHeroIconUrl(hero.slug, hero.imagePath) }}
+              size={24}
+              className={cn("border-2 border-[color:var(--aqt-card)]", heroIndex > 0 && "-ml-2.5")}
+            />
+          ))}
         </span>
       )}
       {named && (
-        <span className={cn("inline-flex h-[22px] w-[22px] shrink-0", !primary && "opacity-60 grayscale")}>
+        <span className={cn("inline-flex shrink-0", !primary && !on && "opacity-55 grayscale")}>
           <PlayerRoleIcon
             role={role}
             ontology={ontology}
-            size={22}
+            size={18}
             decorative={actor != null}
             label={roleLabel}
           />
         </span>
       )}
-      <span className="ml-0.5 mr-1 inline-flex h-[22px] w-[22px] shrink-0">
-        <RankCrest division={division} grid={divisionGrid} tooltip={false} />
-      </span>
-      <span className="flex min-w-0 flex-auto flex-col gap-0.5 text-left" title={subRole ?? undefined}>
-        <span className="whitespace-nowrap text-body font-semibold leading-tight tabular-nums">{rank ?? "—"}</span>
-        {subRole && <span className="truncate text-label leading-tight text-[color:var(--aqt-fg-muted)]">{subRole}</span>}
-      </span>
-      {/* Hero faces are the first thing to give way: a cell narrower than the
-          crest + rank + three faces keeps the rank whole instead (container
-          query on the cell, so it tracks the panel width, not the viewport). */}
-      {heroes.length > 0 && (
-        <span className="hidden shrink-0 @[176px]/cell:flex">
-          {heroes.map((hero, heroIndex) => (
-            <CatalogEntityImage
-              key={hero.slug}
-              entity={{ name: hero.slug.replace(/-/g, " "), image_path: getHeroIconUrl(hero.slug, hero.imagePath) }}
-              size={26}
-              className={cn("border-2 border-[color:var(--aqt-card)]", heroIndex > 0 && "-ml-[15px]")}
-            />
-          ))}
-        </span>
-      )}
+      <RankCrest division={division} grid={divisionGrid} size={20} tooltip={false} />
+      <span className="whitespace-nowrap text-body font-semibold tabular-nums">{rank ?? "—"}</span>
     </>
   );
-  const shell =
-    "@container/cell relative flex h-[52px] w-full min-w-0 items-center gap-[3px] overflow-visible rounded-lg border pl-[5px] pr-[3px] text-caption font-medium";
+  const shell = "relative flex h-9 w-auto shrink-0 items-center gap-1.5 rounded-lg border px-2";
 
   if (actor == null) {
     // Spectators and taken players: the same facts, nothing to press.
@@ -474,7 +450,8 @@ function RoleCell({
         title={summary}
         className={cn(
           shell,
-          "border-[color:var(--aqt-border-2)] text-[color:var(--aqt-fg-muted)]",
+          "border-transparent text-[color:var(--aqt-fg)]",
+          !primary && "text-[color:var(--aqt-fg-muted)]",
           // Dim by colour, not opacity: opacity stacks onto an already muted
           // foreground and drops the cell under 3:1.
           dimmed && "text-[color:var(--aqt-fg-dim)] [&_img]:grayscale [&_svg]:grayscale"
@@ -506,7 +483,7 @@ function RoleCell({
       // aria-disabled, not `disabled`: the reason stays reachable and announced.
       aria-disabled={!usable || undefined}
       aria-describedby={reason ? reasonId : undefined}
-      title={reason ? `${summary} — ${reason}` : summary}
+      title={reason ? `${summary}. ${reason}` : summary}
       onClick={(event) => {
         event.stopPropagation();
         if (usable) onSelect(player.id, role);
@@ -516,13 +493,13 @@ function RoleCell({
           "--cell-border": on
             ? "var(--aqt-teal)"
             : usable && primary
-              ? tint(roleTint(ontology, role), 55)
+              ? tint(roleTint(ontology, role), 45)
               : "var(--aqt-border-2)",
           background: on
-            ? tint("var(--aqt-teal)", 18)
+            ? tint("var(--aqt-teal)", 20)
             : usable
               ? primary
-                ? tint(roleTint(ontology, role), 9)
+                ? tint(roleTint(ontology, role), 10)
                 : "var(--aqt-overlay-2)"
               : "transparent"
         } as CSSProperties
@@ -544,7 +521,7 @@ function RoleCell({
         </span>
       )}
       {on && (
-        <span className="absolute -right-1.5 -top-2 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--aqt-teal)]">
+        <span className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-[color:var(--aqt-teal)]">
           <Check className="h-[11px] w-[11px] text-[color:var(--aqt-bg)]" strokeWidth={3} aria-hidden="true" />
         </span>
       )}

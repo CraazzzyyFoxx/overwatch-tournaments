@@ -170,7 +170,7 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
   const topHeroes = heroesQuery.data
     ? [...heroesQuery.data.results]
         .sort((left, right) => right.playtime - left.playtime)
-        .slice(0, 5)
+        .slice(0, 8)
     : [];
 
   // The primary query per branch: what the page cannot be drawn without.

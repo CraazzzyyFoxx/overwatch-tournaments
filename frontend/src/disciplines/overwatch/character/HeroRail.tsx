@@ -129,7 +129,7 @@ const HeroRail = ({ rows, selectedId, onSelect, metadata }: Props) => {
             <SelectTrigger
               aria-label={t("users.heroes.sortHeroes")}
               size="sm"
-              className="aqt-tnum w-[116px] shrink-0"
+              className="aqt-tnum w-[140px] shrink-0"
             >
               <SelectValue />
             </SelectTrigger>

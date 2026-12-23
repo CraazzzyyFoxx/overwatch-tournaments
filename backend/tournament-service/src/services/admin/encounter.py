@@ -288,6 +288,11 @@ class AdminEncounterService:
             stage_id=data.stage_id,
             stage_item_id=data.stage_item_id,
         )
+        # Stage before the recalculation state, like every stage writer: the position row's foreign key takes this lock
+        # anyway, but only after the enqueue below.
+        await session.execute(
+            select(models.Stage.id).where(models.Stage.id == stage_id).with_for_update(read=True, key_share=True)
+        )
         stage = await self.stage_repo.get(session, stage_id)
 
         try:

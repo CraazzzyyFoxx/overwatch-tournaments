@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { createElement } from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { prerender } from "react-dom/static";
 import { createTranslator, NextIntlClientProvider } from "next-intl";
 import { beforeEach, expect, it, vi } from "vitest";
 
@@ -8,7 +8,6 @@ import messages from "@/i18n/messages/en.json";
 import { formatterFor } from "@/lib/datetime/formatter";
 import type { PageGameResolution } from "@/lib/site/discipline-scope";
 import { LOL_GAME, multiResolution, OW_GAME } from "@/test/game-scope";
-import type { StatRecord } from "@/types/statistics.types";
 import type { UserProfile } from "@/types/user.types";
 import { PlatformLeaders } from "./PlatformLeaders";
 
@@ -19,13 +18,13 @@ vi.mock("next-intl/server", () => ({
 vi.mock("@/lib/datetime/server", () => ({
   getFormatter: async () => formatterFor("en", "UTC")
 }));
-// A board's load error offers a retry, which refreshes the route.
+// The load error offers a retry, which refreshes the route.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 const reads = vi.hoisted(() => ({
   resolution: null as PageGameResolution | null,
   scope: [] as unknown[][],
+  workspaceId: "all" as number | "all",
   getChampions: vi.fn(),
-  getRecords: vi.fn(),
   getUserProfile: vi.fn()
 }));
 vi.mock("@/lib/site/discipline-server", () => ({
@@ -37,12 +36,15 @@ vi.mock("@/lib/site/discipline-server", () => ({
     };
   }
 }));
+vi.mock("./home-scope", () => ({
+  homeScope: async () => ({ workspaceId: reads.workspaceId, discipline: null })
+}));
 // The invalid/empty notice is the shared client component's own concern.
 vi.mock("@/components/workspace/ServerGameScopeNotice", () => ({
   ServerGameScopeNotice: () => "[game notice]"
 }));
 vi.mock("@/services/statistics.service", () => ({
-  default: { getChampions: reads.getChampions, getRecords: reads.getRecords }
+  default: { getChampions: reads.getChampions }
 }));
 vi.mock("@/services/user.service", () => ({ default: { getUserProfile: reads.getUserProfile } }));
 
@@ -65,50 +67,11 @@ const PROFILES = {
   2: { tournaments_count: 12, maps_total: 140, most_played_character: null }
 } as unknown as Record<number, UserProfile>;
 
-const record = (patch: Partial<StatRecord> & Pick<StatRecord, "code" | "value">): StatRecord => ({
-  player: null,
-  team: null,
-  opponent: null,
-  tournament: null,
-  encounter_id: null,
-  match_id: null,
-  map: null,
-  score: null,
-  duration_s: null,
-  started_at: null,
-  ended_at: null,
-  relative: null,
-  of_total: null,
-  ...patch
-});
-
-/** Three of the four leader records (no longest map), and one the hero feed shows instead. */
-const RECORDS = [
-  record({ code: "win_streak", value: 14, team: { id: 9, name: "Moonrise" } }),
-  record({
-    code: "biggest_upset",
-    value: 412,
-    relative: 0.25,
-    team: { id: 9, name: "Moonrise" },
-    opponent: { id: 10, name: "Anakq" },
-    score: [3, 1],
-    encounter_id: 77
-  }),
-  record({ code: "underdog_champion", value: 12, of_total: 16, team: { id: 9, name: "Moonrise" } }),
-  record({
-    code: "eliminations",
-    value: 58,
-    player: { id: 1, display: { name: "Askhay", tag: "#21578", canonical: "Askhay#21578", snapshot: null } },
-    map: { id: 5, name: "Ilios", slug: "ilios", image_path: "/maps/ilios.png" },
-    match_id: 900
-  })
-];
-
 beforeEach(() => {
   reads.resolution = multiResolution(null);
   reads.scope = [];
+  reads.workspaceId = "all";
   reads.getChampions.mockReset().mockResolvedValue({ page: 1, per_page: 20, total: 6, results: CHAMPIONS });
-  reads.getRecords.mockReset().mockResolvedValue({ records: RECORDS });
   reads.getUserProfile.mockReset().mockImplementation(async (id: number) => {
     const found = PROFILES[id];
     if (!found) throw new Error("404");
@@ -117,14 +80,16 @@ beforeEach(() => {
 });
 
 async function renderLeaders(discipline?: string) {
-  const root = document.createElement("div");
-  root.innerHTML = renderToStaticMarkup(
+  // The podium inside the block is an async server component: prerender waits for it as the RSC render would.
+  const { prelude } = await prerender(
     createElement(
       NextIntlClientProvider,
       { locale: "en", messages, timeZone: "UTC", now: new Date("2026-01-01T00:00:00Z") },
       await PlatformLeaders({ discipline })
     )
   );
+  const root = document.createElement("div");
+  root.innerHTML = await new Response(prelude).text();
   return root;
 }
 
@@ -170,71 +135,23 @@ it("stands the top three on the podium with their main character and career, and
   expect(root.querySelector('a[href="/users/ch1dan1ch-2938"]')).toBeNull();
 });
 
-it("shows the leader records the read carries, as /statistics writes them", async () => {
-  const root = await renderLeaders();
-
-  // The log records need a game: the first installed one under all games.
-  expect(reads.getRecords).toHaveBeenCalledWith(OW_GAME.code, { skipWorkspace: true });
-  expect(root.textContent).toContain(`${OW_GAME.name} · the best of all time`);
-  expect(hrefs(root)).toContain(`/statistics?discipline=${OW_GAME.code}#records`);
-
-  const cards = Array.from(root.querySelectorAll("article"));
-  const { code } = messages.statistics.records;
-  // In their fixed order; the longest map the read lacks and the hero feed's underdog are left out.
-  expect(cards.map((card) => card.querySelector("h4")?.textContent)).toEqual([
-    code.win_streak,
-    code.biggest_upset,
-    code.eliminations
-  ]);
-
-  const [streak, upset, eliminations] = cards;
-  expect(streak.querySelector("[data-count]")?.textContent).toBe("14");
-  expect(streak.textContent).toContain("wins in a row");
-  // A pip per series won.
-  expect(streak.querySelectorAll('span[aria-hidden="true"] > span')).toHaveLength(14);
-  expect(upset.querySelector("[data-count]")?.textContent).toBe("−412 SR");
-  expect(upset.textContent).toContain("opponent rated 25% higher");
-  expect(hrefs(upset)).toContain("/encounters/77");
-  // A map record has the map's still behind it and its holder linked.
-  expect(eliminations.querySelector("img")?.getAttribute("src")).toContain("ilios");
-  expect(hrefs(eliminations)).toContain("/users/Askhay-21578");
-  expect(upset.querySelector("img")).toBeNull();
-});
-
-it("reads the game's own titles, records and profiles when the page is on one game", async () => {
+it("reads the titles of the community and game the page is on, and the profiles in that game", async () => {
   reads.resolution = multiResolution("lol");
-  const root = await renderLeaders("lol");
+  reads.workspaceId = 5;
+  await renderLeaders("lol");
 
   expect(reads.scope).toEqual([["multi", "lol"]]);
-  expect(reads.getChampions).toHaveBeenCalledWith("lol", { skipWorkspace: true });
-  expect(reads.getRecords).toHaveBeenCalledWith("lol", { skipWorkspace: true });
+  expect(reads.getChampions).toHaveBeenCalledWith("lol", { workspaceId: 5 });
   expect(reads.getUserProfile).toHaveBeenCalledWith(1, "lol", "all");
-  expect(root.textContent).toContain(`${LOL_GAME.name} ·`);
 });
 
-it("keeps the block when a read fails: only that board says so", async () => {
+it("says so when the titles cannot be read, instead of an empty podium", async () => {
   reads.getChampions.mockRejectedValue(new Error("down"));
-  let root = await renderLeaders();
+  const root = await renderLeaders();
 
   expect(reads.getUserProfile).not.toHaveBeenCalled();
   expect(root.querySelectorAll('[role="status"]')).toHaveLength(1);
-  expect(root.querySelectorAll("article")).toHaveLength(3);
-
-  reads.getChampions.mockResolvedValue({ page: 1, per_page: 20, total: 6, results: CHAMPIONS });
-  reads.getRecords.mockRejectedValue(new Error("down"));
-  root = await renderLeaders();
-
-  expect(root.querySelector('a[href="/users/Askhay-21578"]')).not.toBeNull();
-  expect(root.querySelector("article")).toBeNull();
-  expect(root.querySelector('[role="status"]')?.textContent).toContain(messages.statistics.records.what);
-});
-
-it("says the records are still to come when the read has none of the leader ones", async () => {
-  reads.getRecords.mockResolvedValue({ records: [RECORDS[2]] });
-  const root = await renderLeaders();
-
-  expect(root.querySelector("article")).toBeNull();
-  expect(root.textContent).toContain(messages.statistics.records.empty);
+  expect(root.querySelector("ol")).toBeNull();
 });
 
 it("shows the notice for an invalid explicit game and reads nothing", async () => {
@@ -247,7 +164,6 @@ it("shows the notice for an invalid explicit game and reads nothing", async () =
   const root = await renderLeaders("chess");
 
   expect(reads.getChampions).not.toHaveBeenCalled();
-  expect(reads.getRecords).not.toHaveBeenCalled();
   expect(reads.getUserProfile).not.toHaveBeenCalled();
   expect(root.textContent).toContain("[game notice]");
 });
@@ -257,6 +173,5 @@ it("reads nothing when the games could not be read", async () => {
   const root = await renderLeaders();
 
   expect(reads.getChampions).not.toHaveBeenCalled();
-  expect(reads.getRecords).not.toHaveBeenCalled();
   expect(root.querySelector('a[href="/users/Askhay-21578"]')).toBeNull();
 });

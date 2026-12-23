@@ -104,6 +104,9 @@ describe("tournamentService.getPublicOverview", () => {
               // read is where the document is wanted — the shell decides the
               // Rules tab's existence from it and the tab renders it.
               "rules",
+              // The hero shows the total and the sponsor strip, the overview the split.
+              "prize_pool",
+              "sponsors",
               "flow_nodes",
             ],
           },
@@ -163,7 +166,7 @@ describe("tournamentService.listTournaments", () => {
             sort: "participants_count",
             order: "desc",
             workspace_id: 7,
-            entities: ["stages", "participants_count", "teams_count", "flow_nodes"],
+            entities: ["stages", "participants_count", "teams_count", "flow_nodes", "prize_pool"],
             status: "live",
             query: "spring",
           },

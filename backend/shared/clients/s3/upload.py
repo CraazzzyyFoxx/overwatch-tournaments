@@ -57,7 +57,9 @@ def _validate_image(data: bytes, content_type: str, max_size: int) -> str | None
 
 #: Entities whose images live under ``avatars/``. Not a taxonomy — every member
 #: is a table whose rows carry an uploaded image URL.
-AvatarEntityType = Literal["users", "workspaces", "players", "teams", "registration_teams", "tournaments"]
+AvatarEntityType = Literal[
+    "users", "workspaces", "players", "teams", "registration_teams", "tournaments", "tournament_sponsors"
+]
 
 
 def avatar_prefix(entity_type: AvatarEntityType, entity_id: int, variant: str | None = None) -> str:

@@ -2,10 +2,11 @@
 
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Clock, UserX } from "lucide-react";
+import { UserX } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { cn } from "@/lib/utils";
 import type { PickBanKind, PickBanState } from "@/types/tournament.types";
 
 import {
@@ -19,7 +20,6 @@ import { PickBanDraftTray } from "@/components/pick-ban/PickBanDraftTray";
 import { PickBanGrid, type PickBanItemLike } from "@/components/pick-ban/PickBanGrid";
 import { PickBanRevealPanel } from "@/components/pick-ban/PickBanRevealPanel";
 import { PickBanAssignBoard, PickBanMemberChooser } from "@/components/pick-ban/PickBanMemberTurn";
-import { PickBanStepTimeline } from "@/components/pick-ban/PickBanStepTimeline";
 import { PickBanTargetBoard } from "@/components/pick-ban/PickBanTargetBoard";
 import { PickBanUndoControl } from "@/components/pick-ban/PickBanUndoControl";
 import { PickBanSideAssignment, PickBanSideChoice } from "@/components/pick-ban/PickBanSideChoice";
@@ -30,7 +30,7 @@ import {
 } from "@/components/pick-ban/usePickBanController";
 import { ElectOpenerDialog } from "@/components/pick-ban/ElectOpenerDialog";
 
-/** The board for whichever pick-ban kind is on the clock: timeline, pool, command bar. */
+/** The board for whichever pick-ban kind is on the clock: the pool, whom a ban is for, the command bar. */
 export function PickBanPanel({
   kind,
   encounterId,
@@ -41,7 +41,6 @@ export function PickBanPanel({
   itemsById,
   isAdmin,
   adminPanel,
-  header,
   previousMatchId
 }: Readonly<{
   kind: PickBanKind;
@@ -57,7 +56,6 @@ export function PickBanPanel({
    * screen, across every phase) and only borrows this board's selection.
    */
   adminPanel?: (slot: PickBanAdminSlot) => React.ReactNode;
-  header: React.ReactNode;
   /** The previous map's parsed match, for a per-player ban's "last played" hints; null when there is none. */
   previousMatchId: number | null;
 }>) {
@@ -105,95 +103,91 @@ export function PickBanPanel({
     adminSlot,
     revealedStep,
     showElectOpener,
-    pendingOpenerTeamId,
     acting,
     locking,
     dispute
-  } = usePickBanController({ kind, encounterId, encounter, state, session, queryKey, itemsById, isAdmin, chosenMember });
+  } = usePickBanController({
+    kind,
+    encounterId,
+    encounter,
+    state,
+    session,
+    queryKey,
+    itemsById,
+    isAdmin,
+    chosenMember
+  });
+
+  // A reveal of the round in play, or one that may still be reopened: an earlier map's is history.
+  const revealed =
+    revealedStep?.round === state.current_round || state.dispute.available ? revealedStep : null;
+  // Beside the stage the bar only repeats it, so there it waits until the viewer has something to commit. On a phone
+  // the stage scrolls away and the bar always stands.
+  const chosen = isSideStep ? selectedSide : selectedItemId;
+  const commits =
+    !state.is_complete &&
+    ((captainAction != null && chosen != null) || (isBlindStep && viewerTeamId != null));
+  const aside =
+    memberStep && choosableMembers.length > 1 ? (
+      <PickBanMemberChooser
+        members={choosableMembers.map((id) => ({ id, name: memberName(state.members, id) }))}
+        value={actingMemberId}
+        onChange={chooseMember}
+      />
+    ) : step?.target != null && opponentTeamId != null ? (
+      targetRoster.length > 0 ? (
+        // The captain alternates "who" (here) and "which hero" (the pool) several times in a row.
+        <div className="lg:sticky lg:top-[var(--aqt-sticky-top)]">
+          <PickBanTargetBoard
+            targets={targetRoster}
+            discipline={encounter.discipline}
+            ontology={metadata.data ?? null}
+            previousMatchId={previousMatchId}
+            selectedPlayerId={selectedTargetId}
+            assignedByPlayer={assignedByPlayer}
+            itemsById={itemsById}
+            onSelect={(playerId) =>
+              setSelectedTargetId((current) => (current === playerId ? null : playerId))
+            }
+            teamName={teamName(opponentTeamId)}
+            disabled={!canSelect}
+          />
+        </div>
+      ) : (
+        // Without the opponent's roster nobody can be named, so the whole
+        // pool is ineligible — say why instead of leaving a grey grid.
+        <div
+          data-pick-ban-no-roster
+          className="flex items-start gap-2.5 rounded-xl border border-[color:color-mix(in_srgb,var(--aqt-amber)_45%,transparent)] bg-[color:var(--aqt-card)] p-4 text-body"
+        >
+          <UserX className="mt-0.5 size-4 shrink-0 text-[color:var(--aqt-amber)]" aria-hidden />
+          <p className="text-[color:var(--aqt-fg-muted)]">
+            {t("target.noRoster", { team: teamName(opponentTeamId) })}
+          </p>
+        </div>
+      )
+    ) : null;
 
   return (
     <>
-      {pendingOpenerTeamId != null ? (
-        <div className="mb-4 flex items-start gap-2 rounded-xl border border-[color:var(--aqt-amber)]/45 bg-[color:var(--aqt-card-2)]/40 p-3 text-sm">
-          <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--aqt-amber)]" aria-hidden />
-          <p className="text-[color:var(--aqt-fg-muted)]">
-            {t("electOpener.waiting", { team: teamName(pendingOpenerTeamId) })}
-          </p>
-        </div>
-      ) : null}
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(260px,1fr)_2fr]">
-        {/* Stretched to the row so the per-player board can stick inside it for
-            the whole height of the pool beside it: the captain alternates
-            "who" (here) and "which hero" (the grid) five times in a row. */}
-        <div className="flex flex-col gap-4 lg:self-stretch">
-          <PickBanStepTimeline
-            kind={kind}
-            sequence={state.sequence}
-            submissions={state.submissions}
-            currentStepIndex={state.current_step_index}
-            isComplete={state.is_complete}
-            currentRound={state.current_round}
-            itemsById={itemsById}
-            sideLabels={sideLabels}
-            teamName={teamName}
-            memberName={(memberId) => memberName(state.members, memberId)}
-            session={session}
-          />
-          <PickBanSideAssignment
-            startingSides={state.starting_sides}
-            position={state.current_round}
-            seats={seats}
-            sideLabel={sideLabel}
-          />
-          {memberStep && choosableMembers.length > 1 ? (
-            <PickBanMemberChooser
-              members={choosableMembers.map((id) => ({ id, name: memberName(state.members, id) }))}
-              value={actingMemberId}
-              onChange={chooseMember}
-            />
-          ) : null}
-          {step?.target != null && opponentTeamId != null ? (
-            targetRoster.length > 0 ? (
-              <div className="lg:sticky lg:top-[var(--aqt-sticky-top)]">
-                <PickBanTargetBoard
-                  targets={targetRoster}
-                  discipline={encounter.discipline}
-                  ontology={metadata.data ?? null}
-                  previousMatchId={previousMatchId}
-                  selectedPlayerId={selectedTargetId}
-                  assignedByPlayer={assignedByPlayer}
-                  itemsById={itemsById}
-                  onSelect={(playerId) =>
-                    setSelectedTargetId((current) => (current === playerId ? null : playerId))
-                  }
-                  teamName={teamName(opponentTeamId)}
-                  disabled={!canSelect}
-                />
-              </div>
-            ) : (
-              // Without the opponent's roster nobody can be named, so the whole
-              // pool is ineligible — say why instead of leaving a grey grid.
-              <div
-                data-pick-ban-no-roster
-                className="flex items-start gap-2 rounded-xl border border-[color:var(--aqt-amber)]/45 bg-[color:var(--aqt-card-2)]/40 p-3 text-sm"
-              >
-                <UserX
-                  className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--aqt-amber)]"
-                  aria-hidden
-                />
-                <p className="text-[color:var(--aqt-fg-muted)]">
-                  {t("target.noRoster", { team: teamName(opponentTeamId) })}
-                </p>
-              </div>
-            )
-          ) : null}
-        </div>
-        <div className="flex flex-col gap-4">
-          {revealedStep != null ? (
+      <div
+        className={cn(
+          "flex flex-col gap-4",
+          aside != null && "lg:grid lg:grid-cols-[minmax(18rem,20rem)_minmax(0,1fr)] lg:items-start"
+        )}
+      >
+        {/* In sight for the whole height of the pool: beside it stuck inside the stretched row, above it on a phone. */}
+        {aside != null ? (
+          <div className="max-lg:sticky max-lg:top-[var(--aqt-sticky-top)] max-lg:z-20 lg:self-stretch">
+            {aside}
+          </div>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-4">
+          {revealed != null ? (
             <PickBanRevealPanel
               kind={kind}
-              step={revealedStep}
-              submissions={stepSubmissions(state.submissions, revealedStep.index)}
+              step={revealed}
+              submissions={stepSubmissions(state.submissions, revealed.index)}
               itemsById={itemsById}
               seats={seats}
               targetName={targetName}
@@ -203,16 +197,20 @@ export function PickBanPanel({
             />
           ) : null}
 
+          <PickBanSideAssignment
+            startingSides={state.starting_sides}
+            position={state.current_round}
+            seats={seats}
+            sideLabel={sideLabel}
+          />
+
           {isSideStep ? (
             // No pool on a side step: the captain chooses a side, and a champion tile here would be a 400.
             <Card>
-              <CardHeader className="flex flex-col gap-4 pb-3">
-                {header}
-                <div className="border-t border-[color:var(--aqt-border)] pt-4">
-                  <CardTitle id={sideHintId}>
-                    {t("captain.chooseSideHint")}
-                  </CardTitle>
-                </div>
+              <CardHeader className="pb-3">
+                <CardTitle asChild className="font-display text-title font-bold">
+                  <h2 id={sideHintId}>{t("captain.chooseSideHint")}</h2>
+                </CardTitle>
               </CardHeader>
               <CardContent>
                 <PickBanSideChoice
@@ -234,7 +232,7 @@ export function PickBanPanel({
               isAdmin={isAdmin}
               queryKey={queryKey}
               teamName={teamName}
-              header={header}
+              header={null}
             />
           ) : (
             <PickBanGrid
@@ -249,14 +247,17 @@ export function PickBanPanel({
               draftItemIds={draftItemIds}
               onSelect={selectTile}
               seats={seats}
-              header={header}
+              title={
+                captainAction != null && captainAction !== "side_pick"
+                  ? t(`stage.ask.${kind}.${captainAction}`)
+                  : undefined
+              }
               characterClasses={metadata.data?.discipline.character_classes}
             />
           )}
 
-          {/* Under the grid, above the admin panel: the correction path a
-              captain reaches for belongs next to the pool they misclicked, and
-              it is the captains' own — an organizer's blunt reset is separate. */}
+          {/* Under the pool: the correction path a captain reaches for belongs next to what they misclicked, and it
+              is the captains' own — an organizer's blunt reset is separate. */}
           <PickBanUndoControl
             kind={kind}
             encounterId={encounterId}
@@ -273,48 +274,52 @@ export function PickBanPanel({
       </div>
 
       {isSessionActive(session) ? (
-        <PickBanCommandBar
-          state={state}
-          teamName={teamName}
-          captainAction={state.is_complete ? null : captainAction}
-          draft={
-            isBlindStep && step != null && viewerTeamId != null ? (
-              <PickBanDraftTray
-                kind={kind}
-                step={step}
-                items={draftItems}
-                locked={draftLocked}
-                dirty={draftDirty}
-                issues={state.draft_issues}
-                locking={locking}
-                itemsById={itemsById}
-                targetName={targetName}
-                opponentTeamId={opponentTeamId}
-                opponentProgress={
-                  opponentTeamId != null ? state.step_progress?.[opponentTeamId] : undefined
-                }
-                opponentName={opponentTeamId != null ? teamName(opponentTeamId) : ""}
-                onRemove={removeDraftAt}
-                onLock={lockDraft}
-              />
-            ) : null
-          }
-          draftOpen={isBlindStep && state.viewer_can_act && !draftLocked && !state.is_complete}
-          kind={kind}
-          selectedItemId={isSideStep ? selectedSide : selectedItemId}
-          selectedItemName={
-            isSideStep
-              ? selectedSide != null
-                ? (sideLabels[selectedSide] ?? `#${selectedSide}`)
-                : null
-              : selectedItemName
-          }
-          selectedItem={!isSideStep && selectedItemId != null ? itemsById[selectedItemId] : undefined}
-          pending={acting}
-          forMember={actingMemberName}
-          onConfirm={confirm}
-          onCancel={cancelSelection}
-        />
+        <div className={commits ? undefined : "lg:hidden"}>
+          <PickBanCommandBar
+            state={state}
+            teamName={teamName}
+            captainAction={state.is_complete ? null : captainAction}
+            draft={
+              isBlindStep && step != null && viewerTeamId != null ? (
+                <PickBanDraftTray
+                  kind={kind}
+                  step={step}
+                  items={draftItems}
+                  locked={draftLocked}
+                  dirty={draftDirty}
+                  issues={state.draft_issues}
+                  locking={locking}
+                  itemsById={itemsById}
+                  targetName={targetName}
+                  opponentTeamId={opponentTeamId}
+                  opponentProgress={
+                    opponentTeamId != null ? state.step_progress?.[opponentTeamId] : undefined
+                  }
+                  opponentName={opponentTeamId != null ? teamName(opponentTeamId) : ""}
+                  onRemove={removeDraftAt}
+                  onLock={lockDraft}
+                />
+              ) : null
+            }
+            draftOpen={isBlindStep && state.viewer_can_act && !draftLocked && !state.is_complete}
+            kind={kind}
+            selectedItemId={chosen}
+            selectedItemName={
+              isSideStep
+                ? selectedSide != null
+                  ? (sideLabels[selectedSide] ?? `#${selectedSide}`)
+                  : null
+                : selectedItemName
+            }
+            selectedItem={
+              !isSideStep && selectedItemId != null ? itemsById[selectedItemId] : undefined
+            }
+            pending={acting}
+            forMember={actingMemberName}
+            onConfirm={confirm}
+            onCancel={cancelSelection}
+          />
+        </div>
       ) : null}
 
       <ElectOpenerDialog

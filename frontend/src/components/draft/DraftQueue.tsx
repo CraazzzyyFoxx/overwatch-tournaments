@@ -47,7 +47,7 @@ export function DraftQueue({ board, teamViews, remaining, myTeamId, clockColor, 
   return (
     <div
       ref={scrollRef}
-      className="min-h-0 flex-1 overflow-y-auto border-t border-[color:var(--aqt-border)] pb-[var(--draft-layer-h,0px)] [scrollbar-gutter:stable]"
+      className="relative min-h-0 flex-1 overflow-y-auto border-t border-[color:var(--aqt-border)] pb-[var(--draft-layer-h,0px)] xl:pb-14 [scrollbar-gutter:stable]"
     >
       <h3 className={`${headingClass} pt-4`}>{t("teams.queue.upcoming")}</h3>
       {remaining.length === 0 && (

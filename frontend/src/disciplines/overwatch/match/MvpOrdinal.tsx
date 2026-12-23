@@ -8,7 +8,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@craazzzyyfoxx/admin-ki
 import type { SlotProps } from "@/disciplines/types";
 import { observedScore } from "@/lib/encounter/detail";
 import { STAT_META } from "./stats";
-import { formatOverperformance, ordinal, overperformanceBadge, resolveMvpPlacement } from "./mvp";
+import { formatOverperformance, overperformanceBadge, resolveMvpPlacement } from "./mvp";
 
 /** Gold only for 1st, every other placement neutral (design-book MVP rule). */
 const RankLine = ({ label, rank }: { label: string; rank: number | null | undefined }) => (
@@ -18,7 +18,7 @@ const RankLine = ({ label, rank }: { label: string; rank: number | null | undefi
       className="aqt-tnum font-semibold"
       style={{ color: rank === 1 ? "var(--aqt-gold)" : "var(--aqt-fg-faint)" }}
     >
-      {rank != null ? ordinal(rank) : "—"}
+      {rank != null ? `#${rank}` : "—"}
     </span>
   </div>
 );
@@ -145,7 +145,7 @@ export function MvpPlacementBadge({
       )}
       {...props}
     >
-      {ordinal(placement)}
+      #{placement}
     </Badge>
   );
 }

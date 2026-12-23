@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -52,9 +53,11 @@ afterEach(async () => {
 async function render(discipline: string, games?: Map<string, DisciplineDescriptor>) {
   await act(async () => {
     root.render(
-      <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-        <AchievementTile achievement={{ ...RULE, discipline } as unknown as Achievement} games={games} />
-      </NextIntlClientProvider>
+      <QueryClientProvider client={new QueryClient()}>
+        <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+          <AchievementTile achievement={{ ...RULE, discipline } as unknown as Achievement} games={games} />
+        </NextIntlClientProvider>
+      </QueryClientProvider>
     );
   });
   // What a reader gets from the tile's numbers line: the decorative mark is hidden, the game's name is not.

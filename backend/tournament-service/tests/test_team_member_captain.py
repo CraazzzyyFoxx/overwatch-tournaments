@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 from shared.core import enums
 from shared.models.encounter import EncounterTeam, EncounterTeamMember
-from shared.models.tournament.stage import StageItem, StageItemInput
+from shared.models.tournament.stage import StageItemInput
 from shared.models.tournament.team import Player, Team
 from shared.services.encounter.participants import active_teams
 from shared.services.encounter.result import apply_result, lock_encounter
@@ -50,9 +50,7 @@ class TeamMemberCaptainTests(EncounterWriterCase):
                 self.ids["t"],
                 schemas.StageCreate(name="Playoff", stage_type=enums.StageType.SINGLE_ELIMINATION, order=1),
             )
-            item = StageItem(stage_id=stage.id, name="A", type=enums.StageItemType.GROUP, order=0)
-            s.add(item)
-            await s.flush()
+            item = stage.items[0]
             for slot in range(1, 5):
                 s.add(
                     StageItemInput(

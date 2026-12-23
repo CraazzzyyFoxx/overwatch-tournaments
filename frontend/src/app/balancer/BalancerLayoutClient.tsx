@@ -8,8 +8,7 @@ import { useTranslations } from "next-intl";
 import { BalancerToolTopBar } from "@/app/balancer/BalancerToolTopBar";
 import { BalancerShell } from "@/app/balancer/components/BalancerShell";
 import { useToolContext } from "@/app/balancer/useToolContext";
-import { Footer } from "@/components/Footer";
-import Header from "@/components/Header";
+import { SiteShell } from "@/components/site/SiteShell";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { adminEntryPermissions } from "@/lib/auth/admin-permissions";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -82,9 +81,16 @@ function NoTournamentState() {
 type BalancerLayoutClientProps = {
   children: ReactNode;
   tenantWorkspace?: Workspace | null;
+  sidebarPinned?: boolean;
+  wideHint?: boolean;
 };
 
-export function BalancerLayoutClient({ children, tenantWorkspace }: Readonly<BalancerLayoutClientProps>) {
+export function BalancerLayoutClient({
+  children,
+  tenantWorkspace,
+  sidebarPinned,
+  wideHint
+}: Readonly<BalancerLayoutClientProps>) {
   const t = useTranslations("balancerTool");
   const pathname = usePathname();
   const { isLoaded, canAccessAdminRoute } = usePermissions();
@@ -104,24 +110,19 @@ export function BalancerLayoutClient({ children, tenantWorkspace }: Readonly<Bal
     // The tool used to replace the site shell entirely (its own top bar, a
     // separate admin palette, a fixed full-viewport frame). Hosting a mix is a
     // member-level grant, read by the same audience as the rest of the site,
-    // so it renders as one: the real `Header`/`Footer` on the site's own
-    // `--aqt-*` tokens, document flow that scrolls like every other page
-    // instead of a viewport-locked frame with two internally-scrolling panels.
+    // so it renders as one: the site's own shell, document flow that scrolls
+    // like every other page instead of a viewport-locked frame with two
+    // internally-scrolling panels.
     return (
       <div className="site-theme min-h-screen w-full">
-        <div className="mx-auto h-full w-full max-w-site px-4 md:px-6 xl:px-10">
-          <Header tenantMode={tenantWorkspace != null} tenantWorkspace={tenantWorkspace ?? undefined} />
-          <div className="flex w-full flex-col min-h-[95%]">
-            <main
-              id="main-content"
-              tabIndex={-1}
-              className="flex flex-1 flex-col gap-4 pt-4 md:gap-8 md:pt-8"
-            >
-              <BalancerShell>{children}</BalancerShell>
-            </main>
-          </div>
-          <Footer tenant={tenantWorkspace ?? null} />
-        </div>
+        <SiteShell
+          tenantMode={tenantWorkspace != null}
+          tenantWorkspace={tenantWorkspace ?? undefined}
+          sidebarPinned={sidebarPinned}
+          wideHint={wideHint}
+        >
+          <BalancerShell>{children}</BalancerShell>
+        </SiteShell>
       </div>
     );
   }

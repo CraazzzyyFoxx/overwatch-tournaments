@@ -172,23 +172,6 @@ export function findLowerFinal(
    (`RegistrationListResponse.role_counts`), because a tournament that hides its
    participants list sends no rows to count. See `RegistrationSummary`. */
 
-/**
- * Calendar days the tournament spans, inclusive. UTC getters on both ends so
- * the number is the same during SSR and after hydration.
- */
-export function tournamentDaySpan(start: Date | string, end: Date | string): number | null {
-  const from = new Date(start);
-  const to = new Date(end);
-  if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) return null;
-  const days =
-    Math.floor(
-      (Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()) -
-        Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate())) /
-        86_400_000
-    ) + 1;
-  return days > 0 ? days : null;
-}
-
 /** A registration's name for a list row: "—" for one with no game handle and no account. */
 export function registrationDisplay({ display }: Pick<Registration, "display">): PersonDisplay {
   return display.name ? display : { ...display, name: "—" };

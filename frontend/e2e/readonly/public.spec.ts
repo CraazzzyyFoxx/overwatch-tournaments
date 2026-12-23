@@ -15,7 +15,7 @@ const IGNORED_CONSOLE = [
   /Failed to load resource: .*(s3\.invalid|favicon)/,
   /Failed to load resource: .*401.* @ \S*\/(api\/v1\/auth\/me|auth\/refresh)(\?|$)/,
 ];
-const NOT_FOUND_TITLE = "That route is off the board.";
+const NOT_FOUND_TITLE = "Page not found";
 
 type Paged<T> = { results: T[]; total: number; page: number; per_page: number };
 type TournamentRow = { id: number; slug: string; name: string; status: string; discipline: string };

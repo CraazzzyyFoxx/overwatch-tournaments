@@ -34,6 +34,7 @@ class StageLifecycleMixin(StageServiceBase):
             return
         # Re-read under the lock: a seed writer may have committed between the hook's load and the lock.
         stage = await self.get_stage(session, stage.id, populate_existing=True)
+        await self._repair_branches(session, stage)
         if not stage.items:
             raise ApiHTTPException(
                 status_code=400,

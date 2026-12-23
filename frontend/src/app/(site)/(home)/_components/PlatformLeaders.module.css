@@ -1,9 +1,9 @@
-/* The leaders' podium and record cards. The markup is the drawn state.
+/* The podium of titles. The markup is the drawn state.
    `NumbersReveal` holds it back with `data-reveal="armed"` only while the
    block is still off-screen, then sets `"in"`: the columns rise from the
    floor 3 → 2 → 1, the names follow, the crown drops onto #1 and one gold
-   shimmer crosses it; the rows, the record cards and the streak's pips come
-   in after. Each place and card paints in its own `--hue`. */
+   shimmer crosses it; the rows come in after. Each place paints in its own
+   `--hue`. */
 
 .podium {
   position: relative;
@@ -143,6 +143,11 @@
   -webkit-text-stroke: 1.5px color-mix(in srgb, var(--hue) 42%, transparent);
 }
 
+/* The lowest step has no room for the whole figure under its count. */
+.p3 .rank {
+  bottom: -0.52em;
+}
+
 .p1 .rank {
   -webkit-text-stroke-color: color-mix(in srgb, var(--hue) 55%, transparent);
 }
@@ -186,26 +191,6 @@
 
 .bar {
   transform-origin: left;
-}
-
-/* A map record's still, under a wash of the card so its words stay on the card. */
-.still::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(90deg, color-mix(in srgb, var(--aqt-card) 90%, transparent) 25%, color-mix(in srgb, var(--aqt-card) 30%, transparent)),
-    linear-gradient(0deg, color-mix(in srgb, var(--aqt-card) 96%, transparent) 8%, transparent 70%);
-}
-
-/* The win streak: one pip per series won, lit in turn. */
-.pip {
-  flex: 1;
-  max-width: 14px;
-  height: 18px;
-  border-radius: 3px;
-  background: linear-gradient(180deg, var(--aqt-teal), var(--aqt-teal-deep));
-  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--aqt-teal) 70%, transparent);
 }
 
 [data-reveal="armed"] .block {
@@ -252,7 +237,7 @@
   transition: opacity 900ms 1100ms;
 }
 
-/* The rows and the cards rise in at their own `--d`. */
+/* The rows rise in at their own `--d`. */
 [data-reveal="armed"] .rise {
   opacity: 0;
   transform: translateY(14px);
@@ -270,17 +255,4 @@
 
 [data-reveal="in"] .bar {
   transition: transform 900ms cubic-bezier(0.2, 0.8, 0.2, 1) calc(var(--d) + 100ms);
-}
-
-[data-reveal="armed"] .pip {
-  opacity: 0.12;
-  transform: scaleY(0.4);
-  box-shadow: none;
-}
-
-[data-reveal="in"] .pip {
-  transition:
-    opacity 250ms calc(var(--d) + 300ms + var(--i) * 70ms),
-    transform 400ms cubic-bezier(0.34, 1.56, 0.64, 1) calc(var(--d) + 300ms + var(--i) * 70ms),
-    box-shadow 400ms calc(var(--d) + 300ms + var(--i) * 70ms);
 }

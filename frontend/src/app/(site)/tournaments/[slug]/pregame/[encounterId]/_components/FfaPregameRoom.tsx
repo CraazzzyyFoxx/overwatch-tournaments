@@ -4,10 +4,12 @@ import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 
 import { RoomChat } from "@/components/chat/RoomChat";
+import { HEADER_TOP } from "@/components/match/EncounterAtoms";
+import { EncounterCrumbs } from "@/components/match/EncounterCrumbs";
 import { BackLink } from "@/components/site/BackLink";
+import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
 import TeamName from "@/components/TeamName";
-import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { encounterChatRoom } from "@/lib/realtime/chat-rooms";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -34,51 +36,53 @@ export function FfaPregameRoom({ encounter }: Readonly<{ encounter: Encounter }>
 
   return (
     <>
-      <div className="space-y-4">
-        <BackLink href={`/encounters/${encounter.id}`}>{t("ffa.backToLobby")}</BackLink>
+      <div className="flex flex-col gap-5 pb-6">
+        <ObjectBackdrop src={encounter.tournament?.cover_image_url} kind="field" />
+        <header data-over-art="" className="grid gap-4">
+          <div className={HEADER_TOP}>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-ui text-[color:var(--aqt-fg-muted)]">
+              <BackLink href={`/encounters/${encounter.id}`} className="me-2">
+                {t("ffa.backToLobby")}
+              </BackLink>
+              <EncounterCrumbs encounter={encounter} compact />
+            </div>
+          </div>
+          <h1 className="font-display text-headline font-bold leading-tight md:text-display">
+            {lobby?.name ?? encounter.name}
+          </h1>
+          <p className="max-w-prose text-body text-[color:var(--aqt-fg-muted)]">
+            {`${t("ffa.gamesPerLobby")}: ${lobby?.best_of ?? encounter.best_of}. ${t("ffa.roomHint")}`}
+          </p>
+        </header>
 
         <Card>
-          <CardContent className="space-y-4 p-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h1 className="text-lg font-semibold text-[color:var(--aqt-fg)]">
-                {lobby?.name ?? encounter.name}
-              </h1>
-              <Eyebrow tone="dim">
-                {t("ffa.gamesPerLobby")}: {lobby?.best_of ?? encounter.best_of}
-              </Eyebrow>
-            </div>
-
-            <p className="text-sm text-[color:var(--aqt-fg-muted)]">{t("ffa.roomHint")}</p>
-
-            <div className="space-y-2">
-              <Eyebrow as="h2">
-                {t("ffa.roomParticipants")}
-              </Eyebrow>
-              {lobbyQuery.isPending ? (
-                <Skeleton className="h-24 w-full rounded-lg" />
-              ) : lobby == null || lobby.rows.length === 0 ? (
-                <p className="text-sm text-[color:var(--aqt-fg-muted)]">{t("ffa.lobbyEmpty")}</p>
-              ) : (
-                <ul className="grid gap-2 sm:grid-cols-2">
-                  {[...lobby.rows]
-                    .sort((left, right) => left.slot - right.slot)
-                    .map((row) => (
-                      <li
-                        key={row.team_id}
-                        className="flex items-center gap-3 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] px-3 py-2"
-                      >
-                        <span className="aqt-tnum w-6 shrink-0 text-label text-[color:var(--aqt-fg-faint)]">
-                          {row.slot}
-                        </span>
-                        <TeamName
-                          team={{ name: row.team_name, image_url: row.team_image_url }}
-                          size="xs"
-                        />
-                      </li>
-                    ))}
-                </ul>
-              )}
-            </div>
+          <CardHeader className="pb-3">
+            <CardTitle asChild className="font-display text-title font-bold">
+              <h2>{t("ffa.roomParticipants")}</h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {lobbyQuery.isPending ? (
+              <Skeleton className="h-24 w-full rounded-lg" />
+            ) : lobby == null || lobby.rows.length === 0 ? (
+              <p className="text-body text-[color:var(--aqt-fg-muted)]">{t("ffa.lobbyEmpty")}</p>
+            ) : (
+              <ul className="grid gap-x-8 sm:grid-cols-2 xl:grid-cols-3">
+                {[...lobby.rows]
+                  .sort((left, right) => left.slot - right.slot)
+                  .map((row) => (
+                    <li
+                      key={row.team_id}
+                      className="flex min-h-12 items-center gap-3 border-b border-[color:var(--aqt-border)]"
+                    >
+                      <span className="w-6 shrink-0 text-body tabular-nums text-[color:var(--aqt-fg-dim)]">
+                        {row.slot}
+                      </span>
+                      <TeamName team={{ name: row.team_name, image_url: row.team_image_url }} size="sm" />
+                    </li>
+                  ))}
+              </ul>
+            )}
           </CardContent>
         </Card>
       </div>

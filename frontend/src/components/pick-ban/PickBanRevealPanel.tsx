@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Eye, Repeat2 } from "lucide-react";
+import { Repeat2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
@@ -71,13 +71,12 @@ export function PickBanRevealPanel({
   return (
     <section
       data-pick-ban-reveal={step.index}
-      className="flex flex-col gap-2.5 rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card-2)]/40 p-3"
+      className="rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-5 py-4"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <Eye className="h-4 w-4 shrink-0 text-[color:var(--aqt-teal)]" aria-hidden />
-        <span className="text-sm font-semibold">{t("reveal.title")}</span>
+      <div className="flex min-h-8 flex-wrap items-center gap-x-3 gap-y-2">
+        <h2 className="font-display text-title font-bold">{t("reveal.title")}</h2>
         {duplicates.size > 0 ? (
-          <span className="text-xs text-[color:var(--aqt-amber)]">
+          <span className="text-caption text-[color:var(--aqt-amber)]">
             {t("reveal.matchedCount", { count: duplicates.size })}
           </span>
         ) : null}
@@ -85,39 +84,27 @@ export function PickBanRevealPanel({
           <Button
             size="sm"
             variant="outline"
-            className="ml-auto"
+            className="ms-auto"
             disabled={disputing}
             onClick={() => setConfirmOpen(true)}
           >
-            {disputing ? (
-              <Spinner className="mr-1.5 size-3.5" />
-            ) : (
-              <Repeat2 className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-            )}
+            {disputing ? <Spinner /> : <Repeat2 aria-hidden />}
             {t("dispute.button", { used: dispute.attempts_used, max: dispute.max })}
           </Button>
         ) : null}
       </div>
 
-      <div className="grid grid-cols-1 items-start gap-2 sm:grid-cols-2 sm:gap-3">
+      <div className="mt-3 grid items-start gap-x-8 gap-y-4 sm:grid-cols-2">
         {acting.map((seat) => {
           const items =
             submissions.find((submission) => submission.encounter_team_id === seat.id)?.items ?? [];
           return (
-            <div
-              key={seat.id}
-              data-reveal-team={seat.id}
-              className="flex flex-col gap-1.5 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]/60 p-2.5"
-            >
-              <span className={cn("text-xs font-semibold", seatAccent(seat.slot))}>
-                {seat.name}
-              </span>
+            <div key={seat.id} data-reveal-team={seat.id} className="flex min-w-0 flex-col gap-2">
+              <span className={cn("text-body font-semibold", seatAccent(seat.slot))}>{seat.name}</span>
               {items.length === 0 ? (
-                <span className="text-xs text-[color:var(--aqt-fg-faint)]">
-                  {t("reveal.none")}
-                </span>
+                <span className="text-caption text-[color:var(--aqt-fg-dim)]">{t("reveal.none")}</span>
               ) : (
-                <ul className="flex flex-col gap-1">
+                <ul className="flex flex-col gap-2.5">
                   {items.map((item, index) => {
                     const name =
                       itemsById[item.item_id]?.name ?? t(`${kind}.itemNumber`, { id: item.item_id });
@@ -129,23 +116,23 @@ export function PickBanRevealPanel({
                         key={`${item.item_id}-${index}`}
                         data-reveal-item={item.item_id}
                         data-matched={matched ? "true" : undefined}
-                        className="flex min-w-0 items-center gap-2"
+                        className="flex min-w-0 items-center gap-3"
                       >
                         <PickBanItemThumb
                           kind={kind}
                           item={itemsById[item.item_id]}
                           name={name}
-                          size={24}
-                          muted={step.action === "ban"}
+                          size={32}
+                          mark={step.action === "ban" || step.action === "protect" ? step.action : undefined}
                         />
-                        <span className="min-w-0 truncate text-sm font-medium">{name}</span>
+                        <span className="min-w-0 truncate text-body font-medium">{name}</span>
                         {forPlayer != null ? (
-                          <span className="min-w-0 truncate text-xs text-[color:var(--aqt-fg-muted)]">
+                          <span className="min-w-0 truncate text-caption text-[color:var(--aqt-fg-muted)]">
                             {t("draft.forPlayer", { player: forPlayer })}
                           </span>
                         ) : null}
                         {matched ? (
-                          <span className="ml-auto shrink-0 text-xs text-[color:var(--aqt-amber)]">
+                          <span className="ms-auto shrink-0 text-caption text-[color:var(--aqt-amber)]">
                             {t("reveal.matched")}
                           </span>
                         ) : null}
