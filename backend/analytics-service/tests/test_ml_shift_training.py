@@ -121,6 +121,96 @@ class ShiftRankHistoryTests(IsolatedAsyncioTestCase):
         self.assertEqual([1, 2, 3], history["tournaments_played"].tolist())
 
 
+class ShiftFrameTests(TestCase):
+    """The frame covers everyone the v1 ratings score, with or without an uploaded match log."""
+
+    TOURNAMENT = 133
+
+    def _frame(self, logged: list[int]) -> pd.DataFrame:
+        """Players 1 (veteran), 2 (veteran) and 3 (newcomer); only ``logged`` have match-log features.
+
+        Everyone carries individual figures, as rows an earlier run left before a log was corrected or removed.
+        """
+        t = self.TOURNAMENT
+        div = CANONICAL_MID_DIV
+        players = pd.DataFrame(
+            {
+                "player_id": [1, 2, 3],
+                "user_id": [10, 20, 30],
+                "team_id": [100, 200, 200],
+                "role": "tank",
+                "is_newcomer": [False, False, True],
+            }
+        )
+        ranks = players.assign(
+            tournament_id=t,
+            div=div,
+            prior_div=div,
+            next_tournament_div=np.nan,
+            tournaments_played=[4, 4, 2],
+            tournaments_at_current_div=1,
+            grid_n_div=DEFAULT_GRID.max_division,
+        )
+        history = pd.DataFrame(
+            {
+                "tournament_id": [t, t, t, t - 1],
+                "player_id": [1, 2, 3, 9],
+                "user_id": [10, 20, 30, 90],
+                "team_id": [100, 200, 200, 900],
+                "role": "tank",
+                "wins": [6, 9, 0, 2],
+                "losses": [4, 7, 0, 1],
+                "match_count": [5, 8, 8, 3],
+                "linear_stable_shift": [1.0, 1.0, 2.0, 1.0],
+                "linear_trend_shift": 0.0,
+                "linear_shift_sd": 0.5,
+                "effective_evidence": 1.0,
+                "sample_tournaments": 1,
+                "sample_matches": [5, 8, 8, 3],
+                "overall_position": 1,
+                "team_count": 2,
+            }
+        )
+        features = players[players["player_id"].isin(logged)].assign(tournament_id=t, match_count=2, log_coverage=1.0)
+        performance = players[["player_id"]].assign(
+            tournament_id=t, performance_v2_local_zscore=1.5, performance_v2_raw=0.4
+        )
+        dominance = players[["player_id"]].assign(mvp_dominance=0.8, mvp_matches=MVP_MIN_MATCHES)
+        return shift_features.assemble_shift_tournament_frame(
+            t,
+            tournament_features=features,
+            rank_history=ranks,
+            history=history,
+            shift_map={1: (1.0, 1.0), 2: (-1.0, 1.0), 3: (2.0, 1.0)},
+            performance_features=performance,
+            dominance=dominance,
+        ).set_index("player_id")
+
+    def test_a_player_without_a_match_log_is_scored_by_the_backbone(self) -> None:
+        frame = self._frame(logged=[1])
+        self.assertEqual(sorted(frame.index), [1, 2, 3])
+        self.assertEqual(set(frame["tournament_id"]), {self.TOURNAMENT})
+
+        predicted = shift_v2.ShiftModelV2().predict_with_uncertainty(frame)
+        self.assertAlmostEqual(predicted.loc[2, "shift_v2"], 0.7 * 1.0 + 0.3 * -1.0)
+        self.assertAlmostEqual(predicted.loc[2, "shift_sd"], np.hypot(0.7 * 0.5, 0.3 * 1.0))
+        # A newcomer stays one: 0.7·2 + 0.3·2 = 2.0 is held to the newcomer range.
+        self.assertAlmostEqual(predicted.loc[3, "shift_v2"], shift_v2.NEWCOMER_SHIFT_RANGE)
+        self.assertEqual(frame["has_perf_v2"].to_dict(), {1: True, 2: False, 3: False})
+        # Evidence is the maps of the results (the matches where no map was recorded), none of them logged.
+        self.assertEqual(frame["match_count"].to_dict(), {1: 2, 2: 16, 3: 8})
+        self.assertEqual(frame["log_coverage"].to_dict(), {1: 1.0, 2: 0.0, 3: 0.0})
+
+    def test_a_logged_player_reads_the_same_whoever_else_has_no_log(self) -> None:
+        alone, everyone = self._frame(logged=[1]).loc[[1]], self._frame(logged=[1, 2, 3]).loc[[1]]
+        # Counts turn float beside a player who has none; the values are the same.
+        pd.testing.assert_frame_equal(alone, everyone, check_dtype=False)
+        model = shift_v2.ShiftModelV2()
+        pd.testing.assert_frame_equal(model.predict_with_uncertainty(alone), model.predict_with_uncertainty(everyone))
+        # The log's individual term is in it: more than the 0.7·1 + 0.3·1 of the backbone.
+        self.assertGreater(model.predict(alone).loc[1], 1.0)
+
+
 class ShiftBlendTests(TestCase):
     def test_blend_columns_cover_team_os_and_impact(self) -> None:
         self.assertIn("linear_stable_shift", shift_v2.SHIFT_BLEND_COLUMNS)
