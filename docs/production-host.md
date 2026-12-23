@@ -194,3 +194,159 @@ docker exec -i owt-postgres-1 pg_restore -U owt -d owt --no-owner --no-acl < <du
 - psql: `docker compose -f docker-compose.production.yml exec postgres psql -U owt -d owt`.
 - The image tag pins the major version on purpose. The volume holds a PostgreSQL 18
   cluster; moving to 19 is a dump and restore into a fresh volume, not a tag bump.
+
+## Minor upgrades of PostgreSQL
+
+For a host whose Postgres lives outside this project. Written for 18.1 → 18.7 on Moscow: container `db_postgres`,
+Compose file `/root/postgres/docker-compose.yml`. The data directory stays as it is, no dump and restore.
+
+Before you start:
+
+- No tournament or draft is running: the database is down while its container is recreated.
+- The upgrade comes before the release whose migration runs `REINDEX TABLE CONCURRENTLY rank.fetch_log`: on 18.1 that
+  command can leave a TOAST index with missing entries (step 5).
+- The time is not between 02:10 and 06:30 on the host's own clock, the backup window: cron starts the backup at 04:30 in
+  the host's timezone. `timedatectl` shows the clock and the timezone.
+- The last nightly backup is good. This prints `owt_backup_last_status 1` and a date from last night:
+
+```bash
+awk '$1 == "owt_backup_last_status" { print } $1 == "owt_backup_last_success_timestamp_seconds" { system("date -u -d @" $2) }' \
+  /var/lib/node_exporter/textfile/owt_backup.prom
+```
+
+- You kept any TOAST errors for step 5. Recreating the container deletes its log:
+
+```bash
+docker logs db_postgres 2>&1 | grep 'missing chunk number' | tee /root/postgres/missing-chunks.txt
+```
+
+**1. Pull the image** through the mirror (the host cannot reach Docker Hub) and give it the name the Compose file uses.
+Do it right before step 2: `ops/cleanup/cleanup.sh` prunes an unused image within a day.
+
+```bash
+docker pull dockerhub.timeweb.cloud/library/postgres:18.7 && docker tag dockerhub.timeweb.cloud/library/postgres:18.7 postgres:18.7
+```
+
+**2. Recreate the database container.** The Compose file gives Postgres 60 seconds to stop (`stop_grace_period`);
+`--timeout 120` doubles that for the shutdown checkpoint. If Docker kills it, the new version starts with crash recovery.
+
+```bash
+cd /root/postgres
+sed -i 's|postgres:18\.1|postgres:18.7|' docker-compose.yml && grep -n 'image:' docker-compose.yml
+docker compose up -d --timeout 120 postgres &&
+  timeout 120 sh -c 'until docker exec db_postgres pg_isready -U system -d postgres; do sleep 1; done' &&
+  docker exec db_postgres psql -U system -d postgres -Atc 'SELECT version()'
+docker logs --since 10m db_postgres
+```
+
+No version printed means Postgres did not answer within 2 minutes: stop here, read the log, roll back.
+The log must say `database system is ready to accept connections`, without `PANIC` or `FATAL` lines that repeat.
+
+pgBouncer is not restarted. Its server connections drop, so active transactions fail, and it may refuse new logins for up
+to `server_login_retry` (15 s) after Postgres is back. Check the path the services use before you go on; it must print 18.7:
+
+```bash
+timeout 60 sh -c 'until docker run --rm --add-host host.docker.internal:host-gateway \
+  --env-file /root/overwatch-tournaments/backend/env/common.env -e PGCONNECT_TIMEOUT=5 postgres:18.7 sh -c \
+  "PGPASSWORD=\$POSTGRES_PASSWORD psql -h \$POSTGRES_HOST -p \$POSTGRES_PORT -U \$POSTGRES_USER -d \$POSTGRES_DB -Atc \"SELECT version()\""
+do sleep 3; done' || echo 'STOP: no answer through pgBouncer'
+```
+
+**3. Update the backup script**, a hand-made copy of the repository one, and run it once. The 18.1 copy names the
+`postgres:18.1` image, which is pruned after the upgrade, so the next nightly backup would fail.
+
+```bash
+cp /root/overwatch-tournaments/ops/backup/backup.sh /root/pg-backup/backup.sh &&
+  grep '^PG_IMAGE=' /root/pg-backup/backup.sh &&
+  /root/pg-backup/backup.sh >> /var/log/pg-backup.log 2>&1
+rc=$?
+tail -n 5 /var/log/pg-backup.log
+[ "$rc" -eq 0 ] && echo 'backup OK' || echo "STOP: backup failed or did not run, status $rc"
+```
+
+`STOP` without a `PG_IMAGE=` line above it: the checkout is older than this change and the backup did not run. Do not deploy
+for it, the next release waits for this upgrade. Take the one file from `develop`, then run the block above without its `cp` line:
+
+```bash
+cd /root/overwatch-tournaments && git fetch -q origin develop &&
+  git show FETCH_HEAD:ops/backup/backup.sh > /tmp/backup.sh && cp /tmp/backup.sh /root/pg-backup/backup.sh
+```
+
+**4. Rebuild two indexes and refresh one table's statistics.** `CONCURRENTLY` does not block writes and cannot run in a
+transaction, hence one `-c` per statement. Moscow's server-wide `statement_timeout` of 5 minutes is off for this session.
+
+```bash
+DB_NAME=$(sed -n 's/^POSTGRES_DB=//p' /root/overwatch-tournaments/backend/env/common.env)
+docker exec -e PGOPTIONS='-c statement_timeout=0' db_postgres psql -U system -d "$DB_NAME" -v ON_ERROR_STOP=1 \
+  -c 'REINDEX INDEX CONCURRENTLY stats.uq_ingest_job_hash' \
+  -c 'REINDEX INDEX CONCURRENTLY players.ix_user_name_trgm' \
+  -c 'ANALYZE players."user"'
+```
+
+| Statement | Why |
+| --- | --- |
+| `players.ix_user_name_trgm` | GIN. Before 18.7 VACUUM could leave dead entries that later point at other rows, and a page deletion could hide rows from searches ([18.7](https://www.postgresql.org/docs/release/18.7/)) |
+| `stats.uq_ingest_job_hash` | A precaution. 18.7 fixes btree de-duplication on `bpchar` columns without a length; its notes say `CHAR(n)` is not at risk, and `content_hash` is `CHAR(64)` |
+| `ANALYZE players."user"` | Before 18.6 a parallel GIN build, a restore included, could store a bogus `reltuples`; autovacuum then skips the table forever ([18.6](https://www.postgresql.org/docs/release/18.6/)) |
+
+A failed `REINDEX ... CONCURRENTLY` leaves an invalid index. List them (no rows is good):
+
+```bash
+docker exec db_postgres psql -U system -d "$DB_NAME" -Atc \
+  'SELECT indexrelid::regclass, indrelid::regclass FROM pg_index WHERE NOT indisvalid'
+```
+
+- `..._ccnew` is the unfinished copy: `DROP INDEX CONCURRENTLY` it and run the `REINDEX` again.
+- `..._ccold` is the replaced original, the rebuild itself succeeded: only drop it.
+- Either name may end in a digit (`_ccnew1`).
+
+**5. Only if TOAST indexes may be damaged**: `missing-chunks.txt` is not empty, or somebody ran `REINDEX ... CONCURRENTLY`
+by hand on this cluster before the upgrade. Until 18.7 that command could make later writes miss entries in a TOAST index;
+the data is intact and a `REINDEX` repairs it. Rebuild the owning table only. For `pg_toast_12345` in the error, in the
+database that reported it:
+
+```bash
+docker exec db_postgres psql -U system -d "$DB_NAME" -Atc \
+  "SELECT oid::regclass FROM pg_class WHERE reltoastrelid = 'pg_toast.pg_toast_12345'::regclass"
+docker exec -e PGOPTIONS='-c statement_timeout=0' db_postgres psql -U system -d "$DB_NAME" \
+  -c 'REINDEX TABLE CONCURRENTLY <schema.table>'
+```
+
+**6. Check the other databases of the cluster.** The list above comes from this project's schema only. This prints the
+GIN and GiST indexes and the btree indexes on `bpchar` without a length, with `reltuples` of their tables:
+
+```bash
+for db in $(docker exec db_postgres psql -U system -d postgres -Atc "SELECT datname FROM pg_database WHERE datallowconn"); do
+  docker exec db_postgres psql -U system -d "$db" -Atc "
+    SELECT current_database(), i.indexrelid::regclass, am.amname, t.reltuples
+    FROM pg_index i
+    JOIN pg_class x ON x.oid = i.indexrelid JOIN pg_am am ON am.oid = x.relam JOIN pg_class t ON t.oid = i.indrelid
+    WHERE am.amname IN ('gin', 'gist') OR EXISTS (
+      SELECT FROM pg_attribute a
+      WHERE a.attrelid = i.indexrelid AND a.atttypid = 'bpchar'::regtype AND a.atttypmod = -1)" \
+    -c "SELECT current_database(), 'extension', extname FROM pg_extension WHERE extname IN ('ltree', 'btree_gist')"
+done
+```
+
+Expected: `players.ix_user_name_trgm` alone, `reltuples` a plain number, not `Infinity` or `NaN`. Rebuild
+anything else it lists the same way. `ltree` and `btree_gist` have their own reindex rules in the
+[18.2](https://www.postgresql.org/docs/release/18.2/) and 18.6 notes.
+
+Nothing else in the migration notes of 18.2 to 18.7 applies to this project: it has no `ltree`, `btree_gist` or GiST
+indexes, no PGP encryption through `pgcrypto`, no logical decoding plugins and no incremental backups.
+[18.3](https://www.postgresql.org/docs/release/18.3/) and [18.4](https://www.postgresql.org/docs/release/18.4/) only point
+back to 18.2, and 18.5 was never released.
+
+**Rollback.** Put 18.1 back on the same data directory. None of the skipped versions' notes forbids it. The old image may
+already be pruned, so pull it the same way:
+
+```bash
+docker pull dockerhub.timeweb.cloud/library/postgres:18.1 && docker tag dockerhub.timeweb.cloud/library/postgres:18.1 postgres:18.1
+cd /root/postgres
+sed -i 's|postgres:18\.7|postgres:18.1|' docker-compose.yml && docker compose up -d --timeout 120 postgres &&
+  timeout 120 sh -c 'until docker exec db_postgres pg_isready -U system -d postgres; do sleep 1; done' &&
+  docker exec db_postgres psql -U system -d postgres -Atc 'SELECT version()'
+docker logs --since 10m db_postgres
+```
+
+Then repeat the pgBouncer check of step 2 with the image `postgres:18.1`; it must print 18.1.
