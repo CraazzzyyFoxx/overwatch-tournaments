@@ -400,7 +400,13 @@ section menu of their own.
   there it lies over the page and never squeezes it. It holds the scope (the
   community rail and the game), the sections, the tournament that matters now
   (`SidebarNow`, silent where the page already shows it) and the reader's card.
-  A tenant host has no community rail.
+  A tenant host has no community rail. Each block wears the picture of what it
+  is about: the header the picked place's own mark, cropped large at its corner,
+  and the light of its colours (`Ambience`; the platform its brand mark), the
+  tournament its cover, the reader's card their avatar's colours. The sections
+  between them stay plain. The open panel lies over the rail as a sheet; on the
+  rail every mark but the picked one is dimmed, and one teal bar says "here" on
+  the rail and in the sections alike. The narrow rail lights the icon alone.
 - **Top bar** (`SiteTopBar`, 56px): the section, then the page's own `h1` once
   that has scrolled under the bar, search and the bell. Clear over an object's
   picture, a surface of its own once content passes under it. It reads the

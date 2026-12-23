@@ -156,9 +156,12 @@ export function ScopeTile() {
   );
 }
 
-/** The border takes one of the 12px, so the mark and the name stand over the navigation's icons and names. */
+/**
+ * The border takes one of the 12px, so the mark and the name stand over the navigation's icons and names. Frosted: the
+ * community's crest runs under it.
+ */
 const SWITCH_CLASS =
-  "flex h-10 w-full items-center gap-3 rounded-lg border border-[color:var(--aqt-border-2)] px-[11px] text-body font-medium text-[color:var(--aqt-fg)]";
+  "flex h-10 w-full items-center gap-3 rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-card-2)_62%,transparent)] px-[11px] text-body font-medium text-[color:var(--aqt-fg)] backdrop-blur-md";
 
 /**
  * The open sidebar's game: the communities have their own rail there, so this row and its menu are the game's alone.
@@ -173,7 +176,7 @@ export function GameSwitch() {
   if (!scope.showsGame) {
     const shown = only ?? (checked ? scope.markOf(checked) : null);
     return (
-      <p className={cn(SWITCH_CLASS, "border-transparent bg-[color:var(--aqt-overlay-2)] text-[color:var(--aqt-fg-muted)]")}>
+      <p className={cn(SWITCH_CLASS, "border-[color:var(--aqt-overlay-border)] text-[color:var(--aqt-fg-muted)]")}>
         {shown ? <GameMark discipline={shown} size={20} decorative /> : <Gamepad2 aria-hidden className="size-5 shrink-0" />}
         <span className="min-w-0 truncate">{shown?.name ?? scope.gameLabel}</span>
       </p>
@@ -184,7 +187,7 @@ export function GameSwitch() {
       <RowButton
         className={cn(
           SWITCH_CLASS,
-          "bg-[color:var(--aqt-overlay-3)] transition-colors hover:border-[color:var(--aqt-border-3)] hover:bg-[color:var(--aqt-overlay-4)] data-[state=open]:border-[color:var(--aqt-border-3)]"
+          "transition-colors hover:border-[color:var(--aqt-border-3)] hover:bg-[color:color-mix(in_srgb,var(--aqt-card-2)_85%,transparent)] data-[state=open]:border-[color:var(--aqt-border-3)]"
         )}
       >
         {checked ? (
@@ -193,6 +196,22 @@ export function GameSwitch() {
           <Gamepad2 aria-hidden className="size-5 shrink-0 text-[color:var(--aqt-fg-muted)]" />
         )}
         <span className={cn("min-w-0 flex-1 truncate", scope.gamesDisabled && !locked && "opacity-60")}>{scope.gameLabel}</span>
+        {/* "All games" shows which: a few of them by their own marks. */}
+        {checked ? null : (
+          <span aria-hidden className="-mx-1 flex shrink-0 -space-x-1.5">
+            {enabledGames
+              .filter((game) => game.icon)
+              .slice(0, 3)
+              .map((game) => (
+                <span
+                  key={game.code}
+                  className="flex size-5.5 items-center justify-center rounded-full border-2 border-[color:var(--aqt-card-2)] bg-[color:var(--aqt-bg)]"
+                >
+                  <GameMark discipline={game} size={14} decorative />
+                </span>
+              ))}
+          </span>
+        )}
         {locked ? (
           <Lock className="size-3.5 shrink-0 text-[color:var(--aqt-fg-dim)]" aria-hidden />
         ) : (

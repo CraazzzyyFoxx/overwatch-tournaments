@@ -7012,7 +7012,6 @@
       "tbd": "Соперник не определён",
       "tournamentsCount": "{count, plural, one {# турнир} few {# турнира} other {# турниров}}",
       "now": "Сейчас",
-      "moreEvents": "{count, plural, one {Ещё # турнир} few {Ещё # турнира} other {Ещё # турниров}}",
       "myAccount": "Аккаунт",
       "short": {
         "heroesLeaderboard": "Герои",
@@ -7024,7 +7023,7 @@
       "resultsDecided": "Как решался турнир «{name}»",
       "resultsLive": "Идёт {name}",
       "guestSidebar": "Войдите, чтобы видеть свои матчи, ранги и избранных игроков",
-      "communityPage": "Страница сообщества"
+      "communityPage": "О сообществе"
     }
   },
   "draftAdmin": {

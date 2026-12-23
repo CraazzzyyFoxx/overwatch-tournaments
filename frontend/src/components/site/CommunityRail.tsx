@@ -28,7 +28,7 @@ export function CommunityRail() {
     <div
       role="group"
       aria-label={t("nav.workspaces")}
-      className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)] pb-3 pt-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain pb-3 pt-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <Place
         label={BRAND_NAME}
@@ -91,14 +91,16 @@ function Place({
           onClick={onClick}
           aria-pressed={selected}
           aria-label={note ? `${label}, ${note}` : label}
-          className="group/place relative flex h-11 shrink-0 items-center justify-center rounded-none hover:bg-transparent focus-visible:shadow-none"
+          className="group/place relative flex h-11 shrink-0 items-center justify-center rounded-none hover:bg-transparent focus-visible:ring-0"
         >
           <span
             aria-hidden
-            className="absolute left-0 top-1/2 h-0 w-1 -translate-y-1/2 rounded-r-full bg-[color:var(--aqt-fg)] transition-[height] duration-150 group-hover/place:h-4 group-aria-[pressed=true]/place:h-8 motion-reduce:transition-none"
+            className="absolute left-0 top-1/2 h-0 w-1 -translate-y-1/2 rounded-r-full bg-[color:var(--aqt-fg-dim)] transition-[height] duration-150 group-hover/place:h-4 group-aria-[pressed=true]/place:h-8 group-aria-[pressed=true]/place:bg-[color:var(--aqt-teal)] motion-reduce:transition-none"
           />
           <span className="relative flex rounded-[11px] transition-shadow group-focus-visible/place:shadow-[0_0_0_2px_var(--aqt-bg),0_0_0_4px_var(--aqt-teal)]">
-            {children}
+            <span className="flex opacity-55 saturate-[.6] transition-[opacity,filter] duration-150 group-hover/place:opacity-100 group-hover/place:saturate-100 group-focus-visible/place:opacity-100 group-aria-[pressed=true]/place:opacity-100 group-aria-[pressed=true]/place:saturate-100">
+              {children}
+            </span>
             {signal ? (
               <span
                 aria-hidden

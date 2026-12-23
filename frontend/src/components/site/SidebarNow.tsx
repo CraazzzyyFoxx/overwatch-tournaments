@@ -5,9 +5,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
-import { tournamentSize } from "@/components/tournaments/TournamentFacts";
+import { GLASS_CLASS, tournamentSize } from "@/components/tournaments/TournamentFacts";
 import Image from "@/components/ui/image";
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
+import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useFormatter } from "@/lib/datetime/client";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { displayStatus, getTournamentStatusMeta } from "@/lib/tournament/status";
@@ -59,8 +60,8 @@ export function SidebarNow() {
   const format = useFormatter();
   const pathname = usePathname() ?? "/";
   const workspaces = useWorkspaceStore((state) => state.workspaces);
-  const events = useActiveEvents();
-  const lead = events[0];
+  const { user } = useAuthProfile();
+  const lead = useActiveEvents()[0];
   if (!lead || pathname === "/" || pathname.startsWith(tournamentHref(lead.tournament)))
     return null;
 
@@ -81,14 +82,18 @@ export function SidebarNow() {
 
   return (
     <div
-      className="px-3 pb-3 group-data-[collapsible=icon]:px-2.5 [@media(max-height:760px)]:hidden [@media(max-height:800px)]:group-data-[collapsible=icon]:hidden"
+      className={cn(
+        "px-3 pb-3 group-data-[collapsible=icon]:px-2.5 [@media(max-height:884px)]:group-data-[collapsible=icon]:hidden",
+        // The sections come first: a guest's sign-in card below is taller than a player's own.
+        user ? "[@media(max-height:765px)]:hidden" : "[@media(max-height:828px)]:hidden"
+      )}
       style={{ "--now": STATUS_COLOR[variant] } as React.CSSProperties}
     >
       <HoverPrefetchLink
         href={tournamentHref(tournament)}
         title={`${tournament.name}, ${status}`}
         className={cn(
-          "group/now relative isolate flex h-[100px] flex-col [@media(max-height:800px)]:h-[84px] justify-end overflow-hidden rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card-2)] p-3 outline-hidden transition-colors",
+          "relative isolate flex h-28 flex-col [@media(max-height:919px)]:h-[84px] justify-end overflow-hidden rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card-2)] p-3 outline-hidden transition-colors",
           "hover:border-[color:color-mix(in_srgb,var(--now)_60%,transparent)] focus-visible:ring-2 focus-visible:ring-ring",
           "group-data-[collapsible=icon]:h-[60px] group-data-[collapsible=icon]:border-2 group-data-[collapsible=icon]:border-[color:color-mix(in_srgb,var(--now)_70%,transparent)] group-data-[collapsible=icon]:p-0"
         )}
@@ -102,11 +107,16 @@ export function SidebarNow() {
         ) : null}
         <span className="absolute inset-0 -z-10 bg-gradient-to-t from-[color:var(--aqt-bg)] from-15% via-[color:color-mix(in_srgb,var(--aqt-bg)_70%,transparent)] via-50% to-transparent group-data-[collapsible=icon]:hidden" />
         <span className="contents group-data-[collapsible=icon]:hidden">
-          <span className="flex items-center gap-1.5 text-label font-semibold text-[color:var(--now)]">
+          <span
+            className={cn(
+              GLASS_CLASS,
+              "absolute left-2 top-2 items-center gap-1.5 px-2 py-1 text-label font-semibold text-[color:var(--now)]"
+            )}
+          >
             <StatusDot pulse={variant === "live"} />
             {status}
           </span>
-          <span className="mt-1 truncate font-display text-ui font-bold leading-tight text-[color:var(--aqt-fg)]">
+          <span className="line-clamp-2 font-display text-ui font-bold leading-tight text-[color:var(--aqt-fg)] [@media(max-height:919px)]:line-clamp-1">
             {tournament.name}
           </span>
           <span className="mt-0.5 truncate text-label text-[color:var(--aqt-fg-muted)]">
@@ -115,14 +125,6 @@ export function SidebarNow() {
         </span>
         <span className="sr-only">{`${tournament.name}, ${status}`}</span>
       </HoverPrefetchLink>
-      {events.length > 1 ? (
-        <HoverPrefetchLink
-          href="/tournaments"
-          className="mt-2 block text-caption text-[color:var(--aqt-fg-dim)] hover:text-[color:var(--aqt-fg)] group-data-[collapsible=icon]:hidden"
-        >
-          {t("nav.app.moreEvents", { count: events.length - 1 })}
-        </HoverPrefetchLink>
-      ) : null}
     </div>
   );
 }

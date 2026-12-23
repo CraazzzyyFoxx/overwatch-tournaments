@@ -7012,7 +7012,6 @@
       "tbd": "Opponent to be decided",
       "tournamentsCount": "{count, plural, one {# tournament} other {# tournaments}}",
       "now": "Now",
-      "moreEvents": "{count, plural, one {# more tournament} other {# more tournaments}}",
       "myAccount": "Account",
       "short": {
         "heroesLeaderboard": "Heroes",
