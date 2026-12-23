@@ -156,7 +156,7 @@ export default function TournamentClientLayout({
   const overviewHref = `/tournaments/${tournament.slug}`;
   // The full hero belongs to the section it describes. Resolved exactly the way
   // the rail resolves its own active tab, so the two cannot disagree.
-  const isOverviewSection = isTournamentOverviewPath(pathname, tournament.slug);
+  const isOverviewSection = isTournamentOverviewPath(pathname);
   // The draft room is an external route, so it cannot be a rail tab. It appears
   // once the draft formation node leaves `draft` — a session is created only
   // while it is `forming`, so before that there is no room to open.

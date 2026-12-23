@@ -55,6 +55,12 @@ export type ResourceKeyContext = {
 
 type KeyBuilder = (scopeId: number, ctx: ResourceKeyContext) => readonly (readonly unknown[])[];
 
+/** The community's all-time prediction table: a finish, a corrected result or a hidden tournament moves it. */
+const allTimePredictions = (ctx: ResourceKeyContext) =>
+  ctx.workspaceId == null
+    ? []
+    : [tournamentQueryKeys.workspacePredictionLeaderboards(ctx.workspaceId)];
+
 export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   "tournament.detail": (id, ctx) => [
     tournamentQueryKeys.detail(ctx.detailRef ?? id),
@@ -63,6 +69,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     getTournamentWorkspaceQueryKeys(id).tournament,
     // Finishing the tournament settles them.
     tournamentQueryKeys.predictions(id),
+    ...allTimePredictions(ctx),
   ],
   "tournament.stages": (id) => [getTournamentWorkspaceQueryKeys(id).stages],
   // The `["ffa", id]` prefix covers both the stage list and every single-lobby
@@ -74,9 +81,10 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     // The first match closes them.
     tournamentQueryKeys.predictions(id),
   ],
-  "tournament.standings": (id) => [
+  "tournament.standings": (id, ctx) => [
     tournamentQueryKeys.standings(id),
     tournamentQueryKeys.predictions(id),
+    ...allTimePredictions(ctx),
     tournamentQueryKeys.characterPlaytime(id),
     getTournamentWorkspaceQueryKeys(id).standings,
     getTournamentWorkspaceQueryKeys(id).standingsTable,
@@ -104,6 +112,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     // Generating or regenerating an FFA stage gives its lobbies new ids.
     tournamentQueryKeys.ffaAll(id),
     tournamentQueryKeys.predictions(id),
+    ...allTimePredictions(ctx),
   ],
   // A node's status moved: the flow graph in both its public and admin keys, and the tournament read whose
   // `flow_nodes` and derived `status` changed with it.

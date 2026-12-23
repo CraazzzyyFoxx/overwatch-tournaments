@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import FieldShell from "@/components/forms/FieldShell";
@@ -13,11 +13,11 @@ import { getCurrentPathForAuthRedirect } from "@/lib/auth/redirect";
 import { useFormatter } from "@/lib/datetime/client";
 import { notify } from "@/lib/notify";
 import { tournamentPredictionsQueryOptions } from "@/lib/tournament/predictions-query";
-import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 import tournamentService from "@/services/tournament.service";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 import type { Team } from "@/types/team.types";
 import type { Tournament, TournamentPredictions } from "@/types/tournament.types";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import {
@@ -30,7 +30,11 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 
-import { useTournamentPredictions } from "../../_hooks/useTournamentPredictions";
+import {
+  usePredictionTeams,
+  usePredictionViewer,
+  useTournamentPredictions
+} from "../../_hooks/useTournamentPredictions";
 import { OverviewSection, SectionLink, wideOnly } from "./OverviewCards";
 import { PickPoints } from "./PickPoints";
 
@@ -44,6 +48,17 @@ const NONE = "none";
  * its points. Draws nothing while there is nothing to predict and nothing predicted.
  */
 export function PredictionCard({ tournament }: Readonly<{ tournament: Tournament }>) {
+  const viewer = usePredictionViewer();
+  // Keyed: one account's half-made picks must not wait in the form for the next one.
+  return viewer === null ? null : (
+    <ViewerPredictionCard key={viewer} tournament={tournament} viewer={viewer} />
+  );
+}
+
+function ViewerPredictionCard({
+  tournament,
+  viewer
+}: Readonly<{ tournament: Tournament; viewer: string }>) {
   const t = useTranslations("tournamentDetail.predictions");
   const tDetail = useTranslations("tournamentDetail");
   const tCommon = useTranslations("common");
@@ -54,14 +69,14 @@ export function PredictionCard({ tournament }: Readonly<{ tournament: Tournament
   const open = data?.state === "open";
   const mine = data?.mine ?? null;
   const shown = data !== undefined && data.state !== "unavailable" && (open || mine !== null);
-  const teamsQuery = useQuery({ ...tournamentTeamsQueryOptions(tournament), enabled: shown });
+  const askToSignIn = open && status !== "authenticated";
+  const teamsQuery = usePredictionTeams(tournament, data?.team_ids ?? [], shown && !askToSignIn);
 
-  if (!shown || !teamsQuery.data) return null;
+  if (!shown) return null;
 
-  const teams = new Map(teamsQuery.data.results.map((team) => [team.id, team]));
   const teamsCount = tCommon("teamsCount", { count: data.team_ids.length });
 
-  if (open && status !== "authenticated") {
+  if (askToSignIn) {
     return (
       <OverviewSection title={t("pickTitle")} subtitle={teamsCount}>
         <Intro places={data.places} />
@@ -76,6 +91,20 @@ export function PredictionCard({ tournament }: Readonly<{ tournament: Tournament
     );
   }
 
+  const teamsError = teamsQuery.isError ? (
+    <div className="mt-4">
+      <LoadErrorNote title={t("teamsError")} onRetry={() => void teamsQuery.refetch()} />
+    </div>
+  ) : null;
+  const { teams } = teamsQuery;
+  if (!teams) {
+    return teamsError ? (
+      <OverviewSection title={t(mine === null ? "pickTitle" : "myTitle")}>
+        {teamsError}
+      </OverviewSection>
+    ) : null;
+  }
+
   // A second formation drops the picks of teams that no longer play: what is left is a prediction to finish.
   const complete = mine !== null && mine.picks.length === data.places;
   if (open && (editing || !complete)) {
@@ -84,11 +113,13 @@ export function PredictionCard({ tournament }: Readonly<{ tournament: Tournament
         <Intro places={data.places} />
         <PickForm
           tournamentId={tournament.id}
+          viewer={viewer}
           predictions={data}
           teams={teams}
           onSaved={() => setEditing(false)}
           onCancel={complete ? () => setEditing(false) : undefined}
         />
+        {teamsError}
       </OverviewSection>
     );
   }
@@ -117,6 +148,7 @@ export function PredictionCard({ tournament }: Readonly<{ tournament: Tournament
         </div>
       ) : null}
       <MyPicks predictions={data} picks={mine.picks} teams={teams} />
+      {teamsError}
       {open ? (
         <Button type="button" variant="outline" className="mt-4" onClick={() => setEditing(true)}>
           {t("edit")}
@@ -137,12 +169,14 @@ function Intro({ places }: Readonly<{ places: number }>) {
 
 function PickForm({
   tournamentId,
+  viewer,
   predictions,
   teams,
   onSaved,
   onCancel
 }: Readonly<{
   tournamentId: number;
+  viewer: string;
   predictions: TournamentPredictions;
   teams: ReadonlyMap<number, Team>;
   onSaved: () => void;
@@ -153,20 +187,27 @@ function PickForm({
   const tPlace = useTranslations("kit.ui.place");
   const id = useId();
   const queryClient = useQueryClient();
-  const { queryKey } = tournamentPredictionsQueryOptions(tournamentId);
+  const { queryKey } = tournamentPredictionsQueryOptions(tournamentId, viewer);
   const [picked, setPicked] = useState<Record<number, number | null>>(() =>
     Object.fromEntries((predictions.mine?.picks ?? []).map((pick) => [pick.place, pick.team_id]))
   );
   const save = useMutation({
     mutationFn: (teamIds: number[]) => tournamentService.savePrediction(tournamentId, teamIds),
-    onSuccess: (saved) => {
+    // Reported below: the global handler would say it a second time.
+    meta: { suppressErrorToast: true },
+    onSuccess: async (saved) => {
+      // A read sent before the save would put the old prediction back.
+      await queryClient.cancelQueries({ queryKey });
       queryClient.setQueryData(queryKey, saved);
       notify.success(t("saved"));
       onSaved();
     },
     onError: (error) => {
-      if (error instanceof ApiError && error.status === 409) notify.error(t("closedOnSave"));
-      else notify.apiError(error, { title: t("saveError") });
+      if (error instanceof ApiError && error.status === 409) {
+        notify.error(t("closedOnSave"));
+        // Closed at once, not when the refetch lands: it may fail and leave the form open.
+        queryClient.setQueryData(queryKey, (old) => old && { ...old, state: "closed" as const });
+      } else notify.apiError(error, { title: t("saveError") });
       void queryClient.invalidateQueries({ queryKey });
     }
   });

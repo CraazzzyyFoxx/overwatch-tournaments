@@ -5,9 +5,9 @@ import tournamentService from "@/services/tournament.service";
 
 export const PREDICTIONS_PER_PAGE = 20;
 
-export function tournamentPredictionsQueryOptions(tournamentId: number) {
+export function tournamentPredictionsQueryOptions(tournamentId: number, viewer: string) {
   return queryOptions({
-    queryKey: tournamentQueryKeys.predictions(tournamentId),
+    queryKey: tournamentQueryKeys.predictionSummary(tournamentId, viewer),
     queryFn: () => tournamentService.getPredictions(tournamentId)
   });
 }

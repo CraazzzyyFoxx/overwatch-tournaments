@@ -47,6 +47,7 @@ from src.domain.flow.compute import (
     compute_merge,
     compute_split,
 )
+from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.standings.service import FFA_STAGE_TYPES
 
 __all__ = ("FlowEngine", "FlowRecomputeReport", "flow_engine")
@@ -160,6 +161,8 @@ class FlowEngine:
             sa.select(Tournament.is_finished).where(Tournament.id == tournament_id)
         ):
             await write_participant_results(session, tournament_id)
+            # A leaderboard added to a finished tournament may bring its first final places.
+            await lifecycle_notifier.on_results_written(session, await session.get_one(Tournament, tournament_id))
         return FlowRecomputeReport(tuple(changed))
 
     def _compute_pure(

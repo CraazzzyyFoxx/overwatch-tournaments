@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
+import { tournamentPredictionsQueryOptions } from "@/lib/tournament/predictions-query";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { Tournament, TournamentPredictions } from "@/types/tournament.types";
@@ -20,7 +21,13 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const getPredictions = vi.fn();
 const savePrediction = vi.fn();
+const getTeams = vi.fn();
 const toastError = vi.fn();
+const ROSTER = ["Alpha", "Beta", "Gamma", "Delta"].map((name, index) => ({
+  id: index + 1,
+  name,
+  image_url: null
+}));
 
 vi.mock("@/services/tournament.service", () => ({
   default: {
@@ -30,13 +37,7 @@ vi.mock("@/services/tournament.service", () => ({
 }));
 vi.mock("@/services/team.service", () => ({
   default: {
-    getAll: async () => ({
-      results: ["Alpha", "Beta", "Gamma", "Delta"].map((name, index) => ({
-        id: index + 1,
-        name,
-        image_url: null
-      }))
-    })
+    getAll: () => getTeams()
   }
 }));
 vi.mock("sonner", () => ({
@@ -81,7 +82,7 @@ async function render(predictions: TournamentPredictions, signedIn = true) {
   getPredictions.mockResolvedValue(predictions);
   useAuthProfileStore.setState(
     signedIn
-      ? { status: "authenticated", user: { username: "me" } as never }
+      ? { status: "authenticated", user: { id: 1, username: "me" } as never }
       : { status: "anonymous", user: undefined }
   );
   await act(async () =>
@@ -125,7 +126,16 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  getTeams.mockResolvedValue({ results: ROSTER });
+  client = new QueryClient({
+    // The app's own handler (`app/providers.tsx`) toasts every mutation that does not opt out.
+    mutationCache: new MutationCache({
+      onError: (error, _variables, _result, mutation) => {
+        if (!mutation.options.meta?.suppressErrorToast) toastError(error.message);
+      }
+    }),
+    defaultOptions: { queries: { retry: false } }
+  });
 });
 
 afterEach(async () => {
@@ -211,12 +221,106 @@ describe("PredictionCard", () => {
     await click(button("Save prediction"));
     await settle();
 
-    expect(toastError.mock.calls[0][0]).toBe(
+    expect(toastError.mock.calls.map(([message]) => message)).toEqual([
       "Predictions are closed: the first match has started."
-    );
+    ]);
     expect(button("Save prediction")).toBeUndefined();
     expect(button("Edit")).toBeUndefined();
     expect(container.textContent).toContain("My prediction");
+  });
+
+  it("stops offering the form after a 409 even when the refetch fails", async () => {
+    savePrediction.mockRejectedValue(
+      new ApiError(409, [{ msg: "closed", code: "predictions_closed" }])
+    );
+    await render(SAVED);
+    await click(button("Edit"));
+    getPredictions.mockRejectedValue(new Error("down"));
+    await click(button("Save prediction"));
+    await settle();
+
+    expect(button("Save prediction")).toBeUndefined();
+    expect(button("Edit")).toBeUndefined();
+    expect(container.textContent).toContain("My prediction");
+  });
+
+  it("keeps the saved prediction when a read sent before it answers late", async () => {
+    let answerLate!: (stale: TournamentPredictions) => void;
+    savePrediction.mockResolvedValue(SAVED);
+    await render(OPEN);
+    await pick(0, "Alpha");
+    await pick(1, "Beta");
+    await pick(2, "Gamma");
+
+    getPredictions.mockReturnValue(new Promise((resolve) => (answerLate = resolve)));
+    void client.invalidateQueries({ queryKey: ["tournament", 88] });
+    await settle();
+    await click(button("Save prediction"));
+    await act(async () => answerLate(OPEN));
+    await settle();
+
+    expect(button("Save prediction")).toBeUndefined();
+    expect(container.textContent).toContain("My prediction");
+  });
+
+  it("never shows one account's prediction or half-made picks to the next viewer", async () => {
+    await render(SAVED);
+    await click(button("Edit"));
+    await pick(0, "Delta");
+
+    getPredictions.mockReturnValue(new Promise(() => {}));
+    await act(async () => useAuthProfileStore.setState({ status: "anonymous", user: undefined }));
+    expect(container.textContent).toBe("");
+
+    getPredictions.mockResolvedValue(OPEN);
+    await act(async () =>
+      useAuthProfileStore.setState({
+        status: "authenticated",
+        user: { id: 2, username: "other" } as never
+      })
+    );
+    await settle();
+    expect([0, 1, 2].map((index) => place(index).textContent)).toEqual(
+      Array(3).fill("Choose a team")
+    );
+  });
+
+  it("starts the next account's form over even when its predictions are already cached", async () => {
+    await render(OPEN);
+    client.setQueryData(tournamentPredictionsQueryOptions(88, "2").queryKey, OPEN);
+    await pick(0, "Delta");
+
+    await act(async () =>
+      useAuthProfileStore.setState({
+        status: "authenticated",
+        user: { id: 2, username: "other" } as never
+      })
+    );
+    expect(place(0).textContent).toBe("Choose a team");
+  });
+
+  it("asks again for a team the roster lacks and lets it be picked", async () => {
+    getTeams.mockResolvedValueOnce({ results: ROSTER.slice(0, 2) });
+    await render(OPEN);
+    await settle();
+
+    expect(getTeams).toHaveBeenCalledTimes(2);
+    expect(await offered(0)).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
+    expect(container.textContent).not.toContain("Could not load every team");
+  });
+
+  it("says so, with a retry, when a team still has no name", async () => {
+    getTeams.mockResolvedValue({ results: ROSTER.slice(0, 2) });
+    await render(OPEN);
+    await settle();
+    expect(getTeams).toHaveBeenCalledTimes(2);
+    expect(container.textContent).toContain("Could not load every team's name");
+
+    getTeams.mockResolvedValue({ results: ROSTER });
+    await click(container.querySelector('[role="alert"] button') ?? undefined);
+    await settle();
+    expect(container.textContent).not.toContain("Could not load every team's name");
+    expect(await offered(0)).toHaveLength(4);
   });
 
   it("shows the points of each pick and the place as the server ranked it", async () => {

@@ -19,6 +19,8 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # The foreign keys lock the tournament, team and account tables: fail fast rather than queue every write behind.
+    op.execute(sa.text("SET LOCAL lock_timeout = '3s'"))
     op.create_table(
         "prediction",
         sa.Column("id", sa.BigInteger(), nullable=False),
@@ -56,6 +58,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute(sa.text("SET LOCAL lock_timeout = '3s'"))
     op.execute("UPDATE notification_workspace_config SET broadcast_kinds = broadcast_kinds - 'predictions.opened'")
     op.alter_column(
         "notification_workspace_config",

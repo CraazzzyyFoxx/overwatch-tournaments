@@ -8,6 +8,7 @@ import {
   type RealtimeResource,
   resourceQueryKeys,
 } from "@/lib/realtime/resources";
+import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 
 type Manifest = {
   version: number;
@@ -56,6 +57,14 @@ describe("realtime resource registry", () => {
 
   it("stales the FFA lobbies when the tournament's structure moves", () => {
     expect(resourceQueryKeys(["tournament.structure"], 42)).toContainEqual(["ffa", 42]);
+  });
+
+  // Flow lifecycle publishes `structure`, a confirmed or corrected result `standings`.
+  it("stales the community's all-time predictions when a tournament settles or is corrected", () => {
+    const allTime = tournamentQueryKeys.workspacePredictionLeaderboard(7, 2).slice(0, 2);
+    for (const resource of ["tournament.structure", "tournament.standings"] as const) {
+      expect(resourceQueryKeys([resource], 42, { workspaceId: 7 })).toContainEqual(allTime);
+    }
   });
 
   it("de-duplicates keys shared by two resources in one event", () => {

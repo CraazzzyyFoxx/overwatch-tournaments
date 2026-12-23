@@ -17,17 +17,24 @@ class PredictionRepository(BaseRepository[models.Prediction]):
     def __init__(self) -> None:
         super().__init__(models.Prediction)
 
-    async def replace(
-        self, session: AsyncSession, *, tournament_id: int, auth_user_id: int, team_ids: Sequence[int]
-    ) -> None:
-        """Replace the account's whole prediction; ``team_ids`` in place order.
-
-        Two saves of one account wait for each other on an advisory lock: rows they both insert would otherwise
-        violate the unique keys, and there may be no row to lock yet.
+    async def lock(self, session: AsyncSession, *, tournament_id: int, auth_user_id: int) -> None:
+        """Taken first in a save's transaction. Two saves of one account wait for each other on the advisory lock:
+        rows they both insert would violate the unique keys, and there may be no row to lock yet. The account row comes
+        before the prediction rows, the order an account merge locks them in.
         """
         await session.execute(
             sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtext(f"prediction:{tournament_id}:{auth_user_id}")))
         )
+        await session.execute(
+            sa.select(models.AuthUser.id)
+            .where(models.AuthUser.id == auth_user_id)
+            .with_for_update(read=True, key_share=True)
+        )
+
+    async def replace(
+        self, session: AsyncSession, *, tournament_id: int, auth_user_id: int, team_ids: Sequence[int]
+    ) -> None:
+        """Replace the account's whole prediction, under ``lock``; ``team_ids`` in place order."""
         await session.execute(
             sa.delete(models.Prediction).where(
                 models.Prediction.tournament_id == tournament_id, models.Prediction.auth_user_id == auth_user_id

@@ -1,4 +1,4 @@
-"""Podium predictions on the real Postgres: the state, the save and its locks, the points, both tables, both
+"""Podium predictions on the real Postgres: the state, the save, the points, both tables, both
 notifications and who may see any of it."""
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from shared.services.encounter.result import reopen
 from shared.services.participant_result import write_participant_results
 from src.rpc import _helpers as rpc_helpers
 from src.rpc import predictions
+from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
 from src.services.notifications.lifecycle import lifecycle_notifier
 from tests._encounter_layer import EncounterLayerCase
@@ -287,6 +288,25 @@ class StateTests(PredictionCase):
             await s.commit()
         self.assertEqual("unavailable", (await self.read())["state"])
 
+    async def test_a_scrim_container_is_not_predicted(self) -> None:
+        encounter_id = await self.encounter(0, 1)
+        self.assertEqual("open", (await self.read())["state"])
+        async with self.Session() as s:
+            s.add(
+                models.ScrimRoom(
+                    token=self.tag[:32],
+                    label="room",
+                    workspace_id=self.workspace_id,
+                    tournament_id=self.tournament_id,
+                    stage_id=self.stage_id,
+                    encounter_id=encounter_id,
+                    created_by_auth_user_id=self.users["a"],
+                )
+            )
+            await s.commit()
+        self.assertEqual("unavailable", (await self.read())["state"])
+        self.assertEqual("conflict", (await self.put("a", 0, 1, 2))["error"]["code"])
+
 
 class SaveTests(PredictionCase):
     async def test_a_save_replaces_the_whole_prediction(self) -> None:
@@ -334,30 +354,21 @@ class SaveTests(PredictionCase):
         index = {team_id: position for position, team_id in enumerate(self.teams)}
         self.assertIn(tuple(index[pick["team_id"]] for pick in body["mine"]["picks"]), orders)
 
-    async def test_a_save_waits_for_a_match_that_is_being_started_and_is_refused(self) -> None:
-        encounter_id = await self.encounter(0, 1)
-        async with self.Session() as starting:
-            await starting.execute(
-                sa.select(models.Encounter.id).where(models.Encounter.id == encounter_id).with_for_update()
+    async def test_a_save_and_an_account_merge_do_not_deadlock(self) -> None:
+        """A merge locks the account, then its predictions; a save that took them the other way round would lose."""
+        await self.predict("a", 0, 1, 2)
+        async with self.Session() as merging:
+            account = models.AuthUser.id == self.users["a"]
+            await merging.execute(sa.select(models.AuthUser.id).where(account).with_for_update())
+            save = asyncio.create_task(self.put("a", 2, 1, 0))
+            await asyncio.wait({save}, timeout=0.5)
+            await merging.execute(
+                sa.select(models.Prediction.id)
+                .where(models.Prediction.auth_user_id == self.users["a"])
+                .with_for_update()
             )
-            for seat in await active_teams(starting, encounter_id):
-                starting.add(models.EncounterReadiness(encounter_id=encounter_id, encounter_team_id=seat.id))
-            await starting.flush()
-            save = asyncio.create_task(self.put("a", 0, 1, 2))
-            done, _pending = await asyncio.wait({save}, timeout=0.5)
-            self.assertFalse(done, "the save did not wait for the match")
-            await starting.commit()
-        self.assertEqual("conflict", (await save)["error"]["code"])
-
-    async def test_a_save_waits_for_a_node_move(self) -> None:
-        async with self.Session() as moving:
-            await flow_node_service.lock_tournament(moving, self.tournament_id)
-            save = asyncio.create_task(self.put("a", 0, 1, 2))
-            done, _pending = await asyncio.wait({save}, timeout=0.5)
-            self.assertFalse(done, "the save did not wait for the node move")
-            moving.add(models.FlowNode(tournament_id=self.tournament_id, kind="formation", name="F", status="forming"))
-            await moving.commit()
-        self.assertEqual("conflict", (await save)["error"]["code"])
+            await merging.commit()
+        self.assertTrue((await save)["ok"])
 
 
 class PointsTests(PredictionCase):
@@ -425,22 +436,22 @@ class VisibilityTests(PredictionCase):
         self.assertEqual({None}, {pick["points"] for row in rows for pick in row["picks"]})
 
     async def test_an_e_mail_name_is_never_shown(self) -> None:
-        """Neither as the username of an unlinked account nor as the name of the player made from it."""
+        """Neither as the username of an unlinked account, whole or split at a ``#``, nor as the name of the player
+        made from it."""
+        for user, username in (("b", f"b-{self.tag}@example.test"), ("c", f"c-{self.tag}#private@example.org")):
+            await self.change(
+                sa.update(models.AuthUser).where(models.AuthUser.id == self.users[user]).values(username=username)
+            )
         await self.change(
-            sa.update(models.AuthUser)
-            .where(models.AuthUser.id == self.users["b"])
-            .values(username=f"b-{self.tag}@example.test"),
-            sa.update(models.User)
-            .where(models.User.id == self.player_ids[0])
-            .values(name=f"a-{self.tag}@example.test"),
+            sa.update(models.User).where(models.User.id == self.player_ids[0]).values(name=f"a-{self.tag}@example.test")
         )
-        for user in "ab":
+        for user in "abc":
             await self.predict(user, 0, 1, 2)
         await self.finish({0: 1})
         for subject in ("predictions_leaderboard", "predictions_workspace_leaderboard"):
             rows = (await self.table(subject))["results"]
             self.assertEqual(
-                {(f"user{self.users[user]}", None, None, None) for user in "ab"},
+                {(f"user{self.users[user]}", None, None, None) for user in "abc"},
                 {tuple(row["person"][key] for key in ("name", "tag", "canonical", "snapshot")) for row in rows},
             )
 
@@ -547,7 +558,7 @@ class NotificationTests(PredictionCase):
         await self._complete(await self.formation("forming"))
         self.assertEqual([], await self._broadcasts())
 
-    async def _finish_for_real(self) -> None:
+    async def _finish_for_real(self, *, placed: bool = True) -> None:
         """Rosters and standings behind the places, then the finish the last stage brings."""
         async with self.Session() as s:
             for index, place in enumerate((1, 2, 3)):
@@ -565,7 +576,7 @@ class NotificationTests(PredictionCase):
                         stage_id=self.stage_id,
                         team_id=self.teams[index],
                         position=place,
-                        overall_position=place,
+                        overall_position=place if placed else 0,
                         matches=1,
                         win=1,
                         draw=0,
@@ -612,6 +623,30 @@ class NotificationTests(PredictionCase):
             await s.commit()
         self.assertEqual(settled, await self._settled())
         self.assertEqual(5, (await self.read("a"))["mine"]["points"])
+
+    async def test_a_leaderboard_added_after_the_finish_brings_the_first_places(self) -> None:
+        await self.predict("a", 0, 1, 2)
+        await self._finish_for_real(placed=False)
+        self.assertEqual(("closed", {}), ((await self.read())["state"], await self._settled()))
+        async with self.Session() as s:
+            stage = await s.scalar(sa.select(models.FlowNode.id).where(models.FlowNode.stage_id == self.stage_id))
+            board = models.FlowNode(tournament_id=self.tournament_id, kind="leaderboard", name="L", status="pending")
+            s.add(board)
+            await s.flush()
+            s.add(
+                models.FlowEdge(
+                    tournament_id=self.tournament_id,
+                    source_node_id=stage,
+                    source_port="ranking",
+                    target_node_id=board.id,
+                    target_port="ranking",
+                )
+            )
+            await s.flush()
+            await flow_engine.recompute(s, self.tournament_id)
+            await s.commit()
+        settled = await self._settled()
+        self.assertEqual({self.users["a"]: 10}, {user: payload["points"] for user, payload in settled.items()})
 
     async def test_a_hidden_tournament_tells_nobody(self) -> None:
         await self.predict("a", 0, 1, 2)

@@ -14,7 +14,6 @@ import {
   predictionLeaderboardQueryOptions,
   workspacePredictionLeaderboardQueryOptions
 } from "@/lib/tournament/predictions-query";
-import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 import type { PaginatedResponse } from "@/types/pagination.types";
 import type { Team } from "@/types/team.types";
 import type {
@@ -33,7 +32,7 @@ import {
 } from "../_components/TournamentSkeletons";
 import { UpdatingBadge } from "../_components/UpdatingBadge";
 import { readViewParam, ViewSegment } from "../_components/ViewSegment";
-import { useTournamentPredictions } from "../_hooks/useTournamentPredictions";
+import { usePredictionTeams, useTournamentPredictions } from "../_hooks/useTournamentPredictions";
 import { SectionLink } from "./_components/OverviewCards";
 import { PickPoints } from "./_components/PickPoints";
 import { SortableTable, type SortableColumn } from "./_components/SortableTable";
@@ -74,16 +73,15 @@ export default function TournamentPredictionsPage({
 function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
   const t = useTranslations("tournamentDetail.predictions");
   const query = useTournamentPredictions(tournament.id);
-  const teamsQuery = useQuery(tournamentTeamsQueryOptions(tournament));
   const { data } = query;
+  const teamsQuery = usePredictionTeams(tournament, data?.team_ids ?? []);
+  const { teams } = teamsQuery;
+  const failed = [query, teamsQuery].filter((item) => item.isError);
+  const retry = () => failed.forEach((item) => void item.refetch());
 
-  if (!data || !teamsQuery.data) {
-    const failed = [query, teamsQuery].filter((item) => !item.data && item.isError);
+  if (!data || !teams) {
     return failed.length > 0 ? (
-      <TournamentPageState
-        state="initial-error"
-        onRetry={() => failed.forEach((item) => void item.refetch())}
-      />
+      <TournamentPageState state="initial-error" onRetry={retry} />
     ) : (
       <TournamentPredictionsSkeleton />
     );
@@ -98,7 +96,6 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
     );
   }
 
-  const teams = new Map(teamsQuery.data.results.map((team) => [team.id, team]));
   const content = (
     <div className="grid gap-4 *:min-w-0">
       {query.isFetching && !query.isError ? <UpdatingBadge /> : null}
@@ -118,11 +115,11 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
       )}
     </div>
   );
-  return query.isError ? (
+  return failed.length > 0 ? (
     <TournamentPageState
       state="refresh-error"
-      onRetry={() => void query.refetch()}
-      isUpdating={query.isFetching}
+      onRetry={retry}
+      isUpdating={failed.some((item) => item.isFetching)}
     >
       {content}
     </TournamentPageState>

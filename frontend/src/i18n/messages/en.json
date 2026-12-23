@@ -3836,6 +3836,7 @@
       "saved": "Prediction saved",
       "saveError": "Could not save the prediction",
       "closedOnSave": "Predictions are closed: the first match has started.",
+      "teamsError": "Could not load every team's name",
       "myTitle": "My prediction",
       "maxPoints": "{places, plural, =2 {of 8} other {of 10}}",
       "place": "Place",
