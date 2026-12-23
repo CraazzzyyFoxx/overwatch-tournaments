@@ -602,7 +602,7 @@ services:
           memory: 256M
 
   proxy:
-    image: teddysun/xray:latest
+    image: teddysun/xray:26.11.9
     restart: unless-stopped
     command: ["xray", "run", "-c", "/etc/xray/config.json"]
     volumes:
