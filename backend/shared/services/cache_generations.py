@@ -24,6 +24,7 @@ from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, ParamSpec, TypeVar
 
 from cashews import cache, key_context
+from cashews.decorators import thunder_protection
 from cashews.exceptions import CacheBackendInteractionError
 from cashews.formatter import default_format
 from cashews.key import get_call_values
@@ -41,6 +42,10 @@ PREFIX = "cachegen:"
 # A generation nobody bumps for this long is re-created with a fresh value: one miss per idle scope, and no key
 # per tournament/user ever touched kept forever.
 _TTL_SECONDS = 7 * 24 * 60 * 60
+# How long a read's lock outlives a process killed while computing it (every deploy): cashews' own ``lock=True`` leases
+# it for the result's TTL, and every reader of the key waits that long.
+_LOCK_LEASE_SECONDS = 60
+_LOCK_CHECK_SECONDS = 0.05
 
 P = ParamSpec("P")
 R = TypeVar("R")
@@ -114,20 +119,29 @@ async def current(*names: str) -> str:
 
 
 def versioned(
-    *, generations: Sequence[str], key: str, **options: Any
+    *, generations: Sequence[str], key: str, lock: bool = False, **options: Any
 ) -> Callable[[Callable[P, Awaitable[R]]], Callable[P, Awaitable[R]]]:
     """``@cache(key=key, **options)`` whose key also carries the current value of each of ``generations``.
 
     ``generations`` are templates over the call's arguments, written like ``key``
     (``"tournament:{params.tournament_id}:tournament.teams"``). When the generations cannot be read the call
     bypasses the cache: an entry looked up without them could be from before any invalidation.
+
+    ``lock`` lets one caller across every process compute a missing entry while the others wait for it.
     """
 
     def decorator(func: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
         # cashews checks a key's placeholders against the function's parameters as it decorates; ``{@:get(gen)}``
         # reads the template context instead, which only the call below fills in.
         with key_context(gen=""):
-            cached = cache(key=f"{key}:{{@:get(gen)}}", **options)(func)
+            template = f"{key}:{{@:get(gen)}}"
+            cached = cache(key=template, **options)(func)
+            if lock:
+                # ``lock`` is the prefix every service routes. Callers of one process share one wait, as in cashews.
+                locked = cache.locked(
+                    key=template, ttl=_LOCK_LEASE_SECONDS, prefix="lock", check_interval=_LOCK_CHECK_SECONDS
+                )
+                cached = thunder_protection(key=template)(locked(cached))
 
         @functools.wraps(func)
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
