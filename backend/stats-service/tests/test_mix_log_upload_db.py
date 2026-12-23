@@ -19,6 +19,7 @@ from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.disciplines.ingest import MatchCandidate
 from shared.models.platform.audit import AuditLog
+from shared.models.stats.match import fact_rows
 from shared.repository import CustomGameRoundRepository
 from shared.rpc.identity import rehydrate_user
 from src.services.ingest import fetch, search
@@ -482,9 +483,7 @@ def test_a_real_log_binds_to_a_mix_encounter_and_never_decides_its_result(target
                     env.members[f"Ingest{prefix}{index}"] for prefix in "HA" for index in range(3)
                 }
                 facts = await session.scalar(
-                    sa.select(sa.func.count())
-                    .select_from(models.StatsFact)
-                    .where(models.StatsFact.match_id == match.id)
+                    sa.select(sa.func.count()).select_from(fact_rows).where(fact_rows.c.match_id == match.id)
                 )
                 assert facts > 0
 

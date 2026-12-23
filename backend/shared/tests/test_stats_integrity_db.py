@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker
 from shared import models
 from shared.core import enums
 from shared.disciplines import DimensionSpec, DisciplineSpec, EventTypeSpec, RoleSpec, StatDefSpec
+from shared.models.stats.match import fact_rows
 from shared.repository import CatalogRoleRepository
 from shared.repository.stats import EventTypeRepository, IngestJobRepository, StatDefRepository, StatsMatchRepository
 from shared.repository.stats_queries import match_context, player_facts, team_scores
@@ -25,6 +26,7 @@ from shared.services.stats_evidence import EvidenceError, capture_stats_evidence
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.testing import create_test_async_engine
 from shared.testing.db import ensure_test_postgres
+from shared.testing.facts import put_facts
 
 _TAG = itertools.count()
 
@@ -184,27 +186,34 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
     async def _snapshot(self) -> dict:
         mid = self.mine["match"].id
         result = {}
-        for model in (
-            models.StatsMatchTeam,
-            models.StatsMatchPlayer,
-            models.StatsSegment,
-            models.StatsFact,
-            models.StatsEvent,
+        for name, table in (
+            ("match_team", models.StatsMatchTeam.__table__),
+            ("match_player", models.StatsMatchPlayer.__table__),
+            ("segment", models.StatsSegment.__table__),
+            ("fact", fact_rows),
+            ("event", models.StatsEvent.__table__),
         ):
-            table = model.__table__
-            result[table.name] = [
-                dict(row)
+            result[name] = [
+                # The teams' own stats show under "fact", like every other one.
+                {column: value for column, value in row.items() if column != "values"}
                 for row in (await self.session.execute(sa.select(table).where(table.c.match_id == mid))).mappings()
             ]
         return result
 
-    async def test_database_rejects_duplicate_null_equal_facts_and_invalid_references(self) -> None:
+    async def test_database_rejects_duplicate_null_equal_lines_and_invalid_references(self) -> None:
         fact = self.mine["observations"]["facts"][0]
+        lines = models.StatsMatchLine.__table__
+        line = dict(
+            (await self.session.execute(sa.select(lines).where(lines.c.match_id == fact["match_id"]))).mappings().one()
+        )
         cases = [
-            (models.StatsFact, fact),
-            (models.StatsFact, {**fact, "workspace_member_id": self.foreign["members"][0].id}),
-            (models.StatsFact, {**fact, "encounter_team_id": self.foreign["participants"][0].id}),
-            (models.StatsFact, {**fact, "entity_id": self.mine["catalog"][0].id}),
+            (models.StatsMatchLine, line),
+            (models.StatsMatchLine, {**line, "workspace_member_id": self.foreign["members"][0].id}),
+            (models.StatsMatchLine, {**line, "encounter_team_id": self.foreign["participants"][0].id}),
+            (models.StatsMatchLine, {**line, "entity_id": self.mine["catalog"][0].id}),
+            # A team's totals have one home, ``match_team.values``; a whole match is not a round.
+            (models.StatsMatchLine, {**line, "workspace_member_id": None}),
+            (models.StatsRoundLine, {**line, "segment": 0}),
             (models.StatsSegment, {"match_id": fact["match_id"], "segment": 0, "kind": "round"}),
             (
                 models.StatsMatch,
@@ -314,7 +323,7 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         character = {**fact, "entity_id": self.mine["catalog"][1].id, "value": 31}
         round_fact = {**fact, "segment": 1, "value": 9}
         other_code = {**fact, "stat_id": self.mine["stat_ids"]["score"], "workspace_member_id": None, "value": 2}
-        await self.session.execute(sa.insert(models.StatsFact.__table__), [character, round_fact, other_code])
+        await self.session.run_sync(put_facts, [character, round_fact, other_code])
         before = await self._snapshot()
         with self.assertRaises(ValueError):
             await self.repo.replace_fact_codes(
@@ -334,11 +343,9 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         )
         rows = (
             await self.session.execute(
-                sa.select(
-                    models.StatsFact.segment,
-                    models.StatsFact.entity_id,
-                    models.StatsFact.value,
-                ).where(models.StatsFact.match_id == match.id)
+                sa.select(fact_rows.c.segment, fact_rows.c.entity_id, fact_rows.c.value).where(
+                    fact_rows.c.match_id == match.id
+                )
             )
         ).all()
         self.assertCountEqual([(0, character["entity_id"], 31), (1, None, 42), (0, None, 2)], rows)
@@ -458,7 +465,8 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
                     models.StatsMatchTeam,
                     models.StatsMatchPlayer,
                     models.StatsSegment,
-                    models.StatsFact,
+                    models.StatsMatchLine,
+                    models.StatsRoundLine,
                     models.StatsEvent,
                 ):
                     self.assertEqual(
@@ -554,7 +562,7 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         self.mine["match"].ingest_job_id = None
         self.assertEqual(before, await self._snapshot())
 
-    async def test_team_score_key_is_null_equal_and_partial_edits_preserve_other_team(self) -> None:
+    async def test_a_partial_score_edit_preserves_the_other_team(self) -> None:
         match = self.mine["match"]
         first, second = [team.id for team in self.mine["participants"]]
         await self.repo.set_team_scores(
@@ -565,9 +573,6 @@ class StatsIntegrityTests(IsolatedAsyncioTestCase):
         )
         scores = [row for row in (await self._snapshot())["fact"] if row["stat_id"] == self.mine["stat_ids"]["score"]]
         self.assertEqual({first: 4.0, second: 1.0}, {row["encounter_team_id"]: row["value"] for row in scores})
-        with self.assertRaises(IntegrityError):
-            async with self.session.begin_nested():
-                await self.session.execute(sa.insert(models.StatsFact.__table__), [scores[0]])
 
     async def test_channel_uses_native_storage_uniqueness_and_tournament_cascade(self) -> None:
         channel = models.TournamentDiscordChannel(

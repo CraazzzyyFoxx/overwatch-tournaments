@@ -15,7 +15,7 @@ from shared.core.enums import EncounterStatus
 from shared.disciplines.overwatch.achievements.duel import series_total
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 
 from . import ResultSet, register, stat_param
 from .stat_threshold import OPERATORS
@@ -42,19 +42,19 @@ async def execute_global_stat_sum(
     value = params["value"]
     op_fn = OPERATORS[op]
 
-    facts = player_facts(discipline="overwatch")
+    lines = player_lines(discipline="overwatch")
+    measured = stat_value(lines.c["values"], stat, discipline="overwatch")
     query = (
-        sa.select(facts.c.player_id)
+        sa.select(lines.c.player_id)
         .where(
-            facts.c.stat_code == stat,
-            facts.c.segment == 0,
-            facts.c.entity_id.is_(None),
-            facts.c.workspace_id == context.workspace_id,
+            measured.is_not(None),
+            lines.c.entity_id.is_(None),
+            lines.c.workspace_id == context.workspace_id,
             # Mix stats live only inside the mix (mix encounters have no tournament).
-            facts.c.tournament_id.is_not(None),
+            lines.c.tournament_id.is_not(None),
         )
-        .group_by(facts.c.player_id)
-        .having(op_fn(sa.func.sum(facts.c.value), value))
+        .group_by(lines.c.player_id)
+        .having(op_fn(sa.func.sum(measured), value))
     )
 
     result = await session.execute(query)
@@ -191,30 +191,29 @@ async def execute_distinct_count(
         result = await session.execute(query)
         return {tuple(row) for row in result}
 
-    facts = player_facts(discipline="overwatch")
-    group_cols = [facts.c.player_id]
+    lines = player_lines(discipline="overwatch")
+    group_cols = [lines.c.player_id]
     if scope == "tournament":
-        group_cols.append(facts.c.tournament_id)
+        group_cols.append(lines.c.tournament_id)
     query = sa.select(*group_cols).where(
-        facts.c.workspace_id == context.workspace_id,
-        facts.c.segment == 0,
+        lines.c.workspace_id == context.workspace_id,
         # Mix stats live only inside the mix (mix encounters have no tournament).
-        facts.c.tournament_id.is_not(None),
+        lines.c.tournament_id.is_not(None),
     )
     if field == "hero":
+        playtime = stat_value(lines.c["values"], "hero_time_played", discipline="overwatch")
         query = query.where(
-            facts.c.entity_id.is_not(None),
-            facts.c.stat_code == "hero_time_played",
+            lines.c.entity_id.is_not(None),
+            playtime >= min_playtime if min_playtime else playtime.is_not(None),
         )
-        if min_playtime:
-            query = query.where(facts.c.value >= min_playtime)
-        counted = facts.c.entity_id
+        counted = lines.c.entity_id
     elif field == "match":
-        query = query.where(facts.c.entity_id.is_(None))
-        counted = facts.c.match_id
+        # Any stat counts the match: a line exists only while it holds one.
+        query = query.where(lines.c.entity_id.is_(None))
+        counted = lines.c.match_id
     else:
         raise ValueError(f"Unsupported distinct_count field: {field!r}")
     query = query.group_by(*group_cols).having(op_fn(sa.func.count(counted.distinct()), value))
     if context.tournament and scope == "tournament":
-        query = query.where(facts.c.tournament_id == context.tournament.id)
+        query = query.where(lines.c.tournament_id == context.tournament.id)
     return {tuple(row) for row in await session.execute(query)}

@@ -10,10 +10,12 @@ from dataclasses import replace
 from unittest import IsolatedAsyncioTestCase
 
 import sqlalchemy as sa
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from shared import models
 from shared.disciplines import EventTypeSpec, StatDefSpec
+from shared.models.stats.match import fact_rows
 from shared.repository.stats import EventTypeRepository, StatDefRepository, StatsMatchRepository
 from shared.services.ontology import project_disciplines
 from shared.testing import create_test_async_engine
@@ -137,6 +139,11 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
                 (self.graph["event_ids"]["kill"], "Elimination", False), (event.id, event.name, event.active)
             )
             self.assertEqual(stat.id, (await StatDefRepository().ids(session, discipline=self.tag))["points"])
+            # A new stat takes the next free place; renaming, reordering and retiring one never move a place, because
+            # every stored array is read by it.
+            slots = await StatDefRepository().slots(session, discipline=self.tag)
+            ids = await StatDefRepository().ids(session, discipline=self.tag)
+            self.assertEqual({"points": 1, "score": 2, "new": 3}, {code: slots[ids[code]] for code in ids})
             self.assertEqual(event.id, (await EventTypeRepository().ids(session, discipline=self.tag))["kill"])
             match = await session.get(models.StatsMatch, self.graph["match"].id)
             with self.assertRaises(ValueError):
@@ -148,13 +155,26 @@ class StatsVocabularyTests(IsolatedAsyncioTestCase):
                 await StatsMatchRepository().replace_fact_codes(
                     session, match_id=match.id, discipline=self.tag, stat_codes=["points"], rows=[]
                 )
-            fact = models.StatsFact.__table__
-            self.assertEqual(17.5, await session.scalar(sa.select(fact.c.value).where(fact.c.match_id == match.id)))
+            fact = fact_rows.c
+            self.assertEqual(17.5, await session.scalar(sa.select(fact.value).where(fact.match_id == match.id)))
             self.assertEqual(
                 {"fight": 1},
                 await session.scalar(sa.select(models.StatsEvent.data).where(models.StatsEvent.match_id == match.id)),
             )
         self.assertGreater(len(await self._audit_ids()), 0)
+
+    async def test_a_stat_can_neither_move_nor_disappear(self) -> None:
+        stat = models.StatDef.__table__
+        points = stat.c.id == self.graph["stat_ids"]["points"]
+        async with self.Session() as session:
+            for statement in (
+                sa.update(stat).where(points).values(slot=9),
+                sa.update(stat).where(points).values(discipline="overwatch"),
+                sa.delete(stat).where(points),
+            ):
+                with self.assertRaisesRegex(DBAPIError, "keeps its slot"):
+                    async with session.begin_nested():
+                        await session.execute(statement)
 
     async def test_projection_and_evidence_rollback_together(self) -> None:
         before = await self._audit_ids()

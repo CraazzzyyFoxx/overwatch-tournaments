@@ -38,7 +38,7 @@ from shared.disciplines.overwatch.backfill import BackfillService
 from shared.models import AuditLog
 from shared.repository.baselines import StatBaselineRepository
 from shared.repository.stats import StatDefRepository
-from shared.repository.stats_queries import player_facts, team_scores
+from shared.repository.stats_queries import player_facts, round_facts, team_scores
 from shared.services.stats_evidence import owner_scopes
 from src.services.match_logs.objectiveless import resolve_encounter_maps
 
@@ -96,24 +96,22 @@ def _fact_key(row: dict) -> tuple:
 
 
 async def _facts(session: AsyncSession, match_ids: list[int]) -> list[dict]:
-    stat = player_facts(discipline="overwatch").c
-    rows = (
-        (
+    whole, single = player_facts(discipline="overwatch").c, round_facts(discipline="overwatch").c
+    rows = []
+    for stat, segment in ((whole, sa.literal(0)), (single, single.segment)):
+        rows += (
             await session.execute(
                 sa.select(
                     stat.match_id,
                     stat.player_id.label("user_id"),
                     stat.tournament_team_id.label("team_id"),
-                    stat.segment.label("round"),
+                    segment.label("round"),
                     stat.entity_id.label("hero_id"),
                     stat.stat_code,
                     stat.value,
                 ).where(stat.match_id.in_(match_ids))
             )
-        )
-        .mappings()
-        .all()
-    )
+        ).mappings()
     return sorted((_json(dict(row)) for row in rows), key=_fact_key)
 
 
@@ -758,11 +756,11 @@ def test_the_mvp_outputs_are_not_part_of_the_comparison():
 
 async def _lol_state(session: AsyncSession, ids: dict[str, int]) -> dict:
     # Native-only import: kept local so the module stays importable on the legacy clone.
-    from shared.models.stats.match import StatsBaseline, StatsEvent, StatsFact
+    from shared.models.stats.match import StatsBaseline, StatsEvent, fact_rows
 
     output = {}
     for name, table, predicate in (
-        ("facts", StatsFact.__table__, StatsFact.match_id == ids["match_lol"]),
+        ("facts", fact_rows, fact_rows.c.match_id == ids["match_lol"]),
         ("events", StatsEvent.__table__, StatsEvent.match_id == ids["match_lol"]),
         ("baseline", StatsBaseline.__table__, StatsBaseline.id == ids["baseline_lol"]),
     ):

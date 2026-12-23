@@ -19,6 +19,7 @@ from shared.core import enums
 from shared.models.encounter import Encounter, EncounterGame, EncounterGameTeam, EncounterTeam, ScoringRule
 from shared.models.tournament import Team, Tournament
 from shared.models.tournament.bracket_encounter import BracketEncounter
+from shared.testing.facts import put_facts
 
 WINS_END = "games >= best_of or max_wins * 2 > best_of"
 
@@ -262,4 +263,4 @@ def add_observed_game(
         }
         for member, slot, entity_id, stat, value in observations
     )
-    db.execute(models.StatsFact.__table__.insert(), facts)
+    put_facts(db, facts)

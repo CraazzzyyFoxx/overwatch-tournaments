@@ -9,9 +9,16 @@ __all__ = ("StatDef", "EventType")
 
 
 class StatDef(db.Base):
+    """One stat of one game. ``slot`` is its place in every stored ``values`` array of that game's matches
+    (``stats.match_line``, ``stats.round_line``, ``stats.match_team``), so it is given once and never moves: the
+    trigger ``stat_def_slot`` (migration ``statslot01``) hands a new row the next free number, and refuses to renumber
+    one or to delete one of a game that has matches. A retired stat keeps its row and slot with ``active = false``.
+    """
+
     __tablename__ = "stat_def"
     __table_args__ = (
         sa.UniqueConstraint("discipline", "code", name="uq_stat_def_code"),
+        sa.UniqueConstraint("discipline", "slot", name="uq_stat_def_slot"),
         sa.CheckConstraint("aggregation IN ('sum', 'max', 'min', 'avg', 'last')", name="ck_stat_def_aggregation"),
         {"schema": "stats"},
     )
@@ -27,6 +34,7 @@ class StatDef(db.Base):
     stat_group: Mapped[str | None] = mapped_column(sa.String(32), nullable=True)
     active: Mapped[bool] = mapped_column(sa.Boolean(), default=True, server_default=sa.true())
     sort_order: Mapped[int] = mapped_column(sa.Integer(), default=0, server_default="0")
+    slot: Mapped[int] = mapped_column(sa.SmallInteger(), server_default=sa.FetchedValue())
 
 
 class EventType(db.Base):

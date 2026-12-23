@@ -177,7 +177,7 @@ def test_valid_document_reaches_done_and_is_idempotent(live: Live) -> None:
     assert match["revision"] == 1 and match["ingest_job_id"] == job_id and match["id"] == job["binding"]["match_id"]
     counts = live.children(match["id"])
     assert counts["match_team"] == 2 and counts["match_player"] == 6 and counts["segment"] == 1
-    assert counts["fact"] == 2 + 6 and counts["event"] == 1, counts
+    assert counts["fact_rows"] == 2 + 6 and counts["event"] == 1, counts
     live.drain()
     assert (
         live.s("SELECT status FROM public.event_outbox WHERE event_id=%s", f"match.ingested:{match['id']}:1")
@@ -221,9 +221,9 @@ def test_new_content_replaces_the_observation_atomically(live: Live) -> None:
     match = live.match(main.game_id)
     assert match["id"] == first["id"] and match["revision"] == 2 and match["ingest_job_id"] == job_id
     # Every row is the new document's: no fact of revision 1 survives.
-    values = sorted(row[0] for row in live.q("SELECT value FROM stats.fact WHERE match_id=%s", match["id"]))
+    values = sorted(row[0] for row in live.q("SELECT value FROM stats.fact_rows WHERE match_id=%s", match["id"]))
     assert values == sorted(float(f["value"]) for f in second_doc["facts"]), values
-    assert live.children(match["id"])["fact"] == len(second_doc["facts"])
+    assert live.children(match["id"])["fact_rows"] == len(second_doc["facts"])
     # The superseded job no longer claims the game.
     old = live.get_job("off_ok", live.s("SELECT id FROM stats.ingest_job WHERE external_id='main-1'")).json()
     assert old["status"] == "done" and old.get("binding") is None

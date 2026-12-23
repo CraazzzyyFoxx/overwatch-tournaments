@@ -599,7 +599,7 @@ class UserMergeService:
             counts[reference_key] = int(result.scalar_one())
         counts["players.user.auth_user_id"] = await self._count_auth_links(session, source_user_id)
         members = select(models.WorkspaceMember.id).where(models.WorkspaceMember.player_id == source_user_id)
-        player, fact, event = models.StatsMatchPlayer, models.StatsFact, models.StatsEvent
+        player, event = models.StatsMatchPlayer, models.StatsEvent
         counts["stats_matches"] = int(
             await session.scalar(
                 select(func.count(sa.distinct(player.match_id))).where(
@@ -610,10 +610,26 @@ class UserMergeService:
         )
         for key, model, predicate in (
             ("stats_players", player, player.workspace_member_id.in_(members)),
-            ("stats_facts", fact, fact.workspace_member_id.in_(members)),
             ("stats_events", event, sa.or_(event.actor_member_id.in_(members), event.target_member_id.in_(members))),
         ):
             counts[key] = int(await session.scalar(select(func.count()).select_from(model).where(predicate)) or 0)
+        # One per observed stat, rounds included. Through the player's matches: ``round_line`` has no index by member.
+        for line in (models.StatsMatchLine, models.StatsRoundLine):
+            observed = func.sum(func.cardinality(func.array_remove(line.values, sa.null())))
+            counts["stats_facts"] += int(
+                await session.scalar(
+                    select(observed)
+                    .select_from(player)
+                    .join(
+                        line,
+                        sa.and_(
+                            line.match_id == player.match_id, line.workspace_member_id == player.workspace_member_id
+                        ),
+                    )
+                    .where(player.workspace_member_id.in_(members))
+                )
+                or 0
+            )
         return counts
 
     async def _count_workspace_member_rows_for_source(

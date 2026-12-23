@@ -759,7 +759,8 @@ def test_native_hero_thresholds_and_distinct_denominators(
 ) -> None:
     """Strict >60 per-match eligibility differs from the >=600 population gate."""
     from shared.models.stats.defs import StatDef
-    from shared.models.stats.match import StatsFact
+    from shared.models.stats.match import fact_rows
+    from shared.testing.facts import put_facts
 
     url, ids = stats_parity_database
 
@@ -774,22 +775,20 @@ def test_native_hero_thresholds_and_distinct_denominators(
                     )
                 )
             ).scalar_one()
-            facts = StatsFact.__table__
-            where = (
-                facts.c.workspace_member_id == ids["member"],
-                facts.c.segment == 0,
-                facts.c.entity_id.is_not(None),
-                facts.c.stat_id == stat_id,
-            )
-            await session.execute(sa.update(facts).where(*where).values(value=0))
-            await session.execute(
-                sa.update(facts)
-                .where(
-                    *where,
-                    facts.c.match_id == ids["match"],
-                    facts.c.entity_id == ids["hero"],
+            played = (
+                await session.execute(
+                    sa.select(fact_rows).where(
+                        fact_rows.c.workspace_member_id == ids["member"],
+                        fact_rows.c.segment == 0,
+                        fact_rows.c.entity_id.is_not(None),
+                        fact_rows.c.stat_id == stat_id,
+                    )
                 )
-                .values(value=seconds)
+            ).mappings()
+            subject = (ids["match"], ids["hero"])
+            await session.run_sync(
+                put_facts,
+                [{**row, "value": seconds if (row["match_id"], row["entity_id"]) == subject else 0} for row in played],
             )
             rows = await users.profile.get_statistics_by_heroes(
                 session,
@@ -876,7 +875,8 @@ def test_native_mvp_reads_impact_rank_only(
     stats_parity_database: tuple[str, dict[str, int]],
 ) -> None:
     from shared.models.stats.defs import StatDef
-    from shared.models.stats.match import StatsFact
+    from shared.models.stats.match import fact_rows
+    from shared.testing.facts import put_facts
 
     url, ids = stats_parity_database
 
@@ -888,19 +888,27 @@ def test_native_mvp_reads_impact_rank_only(
                     StatDef.discipline == "overwatch", StatDef.code == enums.LogStatsName.ImpactRank.value
                 )
             )
-            facts = StatsFact.__table__
-            whole = (
-                facts.c.workspace_member_id == ids["member"],
-                facts.c.segment == 0,
-                facts.c.entity_id.is_(None),
-                facts.c.stat_id == impact_id,
+            ranked = (
+                (
+                    await session.execute(
+                        sa.select(fact_rows).where(
+                            fact_rows.c.workspace_member_id == ids["member"],
+                            fact_rows.c.segment == 0,
+                            fact_rows.c.entity_id.is_(None),
+                            fact_rows.c.stat_id == impact_id,
+                        )
+                    )
+                )
+                .mappings()
+                .all()
             )
+            (placement,) = [row for row in ranked if row["match_id"] == ids["match"]]
             # One subject match isolates the placement from unrelated career history.
-            await session.execute(sa.delete(facts).where(*whole, facts.c.match_id != ids["match"]))
+            await session.run_sync(put_facts, [{**row, "value": None} for row in ranked if row is not placement])
             tournament = await session.get(models.Tournament, ids["tournament"])
             assert tournament is not None
             for expected in (2, 1):
-                await session.execute(sa.update(facts).where(*whole).values(value=expected))
+                await session.run_sync(put_facts, [{**placement, "value": expected}])
                 row = await statistics_queries.get_tournament_mvp_stat_for_user(session, tournament, ids["player"])
                 assert row is not None and row.value == expected
                 ranks = await statistics_queries.get_tournament_ranks(session, tournament.id, [enums.LogStatsName.KDA])
@@ -920,7 +928,7 @@ def test_native_mvp_reads_impact_rank_only(
                 )
                 assert [encounter.id for encounter in page.results] == ([ids["encounter"]] if expected == 1 else [])
             # No rank fact: no placement, never a zero.
-            await session.execute(sa.delete(facts).where(*whole))
+            await session.run_sync(put_facts, [{**placement, "value": None}])
             assert await statistics_queries.get_tournament_mvp_stat_for_user(session, tournament, ids["player"]) is None
             await session.rollback()
 
@@ -998,7 +1006,7 @@ def test_native_ow_readers_exclude_same_player_foreign_discipline(
     stats_parity_database: tuple[str, dict[str, int]],
     workspace_scoped: bool,
 ) -> None:
-    from shared.models.stats.match import StatsFact
+    from shared.models.stats.match import fact_rows
     from shared.testing.stats_parity import seed_native_sentinel
 
     url, ids = stats_parity_database
@@ -1069,10 +1077,10 @@ def test_native_ow_readers_exclude_same_player_foreign_discipline(
             assert (
                 await session.scalar(
                     sa.select(sa.func.count())
-                    .select_from(StatsFact)
+                    .select_from(fact_rows)
                     .where(
-                        StatsFact.match_id == ids["match_lol"],
-                        StatsFact.workspace_member_id == ids["member"],
+                        fact_rows.c.match_id == ids["match_lol"],
+                        fact_rows.c.workspace_member_id == ids["member"],
                     )
                 )
                 == 4
@@ -1294,38 +1302,30 @@ def test_unbound_history_survives_retired_seats_and_roster_changes(stats_parity_
     asyncio.run(run())
 
 
-def test_native_match_hero_arrays_ignore_fact_insertion_order(
+def test_native_match_hero_arrays_ignore_line_insertion_order(
     stats_parity_database: tuple[str, dict[str, int]],
 ) -> None:
     """Both match-list consumers order their complete character arrays explicitly."""
-    from shared.models.stats import StatDef, StatsFact
+    from shared.models.stats import StatsMatchLine
 
     url, ids = stats_parity_database
 
     async def run() -> None:
         async with _database_session(url) as session:
-            playtime_id = await session.scalar(
-                sa.select(StatDef.id).where(
-                    StatDef.discipline == "overwatch",
-                    StatDef.code == enums.LogStatsName.HeroTimePlayed.value,
-                )
-            )
-            facts = StatsFact.__table__
+            lines = StatsMatchLine.__table__
             grain = sa.and_(
-                facts.c.match_id == ids["match"],
-                facts.c.segment == 0,
-                facts.c.workspace_member_id == ids["member"],
-                facts.c.stat_id == playtime_id,
-                facts.c.entity_id.in_([ids["hero"], ids["hero_other"]]),
+                lines.c.match_id == ids["match"],
+                lines.c.workspace_member_id == ids["member"],
+                lines.c.entity_id.in_([ids["hero"], ids["hero_other"]]),
             )
             rows = (
-                (await session.execute(sa.select(facts).where(grain).order_by(facts.c.entity_id.desc())))
+                (await session.execute(sa.select(lines).where(grain).order_by(lines.c.entity_id.desc())))
                 .mappings()
                 .all()
             )
             assert len(rows) == 2
-            await session.execute(facts.delete().where(grain))
-            await session.execute(facts.insert(), [dict(row) for row in rows])
+            await session.execute(lines.delete().where(grain))
+            await session.execute(lines.insert(), [dict(row) for row in rows])
             paginated, _ = await users.encounters.get_user_encounters_paginated(
                 session,
                 ids["player"],
@@ -1352,11 +1352,13 @@ def test_native_match_hero_arrays_ignore_fact_insertion_order(
     asyncio.run(run())
 
 
-def test_native_reductions_ignore_physical_fact_order(
+def test_native_reductions_ignore_physical_line_order(
     stats_parity_database: tuple[str, dict[str, int]],
 ) -> None:
     """Equal observations have one binary64 result, independent of heap insertion."""
-    from shared.models.stats import StatDef, StatsFact, StatsMatch
+    from shared.models.stats import StatDef, StatsMatch, StatsMatchLine
+    from shared.models.stats.match import fact_rows
+    from shared.testing.facts import put_facts
 
     url, ids = stats_parity_database
 
@@ -1373,20 +1375,20 @@ def test_native_reductions_ignore_physical_fact_order(
                     )
                 ).all()
             )
-            facts = StatsFact.__table__
-            grain = sa.and_(
-                facts.c.workspace_member_id == ids["member_away"],
-                facts.c.entity_id == ids["hero_other"],
-                facts.c.segment == 0,
-                facts.c.stat_id.in_(definitions),
-            )
-            rows = [
+            observations = [
                 dict(row)
                 for row in (
-                    await session.execute(sa.select(facts).where(grain).order_by(facts.c.match_id, facts.c.stat_id))
+                    await session.execute(
+                        sa.select(fact_rows).where(
+                            fact_rows.c.workspace_member_id == ids["member_away"],
+                            fact_rows.c.entity_id == ids["hero_other"],
+                            fact_rows.c.segment == 0,
+                            fact_rows.c.stat_id.in_(definitions),
+                        )
+                    )
                 ).mappings()
             ]
-            match_ids = sorted({row["match_id"] for row in rows})
+            match_ids = sorted({row["match_id"] for row in observations})
             assert len(match_ids) >= 3
             values = dict(
                 zip(
@@ -1402,8 +1404,13 @@ def test_native_reductions_ignore_physical_fact_order(
             for match_id in reversed(match_ids):
                 reverse += values[match_id]
             assert expected.hex() != reverse.hex()  # The fixture actually exposes unordered addition.
-            for row in rows:
-                row["value"] = values[row["match_id"]]
+            await session.run_sync(put_facts, [{**row, "value": values[row["match_id"]]} for row in observations])
+            lines = StatsMatchLine.__table__
+            grain = sa.and_(lines.c.workspace_member_id == ids["member_away"], lines.c.entity_id == ids["hero_other"])
+            rows = [
+                dict(row)
+                for row in (await session.execute(sa.select(lines).where(grain).order_by(lines.c.match_id))).mappings()
+            ]
             durations = dict(
                 (
                     await session.execute(
@@ -1418,8 +1425,8 @@ def test_native_reductions_ignore_physical_fact_order(
                 denominator += durations[match_id]
             observed = []
             for physical_rows in (rows, list(reversed(rows))):
-                await session.execute(facts.delete().where(grain))
-                await session.execute(facts.insert(), physical_rows)
+                await session.execute(lines.delete().where(grain))
+                await session.execute(lines.insert(), physical_rows)
                 profile = await users.profile.get_statistics_by_heroes(
                     session,
                     ids["player_away"],

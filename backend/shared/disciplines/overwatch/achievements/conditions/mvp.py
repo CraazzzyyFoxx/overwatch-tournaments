@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
-from shared.repository.stats_queries import match_context, player_facts
+from shared.repository.stats_queries import match_context, player_lines, stat_value
 
 from . import ResultSet, register, stat_param
 from .stat_threshold import OPERATORS
@@ -56,30 +56,22 @@ async def execute(
     sort_order = params.get("sort_order", "auto")  # "asc", "desc", or "auto"
     op_fn = OPERATORS[op]
 
-    # Step 1: Per-match per-player aggregated stat
-    facts = player_facts(discipline="overwatch")
-    player_stats = (
-        sa.select(
-            facts.c.match_id,
-            facts.c.workspace_member_id,
-            facts.c.encounter_team_id,
-            sa.func.sum(facts.c.value).label("stat_value"),
-        )
-        .where(
-            facts.c.stat_code == stat,
-            facts.c.segment == 0,
-            facts.c.entity_id.is_(None),
-            facts.c.workspace_id == context.workspace_id,
-        )
-        .group_by(
-            facts.c.match_id,
-            facts.c.workspace_member_id,
-            facts.c.encounter_team_id,
-        )
+    # Step 1: Per-match per-player stat; who has none is not ranked
+    lines = player_lines(discipline="overwatch")
+    measured = stat_value(lines.c["values"], stat, discipline="overwatch")
+    player_stats = sa.select(
+        lines.c.match_id,
+        lines.c.workspace_member_id,
+        lines.c.encounter_team_id,
+        measured.label("stat_value"),
+    ).where(
+        measured.is_not(None),
+        lines.c.entity_id.is_(None),
+        lines.c.workspace_id == context.workspace_id,
     )
 
     if context.tournament:
-        player_stats = player_stats.where(facts.c.tournament_id == context.tournament.id)
+        player_stats = player_stats.where(lines.c.tournament_id == context.tournament.id)
 
     ps = player_stats.subquery("ps")
 

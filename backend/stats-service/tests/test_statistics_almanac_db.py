@@ -21,7 +21,7 @@ from shared.services.user_cache import RECORDS_GENERATIONS
 from shared.testing import create_test_async_engine, ensure_test_postgres
 from src import schemas
 from src.services.statistics.service import statistics
-from tests.encounter_seed import seed_encounter, seed_scoring_rule
+from tests.encounter_seed import add_observed_game, seed_encounter, seed_scoring_rule
 
 OW = "overwatch"
 DAY = datetime(2025, 1, 1, tzinfo=UTC)
@@ -252,6 +252,60 @@ class StatisticsAlmanacTest(IsolatedAsyncioTestCase):
         # No upset, title, final or parsed log: only the streak has data, in either game scope.
         self.assertEqual(list(await self._records()), ["win_streak"])
         self.assertEqual(list(await self._records(None)), ["win_streak"])
+
+    async def test_map_records_take_the_best_public_total_and_the_newest_map_on_a_tie(self) -> None:
+        stat = enums.LogStatsName
+        arena = await self._entity("map", "arena", await self._entity("mode", "mode"))
+        hero = await self._entity("character", "hero")
+        hidden = await self._tournament("hidden")
+        hidden.is_hidden = True
+
+        async def play(tournament: models.Tournament, label: str, *observations: tuple) -> int:
+            home = await self._team(tournament, f"{label}H", ("x", 1000))
+            away = await self._team(tournament, f"{label}A", ("y", 1000))
+            encounter = await self._series(tournament, home, away, (1, 0))
+            members = {key: (await self._member(key)).id for key in "xy"}
+            await self.session.run_sync(
+                add_observed_game,
+                encounter_id=encounter.id,
+                map_entity_id=arena.id,
+                position=1,
+                duration_s=600,
+                scores=(1, 0),
+                observations=[
+                    (members[key], 1 if key == "x" else 2, entity, code, value)
+                    for key, entity, code, value in observations
+                ],
+            )
+            return encounter.id
+
+        old = await play(
+            await self._tournament("old"),
+            "o",
+            ("x", None, stat.Eliminations, 30),
+            ("x", None, stat.HealingDealt, 500),
+            ("x", None, stat.ImpactRank, 1),
+            ("y", None, stat.ImpactRank, 2),
+        )
+        new = await play(
+            await self._tournament("new"),
+            "n",
+            ("x", None, stat.Eliminations, 10),
+            ("y", None, stat.Eliminations, 30),
+            ("y", hero.id, stat.Eliminations, 99),
+            ("x", None, stat.ImpactRank, 1),
+        )
+        await play(hidden, "h", ("y", None, stat.Eliminations, 1000), ("y", None, stat.ImpactRank, 1))
+
+        records = await self._records()
+        found = {
+            code: (records[code].value, records[code].player.id, records[code].encounter_id)
+            for code in ("eliminations", "healing", "most_mvps")
+        }
+        x, y = self.users["x"].id, self.users["y"].id
+        self.assertEqual(found, {"eliminations": (30, y, new), "healing": (500, x, old), "most_mvps": (2, x, None)})
+        # Nobody was observed doing these: no record, never a zero.
+        self.assertTrue({"hero_damage", "damage_blocked", "solo_kills"}.isdisjoint(records))
 
     # ---- maps ---------------------------------------------------------------------
 

@@ -1439,6 +1439,7 @@ def stats_parity_database(stats_parity_template: tuple[str, dict[str, int]]) -> 
 def seed_native_sentinel(conn: Connection, ids: dict[str, int]) -> None:
     """Foreign-discipline data added only AFTER the legacy transfer proof."""
     from shared.disciplines import discipline
+    from shared.testing.facts import put_facts
 
     dimension = discipline("lol").rated_dimension
     dimension_id = conn.scalar(
@@ -1620,28 +1621,28 @@ def seed_native_sentinel(conn: Connection, ids: dict[str, int]) -> None:
             handle_snapshot=f"P4{side}#EUW",
             observed_role_id=ids["role_lol"],
         )
-        _insert(
-            conn,
-            "stats.fact",
-            match_id=ids["match_lol"],
-            segment=0,
-            encounter_team_id=seat,
-            stat_id=ids["stat_lol_score"],
-            value=float(slot),
-        )
-    for entity in (None, ids["hero_lol"]):
-        for code, value in (("hero_damage_dealt", 1_000_000.0), ("hero_time_played", 600.0)):
-            _insert(
-                conn,
-                "stats.fact",
-                match_id=ids["match_lol"],
-                segment=0,
-                encounter_team_id=ids["encounter_team_lol_home"],
-                workspace_member_id=ids["member"],
-                entity_id=entity,
-                stat_id=ids[f"stat_lol_{code}"],
-                value=value,
-            )
+    facts = [
+        {
+            "match_id": ids["match_lol"],
+            "encounter_team_id": ids[f"encounter_team_lol_{side}"],
+            "stat_id": ids["stat_lol_score"],
+            "value": float(slot),
+        }
+        for slot, side in ((1, "home"), (2, "away"))
+    ]
+    facts += [
+        {
+            "match_id": ids["match_lol"],
+            "encounter_team_id": ids["encounter_team_lol_home"],
+            "workspace_member_id": ids["member"],
+            "entity_id": entity,
+            "stat_id": ids[f"stat_lol_{code}"],
+            "value": value,
+        }
+        for entity in (None, ids["hero_lol"])
+        for code, value in (("hero_damage_dealt", 1_000_000.0), ("hero_time_played", 600.0))
+    ]
+    put_facts(conn, facts)
     _insert(
         conn,
         "stats.event",

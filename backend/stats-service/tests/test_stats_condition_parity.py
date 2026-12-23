@@ -30,6 +30,7 @@ from shared.models.achievements.achievement import (
     EvaluationRunTrigger,
 )
 from shared.services.achievements import evaluator
+from shared.testing.facts import put_facts
 from src.services.achievement.engine.runner import AchievementEvaluationRunnerService
 from src.services.achievement.rule_service import AchievementRuleService
 
@@ -407,13 +408,16 @@ def test_match_mvp_check_defaults_to_impact_rank_ascending(stats_parity_database
                 stat_id = sa.select(models.StatDef.id).where(
                     models.StatDef.discipline == "overwatch", models.StatDef.code == "impact_rank"
                 )
-                await session.execute(
-                    sa.delete(models.StatsFact).where(
-                        models.StatsFact.match_id == ids["match_otp_1"],
-                        models.StatsFact.workspace_member_id == member,
-                        models.StatsFact.stat_id.in_(stat_id),
+                ranks = (
+                    await session.execute(
+                        sa.select(models.fact_rows).where(
+                            models.fact_rows.c.match_id == ids["match_otp_1"],
+                            models.fact_rows.c.workspace_member_id == member,
+                            models.fact_rows.c.stat_id.in_(stat_id),
+                        )
                     )
-                )
+                ).mappings()
+                await session.run_sync(put_facts, [{**row, "value": None} for row in ranks])
                 unranked = awarded(await mvp())
                 assert ids["player_away"] in unranked and ids["player"] not in unranked
         finally:
@@ -1040,7 +1044,6 @@ def test_weighted_rank_reduction_is_stable_across_scopes_and_join_plans(stats_pa
                                 time.c.match_id == rate.c.match_id,
                                 time.c.workspace_member_id == rate.c.workspace_member_id,
                                 time.c.encounter_team_id == rate.c.encounter_team_id,
-                                time.c.segment == 0,
                                 time.c.entity_id.is_(None),
                                 time.c.stat_code == "hero_time_played",
                             ),
@@ -1048,7 +1051,6 @@ def test_weighted_rank_reduction_is_stable_across_scopes_and_join_plans(stats_pa
                         .where(
                             rate.c.workspace_id == ids["workspace"],
                             rate.c.stat_code == "kd",
-                            rate.c.segment == 0,
                             rate.c.entity_id.is_(None),
                         )
                         .order_by(rate.c.match_id, rate.c.workspace_member_id)

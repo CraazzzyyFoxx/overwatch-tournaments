@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from shared import models
+from shared.models.stats.match import fact_rows
 from shared.repository.stats_queries import match_context, team_scores
 from shared.services.person_display import game_handle_of
 
@@ -95,7 +96,7 @@ class ParticipantContext:
     source_position: int
     #: The bound game's official line; ``None`` when the match is unbound or the game has no line for this seat.
     result: models.EncounterGameTeam | None
-    #: Observed segment-0 facts with NULL member and entity, by stat code; an absent key is missing, never zero.
+    #: The team's own whole-match stats (``match_team.values``) by stat code; an absent key is missing, never zero.
     team_facts: Mapping[str, float]
 
 
@@ -169,7 +170,7 @@ async def get_match_reads(
         return {}
     ids = [row[0].id for row in rows]
     mt, et, gt = models.StatsMatchTeam, models.EncounterTeam, models.EncounterGameTeam
-    fact, stat = models.StatsFact, models.StatDef
+    stat = models.StatDef
     seats: dict[int, list[tuple[models.EncounterTeam, int]]] = {}
     for match_id, source_position, seat in await session.execute(
         sa.select(mt.match_id, mt.source_position, et)
@@ -189,18 +190,12 @@ async def get_match_reads(
     )
     team_facts: dict[tuple[int, int], dict[str, float]] = {}
     for match_id, encounter_team_id, code, value in await session.execute(
-        sa.select(fact.match_id, fact.encounter_team_id, stat.code, fact.value)
-        .select_from(fact)
-        .join(m, m.id == fact.match_id)
-        .join(stat, sa.and_(stat.id == fact.stat_id, stat.discipline == m.discipline))
-        .join(mt, sa.and_(mt.match_id == fact.match_id, mt.encounter_team_id == fact.encounter_team_id))
-        .where(
-            fact.match_id.in_(ids),
-            fact.segment == 0,
-            fact.workspace_member_id.is_(None),
-            fact.entity_id.is_(None),
-        )
-        .order_by(fact.match_id, fact.encounter_team_id, stat.code)
+        sa.select(mt.match_id, mt.encounter_team_id, stat.code, mt.values[stat.slot])
+        .select_from(mt)
+        .join(m, m.id == mt.match_id)
+        .join(stat, stat.discipline == m.discipline)
+        .where(mt.match_id.in_(ids), mt.values[stat.slot].is_not(None))
+        .order_by(mt.match_id, mt.encounter_team_id, stat.code)
     ):
         team_facts.setdefault((match_id, encounter_team_id), {})[code] = float(value)
     return {
@@ -304,7 +299,7 @@ async def get_match_facts(session: AsyncSession, *, match_ids: Sequence[int]) ->
     """
     if not match_ids:
         return []
-    f, m, d, mt = models.StatsFact, models.StatsMatch, models.StatDef, models.StatsMatchTeam
+    f, m, d, mt = fact_rows.c, models.StatsMatch, models.StatDef, models.StatsMatchTeam
     wm, entity = models.WorkspaceMember, aliased(models.CatalogEntity, name="entity")
     return (
         await session.execute(
@@ -318,7 +313,7 @@ async def get_match_facts(session: AsyncSession, *, match_ids: Sequence[int]) ->
                 f.value,
                 entity,
             )
-            .select_from(f)
+            .select_from(fact_rows)
             .join(m, m.id == f.match_id)
             .join(d, sa.and_(d.id == f.stat_id, d.discipline == m.discipline))
             .join(mt, sa.and_(mt.match_id == f.match_id, mt.encounter_team_id == f.encounter_team_id))

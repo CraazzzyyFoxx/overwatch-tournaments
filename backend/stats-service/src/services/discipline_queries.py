@@ -1,6 +1,7 @@
 """Statistics SQL bound to one discipline's native facts.
 
-Every stat reader of the user/hero/statistics surfaces reads ``player_facts``/``match_context`` of exactly one game.
+Every stat reader of the user/hero/statistics surfaces reads ``player_lines``/``player_facts``/``match_context`` of
+exactly one game.
 That game is the request's (or the owning tournament's) ``discipline`` and is fixed at construction (an unbound
 reader lists match headers of every game, never facts), never a module default: ``Queries.of("lol")`` can only ever
 see League facts, and a game that declares none reads as empty.
@@ -13,13 +14,13 @@ import typing
 
 import sqlalchemy as sa
 
-from shared.repository.stats_queries import match_context, player_facts
+from shared.repository.stats_queries import match_context, player_facts, player_lines
 
 __all__ = ("DisciplineQueries",)
 
 
 class DisciplineQueries:
-    """Base of the query classes: ``self._facts`` / ``self._matches`` of ``discipline``.
+    """Base of the query classes: ``self._lines`` / ``self._facts`` / ``self._matches`` of ``discipline``.
 
     ``DisciplineQueries()`` (no discipline) is for the few methods that touch no game data (user lookups by id or
     name) and for cross-game list reads, which narrow with :meth:`discipline_filter`; reading the fact subqueries of
@@ -44,6 +45,10 @@ class DisciplineQueries:
     def discipline_filter(self, column: sa.ColumnElement[str]) -> tuple[sa.ColumnElement[bool], ...]:
         """``column == discipline`` when bound; nothing when unbound (a cross-game read: every game's rows)."""
         return () if self._discipline is None else (column == self._discipline,)
+
+    @functools.cached_property
+    def _lines(self) -> sa.Subquery:
+        return player_lines(discipline=self.discipline)
 
     @functools.cached_property
     def _facts(self) -> sa.Subquery:

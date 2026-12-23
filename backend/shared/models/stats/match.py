@@ -1,9 +1,9 @@
-"""Native observation tables. Fact identity is natural and nullable, never a physical PK."""
+"""Native observation tables. A line's identity is natural and nullable, never a physical PK."""
 
 from datetime import datetime
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, column_property, mapped_column
 
 from shared.core import db
@@ -14,9 +14,11 @@ __all__ = (
     "StatsMatchTeam",
     "StatsMatchPlayer",
     "StatsSegment",
-    "StatsFact",
+    "StatsMatchLine",
+    "StatsRoundLine",
     "StatsEvent",
     "StatsBaseline",
+    "fact_rows",
     "mv_entity_global_stats",
 )
 
@@ -29,6 +31,23 @@ mv_entity_global_stats = sa.table(
     sa.column("best_value", sa.Double()),
     sa.column("avg", sa.Double()),
     sa.column("metadata", JSONB()),
+    schema="stats",
+)
+
+# The view that unpacks every ``values`` array back into one row per stat (migration ``statline01``): the whole-match,
+# round and team grains together, inactive stats included. For people, evidence and reads of single matches; a read
+# over many matches takes the arrays themselves (``shared.repository.stats_queries``). Its own MetaData: not a table.
+fact_rows = sa.Table(
+    "fact_rows",
+    sa.MetaData(),
+    sa.Column("match_id", sa.BigInteger(), nullable=False),
+    sa.Column("segment", sa.SmallInteger(), nullable=False, default=0),
+    sa.Column("encounter_team_id", sa.BigInteger(), nullable=False),
+    sa.Column("workspace_member_id", sa.BigInteger(), nullable=True),
+    sa.Column("entity_id", sa.BigInteger(), nullable=True),
+    sa.Column("entity_kind", sa.String(16), nullable=False, default="character"),
+    sa.Column("stat_id", sa.SmallInteger(), nullable=False),
+    sa.Column("value", sa.Double(), nullable=False),
     schema="stats",
 )
 
@@ -145,6 +164,8 @@ class StatsMatchTeam(db.Base):
     encounter_id: Mapped[int] = mapped_column(sa.BigInteger())
     encounter_team_id: Mapped[int] = mapped_column(sa.BigInteger())
     source_position: Mapped[int] = mapped_column(sa.Integer())
+    #: The team's own whole-match stats by ``stat_def.slot`` (see :class:`StatsMatchLine`); NULL = none observed.
+    values: Mapped[list[float | None] | None] = mapped_column(ARRAY(sa.Double()), nullable=True)
 
 
 class StatsMatchPlayer(db.Base):
@@ -194,14 +215,14 @@ class StatsSegment(db.Base):
     attrs: Mapped[dict] = mapped_column(JSONB(), default=dict, server_default=sa.text("'{}'::jsonb"))
 
 
-class StatsFact(db.Base):
-    __tablename__ = "fact"
-    __table_args__ = (
-        sa.CheckConstraint("entity_kind = 'character'", name="ck_fact_entity_kind"),
+def _line_keys(table: str) -> tuple[sa.SchemaItem, ...]:
+    """What every line table refers to: the observed team, the player in it and the character."""
+    return (
+        sa.CheckConstraint("entity_kind = 'character'", name=f"ck_{table}_entity_kind"),
         sa.ForeignKeyConstraint(
             ["match_id", "encounter_team_id"],
             ["stats.match_team.match_id", "stats.match_team.encounter_team_id"],
-            name="fk_fact_team",
+            name=f"fk_{table}_team",
             ondelete="CASCADE",
             deferrable=True,
             initially="DEFERRED",
@@ -209,7 +230,7 @@ class StatsFact(db.Base):
         sa.ForeignKeyConstraint(
             ["match_id", "workspace_member_id"],
             ["stats.match_player.match_id", "stats.match_player.workspace_member_id"],
-            name="fk_fact_player",
+            name=f"fk_{table}_player",
             ondelete="CASCADE",
             deferrable=True,
             initially="DEFERRED",
@@ -217,71 +238,78 @@ class StatsFact(db.Base):
         sa.ForeignKeyConstraint(
             ["entity_id", "entity_kind"],
             ["catalog.entity.id", "catalog.entity.kind"],
-            name="fk_fact_entity",
+            name=f"fk_{table}_entity",
             ondelete="RESTRICT",
+        ),
+    )
+
+
+class StatsMatchLine(db.Base):
+    """Everything one player did in one whole match: in total (``entity_id IS NULL``) or on one character.
+
+    ``values[slot]`` is the stat whose ``stat_def.slot`` that is in the match's game, 1-based like every PostgreSQL
+    array; NULL, or a slot past the end, is a stat nobody observed, never a zero. A line exists only while it holds a
+    value. ``workspace_member_id`` is NULL on a team's own per-character line; a team's totals are
+    ``stats.match_team.values``. The rounds are in :class:`StatsRoundLine`, so no read here needs a segment filter.
+    """
+
+    __tablename__ = "match_line"
+    __table_args__ = (
+        *_line_keys("match_line"),
+        sa.CheckConstraint(
+            "workspace_member_id IS NOT NULL OR entity_id IS NOT NULL", name="ck_match_line_not_team_total"
         ),
         sa.UniqueConstraint(
             "match_id",
-            "segment",
-            "encounter_team_id",
             "workspace_member_id",
             "entity_id",
-            "stat_id",
-            name="uq_fact",
+            "encounter_team_id",
+            name="uq_match_line",
             postgresql_nulls_not_distinct=True,
         ),
-        # Covering (index-only) per-member reads: a member's rows are scattered over the whole heap, and reading them
-        # there was thousands of random pages per profile on a cold cache (see migration factcover01).
-        sa.Index(
-            "ix_fact_member_stat_cover",
-            "workspace_member_id",
-            "stat_id",
-            postgresql_include=["match_id", "encounter_team_id", "value"],
-            postgresql_where=sa.text("segment = 0 AND entity_id IS NULL"),
-        ),
-        sa.Index(
-            "ix_fact_member_entity_cover",
-            "workspace_member_id",
-            "entity_id",
-            "stat_id",
-            postgresql_include=["match_id", "encounter_team_id", "value"],
-            postgresql_where=sa.text("segment = 0 AND entity_id IS NOT NULL"),
-        ),
-        # One member's hero rows of one match, in (member, match, hero) order: the hero qualification window of
-        # ``mv_entity_global_stats`` (mvfast01) reads it presorted, and per-(match, member, hero) probes.
-        sa.Index(
-            "ix_fact_member_match_entity",
-            "workspace_member_id",
-            "match_id",
-            "entity_id",
-            "stat_id",
-            postgresql_include=["value", "encounter_team_id"],
-            postgresql_where=sa.text("segment = 0 AND entity_id IS NOT NULL"),
-        ),
-        sa.Index("ix_fact_match_member", "match_id", "workspace_member_id", "segment"),
-        # Highest single-map player totals per stat (the statistics records) without sorting every total.
-        sa.Index(
-            "ix_fact_stat_value_total",
-            "stat_id",
-            "value",
-            postgresql_where=sa.text("segment = 0 AND entity_id IS NULL AND workspace_member_id IS NOT NULL"),
-        ),
+        sa.Index("ix_match_line_member", "workspace_member_id", "entity_id"),
         {"schema": "stats"},
     )
     # SQLAlchemy needs an identity; PostgreSQL has ONLY the null-equal natural unique key. Core writes/read aggregates
     # must not use Session.get or the identity map for this nullable tuple.
-    __mapper_args__ = {
-        "primary_key": ["match_id", "segment", "encounter_team_id", "workspace_member_id", "entity_id", "stat_id"]
-    }
+    __mapper_args__ = {"primary_key": ["match_id", "workspace_member_id", "entity_id", "encounter_team_id"]}
 
     match_id: Mapped[int] = mapped_column(sa.BigInteger())
-    segment: Mapped[int] = mapped_column(sa.SmallInteger(), default=0, server_default="0")
     encounter_team_id: Mapped[int] = mapped_column(sa.BigInteger())
     workspace_member_id: Mapped[int | None] = mapped_column(sa.BigInteger(), nullable=True)
     entity_id: Mapped[int | None] = mapped_column(sa.BigInteger(), nullable=True)
     entity_kind: Mapped[str] = mapped_column(sa.String(16), default="character", server_default="character")
-    stat_id: Mapped[int] = mapped_column(sa.SmallInteger(), sa.ForeignKey("stats.stat_def.id", name="fk_fact_stat"))
-    value: Mapped[float] = mapped_column(sa.Double())
+    values: Mapped[list[float | None]] = mapped_column(ARRAY(sa.Double()))
+
+
+class StatsRoundLine(db.Base):
+    """:class:`StatsMatchLine` for one round (``segment`` >= 1); a team's round totals have neither member nor entity."""
+
+    __tablename__ = "round_line"
+    __table_args__ = (
+        *_line_keys("round_line"),
+        sa.CheckConstraint("segment >= 1", name="ck_round_line_segment"),
+        sa.UniqueConstraint(
+            "match_id",
+            "segment",
+            "workspace_member_id",
+            "entity_id",
+            "encounter_team_id",
+            name="uq_round_line",
+            postgresql_nulls_not_distinct=True,
+        ),
+        {"schema": "stats"},
+    )
+    # As on StatsMatchLine: an identity for SQLAlchemy only.
+    __mapper_args__ = {"primary_key": ["match_id", "segment", "workspace_member_id", "entity_id", "encounter_team_id"]}
+
+    match_id: Mapped[int] = mapped_column(sa.BigInteger())
+    encounter_team_id: Mapped[int] = mapped_column(sa.BigInteger())
+    workspace_member_id: Mapped[int | None] = mapped_column(sa.BigInteger(), nullable=True)
+    entity_id: Mapped[int | None] = mapped_column(sa.BigInteger(), nullable=True)
+    segment: Mapped[int] = mapped_column(sa.SmallInteger())
+    entity_kind: Mapped[str] = mapped_column(sa.String(16), default="character", server_default="character")
+    values: Mapped[list[float | None]] = mapped_column(ARRAY(sa.Double()))
 
 
 class StatsEvent(db.Base):

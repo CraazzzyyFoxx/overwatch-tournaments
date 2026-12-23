@@ -17,6 +17,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.dialects.sqlite import dialect as SQLiteDialect
 from sqlalchemy.dialects.sqlite.base import JSON as SQLiteJSON
+from sqlalchemy.dialects.sqlite.base import SQLiteCompiler
 from sqlalchemy.ext.compiler import compiles
 
 _installed = False
@@ -35,6 +36,13 @@ def install_postgres_type_shims() -> None:
     # ARRAY's DDL shim is not enough once a Python list default is inserted.
     # Use SQLite's JSON processors for binding and reading those test values too.
     SQLiteDialect.colspecs = {**SQLiteDialect.colspecs, ARRAY: SQLiteJSON}
+
+    # SQLite has no arrays: a stat's place in a ``values`` array (1-based) is a step into its JSON.
+    def _visit_getitem_binary(self, binary, operator, **kw):  # noqa: ANN001, ANN003, ANN202
+        array, place = self.process(binary.left, **kw), self.process(binary.right, **kw)
+        return f"json_extract({array}, '$[' || ({place} - 1) || ']')"
+
+    SQLiteCompiler.visit_getitem_binary = _visit_getitem_binary
 
     @compiles(JSONB, "sqlite")
     def _compile_jsonb_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202

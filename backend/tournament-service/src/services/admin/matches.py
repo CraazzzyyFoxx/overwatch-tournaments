@@ -12,7 +12,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core import pagination
 from shared.core.errors import BaseAPIException as HTTPException
-from shared.repository.stats_queries import match_context, player_facts
+from shared.repository.stats_queries import match_context
 from shared.repository.stats_reads import MatchReadContext, get_match_reads
 from shared.services.match_reads import match_header_fields
 from src import schemas
@@ -162,10 +162,14 @@ class AdminMatchesService:
                 encounter_options=[selectinload(models.Encounter.tournament)],
             )
         )[match_id]
-        facts = player_facts(discipline=read.match.discipline).c
+        facts = models.fact_rows.c
         statistics_count, max_segment = (
             await session.execute(
-                sa.select(sa.func.count(), sa.func.max(facts.segment)).where(facts.match_id == match_id)
+                sa.select(sa.func.count(), sa.func.max(facts.segment)).where(
+                    facts.match_id == match_id,
+                    # The players' statistics; a team's own facts (its score) are not counted.
+                    facts.workspace_member_id.is_not(None),
+                )
             )
         ).one()
         event, kind = models.StatsEvent, models.EventType

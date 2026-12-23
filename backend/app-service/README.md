@@ -170,7 +170,7 @@ There are no per-service migrations. All models live in one SQLAlchemy metadata 
 
 Profile merge also repoints `tournament.team.captain_id` and `stats.ingest_job.uploader_user_id`.
 Member-anchored tournament, registration and achievement references follow their resolved member.
-Native `stats.match_player`, `stats.fact` and both actor/target identities in `stats.event` move via
+Native `stats.match_player`, the observation lines and both actor/target identities in `stats.event` move via
 `StatsMatchRepository.merge_member_history`, within one workspace. Any same-match overlap is a
 409 `stats_member_history_conflict`, never a sum or deduplication. With no target membership, the
 source membership id is retained and its player identity changes; no member is fabricated.

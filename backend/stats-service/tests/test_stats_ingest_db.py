@@ -24,6 +24,7 @@ from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.disciplines.overwatch.enums import log_stats_index_map
+from shared.models.stats.match import fact_rows
 from shared.repository.catalog import CatalogAliasMissRepository
 from shared.repository.stats import IngestJobRepository, StatsMatchRepository
 from shared.rpc.identity import rehydrate_user
@@ -402,9 +403,9 @@ def test_actual_workshop_native_ingest_runs_as_a_non_owner_role(stats_parity_dat
                 scores = dict(
                     (
                         await session.execute(
-                            sa.select(models.StatsFact.encounter_team_id, models.StatsFact.value)
-                            .join(models.StatDef)
-                            .where(models.StatsFact.match_id == match.id, models.StatDef.code == "score")
+                            sa.select(fact_rows.c.encounter_team_id, fact_rows.c.value)
+                            .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
+                            .where(fact_rows.c.match_id == match.id, models.StatDef.code == "score")
                         )
                     ).all()
                 )
@@ -412,14 +413,14 @@ def test_actual_workshop_native_ingest_runs_as_a_non_owner_role(stats_parity_dat
                 raw_facts = (
                     await session.execute(
                         sa.select(
-                            models.StatsFact.segment,
-                            models.StatsFact.entity_id,
-                            models.StatsFact.value,
+                            fact_rows.c.segment,
+                            fact_rows.c.entity_id,
+                            fact_rows.c.value,
                         )
-                        .join(models.StatDef)
+                        .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
                         .where(
-                            models.StatsFact.match_id == match.id,
-                            models.StatsFact.workspace_member_id == env.members["IngestH0"],
+                            fact_rows.c.match_id == match.id,
+                            fact_rows.c.workspace_member_id == env.members["IngestH0"],
                             models.StatDef.code == enums.LogStatsName.Eliminations.value,
                         )
                     )
@@ -714,7 +715,7 @@ def test_history_reports_real_owner_binding_and_raw_state_for_historical_referen
     asyncio.run(run())
 
 
-@pytest.mark.parametrize("failure", ["fact_insert", "job_success"])
+@pytest.mark.parametrize("failure", ["line_insert", "job_success"])
 def test_reparse_failure_rolls_back_observations_success_outbox_and_evidence(
     stats_parity_database, monkeypatch, failure
 ):
@@ -726,8 +727,11 @@ def test_reparse_failure_rolls_back_observations_success_outbox_and_evidence(
             before = await snapshot(env, match.id)
             queued = await success_events(env)
             second = await upload(env, workshop(eliminations=1234567))
-            table = "stats.fact" if failure == "fact_insert" else "stats.ingest_job"
-            predicate = "value <> 1234567" if failure == "fact_insert" else f"id <> {second.id} OR status <> 'done'"
+            table, predicate = (
+                ("stats.match_line", '1234567 <> ALL("values")')
+                if failure == "line_insert"
+                else ("stats.ingest_job", f"id <> {second.id} OR status <> 'done'")
+            )
             async with env.admin.begin() as connection:
                 await connection.execute(
                     sa.text(f"ALTER TABLE {table} ADD CONSTRAINT ingest_force_failure CHECK ({predicate})")
@@ -771,10 +775,10 @@ def test_reparse_failure_rolls_back_observations_success_outbox_and_evidence(
                 )
                 assert set(
                     await session.scalars(
-                        sa.select(models.StatsFact.value)
-                        .join(models.StatDef)
+                        sa.select(fact_rows.c.value)
+                        .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
                         .where(
-                            models.StatsFact.match_id == match.id,
+                            fact_rows.c.match_id == match.id,
                             models.StatDef.code == enums.LogStatsName.Eliminations.value,
                         )
                     )
@@ -1251,17 +1255,17 @@ def test_native_validation_rejects_bad_observations_before_deleting_previous_rev
                 if bad_owner in {"foreign_stat", "foreign_entity"}:
                     await session.run_sync(seed_native_sentinel, env.fixture_ids.copy())
                 payload = {}
-                for name, model in (
-                    ("teams", models.StatsMatchTeam),
-                    ("players", models.StatsMatchPlayer),
-                    ("segments", models.StatsSegment),
-                    ("facts", models.StatsFact),
-                    ("events", models.StatsEvent),
+                for name, table in (
+                    ("teams", models.StatsMatchTeam.__table__),
+                    ("players", models.StatsMatchPlayer.__table__),
+                    ("segments", models.StatsSegment.__table__),
+                    ("facts", fact_rows),
+                    ("events", models.StatsEvent.__table__),
                 ):
                     payload[name] = [
                         dict(row)
                         for row in (
-                            await session.execute(sa.select(model.__table__).where(model.match_id == match.id))
+                            await session.execute(sa.select(table).where(table.c.match_id == match.id))
                         ).mappings()
                     ]
                 payload["teams"].sort(key=lambda row: row["source_position"])

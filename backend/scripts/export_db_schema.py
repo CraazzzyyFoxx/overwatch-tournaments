@@ -6,7 +6,7 @@ import re
 from collections import defaultdict
 from pathlib import Path
 
-from sqlalchemy import UniqueConstraint
+from sqlalchemy import DefaultClause, UniqueConstraint
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.schema import CreateIndex, CreateTable
 from sqlalchemy.sql.elements import TextClause
@@ -39,7 +39,8 @@ def ident(name: str) -> str:
 
 
 def compile_default(col) -> str | None:
-    if col.server_default is None or col.identity is not None:
+    # An identity or a value a trigger fills in has no expression to print.
+    if not isinstance(col.server_default, DefaultClause):
         return None
     arg = col.server_default.arg
     raw = str(arg.text) if isinstance(arg, TextClause) else str(arg)

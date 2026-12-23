@@ -8,7 +8,7 @@ from shared import models
 from shared.core import enums
 from shared.core.chrono import tournament_chrono_key
 from shared.repository import AnalyticsAlgorithmRepository, AnalyticsPlayerRepository, TeamRepository
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 from shared.services.workspace_scope import workspace_scope_filter
 from src.services.analytics.encounter_maps import seat_maps
 
@@ -79,21 +79,21 @@ class AnalyticsService:
             .group_by(match_seat.team_id)
         ).cte("player_matches")
 
-        facts = player_facts(discipline=discipline)
+        lines = player_lines(discipline=discipline)
+        points_value = stat_value(lines.c["values"], enums.LogStatsName.ImpactPoints.value, discipline=discipline)
         impact_points = (
             sa.select(
                 models.Player.id.label("player_id"),
-                sa.func.avg(facts.c.value).label("impact_points"),
+                sa.func.avg(points_value).label("impact_points"),
             )
             .select_from(models.Player)
-            .join(facts, facts.c.workspace_member_id == models.Player.workspace_member_id)
-            .join(models.Tournament, facts.c.tournament_id == models.Tournament.id)
+            .join(lines, lines.c.workspace_member_id == models.Player.workspace_member_id)
+            .join(models.Tournament, lines.c.tournament_id == models.Tournament.id)
             .where(
-                facts.c.tournament_team_id == models.Player.team_id,
-                facts.c.segment == 0,
-                facts.c.entity_id.is_(None),
-                facts.c.stat_code == enums.LogStatsName.ImpactPoints.value,
-                models.Player.tournament_id == facts.c.tournament_id,
+                lines.c.tournament_team_id == models.Player.team_id,
+                lines.c.entity_id.is_(None),
+                points_value.is_not(None),
+                models.Player.tournament_id == lines.c.tournament_id,
                 *workspace_scope_filter(workspace_id, workspace_ids),
             )
             .group_by(models.Player.id)

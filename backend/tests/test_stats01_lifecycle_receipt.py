@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+from test_stats01_upgrade import upgrade_database
 
 from scripts import stats01_reconcile as reconcile
 from shared.services.audit import record_audit
@@ -30,7 +31,6 @@ from shared.services.stats_evidence import (
     validate_transition,
 )
 from shared.testing.db import BEFORE_LEGACY_DROP
-from shared.testing.stats_parity import upgrade_database
 
 
 def test_codec_is_exact_recursive_and_timezone_independent():

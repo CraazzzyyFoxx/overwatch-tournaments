@@ -1,7 +1,7 @@
 // Anak Tournaments — PostgreSQL schema dumped from SQLAlchemy metadata.
 // Open in VS Code (DBML extension) or paste into https://dbdiagram.io
 // Runtime mappings only, not a complete physical-database dump.
-// Tables: 181
+// Tables: 182
 
 Project anak_tournaments {
   database_type: "PostgreSQL"
@@ -2655,24 +2655,6 @@ Table stats.event_type {
   }
 }
 
-Table stats.fact {
-  match_id bigint [not null]
-  segment smallint [not null, default: 0]
-  encounter_team_id bigint [not null]
-  workspace_member_id bigint
-  entity_id bigint
-  entity_kind VARCHAR(16) [not null, default: `character`]
-  stat_id smallint [not null]
-  value float8 [not null]
-  indexes {
-    (match_id, segment, encounter_team_id, workspace_member_id, entity_id, stat_id) [unique, name: "uq_fact"]
-    (match_id, workspace_member_id, segment) [name: "ix_fact_match_member"]
-    (workspace_member_id, entity_id, stat_id) [name: "ix_fact_member_entity_total"]
-    (workspace_member_id, stat_id) [name: "ix_fact_member_stat_total"]
-    (stat_id, value) [name: "ix_fact_stat_value_total"]
-  }
-}
-
 Table stats.ingest_job {
   id bigint [pk, increment]
   created_at timestamptz [not null, default: `now()`]
@@ -2759,6 +2741,19 @@ Table stats.match_fetch {
   }
 }
 
+Table stats.match_line {
+  match_id bigint [not null]
+  encounter_team_id bigint [not null]
+  workspace_member_id bigint
+  entity_id bigint
+  entity_kind VARCHAR(16) [not null, default: `character`]
+  values DOUBLE PRECISION[] [not null]
+  indexes {
+    (match_id, workspace_member_id, entity_id, encounter_team_id) [unique, name: "uq_match_line"]
+    (workspace_member_id, entity_id) [name: "ix_match_line_member"]
+  }
+}
+
 Table stats.match_player {
   match_id bigint [pk]
   encounter_team_id bigint [not null]
@@ -2794,9 +2789,23 @@ Table stats.match_team {
   encounter_id bigint [not null]
   encounter_team_id bigint [pk]
   source_position int [not null]
+  values DOUBLE PRECISION[]
   indexes {
     (match_id, source_position) [unique, name: "uq_match_team_source_position"]
     (encounter_team_id, encounter_id) [name: "ix_match_team_encounter_team"]
+  }
+}
+
+Table stats.round_line {
+  match_id bigint [not null]
+  encounter_team_id bigint [not null]
+  workspace_member_id bigint
+  entity_id bigint
+  segment smallint [not null]
+  entity_kind VARCHAR(16) [not null, default: `character`]
+  values DOUBLE PRECISION[] [not null]
+  indexes {
+    (match_id, segment, workspace_member_id, entity_id, encounter_team_id) [unique, name: "uq_round_line"]
   }
 }
 
@@ -2834,8 +2843,10 @@ Table stats.stat_def {
   stat_group VARCHAR(32)
   active boolean [not null, default: true]
   sort_order int [not null, default: 0]
+  slot smallint [not null]
   indexes {
     (discipline, code) [unique, name: "uq_stat_def_code"]
+    (discipline, slot) [unique, name: "uq_stat_def_slot"]
   }
 }
 
@@ -2843,13 +2854,14 @@ TableGroup stats {
   stats.discord_channel
   stats.event
   stats.event_type
-  stats.fact
   stats.ingest_job
   stats.match
   stats.match_fetch
+  stats.match_line
   stats.match_player
   stats.match_search
   stats.match_team
+  stats.round_line
   stats.segment
   stats.stat_baseline
   stats.stat_def
@@ -4049,13 +4061,6 @@ Ref: stats.event.related_entity_id > catalog.entity.id
 Ref: stats.event.entity_kind > catalog.entity.kind
 Ref: stats.event.entity_kind > catalog.entity.kind
 Ref: stats.event_type.discipline > catalog.discipline.code
-Ref: stats.fact.match_id > stats.match_player.match_id [delete: cascade]
-Ref: stats.fact.match_id > stats.match_team.match_id [delete: cascade]
-Ref: stats.fact.encounter_team_id > stats.match_team.encounter_team_id [delete: cascade]
-Ref: stats.fact.workspace_member_id > stats.match_player.workspace_member_id [delete: cascade]
-Ref: stats.fact.entity_id > catalog.entity.id [delete: restrict]
-Ref: stats.fact.entity_kind > catalog.entity.kind [delete: restrict]
-Ref: stats.fact.stat_id > stats.stat_def.id
 Ref: stats.ingest_job.workspace_id > workspace.id [delete: cascade]
 Ref: stats.ingest_job.discipline > catalog.discipline.code
 Ref: stats.ingest_job.uploader_user_id > players.user.id [delete: set null]
@@ -4080,6 +4085,12 @@ Ref: stats.match_fetch.hint_encounter_id > encounter.encounter.id [delete: casca
 Ref: stats.match_fetch.hint_encounter_game_id > encounter.game.id [delete: cascade]
 Ref: stats.match_fetch.requested_by_user_id > auth.user.id [delete: set null]
 Ref: stats.match_fetch.ingest_job_id > stats.ingest_job.id [delete: set null]
+Ref: stats.match_line.match_id > stats.match_player.match_id [delete: cascade]
+Ref: stats.match_line.match_id > stats.match_team.match_id [delete: cascade]
+Ref: stats.match_line.encounter_team_id > stats.match_team.encounter_team_id [delete: cascade]
+Ref: stats.match_line.workspace_member_id > stats.match_player.workspace_member_id [delete: cascade]
+Ref: stats.match_line.entity_id > catalog.entity.id [delete: restrict]
+Ref: stats.match_line.entity_kind > catalog.entity.kind [delete: restrict]
 Ref: stats.match_player.match_id > stats.match_team.match_id [delete: cascade]
 Ref: stats.match_player.encounter_team_id > stats.match_team.encounter_team_id [delete: cascade]
 Ref: stats.match_player.workspace_member_id > workspace_member.id
@@ -4091,6 +4102,12 @@ Ref: stats.match_team.match_id > stats.match.id [delete: cascade]
 Ref: stats.match_team.encounter_id > stats.match.encounter_id [delete: cascade]
 Ref: stats.match_team.encounter_id > encounter.team.encounter_id [delete: cascade]
 Ref: stats.match_team.encounter_team_id > encounter.team.id [delete: cascade]
+Ref: stats.round_line.match_id > stats.match_player.match_id [delete: cascade]
+Ref: stats.round_line.match_id > stats.match_team.match_id [delete: cascade]
+Ref: stats.round_line.encounter_team_id > stats.match_team.encounter_team_id [delete: cascade]
+Ref: stats.round_line.workspace_member_id > stats.match_player.workspace_member_id [delete: cascade]
+Ref: stats.round_line.entity_id > catalog.entity.id [delete: restrict]
+Ref: stats.round_line.entity_kind > catalog.entity.kind [delete: restrict]
 Ref: stats.segment.match_id > stats.match.id [delete: cascade]
 Ref: stats.stat_baseline.role_id > catalog.role.id
 Ref: stats.stat_baseline.stat_id > stats.stat_def.id

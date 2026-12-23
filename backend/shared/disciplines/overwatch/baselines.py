@@ -1,7 +1,7 @@
 """Native, discipline-scoped impact baselines: loading the inputs, the cached read and the atomic audited recompute.
 
 ``impact_v2`` (design §4): the aggregation itself is pure (``baseline_rows.build_baseline_rows``); this module reads
-the last year's per-hero segment-0 facts, kill feeds and rank quintiles, and replaces a formula version's rows.
+the last year's per-hero match lines, kill feeds and rank quintiles, and replaces a formula version's rows.
 Observation ownership and encounter snapshots are not rewritten.
 """
 
@@ -31,6 +31,7 @@ from shared.disciplines.overwatch.rank_quintiles import match_quintiles
 from shared.repository.baselines import StatBaselineRepository
 from shared.repository.roles import CatalogRoleRepository
 from shared.repository.stats import StatDefRepository
+from shared.repository.stats_queries import stat_value
 from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 
 __all__ = (
@@ -46,7 +47,7 @@ __all__ = (
 
 logger = logging.getLogger(__name__)
 _CACHE_TTL = "10m"
-#: Features read from the per-hero facts; the event features come from the kill feed.
+#: Features read from the per-hero lines; the event features come from the kill feed.
 _FACT_FEATURES = tuple(feature for feature in IMPACT_FEATURES if feature not in EVENT_STATS)
 _FACT_CODES = {enums.LogStatsName[name].value: name for name in (*_FACT_FEATURES, "HeroTimePlayed")}
 _STINT_COLUMNS = [
@@ -114,25 +115,26 @@ async def load_baseline_inputs(
 
     # ponytail: the window's per-hero facts are held in memory (a few million rows for a year of a busy deployment);
     # chunk by match id when that stops fitting.
-    fact, stat = models.StatsFact, models.StatDef
-    facts = (
-        await session.execute(
-            sa.select(
-                fact.match_id, fact.workspace_member_id, fact.encounter_team_id, fact.entity_id, stat.code, fact.value
-            )
-            .join(match, match.id == fact.match_id)
-            .join(stat, sa.and_(stat.id == fact.stat_id, stat.discipline == match.discipline))
-            .where(
-                *window,
-                fact.segment == 0,
-                fact.entity_id.is_not(None),
-                fact.workspace_member_id.is_not(None),
-                stat.code.in_(_FACT_CODES),
-            )
-            # Float reductions must not depend on the plan: immutable keys define the input order.
-            .order_by(fact.match_id, fact.workspace_member_id, fact.entity_id, stat.code)
+    line, codes = models.StatsMatchLine, sorted(_FACT_CODES)
+    lines = await session.execute(
+        sa.select(
+            line.match_id,
+            line.workspace_member_id,
+            line.encounter_team_id,
+            line.entity_id,
+            *(stat_value(line.values, code, discipline=discipline).label(code) for code in codes),
         )
-    ).all()
+        .join(match, match.id == line.match_id)
+        .where(*window, line.entity_id.is_not(None), line.workspace_member_id.is_not(None))
+        # Float reductions must not depend on the plan: immutable keys, then the stat code, define the input order.
+        .order_by(line.match_id, line.workspace_member_id, line.entity_id)
+    )
+    facts = [
+        (match_id, member_id, team_id, hero, code, value)
+        for match_id, member_id, team_id, hero, *values in lines
+        for code, value in zip(codes, values, strict=True)
+        if value is not None
+    ]
     if not facts:
         return empty
 
