@@ -381,7 +381,6 @@ describe("Registration entries", () => {
   });
 
   it("drops the page cursor when the filters are cleared", async () => {
-    // "Clear all" is offered only from two chips up.
     const scope = await mount("?admission=admitted&status=approved&page=3");
 
     await click(
