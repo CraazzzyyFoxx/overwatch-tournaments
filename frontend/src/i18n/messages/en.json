@@ -8893,11 +8893,6 @@
     "hero": {
       "summary": "{mixes, plural, one {# mix} other {# mixes}}, {matches, plural, one {# match} other {# matches}}, {players, plural, one {# player} other {# players}}"
     },
-    "views": {
-      "label": "Mix sections",
-      "mixes": "Mixes",
-      "rating": "Leaderboard"
-    },
     "rotation": {
       "pool_fits": "Seats cover the whole pool",
       "pinned": "Pinned by the host",
@@ -8907,16 +8902,57 @@
       "played_streak": "{count, plural, one {Played # map in a row} other {Played # maps in a row}}",
       "played_most": "{count, plural, one {Played # map — time to give up the seat} other {Played # maps — time to give up the seat}}"
     },
-    "now": {
-      "title": "Now",
-      "loading": "Loading open mixes…",
+    "stage": {
+      "loading": "Loading mixes…",
       "errorTitle": "Unable to load open mixes",
       "signupOpen": "Signup open",
+      "live": "Match on now",
       "teamsReady": "Teams ready",
-      "game": "Game",
-      "signedUp": "Signed up",
-      "started": "started {time}",
-      "open": "Open"
+      "hostedBy": "hosted by {name}",
+      "host": "hosted by {name}",
+      "created": "created {time}",
+      "signedUp": "{count, plural, one {<b>#</b> player signed up} other {<b>#</b> players signed up}}",
+      "played": "{count, plural, one {<b>#</b> match played} other {<b>#</b> matches played}}",
+      "joined": "You are signed up",
+      "watch": "Watch",
+      "openMix": "Open the mix",
+      "match": "Match {number} is on",
+      "gathering": "Gathering players",
+      "need": "{count, plural, one {# more player needed} other {# more players needed}}",
+      "full": "enough players",
+      "seats": "Seats taken: {taken} of {all}",
+      "waiting": "{count, plural, one {# more player is waiting for a seat} other {# more players are waiting for a seat}}",
+      "more": "Other open mixes",
+      "last": "The last mix was on {date}",
+      "players": "{count, plural, one {<b>#</b> player} other {<b>#</b> players}}",
+      "matches": "{count, plural, one {<b>#</b> match} other {<b>#</b> matches}}",
+      "mapsMore": "{names} and {count} more",
+      "results": "Results",
+      "next": "Next mix",
+      "usually": "{day, select, 0 {Usually on Monday} 1 {Usually on Tuesday} 2 {Usually on Wednesday} 3 {Usually on Thursday} 4 {Usually on Friday} 5 {Usually on Saturday} other {Usually on Sunday}}{evening, select, true { evening} other {}}",
+      "days": "Mixes played by day of the week",
+      "where": "Signup will show up on this page.",
+      "whereHosts": "Signup will show up on this page. Most mixes are run here:"
+    },
+    "me": {
+      "title": "You in the mixes",
+      "place": "of {total, plural, one {# player} other {# players}}",
+      "first": "nobody is above you",
+      "next": "{wins, plural, one {# more win for place {place}} other {# more wins for place {place}}}",
+      "winsOf": "{wins} of {games}",
+      "winRate": "Win rate",
+      "form": "Latest matches",
+      "near": "Around you",
+      "quiet": "You have not played a mix in this period.",
+      "howTitle": "How to get into a mix",
+      "how": {
+        "signup": "The host opens signup. It shows up at the top of this page and in the community's Discord.",
+        "teams": "You sign up, and the platform splits everyone into two even teams.",
+        "rating": "Your wins count towards the leaderboard."
+      },
+      "signIn": "Sign in",
+      "signInHint": "You need an account with Discord linked.",
+      "guide": "More about mixes"
     },
     "list": {
       "errorTitle": "Unable to load mixes",
@@ -8926,10 +8962,15 @@
       "title": "History",
       "search": "Search past mixes",
       "searchPlaceholder": "Mix or host",
-      "host": "Hosted by {name}",
+      "host": "hosted by {name}",
       "matches": "{count, plural, one {match} other {matches}}",
       "players": "{count, plural, one {player} other {players}}",
-      "cancelled": "Cancelled",
+      "cancelled": "cancelled",
+      "notHeld": "not played",
+      "notClosed": "never closed",
+      "close": "Close",
+      "closeTitle": "Close “{name}”?",
+      "closeConfirm": "Yes, close it",
       "maps": "Maps: {names}",
       "lastMatch": "Last match {date}",
       "created": "Created {date}",
@@ -8977,6 +9018,9 @@
     },
     "leaderboard": {
       "title": "Leaderboard",
+      "best": "Best in mixes",
+      "winRateOf": "{rate} of {games, plural, one {# match} other {# matches}}",
+      "winsUnit": "{count, plural, one {win} other {wins}}",
       "period": "Results period",
       "periods": {
         "all": "All time",

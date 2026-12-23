@@ -7,7 +7,7 @@ import { Coffee, Crown, DoorOpen, Headphones, LogIn, LogOut } from "lucide-react
 import { PickupRoleOrderEditor } from "@/app/balancer/mix/PickupRoleOrderEditor";
 import { RoomLink } from "@/app/balancer/mix/_room/room-navigation";
 import { LobbyCode } from "@/app/balancer/mix/_components/LobbyCodeStrip";
-import { CAPTION_CLASS, CARD_TITLE_CLASS, lobbyLetter } from "@/app/balancer/mix/pickup-chrome";
+import { CAPTION_CLASS, CARD_TITLE_CLASS, LINKABLE_BLOCKERS, lobbyLetter } from "@/app/balancer/mix/pickup-chrome";
 import { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { IngestLinks } from "@/components/IngestLinks";
@@ -27,20 +27,6 @@ import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.st
 import type { IngestClient } from "@/types/discipline.types";
 
 import { resolveRoleOrder, roleRefsOf, toggleRole, type MixOwner, type MySeatTeam } from "./pickup-lineup";
-
-/**
- * Blockers an account link fixes, and only those. Linking happens in account
- * settings, which is a modal on every page (`app/layout.tsx`), so the panel
- * opens it in place rather than navigating away from the board the player is
- * watching (the registration form does the same, `RegistrationSchemaForm`).
- */
-const LINKABLE_BLOCKERS: Record<string, true> = {
-  discord_not_linked: true,
-  battlenet_not_linked: true,
-  riot_not_linked: true,
-  steam_not_linked: true,
-  player_not_linked: true,
-};
 
 type PickupMySeatPanelProps = {
   state: MixSelfState;

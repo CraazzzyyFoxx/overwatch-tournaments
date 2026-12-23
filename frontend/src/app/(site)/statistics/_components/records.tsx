@@ -4,12 +4,10 @@ import { useTranslations } from "next-intl";
 
 import PlayerName from "@/components/PlayerName";
 import type { Formatter } from "@/lib/datetime";
-import { formatPercent } from "@/lib/format";
+import { clock, formatPercent } from "@/lib/format";
 import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import type { StatRecord } from "@/types/statistics.types";
-
-import { clock } from "./statistics.model";
 
 // One record's presentation, shared by the almanac's records section and the
 // landing (its leaders block and its hero's results feed), so a record reads

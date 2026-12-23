@@ -322,7 +322,9 @@ own layer).
 | Media queries              | `useMediaQuery(query)` (`hooks/useMediaQuery.ts`), `usePrefersReducedMotion()` — never a hand-rolled `matchMedia` listener                                                                                                                                                                         |
 | Autoplay                   | `useAutoplay(count, intervalMs, held?)` (`hooks/useAutoplay.ts`) for anything that turns by itself: a pause/play `Button`, a hold while hovered or focused, and `held` for an outside hold such as `useOffscreen` (`hooks/useOffscreen.ts`); it starts stopped under reduced motion. The spotlight, the product tour and the `/get-workspace` domain stepper turn through it |
 | Product tour               | `OrganizerTabs` (`components/site/OrganizerTabs.tsx`): feature tabs beside a tilted, glowing product screenshot that crossfades, with a progress line, a pause button and an optional docs link per tab. The `/get-workspace` tour |
-| One-shot reveal            | `NumbersReveal` (`app/(site)/(home)/_components/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. The `/statistics` bento (`as="dl"`), the titles podium and the `/get-workspace` community row use it |
+| One-shot reveal            | `NumbersReveal` (`components/site/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. Where the figures can change on the page it takes a `key` that changes with them. The `/statistics` bento (`as="dl"`), the podiums and the `/get-workspace` community row use it |
+| The event a page opens with | `Stage` (`components/site/Stage.tsx`): one event across the full width over its own picture, what it is and what to do on the left, a frosted `aside` on the right (`STAGE_PANEL_CLASS`); `StageCard` for the others like it, `StageSkeleton` while it loads. The home, a community's page and the mixes open with it |
+| Podium | `Podium` (`components/site/Podium.tsx`) inside `NumbersReveal`: the top three in medal colours, their figures on the steps, `PodiumRows` for whoever comes next; `low` steps beside a shorter card. The titles of a community (`TitlesPodium`) and the wins in mixes (`MixLeaders`) |
 
 ### Controls
 
@@ -544,7 +546,7 @@ system.
   (about a second, a short stagger at most), once per page view, never again
   on a re-scroll. A block already on screen when the page hydrates shows its
   final state, and so does everything under reduced motion. The titles
-  podium (`TitlesPodium`, through `NumbersReveal`) is the reference; a
+  podium (`Podium`, through `NumbersReveal`) is the reference; a
   running tournament's stage bar grows in (`.aqt-bar-grow`).
 - No perpetual loops — except the live pulse (`StatusDot pulse`) on
   something that is live, and autoplay that has a pause button, through
@@ -687,6 +689,30 @@ printed across the art. The list's card keeps its frame empty while its reads
 are out, rather than flash a picture it would swap; a failed read falls
 through to the next source, and only when none has a picture is the name
 drawn. Pictures are always `alt=""`.
+
+**`/balancer/mix` answers "is there a mix, and how do I get in"** before it is
+a list. In order:
+
+1. **The stage** (`MixStage`): the open mix to join first (`byUrgency`), with
+   its host, what every lobby is doing and how many seats are left (the mix's
+   own read), and the signup itself: a guest signs in, a missing account link
+   is named with the way to fix it, whoever is in is told so. Other open mixes
+   stand under it as cards. With nothing open, which is most of the week: the
+   last mix played and when the next is likely, by the day of the week mixes
+   fall on. No day stands out, no day is named (`playDays`).
+2. **Who wins and where the reader is** (`MixLeaders`, `MyMixes`): the podium
+   and the next four; beside it the reader's place, record, form and the
+   players around them. Whoever has not played reads how to get in instead.
+   The whole board is a page of its own, `?view=rating`.
+3. **The history** (`MixHistory`): every mix that is over, by the month it was
+   played in. A night that ran past midnight belongs to its evening
+   (`mixDay`).
+
+A host who forgets to close a mix leaves it open for good, so an open mix
+nothing has happened in for two days (`isAbandoned`) is history, not "now": its
+row says it was never closed and its host closes it there. Everything open is
+read again once a minute: realtime topics are for a community's members, and a
+guest watches here too.
 
 `/get-workspace` is the landing for organizers. `SectionStack` sets its rhythm
 (`--section-gap`), `HeroFrame` frames its hero and closing banner. In order:

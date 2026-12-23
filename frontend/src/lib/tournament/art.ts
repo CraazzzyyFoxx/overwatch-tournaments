@@ -23,6 +23,23 @@ function lastPlayedMap({ matches }: Pick<Encounter, "matches">): string | null {
 }
 
 /**
+ * A still of one of the game's maps, fixed by `id`: what an event shows before anything is played in it. In id order
+ * whatever order the read returned: the home page reads the catalog on the server and the tournament list in the
+ * browser, and both must land a tournament on one map.
+ */
+export function mapStill(id: number, catalog: readonly CatalogEntityRead[]): string | null {
+  const maps = catalog
+    .filter((map) => map.image_path && !SKIPPED_MODES.has(map.parent?.slug ?? ""))
+    .sort((left, right) => left.id - right.id);
+  if (maps.length === 0) return null;
+  // Fibonacci hashing, read from the top bits: consecutive ids (a community's
+  // weekly cups) scatter across the list. The low bits modulo the list's
+  // length would hand neighbouring ids the same or the next map.
+  const index = Math.floor(((Math.imul(id, 0x9e3779b1) >>> 0) / 0x1_0000_0000) * maps.length);
+  return maps[index]?.image_path ?? null;
+}
+
+/**
  * A tournament's picture: the organizer's cover; else the map last played in
  * it, read from `latest`, its latest series with parsed logs
  * (`encounterService.getLatestPlayed`); else, before anything is played, a
@@ -40,18 +57,5 @@ export function tournamentPicture(
   if (latest === undefined) return undefined;
   const played = latest && lastPlayedMap(latest);
   if (played) return played;
-  if (catalog === undefined) return undefined;
-
-  // In id order whatever order the read returned: the home page reads the
-  // catalog on the server and the tournament list in the browser, and both
-  // must land a tournament on one map.
-  const maps = catalog
-    .filter((map) => map.image_path && !SKIPPED_MODES.has(map.parent?.slug ?? ""))
-    .sort((left, right) => left.id - right.id);
-  if (maps.length === 0) return null;
-  // Fibonacci hashing, read from the top bits: consecutive ids (a community's
-  // weekly cups) scatter across the list. The low bits modulo the list's
-  // length would hand neighbouring ids the same or the next map.
-  const index = Math.floor(((Math.imul(tournament.id, 0x9e3779b1) >>> 0) / 0x1_0000_0000) * maps.length);
-  return maps[index]?.image_path ?? null;
+  return catalog === undefined ? undefined : mapStill(tournament.id, catalog);
 }

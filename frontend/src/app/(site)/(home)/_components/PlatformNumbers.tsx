@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import { Clock, Trophy, Zap } from "lucide-react";
 
+import { NumbersReveal } from "@/components/site/NumbersReveal";
 import { Section, SectionHead } from "@/components/site/open-layout";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import Image from "@/components/ui/image";
@@ -18,7 +19,6 @@ import tournamentService from "@/services/tournament.service";
 import type { MapStatsResponse } from "@/types/statistics.types";
 import type { Tournament } from "@/types/tournament.types";
 
-import { NumbersReveal } from "./NumbersReveal";
 import styles from "./PlatformNumbers.module.css";
 
 const TITLE_ID = "home-numbers-title";

@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { SectionStack } from "@/components/site/open-layout";
+import { StageSkeleton } from "@/components/site/Stage";
 import { OG_SIZE } from "@/lib/og/base";
 import { resolveSiteMetadata } from "@/lib/site/metadata";
 import workspaceService from "@/services/workspace.service";
@@ -11,7 +12,7 @@ import workspaceService from "@/services/workspace.service";
 import { CommunityPage } from "../workspace/_components/CommunityPage";
 import { Champions, ChampionsSkeleton } from "./_components/Champions";
 import { MyPanel } from "./_components/MyPanel";
-import { NowOnPlatform, NowSkeleton } from "./_components/NowOnPlatform";
+import { NowOnPlatform } from "./_components/NowOnPlatform";
 import { PlatformNumbers, PlatformNumbersSkeleton } from "./_components/PlatformNumbers";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -79,7 +80,7 @@ export default async function Home({
   return (
     <SectionStack>
       <h1 className="sr-only">{t("home")}</h1>
-      <Suspense fallback={<NowSkeleton />}>
+      <Suspense fallback={<StageSkeleton />}>
         <NowOnPlatform />
       </Suspense>
       <MyPanel />

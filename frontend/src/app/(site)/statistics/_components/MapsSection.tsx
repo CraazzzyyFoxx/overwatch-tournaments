@@ -9,10 +9,9 @@ import Image from "@/components/ui/image";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { getFormatter } from "@/lib/datetime/server";
+import { clock } from "@/lib/format";
 import { isTenantHost } from "@/lib/site/tenant-host";
 import statisticsService from "@/services/statistics.service";
-
-import { clock } from "./statistics.model";
 
 const TITLE_ID = "stats-maps-title";
 const GRID_CLASS = "grid grid-cols-1 gap-3 lg:grid-cols-2 lg:items-start";

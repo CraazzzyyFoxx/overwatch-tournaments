@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 
 import { ROLE_ORDER } from "@/app/(site)/tournaments/[slug]/_views/tournamentInsights.model";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
+import { STAGE_PANEL_CLASS } from "@/components/site/Stage";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { roleColor } from "@/lib/roster/ontology";
 
@@ -39,7 +40,7 @@ export function RoleIntake({
   return (
     <section
       aria-label={t("overview.field.title")}
-      className="rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-bg)_84%,transparent)] p-4 backdrop-blur-md"
+      className={STAGE_PANEL_CLASS}
     >
       <p className="flex items-baseline justify-between gap-3">
         <span className="text-caption text-[color:var(--aqt-fg-muted)]">

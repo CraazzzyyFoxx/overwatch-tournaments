@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MixFormEntry, MixMemberStats, MixOutcome, MixStatsResponse } from "@/services/custom-game.service";
 
-import { formatRecord, formatStreak, mergeMixStats, sinceFor } from "./pickup-stats";
+import { formatRecord, formatStreak, mergeMixStats, sinceFor, winsToPass, type RatedPlayer } from "./pickup-stats";
 
 /** Results newest first, each with the given global match id, recorded in id order: sources interleave by these. */
 function form(outcomes: MixOutcome[], ids: number[]): MixFormEntry[] {
@@ -168,5 +168,18 @@ describe("formatRecord", () => {
   it("names draws only when there are some", () => {
     expect(formatRecord(member({ wins: 12, losses: 8, draws: 0 }))).toBe("12–8");
     expect(formatRecord(member({ wins: 12, losses: 8, draws: 1 }))).toBe("12–8–1");
+  });
+});
+
+describe("winsToPass", () => {
+  const record = (wins: number, games: number) => ({ wins, games, winRate: wins / games }) as RatedPlayer;
+
+  it("is the wins in a row that put a player ahead by the board's own order", () => {
+    // 5 of 7 beats 5 of 10; 5 of 13 does not, so one more.
+    expect(winsToPass(record(4, 6), record(5, 10))).toBe(1);
+    expect(winsToPass(record(4, 12), record(5, 10))).toBe(2);
+    // Level on wins already: the next one is enough.
+    expect(winsToPass(record(9, 32), record(9, 22))).toBe(1);
+    expect(winsToPass(record(2, 9), record(8, 12))).toBe(7);
   });
 });

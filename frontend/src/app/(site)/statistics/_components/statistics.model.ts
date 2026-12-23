@@ -37,9 +37,3 @@ export function playersSortHref(
   const search = params.toString();
   return search ? `/statistics?${search}` : "/statistics";
 }
-
-/** Seconds as `m:ss`: `754` → `12:34`. */
-export function clock(seconds: number): string {
-  const whole = Math.max(0, Math.round(seconds));
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
-}

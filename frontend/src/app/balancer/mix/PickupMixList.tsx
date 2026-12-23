@@ -1,199 +1,55 @@
 "use client";
 
-import { Fragment, useId, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { lobbyLetter } from "@/app/balancer/mix/pickup-chrome";
-import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
-import { formatRelative } from "@/components/kit/format-time";
-import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { SectionHead, Section } from "@/components/site/open-layout";
+import Image from "@/components/ui/image";
 import { PageStateCard } from "@/components/ui/page-state-card";
-import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
-import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { GameLabel } from "@/components/workspace/GameLabel";
 import { WorkspaceAvatar, type WorkspaceAvatarSource } from "@/components/workspace/WorkspaceAvatar";
-import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { useFormatter } from "@/lib/datetime/client";
 import { cn } from "@/lib/utils";
 import type { CustomGameListItem } from "@/services/custom-game.service";
 import type { DisciplineDescriptor } from "@/types/discipline.types";
+import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
-/** Passed only when the page spans several communities / games: then every row names its own (spec §6.1). */
-type RowMarks = {
-  communities?: Map<number, WorkspaceAvatarSource>;
-  gameMarks?: Map<string, DisciplineDescriptor>;
-};
+import { hostName, mixDay } from "./mix-activity";
+import type { MixMarks } from "./MixStage";
+import { PICKUP_TERMINAL_STATUSES } from "./pickup-lineup";
 
 /**
- * One `text-caption` meta line, facts joined by a dim middle dot (DESIGN §4). `narrowTail` is a fact the row shows in
- * its own column from `lg` up, so below that it joins the line instead.
+ * One `text-caption` meta line, facts joined by a dim middle dot (DESIGN §4). `narrowLead` is a fact the row shows in
+ * its own column from `lg` up, so below that it opens the line instead.
  */
-function MetaLine({ parts, narrowTail }: Readonly<{ parts: ReactNode[]; narrowTail?: string }>) {
+function MetaLine({ parts, narrowLead }: Readonly<{ parts: ReactNode[]; narrowLead?: ReactNode }>) {
   const shown = parts.filter((part) => part != null && part !== false && part !== "");
   const dot = <span className="text-[color:var(--aqt-fg-dim)]"> · </span>;
   return (
-    <span className="block min-w-0 text-caption wrap-anywhere text-[color:var(--aqt-fg-muted)]">
+    <span className="mt-0.5 block min-w-0 text-caption wrap-anywhere text-[color:var(--aqt-fg-muted)]">
+      {narrowLead ? (
+        <span className="lg:hidden">
+          {narrowLead}
+          {dot}
+        </span>
+      ) : null}
       {shown.map((part, index) => (
         <Fragment key={index}>
           {index > 0 ? dot : null}
           {part}
         </Fragment>
       ))}
-      {narrowTail ? (
-        <span className="lg:hidden">
-          {shown.length > 0 ? dot : null}
-          {narrowTail}
-        </span>
-      ) : null}
     </span>
   );
 }
 
-/* ─── Now: the mixes still running ─────────────────────────────────────── */
-
-/**
- * The open mixes, each a whole-card link: where a lobby is, how many signed
- * up, and the one state worth a pill. Nothing open renders nothing -- an
- * empty "now" block would spend the top of the page saying so.
- */
-export function ActiveMixes({
-  games,
-  loading,
-  error,
-  onRetry,
-  communities,
-  gameMarks
-}: Readonly<{ games: CustomGameListItem[]; loading: boolean; error: boolean; onRetry: () => void } & RowMarks>) {
-  const t = useTranslations("mixes.now");
-  const common = useTranslations("common");
-  const id = useId();
-
-  if (error) {
-    return (
-      <PageStateCard
-        state="error"
-        title={t("errorTitle")}
-        actionLabel={common("retry")}
-        onAction={onRetry}
-        className="w-full min-w-0 px-4 py-8"
-      />
-    );
-  }
-  if (loading) {
-    return (
-      <Card role="status" className="flex flex-col gap-3 p-5">
-        <span className="sr-only">{t("loading")}</span>
-        <Skeleton className="h-6 w-1/3 motion-reduce:animate-none" />
-        <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
-      </Card>
-    );
-  }
-  if (games.length === 0) return null;
-
-  return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <h2 id={id} className="text-ui font-semibold text-[color:var(--aqt-fg)]">
-        {t("title")}
-      </h2>
-      <ul className={cn("grid min-w-0 gap-3", games.length > 1 && "2xl:grid-cols-2")}>
-        {games.map((game) => (
-          <ActiveMixCard
-            key={game.id}
-            game={game}
-            community={communities?.get(game.workspace_id)}
-            gameMarks={gameMarks}
-          />
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function ActiveMixCard({
-  game,
-  community,
-  gameMarks
-}: Readonly<{ game: CustomGameListItem; community?: WorkspaceAvatarSource; gameMarks?: Map<string, DisciplineDescriptor> }>) {
-  const t = useTranslations("mixes.now");
-  const history = useTranslations("mixes.history");
-  const lobbies = useTranslations("mixes.lobbies");
-  const format = useFormatter();
-  const now = useMinuteClock();
-  const single = game.lobbies.length <= 1;
-  const status =
-    game.self_signup !== "closed"
-      ? { variant: "open" as const, label: t("signupOpen") }
-      : game.status === "balanced"
-        ? { variant: "upcoming" as const, label: t("teamsReady") }
-        : null;
-
-  return (
-    <li className="@container min-w-0">
-      <Link
-        href={`/balancer/mix/${game.id}`}
-        className="flex min-w-0 flex-col gap-4 rounded-xl border border-[color:color-mix(in_srgb,var(--aqt-teal)_32%,var(--aqt-border))] bg-[color:var(--aqt-card)] p-4 transition-colors hover:border-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)] sm:p-5 @3xl:flex-row @3xl:items-center @3xl:gap-6"
-      >
-        {/* min-w-40: in the row layout the stats must not squeeze the name to nothing */}
-        <span className="flex min-w-40 flex-1 items-center gap-3">
-          {community ? <WorkspaceAvatar workspace={community} size={40} /> : null}
-          <span className="min-w-0">
-            <span className="block truncate font-display text-heading font-semibold text-[color:var(--aqt-fg)]">
-              {game.name}
-            </span>
-            <MetaLine
-              parts={[
-                community?.name,
-                gameMarks ? <GameLabel key="game" code={game.discipline} games={gameMarks} /> : null,
-                history("host", { name: game.host_display_name ?? `#${game.host_user_id}` }),
-                game.created_at && now !== null
-                  ? t("started", { time: formatRelative(format, game.created_at, now) })
-                  : null
-              ]}
-            />
-          </span>
-        </span>
-
-        <dl className="flex flex-wrap gap-x-6 gap-y-2">
-          {game.lobbies.map((lobby) => (
-            <div key={lobby.lobby_index} className="min-w-0">
-              <Eyebrow as="dt">
-                {single ? t("game") : lobbies("tab", { letter: lobbyLetter(lobby.lobby_index) })}
-              </Eyebrow>
-              <dd className="mt-0.5 text-ui font-semibold tabular-nums text-[color:var(--aqt-fg)]">
-                {single
-                  ? format.number((lobby.matches_count ?? 0) + 1)
-                  : lobbies("game", { number: (lobby.matches_count ?? 0) + 1 })}
-              </dd>
-            </div>
-          ))}
-          <div className="min-w-0">
-            <Eyebrow as="dt">{t("signedUp")}</Eyebrow>
-            <dd className="mt-0.5 text-ui font-semibold tabular-nums text-[color:var(--aqt-fg)]">
-              {format.number(game.roster_count)}
-            </dd>
-          </div>
-        </dl>
-
-        <span className="flex shrink-0 items-center justify-between gap-4 @3xl:justify-end">
-          {status ? <TournamentStatusPill status={status.variant}>{status.label}</TournamentStatusPill> : <span />}
-          <span className="inline-flex items-center gap-1.5 text-caption font-semibold text-[color:var(--aqt-teal)]">
-            {t("open")}
-            <ArrowRight aria-hidden className="size-4" />
-          </span>
-        </span>
-      </Link>
-    </li>
-  );
-}
-
-/* ─── History: every finished mix, by month ────────────────────────────── */
-
 type MixHistoryProps = {
+  /** By the day each was played, newest first: the finished mixes and the open ones their hosts never closed. */
   items: CustomGameListItem[];
   loading: boolean;
   /** The rows on screen still answer the previous search. */
@@ -211,8 +67,13 @@ type MixHistoryProps = {
   nothingYet: boolean;
   canEdit: boolean;
   onCreateGame: () => void;
-} & RowMarks;
+  /** Whether the reader may close this open mix. */
+  canClose: (game: CustomGameListItem) => boolean;
+  closing: boolean;
+  onClose: (game: CustomGameListItem) => void;
+} & MixMarks;
 
+/** Every mix that is over, by the month it was played in. */
 export function MixHistory({
   items,
   loading,
@@ -228,6 +89,9 @@ export function MixHistory({
   nothingYet,
   canEdit,
   onCreateGame,
+  canClose,
+  closing,
+  onClose,
   communities,
   gameMarks
 }: Readonly<MixHistoryProps>) {
@@ -236,13 +100,15 @@ export function MixHistory({
   const mixes = useTranslations("mixes");
   const format = useFormatter();
   const id = useId();
+  const [closeOpen, setCloseOpen] = useState(false);
+  // Stays named while the dialog fades out.
+  const [toClose, setToClose] = useState<CustomGameListItem | null>(null);
 
   // Consecutive rows of one calendar month share a heading; the rows arrive newest first.
   const groups: { label: string; items: CustomGameListItem[] }[] = [];
   for (const item of items) {
-    const month = item.created_at
-      ? format.dateTime(new Date(item.created_at), { month: "long", year: "numeric" })
-      : "";
+    const day = mixDay(item, format);
+    const month = day ? format.dateTime(day, { month: "long", year: "numeric" }) : "";
     const label = month.charAt(0).toUpperCase() + month.slice(1);
     const last = groups.at(-1);
     if (last && last.label === label) last.items.push(item);
@@ -267,14 +133,13 @@ export function MixHistory({
       <Card role="status" className="w-full min-w-0 divide-y divide-[color:var(--aqt-border)]">
         <span className="sr-only">{mixes("loading")}</span>
         {[0, 1, 2, 3].map((row) => (
-          <div key={row} aria-hidden="true" className="flex items-center gap-4 px-4 py-3.5">
-            <Skeleton className="h-9 w-9 shrink-0 motion-reduce:animate-none" />
+          <div key={row} aria-hidden="true" className="flex items-center gap-4 px-4 py-3">
+            <Skeleton className="size-[38px] shrink-0 motion-reduce:animate-none" />
             <div className="min-w-0 flex-1 space-y-2">
               <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
               <Skeleton className="h-3 w-1/3 motion-reduce:animate-none" />
             </div>
-            <Skeleton className="hidden h-7 w-28 shrink-0 lg:block motion-reduce:animate-none" />
-            <Skeleton className="h-7 w-10 shrink-0 motion-reduce:animate-none" />
+            <Skeleton className="h-8 w-14 shrink-0 motion-reduce:animate-none" />
           </div>
         ))}
       </Card>
@@ -318,6 +183,15 @@ export function MixHistory({
                     game={game}
                     community={communities?.get(game.workspace_id)}
                     gameMarks={gameMarks}
+                    closing={closing}
+                    onClose={
+                      canClose(game)
+                        ? () => {
+                            setToClose(game);
+                            setCloseOpen(true);
+                          }
+                        : undefined
+                    }
                   />
                 ))}
               </ul>
@@ -341,146 +215,183 @@ export function MixHistory({
   }
 
   return (
-    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-3">
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-        <h2 id={id} className="text-ui font-semibold text-[color:var(--aqt-fg)]">
-          {t("title")}
-        </h2>
-        {/* A search with nothing to search is not a choice. */}
-        {items.length > 0 || searching ? (
-          <SearchField
-            label={t("search")}
-            placeholder={t("searchPlaceholder")}
-            value={search}
-            onValueChange={onSearchChange}
-            containerClassName="w-full sm:w-64"
-          />
-        ) : null}
-      </div>
+    <Section labelledBy={id} className="min-w-0">
+      <SectionHead
+        title={t("title")}
+        titleId={id}
+        aside={
+          // A search with nothing to search is not a choice.
+          items.length > 0 || searching ? (
+            <SearchField
+              label={t("search")}
+              placeholder={t("searchPlaceholder")}
+              value={search}
+              onValueChange={onSearchChange}
+              containerClassName="w-full sm:w-64"
+            />
+          ) : null
+        }
+      />
       {body}
-    </section>
+      <ConfirmDialog
+        open={closeOpen}
+        onOpenChange={setCloseOpen}
+        intent={{
+          title: t("closeTitle", { name: toClose?.name ?? "" }),
+          description: mixes("teams.closeDescription"),
+          confirmLabel: t("closeConfirm"),
+          tone: "danger"
+        }}
+        pending={closing}
+        onConfirm={() => {
+          setCloseOpen(false);
+          if (toClose) onClose(toClose);
+        }}
+      />
+    </Section>
   );
 }
 
 function HistoryRow({
   game,
   community,
-  gameMarks
-}: Readonly<{ game: CustomGameListItem; community?: WorkspaceAvatarSource; gameMarks?: Map<string, DisciplineDescriptor> }>) {
+  gameMarks,
+  closing,
+  onClose
+}: Readonly<{
+  game: CustomGameListItem;
+  community?: WorkspaceAvatarSource;
+  gameMarks?: Map<string, DisciplineDescriptor>;
+  closing: boolean;
+  onClose?: () => void;
+}>) {
   const t = useTranslations("mixes.history");
   const lobbies = useTranslations("mixes.lobbies");
   const format = useFormatter();
-  const now = useMinuteClock();
-  const created = game.created_at ? new Date(game.created_at) : null;
-  const activity = game.last_match_at ?? game.created_at;
-  const cancelled = game.status === "cancelled";
-  const relative = activity && now !== null ? formatRelative(format, activity, now) : "";
-  const activityTitle = game.last_match_at
-    ? t("lastMatch", { date: format.dateTime(new Date(game.last_match_at), { dateStyle: "medium", timeStyle: "short" }) })
-    : created
-      ? t("created", { date: format.dateTime(created, { dateStyle: "medium" }) })
-      : undefined;
+  const day = mixDay(game, format);
+  const played = game.matches_count > 0;
+  // Still open here, so its host never closed it.
+  const leftOpen = !PICKUP_TERMINAL_STATUSES[game.status];
+  const exact = (date: string) => format.dateTime(new Date(date), { dateStyle: "medium", timeStyle: "short" });
 
   return (
-    <li className="min-w-0 first:[&>a]:rounded-t-xl last:[&>a]:rounded-b-xl">
-      <Link
-        href={`/balancer/mix/${game.id}`}
-        className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-3 transition-colors hover:bg-[color:var(--aqt-overlay-2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)] sm:gap-x-4 sm:px-4 lg:grid-cols-[2.75rem_minmax(0,1fr)_8.5rem_3.5rem_3.5rem_5.5rem]"
+    <li className="relative flex min-w-0 items-center gap-3 px-3 py-3 transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-[color:var(--aqt-overlay-2)] sm:gap-4 sm:px-4 lg:gap-5">
+      <span
+        title={
+          game.last_match_at
+            ? t("lastMatch", { date: exact(game.last_match_at) })
+            : game.created_at
+              ? t("created", { date: exact(game.created_at) })
+              : undefined
+        }
+        className="flex w-8 shrink-0 flex-col items-center text-[color:var(--aqt-fg-dim)]"
       >
-        <span aria-hidden="true" className="flex flex-col items-center border-e border-[color:var(--aqt-border)] pe-3">
-          {created ? (
-            <>
-              <span className="font-display text-heading font-bold leading-none tabular-nums text-[color:var(--aqt-fg)]">
-                {format.dateTime(created, { day: "numeric" })}
-              </span>
-              <Eyebrow className="mt-1">
-                {format.dateTime(created, { weekday: "short" })}
-              </Eyebrow>
-            </>
-          ) : null}
-        </span>
-
-        <span className="flex min-w-0 items-center gap-3">
-          {community ? <WorkspaceAvatar workspace={community} size={28} /> : null}
-          <span className="min-w-0">
+        {day ? (
+          <>
+            <span className="sr-only">{format.dateTime(day, { dateStyle: "long" })}</span>
             <span
+              aria-hidden
               className={cn(
-                "block truncate text-ui font-semibold",
-                cancelled ? "text-[color:var(--aqt-fg-muted)]" : "text-[color:var(--aqt-fg)]"
+                "font-display text-title font-bold leading-none tabular-nums",
+                played && "text-[color:var(--aqt-fg)]"
               )}
             >
-              {game.name}
+              {format.dateTime(day, { day: "numeric" })}
             </span>
-            {created ? (
-              <span className="sr-only">{format.dateTime(created, { dateStyle: "long" })}</span>
-            ) : null}
-            <MetaLine
-              parts={[
-                community?.name,
-                gameMarks ? <GameLabel key="game" code={game.discipline} games={gameMarks} /> : null,
-                t("host", { name: game.host_display_name ?? `#${game.host_user_id}` }),
-                game.lobby_count > 1 ? lobbies("count", { count: game.lobby_count }) : null,
-                cancelled ? t("cancelled") : null
-              ]}
-              narrowTail={relative}
-            />
-          </span>
-        </span>
+            <span aria-hidden className="mt-1 text-label">
+              {format.dateTime(day, { weekday: "short" })}
+            </span>
+          </>
+        ) : null}
+      </span>
 
-        <MapStack game={game} />
+      {community ? <WorkspaceAvatar workspace={community} size={38} className={played ? undefined : "opacity-60"} /> : null}
 
-        <span className="text-end">
-          <span className="block font-display text-ui font-semibold leading-tight tabular-nums text-[color:var(--aqt-fg)]">
-            {format.number(game.matches_count)}
-          </span>
-          <span className="block text-label text-[color:var(--aqt-fg-faint)]">
-            {t("matches", { count: game.matches_count })}
-          </span>
-        </span>
-
-        <span className="hidden text-end lg:block">
-          <span className="block font-display text-ui font-semibold leading-tight tabular-nums text-[color:var(--aqt-fg)]">
-            {format.number(game.players_count)}
-          </span>
-          <span className="block text-label text-[color:var(--aqt-fg-faint)]">
-            {t("players", { count: game.players_count })}
-          </span>
-        </span>
-
-        <span
-          title={activityTitle}
-          className="hidden text-end text-caption tabular-nums text-[color:var(--aqt-fg-dim)] lg:block"
+      <span className="min-w-0 flex-1">
+        <Link
+          href={`/balancer/mix/${game.id}`}
+          className={cn(
+            "line-clamp-2 font-display text-ui font-semibold wrap-anywhere after:absolute after:inset-0 after:rounded-xl focus-visible:outline-hidden focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-[color:var(--aqt-teal)] sm:line-clamp-1",
+            played ? "text-[color:var(--aqt-fg)]" : "text-[color:var(--aqt-fg-muted)]"
+          )}
         >
-          {relative}
-        </span>
-      </Link>
+          {game.name}
+        </Link>
+        <MetaLine
+          parts={[
+            community?.name,
+            t("host", { name: hostName(game) }),
+            game.lobby_count > 1 ? lobbies("count", { count: game.lobby_count }) : null,
+            game.status === "cancelled" && played ? t("cancelled") : null,
+            leftOpen ? (
+              <span key="open" className="text-[color:var(--aqt-amber)]">
+                {t("notClosed")}
+              </span>
+            ) : null
+          ]}
+          narrowLead={gameMarks ? <GameLabel code={game.discipline} games={gameMarks} /> : null}
+        />
+      </span>
+
+      <MapStrip game={game} />
+      {gameMarks ? (
+        <GameLabel
+          code={game.discipline}
+          games={gameMarks}
+          className="hidden w-32 shrink-0 text-caption text-[color:var(--aqt-fg-muted)] lg:inline-flex"
+        />
+      ) : null}
+
+      <span className="flex shrink-0 items-center justify-end gap-4 lg:w-32">
+        {onClose ? (
+          <Button variant="outline" size="sm" className="relative z-10" disabled={closing} onClick={onClose}>
+            {t("close")}
+          </Button>
+        ) : played ? (
+          <>
+            <Count value={game.players_count} label={t("players", { count: game.players_count })} className="max-lg:hidden" />
+            <Count value={game.matches_count} label={t("matches", { count: game.matches_count })} />
+          </>
+        ) : leftOpen ? null : (
+          <span className="text-caption text-[color:var(--aqt-fg-dim)]">{t("notHeld")}</span>
+        )}
+      </span>
     </li>
   );
 }
 
-/** The maps a mix played as overlapping thumbnails: the one picture a finished mix has of itself. */
-function MapStack({ game }: Readonly<{ game: CustomGameListItem }>) {
+function Count({ value, label, className }: Readonly<{ value: number; label: string; className?: string }>) {
+  const format = useFormatter();
+  return (
+    <span className={cn("w-14 text-end", className)}>
+      <span className="block font-display text-heading font-bold leading-tight tabular-nums text-[color:var(--aqt-fg)]">
+        {format.number(value)}
+      </span>
+      <span className="block text-label text-[color:var(--aqt-fg-faint)]">{label}</span>
+    </span>
+  );
+}
+
+/** The maps a mix played, as pictures. One map says nothing: in some games every mix is played on the same one. */
+function MapStrip({ game }: Readonly<{ game: CustomGameListItem }>) {
   const t = useTranslations("mixes.history");
   const format = useFormatter();
-  if (game.maps.length === 0) return <span aria-hidden="true" className="hidden lg:block" />;
+  if (game.maps_count < 2) return null;
   const names = game.maps.map((map) => map.name).join(", ");
   const extra = game.maps_count - game.maps.length;
 
   return (
-    <span title={names} className="hidden min-w-0 items-center lg:flex">
+    <span title={names} className="hidden shrink-0 items-center gap-1 lg:flex">
       <span className="sr-only">{t("maps", { names })}</span>
-      {game.maps.map((map) => (
-        <CatalogEntityImage
-          key={map.name}
-          entity={map}
-          size={28}
-          shape="wide"
-          decorative
-          className="-ms-3 border-2 border-[color:var(--aqt-card)] first:ms-0"
-        />
-      ))}
+      {game.maps.map((map) =>
+        map.image_path ? (
+          <span key={map.name} className="relative h-10 w-[72px] overflow-hidden rounded-md bg-[color:var(--aqt-overlay-3)]">
+            <Image src={map.image_path} alt="" fill sizes="72px" className="object-cover" />
+          </span>
+        ) : null
+      )}
       {extra > 0 ? (
-        <span aria-hidden="true" className="ms-1.5 text-caption tabular-nums text-[color:var(--aqt-fg-faint)]">
+        <span aria-hidden className="ms-1 text-caption tabular-nums text-[color:var(--aqt-fg-faint)]">
           +{format.number(extra)}
         </span>
       ) : null}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { formatterFor } from "@/lib/datetime/formatter";
 
-import { formatCompact, formatLength, formatPercent, formatSeconds } from "./format";
+import { clock, formatCompact, formatLength, formatPercent, formatSeconds } from "./format";
 
 const ru = formatterFor("ru", "UTC");
 const en = formatterFor("en", "UTC");
@@ -28,6 +28,11 @@ describe("numbers in the reader's language", () => {
     expect(formatSeconds(en, 59 * 60 + 59)).toBe("59m");
     expect(formatSeconds(en, 3600)).toBe("1h 0m");
     expect(formatSeconds(en, -5)).toBe("0m");
+  });
+
+  it("reads a map's length as a clock", () => {
+    expect(clock(754)).toBe("12:34");
+    expect(clock(59.6)).toBe("1:00");
   });
 
   it("writes the length of a map from its largest unit down, and nothing for one that was not recorded", () => {

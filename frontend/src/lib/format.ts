@@ -27,6 +27,12 @@ export const formatSeconds = (format: NumberFormatter, seconds: number): string 
     : `${unit(format, Math.floor(minutes / 60), "hour")} ${unit(format, minutes % 60, "minute")}`;
 };
 
+/** Seconds as `m:ss`: `754` → `12:34`. */
+export function clock(seconds: number): string {
+  const whole = Math.max(0, Math.round(seconds));
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}
+
 /** The length of a map or a series, to the second: "13 мин 32 с", "1h 4m 30s"; `null` when none was recorded. */
 export const formatLength = (format: NumberFormatter, seconds: number | null | undefined): string | null => {
   const total = Math.round(seconds ?? 0);

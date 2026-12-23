@@ -2,10 +2,10 @@ import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { ArrowRight, Plus, Trophy } from "lucide-react";
 
-import { FEATURED_GLOW } from "@/app/(site)/(home)/_components/NowOnPlatform";
 import { getFirstTournamentYear } from "@/app/(site)/workspace/_components/community.data";
 import { communityLinks } from "@/lib/workspace/community-links";
 import { OpenLoadError } from "@/components/site/open-layout";
+import { FEATURED_GLOW } from "@/components/site/Stage";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { GLASS_CLASS } from "@/components/tournaments/TournamentFacts";
 import Image from "@/components/ui/image";

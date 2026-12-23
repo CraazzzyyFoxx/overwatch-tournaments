@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { clock, parsePlayersParams, playersSortHref } from "./statistics.model";
+import { parsePlayersParams, playersSortHref } from "./statistics.model";
 
 describe("statistics page model", () => {
   it("reads the players table state, falling back to the defaults", () => {
@@ -18,10 +18,5 @@ describe("statistics page model", () => {
     expect(playersSortHref("maps_won", { discipline: ["lol"], query: "fox" })).toBe(
       "/statistics?discipline=lol&q=fox&sort=maps_won"
     );
-  });
-
-  it("formats a map length", () => {
-    expect(clock(754)).toBe("12:34");
-    expect(clock(59.6)).toBe("1:00");
   });
 });

@@ -2,19 +2,20 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 
-import { clock } from "@/app/(site)/statistics/_components/statistics.model";
 import { useFormatter } from "@/lib/datetime/client";
+import { clock } from "@/lib/format";
 
 const COUNT_MS = 1100;
 
 /**
- * A home block's one-shot reveal (the numbers bento, the leaders), played when the block first scrolls into view:
+ * A block's one-shot reveal (the numbers bento, a podium), played when the block first scrolls into view:
  * every `[data-count]` figure counts up and the charts draw in (`data-reveal`, styled in the block's own CSS module).
  * The server markup is the final state and stays so unless the block is still off-screen on mount: already in view,
  * under reduced motion or with no `IntersectionObserver` (happy-dom), nothing moves.
  *
  * A figure counts inside its own text: the target, formatted, is swapped for the running value, so whatever is
  * around it stays (`−412 SR`); `data-clock` counts seconds as `m:ss`. `as="dl"` when the block is a list of facts.
+ * It holds on to the text it found: where the figures can change on the page, give it a `key` that changes with them.
  */
 export function NumbersReveal({
   as: Tag = "div",
