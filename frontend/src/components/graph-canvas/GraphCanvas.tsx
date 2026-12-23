@@ -4,6 +4,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -122,6 +123,20 @@ function FocusFollower({ focus }: Readonly<{ focus: Focus | null }>) {
       void fitView({ nodes: [{ id: focus.key }], maxZoom: 1, duration: reducedMotion ? 0 : 300 });
   }, [focus, width, fitView, reducedMotion]);
   return null;
+}
+
+/** xyflow names its own controls in English only, in their tooltips too. */
+function useControlLabels() {
+  const t = useTranslations("common.graphCanvas");
+  return useMemo(
+    () => ({
+      "controls.ariaLabel": t("controls"),
+      "controls.zoomIn.ariaLabel": t("zoomIn"),
+      "controls.zoomOut.ariaLabel": t("zoomOut"),
+      "controls.fitView.ariaLabel": t("fitView")
+    }),
+    [t]
+  );
 }
 
 function CanvasControls({
@@ -243,6 +258,8 @@ function Canvas<N extends Node>({
     if (key) adding?.onAdd(key, screenToFlowPosition({ x: e.clientX, y: e.clientY }));
   };
 
+  const ariaLabelConfig = useControlLabels();
+
   const frame = (
     <div
       ref={frameRef}
@@ -272,6 +289,7 @@ function Canvas<N extends Node>({
           minZoom={0.3}
           maxZoom={1.5}
           proOptions={{ hideAttribution: true }}
+          ariaLabelConfig={ariaLabelConfig}
           colorMode="dark"
           style={XY_THEME}
         >

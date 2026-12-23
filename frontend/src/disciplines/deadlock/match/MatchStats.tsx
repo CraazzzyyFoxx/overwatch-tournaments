@@ -99,7 +99,7 @@ export default function MatchStats({ match, metadata }: Readonly<SlotProps["matc
                   variant="pill"
                   size="sm"
                   aria-label={t_("matches.scoreboard.columns")}
-                  className="mb-1.5 max-w-full overflow-x-auto"
+                  className="scroll-more mb-1.5 max-w-full overflow-x-auto"
                 >
                   {PRESET_ORDER.map((key) => (
                     <ToggleGroupItem key={key} value={key} className="shrink-0">

@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { getTranslations } from "next-intl/server";
 import { Clock, Trophy, Zap } from "lucide-react";
 
+import { NumbersReveal } from "@/components/site/NumbersReveal";
 import { Section, SectionHead } from "@/components/site/open-layout";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import Image from "@/components/ui/image";
@@ -18,7 +19,6 @@ import tournamentService from "@/services/tournament.service";
 import type { MapStatsResponse } from "@/types/statistics.types";
 import type { Tournament } from "@/types/tournament.types";
 
-import { NumbersReveal } from "./NumbersReveal";
 import styles from "./PlatformNumbers.module.css";
 
 const TITLE_ID = "home-numbers-title";
@@ -166,7 +166,7 @@ export async function PlatformNumbers() {
                     key={workspace.id}
                     workspace={workspace}
                     size={42}
-                    className="ring-2 ring-[color:var(--aqt-card)] transition-[margin] duration-400 ease-[cubic-bezier(0.2,0.8,0.2,1)] not-first:-ml-[11px] group-hover:not-first:ml-[5px]"
+                    className="ring-2 ring-[color:var(--aqt-card)] transition-[margin] duration-400 ease-[cubic-bezier(0.2,0.8,0.2,1)] not-first:-ml-[11px] lg:max-xl:nth-[n+5]:hidden xl:group-hover:not-first:ml-px"
                   />
                 ))}
               </dd>
@@ -234,7 +234,7 @@ export async function PlatformNumbers() {
                 {split.top.map.image_path ? (
                   <dd
                     aria-hidden
-                    className="absolute inset-y-0 right-0 -z-10 w-[58%] opacity-40 transition-opacity duration-400 [mask-image:linear-gradient(90deg,transparent,black_65%)] group-hover:opacity-60"
+                    className="absolute inset-y-0 right-0 -z-10 w-[58%] opacity-60 [mask-image:linear-gradient(90deg,transparent,black_65%)]"
                   >
                     <Image
                       src={split.top.map.image_path}
@@ -243,6 +243,8 @@ export async function PlatformNumbers() {
                       sizes="(min-width: 1024px) 22rem, 58vw"
                       className="object-cover"
                     />
+                    {/* The map's name runs over its sky and the modes over its ground: both ends go dark, the middle shows. */}
+                    <span className="absolute inset-0 bg-[linear-gradient(180deg,var(--aqt-card)_12%,transparent_45%,transparent_55%,var(--aqt-card)_82%)]" />
                   </dd>
                 ) : null}
               </>
@@ -432,7 +434,8 @@ function DotField({ total, gold }: Readonly<{ total: number; gold: number }>) {
       viewBox={`0 0 ${cols * DOT_PITCH} ${Math.ceil(total / cols) * DOT_PITCH}`}
       className={cn(
         styles.sweep,
-        "absolute right-6 top-6 h-[45%] w-auto [mask-image:linear-gradient(90deg,transparent,black_58%)] sm:h-[calc(100%-3rem)]"
+        // Full height only where the tile is wide enough to keep the figures beside it: four columns at `lg` are not.
+        "absolute right-6 top-6 h-[45%] w-auto [mask-image:linear-gradient(90deg,transparent,black_58%)] sm:max-lg:h-[calc(100%-3rem)] xl:h-[calc(100%-3rem)]"
       )}
     >
       <defs>

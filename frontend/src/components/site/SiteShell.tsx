@@ -31,6 +31,8 @@ interface SiteShellProps {
   sidebarPinned?: boolean;
   /** Whether this browser was last seen at 2xl or wider: the server cannot measure it. */
   wideHint?: boolean;
+  /** The floating stack. Between the top bar and the page in the DOM: the keyboard meets an urgent action first. */
+  notices?: ReactNode;
   children: ReactNode;
 }
 
@@ -45,6 +47,7 @@ export function SiteShell({
   tenantWorkspace,
   sidebarPinned,
   wideHint = false,
+  notices,
   children
 }: Readonly<SiteShellProps>) {
   const t = useTranslations();
@@ -97,6 +100,7 @@ export function SiteShell({
       ) : null}
       <SidebarInset className="isolate bg-transparent">
         <SiteTopBar tenant={tenant} />
+        {notices}
         <main
           id="main-content"
           tabIndex={-1}

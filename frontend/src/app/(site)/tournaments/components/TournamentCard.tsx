@@ -12,6 +12,7 @@ import { formatDateRange } from "@/lib/datetime";
 import { useFormatter } from "@/lib/datetime/client";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { TournamentCover } from "@/components/tournaments/TournamentCover";
+import { tournamentSize } from "@/components/tournaments/TournamentFacts";
 import { Progress } from "@/components/ui/progress";
 import { GameLabel } from "@/components/workspace/GameLabel";
 import type { DisciplineDescriptor } from "@/types/discipline.types";
@@ -43,14 +44,11 @@ const TournamentCard = ({
   const isFinished = variant === "finished";
   const stage = stageProgress(tournament, displayStatus(tournament), t);
   const formation = primaryFormationMode(tournament);
-  // A zero is a roster nobody entered yet, not a count; before play the applications say how it fills.
-  const counts = [
-    tournament.participants_count ? t("tournamentsList.card.playersCount", { count: tournament.participants_count }) : null,
-    tournament.teams_count ? t("tournamentsList.card.teamsCount", { count: tournament.teams_count }) : null,
-    variant === "upcoming" && tournament.registrations_count
-      ? t("workspace.applications", { count: tournament.registrations_count })
-      : null
-  ].filter(Boolean);
+  const counts = tournamentSize(tournament, t);
+  // Before play the applications say how the roster fills.
+  if (variant === "upcoming" && tournament.registrations_count) {
+    counts.push(t("workspace.applications", { count: tournament.registrations_count }));
+  }
   const picture = useTournamentPicture(tournament);
 
   return (
@@ -75,14 +73,14 @@ const TournamentCard = ({
       </TournamentCover>
 
       <div className="flex flex-1 flex-col gap-2.5 p-4">
-        <h3 className="flex min-w-0 items-start gap-2 text-ui font-semibold leading-snug text-[color:var(--aqt-fg)] transition-colors group-hover:text-[color:var(--aqt-teal)]">
+        <h2 className="flex min-w-0 items-start gap-2 text-ui font-semibold leading-snug text-[color:var(--aqt-fg)] transition-colors group-hover:text-[color:var(--aqt-teal)]">
           <span className="line-clamp-2">{tournament.name}</span>
           {tournament.is_hidden && (
             <span className="aqt-tnum mt-0.5 shrink-0 rounded border border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-2)] px-1.5 py-px text-label font-semibold uppercase tracking-label text-[color:var(--aqt-fg-muted)]">
               {t("common.previewBadge")}
             </span>
           )}
-        </h3>
+        </h2>
         {/* Sentence case and one separator, matching the row in the list view:
             an all-caps date was the loudest line on the card. The description
             used to sit under it, on the half of the cards that have one, and

@@ -15,6 +15,7 @@ import { stageProgress } from "@/lib/tournament/stage-progress";
 import { getTournamentStatusMeta, displayStatus } from "@/lib/tournament/status";
 import { tournamentHref } from "@/lib/tournament/url";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
+import { tournamentSize } from "@/components/tournaments/TournamentFacts";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Progress } from "@/components/ui/progress";
@@ -40,7 +41,7 @@ const TournamentRow = ({
   const { variant } = getTournamentStatusMeta(displayStatus(tournament));
   const stage = stageProgress(tournament, displayStatus(tournament), t);
   const formation = primaryFormationMode(tournament);
-  const players = tournament.participants_count ?? 0;
+  const [size, more] = tournamentSize(tournament, t);
 
   return (
     <TableRow>
@@ -113,11 +114,9 @@ const TournamentRow = ({
         </div>
       </TableCell>
       <TableCell className={CELL}>
-        <div className="flex min-w-15 flex-col gap-px">
-          <span className="font-display text-heading leading-none font-bold tabular-nums text-[color:var(--aqt-fg)]">
-            {players}
-          </span>
-          <span className="text-label leading-tight text-[color:var(--aqt-fg-dim)]">{t("common.players")}</span>
+        <div className="aqt-tnum flex flex-col gap-0.75 whitespace-nowrap">
+          <span className="text-body leading-tight font-semibold text-[color:var(--aqt-fg)]">{size ?? "—"}</span>
+          {more ? <span className="text-label leading-tight text-[color:var(--aqt-fg-dim)]">{more}</span> : null}
         </div>
       </TableCell>
       <TableCell className={cn(CELL, "text-right")}>
@@ -148,7 +147,7 @@ const TournamentRow = ({
  * the page's infinite query, so slicing here would hide rows the page had
  * already fetched and counted.
  *
- * `className` is how the page hides it below `md`, where six columns cannot
+ * `className` is how the page hides it below `lg`, where six columns cannot
  * fit and the cards are the only readable layout.
  */
 const TournamentsTable = ({
@@ -196,7 +195,7 @@ const TournamentsTable = ({
                   {t("common.stage")}
                 </TableHead>
                 <TableHead scope="col" className={cn(HEAD, "w-27.5")}>
-                  {t("common.playersLabel")}
+                  {t("common.participants")}
                 </TableHead>
                 <TableHead scope="col" className={cn(HEAD, "w-27.5 text-right")}>
                   {t("common.updated")}

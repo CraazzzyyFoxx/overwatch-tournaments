@@ -10,6 +10,9 @@ import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-ki
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { GameFilterHint } from "@/components/workspace/GameFilterHint";
 
+/** A narrow phone shares the row by the labels' own lengths, and a label that still does not fit takes a second line. */
+const SCOPE_CLASS = "flex-auto max-sm:h-auto max-sm:min-h-6 max-sm:px-2 max-sm:py-0.5 sm:flex-none";
+
 interface ComparePageHeroProps {
   /**
    * Under "all games" the page shows one game it picked itself: its name, worn by a chip that opens the site's game
@@ -67,10 +70,10 @@ const ComparePageHero = ({ gameHint, scope, onScopeChange }: ComparePageHeroProp
             aria-label={t("users.compare.filters.compareScope")}
             className="w-full sm:w-auto"
           >
-            <ToggleGroupItem value="overall" className="flex-1 whitespace-nowrap sm:flex-none">
+            <ToggleGroupItem value="overall" className={SCOPE_CLASS}>
               {t("users.compare.filters.overallPerformance")}
             </ToggleGroupItem>
-            <ToggleGroupItem value="hero" className="flex-1 whitespace-nowrap sm:flex-none">
+            <ToggleGroupItem value="hero" className={SCOPE_CLASS}>
               {t("users.compare.filters.heroMapPerformance")}
             </ToggleGroupItem>
           </ToggleGroup>

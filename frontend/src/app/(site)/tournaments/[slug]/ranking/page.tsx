@@ -1,3 +1,4 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentRankingPage from "../_views/TournamentRankingPage";
 import { playerStandingsQueryOptions } from "../_queries/individualSwiss";
@@ -5,6 +6,8 @@ import { playerStandingsQueryOptions } from "../_queries/individualSwiss";
 type TournamentRankingRoutePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("ranking");
 
 /** Prefetches the personal table, so the first paint carries it. */
 export default async function TournamentRankingRoutePage({

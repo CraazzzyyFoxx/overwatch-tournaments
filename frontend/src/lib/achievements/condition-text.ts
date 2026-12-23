@@ -19,6 +19,8 @@ import { useTranslations } from "next-intl";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useRoleName } from "@/hooks/useRoleName";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent, type NumberFormatter } from "@/lib/format";
 import { findRole, ratedDimension } from "@/lib/roster/ontology";
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
 import type { ConditionNode } from "@/types/achievement.types";
@@ -34,6 +36,7 @@ export interface ConditionTranslator {
 
 export interface ConditionTextOptions {
   t: ConditionTranslator;
+  format: NumberFormatter;
   /** Display name for a hero slug; defaults to a humanized slug. */
   heroName?: (slug: string) => string;
   /**
@@ -124,18 +127,17 @@ function int(value: unknown, fallback: number): number {
   return typeof value === "number" ? value : fallback;
 }
 
-/** A 0..1 fraction as a percentage, trailing zeros dropped. */
-function percent(value: unknown): string {
+/** A 0..1 fraction (or a value already out of 100) as a percentage, trailing zeros dropped. */
+function percent(o: ConditionTextOptions, value: unknown): string {
   const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n)) return text(value);
-  const scaled = n <= 1 ? n * 100 : n;
-  return `${Number(scaled.toFixed(2))}%`;
+  return Number.isFinite(n) ? formatPercent(o.format, n <= 1 ? n : n / 100, 2) : text(value);
 }
 
 /** "at least 5" / "exactly 0" - the operator folded into the value. */
 function amount(o: ConditionTextOptions, op: unknown, value: unknown, asPercent = false): string {
   const key = OP_KEYS[text(op) || ">="] ?? "gte";
-  return msg(o, `op.${key}`, { value: asPercent ? percent(value) : text(value) });
+  const shown = asPercent ? percent(o, value) : typeof value === "number" ? o.format.number(value) : text(value);
+  return msg(o, `op.${key}`, { value: shown });
 }
 
 function statName(o: ConditionTextOptions, raw: unknown): string {
@@ -618,6 +620,7 @@ function mentions(node: unknown, param: string): boolean {
 export function useConditionText(tree: unknown, discipline: string, axis: WorkspaceAxis) {
   const translate = useTranslations();
   const t = translate as unknown as ConditionTranslator;
+  const format = useFormatter();
   const nameOfRole = useRoleName();
 
   const needsHeroes = useMemo(() => mentions(tree, "hero_slug"), [tree]);
@@ -639,12 +642,12 @@ export function useConditionText(tree: unknown, discipline: string, axis: Worksp
   );
 
   return useMemo(() => {
-    const options: ConditionTextOptions = { t, heroName, roleName };
+    const options: ConditionTextOptions = { t, format, heroName, roleName };
     return {
       describe: (node: ConditionNode | null | undefined) => describeCondition(node, options),
       leafLabel: (type: string | undefined) => conditionTypeLabel(type, options),
       leafLine: (type: string, params: Params) =>
         sentenceToLine(describeLeaf(type, params, options)),
     };
-  }, [t, heroName, roleName]);
+  }, [t, format, heroName, roleName]);
 }

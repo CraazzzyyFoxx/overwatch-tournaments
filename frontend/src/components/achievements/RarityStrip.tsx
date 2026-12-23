@@ -56,7 +56,7 @@ export function RarityStrip({ values, active, onToggle, className }: RarityStrip
       <div
         role="group"
         aria-label={t("achievements.rarityFilter")}
-        className="grid grid-cols-3 gap-1 p-2 lg:grid-cols-6"
+        className="grid grid-cols-2 gap-1 p-2 min-[440px]:grid-cols-3 lg:grid-cols-6"
       >
         {RARITY_ORDER.map((r) => {
           const pressed = active === r;

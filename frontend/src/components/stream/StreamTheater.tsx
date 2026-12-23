@@ -9,6 +9,7 @@ import Image from "@/components/ui/image";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { TwitchEmbed } from "@/components/stream/TwitchEmbed";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
+import { useFormatter } from "@/lib/datetime/client";
 import { getSocialProviderConfig } from "@/lib/social/providers";
 import {
   embeddableTwitchChannel,
@@ -64,11 +65,7 @@ export function StreamTheater({ entry, isPlaying, onPlay, now }: Readonly<Stream
   const meta = STREAM_STATUS_META[getStreamStatus(entry.live)];
   const provider = getSocialProviderConfig(entry.platform);
   const name = entry.player?.name ?? entry.channel;
-  const uptime = formatStreamUptime(
-    entry.started_at,
-    { h: t("common.duration.h"), m: t("common.duration.m") },
-    now
-  );
+  const uptime = formatStreamUptime(entry.started_at, useFormatter(), now);
 
   return (
     <div className="flex min-w-0 flex-col">

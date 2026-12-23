@@ -32,16 +32,20 @@ export function NowInCommunitySkeleton() {
 export async function NowInCommunity({ workspace }: Readonly<{ workspace: Workspace }>) {
   const t = await getTranslations("workspace");
   let active: Tournament | null;
-  let champions: FinishedTournament[];
+  let finished: FinishedTournament[];
   try {
-    [active, champions] = await Promise.all([getCommunityTournament(workspace.id), getCommunityChampions(workspace.id)]);
+    [active, finished] = await Promise.all([getCommunityTournament(workspace.id), getCommunityChampions(workspace.id)]);
   } catch {
     return <OpenLoadError what={t("now.what")} dashed />;
   }
+  // A tournament whose standings name no first place yet has no champion to show.
+  const champions = finished.filter((row) => row.winner);
+  const feature = active ? <Feature tournament={active} winner={null} workspace={undefined} /> : null;
+  if (finished.length > 0 && champions.length === 0) return feature;
 
   return (
     <>
-      {active ? <Feature tournament={active} winner={null} workspace={undefined} /> : null}
+      {feature}
       <Section labelledBy={TITLE_ID}>
         <SectionHead
           title={t("now.pastTitle")}

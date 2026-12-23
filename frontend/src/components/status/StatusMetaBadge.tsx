@@ -1,7 +1,9 @@
 "use client";
 
 import { createElement } from "react";
+import { useTranslations } from "next-intl";
 
+import { localizedStatusMeta } from "@/lib/registration/balancer-statuses";
 import { getStatusIcon } from "@/lib/registration/status-icons";
 import { Badge } from "@/components/ui/badge";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
@@ -31,7 +33,8 @@ export default function StatusMetaBadge({
   fallbackValue = "unknown",
   className,
 }: Readonly<StatusMetaBadgeProps>) {
-  const resolvedMeta: StatusMeta = meta ?? {
+  const t = useTranslations("registrationOrganizer");
+  const resolvedMeta: StatusMeta = meta ? localizedStatusMeta(meta, t) : {
     value: fallbackValue,
     scope: "registration",
     is_builtin: false,

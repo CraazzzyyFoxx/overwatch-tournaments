@@ -5,10 +5,15 @@ import { cn } from "@/lib/utils";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
 import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
 import { StatBand } from "@/components/site/StatBand";
-import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
 import { HEADER, HEADER_TOP } from "@/components/match/EncounterAtoms";
 import { SeriesBoard } from "@/components/match/SeriesBoard";
-import { buildSeriesSlots, getSeriesVerdict, looseSlots, type SeriesSlot } from "@/lib/encounter/detail";
+import {
+  buildSeriesSlots,
+  getSeriesVerdict,
+  isPlayed,
+  slotsTellSeries,
+  type SeriesSlot
+} from "@/lib/encounter/detail";
 import { duelSeats, type Duel } from "@/lib/encounter/seats";
 
 export type EncounterHeaderFact = { label: string; value: string; sub?: string };
@@ -76,8 +81,7 @@ export default function EncounterHeader({
                 ? t("encounters.detail.verdictDraw")
                 : t("encounters.detail.verdictPending")}
           </p>
-          {/* A pip is a position; with a log nobody could place, the empty ones may well have been played. */}
-          {looseSlots(encounter).length === 0 ? (
+          {slotsTellSeries(encounter, slots) ? (
             <MapPips slots={slots} teams={encounter.teams} names={names} />
           ) : null}
         </SeriesBoard>
@@ -116,11 +120,6 @@ function TeamMeta({ seat }: Readonly<{ seat: EncounterTeam | null }>) {
   ]
     .filter(Boolean)
     .join(" · ");
-}
-
-/** Played: a parsed log or an accepted result — the page's own rule. */
-function isPlayed(slot: SeriesSlot, teams: Encounter["teams"]): boolean {
-  return slot.match != null || acceptedScore(slot.game, teams) != null;
 }
 
 /**

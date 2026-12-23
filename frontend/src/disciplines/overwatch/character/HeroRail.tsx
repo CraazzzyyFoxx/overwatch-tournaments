@@ -8,8 +8,8 @@ import type { CatalogEntityRead } from "@/types/catalog.types";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { CardSurface } from "@/components/profile/atoms";
-import { formatSeconds } from "@/lib/format";
-import { formatStatValue, type NumberFormatter } from "./utils";
+import { formatDecimal, formatPercent, formatSeconds, type NumberFormatter } from "@/lib/format";
+import { formatStatValue } from "./utils";
 import { useHeroClass } from "./classes";
 import {
   Select,
@@ -43,11 +43,11 @@ const num = (v: number | null) => (v == null || !Number.isFinite(v) ? -Infinity 
 const metricValue = (format: NumberFormatter, key: SortKey, r: HeroRow): string => {
   switch (key) {
     case "playtime":
-      return formatSeconds(r.playtime);
+      return formatSeconds(format, r.playtime);
     case "winratePct":
-      return r.winratePct == null ? "—" : `${r.winratePct.toFixed(0)}%`;
+      return r.winratePct == null ? "—" : formatPercent(format, r.winratePct / 100);
     case "kda":
-      return r.kda == null ? "—" : r.kda.toFixed(2);
+      return r.kda == null ? "—" : formatDecimal(format, r.kda);
     case "dmg10":
       return r.dmg10 == null ? "—" : formatStatValue(format, "dmg", r.dmg10);
     case "impact":
@@ -166,14 +166,14 @@ const HeroRail = ({ rows, selectedId, onSelect, metadata }: Props) => {
                   <span className="truncate">{heroClass.label(r.role)}</span>
                   {r.winratePct == null ? null : (
                     <span className="aqt-tnum shrink-0">
-                      {t("users.heroes.wr", { value: `${r.winratePct.toFixed(0)}%` })}
+                      {t("users.heroes.wr", { value: formatPercent(format, r.winratePct / 100) })}
                     </span>
                   )}
                   <span
                     className="aqt-tnum shrink-0"
-                    title={t("users.heroes.poolShare", { pct: (r.share * 100).toFixed(0) })}
+                    title={t("users.heroes.poolShare", { pct: r.share })}
                   >
-                    {(r.share * 100).toFixed(0)}%
+                    {formatPercent(format, r.share)}
                   </span>
                 </div>
                 <div

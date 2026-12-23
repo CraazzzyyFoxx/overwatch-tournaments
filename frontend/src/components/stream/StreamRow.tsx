@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { SocialIcon } from "@/components/social/SocialIcon";
 import Image from "@/components/ui/image";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
+import { useFormatter } from "@/lib/datetime/client";
 import { formatStreamUptime, streamPlatformLabel } from "@/lib/social/stream-platform";
 import { cn } from "@/lib/utils";
 import type { StreamEntry } from "@/types/stream.types";
@@ -56,11 +57,7 @@ const ROW_SHELL =
 export function StreamRow({ entry, isSelected, onSelect, now }: Readonly<StreamRowProps>) {
   const t = useTranslations();
   const name = entry.player?.name ?? entry.channel;
-  const uptime = formatStreamUptime(
-    entry.started_at,
-    { h: t("common.duration.h"), m: t("common.duration.m") },
-    now
-  );
+  const uptime = formatStreamUptime(entry.started_at, useFormatter(), now);
 
   const body = (
     <>

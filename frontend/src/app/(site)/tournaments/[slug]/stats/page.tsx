@@ -1,3 +1,4 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentStatsPage from "../_views/TournamentStatsPage";
 import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
@@ -5,6 +6,8 @@ import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 type TournamentStatsRoutePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("stats");
 
 /**
  * Only the rosters are prefetched — the default `players` tab lists them; its

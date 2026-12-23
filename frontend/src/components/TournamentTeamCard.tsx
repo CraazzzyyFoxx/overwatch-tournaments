@@ -4,6 +4,7 @@ import React from "react";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
 import { Crown, Shuffle, Sprout } from "lucide-react";
+import { formatDecimal } from "@/lib/format";
 import { sortTeamPlayers, type SortableRosterPlayer, type TeamRosterPlayer } from "@/lib/player";
 import PlayerName from "@/components/PlayerName";
 import { Team } from "@/types/team.types";
@@ -274,6 +275,7 @@ export const TournamentTeamTable = ({
   captainUserId?: number | null;
 }) => {
   const t = useTranslations();
+  const format = useFormatter();
 
   // Each dossier column renders only when at least one row carries its data;
   // other callers (team cards) pass rosters without these fields.
@@ -343,7 +345,7 @@ export const TournamentTeamTable = ({
                       color: player.avg_mvp != null ? avgMvpColor(player.avg_mvp) : "var(--aqt-fg-dim)"
                     }}
                   >
-                    {player.avg_mvp != null ? player.avg_mvp.toFixed(1) : "—"}
+                    {player.avg_mvp != null ? formatDecimal(format, player.avg_mvp, 1) : "—"}
                   </TableCell>
                 ) : null}
                 {showHeroes ? (

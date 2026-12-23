@@ -478,6 +478,7 @@ export function PlayerPool({
           >
             {finished || rows.length === 0 ? null : (
               <div
+                data-pinned=""
                 className={cn(
                   POOL_GRID,
                   "sticky top-[var(--draft-tabs-h,0px)] z-10 h-9 items-center border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-4 text-caption text-[color:var(--aqt-fg-dim)]"

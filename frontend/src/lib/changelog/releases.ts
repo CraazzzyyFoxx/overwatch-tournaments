@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.15.0",
+    date: "2026-12-23",
+    title: {
+      ru: "Новая страница миксов",
+      en: "A new mixes page"
+    }
+  },
+  {
     version: "2.14.0",
     date: "2026-12-23",
     title: {

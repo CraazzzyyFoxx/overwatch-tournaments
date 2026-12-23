@@ -8,6 +8,8 @@ import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { CardSurface } from "@/components/profile/atoms";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { LOW_SAMPLE_GAMES, winrateColor } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import type { HeroMapRow } from "./hero-stats";
@@ -34,6 +36,7 @@ const MapsForHero = ({
   className?: string;
 }) => {
   const t = useTranslations();
+  const format = useFormatter();
   const title = t("users.heroes.mapsFor", { hero: heroName });
 
   let body: ReactNode;
@@ -69,33 +72,30 @@ const MapsForHero = ({
         )}
       >
         <ul className="divide-y divide-[color:var(--aqt-border)]">
-          {rows.map((row) => {
-            const pct = row.winRate * 100;
-            return (
-              <li
-                key={row.map.id}
-                className="grid grid-cols-[auto_minmax(0,1fr)_auto_3rem] items-center gap-3 px-4 py-2"
+          {rows.map((row) => (
+            <li
+              key={row.map.id}
+              className="grid grid-cols-[auto_minmax(0,1fr)_auto_3rem] items-center gap-3 px-4 py-2"
+            >
+              <CatalogEntityImage entity={row.map} shape="wide" size={30} decorative />
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate text-body font-medium text-[color:var(--aqt-fg)]">{row.map.name}</span>
+                {row.map.parent ? (
+                  <span className="truncate text-label text-[color:var(--aqt-fg-dim)]">{row.map.parent.name}</span>
+                ) : null}
+              </span>
+              <span className="aqt-tnum text-caption text-[color:var(--aqt-fg-muted)]" title={t("users.heroes.wld")}>
+                {row.win}–{row.loss}
+                {row.draw > 0 ? `–${row.draw}` : ""}
+              </span>
+              <span
+                className="aqt-tnum text-right text-caption font-bold"
+                style={{ color: winrateColor(row.winRate * 100, row.games < LOW_SAMPLE_GAMES) }}
               >
-                <CatalogEntityImage entity={row.map} shape="wide" size={30} decorative />
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-body font-medium text-[color:var(--aqt-fg)]">{row.map.name}</span>
-                  {row.map.parent ? (
-                    <span className="truncate text-label text-[color:var(--aqt-fg-dim)]">{row.map.parent.name}</span>
-                  ) : null}
-                </span>
-                <span className="aqt-tnum text-caption text-[color:var(--aqt-fg-muted)]" title={t("users.heroes.wld")}>
-                  {row.win}–{row.loss}
-                  {row.draw > 0 ? `–${row.draw}` : ""}
-                </span>
-                <span
-                  className="aqt-tnum text-right text-caption font-bold"
-                  style={{ color: winrateColor(pct, row.games < LOW_SAMPLE_GAMES) }}
-                >
-                  {pct.toFixed(0)}%
-                </span>
-              </li>
-            );
-          })}
+                {formatPercent(format, row.winRate)}
+              </span>
+            </li>
+          ))}
         </ul>
       </div>
     );

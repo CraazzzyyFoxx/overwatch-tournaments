@@ -228,7 +228,7 @@ function CreateFormBody({
             onSubmit={onSubmit}
             className="mt-6 grid max-w-[640px] scroll-mt-[var(--aqt-sticky-top)] gap-5"
           >
-            <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-4 gap-y-5 sm:max-lg:grid-cols-2 xl:grid-cols-2">
               <div className="min-w-0">
                 <label
                   htmlFor="ws-name"

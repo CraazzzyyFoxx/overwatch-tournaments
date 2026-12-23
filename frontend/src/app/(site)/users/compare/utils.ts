@@ -1,4 +1,5 @@
 import type { CatalogEntityRead } from "@/types/catalog.types";
+import { formatDecimal, formatPercent, type NumberFormatter } from "@/lib/format";
 import { ratedDimension, registrationRoles, type RoleOntology } from "@/lib/roster/ontology";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import { CompareScope } from "@/app/(site)/users/compare/types";
@@ -32,44 +33,14 @@ export const normalizeNumber = (value: number | string | null | undefined): numb
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-export interface DurationUnits {
-  h: string;
-  m: string;
-  s: string;
-}
-
-export const formatDuration = (
-  secondsRaw: number,
-  units: DurationUnits = { h: "h", m: "m", s: "s" }
+export const formatMetricValue = (
+  format: NumberFormatter,
+  value: number | null | undefined,
+  share = false
 ): string => {
-  const seconds = Math.max(0, Math.floor(secondsRaw));
-  const h = Math.floor(seconds / 3600);
-  const m = Math.floor((seconds % 3600) / 60);
-  const s = seconds % 60;
-
-  if (h > 0) return `${h}${units.h} ${m}${units.m} ${s}${units.s}`;
-  if (m > 0) return `${m}${units.m} ${s}${units.s}`;
-  return `${s}${units.s}`;
-};
-
-export const formatMetricValue = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "-";
-  }
-
-  if (Number.isInteger(value)) {
-    return value.toString();
-  }
-
-  return value.toFixed(2);
-};
-
-export const formatPercent = (value: number | null | undefined): string => {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "-";
-  }
-
-  return `${value.toFixed(2)}%`;
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  if (share) return formatPercent(format, value, 1);
+  return Number.isInteger(value) ? format.number(value) : formatDecimal(format, value);
 };
 
 export const getMapIconSrc = (map?: CatalogEntityRead | null): string | null => {

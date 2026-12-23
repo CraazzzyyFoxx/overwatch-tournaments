@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import MatchLogIndicator from "@/components/match/MatchLogIndicator";
-import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
 import TeamName from "@/components/TeamName";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -16,9 +15,10 @@ import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
 import { mapWithModeName } from "@/lib/catalog/mode";
 import { useFormatter } from "@/lib/datetime/client";
-import { buildSeriesSlots } from "@/lib/encounter/detail";
+import { buildSeriesSlots, isPlayed, slotsTellSeries } from "@/lib/encounter/detail";
 import { duelSeats, seatTeam, type DuelSlot } from "@/lib/encounter/seats";
 import { getEncounterWinner, isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
+import { groupDisplayName } from "@/lib/tournament/group";
 import { cn } from "@/lib/utils";
 import type { DisciplineDescriptor } from "@/types/discipline.types";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
@@ -60,7 +60,8 @@ interface RowView {
 }
 
 /**
- * The `/encounters` list: a table from `md` up, a card list below it. Both
+ * The `/encounters` list: a table from `lg` up, cards below it: between them
+ * the sidebar's rail leaves the names some 80px each. Both
  * render from the same rows; CSS picks one, so there is no viewport read and
  * nothing to mismatch at hydration. Search, filters and pagination are the
  * page's.
@@ -132,6 +133,7 @@ export function EncountersDataTable({
     const hasScore = isEncounterCompleted(encounter) || scoreOne !== 0 || scoreTwo !== 0;
     const closeness =
       encounter.closeness != null && Number.isFinite(encounter.closeness) ? encounter.closeness : null;
+    const stageName = encounter.stage_item?.name ?? encounter.stage?.name;
     return {
       one,
       two,
@@ -143,7 +145,7 @@ export function EncountersDataTable({
         ? t("encounters.table.linkScore", { ...names, scoreOne, scoreTwo })
         : t("encounters.table.linkVs", names),
       names,
-      stage: encounter.stage_item?.name ?? encounter.stage?.name ?? t("common.unassignedStage"),
+      stage: stageName ? groupDisplayName(stageName, t("common.group")) : t("common.unassignedStage"),
       round: encounter.is_final ? t("bracket.final") : roundLabel(encounter.round, UNKNOWN_ROUND_SHAPE),
       bestOf: t("encounters.bestOfShort", { count: encounter.best_of }),
       closeness,
@@ -213,9 +215,9 @@ export function EncountersDataTable({
   // right did, hollow while no result decides it. Read off the same series
   // slots as the encounter page's pips, so the two never disagree.
   const pips = (encounter: Encounter, row: RowView) => {
-    const played = buildSeriesSlots(encounter).filter(
-      (slot) => slot.match != null || acceptedScore(slot.game, encounter.teams) != null
-    );
+    const slots = buildSeriesSlots(encounter);
+    if (!slotsTellSeries(encounter, slots)) return null;
+    const played = slots.filter((slot) => isPlayed(slot, encounter.teams));
     if (!played.length) return null;
     const summary = played
       .map((slot) =>
@@ -273,7 +275,7 @@ export function EncountersDataTable({
     { label: t("encounters.col.matchup") },
     { label: t("encounters.col.result"), className: "w-32" },
     { label: t("common.tournament") },
-    { label: t("encounters.col.closeness"), className: "w-20 lg:w-36" },
+    { label: t("encounters.col.closeness"), className: "w-36" },
     // Fits "6 нояб. 2026 г." and "11 месяцев назад" on one line from 1280px.
     { label: t("encounters.col.when"), className: "w-36 text-right" },
     { label: t("encounters.col.logs"), className: "w-16 text-center" }
@@ -310,7 +312,10 @@ export function EncountersDataTable({
           </div>
         </TableCell>
         <TableCell className={cell}>
-          <span className="block truncate text-caption font-medium text-[color:var(--aqt-fg-muted)]">
+          <span
+            title={encounter.tournament?.name}
+            className="block truncate text-caption font-medium text-[color:var(--aqt-fg-muted)]"
+          >
             {encounter.tournament?.name ?? "—"}
           </span>
           <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">
@@ -322,7 +327,7 @@ export function EncountersDataTable({
             <span className={FAINT}>—</span>
           ) : (
             <span className="flex min-w-0 items-center gap-2">
-              <span className="hidden h-1.5 flex-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)] lg:block">
+              <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]">
                 {/* `block`: an inline span ignores its width and the bar renders 0x0. */}
                 <span
                   data-closeness-fill
@@ -380,7 +385,7 @@ export function EncountersDataTable({
             {matchupLink(encounter, row, "flex-1 after:rounded-xl")}
             {score(row)}
           </div>
-          <p className="truncate text-label text-[color:var(--aqt-fg-dim)]">
+          <p className="text-pretty text-label text-[color:var(--aqt-fg-dim)]">
             {[encounter.tournament?.name, row.stage, row.round, row.bestOf].filter(Boolean).join(" · ")}
           </p>
           <div className="flex items-center gap-3 text-label">
@@ -411,7 +416,11 @@ export function EncountersDataTable({
 
   return (
     <div className={cn("min-w-0", className)}>
-      <ul aria-label={t("encounters.table.label")} aria-busy={loading || undefined} className="flex flex-col gap-2 md:hidden">
+      <ul
+        aria-label={t("encounters.table.label")}
+        aria-busy={loading || undefined}
+        className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:hidden"
+      >
         {loading
           ? skeletonRows.map((index) => (
               <Card asChild key={index} className="flex flex-col gap-2 p-3">
@@ -425,7 +434,7 @@ export function EncountersDataTable({
           : rows.map(card)}
       </ul>
 
-      <Card className="hidden overflow-hidden md:block">
+      <Card className="hidden overflow-hidden lg:block">
         <Table
           aria-busy={loading || undefined}
           className="table-fixed border-separate border-spacing-0 [&>tbody>tr:last-child>td]:border-b-0"

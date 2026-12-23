@@ -18,9 +18,11 @@ import MatchStatistics from "@/components/match/MatchStatistics";
 import { TeamLogo } from "@/components/TeamName";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import encounterService from "@/services/encounter.service";
-import { encounterSeatScore, formatSeriesClock, observedScore, scoreLine } from "@/lib/encounter/detail";
+import { useFormatter } from "@/lib/datetime/client";
+import { encounterSeatScore, observedScore, scoreLine } from "@/lib/encounter/detail";
 import { duelSeats, duelWinner, seatsBySlot, seatTeam, type Duel, type DuelSlot } from "@/lib/encounter/seats";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
+import { formatLength } from "@/lib/format";
 import type { EncounterGameWithMap, Match } from "@/types/encounter.types";
 
 /** What one map of the series already knows: enough to draw the dialog's chrome before its statistics land. */
@@ -88,7 +90,7 @@ function SeriesSwitcher({
   return (
     <nav
       aria-label={t("encounters.match.maps")}
-      className="flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[color:var(--aqt-border)] px-6 py-2.5 max-sm:px-3"
+      className="scroll-more flex shrink-0 items-center gap-1.5 overflow-x-auto border-b border-[color:var(--aqt-border)] px-6 py-2.5 max-sm:px-3"
     >
       <Eyebrow className="me-1.5 shrink-0 max-sm:hidden">{t("encounters.match.maps")}</Eyebrow>
       {series.map((entry) => {
@@ -202,6 +204,7 @@ export default function MatchStatsDialog({
   showMatchLink?: boolean;
 }>) {
   const t = useTranslations();
+  const format = useFormatter();
   const { status: authStatus } = useAuthProfile();
   const [open, setOpen] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
@@ -230,10 +233,7 @@ export default function MatchStatsDialog({
   const mapName = map?.name ?? t("encounters.match.mapAlt");
   // The match's own mode: a map several modes share (Deadlock's Midtown) has no parent to name it.
   const mode = match?.mode ?? currentGame?.mode ?? map?.parent ?? null;
-  const duration =
-    match != null
-      ? formatSeriesClock(match.duration_s, { h: t("common.duration.h"), m: t("common.duration.m"), s: t("common.duration.s") })
-      : null;
+  const duration = formatLength(format, match?.duration_s);
   const replayCode = currentGame?.teams.find((line) => line.replay_code)?.replay_code ?? null;
   const logDownloadable = match?.raw_available === true && authStatus === "authenticated";
   const logo = (seat: typeof seatOne) => <TeamLogo team={seatTeam(seat)} size="md" className="max-sm:hidden" />;

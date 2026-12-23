@@ -30,7 +30,10 @@ vi.mock("next-intl", () => ({
     )
 }));
 vi.mock("@/lib/datetime/client", () => ({
-  useFormatter: () => ({ dateTime: (value: Date) => value.toISOString() })
+  useFormatter: () => ({
+    dateTime: (value: Date) => value.toISOString(),
+    number: (value: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat("en", options).format(value)
+  })
 }));
 
 vi.mock("next/link", () => ({

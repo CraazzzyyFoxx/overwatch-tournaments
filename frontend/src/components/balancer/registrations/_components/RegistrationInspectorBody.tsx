@@ -9,10 +9,7 @@ import { AnswerValue } from "@/components/forms/AnswerValue";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
 import { RegistrationNotesPanel } from "@/components/registration/RegistrationNotesPanel";
-import {
-  builtinAnswerLabel,
-  localizedStatusMeta
-} from "@/components/balancer/registrations/_components/registrationsTranslator";
+import { builtinAnswerLabel } from "@/components/balancer/registrations/_components/registrationsTranslator";
 import { BalancerStatusBadge } from "@/components/status/RegistrationBadges";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -167,7 +164,7 @@ function StatusChecklist({ registration, t }: Readonly<{ registration: AdminRegi
           value={
             <BalancerStatusBadge
               status={registration.balancer_status}
-              meta={localizedStatusMeta(registration.balancer_status_meta, i18n)}
+              meta={registration.balancer_status_meta}
             />
           }
         />

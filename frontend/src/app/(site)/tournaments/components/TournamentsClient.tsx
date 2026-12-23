@@ -264,13 +264,13 @@ const TournamentsClient = ({
       ) : (
         <>
           {view === "list" ? (
-            /* Both layouts, one chosen by the viewport. Below `md` the table
-               shows two of its six columns, so the cards are the mobile list
+            /* Both layouts, one chosen by the viewport. Below `lg` the table
+               does not fit its six columns, so the cards are the narrow list
                whatever `?view=` says — and a JS media query would have to flash
                the wrong one through hydration first. */
             <>
-              <TournamentsTable tournaments={results} games={games} className="max-md:hidden" />
-              <TournamentsGrid tournaments={results} games={games} className="md:hidden" />
+              <TournamentsTable tournaments={results} games={games} className="max-lg:hidden" />
+              <TournamentsGrid tournaments={results} games={games} className="lg:hidden" />
             </>
           ) : (
             <TournamentsGrid tournaments={results} games={games} />

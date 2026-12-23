@@ -236,7 +236,6 @@ describe("public tournament data page contracts", () => {
     expect(source).toContain("tournamentId: tournament.id");
     expect(source).toContain("workspaceId: tournament.workspace_id");
     expect(source).not.toContain("useSelectedWorkspace");
-    expect(source).toContain("md:grid-cols-2");
     expect(source).toContain("xl:grid-cols-3");
 
     // Stale teams must survive a failed refresh, and a blocking initial error

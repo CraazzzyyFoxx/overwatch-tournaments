@@ -2,9 +2,9 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 
-import { FEATURED_GLOW } from "@/app/(site)/(home)/_components/NowOnPlatform";
-import { NumbersReveal } from "@/app/(site)/(home)/_components/NumbersReveal";
+import { NumbersReveal } from "@/components/site/NumbersReveal";
 import { Section } from "@/components/site/open-layout";
+import { FEATURED_GLOW } from "@/components/site/Stage";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { TrustedBadge } from "@/components/workspace/TrustedBadge";

@@ -6,8 +6,6 @@ import { describe, expect, it } from "vitest";
 import {
   buildSeriesSlots,
   encounterSeatScore,
-  formatCloseness,
-  formatSeriesClock,
   getSeriesSeconds,
   getSeriesVerdict
 } from "@/lib/encounter/detail";
@@ -407,8 +405,6 @@ describe("lib/encounter/detail.ts → generic detail + overwatch series", () => 
       })),
       verdict: getSeriesVerdict(encounter),
       series_seconds: seconds,
-      series_clock: formatSeriesClock(seconds, { h: "h", m: "m", s: "s" }),
-      closeness: formatCloseness(encounter.closeness),
       aggregate_series_stats: aggregate && {
         participations: aggregate.participations.map((p) => {
           const seat = seats.get(p.id);
@@ -435,9 +431,10 @@ describe("lib/encounter/detail.ts → generic detail + overwatch series", () => 
     } & Record<string, unknown>;
     type Aggregate = { participations: Record<string, unknown>[] } & Record<string, unknown>;
     const capturedAggregate = expected.aggregate_series_stats as Aggregate | null;
-    // The page no longer counts map wins: the header reads the seats' own scores.
-    const { map_wins: _mapWins, ...kept } = expected;
-    void _mapWins;
+    // The page no longer counts map wins: the header reads the seats' own scores. The two texts follow the reader's
+    // language since (`@/lib/format`).
+    const { map_wins: _mapWins, series_clock: _clock, closeness: _closeness, ...kept } = expected;
+    void [_mapWins, _clock, _closeness];
     const captured = {
       ...kept,
       series_slots: (expected.series_slots as Slot[]).map((slot) => ({

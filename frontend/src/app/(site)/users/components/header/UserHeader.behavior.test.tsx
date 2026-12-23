@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
 import messages from "@/i18n/messages/en.json";
+import { formatterFor } from "@/lib/datetime/formatter";
 import { OW_METADATA } from "@/test/discipline-metadata";
 import type { User, UserProfile } from "@/types/user.types";
 
@@ -17,6 +18,7 @@ const reads = vi.hoisted(() => ({
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace?: "common.roles") => createTranslator({ locale: "en", messages, namespace })
 }));
+vi.mock("@/lib/datetime/server", () => ({ getFormatter: async () => formatterFor("en", "UTC") }));
 vi.mock("@/services/discipline.service", () => ({
   default: {
     metadata: async (axis: unknown, code: string) => {

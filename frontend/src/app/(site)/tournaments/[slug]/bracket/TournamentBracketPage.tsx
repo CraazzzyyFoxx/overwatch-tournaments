@@ -9,12 +9,14 @@ import { LinkTabs } from "@/components/kit/LinkTabs";
 import { ConnectionIndicator } from "@/components/realtime/ConnectionIndicator";
 import { EncounterEditDialog } from "@/components/tournaments/EncounterEditDialog";
 import { MatchReportDialog } from "@/components/tournaments/MatchReportDialog";
+import { floatingGlassClass } from "@/components/ui/dock";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { bracketBranches, branchOf } from "@/lib/flow/branches";
 import { standingsCuts } from "@/lib/flow/standingsCuts";
 import { pickCurrentStage } from "@/lib/tournament/stages";
 import { isTournamentStatusEnded } from "@/lib/tournament/status";
 import { tournamentHref } from "@/lib/tournament/url";
+import { cn } from "@/lib/utils";
 import { useRealtimeStore } from "@/stores/realtime.store";
 import { FFA_STAGE_TYPES, INDIVIDUAL_SWISS_STAGE_TYPES } from "@/lib/bracket/projection";
 import type { Tournament } from "@/types/tournament.types";
@@ -194,9 +196,17 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
 
   const content = (
     <>
+      {/* Only a lost connection is worth a mark over the bracket: a green dot in the corner of the window said nothing. */}
       <ConnectionIndicator
         connectionState={connectionState}
-        className="pointer-events-none fixed bottom-[calc(1rem+var(--aqt-bottom-nav-h))] start-[calc(1rem+var(--aqt-page-start))] z-30"
+        className={
+          connectionState === "reconnecting"
+            ? cn(
+                floatingGlassClass,
+                "pointer-events-none fixed bottom-[calc(1rem+var(--aqt-bottom-nav-h)+var(--foot-clear,0px))] start-[calc(1rem+var(--aqt-page-start))] z-30 px-3 py-2"
+              )
+            : "sr-only"
+        }
       />
       <div className="grid w-full min-w-0 max-w-full gap-4 *:min-w-0" data-page-section="bracket">
         {loadState.isUpdating && loadState.kind !== "refresh-error" ? <UpdatingBadge /> : null}

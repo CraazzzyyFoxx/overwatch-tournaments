@@ -51,6 +51,7 @@ interface BadgeProps
 function Badge({ className, variant, shape, size, voice, tone, hue, style, ...props }: BadgeProps) {
   return (
     <span
+      data-slot="badge"
       style={hue ? ({ ...style, "--tone-hue": hue } as React.CSSProperties) : style}
       className={cn(
         badgeVariants({ variant: tone || hue ? null : variant, shape, size, voice }),

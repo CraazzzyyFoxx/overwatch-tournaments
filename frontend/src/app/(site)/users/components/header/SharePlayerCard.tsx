@@ -13,8 +13,10 @@ import {
   DialogTitle,
   DialogTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatDecimal, formatPercent, type NumberFormatter } from "@/lib/format";
 import { initials } from "@/lib/utils";
-import type { FormResult } from "@/components/profile/atoms";
+import type { ResTagKind } from "@/components/match/cells";
 import type { Translate } from "@/app/(site)/users/components/shared/list-utils";
 
 /** Serializable data needed to render the shareable player card. */
@@ -34,7 +36,7 @@ export interface ShareCardData {
   tournaments: number;
   mapsWon: number;
   mapsTotal: number;
-  form: FormResult[];
+  form: ResTagKind[];
 }
 
 const CARD_W = 1200;
@@ -111,7 +113,8 @@ function drawCard(
   mono: string,
   C: Palette,
   profileUrl: string,
-  t: Translate
+  t: Translate,
+  format: NumberFormatter
 ) {
   const roleColor = card.roleColor ?? C.teal;
   // The card is rasterised for public sharing, so every glyph on it has to be
@@ -241,12 +244,13 @@ function drawCard(
   const kpis: { label: string; value: string; sub?: string; color: string }[] = [
     {
       label: t("users.profile.share.winrate"),
-      value: card.winrate != null ? `${Math.round(card.winrate)}%` : "—",
+      value: card.winrate != null ? formatPercent(format, card.winrate / 100) : "—",
       color: winrateColor
     },
     {
       label: t("users.profile.share.avgPlace"),
-      value: card.avgPlacement != null && Number.isFinite(card.avgPlacement) ? card.avgPlacement.toFixed(1) : "—",
+      value:
+        card.avgPlacement != null && Number.isFinite(card.avgPlacement) ? formatDecimal(format, card.avgPlacement, 1) : "—",
       color: C.fg
     },
     {
@@ -288,7 +292,7 @@ function drawCard(
   const chip = 30;
   const gap = 8;
   const chipY = 526;
-  const chipColor = (r: FormResult) => (r === "W" ? C.emerald : r === "L" ? C.rose : C.amber);
+  const chipColor = (r: ResTagKind) => (r === "w" ? C.emerald : r === "l" ? C.rose : C.amber);
   card.form.slice(0, 10).forEach((r, i) => {
     const x = PAD + i * (chip + gap);
     roundRectPath(ctx, x, chipY, chip, chip, 6);
@@ -298,7 +302,7 @@ function drawCard(
     ctx.font = `700 15px ${mono}`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText(r, x + chip / 2, chipY + chip / 2 + 1);
+    ctx.fillText(t(`tournamentDetail.result.letter.${r}`), x + chip / 2, chipY + chip / 2 + 1);
   });
 
   // footer url
@@ -317,6 +321,7 @@ interface SharePlayerCardProps {
 
 const SharePlayerCard = ({ card }: SharePlayerCardProps) => {
   const t = useTranslations();
+  const format = useFormatter();
   const [open, setOpen] = useState(false);
   const [copyState, setCopyState] = useState<CopyState>("idle");
   // Callback ref in state: Radix portals mount the dialog content one commit
@@ -363,13 +368,13 @@ const SharePlayerCard = ({ card }: SharePlayerCardProps) => {
       };
       const origin = window.location.origin.replace(/^https?:\/\//, "");
       const profileUrl = `${origin}${window.location.pathname}`;
-      drawCard(ctx, card, onest, mono, palette, profileUrl, t);
+      drawCard(ctx, card, onest, mono, palette, profileUrl, t, format);
     };
     void render();
     return () => {
       cancelled = true;
     };
-  }, [canvas, card, t]);
+  }, [canvas, card, t, format]);
 
   const download = useCallback((blob: Blob) => {
     const url = URL.createObjectURL(blob);

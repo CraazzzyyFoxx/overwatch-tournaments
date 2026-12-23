@@ -51,6 +51,7 @@ const UserTabsClient = ({ activeTab, children, badges, showLadder = false }: Use
       {/* The negative gutter must mirror the (site) container's responsive padding (`px-4 md:px-6 xl:px-10`). `pt-3` is
           breathing room under the top bar once stuck; the negative margin cancels it plus most of the page's gap. */}
       <div
+        data-pinned=""
         className={cn(
           "sticky top-[var(--aqt-header-h)] z-40 -mx-4 -mt-3 px-4 pt-3 transition-colors md:-mx-6 md:-mt-7 md:px-6 xl:-mx-10 xl:px-10",
           stuck && "bg-[color:var(--aqt-bg)]"

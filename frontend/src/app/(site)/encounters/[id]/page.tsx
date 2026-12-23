@@ -38,14 +38,8 @@ import EncounterCaptainReports from "./components/EncounterCaptainReports";
 import EncounterPregamePanel from "./components/EncounterPregamePanel";
 import { PregameRoomLink } from "./components/PregameRoomLink";
 import { Badge } from "@/components/ui/badge";
-import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
-import {
-  buildSeriesSlots,
-  formatCloseness,
-  formatSeriesClock,
-  getSeriesSeconds,
-  looseSlots
-} from "@/lib/encounter/detail";
+import { buildSeriesSlots, getSeriesSeconds, isPlayed, looseSlots } from "@/lib/encounter/detail";
+import { formatLength, formatPercent } from "@/lib/format";
 import { mapWithModeName } from "@/lib/catalog/mode";
 import { EncounterCrumbs } from "@/components/match/EncounterCrumbs";
 import { SURFACE, SectionHead } from "@/components/match/EncounterAtoms";
@@ -160,15 +154,11 @@ const EncounterPage = async (props: {
   // A position counts as played once it has a RESULT or a parsed log: a scrim
   // writes no `Match` rows at all, and a log can land before the captains
   // confirm.
-  const playedSlots = [
-    ...slots.filter((slot) => slot.match != null || acceptedScore(slot.game, encounter.teams) != null),
-    ...loose
-  ];
+  const playedSlots = [...slots.filter((slot) => isPlayed(slot, encounter.teams)), ...loose];
   // The map on air gets its row even before anything is recorded on it; every
   // other empty position is one line under the list, not a ghost row each.
   const listedSlots = [...slots, ...loose].filter((slot) => playedSlots.includes(slot) || slot.isLive);
-  // A loose log was played on one of the empty positions.
-  const unplayedCount = Math.max(0, slots.length - listedSlots.length);
+  const unplayedCount = slots.length - listedSlots.length;
   // Every parsed map in order: each row's scoreboard dialog switches between them.
   const series = listedSlots.flatMap((slot) =>
     slot.match == null
@@ -176,18 +166,13 @@ const EncounterPage = async (props: {
       : [{ index: slot.index, matchId: slot.match.id, summary: slot.match, game: slot.game, score: slot.parsedScore }]
   );
   const state = getEncounterState(encounter);
-  const clockUnits = {
-    h: t("common.duration.h"),
-    m: t("common.duration.m"),
-    s: t("common.duration.s")
-  };
   const seriesSeconds = getSeriesSeconds(encounter);
-  const seriesClock = formatSeriesClock(seriesSeconds, clockUnits);
+  const seriesClock = formatLength(format, seriesSeconds);
   const averageClock =
     seriesSeconds != null && observations.length > 0
-      ? formatSeriesClock(seriesSeconds / observations.length, clockUnits)
+      ? formatLength(format, seriesSeconds / observations.length)
       : null;
-  const closeness = formatCloseness(encounter.closeness);
+  const closeness = encounter.closeness == null ? null : formatPercent(format, encounter.closeness);
   const logs = observations.map((match) => ({
     matchId: match.id,
     label: `${mapWithModeName(match.map, match.mode) ?? t("encounters.match.mapAlt")} · #${match.id}`,
@@ -299,14 +284,7 @@ const EncounterPage = async (props: {
         {active === "overview" ? (
           <>
             <section aria-label={t("common.maps")}>
-              <SectionHead
-                title={t("common.maps")}
-                meta={
-                  unplayedCount > 0
-                    ? t("encounters.detail.mapsMeta", { played: playedSlots.length, slots: slots.length })
-                    : undefined
-                }
-              />
+              <SectionHead title={t("common.maps")} />
               <Card className="flex flex-col divide-y divide-[color:var(--aqt-overlay-border)] overflow-hidden">
                 {listedSlots.map((slot) => (
                   <EncounterMapRow
@@ -315,12 +293,14 @@ const EncounterPage = async (props: {
                     names={names}
                     teams={encounter.teams}
                     series={series}
-                    clockUnits={clockUnits}
                   />
                 ))}
-                {unplayedCount > 0 ? (
+                {/* With a log nobody could place, an empty position may well have been played: it is not called unplayed. */}
+                {loose.length > 0 || unplayedCount > 0 ? (
                   <p className="px-4.5 py-3 font-[family-name:var(--aqt-data)] text-label text-[color:var(--aqt-fg-faint)]">
-                    {t("encounters.detail.mapsUnplayed", { count: unplayedCount })}
+                    {loose.length > 0
+                      ? t("encounters.detail.mapsUnnumbered")
+                      : t("encounters.detail.mapsUnplayed", { count: unplayedCount })}
                   </p>
                 ) : null}
               </Card>

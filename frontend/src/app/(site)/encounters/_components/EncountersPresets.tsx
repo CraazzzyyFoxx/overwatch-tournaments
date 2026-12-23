@@ -6,9 +6,11 @@ import { ChevronDown, Save, Trash2 } from "lucide-react";
 
 import { useFormatter } from "@/lib/datetime/client";
 import { ApiError } from "@/lib/api/error";
+import { cn } from "@/lib/utils";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { Button, selectTriggerClass } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import {
   DropdownMenu,
@@ -72,12 +74,17 @@ export function EncountersPresets({
       {/* Not modal: a dialog opened from an item must not inherit the menu's pointer lock. */}
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="sm" className={triggerClassName}>
+          {/* One of a row of selects: the same field, not a raised button among them. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(selectTriggerClass("sm", "surface"), "w-auto flex-none gap-1.5", triggerClassName)}
+          >
             {t("encounters.presets.trigger")}
             {activeCount ? (
               <span className="tabular-nums text-[color:var(--aqt-teal)]">{format.number(activeCount)}</span>
             ) : null}
-            <ChevronDown aria-hidden />
+            <ChevronDown aria-hidden className={triggerChevronClass} />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-72">

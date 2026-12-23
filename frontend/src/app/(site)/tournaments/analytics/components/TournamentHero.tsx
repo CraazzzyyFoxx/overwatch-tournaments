@@ -69,17 +69,20 @@ export default function TournamentHero({ tournament, parts, picker, switcher }: 
         <div className="min-w-0 flex-1 basis-96">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
             <h1 className={OBJECT_TITLE_CLASS}>{switcher}</h1>
-            <TournamentStatusPill status={getTournamentStatusMeta(displayStatus(tournament)).variant} className="shrink-0">
-              {stage?.label ? `${statusLabel} · ${stage.label}` : statusLabel}
-            </TournamentStatusPill>
-            <HoverPrefetchLink
-              href={`/tournaments/${tournament.slug}`}
-              aria-label={t("users.overview.lastTournament.openTournament")}
-              title={t("users.overview.lastTournament.openTournament")}
-              className="inline-flex size-8 items-center justify-center rounded-lg text-[color:var(--aqt-fg-muted)] transition-colors hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-[color:var(--aqt-teal)]"
-            >
-              <ArrowUpRight aria-hidden className="size-4" />
-            </HoverPrefetchLink>
+            {/* Together, so a long name never sends the arrow to a line of its own. */}
+            <span className="inline-flex items-center gap-1.5">
+              <TournamentStatusPill status={getTournamentStatusMeta(displayStatus(tournament)).variant} className="shrink-0">
+                {stage?.label ? `${statusLabel} · ${stage.label}` : statusLabel}
+              </TournamentStatusPill>
+              <HoverPrefetchLink
+                href={`/tournaments/${tournament.slug}`}
+                aria-label={t("users.overview.lastTournament.openTournament")}
+                title={t("users.overview.lastTournament.openTournament")}
+                className="inline-flex size-8 items-center justify-center rounded-lg text-[color:var(--aqt-fg-muted)] transition-colors hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-[color:var(--aqt-teal)]"
+              >
+                <ArrowUpRight aria-hidden className="size-4" />
+              </HoverPrefetchLink>
+            </span>
           </div>
           <p className="aqt-tnum mt-2 text-ui text-[color:var(--aqt-fg-muted)]">{facts.join(" · ")}</p>
           {parts.lede ? <div className="mt-2 max-w-[46rem] text-ui text-[color:var(--aqt-fg-muted)]">{parts.lede}</div> : null}

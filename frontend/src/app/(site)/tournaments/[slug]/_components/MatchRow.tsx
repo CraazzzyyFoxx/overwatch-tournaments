@@ -60,7 +60,8 @@ export function MatchRow({
   const two = seatAt(encounter.teams, 2);
   const hasScore = completed || (one?.score ?? 0) !== 0 || (two?.score ?? 0) !== 0;
   const maps = [...(encounter.matches ?? [])].sort(
-    (a, b) => (a.map_index ?? 0) - (b.map_index ?? 0)
+    // Maps without a position go by their logs' time, which the log's name carries.
+    (a, b) => (a.map_index ?? 0) - (b.map_index ?? 0) || (a.log_name ?? "").localeCompare(b.log_name ?? "")
   );
   const won = "font-semibold text-[color:var(--aqt-fg)]";
   const lost = winner === null ? undefined : "text-[color:var(--aqt-fg-dim)]";
@@ -111,7 +112,8 @@ export function MatchRow({
         {bracketHref ? (
           <HoverPrefetchLink
             href={bracketHref}
-            className="relative hidden hover:text-[color:var(--aqt-teal)] sm:inline-flex"
+            // A 24px target around the 14px arrow, without growing the row.
+            className="relative -m-1.25 hidden p-1.25 hover:text-[color:var(--aqt-teal)] sm:inline-flex"
             aria-label={t("tournamentDetail.matchRow.openInBracket")}
             title={t("tournamentDetail.matchRow.openInBracket")}
           >
@@ -139,7 +141,7 @@ export function MatchRow({
         {summary}
       </summary>
       <div className="bg-[color:var(--aqt-overlay-1)] pb-2 text-caption">
-        {maps.map((map, index) => {
+        {maps.map((map) => {
           const mapScore = encounterSeatScore(map, encounter);
           const mapWinner =
             mapScore && mapScore.one !== mapScore.two
@@ -150,8 +152,8 @@ export function MatchRow({
           const mode = map.mode ?? map.map?.parent ?? null;
           return (
             <div key={map.id} className={cn(LINE, "py-1.5")}>
-              <span className="truncate text-label tracking-wide text-[color:var(--aqt-fg-faint)] uppercase max-sm:hidden">
-                {t("tournamentDetail.matchRow.map", { n: map.map_index ?? index + 1 })}
+              <span className="truncate text-label text-[color:var(--aqt-fg-faint)] max-sm:hidden">
+                {map.map_index == null ? null : t("tournamentDetail.matchRow.map", { n: map.map_index })}
               </span>
               <span className="flex min-w-0 items-center gap-2">
                 {mode?.image_path ? (

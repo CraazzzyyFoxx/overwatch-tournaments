@@ -1,13 +1,24 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import achievementsService from "@/services/achievements.service";
 import { cn } from "@/lib/utils";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
+import { resolveSiteMetadata } from "@/lib/site/metadata";
 import { resolveServerDisciplineScope, resolveStatsScope } from "@/lib/site/tenant-host";
 import { classifyRarity, rarityVarClass } from "@/lib/achievements/rarity";
 import AchievementUsers from "@/app/(site)/achievements/[id]/components/AchievementUsers";
 import AchievementDetailHeader from "@/app/(site)/achievements/[id]/components/AchievementDetailHeader";
 import AchievementConditionsCard from "@/app/(site)/achievements/[id]/components/AchievementConditionsCard";
+
+/** The achievement's own name; one that does not load keeps the catalog's title. */
+export async function generateMetadata(props: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await props.params;
+  if (!/^\d+$/.test(id)) return {};
+  const [scope, { name }] = await Promise.all([resolveStatsScope(), resolveSiteMetadata()]);
+  const achievement = await achievementsService.getOne(Number(id), scope).catch(() => null);
+  return achievement ? { title: `${achievement.name} | ${name}` } : {};
+}
 
 const AchievementPage = async (props: { params: Promise<{ id: string }> }) => {
   const params = await props.params;

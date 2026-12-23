@@ -14,6 +14,8 @@ import {
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Table, TableBody, TableCell, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatCompact } from "@/lib/format";
 import userService from "@/services/user.service";
 import type { LobbyLeaderboard } from "@/types/user.types";
 
@@ -37,15 +39,9 @@ const medalColor = (rank: number): string | undefined => {
   return undefined;
 };
 
-const fmtValue = (v: number): string => {
-  if (!Number.isFinite(v)) return "—";
-  const abs = Math.abs(v);
-  if (abs >= 1000) return `${(v / 1000).toFixed(1)}k`;
-  return v.toFixed(2);
-};
-
 const LobbyLeaderboardModal = ({ userId, tournamentId, stat, statLabel, onClose }: Props) => {
   const t = useTranslations();
+  const format = useFormatter();
   const [data, setData] = useState<LobbyLeaderboard | null>(null);
   const [state, setState] = useState<"idle" | "loading" | "error">("idle");
   const [reqStat, setReqStat] = useState<string | null>(null);
@@ -104,7 +100,7 @@ const LobbyLeaderboardModal = ({ userId, tournamentId, stat, statLabel, onClose 
             {t("users.overview.leaderboard.yourRank", {
               rank: viewer.rank,
               total: data?.total_players ?? entries.length,
-              pct: Math.max(1, Math.round((viewer.rank / (data?.total_players ?? entries.length)) * 100))
+              pct: Math.max(0.01, viewer.rank / (data?.total_players ?? entries.length))
             })}
           </div>
         ) : null}
@@ -156,7 +152,7 @@ const LobbyLeaderboardModal = ({ userId, tournamentId, stat, statLabel, onClose 
                           />
                         </span>
                         <span className="aqt-tnum w-14 text-right font-bold text-[color:var(--aqt-fg)]">
-                          {fmtValue(e.value)}
+                          {formatCompact(format, e.value)}
                         </span>
                       </div>
                     </TableCell>

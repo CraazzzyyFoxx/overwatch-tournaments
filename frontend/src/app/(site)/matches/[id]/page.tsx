@@ -9,13 +9,16 @@ import Image from "@/components/ui/image";
 import MatchStatistics from "@/components/match/MatchStatistics";
 import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
 import { OBJECT_TITLE_CLASS } from "@/components/site/PageHero";
-import { formatSeriesClock, observedScore } from "@/lib/encounter/detail";
+import { getFormatter } from "@/lib/datetime/server";
+import { observedScore } from "@/lib/encounter/detail";
+import { formatLength } from "@/lib/format";
 import TeamName from "@/components/TeamName";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
 import { RawLogStatus } from "@/components/match/MatchLogIndicator";
 import { getTranslations } from "next-intl/server";
 import { SITE_NAME, SITE_URL } from "@/config/site";
 import { seatsBySlot } from "@/lib/encounter/seats";
+import { groupDisplayName } from "@/lib/tournament/group";
 
 const CRUMB_LINK = "font-semibold text-[color:var(--aqt-fg)] transition-colors hover:text-[color:var(--aqt-teal)]";
 
@@ -70,14 +73,15 @@ export async function generateMetadata(props: {
 
 const EncounterPage = async (props: { params: Promise<{ id: number }> }) => {
   const params = await props.params;
-  const [match, t] = await Promise.all([loadMatch(params.id), getTranslations()]);
+  const [match, t, format] = await Promise.all([loadMatch(params.id), getTranslations(), getFormatter()]);
 
+  const length = formatLength(format, match.duration_s);
   const participants = seatsBySlot(match.participants);
   const mode = match.mode ?? match.map?.parent ?? null;
-  const stageLabel =
-    match?.encounter?.stage_item?.name ??
-    match?.encounter?.stage?.name ??
-    t("common.unassignedStage");
+  const stageName = match.encounter?.stage_item?.name ?? match.encounter?.stage?.name;
+  const stageLabel = stageName
+    ? groupDisplayName(stageName, t("common.group"))
+    : t("common.unassignedStage");
 
   return (
     <div className="flex flex-col gap-4">
@@ -104,18 +108,7 @@ const EncounterPage = async (props: { params: Promise<{ id: number }> }) => {
             <div className="min-w-0">
               <h1 className={OBJECT_TITLE_CLASS}>{match.map?.name}</h1>
               <p className="aqt-tnum mt-2 flex flex-wrap items-center gap-x-2 text-ui text-[color:var(--aqt-fg-muted)]">
-                {[
-                  mode?.name,
-                  match.duration_s != null
-                    ? `${t("matches.playtime")} ${formatSeriesClock(match.duration_s, {
-                        h: t("common.duration.h"),
-                        m: t("common.duration.m"),
-                        s: t("common.duration.s")
-                      })}`
-                    : null
-                ]
-                  .filter(Boolean)
-                  .join(" · ")}
+                {[mode?.name, length && `${t("matches.playtime")} ${length}`].filter(Boolean).join(" · ")}
               </p>
             </div>
           </div>
@@ -142,10 +135,12 @@ const EncounterPage = async (props: { params: Promise<{ id: number }> }) => {
             ))}
           </ol>
         </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-[color:var(--aqt-fg-dim)]">
-          {match.log_name ? <span title={t("matches.logName")}>{match.log_name}</span> : null}
-          <RawLogStatus raw_status={match.raw_status} raw_available={match.raw_available} />
-        </div>
+        {match.log_name ? (
+          <p className="flex flex-wrap items-center gap-x-1.5 text-caption text-[color:var(--aqt-fg-dim)]">
+            <span title={t("matches.logName")}>{match.log_name}</span>
+            <RawLogStatus raw_status={match.raw_status} raw_available={match.raw_available} variant="icon" />
+          </p>
+        ) : null}
       </header>
       <MatchStatistics match={match} />
     </div>

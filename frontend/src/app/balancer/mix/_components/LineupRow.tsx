@@ -175,8 +175,8 @@ export function LineupRow({
   return (
     <li
       ref={(node) => draggable.setNodeRef(node)}
+      // Pointer only (`useDragSensors`): without dnd-kit's `attributes` the row stays a list item, not a dead button.
       {...draggable.listeners}
-      {...draggable.attributes}
       title={canWrite ? t("rowTitle", { name: label }) : undefined}
       onClick={(event) => {
         // The sheet is a writer's tool: a read-only viewer opens nothing.

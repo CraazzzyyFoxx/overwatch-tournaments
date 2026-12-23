@@ -24,7 +24,9 @@ import {
   orderEliminationRounds,
   type BracketMatch
 } from "@/lib/bracket/view";
+import { useFormatter } from "@/lib/datetime/client";
 import { isEncounterCompleted } from "@/lib/encounter/status";
+import { formatPercent } from "@/lib/format";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
@@ -150,6 +152,7 @@ export function BracketView<M extends BracketMatch>({
   renderHeaderAction
 }: Readonly<BracketViewProps<M>>) {
   const t = useTranslations();
+  const format = useFormatter();
   // The bracket's own location, stage/view query included: the pre-game room
   // carries it so its back button and its final report land the viewer back on
   // the exact tab they left, not on a single encounter's page.
@@ -292,7 +295,7 @@ export function BracketView<M extends BracketMatch>({
         <Minus aria-hidden />
       </Button>
       <span className="min-w-10 text-center text-label tabular-nums text-[color:var(--aqt-fg-muted)]" aria-live="polite">
-        {Math.round(viewport.scale * 100)}%
+        {formatPercent(format, viewport.scale)}
       </span>
       <Button
         type="button"

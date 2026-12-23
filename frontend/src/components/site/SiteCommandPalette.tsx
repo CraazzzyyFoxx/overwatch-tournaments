@@ -94,6 +94,9 @@ export function SiteCommandPalette() {
   const shownPlayers = typed.length >= 2 ? (players.data ?? []).slice(0, 8) : [];
   const waiting = typed.length >= 2 && (players.isFetching || query !== typed);
 
+  // Not mounted while closed: the kit's CommandDialog draws its sr-only heading outside the dialog, on every page.
+  if (!open) return null;
+
   return (
     <CommandDialog
       open={open}
@@ -112,7 +115,7 @@ export function SiteCommandPalette() {
           onValueChange={setValue}
           placeholder={t("nav.app.searchPlaceholder")}
         />
-        <CommandList className="max-h-[min(60vh,460px)]">
+        <CommandList label={t("nav.app.search")} className="max-h-[min(60vh,460px)]">
           <CommandEmpty>{waiting ? t("nav.search.searching") : t("nav.search.empty")}</CommandEmpty>
           {!typed && history.length > 0 ? (
             <CommandGroup heading={t("nav.app.recent")}>

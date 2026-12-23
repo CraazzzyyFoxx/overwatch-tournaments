@@ -11,7 +11,8 @@ export default async function DocsPage() {
     <article className="max-w-4xl">
       <h1 className={DOC_TITLE}>{t("title")}</h1>
       <P>{t("lead")}</P>
-      <div className={cn(DOC_CARDS, "sm:grid-cols-3")}>
+      {/* From `md` to `lg` the guide list stands beside the text and leaves no room for three. */}
+      <div className={cn(DOC_CARDS, "sm:max-md:grid-cols-3 lg:grid-cols-3")}>
         {GUIDE_IDS.map((id) => (
           <DocCard
             key={id}

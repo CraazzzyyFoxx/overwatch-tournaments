@@ -43,6 +43,8 @@ export interface RuleBuilderViewLabels {
   outlineTitle: string;
   /** How the outline names one group row, e.g. "1.2 AND group". */
   outlineGroup: (path: string, op: string) => string;
+  /** A read-only group's title for a reader who does not write rules; the bare operator (`AND`) without it. */
+  operatorName?: (op: string) => string;
 }
 
 /** Everything above plus the strings only an editable canvas renders. */
@@ -133,7 +135,12 @@ export function LogicalNode({ data, id, selected }: NodeProps) {
 
   if (d.readOnly) {
     return (
-      <GraphNodeCard accent={d.accent} eyebrow={path} title={<span style={{ color: d.accent }}>{op}</span>} handles={handles} />
+      <GraphNodeCard
+        accent={d.accent}
+        eyebrow={path}
+        title={<span style={{ color: d.accent }}>{config.labels.operatorName?.(op) ?? op}</span>}
+        handles={handles}
+      />
     );
   }
 

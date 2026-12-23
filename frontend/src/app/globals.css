@@ -68,6 +68,28 @@
   font-family: var(--font-onest), var(--font-inter), system-ui, sans-serif;
 }
 
+/* A row or a table wider than its box fades at the far edge until its end is in view, as tab rows do (`ui/tabs`): on
+   a phone the edge often falls between two columns, and nothing said there were more. It is a state, not a motion, so
+   reduced motion keeps it. A focused box drops it: the fade would eat its outline. */
+@utility scroll-more {
+  animation: scroll-more linear both;
+  animation-timeline: scroll(self inline);
+}
+
+.scroll-more:focus-visible {
+  animation: none;
+}
+
+@keyframes scroll-more {
+  0%,
+  99% {
+    mask-image: linear-gradient(to left, transparent, black 24px);
+  }
+  100% {
+    mask-image: none;
+  }
+}
+
 @theme inline {
   /* Redesign (OWT) accent palette — references global --aqt-* tokens. */
   --color-aqt-teal: var(--aqt-teal);
@@ -505,7 +527,7 @@
   /* The site's sidebar (`SiteShell`): its open and collapsed widths, and where the page starts beside it. A bar fixed
      to the window's foot centres on the page, not on the window. */
   --aqt-sidebar-w: 19rem;
-  --aqt-sidebar-rail-w: 5.25rem;
+  --aqt-sidebar-rail-w: 5.75rem;
   --aqt-page-start: 0px;
   --aqt-sticky-top: 88px;
   /* Vertical rhythm between the open-layout sections of a page (home,
@@ -639,6 +661,33 @@
   }
 }
 
+/* What floats over the page's foot, the news card (`FloatStack`) or the cookie question (`CookieConsent`): the footer
+   keeps its last rows clear of it. Both want the same place, so the news waits for the answer. */
+:root:has([data-news-card]) {
+  --foot-clear: 7.5rem;
+}
+:root:has([data-cookie-consent]) {
+  --foot-clear: 20rem;
+}
+@media (min-width: 1024px) {
+  :root:has([data-cookie-consent]) {
+    --foot-clear: 9rem;
+  }
+}
+:root:has([data-cookie-consent]) [data-news-card] {
+  display: none;
+}
+
+/* What floats over the page must not cover the control the keyboard lands on (WCAG 2.4.11): Tab scrolls it clear of
+   the top bar with the strip pinned under it, and of the bars and cards along the bottom. A control inside a pinned
+   strip (`data-pinned`) already stands above the page, and a margin there would only make the page jump. */
+@layer base {
+  [data-site-shell] :is(main, footer) :where(a, button, input, select, textarea, summary, [tabindex]):not([data-pinned] *) {
+    scroll-margin-block: calc(var(--aqt-header-h) + 5.5rem)
+      calc(var(--aqt-bottom-nav-h) + var(--overlay-bar-h, 0px) + var(--foot-clear, 0px) + 1rem);
+  }
+}
+
 /* A community's own site has no community rail beside its navigation. */
 :root:has([data-site-shell="tenant"]) {
   --aqt-sidebar-w: 16.5rem;
@@ -669,9 +718,50 @@
   font-size: var(--text-label);
 }
 
+/* The kit's pager is nine 32px slots in a row, wider than a 320px screen (a desktop page zoomed to 400%): there the
+   slots close up. */
+@media (width < 22.5rem) {
+  nav > div:has(> button[aria-current="page"]) {
+    gap: 2px;
+  }
+  nav > div:has(> button[aria-current="page"]) > button {
+    width: auto;
+    min-width: 1.75rem;
+    padding-inline: 0.25rem;
+  }
+}
+
+/* Every table of the site: its own box, or the focusable region around it that owns the scroll. */
+:root:has([data-site-shell])
+  :is([data-slot="table-container"], [tabindex="0"]:has(> [data-slot="table-container"])):not(:focus-visible) {
+  @apply scroll-more;
+}
+
+/* The kit paints a filter's count in the faintest grey on a chip of its own, where it drops under 4.5:1. */
+[aria-pressed="false"] > [data-slot="filter-chip-count"] {
+  color: var(--aqt-fg-dim);
+}
+
+/* The greys are set for the flat page. On a page's picture each takes a step up: over a bright map the crumbs read at
+   2.7:1. The kit's own names are resolved on <body>, so they are repeated here. */
+:root:has([data-object-backdrop]) [data-over-art] {
+  --aqt-fg-muted: hsl(212 16% 80%);
+  --aqt-fg-dim: hsl(213 14% 76%);
+  --aqt-fg-faint: hsl(214 14% 73%);
+  --aqt-status-finished: var(--aqt-fg-muted);
+  --admin-fg-muted: var(--aqt-fg-muted);
+  --admin-fg-dim: var(--aqt-fg-dim);
+  --admin-fg-faint: var(--aqt-fg-faint);
+}
+
 /* An outline control on a page's picture gets a ground of its own: its translucent fill let the artwork run through
    the label. */
 :root:has([data-object-backdrop]) [data-over-art] :is([data-variant="outline"], [role="combobox"]) {
   background-color: color-mix(in srgb, var(--aqt-bg) 74%, transparent);
   backdrop-filter: blur(14px);
+}
+
+/* A badge is only a tint: over a bright picture its own label sank into it, so the picture is dimmed behind it. */
+:root:has([data-object-backdrop]) [data-over-art] [data-slot="badge"] {
+  backdrop-filter: blur(14px) brightness(0.45);
 }

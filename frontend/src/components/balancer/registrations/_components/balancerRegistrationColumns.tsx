@@ -26,7 +26,6 @@ import type { SubroleCatalog } from "@/types/registration.types";
 import type { FormField } from "@/types/forms.types";
 import {
   builtinAnswerLabel,
-  localizedStatusMeta,
   type RegistrationsTranslator
 } from "@/components/balancer/registrations/_components/registrationsTranslator";
 import { AnswerValue } from "@/components/forms/AnswerValue";
@@ -185,7 +184,7 @@ export function buildBalancerRegistrationColumns(
         values.length === 0 || values.includes(row.original.status),
       cell: ({ row }) => (
         <div className="flex flex-col items-center gap-1">
-          <RegistrationStatusBadge status={row.original.status} meta={localizedStatusMeta(row.original.status_meta, t)} />
+          <RegistrationStatusBadge status={row.original.status} meta={row.original.status_meta} />
           {row.original.submitted_late ? <LateSignUpBadge /> : null}
         </div>
       ),
@@ -229,7 +228,7 @@ export function buildBalancerRegistrationColumns(
         <div className="flex flex-col items-center gap-1">
           <BalancerStatusBadge
             status={row.original.balancer_status}
-            meta={localizedStatusMeta(row.original.balancer_status_meta, t)}
+            meta={row.original.balancer_status_meta}
           />
           {row.original.answers?.reserve === true ? <OnCallBadge /> : null}
         </div>

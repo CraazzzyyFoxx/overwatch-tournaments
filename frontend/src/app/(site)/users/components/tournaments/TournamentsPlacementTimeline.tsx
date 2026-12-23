@@ -49,14 +49,13 @@ const TournamentsPlacementTimeline = ({ tournaments, selectedIds = [], onSelect 
   const n = valid.length;
 
   const podiumCount = valid.filter((t) => t.placement <= 3).length;
-  const podiumRate = Math.round((podiumCount / n) * 100);
 
   return (
     <CardSurface
       title={tr("users.tournaments.timeline.title")}
       subtitle={
         <span title={tr("users.tournaments.timeline.subtitleHint")}>
-          {tr("users.tournaments.timeline.summary", { count: n, podium: podiumCount, rate: podiumRate })}
+          {tr("users.tournaments.timeline.summary", { count: n, podium: podiumCount, rate: podiumCount / n })}
         </span>
       }
     >

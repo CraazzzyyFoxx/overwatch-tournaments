@@ -36,13 +36,14 @@ type TeamDelta = { team: Team; srRank: number; delta: number };
 
 type ParticipantRow = {
   entry: RosterEntry;
-  slot: DraftSlot;
+  /** `null` where nobody was drafted: the roster alone does not make its players substitutes. */
+  slot: DraftSlot | null;
   impactRank: PlayerStat | undefined;
   /** Positive: played better than the pick slot promised (pick percentile minus MVP-place percentile). */
   value: number | null;
 };
 
-/** A finished tournament's participants: who went where in the draft, and how it paid off. */
+/** A finished tournament's participants: who played where and, after a draft, who went when and how it paid off. */
 export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: Tournament }>) {
   const t = useTranslations("tournamentDetail");
   const tRoot = useTranslations();
@@ -63,11 +64,13 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
       const userId = entry.player.user_id;
       const captain = captainOf.get(userId);
       const pick = pickOf.get(userId);
-      const slot: DraftSlot = captain
+      const slot: DraftSlot | null = captain
         ? { kind: "captain", position: captain.position }
         : pick
           ? { kind: "pick", pick }
-          : { kind: "sub" };
+          : draft || entry.player.is_substitution
+            ? { kind: "sub" }
+            : null;
       const impactRank = insights.players[userId]?.impact_rank;
       const value =
         pick && impactRank && picked > 0 && insights.playersTotal > 0
@@ -81,9 +84,9 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
   const visible = rows.filter((row) => {
     const matches =
       filter === "all" ||
-      (filter === "captains" && row.slot.kind === "captain") ||
-      (filter === "subs" && row.slot.kind === "sub") ||
-      (row.slot.kind === "pick" && filter === `r${row.slot.pick.round}`);
+      (filter === "captains" && row.slot?.kind === "captain") ||
+      (filter === "subs" && row.slot?.kind === "sub") ||
+      (row.slot?.kind === "pick" && filter === `r${row.slot.pick.round}`);
     return (
       matches &&
       (needle === "" ||
@@ -94,20 +97,26 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
 
   const two = (value: number) =>
     format.number(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const columns: SortableColumn<ParticipantRow>[] = [
+  // A column with nothing to say is not drawn: without a draft, no picks; without logs, no places by impact.
+  const shown: Record<string, boolean> = {
+    pick: draft !== null,
+    impact_rank: rows.some((row) => row.impactRank),
+    value: rows.some((row) => row.value != null)
+  };
+  const allColumns: SortableColumn<ParticipantRow>[] = [
     {
       key: "pick",
       label: t("participants.results.draft"),
       ascendingFirst: true,
       sortValue: (row) =>
-        row.slot.kind === "captain" ? 0 : row.slot.kind === "pick" ? row.slot.pick.overall : 9999,
+        row.slot?.kind === "captain" ? 0 : row.slot?.kind === "pick" ? row.slot.pick.overall : 9999,
       cell: (row) =>
-        row.slot.kind === "captain" ? (
+        row.slot?.kind === "captain" ? (
           <span className="inline-flex items-center gap-1.5">
             <Crown aria-hidden className="size-3.5 text-[color:var(--aqt-amber)]" />
             {t("participants.results.captain")}
           </span>
-        ) : row.slot.kind === "pick" ? (
+        ) : row.slot?.kind === "pick" ? (
           <span>
             {t("common.round", { round: row.slot.pick.round })}
             <span className="block text-label text-[color:var(--aqt-fg-dim)]">
@@ -201,8 +210,9 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
         )
     }
   ];
+  const columns = allColumns.filter((column) => shown[column.key] ?? true);
 
-  const count = (kind: "captain" | "sub") => rows.filter((row) => row.slot.kind === kind).length;
+  const count = (kind: "captain" | "sub") => rows.filter((row) => row.slot?.kind === kind).length;
   const rounds = Array.from({ length: draft?.rounds ?? 0 }, (_, index) => index + 1);
 
   return (
@@ -265,16 +275,20 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
           </FilterChipGroup>
         </SectionToolbar>
         <SortableTable
+          // The draft answers after the rosters: the order it brings starts the table over.
+          key={draft ? "draft" : "teams"}
           rows={visible}
           columns={columns}
           rowKey={(row) => row.entry.player.id}
-          defaultSort={{ key: "pick", ascending: true }}
+          defaultSort={{ key: draft ? "pick" : "team", ascending: true }}
           label={t("participants.results.table")}
           empty={t("participants.results.empty")}
         />
-        <p className="border-t border-[color:var(--aqt-border)] px-4.5 py-3 text-label text-[color:var(--aqt-fg-dim)]">
-          {t("participants.results.footnote")}
-        </p>
+        {draft ? (
+          <p className="border-t border-[color:var(--aqt-border)] px-4.5 py-3 text-label text-[color:var(--aqt-fg-dim)]">
+            {t("participants.results.footnote")}
+          </p>
+        ) : null}
       </CardSurface>
     </section>
   );
@@ -297,7 +311,7 @@ function DraftSummary({
   const format = useFormatter();
   const autopicks = draft.picks.filter((pick) => pick.autopick).length;
   // A captain who dropped out before the event is in the draft but not in the rosters.
-  const playedCaptains = rows.filter((row) => row.slot.kind === "captain").length;
+  const playedCaptains = rows.filter((row) => row.slot?.kind === "captain").length;
   // Strength rank by average SR against the final place: who the draft favoured, and who beat it.
   const bySr = [...teams].sort((a, b) => b.avg_sr - a.avg_sr);
   const deltas: TeamDelta[] = teams
@@ -319,11 +333,11 @@ function DraftSummary({
   const steals = [
     {
       label: t("participants.results.captains"),
-      row: bestOf((row) => row.slot.kind === "captain")
+      row: bestOf((row) => row.slot?.kind === "captain")
     },
     ...rounds.map((round) => ({
       label: t("common.round", { round }),
-      row: bestOf((row) => row.slot.kind === "pick" && row.slot.pick.round === round)
+      row: bestOf((row) => row.slot?.kind === "pick" && row.slot.pick.round === round)
     }))
   ].filter((item) => item.row);
 

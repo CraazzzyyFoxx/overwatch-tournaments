@@ -14,6 +14,9 @@ import {
   uniqueViewerCharacters
 } from "@/app/(site)/users/components/shared/encounter-perspective";
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
+import { groupDisplayName } from "@/lib/tournament/group";
 
 // ─── Encounter row (expanded matches table) ─────────────────────────────────────
 
@@ -33,6 +36,7 @@ const EncounterRow = ({
   teamId: number | null;
 }) => {
   const t = useTranslations();
+  const format = useFormatter();
   const { own, opponent: opponentSeat, userScore, oppScore, kind: scoreKind } = encounterPerspective(
     enc,
     selfUserId,
@@ -47,7 +51,8 @@ const EncounterRow = ({
 
   const heroes = uniqueViewerCharacters(enc);
 
-  const stageLabel = enc.stage_item?.name ?? enc.stage?.name ?? enc.name ?? "—";
+  const stageName = enc.stage_item?.name ?? enc.stage?.name;
+  const stageLabel = stageName ? groupDisplayName(stageName, t("common.group")) : (enc.name ?? "—");
 
   return (
     <HoverPrefetchLink
@@ -77,7 +82,7 @@ const EncounterRow = ({
       {/* Closeness */}
       {enc.closeness != null ? (
         <span className="aqt-tnum hidden text-caption text-[color:var(--aqt-fg-dim)] md:block">
-          {(enc.closeness * 100).toFixed(0)}%
+          {formatPercent(format, enc.closeness)}
         </span>
       ) : (
         <span className="hidden md:block" />

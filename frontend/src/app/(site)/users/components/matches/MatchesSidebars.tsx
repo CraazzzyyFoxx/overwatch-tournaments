@@ -5,6 +5,8 @@ import { CardSurface } from "@/components/profile/atoms";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { winrateColor } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { ArrowRight } from "lucide-react";
 import {
@@ -70,6 +72,7 @@ const thRight = `${thLeft} text-right`;
 
 const MatchesSidebars = ({ opponentStats, stageStats }: MatchesSidebarsProps) => {
   const t = useTranslations();
+  const format = useFormatter();
   const stageLabels: Record<"group" | "playoffs" | "finals", string> = {
     group: t("users.matches.filters.group"),
     playoffs: t("users.matches.filters.playoffs"),
@@ -121,7 +124,7 @@ const MatchesSidebars = ({ opponentStats, stageStats }: MatchesSidebarsProps) =>
                             className="aqt-tnum px-3 py-2 text-right font-bold"
                             style={{ color: total > 0 ? winrateColor(wr) : "var(--aqt-fg-faint)" }}
                           >
-                            {total > 0 ? `${wr.toFixed(0)}%` : "—"}
+                            {total > 0 ? formatPercent(format, wr / 100) : "—"}
                           </TableCell>
                         </TableRow>
                       );
@@ -138,7 +141,7 @@ const MatchesSidebars = ({ opponentStats, stageStats }: MatchesSidebarsProps) =>
             <span className={ROW_NAME}>{opp.name}</span>
             <OpponentPips o={opp} />
             <span className={ROW_RECORD}>
-              {opp.wins}-{opp.losses}{opp.draws > 0 ? `-${opp.draws}` : ""}
+              {opp.wins}–{opp.losses}{opp.draws > 0 ? `–${opp.draws}` : ""}
             </span>
           </div>
         ))}
@@ -155,12 +158,12 @@ const MatchesSidebars = ({ opponentStats, stageStats }: MatchesSidebarsProps) =>
           return (
             <div key={k} className={ROW}>
               <span className={ROW_NAME}>{stageLabels[k]}</span>
-              <span className={ROW_RECORD}>{stats.w}-{stats.l}</span>
+              <span className={ROW_RECORD}>{stats.w}–{stats.l}</span>
               <span
                 className="aqt-tnum text-label font-bold"
                 style={{ color: total > 0 ? winrateColor(winrate) : "var(--aqt-fg-faint)" }}
               >
-                {total > 0 ? `${winrate.toFixed(0)}%` : "—"}
+                {total > 0 ? formatPercent(format, winrate / 100) : "—"}
               </span>
             </div>
           );

@@ -2,8 +2,10 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/i18n/messages/en.json";
 import type { Encounter, Match } from "@/types/encounter.types";
 import LobbyMaps from "./LobbyMaps";
 
@@ -56,7 +58,9 @@ function render(encounter: Encounter) {
   act(() =>
     root?.render(
       <QueryClientProvider client={new QueryClient()}>
-        <LobbyMaps encounter={encounter} />
+        <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+          <LobbyMaps encounter={encounter} />
+        </NextIntlClientProvider>
       </QueryClientProvider>
     )
   );

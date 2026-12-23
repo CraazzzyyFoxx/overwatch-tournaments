@@ -117,7 +117,7 @@ const MapsFilters = ({
         placeholder={t("users.maps.searchMaps")}
         value={search}
         onValueChange={onSearchChange}
-        containerClassName="ml-auto min-w-[180px] max-w-[300px] flex-1"
+        containerClassName="w-full sm:ml-auto sm:w-auto sm:min-w-[180px] sm:max-w-[300px] sm:flex-1"
       />
     </div>
   );

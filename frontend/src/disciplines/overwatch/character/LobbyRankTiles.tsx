@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 
 import { isRankedEntry, LobbyStatGrid, type LobbyStatTile } from "@/components/profile/LobbyStatGrid";
 import type { SlotProps } from "@/disciplines/types";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatCompact } from "@/lib/format";
 
 /** Overwatch's lobby-ranked tournament stats in their render order (design-book §3), each with its own label. */
 const STAT_ORDER: { key: string; labelKey: string }[] = [
@@ -19,25 +21,17 @@ const STAT_ORDER: { key: string; labelKey: string }[] = [
 /** The one signed stat: a damage lead over the opponent reads good, a deficit bad. */
 const SIGNED_STAT = "damage_delta";
 
-/** The card's compact value: thousands as `1.2k`, everything else to two decimals (unchanged from the core card). */
-const compactNumber = (value: number | null | undefined) => {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  if (Math.abs(value) >= 1000) {
-    return `${(value / 1000).toFixed(1)}k`;
-  }
-  return value.toFixed(2);
-};
-
 /** The overview tournament card's lobby-rank tiles for an Overwatch tournament (the `lobbyRankTiles` slot). */
 const LobbyRankTiles = ({ stats, onOpen }: SlotProps["lobbyRankTiles"]) => {
   const t = useTranslations();
+  const format = useFormatter();
   const tiles: LobbyStatTile[] = [];
   for (const def of STAT_ORDER) {
     const entry = stats[def.key];
     if (!isRankedEntry(entry)) continue;
     const signed = def.key === SIGNED_STAT;
     // A negative delta already shows its sign; a positive one needs the `+` to read as a delta, not a plain count.
-    const formatted = compactNumber(entry.value);
+    const formatted = formatCompact(format, entry.value);
     tiles.push({
       stat: def.key,
       label: t(def.labelKey as Parameters<typeof t>[0]),

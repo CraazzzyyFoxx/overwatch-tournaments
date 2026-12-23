@@ -21,8 +21,10 @@ import {
   MAP_TIME
 } from "@/components/match/EncounterAtoms";
 import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
-import { formatSeriesClock, type SeriesSlot } from "@/lib/encounter/detail";
+import { useFormatter } from "@/lib/datetime/client";
+import type { SeriesSlot } from "@/lib/encounter/detail";
 import type { Duel } from "@/lib/encounter/seats";
+import { formatLength } from "@/lib/format";
 import type { Encounter } from "@/types/encounter.types";
 import { Badge } from "@/components/ui/badge";
 
@@ -42,8 +44,6 @@ interface EncounterMapRowProps {
   teams: Encounter["teams"];
   /** Every played map of the encounter, in order: the scoreboard dialog's map switcher. */
   series: MatchStatsSeriesEntry[];
-  /** Localized duration unit suffixes for the playtime. */
-  clockUnits: { h: string; m: string; s: string };
 }
 
 /**
@@ -59,10 +59,10 @@ export default function EncounterMapRow({
   slot,
   names,
   teams,
-  series,
-  clockUnits
+  series
 }: Readonly<EncounterMapRowProps>) {
   const t = useTranslations();
+  const format = useFormatter();
   const match = slot.match;
   const game = slot.game;
   // Two contracts for one position: the game carries the result the encounter
@@ -97,7 +97,7 @@ export default function EncounterMapRow({
   const mapName = map?.name ?? t(match ? "encounters.match.mapAlt" : "encounters.detail.mapWithoutLog");
   // The match's own mode: a map several modes share (Deadlock's Midtown) has no parent to name it.
   const mode = match?.mode ?? game?.mode ?? map?.parent ?? null;
-  const duration = match != null ? formatSeriesClock(match.duration_s, clockUnits) : null;
+  const duration = formatLength(format, match?.duration_s);
   // The log's own score is news only when it is not the score above: a map no
   // one confirmed yet, or a log that disagrees with the confirmed result.
   const parsedDiffers =

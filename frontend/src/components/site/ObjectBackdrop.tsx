@@ -32,7 +32,7 @@ export function ObjectBackdrop({
         kind === "scene"
           ? "opacity-60 max-md:opacity-35"
           : kind === "field"
-            ? "opacity-35"
+            ? "opacity-25"
             : "max-md:opacity-50"
       )}
       style={{

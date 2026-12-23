@@ -30,6 +30,18 @@ export function playsInRoom(state: MixLobbyState | undefined) {
   return state === "draft_setup" || state === "draft_live" || state === "pregame";
 }
 
+/**
+ * Blockers of a signup an account link fixes, and only those. Linking happens in account settings, a modal on every
+ * page (`app/layout.tsx`), so whoever names the blocker opens it in place rather than sending the player away.
+ */
+export const LINKABLE_BLOCKERS: Record<string, true> = {
+  discord_not_linked: true,
+  battlenet_not_linked: true,
+  riot_not_linked: true,
+  steam_not_linked: true,
+  player_not_linked: true,
+};
+
 /** The "Away" chip: on a seat, a lineup row and the player's own panel. */
 export const AWAY_CHIP_CLASS =
   "shrink-0 rounded-[4px] border border-[color:color-mix(in_srgb,var(--aqt-amber)_35%,transparent)] px-1.5 py-0.5 text-label font-semibold uppercase tracking-label text-[color:var(--aqt-amber)]";

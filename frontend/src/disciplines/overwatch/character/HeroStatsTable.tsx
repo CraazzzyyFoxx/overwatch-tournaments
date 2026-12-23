@@ -122,7 +122,7 @@ const HeroStatsTable = ({ rows, lowSampleNote }: { rows: StatRow[]; lowSampleNot
                     style={{ color: deltaColor(row.delta) }}
                     title={row.delta == null ? (lowSampleNote ?? undefined) : undefined}
                   >
-                    {row.delta == null ? "—" : formatDelta(row.delta)}
+                    {row.delta == null ? "—" : formatDelta(format, row.delta)}
                   </TableCell>
                   <TableCell className="px-3 py-2 text-right text-[color:var(--aqt-fg-muted)]">
                     {row.total == null ? "—" : formatStatValue(format, row.name, row.total)}

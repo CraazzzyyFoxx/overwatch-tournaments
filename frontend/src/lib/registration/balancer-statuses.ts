@@ -1,9 +1,7 @@
 import type { BalancerCustomStatus } from "@/types/balancer-admin.types";
 import type { StatusMeta, StatusScope } from "@/types/registration.types";
 
-/** Stable message keys for built-in status labels/descriptions. The exported
- * status metadata intentionally keeps its English labels for public callers;
- * admin surfaces use these keys when they render the same metadata. */
+/** Message keys of the built-in statuses' labels and descriptions, under `status.` of both registration namespaces. */
 export const BUILTIN_STATUS_MESSAGE_KEYS: Record<string, { label: string; description: string }> = {
   pending: { label: "pending", description: "pendingDescription" },
   approved: { label: "approved", description: "approvedDescription" },
@@ -183,6 +181,23 @@ const BUILTIN_STATUS_META: Record<StatusScope, StatusMeta[]> = {
     },
   ],
 };
+
+/**
+ * A status in the reader's language: the server names the built-in ones in English. One a workspace renamed, or made
+ * itself, keeps the words it was given.
+ */
+export function localizedStatusMeta(meta: StatusMeta, t: (key: never) => string): StatusMeta {
+  const builtin = meta.is_builtin
+    ? BUILTIN_STATUS_META[meta.scope].find((status) => status.value === meta.value)
+    : undefined;
+  if (!builtin || builtin.name !== meta.name) return meta;
+  const keys = BUILTIN_STATUS_MESSAGE_KEYS[meta.value];
+  return {
+    ...meta,
+    name: t(`status.${keys.label}` as never),
+    description: meta.is_override ? meta.description : t(`status.${keys.description}` as never)
+  };
+}
 
 export function mergeStatusOptions(
   scope: StatusScope,

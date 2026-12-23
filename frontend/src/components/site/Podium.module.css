@@ -1,4 +1,4 @@
-/* The podium of titles. The markup is the drawn state.
+/* The podium. The markup is the drawn state.
    `NumbersReveal` holds it back with `data-reveal="armed"` only while the
    block is still off-screen, then sets `"in"`: the columns rise from the
    floor 3 → 2 → 1, the names follow, the crown drops onto #1 and one gold
@@ -58,6 +58,23 @@
   --hue: var(--aqt-medal-bronze);
   --h: 9rem;
   --d: 0ms;
+}
+
+.low .p1 {
+  --h: 9.75rem;
+}
+
+.low .p2 {
+  --h: 7.75rem;
+}
+
+.low .p3 {
+  --h: 6.75rem;
+}
+
+/* Only the tallest of the low steps has room for its place under the figure. */
+.low :is(.p2, .p3) .rank {
+  display: none;
 }
 
 .crown {
@@ -179,7 +196,7 @@
   }
 }
 
-/* #4–5: a neutral avatar, a bar scaled to the leader. */
+/* Whoever comes after the podium: a neutral avatar, a bar scaled to the leader. */
 .rows {
   --hue: var(--aqt-border-3);
 }

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -56,6 +57,7 @@ interface Stat {
  */
 export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraftCard> }>) {
   const t = useTranslations("draftRedesign");
+  const format = useFormatter();
 
   if (query.isPending) {
     return (
@@ -124,7 +126,7 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
     {
       key: "winrate",
       label: t("island.stats.winrate"),
-      value: lowMaps ? "—" : `${Math.round(share * 100)}%`,
+      value: lowMaps ? "—" : formatPercent(format, share),
       sub: lowMaps ? t("island.stats.winrateLow") : `${card.maps_won}–${card.maps_lost}`,
       color: winrateColor(share, card.maps),
       title: lowMaps ? t("island.stats.winrateHidden") : t("island.stats.winrateTitle"),
@@ -281,7 +283,7 @@ export function CareerTables({
                     title={low ? t("island.stats.winrateHidden") : t("island.heroes.winrateTitle")}
                   >
                     <span className="text-caption font-semibold tabular-nums" style={{ color }}>
-                      {low ? "—" : `${Math.round(share * 100)}%`}
+                      {low ? "—" : formatPercent(format, share)}
                     </span>
                     <span className="h-[3px] w-full overflow-hidden rounded-sm bg-[color:var(--aqt-overlay-3)]" aria-hidden>
                       <span

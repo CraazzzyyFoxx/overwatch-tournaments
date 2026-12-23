@@ -68,11 +68,11 @@ async function render(discipline: string, games?: Map<string, DisciplineDescript
 
 describe("the achievement tile's game mark", () => {
   it("names the rule's game when the catalogue spans games, an unknown game by its code", async () => {
-    expect(await render("lol", GAMES)).toBe("League of Legends10.00%2");
-    expect(await render("retired", GAMES)).toBe("retired10.00%2");
+    expect(await render("lol", GAMES)).toBe("League of Legends10%2");
+    expect(await render("retired", GAMES)).toBe("retired10%2");
   });
 
   it("names no game when the catalogue is one game's", async () => {
-    expect(await render("lol")).toBe("10.00%2");
+    expect(await render("lol")).toBe("10%2");
   });
 });

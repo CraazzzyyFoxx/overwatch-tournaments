@@ -7,6 +7,8 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import type { SlotProps } from "@/disciplines/types";
 import { characterClass } from "@/lib/catalog/attrs";
 import { LOW_SAMPLE_GAMES, winrateColor } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatDecimal, formatPercent } from "@/lib/format";
 
 import { LogStatsName } from "../stat-names";
 import { useHeroClass } from "./classes";
@@ -19,6 +21,7 @@ import { getOverall, heroWinrate, statAvg10 } from "./utils";
  */
 const RoleSignatures = ({ characters, roles, metadata }: SlotProps["roleSignatures"]) => {
   const t = useTranslations();
+  const format = useFormatter();
   const heroClass = useHeroClass(metadata);
 
   const signatures = roles.flatMap((code) => {
@@ -62,7 +65,7 @@ const RoleSignatures = ({ characters, roles, metadata }: SlotProps["roleSignatur
               <div className="truncate text-caption font-bold text-[color:var(--aqt-fg)]">{hero.name}</div>
               <div className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">
                 {sig.top.games > 0 ? <>{t("users.overview.roleSplit.games", { count: sig.top.games })} · </> : null}
-                {sig.kda != null ? t("users.overview.roleSplit.kda", { value: sig.kda.toFixed(2) }) : "—"}
+                {sig.kda != null ? t("users.overview.roleSplit.kda", { value: formatDecimal(format, sig.kda) }) : "—"}
               </div>
             </div>
             {/* Empty when the hero has no winrate sample: an `auto` track collapses to nothing, where a
@@ -72,7 +75,7 @@ const RoleSignatures = ({ characters, roles, metadata }: SlotProps["roleSignatur
                 className="aqt-display aqt-tnum text-ui font-bold"
                 style={{ color: winrateColor(sig.winPct, sig.top.games < LOW_SAMPLE_GAMES) }}
               >
-                {sig.winPct.toFixed(0)}%
+                {formatPercent(format, sig.winPct / 100)}
               </div>
             ) : null}
           </div>

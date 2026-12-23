@@ -152,10 +152,25 @@ export function mergeMixStats(sources: readonly StatsSource[]): RatedPlayer[] {
   );
 }
 
-/** `W3`/`L2`, `W10+` for a run longer than the window shows, or nothing at all: a streak of zero is a state. */
-export function formatStreak(streak: number, open = false): string | null {
+/**
+ * How many wins in a row put a player ahead of the one right above them, by the board's own order: level on wins is
+ * enough when the better rate, or the bigger sample at the same rate, is then theirs.
+ */
+export function winsToPass(player: RatedPlayer, above: RatedPlayer): number {
+  const level = above.wins - player.wins;
+  if (level <= 0) return 1;
+  const games = player.games + level;
+  const rate = above.wins / games;
+  return rate > above.winRate || (rate === above.winRate && games > above.games) ? level : level + 1;
+}
+
+/**
+ * `W3`/`L2` in the reader's own letters (`tournamentDetail.result.letter`), `W10+` for a run longer than the window
+ * shows, or nothing at all: a streak of zero is a state.
+ */
+export function formatStreak(streak: number, letter: (kind: "w" | "l") => string, open = false): string | null {
   if (streak === 0) return null;
-  return `${streak > 0 ? "W" : "L"}${Math.abs(streak)}${open ? "+" : ""}`;
+  return `${letter(streak > 0 ? "w" : "l")}${Math.abs(streak)}${open ? "+" : ""}`;
 }
 
 /** Wins–losses, with draws appended only when there are any to report. */

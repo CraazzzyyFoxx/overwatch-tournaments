@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MixFormEntry, MixMemberStats, MixOutcome, MixStatsResponse } from "@/services/custom-game.service";
 
-import { formatRecord, formatStreak, mergeMixStats, sinceFor } from "./pickup-stats";
+import { formatRecord, formatStreak, mergeMixStats, sinceFor, winsToPass, type RatedPlayer } from "./pickup-stats";
 
 /** Results newest first, each with the given global match id, recorded in id order: sources interleave by these. */
 function form(outcomes: MixOutcome[], ids: number[]): MixFormEntry[] {
@@ -147,18 +147,20 @@ describe("mergeMixStats", () => {
     ]);
 
     expect(joined).toMatchObject({ streak: 10, streakOpen: true });
-    expect(formatStreak(joined.streak, joined.streakOpen)).toBe("W10+");
+    expect(formatStreak(joined.streak, (kind) => kind.toUpperCase(), joined.streakOpen)).toBe("W10+");
   });
 });
 
 describe("formatStreak", () => {
-  it("reads a run as its direction and length", () => {
-    expect(formatStreak(3)).toBe("W3");
-    expect(formatStreak(-2)).toBe("L2");
+  const letter = (kind: "w" | "l") => ({ w: "В", l: "П" })[kind];
+
+  it("reads a run as its direction and length, in the reader's letters", () => {
+    expect(formatStreak(3, letter)).toBe("В3");
+    expect(formatStreak(-2, letter)).toBe("П2");
   });
 
   it("has nothing to show once a run is broken", () => {
-    expect(formatStreak(0)).toBeNull();
+    expect(formatStreak(0, letter)).toBeNull();
   });
 });
 
@@ -166,5 +168,18 @@ describe("formatRecord", () => {
   it("names draws only when there are some", () => {
     expect(formatRecord(member({ wins: 12, losses: 8, draws: 0 }))).toBe("12–8");
     expect(formatRecord(member({ wins: 12, losses: 8, draws: 1 }))).toBe("12–8–1");
+  });
+});
+
+describe("winsToPass", () => {
+  const record = (wins: number, games: number) => ({ wins, games, winRate: wins / games }) as RatedPlayer;
+
+  it("is the wins in a row that put a player ahead by the board's own order", () => {
+    // 5 of 7 beats 5 of 10; 5 of 13 does not, so one more.
+    expect(winsToPass(record(4, 6), record(5, 10))).toBe(1);
+    expect(winsToPass(record(4, 12), record(5, 10))).toBe(2);
+    // Level on wins already: the next one is enough.
+    expect(winsToPass(record(9, 32), record(9, 22))).toBe(1);
+    expect(winsToPass(record(2, 9), record(8, 12))).toBe(7);
   });
 });

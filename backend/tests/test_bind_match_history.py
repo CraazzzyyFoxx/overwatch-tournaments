@@ -5,7 +5,17 @@ from types import SimpleNamespace
 
 import pytest
 
-from scripts.bind_match_history import _LOGS, Log, Series, load, make_plan, meeting_order, play_order, settle
+from scripts.bind_match_history import (
+    _LOGS,
+    Log,
+    Series,
+    load,
+    make_decided_plan,
+    make_plan,
+    meeting_order,
+    play_order,
+    settle,
+)
 
 A, B = 10, 20
 
@@ -155,7 +165,7 @@ def stored_log(
         id=match_id,
         encounter_id=encounter_id,
         tournament_id=47,
-        bound=bound,
+        game_id=1000 + match_id if bound else None,
         map_entity_id=map_id,
         mode_entity_id=1,
         mode="hybrid",
@@ -178,12 +188,16 @@ def stored_series(encounter_id: int, score: dict[int, int], loose: int, *, occup
     )
 
 
-def plan_of(logs: list[SimpleNamespace], encounters: list[SimpleNamespace]):
+def loaded(logs: list[SimpleNamespace], encounters: list[SimpleNamespace]) -> list[Series]:
     class Stored:
         async def execute(self, query):
             return logs if str(query) == _LOGS else encounters
 
-    return make_plan(asyncio.run(load(Stored())))
+    return asyncio.run(load(Stored()))
+
+
+def plan_of(logs: list[SimpleNamespace], encounters: list[SimpleNamespace]):
+    return make_plan(loaded(logs, encounters))
 
 
 @pytest.mark.parametrize("applied", [False, True])
@@ -205,6 +219,64 @@ def test_a_copy_of_another_series_log_proves_nothing(applied: bool) -> None:
     assert set(made.bound) == (set() if applied else {3964})
     assert [(encounter, reason) for encounter, (reason, _) in made.left.items()] == [(4071, "copied_log")]
     assert not made.moves
+
+
+def entered_wrong(*, applied: bool = False) -> list[Series]:
+    # Encounter 6285: the second map had its log bound, the first was entered as another map, and the evening's last
+    # log belongs to the pair's next meeting.
+    return loaded(
+        [
+            stored_log(7483, 6285, 2, "2026-09-05-18-38-10", {A: 2, B: 0}, bound=True),
+            stored_log(7512, 6285, 1, "2026-09-05-18-20-00", {A: 3, B: 0}, bound=applied),
+            stored_log(7515, 6345 if applied else 6285, 3, "2026-09-05-22-02-20", {A: 2, B: 0}, bound=applied),
+        ],
+        [
+            stored_series(6285, {A: 2, B: 0}, 0 if applied else 2, occupied=True),
+            stored_series(6345, {B: 0, A: 2}, 0, occupied=applied),
+        ],
+    )
+
+
+def test_a_decision_renumbers_an_entered_series_and_moves_the_rest() -> None:
+    made = make_decided_plan(entered_wrong(), {6285: (7483, 7512), 6345: (7515,)}, ())
+    assert read(made.bound[6285]) == [(7512, 3, 0), (7483, 2, 0)]
+    assert read(made.bound[6345]) == [(7515, 2, 0), (None, 1, 0)]
+    assert made.moves == {7515: 6345}
+    assert made.decided == {6285, 6345}
+
+
+def test_a_decision_is_carried_out_once() -> None:
+    made = make_decided_plan(entered_wrong(applied=True), {6285: (7483, 7512), 6345: (7515,)}, ())
+    assert not (made.bound or made.moves or made.dropped or made.decided)
+
+
+def test_a_decision_the_score_contradicts_is_refused() -> None:
+    with pytest.raises(SystemExit, match="6285"):
+        make_decided_plan(entered_wrong(), {6285: (7483, 7512, 7515)}, ())
+
+
+def test_only_a_second_upload_is_deleted() -> None:
+    logs = [
+        stored_log(4427, 3964, 1, "2025-03-01-19-12-14", {A: 3, B: 4}),
+        stored_log(4520, 4071, 1, "2025-03-01-19-12-14", {A: 3, B: 4}),
+    ]
+    encounters = [stored_series(3964, {A: 0, B: 1}, 1), stored_series(4071, {A: 1, B: 2}, 1)]
+    made = make_decided_plan(loaded(logs, encounters), {}, {4520})
+    assert (made.dropped, set(made.bound), made.left) == ({4520: 4071}, {3964}, {})
+    with pytest.raises(SystemExit, match="4427"):
+        make_decided_plan(loaded(logs, encounters), {}, {4427})
+
+
+def test_a_log_no_decision_names_stays_without_a_number() -> None:
+    logs = [
+        stored_log(1, 7, 1, "2026-03-28-19-00-00", {A: 2, B: 1}),
+        stored_log(2, 7, 2, "2026-03-29-19-00-00", {A: 0, B: 2}),
+    ]
+    made = make_decided_plan(loaded(logs, [stored_series(7, {A: 1, B: 0}, 2)]), {7: (1,)}, ())
+    assert read(made.bound[7]) == [(1, 2, 1)]
+    assert [(reason, [log.match_id for log in left]) for reason, left in made.left.values()] == [
+        ("decided_to_leave", [2])
+    ]
 
 
 def test_two_lobbies_may_start_one_map_at_the_same_second() -> None:
