@@ -373,6 +373,41 @@ describe("native nullable timeline", () => {
     expect(container.textContent).not.toContain(messages.matches.timeline.empty);
   });
 
+  it("tells a log without kills by its captures, and gives each number to its team", async () => {
+    // The log's first team sits second here: its numbers must not be read as the first seat's.
+    const container = await timeline([
+      event({ t: 53, type: "payload_progress", actor_team_id: 2, data: { progress: 40 } }),
+      event({ t: 76, type: "objective_captured", actor_team_id: 2, data: { objective: "checkpoint", number: 1 } }),
+      event({ t: 95, type: "payload_progress", actor_team_id: 2, data: { progress: 60 } }),
+      event({ t: 108, type: "payload_progress", actor_team_id: 2, data: { progress: 70 } }),
+      event({
+        t: 130,
+        type: "round_end",
+        actor_team_id: 2,
+        target_team_id: 1,
+        data: { score: 3, opponent_score: 0 }
+      })
+    ]);
+    const { empty, objectivesOnly } = messages.matches.timeline;
+    expect(container.textContent).toContain(objectivesOnly);
+    expect(container.textContent).not.toContain(empty);
+    // Only how far the payload got after the last capture: 70%, not every tenth.
+    expect(timestamps(container)).toEqual(["1:16", "1:48", "2:10"]);
+    expect(rowAt(container, "1:16").textContent).toContain("checkpoint 1");
+    expect(rowAt(container, "1:16").innerHTML).toContain("--aqt-rose");
+    expect(rowAt(container, "1:48").textContent).toContain("70%");
+    expect(container.querySelector('section [role="img"]')?.getAttribute("aria-label")).toMatch(/ 0 : 3 /);
+  });
+
+  it("names no team where the log does not say who took the point", async () => {
+    const container = await timeline([
+      event({ t: 107, type: "objective_captured", data: { objective: "point", number: 1 } })
+    ]);
+    const row = rowAt(container, "1:47");
+    expect(row.textContent).toBe("1:47Point 1 played");
+    expect(row.innerHTML).not.toMatch(/--aqt-(rose|teal)/);
+  });
+
   it("does not assign an unknown actor to the away team or invent a fight", async () => {
     const container = await timeline([event()]);
     const actor = actorOf(rowAt(container, "0:17"));

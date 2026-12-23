@@ -26,13 +26,14 @@ nothing when one of them differs from the official score. Maps won and lost chan
 official 1:2. The number of times each map was played changes by the decisions only: 13 maps fewer in total.
 
 Rehearsed with `--decided` on 2026-12-23 on a copy of the dev database, on PostgreSQL 18.1 with this release's schema:
-`apply` takes about 30 seconds. After a rollback every row of the 17 tables compared is what it was, except the rows of
-the four deleted logs in `stats.fact`, the frozen copy of the old statistics: those are not kept.
+`apply` took about 30 seconds there and 100 on production. After a rollback every row of the 17 tables compared is
+what it was, except the rows of the four deleted logs in `stats.fact`, the frozen copy of the old statistics: those
+are not kept.
 
 ## Deploy
 
 1. Deploy the release as usual. There is no migration. The page already draws the unbound logs in the common list.
-2. Choose a moment with no tournament, draft or mix running: for about 30 seconds every write of an encounter, a map
+2. Choose a moment with no tournament, draft or mix running: for up to two minutes every write of an encounter, a map
    result or a match log waits.
 3. Read the plan. It writes nothing:
 

@@ -63,5 +63,6 @@ async def load_decode_context(
         maps={pair: next(iter(slugs)) for pair, slugs in candidates.items() if len(slugs) == 1},
         ambiguous_maps=frozenset(pair for pair, slugs in candidates.items() if len(slugs) > 1),
         objectiveless_modes=objectiveless,
+        mode_codes={name: row.slug for row in rows if row.kind == "mode" for name in modes[row.id]},
         attrs=attrs,
     )

@@ -85,6 +85,7 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
 - **MVP impact scoring** — derived stats (`ImpactPoints`, `ImpactRank`, `OverperformanceScore`,
   `OverperformanceBadge`, the `Contrib*` feature contributions), the versioned baselines they are scored against, and the
   idempotent historical backfill. The Workshop decoder and these formulas are the Overwatch module's (`shared/disciplines/overwatch/`: `ingest`, `impact`, `baselines`, `backfill`); stats-service reaches them through `shared.disciplines`.
+  A Workshop log without a single kill keeps its captures, payload progress and round ends as events (`objectives`).
 - **Subscription entitlement collection** — periodic and on-demand re-checks of Boosty (Discord
   roles, asked of discord-service over RabbitMQ) and Twitch subscription entitlements used as a
   registration admission condition.
