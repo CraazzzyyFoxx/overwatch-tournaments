@@ -10,10 +10,10 @@ import { RouteErrorCard } from "@/components/RouteErrorCard";
  */
 export default function SiteError({
   error,
-  reset
+  retry
 }: Readonly<{
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }>) {
-  return <RouteErrorCard error={error} reset={reset} homeHref="/" />;
+  return <RouteErrorCard error={error} retry={retry} homeHref="/" />;
 }

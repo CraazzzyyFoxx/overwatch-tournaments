@@ -1,16 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { generateMetadata } from "./page";
+import { MissingPage } from "@/components/site/MissingPage";
 
-const NOT_FOUND = "NEXT_NOT_FOUND";
+import WorkspacePage, { generateMetadata } from "./page";
+
 const getBySlug = vi.fn();
 const getAll = vi.fn();
-
-vi.mock("next/navigation", () => ({
-  notFound: () => {
-    throw new Error(NOT_FOUND);
-  }
-}));
 vi.mock("../_components/CommunityPage", () => ({
   CommunityPage: () => null,
   communityMetadata: ({ workspace }: { workspace: { name: string } }) => ({ title: workspace.name })
@@ -36,9 +31,11 @@ describe("/workspace/[slug]", () => {
     expect(getAll).not.toHaveBeenCalled();
   });
 
-  it("is a 404 when the read refuses the viewer (hidden or unverified, not theirs)", async () => {
+  it("is the missing page when the read refuses the viewer (hidden or unverified, not theirs)", async () => {
     getBySlug.mockRejectedValue(new Error("Workspace not found"));
+    const params = Promise.resolve({ slug: "hidden" });
 
-    await expect(generateMetadata({ params: Promise.resolve({ slug: "hidden" }) })).rejects.toThrow(NOT_FOUND);
+    expect((await WorkspacePage({ params, searchParams: Promise.resolve({}) })).type).toBe(MissingPage);
+    expect(await generateMetadata({ params })).toEqual({});
   });
 });

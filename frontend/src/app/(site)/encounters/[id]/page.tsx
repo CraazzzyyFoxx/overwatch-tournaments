@@ -1,13 +1,13 @@
 import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
 import { getTranslations } from "next-intl/server";
 import { getFormatter } from "@/lib/datetime/server";
 import { MessageSquare } from "lucide-react";
 
 import { LinkTabs } from "@/components/kit/LinkTabs";
+import { MissingPage } from "@/components/site/MissingPage";
 import { HeroStamp, PageHero } from "@/components/site/PageHero";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
@@ -40,6 +40,7 @@ import EncounterSeriesStats from "./components/EncounterSeriesStats";
 import EncounterCaptainReports from "./components/EncounterCaptainReports";
 import EncounterPregamePanel from "./components/EncounterPregamePanel";
 import { PregameRoomLink } from "./components/PregameRoomLink";
+import Loading from "./loading";
 import { Badge } from "@/components/ui/badge";
 import { buildSeriesSlots, getSeriesSeconds, isPlayed, looseSlots } from "@/lib/encounter/detail";
 import { formatLength, formatPercent } from "@/lib/format";
@@ -51,14 +52,14 @@ import { SURFACE, SectionHead } from "@/components/match/EncounterAtoms";
 const CRUMB_LINK = "transition-colors hover:text-[color:var(--aqt-teal)]";
 const CRUMB_SEP = "opacity-45";
 
-// One read for the metadata and the page. No such match, or one hidden from this visitor, is the not-found page;
-// any other failure stays an error, so an outage never tells a crawler that the match is gone.
+// One read for the metadata and the page: `null` for no such match, or one hidden from this visitor. Any other
+// failure stays an error, so an outage never tells a crawler that the match is gone.
 const loadEncounter = cache(async (id: string) => {
-  if (!/^\d+$/.test(id)) notFound();
+  if (!/^\d+$/.test(id)) return null;
   try {
     return await encounterService.getEncounter(Number(id));
   } catch (error) {
-    if (isNotFoundError(error)) notFound();
+    if (isNotFoundError(error)) return null;
     throw error;
   }
 });
@@ -68,6 +69,7 @@ export async function generateMetadata(props: {
 }): Promise<Metadata> {
   const params = await props.params;
   const [encounter, t] = await Promise.all([loadEncounter(params.id), getTranslations()]);
+  if (!encounter) return {};
 
   // Both seats are empty until the bracket resolves them, so never reach
   // straight into `.name` here — this route is crawled. A lobby has no two
@@ -140,13 +142,12 @@ const EncounterPage = async (props: {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
   const queryClient = new QueryClient();
   // The pre-game prefetch needs only the id, so it runs alongside the
-  // encounter read rather than after it; a lobby page discards it.
-  const [encounter, t, format, hasPregame] = await Promise.all([
-    loadEncounter(params.id),
-    getTranslations(),
-    getFormatter(),
-    prefetchPregame(queryClient, Number(params.id))
-  ]);
+  // encounter read rather than after it; a missing encounter does not wait for
+  // it, and a lobby page discards it.
+  const pregame = prefetchPregame(queryClient, Number(params.id));
+  const encounter = await loadEncounter(params.id);
+  if (!encounter) return <MissingPage skeleton={<Loading />} />;
+  const [t, format, hasPregame] = await Promise.all([getTranslations(), getFormatter(), pregame]);
 
   // A lobby is not a duel with more teams: it has no per-map scoreboard, no
   // rosters to compare side by side and no captain reports. Its whole result

@@ -7,8 +7,8 @@ import s from "./recap.module.css";
 
 /** A render crash inside the story: its own card instead of the site's error shell, which this route does not use. */
 export default function RecapError({
-  reset
-}: Readonly<{ error: Error & { digest?: string }; reset: () => void }>) {
+  retry
+}: Readonly<{ error: Error & { digest?: string }; retry: () => void }>) {
   return (
     <main className={s.stage} lang="ru">
       <div className={s.stateWrap}>
@@ -16,7 +16,7 @@ export default function RecapError({
           <h1 className={s.stateTitle}>{copy.errorTitle}</h1>
           <p className={s.stateText}>{copy.errorText}</p>
           <div className={s.actions}>
-            <Button variant="ghost" className={s.cta} data-primary onClick={reset}>
+            <Button variant="ghost" className={s.cta} data-primary onClick={retry}>
               {copy.retry}
             </Button>
           </div>

@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { MissingPage } from "@/components/site/MissingPage";
+import { ApiError } from "@/lib/api/error";
 import { formatterFor } from "@/lib/datetime/formatter";
 
 import EncounterPage, { generateMetadata } from "./page";
@@ -15,7 +17,23 @@ vi.mock("next-intl/server", () => ({
     values ? `${values.home} vs ${values.away}` : key
 }));
 
-beforeEach(() => getMatch.mockReset());
+beforeEach(() => {
+  getMatch.mockReset();
+});
+
+describe("a map that is not there", () => {
+  const params = Promise.resolve({ id: 99999999 });
+
+  it("is the missing page when the API says 404, and an error when the API fails", async () => {
+    getMatch.mockRejectedValue(new ApiError(404, [{ msg: "Match not found", code: "not_found" }]));
+    expect((await EncounterPage({ params })).type).toBe(MissingPage);
+    expect(await generateMetadata({ params })).toEqual({});
+
+    const outage = new ApiError(503, [{ msg: "Service unavailable", code: "unavailable" }]);
+    getMatch.mockRejectedValue(outage);
+    await expect(EncounterPage({ params })).rejects.toBe(outage);
+  });
+});
 
 describe("match page metadata", () => {
   it("names the participations by their snapshots, in seat order, after the source teams are gone", async () => {

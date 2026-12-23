@@ -19,10 +19,10 @@ import "./globals.css";
  */
 export default function GlobalError({
   error,
-  reset
+  retry
 }: Readonly<{
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }>) {
   useEffect(() => {
     console.error(error);
@@ -90,7 +90,7 @@ export default function GlobalError({
           ) : null}
           <button
             type="button"
-            onClick={() => reset()}
+            onClick={() => retry()}
             style={{
               cursor: "pointer",
               border: "none",

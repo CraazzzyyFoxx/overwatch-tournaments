@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import AchievementConditionsCard from "@/app/(site)/achievements/[id]/components/AchievementConditionsCard";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
+import { ApiError } from "@/lib/api/error";
+import achievementsService from "@/services/achievements.service";
 
 import AchievementPage from "./page";
 
@@ -38,5 +40,20 @@ describe("achievement detail page", () => {
     );
 
     expect(owner?.props.discipline).toBe("overwatch");
+  });
+
+  it("is the not-found page for an achievement that does not exist, and an error only when the API fails", async () => {
+    host.resolveStatsScope.mockResolvedValue("all");
+    host.resolveServerDisciplineScope.mockResolvedValue({ axis: "all", hostLockedWorkspaceId: null, stored: "all", lastGame: null });
+    const open = () => AchievementPage({ params: Promise.resolve({ id: "99999999" }) });
+
+    vi.mocked(achievementsService.getOne).mockRejectedValueOnce(
+      new ApiError(404, [{ msg: "Achievement not found with id=99999999", code: "not_found" }])
+    );
+    await expect(open()).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+
+    const outage = new ApiError(503, [{ msg: "Service unavailable", code: "unavailable" }]);
+    vi.mocked(achievementsService.getOne).mockRejectedValueOnce(outage);
+    await expect(open()).rejects.toBe(outage);
   });
 });
