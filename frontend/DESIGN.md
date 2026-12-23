@@ -144,7 +144,7 @@ carries its line-height, weight stays explicit):
 | `text-title`    | 22 / 1.15 / −0.01em | section `h2`, mixed case, display face                                                             |
 | `text-headline` | 30 / 1.1 / −0.02em  | a list page's `h1` (`PageHero`), `StatBand` figures                                                |
 | `text-display`  | clamp(32–56) / 1.03 | scores, the clock of a live room, a landing's `h1`                                                 |
-| `text-figure`   | clamp(56–96) / 1 / −0.045em | the one hero figure of a numbers block (the `/statistics` bento's player count) |
+| `text-figure`   | clamp(56–96) / 1 / −0.045em | the one hero figure of a numbers block (the home bento's player count) |
 
 - `tracking-label` (0.08em) is the only tracking for uppercase text. Not
   `tracking-[0.06em]`, not 0.04em.
@@ -322,7 +322,7 @@ own layer).
 | Media queries              | `useMediaQuery(query)` (`hooks/useMediaQuery.ts`), `usePrefersReducedMotion()` — never a hand-rolled `matchMedia` listener                                                                                                                                                                         |
 | Autoplay                   | `useAutoplay(count, intervalMs, held?)` (`hooks/useAutoplay.ts`) for anything that turns by itself: a pause/play `Button`, a hold while hovered or focused, and `held` for an outside hold such as `useOffscreen` (`hooks/useOffscreen.ts`); it starts stopped under reduced motion. The spotlight, the product tour and the `/get-workspace` domain stepper turn through it |
 | Product tour               | `OrganizerTabs` (`components/site/OrganizerTabs.tsx`): feature tabs beside a tilted, glowing product screenshot that crossfades, with a progress line, a pause button and an optional docs link per tab. The `/get-workspace` tour |
-| One-shot reveal            | `NumbersReveal` (`components/site/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. Where the figures can change on the page it takes a `key` that changes with them. The `/statistics` bento (`as="dl"`), the podiums and the `/get-workspace` community row use it |
+| One-shot reveal            | `NumbersReveal` (`components/site/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. Where the figures can change on the page it takes a `key` that changes with them. The home bento (`as="dl"`), the podiums and the `/get-workspace` community row use it |
 | The event a page opens with | `Stage` (`components/site/Stage.tsx`): one event across the full width over its own picture, what it is and what to do on the left, a frosted `aside` on the right (`STAGE_PANEL_CLASS`); `StageCard` for the others like it, `StageSkeleton` while it loads. The home, a community's page and the mixes open with it |
 | Podium | `Podium` (`components/site/Podium.tsx`) inside `NumbersReveal`: the top three in medal colours, their figures on the steps, `PodiumRows` for whoever comes next; `low` steps beside a shorter card. The titles of a community (`TitlesPodium`) and the wins in mixes (`MixLeaders`) |
 
@@ -381,7 +381,7 @@ the last-resort `global-error`) are listed in the script with their reason.
 | Eyebrow / uppercase label | `Eyebrow` (`as` also `th` / `legend`) / `eyebrowClass(tone, className?)` (`ui/eyebrow.tsx`), tone `faint` (default) · `dim` · `muted` |
 | W/L/D square       | `ResTag` (`components/match/cells.tsx`)                                    |
 | MVP placement      | `MvpOrdinal` (`disciplines/overwatch/match/MvpOrdinal.tsx`): gold for 1st only |
-| Platform totals    | `StatBand` on a community's own pages (`HallOfFame`, and `OverallFigures` on its host's `/statistics`); the home and the platform's `/statistics` draw the bento `PlatformNumbers` |
+| Platform totals    | the home bento `PlatformNumbers`; `StatBand` on a community's page (`HallOfFame`). `/statistics` repeats neither |
 | Tournament facts   | `tournamentFacts` + `FactsRow` / `IconFact` (`components/tournaments/TournamentFacts.tsx`): dates, players and teams, or before the start the date, a countdown and the applications, each after its icon; `StageBar` for a running tournament's stage |
 | Tournament spotlight | `TournamentSpotlight` (`components/tournaments/TournamentSpotlight.tsx`): one tournament on a large stage, thumbnails switch it, autoplay every 7 s with a pause button. Built, not mounted yet |
 | Platform record    | `RecordFigure`, `RecordHolder`, `RecordContext` (`statistics/_components/records.tsx`): one record's figure, holder and where it happened, on `/statistics` |
@@ -656,8 +656,7 @@ game narrows every block but the last (`home-scope.ts`). In order:
 3. **The latest champions** (`Champions`): four finished tournaments, each told
    by who won it, under its picture.
 4. **The platform in numbers** (`PlatformNumbers`): what all of it adds up to,
-   every community and all time whatever is picked. `/statistics` opens with
-   the same block.
+   every community and all time whatever is picked.
 
 Every block reads behind its own Suspense boundary and fails on its own.
 
