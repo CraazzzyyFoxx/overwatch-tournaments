@@ -23,7 +23,7 @@ s3://$BUCKET/pg/<host>/<YYYY-MM-DD>/
 `<host>` is `HOSTTAG`. Every non-template, connectable database except `postgres` is dumped
 (`pg_dump -Fc -Z6`). Cluster roles go in `globals-*.sql.gz`.
 
-Each dump is checked with `pg_restore -l` before upload. Objects older than 30 days
+Each dump is checked with `pg_restore -l` from the image the database container runs before upload. Objects older than 30 days
 under `pg/<host>/` are deleted (`rclone delete --min-age 30d`).
 
 ---

@@ -37,7 +37,7 @@ jobs:
       # fakeredis and in-memory brokers, and the live smoke tests that need the
       # real ones only run when P5_SMOKE_* is set.
       postgres:
-        image: postgres:16-alpine
+        image: postgres:18.7-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -45,7 +45,7 @@ jobs:
         ports:
           - 55432:5432
         options: >-
-          --tmpfs /var/lib/postgresql/data
+          --tmpfs /var/lib/postgresql
           --health-cmd "pg_isready -U postgres -d anak_test"
           --health-interval 1s
           --health-timeout 5s
