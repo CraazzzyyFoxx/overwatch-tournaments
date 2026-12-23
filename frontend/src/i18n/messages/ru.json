@@ -3509,7 +3509,11 @@
         "finalScore": "{score} в финале",
         "exitedIn": "Выбыли в {round}",
         "record": "баланс {wins}–{losses}",
-        "grandFinal": "Гранд-финал"
+        "grandFinal": "Гранд-финал",
+        "mvp": "MVP",
+        "mvpPlace": "среднее место",
+        "mvpMaps": "{maps, plural, one {карта} few {карты} other {карт}}",
+        "mvpKda": "KDA"
       },
       "reference": {
         "title": "О турнире"
@@ -3530,7 +3534,8 @@
         "seriesSub": "{draws, plural, =0 {} one {# ничья, } few {# ничьи, } many {# ничьих, } other {# ничьей, }}карты {won}:{lost}"
       },
       "leaders": {
-        "title": "Лучшие по ролям"
+        "title": "Лучшие по ролям",
+        "hint": "Среднее место по вкладу среди десяти игроков карты, 1 — лучший. В расчёте те, кто сыграл {maps, plural, one {хотя бы # карту} few {от # карт} other {от # карт}}."
       },
       "draftCard": {
         "title": "Драфт",

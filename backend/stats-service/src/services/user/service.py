@@ -1884,7 +1884,7 @@ class UserService(DisciplineQueries):
     @versioned(
         generations=_TOURNAMENT_STATS_GENERATIONS,
         ttl=config.settings.users_cache_ttl,
-        key="backend:tournament_player_stats:v2:{self.discipline}:{tournament_id}",
+        key="backend:tournament_player_stats:v3:{self.discipline}:{tournament_id}",
     )
     async def get_tournament_player_stats(
         self, session: AsyncSession, tournament_id: int
@@ -1900,9 +1900,16 @@ class UserService(DisciplineQueries):
                 players.setdefault(row.user_id, {})[stat.value] = schemas.TournamentPlayerStat(
                     value=row.value, rank=row.rank
                 )
+        maps = await self.statistics_queries.get_tournament_placed_map_counts(session, tournament_id)
+        displays = await self._tournament_displays(session, tournament_id, players)
         return schemas.TournamentPlayerStats(
             total_players=total,
-            players=[schemas.TournamentPlayerStatsRow(player_id=pid, stats=stats) for pid, stats in players.items()],
+            players=[
+                schemas.TournamentPlayerStatsRow(
+                    player_id=pid, display=displays[pid], maps=maps.get(pid, 0), stats=stats
+                )
+                for pid, stats in players.items()
+            ],
         )
 
     async def get_heroes(

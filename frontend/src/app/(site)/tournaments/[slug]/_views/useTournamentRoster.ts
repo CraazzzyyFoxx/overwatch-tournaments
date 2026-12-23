@@ -33,7 +33,10 @@ export function useTournamentRoster(
     for (const team of teams) {
       byTeam.set(team.id, team);
       for (const player of team.players) {
-        byUser.set(player.user_id, { player, team });
+        // Someone who also stood in elsewhere stays with the team they are rostered on.
+        if (!player.is_substitution || !byUser.has(player.user_id)) {
+          byUser.set(player.user_id, { player, team });
+        }
         byPlayer.set(player.id, { player, team });
       }
     }
