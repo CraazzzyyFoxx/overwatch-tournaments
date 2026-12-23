@@ -19,15 +19,15 @@ import { TeamLogo } from "@/components/TeamName";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import encounterService from "@/services/encounter.service";
 import { useFormatter } from "@/lib/datetime/client";
-import { encounterSeatScore } from "@/lib/encounter/detail";
-import { duelSeats, duelWinner, seatTeam, type Duel, type DuelSlot } from "@/lib/encounter/seats";
+import { encounterSeatScore, observedScore, scoreLine } from "@/lib/encounter/detail";
+import { duelSeats, duelWinner, seatsBySlot, seatTeam, type Duel, type DuelSlot } from "@/lib/encounter/seats";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { formatLength } from "@/lib/format";
 import type { EncounterGameWithMap, Match } from "@/types/encounter.types";
 
 /** What one map of the series already knows: enough to draw the dialog's chrome before its statistics land. */
 export interface MatchStatsSeriesEntry {
-  /** 1-based position in the series; `null` when the map's log names none. */
+  /** 1-based position in the series; `null` for a log nobody could place in it. */
   index: number | null;
   matchId: number;
   summary: Match;
@@ -98,17 +98,16 @@ function SeriesSwitcher({
         const map = entry.summary.map ?? entry.game?.map ?? null;
         const mapName = map?.name ?? t("encounters.match.mapAlt");
         const winner = entry.score ? duelWinner(entry.score) : null;
-        const score = entry.score ? `${entry.score.one}:${entry.score.two}` : t("encounters.detail.mapNotPlayed");
         return (
           <Button
             key={entry.matchId}
             variant={current ? "accent" : "ghost"}
             aria-current={current ? "true" : undefined}
-            aria-label={
-              entry.index == null
-                ? `${mapName}, ${score}`
-                : t("encounters.match.mapOption", { index: entry.index, map: mapName, score })
-            }
+            aria-label={t("encounters.match.mapOption", {
+              index: entry.index ?? "–",
+              map: entry.index == null ? `${mapName} · #${entry.matchId}` : mapName,
+              score: entry.score ? `${entry.score.one}:${entry.score.two}` : scoreLine(entry.summary.participants)
+            })}
             onClick={() => onSelect(entry.matchId)}
             className={cn(
               "h-10 shrink-0 gap-2 ps-1 pe-2.5 max-sm:ps-2.5",
@@ -125,7 +124,7 @@ function SeriesSwitcher({
                 className="h-7.5 w-11 rounded-sm object-cover max-sm:hidden"
               />
             ) : null}
-            <span className="aqt-tnum text-label text-[color:var(--aqt-fg-faint)]">{entry.index}</span>
+            <span className="aqt-tnum text-label text-[color:var(--aqt-fg-faint)]">{entry.index ?? "–"}</span>
             <span className="text-caption font-medium">{mapName}</span>
             {entry.score ? (
               <span className="aqt-tnum ms-1 flex items-baseline gap-1 border-s border-[color:var(--aqt-border-2)] ps-3 text-caption font-semibold">
@@ -181,6 +180,7 @@ function CopyReplay({ code }: Readonly<{ code: string }>) {
  * shows another map's statistics in the same dialog; the dialog opens on
  * `matchId` and returns to it when closed. `showMatchLink={false}` drops the
  * `/matches/{id}` page link for matches that live only inside their mix.
+ * `lobby` heads the log with its own teams, however many: a lobby has no two seats to put on the sides.
  */
 export default function MatchStatsDialog({
   matchId,
@@ -190,6 +190,7 @@ export default function MatchStatsDialog({
   score,
   game,
   series,
+  lobby = false,
   showMatchLink = true
 }: Readonly<{
   matchId: number;
@@ -199,6 +200,7 @@ export default function MatchStatsDialog({
   score?: Duel<number> | null;
   game?: EncounterGameWithMap | null;
   series?: MatchStatsSeriesEntry[];
+  lobby?: boolean;
   showMatchLink?: boolean;
 }>) {
   const t = useTranslations();
@@ -226,7 +228,7 @@ export default function MatchStatsDialog({
   const shownNames = names ?? { one: seatOne?.name ?? t("common.tbd"), two: seatTwo?.name ?? t("common.tbd") };
   const shownScore =
     own.score !== undefined ? own.score : match?.encounter ? encounterSeatScore(match, match.encounter) : null;
-  const winner = shownScore ? duelWinner(shownScore) : null;
+  const winner = shownScore && !lobby ? duelWinner(shownScore) : null;
   const map = match?.map ?? currentGame?.map ?? null;
   const mapName = map?.name ?? t("encounters.match.mapAlt");
   // The match's own mode: a map several modes share (Deadlock's Midtown) has no parent to name it.
@@ -283,41 +285,54 @@ export default function MatchStatsDialog({
               ) : null}
             </span>
           </div>
-          <div
-            role="group"
-            aria-label={
-              shownScore
-                ? t("encounters.detail.mapScoreAria", {
-                    first: shownNames.one,
-                    second: shownNames.two,
-                    firstScore: shownScore.one,
-                    secondScore: shownScore.two
-                  })
-                : undefined
-            }
-            className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-8 pb-0.5 max-sm:mt-3 max-sm:gap-3"
-          >
-            <Side slot={1} name={shownNames.one} won={winner === 1} logo={logo(seatOne)} />
+          {lobby ? (
+            <ol className="mt-3 flex flex-wrap items-baseline gap-x-6 gap-y-1.5">
+              {seatsBySlot(match?.participants).map((participant) => (
+                <li key={participant.encounter_team_id} className="flex min-w-0 items-baseline gap-2">
+                  <span className="text-ui font-medium wrap-anywhere text-[color:var(--aqt-fg-muted)]">
+                    {participant.name}
+                  </span>
+                  <span className="aqt-tnum font-display text-title font-bold">{observedScore(participant) ?? "—"}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
             <div
-              aria-hidden
-              className="aqt-tnum flex items-baseline gap-4 px-2 font-display text-headline font-bold max-sm:gap-2.5 max-sm:px-0"
+              role="group"
+              aria-label={
+                shownScore
+                  ? t("encounters.detail.mapScoreAria", {
+                      first: shownNames.one,
+                      second: shownNames.two,
+                      firstScore: shownScore.one,
+                      secondScore: shownScore.two
+                    })
+                  : undefined
+              }
+              className="mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-8 pb-0.5 max-sm:mt-3 max-sm:gap-3"
             >
-              {shownScore ? (
-                <>
-                  <span className={cn("min-w-[.8em] text-center", digitTone(1, winner, "text-[color:var(--aqt-fg-muted)]"))}>
-                    {shownScore.one}
-                  </span>
-                  <span className="-translate-y-1 text-heading text-[color:var(--aqt-fg-faint)]">:</span>
-                  <span className={cn("min-w-[.8em] text-center", digitTone(2, winner, "text-[color:var(--aqt-fg-muted)]"))}>
-                    {shownScore.two}
-                  </span>
-                </>
-              ) : (
-                <span className="text-[color:var(--aqt-fg-faint)]">—</span>
-              )}
+              <Side slot={1} name={shownNames.one} won={winner === 1} logo={logo(seatOne)} />
+              <div
+                aria-hidden
+                className="aqt-tnum flex items-baseline gap-4 px-2 font-display text-headline font-bold max-sm:gap-2.5 max-sm:px-0"
+              >
+                {shownScore ? (
+                  <>
+                    <span className={cn("min-w-[.8em] text-center", digitTone(1, winner, "text-[color:var(--aqt-fg-muted)]"))}>
+                      {shownScore.one}
+                    </span>
+                    <span className="-translate-y-1 text-heading text-[color:var(--aqt-fg-faint)]">:</span>
+                    <span className={cn("min-w-[.8em] text-center", digitTone(2, winner, "text-[color:var(--aqt-fg-muted)]"))}>
+                      {shownScore.two}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[color:var(--aqt-fg-faint)]">—</span>
+                )}
+              </div>
+              <Side slot={2} name={shownNames.two} won={winner === 2} logo={logo(seatTwo)} />
             </div>
-            <Side slot={2} name={shownNames.two} won={winner === 2} logo={logo(seatTwo)} />
-          </div>
+          )}
           {winner ? (
             <span className="sr-only">
               {t("encounters.match.wonBy", { team: winner === 1 ? shownNames.one : shownNames.two })}

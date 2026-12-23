@@ -267,6 +267,35 @@ class MixDiscordCommandTests(IsolatedAsyncioTestCase):
         self.assertEqual(["enqueue", "commit"], self.calls)
         self.assertEqual([30, 31], [event.message_ref for event in self.enqueued])
 
+    async def test_every_write_that_deletes_matches_misses_the_cached_rarity_after_its_commit(self) -> None:
+        """An override on a deleted match goes with it by cascade; bumped before the commit, a reader could cache the
+        old count again."""
+        self.service.discord_target.return_value = (555, 1)
+        self.service.hard_delete.return_value = []
+        for read in (self.service.lobbies.list_for_games, self.service.mix_rounds.activity_for_games):
+            read.return_value = {}
+        identity = self._admin_identity()
+        identity["workspaces"][0]["rbac_permissions"].append({"resource": "custom_game", "action": "delete"})
+        data = {"identity": identity, "workspace_id": WORKSPACE_ID, "custom_game_id": GAME_ID, "match_id": 5}
+
+        async def invalidate(*generations: str) -> None:
+            self.calls.extend(generations)
+
+        with (
+            patch.object(custom, "invalidate_after_commit", invalidate),
+            patch.object(custom, "_with_roster", AsyncMock(return_value={})),
+            patch.object(custom, "_game_settings", AsyncMock()),
+            patch.object(custom, "_discord_posts", AsyncMock()),
+            patch.object(custom, "_dump_game", lambda *_args, **_kwargs: {}),
+        ):
+            for handler in ("cancel_match", "undo_match", "close", "delete", "hard_delete"):
+                self.calls.clear()
+                result = await self.broker.handlers[f"rpc.balancer.custom.{handler}"](
+                    {**data, "payload": {"lobby_index": 0}}, None
+                )
+                self.assertTrue(result["ok"], (handler, result))
+                self.assertEqual(["commit", custom.ACHIEVEMENTS], self.calls[-2:], handler)
+
     async def test_discord_view_needs_no_identity_and_names_lineups_by_slot(self) -> None:
         """The bot is the only caller and acts for nobody: no identity rides the
         request, nothing is written, and each lineup is its row's (lobby, match)."""

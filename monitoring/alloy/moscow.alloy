@@ -225,8 +225,20 @@ prometheus.scrape "redis" {
 	forward_to      = [prometheus.remote_write.home.receiver]
 }
 
+// The default collectors without the two per-table ones, which "postgres_tables" below scrapes less often.
 prometheus.exporter.postgres "postgres" {
-	data_source_names = [sys.env("POSTGRES_EXPORTER_DSN")]
+	data_source_names  = [sys.env("POSTGRES_EXPORTER_DSN")]
+	enabled_collectors = [
+		"database",
+		"locks",
+		"replication",
+		"replication_slot",
+		"roles",
+		"stat_bgwriter",
+		"stat_database",
+		"stat_progress_vacuum",
+		"wal",
+	]
 }
 
 discovery.relabel "postgres" {
@@ -247,6 +259,45 @@ prometheus.scrape "postgres" {
 	targets         = discovery.relabel.postgres.output
 	scrape_interval = "30s"
 	forward_to      = [prometheus.remote_write.home.receiver]
+}
+
+// stat_user_tables asks for the size of every table and index: at 30s it was 4% of all database time.
+prometheus.exporter.postgres "postgres_tables" {
+	data_source_names  = [sys.env("POSTGRES_EXPORTER_DSN")]
+	enabled_collectors = ["stat_user_tables", "statio_user_tables"]
+}
+
+discovery.relabel "postgres_tables" {
+	targets = prometheus.exporter.postgres.postgres_tables.targets
+
+	rule {
+		target_label = "job"
+		replacement  = "postgres"
+	}
+
+	rule {
+		target_label = "instance"
+		replacement  = "postgres"
+	}
+}
+
+// 4m, not 5m: Prometheus forgets a sample after 5 minutes, so a longer interval leaves gaps.
+prometheus.scrape "postgres_tables" {
+	targets         = discovery.relabel.postgres_tables.output
+	scrape_interval = "4m"
+	forward_to      = [prometheus.relabel.postgres_tables.receiver]
+}
+
+// The exporter adds pg_up, pg_stat_activity_count and pg_settings_* whatever the collectors, and the scrape adds
+// `up`: under the same labels they would double the sums in the alerts.
+prometheus.relabel "postgres_tables" {
+	forward_to = [prometheus.remote_write.home.receiver]
+
+	rule {
+		source_labels = ["__name__"]
+		regex         = "pg_stat(io)?_user_tables_.+"
+		action        = "keep"
+	}
 }
 
 // ---------------------------------------------------------------------------

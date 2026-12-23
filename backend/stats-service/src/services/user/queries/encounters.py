@@ -17,7 +17,7 @@ from shared.core import enums, pagination
 from shared.disciplines import discipline, identity_provider
 from shared.models.catalog.role import leaf_code
 from shared.repository.participant_result import is_member_tournament_row
-from shared.repository.stats_queries import match_context
+from shared.repository.stats_queries import match_context, stat_value
 from shared.repository.stats_reads import MatchReadContext, get_match_members, get_match_reads
 from shared.schemas.catalog import CatalogEntityRead
 from shared.schemas.identity import PersonDisplayRead
@@ -234,31 +234,15 @@ class UserEncounterQueries(DisciplineQueries):
             if mvp1:
                 # MVP placement is the ImpactRank fact == 1 (best), the same placement the
                 # dossier/leaderboard use (see get_roster_avg_mvp_bulk).
-                mvp_placement_cte = (
-                    sa.select(
-                        self._facts.c.match_id.label("match_id"),
-                        sa.func.max(
-                            sa.case(
-                                (
-                                    self._facts.c.stat_code == enums.LogStatsName.ImpactRank,
-                                    self._facts.c.value,
-                                )
-                            )
-                        ).label("impact_rank"),
-                    )
-                    .where(
-                        self._facts.c.player_id == user_id,
-                        self._facts.c.stat_code == enums.LogStatsName.ImpactRank,
-                        self._facts.c.entity_id.is_(None),
-                        self._facts.c.segment == 0,
-                    )
-                    .group_by(self._facts.c.match_id)
-                    .cte("mvp1_placement_cte")
-                )
+                lines = self._lines
                 mvp_subq = (
                     sa.select(self._matches.c.encounter_id)
-                    .join(mvp_placement_cte, mvp_placement_cte.c.match_id == self._matches.c.id)
-                    .where(mvp_placement_cte.c.impact_rank == 1)
+                    .join(lines, lines.c.match_id == self._matches.c.id)
+                    .where(
+                        lines.c.player_id == user_id,
+                        lines.c.entity_id.is_(None),
+                        stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline) == 1,
+                    )
                 )
                 q = q.where(models.Encounter.id.in_(mvp_subq))
 
@@ -341,10 +325,10 @@ class UserEncounterQueries(DisciplineQueries):
     ) -> dict[int, _mappers.UserMatchStats]:
         """The viewer's seat and totals, and every observed member's ranked whole-match totals, for a batch of matches.
 
-        Three reads for any number of matches: the observed members, the segment-0 NULL-entity facts (one query: the
-        viewer's every stat, and every member's of the game's ``member_total_stats``, empty for Overwatch whose badge
-        is a stored viewer fact), and the characters the viewer played. A match the viewer was not observed in has
-        totals but no ``viewer``.
+        Three reads for any number of matches: the observed members, the game's stat slots, and the lines (one query:
+        the viewer's totals and the characters they played, and every member's totals when the game has
+        ``member_total_stats``, empty for Overwatch whose badge is a stored viewer fact). A match the viewer was not
+        observed in has totals but no ``viewer``.
         """
         ids = [read.match.id for read in reads]
         if not ids:
@@ -354,52 +338,57 @@ class UserEncounterQueries(DisciplineQueries):
             for row in await get_match_members(session, match_ids=ids)
             if row.player_id is not None and row.player_id == user_id
         }
-        # Direct tables: player_facts' match_team / encounter-team joins are FK-implied, and ``reads`` already passed
-        # the encounter owner check. Through the view these two reads plan in 10-24 ms against 1-22 ms of execution.
-        f, d, m, wm = models.StatsFact, models.StatDef, models.StatsMatch, models.WorkspaceMember
-        owned = (
-            sa.select(f.match_id)
-            .join(m, m.id == f.match_id)
-            .join(d, sa.and_(d.id == f.stat_id, d.discipline == m.discipline))
-            .join(wm, sa.and_(wm.id == f.workspace_member_id, wm.workspace_id == m.workspace_id))
-            .where(m.discipline == self.discipline, f.match_id.in_(ids), f.segment == 0)
-        )
+        # Direct tables: player_lines' match_team / encounter-team joins are FK-implied, and ``reads`` already passed
+        # the encounter owner check.
+        line, d, m, wm = models.StatsMatchLine, models.StatDef, models.StatsMatch, models.WorkspaceMember
+        entity = models.CatalogEntity
+        slots = (
+            await session.execute(sa.select(d.code, d.slot).where(d.discipline == self.discipline).order_by(d.code))
+        ).all()
         ranked = discipline(self.discipline).member_total_stats
         totals: dict[int, list[NativeFact]] = {}
         facts: dict[tuple[int, int], dict[str, float]] = {}
-        for match_id, team_id, member_id, code, value in await session.execute(
-            owned.with_only_columns(f.match_id, f.encounter_team_id, f.workspace_member_id, d.code, f.value)
-            .where(f.entity_id.is_(None), sa.or_(wm.player_id == user_id, d.code.in_(ranked)))
-            .order_by(f.match_id, f.encounter_team_id, f.workspace_member_id, d.code)
-        ):
-            facts.setdefault((match_id, member_id), {})[code] = float(value)
-            if code in ranked:
-                totals.setdefault(match_id, []).append(
-                    NativeFact(
-                        encounter_team_id=team_id,
-                        workspace_member_id=member_id,
-                        entity_id=None,
-                        segment=0,
-                        stat_code=code,
-                        value=float(value),
-                    )
-                )
-        # The ``> 60`` playtime eligibility is the OW module's rule for "played this character".
         characters: dict[int, list[CatalogEntityRead]] = {}
-        for match_id, entity in await session.execute(
-            owned.with_only_columns(f.match_id, models.CatalogEntity)
-            .join(models.CatalogEntity, f.entity_id == models.CatalogEntity.id)
-            .where(
-                models.CatalogEntity.kind == "character",
-                models.CatalogEntity.discipline == self.discipline,
-                d.code == enums.LogStatsName.HeroTimePlayed,
-                wm.player_id == user_id,
-                f.entity_id.isnot(None),
-                f.value > 60,
+        viewers = wm.player_id == user_id
+        # The ``> 60`` playtime eligibility is the OW module's rule for "played this character".
+        playtime = stat_value(line.values, enums.LogStatsName.HeroTimePlayed, discipline=self.discipline)
+        for match_id, team_id, member_id, values, character in await session.execute(
+            sa.select(line.match_id, line.encounter_team_id, line.workspace_member_id, line.values, entity)
+            .select_from(line)
+            .join(m, m.id == line.match_id)
+            .join(wm, sa.and_(wm.id == line.workspace_member_id, wm.workspace_id == m.workspace_id))
+            .outerjoin(
+                entity,
+                sa.and_(entity.id == line.entity_id, entity.kind == "character", entity.discipline == self.discipline),
             )
-            .order_by(f.match_id, f.entity_id)
+            .where(
+                m.discipline == self.discipline,
+                line.match_id.in_(ids),
+                sa.or_(
+                    sa.and_(line.entity_id.is_(None), *([] if ranked else [viewers])),
+                    sa.and_(entity.id.is_not(None), viewers, playtime > 60),
+                ),
+            )
+            .order_by(line.match_id, line.encounter_team_id, line.workspace_member_id, line.entity_id)
         ):
-            characters.setdefault(match_id, []).append(CatalogEntityRead.from_entity(entity, with_parent=False))
+            if character is not None:
+                characters.setdefault(match_id, []).append(CatalogEntityRead.from_entity(character, with_parent=False))
+                continue
+            observed = facts[match_id, member_id] = {
+                code: values[slot - 1] for code, slot in slots if slot <= len(values) and values[slot - 1] is not None
+            }
+            totals.setdefault(match_id, []).extend(
+                NativeFact(
+                    encounter_team_id=team_id,
+                    workspace_member_id=member_id,
+                    entity_id=None,
+                    segment=0,
+                    stat_code=code,
+                    value=value,
+                )
+                for code, value in observed.items()
+                if code in ranked
+            )
         output = {}
         for match_id in ids:
             member = viewer_members.get(match_id)
@@ -645,24 +634,24 @@ class UserEncounterQueries(DisciplineQueries):
             .cte("roster_matches")
             .prefix_with("MATERIALIZED")
         )
-        f, wm, d = models.StatsFact, models.WorkspaceMember, models.StatDef
+        line, wm = models.StatsMatchLine, models.WorkspaceMember
+        value = stat_value(line.values, stat, discipline=self.discipline)
         return (
             sa.select(
                 matches.c.tournament_id,
                 wm.player_id.label("user_id"),
-                f.workspace_member_id,
-                f.match_id,
-                f.entity_id,
-                f.value,
+                line.workspace_member_id,
+                line.match_id,
+                line.entity_id,
+                value.label("value"),
             )
             .select_from(wm)
-            .join(f, f.workspace_member_id == wm.id)
-            .join(matches, sa.and_(matches.c.id == f.match_id, matches.c.workspace_id == wm.workspace_id))
+            .join(line, line.workspace_member_id == wm.id)
+            .join(matches, sa.and_(matches.c.id == line.match_id, matches.c.workspace_id == wm.workspace_id))
             .where(
                 wm.player_id.in_(user_ids),
                 wm.workspace_id.in_(sa.select(matches.c.workspace_id)),
-                f.stat_id == sa.select(d.id).where(d.discipline == self.discipline, d.code == stat).scalar_subquery(),
-                f.segment == 0,
+                value.is_not(None),
             )
             .subquery()
         )
@@ -687,28 +676,14 @@ class UserEncounterQueries(DisciplineQueries):
             return {}
 
         facts = self._roster_facts(tournament_ids, user_ids, enums.LogStatsName.ImpactRank)
-        per_match = (
+        query = (
             sa.select(
                 facts.c.tournament_id,
                 facts.c.user_id,
-                facts.c.match_id,
-                sa.func.max(facts.c.value).label("impact_rank"),
+                sa.func.avg(aggregate_order_by(facts.c.value, facts.c.match_id)).label("avg_mvp"),
             )
             .where(facts.c.entity_id.is_(None))
-            .group_by(facts.c.tournament_id, facts.c.user_id, facts.c.match_id)
-            .cte("roster_mvp_per_match")
-        )
-
-        placement = per_match.c.impact_rank
-
-        query = (
-            sa.select(
-                per_match.c.tournament_id,
-                per_match.c.user_id,
-                sa.func.avg(aggregate_order_by(placement, per_match.c.match_id)).label("avg_mvp"),
-            )
-            .where(placement.isnot(None))
-            .group_by(per_match.c.tournament_id, per_match.c.user_id)
+            .group_by(facts.c.tournament_id, facts.c.user_id)
         )
 
         result = await session.execute(query)
@@ -725,7 +700,7 @@ class UserEncounterQueries(DisciplineQueries):
         """Top-N characters by playtime per (tournament_id, user_id) for roster players.
 
         Reuses the HeroTimePlayed playtime convention used elsewhere in this module
-        (value > 60s, round 0).
+        (value > 60s of the whole match).
 
         ONE bulk query, ranked with a window function partitioned by
         (tournament_id, user_id) — no per-roster-player round-trips. Scoped to
@@ -807,7 +782,7 @@ class UserEncounterQueries(DisciplineQueries):
 
         ``user_id=None`` counts every player's games (the discipline-wide baseline).
         "Played" follows the same convention as every other hero read here
-        (``HeroTimePlayed`` above ``min_seconds``, round 0): a hero swapped in for
+        (``HeroTimePlayed`` above ``min_seconds`` of the whole match): a hero swapped in for
         thirty seconds is not a game played. Win/loss/draw comes from the map score
         against the side the player played on — the rule
         ``HeroQueries.get_user_hero_stats_by_maps`` applies for the per-map hero
@@ -816,58 +791,41 @@ class UserEncounterQueries(DisciplineQueries):
         because the draft card's role tiles look up the heroes a player DECLARED,
         which need not be among their most played.
         """
+        lines = self._lines
         hero_match_q = sa.select(
-            self._facts.c.entity_id.label("hero_id"),
-            self._facts.c.encounter_team_id,
-            self._facts.c.match_id,
+            lines.c.entity_id.label("hero_id"),
+            lines.c.encounter_team_id,
+            lines.c.match_id,
         ).where(
-            self._facts.c.stat_code == enums.LogStatsName.HeroTimePlayed,
-            self._facts.c.entity_id.is_not(None),
-            self._facts.c.value > min_seconds,
-            self._facts.c.segment == 0,
+            lines.c.entity_id.is_not(None),
+            stat_value(lines.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=self.discipline) > min_seconds,
             # Mix stats live only inside the mix (mix encounters have no tournament).
-            self._facts.c.tournament_id.is_not(None),
+            lines.c.tournament_id.is_not(None),
         )
         if user_id is not None:
-            hero_match_q = hero_match_q.where(self._facts.c.player_id == user_id)
+            hero_match_q = hero_match_q.where(lines.c.player_id == user_id)
         if tournament_id is not None:
-            hero_match_q = hero_match_q.where(self._facts.c.tournament_id == tournament_id)
+            hero_match_q = hero_match_q.where(lines.c.tournament_id == tournament_id)
         if workspace_id is not None:
             # fk_encounter_owner pins this workspace to the tournament's; constrain the member scan too.
-            hero_match_q = hero_match_q.where(self._facts.c.workspace_id == workspace_id)
+            hero_match_q = hero_match_q.where(lines.c.workspace_id == workspace_id)
 
         # The baseline also counts a hero just once per side and match, even across multiple members.
         hero_match = hero_match_q.distinct().cte("hero_record_match").prefix_with("MATERIALIZED")
 
-        # As in duel_matches, use historical slots and observed scores. Read both sides together:
-        # uq_fact allows at most one segment-zero team score per side, including NULL keys.
-        mt, et, score = models.StatsMatchTeam, models.EncounterTeam, models.StatsFact
-        score_id = (
-            sa.select(models.StatDef.id)
-            .where(models.StatDef.discipline == self.discipline, models.StatDef.code == "score")
-            .scalar_subquery()
-        )
+        # As in duel_matches, use historical slots and observed scores. Read both sides together.
+        mt, et = models.StatsMatchTeam, models.EncounterTeam
+        score = stat_value(mt.values, "score", discipline=self.discipline)
         duels = (
             sa.select(
                 mt.match_id.label("id"),
                 sa.func.max(et.id).filter(et.slot == 1).label("home_encounter_team_id"),
-                sa.func.max(score.value).filter(et.slot == 1).label("home_score"),
-                sa.func.max(score.value).filter(et.slot == 2).label("away_score"),
+                sa.func.max(score).filter(et.slot == 1).label("home_score"),
+                sa.func.max(score).filter(et.slot == 2).label("away_score"),
             )
             .select_from(mt)
             .join(self._matches, self._matches.c.id == mt.match_id)
             .join(et, et.id == mt.encounter_team_id)
-            .outerjoin(
-                score,
-                sa.and_(
-                    score.match_id == mt.match_id,
-                    score.encounter_team_id == mt.encounter_team_id,
-                    score.stat_id == score_id,
-                    score.segment == 0,
-                    score.workspace_member_id.is_(None),
-                    score.entity_id.is_(None),
-                ),
-            )
             .where(mt.match_id.in_(sa.select(hero_match.c.match_id)))
             .group_by(mt.match_id)
             .having(sa.func.count() == 2, sa.func.min(et.slot) == 1, sa.func.max(et.slot) == 2)
@@ -918,34 +876,25 @@ class UserEncounterQueries(DisciplineQueries):
         ``get_roster_avg_mvp_bulk``): the ``ImpactRank`` fact per match, 1 = best. This counts the maps where
         that placement is 1.
         """
-        per_match = (
-            sa.select(
-                self._facts.c.match_id.label("match_id"),
-                sa.func.max(
-                    sa.case((self._facts.c.stat_code == enums.LogStatsName.ImpactRank, self._facts.c.value))
-                ).label("impact_rank"),
-            )
-            .select_from(self._facts)
-            .join(self._matches, self._matches.c.id == self._facts.c.match_id)
+        lines = self._lines
+        # A user has one total per match, so its lines count its maps.
+        query = (
+            sa.select(sa.func.count())
+            .select_from(lines)
+            .join(self._matches, self._matches.c.id == lines.c.match_id)
             .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
             .where(
-                sa.and_(
-                    self._facts.c.player_id == user_id,
-                    self._facts.c.stat_code == enums.LogStatsName.ImpactRank,
-                    self._facts.c.entity_id.is_(None),
-                    self._facts.c.segment == 0,
-                    # Mix stats live only inside the mix (mix encounters have no tournament).
-                    models.Encounter.tournament_id.is_not(None),
-                )
+                lines.c.player_id == user_id,
+                lines.c.entity_id.is_(None),
+                stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline) == 1,
+                # Mix stats live only inside the mix (mix encounters have no tournament).
+                models.Encounter.tournament_id.is_not(None),
             )
         )
         if workspace_id is not None:
-            per_match = per_match.join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id).where(
+            query = query.join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id).where(
                 models.Tournament.workspace_id == workspace_id
             )
-
-        per_match = per_match.group_by(self._facts.c.match_id).cte("draft_card_mvp_per_match")
-        query = sa.select(sa.func.count()).select_from(per_match).where(per_match.c.impact_rank == 1)
         result = await session.execute(query)
         return int(result.scalar_one() or 0)
 

@@ -1,5 +1,5 @@
-"""The OverFast career: parsing the profile's stats block, the change-only series, the Blizzard-id match, and the
-series a real database keeps across polls."""
+"""The OverFast career: parsing the profile's stats block, the changed series, the Blizzard-id match, and the one row
+per season a real database keeps across polls."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from shared import models
-from shared.disciplines.overwatch.collector import career
+from shared.disciplines.overwatch.collector import career, portrait
 from shared.disciplines.overwatch.collector.domain import (
     ParsedProfile,
     changed_career,
@@ -206,47 +206,116 @@ class CareerRecordDbTests(IsolatedAsyncioTestCase):
             await s.commit()
         await self.engine.dispose()
 
-    async def _poll(self, stats: dict, at: datetime) -> tuple[int, bool]:
+    async def _poll(self, stats: dict, at: datetime, *, season: int = 25) -> tuple[int, bool]:
         async with self.Session() as s:
             outcome = await career.record(
                 s,
                 social_account_id=self.account_id,
                 profile=PROFILE,
-                career=parse_career(stats, COMPETITIVE),
+                career=parse_career(stats, {"pc": {"season": season}}),
                 now=at,
             )
             await s.commit()
             return outcome
 
-    async def test_a_poll_writes_only_what_moved_and_the_series_reads_back_as_the_play_between_polls(self) -> None:
-        start = datetime(2026, 11, 16, 12, tzinfo=UTC)
-        self.assertEqual(await self._poll(_stats(), start), (3, True))
-        # Nothing played: nothing written.
-        self.assertEqual((await self._poll(_stats(), start + timedelta(hours=2)))[0], 0)
-        # A session of Ana in quick play: her series and the account total move, competitive does not.
-        self.assertEqual((await self._poll(_stats(ana_time=1500), start + timedelta(hours=4)))[0], 2)
-
+    async def _rows(self) -> dict[tuple[str | None, str, int | None], tuple[int, int, datetime]]:
+        """Every stored row: ``(queue, character, season)`` to ``(id, time played, captured_at)``."""
+        snap = models.CareerSnapshot
         async with self.Session() as s:
-            snap = models.CareerSnapshot
-            times = (
-                await s.scalars(
-                    sa.select(snap.stats["game"]["time_played"].as_integer())
-                    .where(
-                        snap.social_account_id == self.account_id,
-                        snap.queue == "quickplay",
-                        snap.character == "ana",
-                    )
-                    .order_by(snap.captured_at)
+            rows = (
+                await s.execute(
+                    sa.select(
+                        snap.queue,
+                        snap.character,
+                        snap.season,
+                        snap.id,
+                        snap.stats["game"]["time_played"].as_integer(),
+                        snap.captured_at,
+                    ).where(snap.social_account_id == self.account_id)
                 )
             ).all()
+        stored = {(queue, character, season): tuple(rest) for queue, character, season, *rest in rows}
+        self.assertEqual(len(stored), len(rows))
+        return stored
+
+    async def _shown_season(self) -> int | None:
+        async with self.Session() as s:
+            (season,) = {
+                row.season
+                for row in (await portrait._latest_rows(s, [self.account_id]))[self.account_id]
+                if row.queue == "competitive"
+            }
+        return season
+
+    async def test_a_poll_updates_the_series_that_moved_in_place_and_writes_nothing_else(self) -> None:
+        start = datetime(2026, 11, 16, 12, tzinfo=UTC)
+        self.assertEqual(await self._poll(_stats(), start), (3, True))
+        first = await self._rows()
+        # Nothing played: nothing written.
+        self.assertEqual((await self._poll(_stats(), start + timedelta(hours=2)))[0], 0)
+        self.assertEqual(await self._rows(), first)
+        # A session of Ana in quick play: her series and the account total move, competitive does not.
+        later = start + timedelta(hours=4)
+        self.assertEqual((await self._poll(_stats(ana_time=1500), later))[0], 2)
+        self.assertEqual(
+            await self._rows(),
+            {
+                ("quickplay", "ana", None): (first["quickplay", "ana", None][0], 1500, later),
+                ("quickplay", "all-heroes", None): (first["quickplay", "all-heroes", None][0], 1600, later),
+                ("competitive", "ana", 25): first["competitive", "ana", 25],
+            },
+        )
+        # Compared with the updated row, not with the first one.
+        self.assertEqual((await self._poll(_stats(ana_time=1500), start + timedelta(hours=6)))[0], 0)
+
+        async with self.Session() as s:
             profile = await s.scalar(
                 sa.select(models.GameAccountProfile).where(
                     models.GameAccountProfile.social_account_id == self.account_id
                 )
             )
-        self.assertEqual(times, [600, 1500])
         self.assertEqual(profile.attrs, {"namecard": "n.png", "title": "War Machine", "endorsement_level": 4})
-        self.assertEqual(profile.fetched_at, start + timedelta(hours=4))
+        self.assertEqual(profile.fetched_at, start + timedelta(hours=6))
+
+    async def test_each_season_has_its_row_and_the_last_written_one_is_shown(self) -> None:
+        start = datetime(2026, 11, 16, 12, tzinfo=UTC)
+        await self._poll(_stats(), start, season=25)
+        old = (await self._rows())["competitive", "ana", 25]
+        # The same figures under a new season: a row of its own, the old season's untouched.
+        self.assertEqual((await self._poll(_stats(), start + timedelta(days=1), season=26))[0], 1)
+        rows = await self._rows()
+        self.assertEqual(rows["competitive", "ana", 25], old)
+        new = rows["competitive", "ana", 26]
+        self.assertEqual(new[1:], (60, start + timedelta(days=1)))
+        self.assertEqual(await self._shown_season(), 26)
+
+        # Blizzard shows the old season again: its own row moves and is shown, the newer season's figures stay.
+        back = start + timedelta(days=2)
+        self.assertEqual((await self._poll(_stats(), back, season=25))[0], 1)
+        rows = await self._rows()
+        self.assertEqual(rows["competitive", "ana", 25], (old[0], 60, back))
+        self.assertEqual(rows["competitive", "ana", 26], new)
+        self.assertEqual(await self._shown_season(), 25)
+
+    async def test_two_polls_of_one_account_at_once_keep_the_later_figures(self) -> None:
+        start = datetime(2026, 11, 16, 12, tzinfo=UTC)
+        await self._poll(_stats(), start)
+        older, newer = start + timedelta(hours=1), start + timedelta(hours=2)
+        async with self.Session() as s:
+            await career.record(
+                s,
+                social_account_id=self.account_id,
+                profile=PROFILE,
+                career=parse_career(_stats(ana_time=1500), COMPETITIVE),
+                now=newer,
+            )
+            # Starts later in the database, read the profile earlier; it waits for the open transaction.
+            late = asyncio.create_task(self._poll(_stats(ana_time=900), older))
+            await asyncio.sleep(0.2)
+            self.assertFalse(late.done())
+            await s.commit()
+        self.assertEqual((await late)[0], 0)
+        self.assertEqual((await self._rows())["quickplay", "ana", None][1:], (1500, newer))
 
     async def test_the_blizzard_id_is_resolved_again_only_after_a_week(self) -> None:
         start = datetime(2026, 11, 16, 12, tzinfo=UTC)

@@ -17,15 +17,31 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 
 from scripts import stats01_reconcile as reconcile
+from shared.models.stats.match import fact_rows
 from shared.services.stats_evidence import EvidenceError
+from shared.testing import stats_parity
 from shared.testing.db import MIGRATION_PROOF_SKIP, migration_proofs_enabled
-from shared.testing.stats_parity import legacy_database, seed_legacy, upgrade_database
+from shared.testing.stats_parity import legacy_database, seed_legacy
 
 BACKEND = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location("stats01_revision", BACKEND / "migrations/versions/stats01_stats.py")
 assert _spec is not None and _spec.loader is not None
 revision = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(revision)
+
+
+def upgrade_database(url, target):
+    """The real upgrade, then the view today's evidence code reads: before ``statline01`` ``stats.fact`` is the storage."""
+    result = stats_parity.upgrade_database(url, target)
+    if result.returncode == 0:
+        engine = sa.create_engine(url)
+        try:
+            with engine.begin() as conn:
+                columns = ",".join(fact_rows.columns.keys())
+                conn.execute(sa.text(f"CREATE OR REPLACE VIEW stats.fact_rows AS SELECT {columns} FROM stats.fact"))
+        finally:
+            engine.dispose()
+    return result
 
 
 @pytest.fixture(scope="module")

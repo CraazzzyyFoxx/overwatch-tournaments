@@ -13,6 +13,7 @@ from shared.core.chrono import tournament_chrono_key
 from shared.disciplines import discipline
 from shared.models.stats.match import mv_entity_global_stats
 from shared.repository.participant_result import is_member_tournament_row
+from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import tournament_effective_version_id_expr
 from src.services.discipline_queries import DisciplineQueries
@@ -436,16 +437,13 @@ class UserProfileQueries(DisciplineQueries):
         closeness, total playtime in seconds)``, team-less seats (an individual Swiss lobby) included.
         """
 
-        facts = self._facts
-        playtime_facts = (
-            facts.c.player_id == user_id,
-            facts.c.stat_code == enums.LogStatsName.HeroTimePlayed,
-            facts.c.entity_id.is_(None),
-            facts.c.segment == 0,
+        lines = self._lines
+        playtime = stat_value(lines.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=self.discipline).label(
+            "playtime"
         )
         seat, loose = Seat(name="playtime_seat"), Seat(name="playtime_loose_seat")
         playtime_query = (
-            sa.select(facts.c.value, facts.c.match_id, facts.c.workspace_member_id)
+            sa.select(playtime, lines.c.match_id, lines.c.workspace_member_id)
             .select_from(models.Player)
             .join(models.Team, models.Team.id == models.Player.team_id)
             .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Player.workspace_member_id)
@@ -457,20 +455,20 @@ class UserProfileQueries(DisciplineQueries):
         )
         playtime_query = seat.join(playtime_query, models.Team.id, duel=False)
         teamless_playtime = loose.teamless_sides(
-            facts.c.value, facts.c.match_id, facts.c.workspace_member_id, user_id=user_id, duel=False
+            playtime, lines.c.match_id, lines.c.workspace_member_id, user_id=user_id, duel=False
         ).where(models.Encounter.tournament_id == tournament.id)
         playtime_rows = sa.union_all(
             *(
                 q.join(self._matches, self._matches.c.encounter_id == models.Encounter.id)
-                .join(facts, facts.c.match_id == self._matches.c.id)
-                .where(*playtime_facts)
+                .join(lines, lines.c.match_id == self._matches.c.id)
+                .where(lines.c.player_id == user_id, lines.c.entity_id.is_(None))
                 for q in (playtime_query, teamless_playtime)
             )
         ).subquery("profile_playtime_sides")
         playtime_subquery = sa.select(
             sa.func.sum(
                 aggregate_order_by(
-                    playtime_rows.c.value,
+                    playtime_rows.c.playtime,
                     playtime_rows.c.match_id,
                     playtime_rows.c.workspace_member_id,
                 )
@@ -571,8 +569,8 @@ class UserProfileQueries(DisciplineQueries):
         )
 
         # Hydrate map/tournament metadata only for the winning row per (hero, stat). MATERIALIZED: the planner
-        # estimates the eligible facts at one row, and an inlined CTE is then re-run per aggregate row (O(heroes x stats)
-        # window sorts, 14s for a 1.4k-row career).
+        # estimates the eligible facts at one row, and an inlined CTE is then re-run per aggregate row
+        # (O(heroes x stats), 14s for a 1.4k-row career).
         best_result_cte = (
             sa.select(
                 ranked_cte.c.entity_id,
@@ -809,53 +807,43 @@ class UserProfileQueries(DisciplineQueries):
             .join(models.EncounterTeam, models.EncounterTeam.team_id == shared_teams.c.team_id),
             sa.select(shared_lobbies.c.teammate_id, shared_lobbies.c.seat_id),
         ).subquery("teammate_seats")
-        teammate_codes = [enums.LogStatsName.ImpactRank, enums.LogStatsName.KDA]
-        # Probe the covering index once per (member, stat), before matching seats. Defer player_facts'
-        # match and encounter owner checks until after excluding matches played on other teams.
-        wm, f, d = models.WorkspaceMember, models.StatsFact, models.StatDef
-        facts = (
+        # Read the members' totals before matching seats. Defer player_lines' match and encounter owner checks until
+        # after excluding matches played on other teams.
+        wm, line = models.WorkspaceMember, models.StatsMatchLine
+        totals = (
             sa.select(
-                wm.player_id, wm.workspace_id, f.match_id, f.encounter_team_id, d.code.label("stat_code"), f.value
+                wm.player_id,
+                wm.workspace_id,
+                line.match_id,
+                line.encounter_team_id,
+                stat_value(line.values, enums.LogStatsName.ImpactRank, discipline=self.discipline).label("impact_rank"),
+                stat_value(line.values, enums.LogStatsName.KDA, discipline=self.discipline).label("kda"),
             )
             .select_from(teammates_query)
             .join(wm, wm.player_id == teammates_query.c.user_id)
-            .join(f, f.workspace_member_id == wm.id)
-            .join(d, d.id == f.stat_id)
-            .where(f.segment == 0, f.entity_id.is_(None), d.discipline == self.discipline, d.code.in_(teammate_codes))
-            .cte("teammate_facts")
+            .join(line, line.workspace_member_id == wm.id)
+            .where(line.entity_id.is_(None))
+            .cte("teammate_totals")
             .prefix_with("MATERIALIZED")
         )
         m, e = models.StatsMatch, models.Encounter
-        stats_per_match = (
-            sa.select(
-                facts.c.player_id.label("user_id"),
-                facts.c.match_id,
-                sa.func.max(facts.c.value)
-                .filter(facts.c.stat_code == enums.LogStatsName.ImpactRank)
-                .label("impact_rank"),
-                sa.func.max(facts.c.value).filter(facts.c.stat_code == enums.LogStatsName.KDA).label("kda"),
-            )
-            .join(
-                seats,
-                sa.and_(facts.c.encounter_team_id == seats.c.seat_id, facts.c.player_id == seats.c.teammate_id),
-            )
-            .join(m, sa.and_(m.id == facts.c.match_id, m.workspace_id == facts.c.workspace_id))
-            .join(e, sa.and_(e.id == m.encounter_id, e.workspace_id == m.workspace_id, e.discipline == m.discipline))
-            .where(m.discipline == self.discipline)
-            .group_by(facts.c.player_id, facts.c.match_id)
-        ).cte("teammate_stats_per_match")
-
-        mvp_placement = stats_per_match.c.impact_rank
         # MATERIALIZED (and maps_query below): under pgBouncer the statement is a reused server-side prepared
         # statement, and its generic plan estimates teammates_query at one row and re-runs an inlined aggregate once
         # per teammate (1.1s instead of 70ms).
         stats_query = (
             sa.select(
-                stats_per_match.c.user_id,
-                sa.func.avg(aggregate_order_by(mvp_placement, stats_per_match.c.match_id)).label("impact_rank"),
-                sa.func.avg(aggregate_order_by(stats_per_match.c.kda, stats_per_match.c.match_id)).label("kda"),
+                totals.c.player_id.label("user_id"),
+                sa.func.avg(aggregate_order_by(totals.c.impact_rank, totals.c.match_id)).label("impact_rank"),
+                sa.func.avg(aggregate_order_by(totals.c.kda, totals.c.match_id)).label("kda"),
             )
-            .group_by(stats_per_match.c.user_id)
+            .join(
+                seats,
+                sa.and_(totals.c.encounter_team_id == seats.c.seat_id, totals.c.player_id == seats.c.teammate_id),
+            )
+            .join(m, sa.and_(m.id == totals.c.match_id, m.workspace_id == totals.c.workspace_id))
+            .join(e, sa.and_(e.id == m.encounter_id, e.workspace_id == m.workspace_id, e.discipline == m.discipline))
+            .where(m.discipline == self.discipline)
+            .group_by(totals.c.player_id)
             .cte("stats_query")
             .prefix_with("MATERIALIZED")
         )

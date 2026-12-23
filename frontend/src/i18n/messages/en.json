@@ -4866,6 +4866,8 @@
       "confirmedAt": "Confirmed",
       "scoreboard": "Series result",
       "mapNotPlayed": "Not played",
+      "mapUnconfirmed": "Result not confirmed",
+      "mapWithoutLog": "Map without a log",
       "mapInProgress": "In progress",
       "mapInProgressHint": "The result of this map has not been reported yet",
       "mapScoreAria": "{first} {firstScore}, {second} {secondScore}",
@@ -4908,8 +4910,6 @@
       "mapsUnnumbered": "Maps without a number: their logs carry none"
     },
     "history": {
-      "title": "Logs without a map number",
-      "description": "It is not known which map of the series each of these logs belongs to. They still count in the overall statistics.",
       "participation": "Participation #{id}",
       "retiredParticipation": "Historical participation"
     },

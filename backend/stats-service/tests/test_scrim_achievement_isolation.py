@@ -13,7 +13,7 @@ Unlike ``analytics/service.py:get_matches_for_tournaments`` — where the same "
 expectation turned out false because one read used an OUTER join where its
 siblings used an inner ``Player`` join — the engine really is inert here, and
 these tests are what pin that. They also pin *why*: the isolation rests entirely
-on the absence of ``Player`` rows and of player ``StatsFact`` rows, which is
+on the absence of ``Player`` rows and of player ``StatsMatchLine`` rows, which is
 exactly what ``ScrimRosterLeakTests`` demonstrates by giving a scrim team one
 ``Player`` row and watching its captain qualify. A future scrim-roster feature
 therefore cannot rely on this staying true.
@@ -34,7 +34,7 @@ from pathlib import Path
 from unittest import IsolatedAsyncioTestCase
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB, aggregate_order_by
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -42,7 +42,8 @@ from sqlalchemy.pool import StaticPool
 from shared.disciplines.overwatch.stats import EVENT_TYPES, STAT_DEFS
 from shared.models.catalog.role import CatalogRole, RoleDimension
 from shared.models.tournament.player_role import PlayerRole
-from shared.testing import create_sqlite_tables
+from shared.repository.stats import _array
+from shared.testing import create_sqlite_tables, install_postgres_type_shims
 
 backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
@@ -59,21 +60,7 @@ achievement_catalog = importlib.import_module("shared.disciplines.overwatch.achi
 _grid_access = importlib.import_module("shared.services.division_grid.access")
 
 
-@compiles(JSONB, "sqlite")
-def _compile_jsonb_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
-
-
-@compiles(ARRAY, "sqlite")
-def _compile_array_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
-
-
-# SQLite only auto-populates an ``INTEGER PRIMARY KEY`` (a rowid alias), and the
-# models' ids are ``BigInteger``.
-@compiles(sa.BigInteger, "sqlite")
-def _compile_bigint_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "INTEGER"
+install_postgres_type_shims()
 
 
 @compiles(aggregate_order_by, "sqlite")
@@ -106,7 +93,8 @@ TABLE_NAMES = (
     "stats.match_team",
     "stats.match_player",
     "stats.segment",
-    "stats.fact",
+    "stats.match_line",
+    "stats.round_line",
     "stats.event",
     "stats.stat_def",
     "stats.event_type",
@@ -281,6 +269,7 @@ class _Fixture:
                 aggregation=definition.aggregation,
                 stat_group=definition.group,
                 sort_order=order,
+                slot=self.stat_ids[definition.code],
             )
         self.event_ids = {definition.code: index for index, definition in enumerate(EVENT_TYPES, 1)}
         for definition in EVENT_TYPES:
@@ -540,14 +529,7 @@ class _Fixture:
                 encounter_id=encounter_id,
                 encounter_team_id=seat,
                 source_position=source_position,
-            )
-            self.insert(
-                models.StatsFact.__table__,
-                match_id=match_id,
-                encounter_team_id=seat,
-                segment=0,
-                stat_id=self.stat_ids["score"],
-                value=score,
+                values=_array({self.stat_ids["score"]: score}),
             )
         return match_id
 
@@ -584,16 +566,18 @@ class _Fixture:
     ) -> None:
         member_id, seat = self.observed_player(match_id, user_id, team_id)
         code = name.value if isinstance(name, enums.LogStatsName) else enums.LogStatsName[str(name)].value
-        self.insert(
-            models.StatsFact.__table__,
-            match_id=match_id,
-            workspace_member_id=member_id,
-            encounter_team_id=seat,
-            stat_id=self.stat_ids[code],
-            value=value,
-            segment=segment,
-            entity_id=entity_id,
-        )
+        line = (models.StatsRoundLine if segment else models.StatsMatchLine).__table__
+        grain = {
+            "match_id": match_id,
+            "workspace_member_id": member_id,
+            "encounter_team_id": seat,
+            "entity_id": entity_id,
+            **({"segment": segment} if segment else {}),
+        }
+        same = sa.and_(*(line.c[column].is_not_distinct_from(key) for column, key in grain.items()))
+        stored = self.session.scalar(sa.select(line.c["values"]).where(same)) or ()
+        self.session.execute(sa.delete(line).where(same))
+        self.insert(line, **grain, values=_array({**dict(enumerate(stored, 1)), self.stat_ids[code]: value}))
 
     def winning_standing(self, tournament_id: int, team_id: int) -> None:
         self.insert(

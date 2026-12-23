@@ -26,6 +26,8 @@ assert _spec is not None and _spec.loader is not None
 _revision = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_revision)
 _MV = "stats.mv_entity_global_stats"
+# The stat-by-stat derivation the packed one replaced, over the view that unpacks the lines: an independent oracle.
+_DERIVATION = _revision._TOURNAMENT_ONLY_SELECT.replace("stats.fact ", "stats.fact_rows ")
 
 
 @pytest.fixture
@@ -54,7 +56,7 @@ def mv_roles(stats_parity_database):
             )
             conn.execute(
                 sa.text(
-                    "GRANT SELECT ON stats.fact, stats.match, stats.stat_def, catalog.entity, "
+                    "GRANT SELECT ON stats.match_line, stats.fact_rows, stats.match, stats.stat_def, catalog.entity, "
                     "encounter.game, encounter.encounter, tournament.tournament, public.workspace_member, "
                     f'players."user" TO {quote(owner)}'
                 )
@@ -94,7 +96,7 @@ async def _rows(session):
 async def _assert_exact_derivation(session):
     # Compare both directions, including IEEE float bits, to a fresh native derivation.
     projection = "discipline,stat_id,entity_id,float8send(best_value),float8send(avg),metadata"
-    expected = f"SELECT {projection} FROM ({_revision._TOURNAMENT_ONLY_SELECT}) expected"
+    expected = f"SELECT {projection} FROM ({_DERIVATION}) expected"
     actual = f"SELECT {projection} FROM {_MV}"
     differences = await session.execute(
         sa.text(f"({expected} EXCEPT ALL {actual}) UNION ALL ({actual} EXCEPT ALL {expected})")
@@ -113,7 +115,9 @@ async def _ordinary_reader_has_no_native_source_or_refresh_privileges(mv_roles):
         async with AsyncSession(engine) as session:
             await _role(session, reader)
             assert await _rows(session)
-            assert not await session.scalar(sa.text("SELECT has_table_privilege(current_user,'stats.fact','SELECT')"))
+            assert not await session.scalar(
+                sa.text("SELECT has_table_privilege(current_user,'stats.match_line','SELECT')")
+            )
             with pytest.raises(sa.exc.DBAPIError):
                 await HeroStatsRefresher().refresh(session)
             await session.rollback()
@@ -176,9 +180,9 @@ async def _native_refresh_is_concurrent_and_advisory_locked(mv_roles):
             assert not {"matches", "log_processing"}.intersection(dependencies)
             await admin.execute(
                 sa.text(
-                    "UPDATE stats.fact SET value=value+10000 WHERE match_id=:match AND workspace_member_id=:member "
-                    "AND segment=0 AND entity_id=:hero AND stat_id=(SELECT id FROM stats.stat_def "
-                    "WHERE discipline='overwatch' AND code='eliminations')"
+                    "UPDATE stats.match_line l SET values[d.slot]=l.values[d.slot]+10000 FROM stats.stat_def d "
+                    "WHERE l.match_id=:match AND l.workspace_member_id=:member AND l.entity_id=:hero "
+                    "AND d.discipline='overwatch' AND d.code='eliminations'"
                 ),
                 ids,
             )

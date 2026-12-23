@@ -192,6 +192,8 @@ class DraftExportService:
             if fresh is not None:
                 fresh.export_status = "failed"
 
+        # ``run`` commits, so the invalidation is staged first to ride that commit.
+        await stage_export_invalidation(session, draft_session.tournament_id)
         outcome = await team_materialization.run(
             session,
             ExportPlan(
@@ -216,7 +218,6 @@ class DraftExportService:
             },
             actor_user_id=actor_user_id,
         )
-        await stage_export_invalidation(session, draft_session.tournament_id)
         return draft_session, outcome.removed_teams, outcome.imported_teams, outcome.materialization.advisories
 
     async def export_ranks(self, session: AsyncSession, draft_session: DraftSession) -> int:

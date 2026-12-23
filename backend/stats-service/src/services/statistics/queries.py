@@ -2,13 +2,14 @@ import typing
 from decimal import Decimal
 
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import aggregate_order_by
+from sqlalchemy.dialects.postgresql import aggregate_order_by, distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from shared import models
 from shared.core import enums, pagination
 from shared.core.chrono import tournament_chrono_key
+from shared.repository.stats_queries import stat_value
 from shared.services.tournament.visibility import visible_tournaments_predicate
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat
@@ -189,7 +190,7 @@ class StatisticsQueries(DisciplineQueries):
         return [(row[0], row[1]) for row in rows], (rows[0][2] if rows else 0)
 
     def _tournament_match_ids_cte(self, tournament_id: int, *, cte_name: str) -> sa.CTE:
-        """Materialize the tournament's native match ids to drive bounded fact probes."""
+        """Materialize the tournament's native match ids to drive bounded line probes."""
         return (
             sa.select(self._matches.c.id.label("match_id"))
             .select_from(self._matches)
@@ -207,37 +208,20 @@ class StatisticsQueries(DisciplineQueries):
         ``services.user.queries.encounters.get_roster_avg_mvp_bulk``.
         """
         tournament_matches = self._tournament_match_ids_cte(tournament_id, cte_name=f"{cte_prefix}matches")
-        per_match = (
-            sa.select(
-                self._facts.c.player_id.label("user_id"),
-                self._facts.c.match_id.label("match_id"),
-                sa.func.max(
-                    sa.case((self._facts.c.stat_code == enums.LogStatsName.ImpactRank, self._facts.c.value))
-                ).label("impact_rank"),
-            )
-            .select_from(self._facts)
-            .join(tournament_matches, tournament_matches.c.match_id == self._facts.c.match_id)
-            .where(
-                sa.and_(
-                    self._facts.c.stat_code == enums.LogStatsName.ImpactRank,
-                    self._facts.c.entity_id.is_(None),
-                    self._facts.c.segment == 0,
-                )
-            )
-            .group_by(self._facts.c.player_id, self._facts.c.match_id)
-            .cte(f"{cte_prefix}per_match")
-        )
-        placement = per_match.c.impact_rank
-        average = sa.func.avg(aggregate_order_by(placement, per_match.c.match_id))
+        lines = self._lines
+        placement = stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline)
+        average = sa.func.avg(aggregate_order_by(placement, lines.c.match_id))
 
         return (
             sa.select(
-                per_match.c.user_id.label("user_id"),
+                lines.c.player_id.label("user_id"),
                 average.cast(sa.Numeric(10, 2)).label("value"),
                 sa.func.dense_rank().over(order_by=sa.asc(average)).label("rank"),
             )
-            .where(placement.isnot(None))
-            .group_by(per_match.c.user_id)
+            .select_from(lines)
+            .join(tournament_matches, tournament_matches.c.match_id == lines.c.match_id)
+            .where(lines.c.entity_id.is_(None), placement.is_not(None))
+            .group_by(lines.c.player_id)
         ).cte(f"{cte_prefix}stats")
 
     def _ranked_leaderboard_query(self, stats_query: sa.CTE, limit: int) -> sa.Select:
@@ -570,58 +554,35 @@ class StatisticsQueries(DisciplineQueries):
         return (await session.execute(query)).first()
 
     async def get_map_stat_records(self, session: AsyncSession, workspace_id: int | None = None) -> list[sa.Row]:
-        """The highest single-map player total of each :data:`MAP_STAT_RECORDS` stat this game has, newest map on a
-        tie. An opponent seat per row: a lobby's map repeats its row once per other team (callers keep the first).
-
-        One ``ix_fact_stat_value_total`` backward probe per stat over ``stats.fact`` alone (the stat id a constant,
-        the public-tournament check a per-row EXISTS), so a branch stops at the first visible total: ~5 ms on the
-        dev dataset where sorting every total through ``player_facts`` took ~1 s."""
-        f, m, e, t, wm = (
-            models.StatsFact,
-            models.StatsMatch,
-            models.Encounter,
-            models.Tournament,
-            models.WorkspaceMember,
-        )
-        stat_ids = (
-            await session.scalars(
-                sa.select(models.StatDef.id).where(
-                    models.StatDef.discipline == self.discipline,
-                    models.StatDef.code.in_(list(MAP_STAT_RECORDS.values())),
-                )
+        """The highest single-map player total of each :data:`MAP_STAT_RECORDS` stat this game has; on a tie the newest
+        map, on that map the lowest member id. An opponent seat per row: a lobby's map repeats its row once per other
+        team (callers keep the first)."""
+        facts = self._facts
+        m, e, t, wm = models.StatsMatch, models.Encounter, models.Tournament, models.WorkspaceMember
+        top = (
+            sa.select(
+                facts.c.stat_code,
+                facts.c.value,
+                facts.c.match_id,
+                facts.c.workspace_member_id,
+                facts.c.encounter_team_id,
             )
-        ).all()
-        if not stat_ids:
-            return []
-        visible = (
-            sa.select(1)
-            .select_from(m)
-            .join(e, e.id == m.encounter_id)
-            .join(t, t.id == e.tournament_id)
-            .where(m.id == f.match_id, m.discipline == self.discipline, *self._public_tournaments(workspace_id))
-            .exists()
-        )
-        top = sa.union_all(
-            *(
-                sa.select(f.stat_id, f.value, f.match_id, f.workspace_member_id, f.encounter_team_id)
-                .where(
-                    f.stat_id == stat_id,
-                    f.segment == 0,
-                    f.entity_id.is_(None),
-                    f.workspace_member_id.is_not(None),
-                    visible,
-                )
-                .order_by(f.value.desc(), f.match_id.desc())
-                .limit(1)
-                for stat_id in stat_ids
+            .join(t, t.id == facts.c.tournament_id)
+            .where(
+                facts.c.stat_code.in_(list(MAP_STAT_RECORDS.values())),
+                facts.c.entity_id.is_(None),
+                *self._public_tournaments(workspace_id),
             )
-        ).subquery("map_stat_records")
+            .ext(distinct_on(facts.c.stat_code))
+            .order_by(facts.c.stat_code, facts.c.value.desc(), facts.c.match_id.desc(), facts.c.workspace_member_id)
+            .subquery("map_stat_records")
+        )
         own_seat = aliased(models.EncounterTeam, name="own_seat")
         other_side = aliased(models.StatsMatchTeam, name="other_side")
         other_seat = aliased(models.EncounterTeam, name="other_seat")
         query = (
             sa.select(
-                models.StatDef.code.label("stat_code"),
+                top.c.stat_code,
                 top.c.value,
                 wm.player_id.label("player_id"),
                 models.User.name.label("player_name"),
@@ -637,7 +598,6 @@ class StatisticsQueries(DisciplineQueries):
                 *self._map_columns(),
             )
             .select_from(top)
-            .join(models.StatDef, models.StatDef.id == top.c.stat_id)
             .join(wm, wm.id == top.c.workspace_member_id)
             .join(models.User, models.User.id == wm.player_id)
             .join(own_seat, own_seat.id == top.c.encounter_team_id)
@@ -650,24 +610,22 @@ class StatisticsQueries(DisciplineQueries):
                 sa.and_(other_side.match_id == top.c.match_id, other_side.encounter_team_id != top.c.encounter_team_id),
             )
             .outerjoin(other_seat, other_seat.id == other_side.encounter_team_id)
-            .order_by(models.StatDef.code, other_side.source_position)
+            .order_by(top.c.stat_code, other_side.source_position)
         )
         return list((await session.execute(query)).all())
 
     async def get_most_mvps(self, session: AsyncSession, workspace_id: int | None = None) -> sa.Row | None:
         """The player with the most maps at ``impact_rank`` 1 (the map's MVP)."""
-        facts = self._facts
+        lines = self._lines
         mvps = (
-            sa.select(facts.c.player_id, sa.func.count().label("value"))
-            .join(models.Tournament, models.Tournament.id == facts.c.tournament_id)
+            sa.select(lines.c.player_id, sa.func.count().label("value"))
+            .join(models.Tournament, models.Tournament.id == lines.c.tournament_id)
             .where(
-                facts.c.stat_code == enums.LogStatsName.ImpactRank,
-                facts.c.value == 1,
-                facts.c.segment == 0,
-                facts.c.entity_id.is_(None),
+                stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline) == 1,
+                lines.c.entity_id.is_(None),
                 *self._public_tournaments(workspace_id),
             )
-            .group_by(facts.c.player_id)
+            .group_by(lines.c.player_id)
             .subquery("mvps")
         )
         query = (
@@ -827,13 +785,7 @@ class StatisticsQueries(DisciplineQueries):
             )
             .select_from(self._facts)
             .join(tournament_matches, tournament_matches.c.match_id == self._facts.c.match_id)
-            .where(
-                sa.and_(
-                    self._facts.c.stat_code.in_(stats_names),
-                    self._facts.c.segment == 0,
-                    self._facts.c.entity_id.is_(None),
-                )
-            )
+            .where(self._facts.c.stat_code.in_(stats_names), self._facts.c.entity_id.is_(None))
             .group_by(self._facts.c.player_id, self._facts.c.stat_code)
         ).cte("stats_query")
 
@@ -885,19 +837,27 @@ class StatisticsQueries(DisciplineQueries):
         ``get_tournament_avg_match_stat_for_user_bulk`` and ``get_tournament_mvp_stat_for_user`` in one statement: the
         tournament's totals are read once from the tables, MATERIALIZED, and both rankings aggregate that.
         """
-        f, d, m, wm = models.StatsFact, models.StatDef, models.StatsMatch, models.WorkspaceMember
-        mvp_codes = [enums.LogStatsName.ImpactRank]
+        line, d, m, wm = models.StatsMatchLine, models.StatDef, models.StatsMatch, models.WorkspaceMember
+        value = line.values[d.slot]
         matches = self._tournament_match_ids_cte(tournament_id, cte_name="tournament_rank_matches")
         facts = (
             sa.select(
-                wm.player_id.label("user_id"), f.match_id, f.workspace_member_id, d.code.label("stat_code"), f.value
+                wm.player_id.label("user_id"),
+                line.match_id,
+                line.workspace_member_id,
+                d.code.label("stat_code"),
+                value.label("value"),
             )
             .select_from(matches)
-            .join(f, f.match_id == matches.c.match_id)
-            .join(m, m.id == f.match_id)
-            .join(d, sa.and_(d.id == f.stat_id, d.discipline == m.discipline))
-            .join(wm, sa.and_(wm.id == f.workspace_member_id, wm.workspace_id == m.workspace_id))
-            .where(d.code.in_([*stats_names, *mvp_codes]), f.segment == 0, f.entity_id.is_(None))
+            .join(line, line.match_id == matches.c.match_id)
+            .join(m, m.id == line.match_id)
+            .join(d, d.discipline == m.discipline)
+            .join(wm, sa.and_(wm.id == line.workspace_member_id, wm.workspace_id == m.workspace_id))
+            .where(
+                d.code.in_([*stats_names, enums.LogStatsName.ImpactRank]),
+                line.entity_id.is_(None),
+                value.is_not(None),
+            )
             .cte("tournament_rank_facts")
             .prefix_with("MATERIALIZED")
         )
@@ -913,27 +873,15 @@ class StatisticsQueries(DisciplineQueries):
             .where(facts.c.stat_code.in_(stats_names))
             .group_by(facts.c.user_id, facts.c.stat_code)
         ).cte("tournament_rank_stats")
-        per_match = (
-            sa.select(
-                facts.c.user_id,
-                facts.c.match_id,
-                sa.func.max(sa.case((facts.c.stat_code == enums.LogStatsName.ImpactRank, facts.c.value))).label(
-                    "impact_rank"
-                ),
-            )
-            .where(facts.c.stat_code.in_(mvp_codes))
-            .group_by(facts.c.user_id, facts.c.match_id)
-        ).cte("tournament_rank_mvp_per_match")
-        placement = per_match.c.impact_rank
-        average = sa.func.avg(aggregate_order_by(placement, per_match.c.match_id))
+        average = sa.func.avg(aggregate_order_by(facts.c.value, facts.c.match_id))
         mvp = (
             sa.select(
-                per_match.c.user_id,
+                facts.c.user_id,
                 average.cast(sa.Numeric(10, 2)).label("value"),
                 sa.func.dense_rank().over(order_by=sa.asc(average)).label("rank"),
             )
-            .where(placement.isnot(None))
-            .group_by(per_match.c.user_id)
+            .where(facts.c.stat_code == enums.LogStatsName.ImpactRank)
+            .group_by(facts.c.user_id)
         ).cte("tournament_rank_mvp")
         query = sa.union_all(
             sa.select(
@@ -989,16 +937,14 @@ class StatisticsQueries(DisciplineQueries):
     async def get_tournament_placed_map_counts(self, session: AsyncSession, tournament_id: int) -> dict[int, int]:
         """How many maps each player's MVP placement averages over: those with an ``ImpactRank`` fact."""
         tournament_matches = self._tournament_match_ids_cte(tournament_id, cte_name="placed_maps_matches")
+        lines = self._lines
+        placement = stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline)
         result = await session.execute(
-            sa.select(self._facts.c.player_id, sa.func.count(self._facts.c.match_id.distinct()))
-            .select_from(self._facts)
-            .join(tournament_matches, tournament_matches.c.match_id == self._facts.c.match_id)
-            .where(
-                self._facts.c.stat_code == enums.LogStatsName.ImpactRank,
-                self._facts.c.entity_id.is_(None),
-                self._facts.c.segment == 0,
-            )
-            .group_by(self._facts.c.player_id)
+            sa.select(lines.c.player_id, sa.func.count(lines.c.match_id.distinct()))
+            .select_from(lines)
+            .join(tournament_matches, tournament_matches.c.match_id == lines.c.match_id)
+            .where(lines.c.entity_id.is_(None), placement.is_not(None))
+            .group_by(lines.c.player_id)
         )
         return dict(result.tuples().all())
 
@@ -1014,8 +960,8 @@ class StatisticsQueries(DisciplineQueries):
 
         Generalizes ``get_tournament_avg_match_stat_for_user_bulk``: the same
         per-user ``AVG(value)`` cast to ``Numeric(10, 2)`` + ``dense_rank()`` window
-        over native player facts filtered to the tournament (``segment == 0``,
-        character-agnostic totals via ``entity_id IS NULL``), but WITHOUT narrowing to a
+        over the tournament's player lines
+        (character-agnostic totals via ``entity_id IS NULL``), but WITHOUT narrowing to a
         single ``user_id`` — so it returns EVERY player's row. Inverse
         "lower-is-better" stats (Deaths, etc. — see ``enums.is_ascending_stat``)
         rank ascending so the lowest average is rank 1; every other stat ranks
@@ -1025,28 +971,22 @@ class StatisticsQueries(DisciplineQueries):
         Returns rows shaped ``(user_id, name, value, rank)`` ordered by rank.
         ``limit`` is a defensive cap — lobbies are small (< ~200 players).
         """
-        avg_value = sa.func.avg(
-            aggregate_order_by(self._facts.c.value, self._facts.c.match_id, self._facts.c.workspace_member_id)
-        )
+        lines = self._lines
+        value = stat_value(lines.c["values"], stat_name, discipline=self.discipline)
+        avg_value = sa.func.avg(aggregate_order_by(value, lines.c.match_id, lines.c.workspace_member_id))
         order_by = sa.asc(avg_value) if enums.is_ascending_stat(stat_name) else sa.desc(avg_value)
 
         tournament_matches = self._tournament_match_ids_cte(tournament_id, cte_name="leaderboard_matches")
         stats_query = (
             sa.select(
-                self._facts.c.player_id.label("user_id"),
+                lines.c.player_id.label("user_id"),
                 avg_value.cast(sa.Numeric(10, 2)).label("value"),
                 sa.func.dense_rank().over(order_by=order_by).label("rank"),
             )
-            .select_from(self._facts)
-            .join(tournament_matches, tournament_matches.c.match_id == self._facts.c.match_id)
-            .where(
-                sa.and_(
-                    self._facts.c.stat_code == stat_name,
-                    self._facts.c.segment == 0,
-                    self._facts.c.entity_id.is_(None),
-                )
-            )
-            .group_by(self._facts.c.player_id)
+            .select_from(lines)
+            .join(tournament_matches, tournament_matches.c.match_id == lines.c.match_id)
+            .where(lines.c.entity_id.is_(None), value.is_not(None))
+            .group_by(lines.c.player_id)
         ).cte("leaderboard_stats")
 
         result = await session.execute(self._ranked_leaderboard_query(stats_query, limit))

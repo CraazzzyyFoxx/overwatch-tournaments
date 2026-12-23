@@ -80,7 +80,9 @@ class AppConfig(BaseServiceSettings):
     # that staleness. Kept short deliberately — do not fold it into
     # ``users_cache_ttl`` without wiring identity-service invalidation first.
     user_profile_cache_ttl: int = 60
-    achievements_cache_ttl: int = 60 * 5
+    # Reads whose generations cover every write that moves them (the all-time records, achievement rarity). It bounds
+    # only what no generation covers: catalog names and pictures, game display names, an operator's backfill.
+    records_cache_ttl: int = 60 * 60 * 24
 
     # RabbitMQ
     rabbitmq_url: str | None = None

@@ -1,7 +1,7 @@
 -- Anak Tournaments — PostgreSQL DDL compiled from SQLAlchemy metadata.
 -- Open in any SQL editor (DataGrip, DBeaver, VS Code).
 -- Runtime mappings only, not a complete physical-database dump.
--- Tables: 181
+-- Tables: 182
 -- Source of truth is backend/shared/models. Regenerate: python scripts/export_db_schema.py
 
 CREATE SCHEMA IF NOT EXISTS achievements;
@@ -1408,6 +1408,8 @@ CREATE TABLE encounter.team (
 	FOREIGN KEY(encounter_id) REFERENCES encounter.encounter (id) ON DELETE CASCADE
 );
 
+CREATE INDEX ix_team_encounter_slot ON encounter.team (encounter_id, slot);
+
 CREATE INDEX ix_team_team_id ON encounter.team (team_id);
 
 CREATE UNIQUE INDEX uq_team_active_slot ON encounter.team (encounter_id, slot) WHERE active;
@@ -2287,10 +2289,6 @@ CREATE TABLE rank.account_state (
 	FOREIGN KEY(social_account_id) REFERENCES players.social_account (id) ON DELETE CASCADE
 );
 
-CREATE INDEX ix_account_state_due ON rank.account_state (discipline, status, next_eligible_at, last_checked_at);
-
-CREATE INDEX ix_account_state_priority ON rank.account_state (priority_tier, last_checked_at);
-
 CREATE TABLE rank.career_snapshot (
 	id BIGSERIAL NOT NULL,
 	discipline VARCHAR(32) NOT NULL,
@@ -2303,10 +2301,9 @@ CREATE TABLE rank.career_snapshot (
 	digest VARCHAR(32) NOT NULL,
 	captured_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	PRIMARY KEY (id),
+	CONSTRAINT uq_career_snapshot_series UNIQUE NULLS NOT DISTINCT (social_account_id, platform, queue, character, season),
 	FOREIGN KEY(social_account_id) REFERENCES players.social_account (id) ON DELETE CASCADE
 );
-
-CREATE INDEX ix_career_snapshot_series_latest ON rank.career_snapshot (social_account_id, platform, queue, character, captured_at DESC, id DESC) INCLUDE (discipline, season, digest);
 
 CREATE TABLE rank.character_rate (
 	id BIGSERIAL NOT NULL,
@@ -2906,31 +2903,6 @@ CREATE TABLE stats.event_type (
 	CONSTRAINT fk_event_type_discipline FOREIGN KEY(discipline) REFERENCES catalog.discipline (code)
 );
 
-CREATE TABLE stats.fact (
-	match_id BIGINT NOT NULL,
-	segment SMALLINT DEFAULT '0' NOT NULL,
-	encounter_team_id BIGINT NOT NULL,
-	workspace_member_id BIGINT,
-	entity_id BIGINT,
-	entity_kind VARCHAR(16) DEFAULT 'character' NOT NULL,
-	stat_id SMALLINT NOT NULL,
-	value DOUBLE PRECISION NOT NULL,
-	CONSTRAINT ck_fact_entity_kind CHECK (entity_kind = 'character'),
-	CONSTRAINT fk_fact_team FOREIGN KEY(match_id, encounter_team_id) REFERENCES stats.match_team (match_id, encounter_team_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
-	CONSTRAINT fk_fact_player FOREIGN KEY(match_id, workspace_member_id) REFERENCES stats.match_player (match_id, workspace_member_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
-	CONSTRAINT fk_fact_entity FOREIGN KEY(entity_id, entity_kind) REFERENCES catalog.entity (id, kind) ON DELETE RESTRICT,
-	CONSTRAINT uq_fact UNIQUE NULLS NOT DISTINCT (match_id, segment, encounter_team_id, workspace_member_id, entity_id, stat_id),
-	CONSTRAINT fk_fact_stat FOREIGN KEY(stat_id) REFERENCES stats.stat_def (id)
-);
-
-CREATE INDEX ix_fact_match_member ON stats.fact (match_id, workspace_member_id, segment);
-
-CREATE INDEX ix_fact_member_entity_total ON stats.fact (workspace_member_id, entity_id, stat_id) WHERE segment = 0 AND entity_id IS NOT NULL;
-
-CREATE INDEX ix_fact_member_stat_total ON stats.fact (workspace_member_id, stat_id) WHERE segment = 0 AND entity_id IS NULL;
-
-CREATE INDEX ix_fact_stat_value_total ON stats.fact (stat_id, value) WHERE segment = 0 AND entity_id IS NULL AND workspace_member_id IS NOT NULL;
-
 CREATE TABLE stats.ingest_job (
 	id BIGSERIAL NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
@@ -3054,6 +3026,23 @@ CREATE INDEX ix_match_fetch_encounter ON stats.match_fetch (hint_encounter_id);
 
 CREATE INDEX ix_match_fetch_workspace_external ON stats.match_fetch (workspace_id, source_kind, external_id);
 
+CREATE TABLE stats.match_line (
+	match_id BIGINT NOT NULL,
+	encounter_team_id BIGINT NOT NULL,
+	workspace_member_id BIGINT,
+	entity_id BIGINT,
+	entity_kind VARCHAR(16) DEFAULT 'character' NOT NULL,
+	values DOUBLE PRECISION[] NOT NULL,
+	CONSTRAINT ck_match_line_entity_kind CHECK (entity_kind = 'character'),
+	CONSTRAINT fk_match_line_team FOREIGN KEY(match_id, encounter_team_id) REFERENCES stats.match_team (match_id, encounter_team_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+	CONSTRAINT fk_match_line_player FOREIGN KEY(match_id, workspace_member_id) REFERENCES stats.match_player (match_id, workspace_member_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+	CONSTRAINT fk_match_line_entity FOREIGN KEY(entity_id, entity_kind) REFERENCES catalog.entity (id, kind) ON DELETE RESTRICT,
+	CONSTRAINT ck_match_line_not_team_total CHECK (workspace_member_id IS NOT NULL OR entity_id IS NOT NULL),
+	CONSTRAINT uq_match_line UNIQUE NULLS NOT DISTINCT (match_id, workspace_member_id, entity_id, encounter_team_id)
+);
+
+CREATE INDEX ix_match_line_member ON stats.match_line (workspace_member_id, entity_id);
+
 CREATE TABLE stats.match_player (
 	match_id BIGINT NOT NULL,
 	encounter_team_id BIGINT NOT NULL,
@@ -3097,6 +3086,7 @@ CREATE TABLE stats.match_team (
 	encounter_id BIGINT NOT NULL,
 	encounter_team_id BIGINT NOT NULL,
 	source_position INTEGER NOT NULL,
+	values DOUBLE PRECISION[],
 	CONSTRAINT pk_stats_match_team PRIMARY KEY (match_id, encounter_team_id),
 	CONSTRAINT ck_match_team_source_position CHECK (source_position >= 1),
 	CONSTRAINT uq_match_team_source_position UNIQUE (match_id, source_position),
@@ -3105,6 +3095,22 @@ CREATE TABLE stats.match_team (
 );
 
 CREATE INDEX ix_match_team_encounter_team ON stats.match_team (encounter_team_id, encounter_id);
+
+CREATE TABLE stats.round_line (
+	match_id BIGINT NOT NULL,
+	encounter_team_id BIGINT NOT NULL,
+	workspace_member_id BIGINT,
+	entity_id BIGINT,
+	segment SMALLINT NOT NULL,
+	entity_kind VARCHAR(16) DEFAULT 'character' NOT NULL,
+	values DOUBLE PRECISION[] NOT NULL,
+	CONSTRAINT ck_round_line_entity_kind CHECK (entity_kind = 'character'),
+	CONSTRAINT fk_round_line_team FOREIGN KEY(match_id, encounter_team_id) REFERENCES stats.match_team (match_id, encounter_team_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+	CONSTRAINT fk_round_line_player FOREIGN KEY(match_id, workspace_member_id) REFERENCES stats.match_player (match_id, workspace_member_id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+	CONSTRAINT fk_round_line_entity FOREIGN KEY(entity_id, entity_kind) REFERENCES catalog.entity (id, kind) ON DELETE RESTRICT,
+	CONSTRAINT ck_round_line_segment CHECK (segment >= 1),
+	CONSTRAINT uq_round_line UNIQUE NULLS NOT DISTINCT (match_id, segment, workspace_member_id, entity_id, encounter_team_id)
+);
 
 CREATE TABLE stats.segment (
 	match_id BIGINT NOT NULL,
@@ -3146,8 +3152,10 @@ CREATE TABLE stats.stat_def (
 	stat_group VARCHAR(32),
 	active BOOLEAN DEFAULT true NOT NULL,
 	sort_order INTEGER DEFAULT '0' NOT NULL,
+	slot SMALLINT NOT NULL,
 	PRIMARY KEY (id),
 	CONSTRAINT uq_stat_def_code UNIQUE (discipline, code),
+	CONSTRAINT uq_stat_def_slot UNIQUE (discipline, slot),
 	CONSTRAINT ck_stat_def_aggregation CHECK (aggregation IN ('sum', 'max', 'min', 'avg', 'last')),
 	CONSTRAINT fk_stat_def_discipline FOREIGN KEY(discipline) REFERENCES catalog.discipline (code)
 );

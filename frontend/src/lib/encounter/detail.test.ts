@@ -6,8 +6,8 @@ import {
   encounterSeatScore,
   getSeriesSeconds,
   getSeriesVerdict,
-  slotsTellSeries,
-  unnumberedMaps
+  looseSlots,
+  slotsTellSeries
 } from "@/lib/encounter/detail";
 import { duelWinner } from "@/lib/encounter/seats";
 
@@ -102,20 +102,6 @@ describe("parsed scores from the encounter's seats", () => {
   });
 });
 
-describe("unnumberedMaps", () => {
-  it("lists the maps without a position by their logs' time, scored by seat, and leaves the numbered ones out", () => {
-    const late = { ...match(1, 0, 2), map_index: null, log_name: "Log-2026-09-12-21-28-42.txt" };
-    const early = { ...match(2, 2, 1), map_index: null, log_name: "Log-2026-09-12-20-47-21.txt" };
-
-    const maps = unnumberedMaps(encounter({ matches: [late, early, match(3, 1, 0)] }));
-
-    expect(maps.map((map) => [map.index, map.match?.id, map.parsedScore])).toEqual([
-      [null, 2, { one: 2, two: 1 }],
-      [null, 1, { one: 0, two: 2 }]
-    ]);
-  });
-});
-
 describe("slotsTellSeries", () => {
   const unnumbered = { ...match(9, 2, 0), map_index: null };
   const tells = (overrides: Partial<Encounter>) => {
@@ -169,6 +155,27 @@ describe("buildSeriesSlots", () => {
     expect(slots[0].match).toBeNull();
     expect(getSeriesSeconds(value)).toBe(1800);
     expect(value.matches.map((row) => row.id)).toEqual([7, 8, 9]);
+  });
+
+  it("lists the logs no position claims in the order they were started, without a number", () => {
+    const log = (id: number, log_name: string, map_index: number | null = null) => ({
+      ...match(id, 2, 1),
+      map_index,
+      log_name
+    });
+    const slots = looseSlots(
+      encounter({
+        matches: [
+          log(7, "Log-2024-06-08-19-07-38.txt"),
+          log(8, "Log-2024-06-08-18-28-12.txt"),
+          log(9, "Log-2024-06-08-18-00-00.txt", 1),
+          log(10, "Log-2024-06-08-18-58-03.txt")
+        ]
+      })
+    );
+    expect(slots.map((slot) => slot.match?.id)).toEqual([8, 10, 7]);
+    expect(slots.every((slot) => slot.index === null && slot.winner === null)).toBe(true);
+    expect(slots[0].parsedScore).toEqual({ one: 2, two: 1 });
   });
 
   it("keeps sparse proven positions without filling gaps from historical rows", () => {

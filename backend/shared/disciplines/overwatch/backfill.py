@@ -21,6 +21,7 @@ from shared.disciplines.overwatch import baselines as baselines_service
 from shared.disciplines.overwatch import impact, impact_weights
 from shared.disciplines.overwatch.impact_backfill import NEW_STAT_MEMBERS
 from shared.disciplines.overwatch.rank_quintiles import match_quintiles
+from shared.models.stats.match import fact_rows
 from shared.repository.stats import StatDefRepository, StatsMatchRepository
 from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 
@@ -72,10 +73,11 @@ class BackfillService:
 
     async def _load_stat_rows(self, session: AsyncSession, match_id: int) -> pd.DataFrame:
         """Every stored fact of a member that is not one of the derived codes (segment, hero, name, value)."""
-        fact, stat = models.StatsFact, models.StatDef
+        fact, stat = fact_rows.c, models.StatDef
         rows = (
             await session.execute(
                 sa.select(fact.workspace_member_id, fact.segment, fact.entity_id, stat.code, fact.value)
+                .select_from(fact_rows)
                 .join(stat, stat.id == fact.stat_id)
                 .where(
                     fact.match_id == match_id,

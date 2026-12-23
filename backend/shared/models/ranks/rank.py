@@ -105,16 +105,13 @@ class RankAccountState(db.TimeStampIntegerMixin):
     """Collection bookkeeping for one game account (one row per ``players.social_account``).
 
     Kept separate from ``players.social_account`` (identity data) because this row is high-churn — updated on every
-    poll — and drives scheduling, backoff and prioritization without touching the identity table or its indexes.
+    poll — and drives scheduling, backoff and prioritization without touching the identity table or its indexes. A claim
+    scans the table: an index on the columns a poll changes would cost more than it saves and make no update HOT.
     ``external_id`` is the upstream's own id (OverFast "Name-1234", Riot PUUID); ``region`` the LoL platform.
     """
 
     __tablename__ = "account_state"
-    __table_args__ = (
-        Index("ix_account_state_due", "discipline", "status", "next_eligible_at", "last_checked_at"),
-        Index("ix_account_state_priority", "priority_tier", "last_checked_at"),
-        {"schema": RANK_SCHEMA},
-    )
+    __table_args__ = ({"schema": RANK_SCHEMA},)
 
     discipline: Mapped[str] = mapped_column(String(32))
     social_account_id: Mapped[int] = mapped_column(
@@ -124,7 +121,6 @@ class RankAccountState(db.TimeStampIntegerMixin):
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     region: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
-    # Not individually indexed: covered by the composite indexes above.
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
@@ -190,28 +186,29 @@ class GameAccountProfile(db.TimeStampIntegerMixin):
 
 
 class CareerSnapshot(db.Base):
-    """One observed CHANGE of a game account's cumulative career statistics for one character.
+    """A game account's cumulative career statistics for one character, as last seen in one season.
 
-    A series is (account, ``platform``, ``queue``, ``character``); a row is written only when the poll finds the
-    series different from its last row (``season`` + ``digest``), like ``rank_snapshot``. The difference of two rows of
-    a series is what the player played between them. ``stats`` is ``{category: {stat key: number}}`` exactly as the
-    upstream groups it; ``digest`` is its hash, so a poll compares series without reading the JSON back. ``season`` is
-    the season the figures belong to where the upstream shows one season only (Overwatch competitive), else NULL.
-    ``character`` is the upstream's character key or its whole-account pseudo key (Overwatch ``all-heroes``).
+    A series is (account, ``platform``, ``queue``, ``character``) and has one row per ``season``: the season the
+    figures belong to where the upstream shows one season only (Overwatch competitive), else NULL. A poll that finds
+    the series different from its newest row (``season`` + ``digest``) updates the season's row in place, or adds it
+    for a new season; the history inside a season is not kept (migration ``careercur01``). ``captured_at`` is when a
+    poll last found the figures different, not when the account was last read; the series' newest row by it is what
+    the profile shows now. ``stats`` is ``{category: {stat key: number}}`` exactly as the upstream groups it;
+    ``digest`` is its hash, so a poll compares series without reading the JSON back. ``character`` is the upstream's
+    character key or its whole-account pseudo key (Overwatch ``all-heroes``).
     """
 
     __tablename__ = "career_snapshot"
     __table_args__ = (
-        # The newest row of every series, sort-free; the collector's poll reads it index-only (rankcareer03).
-        Index(
-            "ix_career_snapshot_series_latest",
+        # ``stats``, ``digest`` and ``captured_at`` stay out of every index, INCLUDE too: an update can then be HOT.
+        UniqueConstraint(
             "social_account_id",
             "platform",
             "queue",
             "character",
-            text("captured_at DESC"),
-            text("id DESC"),
-            postgresql_include=["discipline", "season", "digest"],
+            "season",
+            name="uq_career_snapshot_series",
+            postgresql_nulls_not_distinct=True,
         ),
         {"schema": RANK_SCHEMA},
     )

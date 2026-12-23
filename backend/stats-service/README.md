@@ -42,8 +42,10 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
 ## Responsibilities
 
 - **Match-log ingestion** — owns the `stats.ingest_job` lifecycle and native observations in
-  `stats.match`, `stats.match_team`, `stats.match_player`, `stats.segment`, `stats.fact` and
-  `stats.event`. One match belongs to one existing live encounter game.
+  `stats.match`, `stats.match_team`, `stats.match_player`, `stats.segment`, `stats.match_line`,
+  `stats.round_line` and `stats.event`. One match belongs to one existing live encounter game. A line
+  holds every stat of one player in one match (or round), in total or on one character, as an array
+  indexed by `stats.stat_def.slot`; `shared/repository/stats_queries.py` is how readers take a stat out of it.
 - **Catalog name resolution** — Overwatch map/gamemode/hero names resolve through canonical names
   or `catalog.entity.aliases`, scoped to the discipline and kind, never through code. Unknown names
   fail the attempt rather than silently dropping observations. After rollback, their
@@ -59,9 +61,9 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
   per-account collection state, snapshot series and fetch log.
 - **Overwatch profile and career collection** — the same OverFast poll also keeps the account's current
   profile (`rank.account_profile`: name, avatar, namecard, title, endorsement level, Blizzard career id)
-  and its career statistics per platform, queue and hero as a series of changes (`rank.career_snapshot`,
-  a row only when a series moved; competitive rows carry their season, since Blizzard shows only the last
-  season played). Written after the poll's ranks commit, in a transaction of its own: a failure is logged
+  and its current career statistics per platform, queue and hero (`rank.career_snapshot`, one row per
+  season, updated only when the series moved; competitive rows carry their season, since Blizzard shows only
+  the last season played). Written after the poll's ranks commit, in a transaction of its own: a failure is logged
   and costs no ranks. A BattleTag that stops resolving is read by its stored Blizzard id (a renamed
   account); the id is resolved through Blizzard's player search, at most once a week per account. A daily
   snapshot of Blizzard's hero pick, win and ban rates goes to `rank.character_rate` (PC, Europe:
@@ -138,7 +140,7 @@ except the champion/winrate boards, the players table and the records, where it 
 game; the parsed-log records then are left out). Every `/users/*` statistics read takes a required `discipline`, except
 the tournaments and encounters tabs, where it is optional (absent or `all`: every game, each row naming its own
 `discipline`; `mvp1` then is a 422); the per-tournament reads use their tournament's own game. Readers use native
-`stats.fact`/`stats.stat_def` queries bound to the request's explicit discipline (`UserService.of(code)`,
+`stats.match_line`/`stats.stat_def` queries bound to the request's explicit discipline (`UserService.of(code)`,
 `HeroQueries.of(code)`) and workspace-member ownership; historical observations survive membership removal. The
 per-user maps read filters by `mode_id` and expands `parent` / `character_stats`. GET role filters carry JSON
 `RoleRef`s: on overview, overview stats and overview catalog reads omission means no filter, while explicit
@@ -160,13 +162,16 @@ policy proves these changes bit-for-bit from the frozen operands.
 not ration a burst of cold 20–30 s compare reads against the admin/ingest RPC handlers: all of them draw on the
 process's one pool of `RPC_PREFETCH_COUNT` handler permits (`shared.rpc.deadline.configure_rpc_concurrency`).
 
-**Read caches.** The `/users/*`, map and achievement-rarity reads are cashews caches declared with
+**Read caches.** The `/users/*`, map, all-time-record and achievement-rarity reads are cashews caches declared with
 `shared.services.cache_generations.versioned` on Redis `/4` (prefix `backend:`; `lock:`, `LOCK` and `PING` are
 registered there too for stampede protection, `src/core/caching.py`). Their keys carry the
 `shared.services.user_cache` generations: `TOURNAMENT_DATA` (every tournament write `emit`s it), the subject user's
-generation (bumped by app-service profile/identity edits) and, for the compare reads, any user's. Nothing is
-invalidated by pattern; the TTLs (`USERS_CACHE_TTL`, `USER_PROFILE_CACHE_TTL`, `ACHIEVEMENTS_CACHE_TTL`) are the
-safety net. The RPC process FLUSHDBs `/4` at startup, so a redeploy never serves entries written by the previous
+generation (bumped by app-service profile/identity edits) and, for the compare reads, any user's. The records
+(`RECORDS_GENERATIONS`) add `tournament.encounters` and live until the data changes; app-service bumps the tournament
+generations when a workspace is hidden, shown or deleted. Achievement rarity (`RARITY_GENERATIONS`) depends on rosters,
+any user's edit and `ACHIEVEMENTS`: whoever changes an award, an override or a rule must bump it after the commit
+(`invalidate_after_commit`). Nothing is invalidated by pattern; the TTLs (`USERS_CACHE_TTL`,
+`USER_PROFILE_CACHE_TTL`, `RECORDS_CACHE_TTL`) are the safety net. The RPC process FLUSHDBs `/4` at startup, so a redeploy never serves entries written by the previous
 image's serializers (app-svc's startup flushes the same database).
 
 **Invalidation consumer (worker).** `cache_invalidation_stats_service` (`CACHE_INVALIDATION_STATS_QUEUE`), bound to
@@ -326,8 +331,8 @@ Filename/tournament are display fields only. A pending or failed job is never in
 latest-by-filename database query.
 
 **Follow-up and recovery.** Successful observation writes enqueue `AchievementEvaluateEvent`
-with `stats.match`, `stats.fact` and `stats.event`; a job reaching `done`/`failed`/`awaiting_link`
-(and a new upload) uses `stats.ingest_job`. Their `event_id` is
+with `stats.match`, `stats.fact` (the event's name for a match's numeric observations) and `stats.event`; a job
+reaching `done`/`failed`/`awaiting_link` (and a new upload) uses `stats.ingest_job`. Their `event_id` is
 `achievement:<workspace>:<tournament or 0>:<source>:<key>`, unique per emission (`event_outbox.event_id`
 is UNIQUE). Every transition to `pending` stages its ingest request. These durable outbox rows and
 their creation evidence share the writing transaction; both stats processes drain the outbox every
@@ -576,8 +581,9 @@ to a matching discipline and kind and closes the miss in one request.
 [`stats.env.example`](../env/stats.env.example)); both processes read it. Settings that actually change behaviour:
 
 - **Public read caches** — `USERS_CACHE_TTL` (300 s, the tournament-derived `/users/*` caches),
-  `USER_PROFILE_CACHE_TTL` (60 s) and `ACHIEVEMENTS_CACHE_TTL` (300 s, the per-workspace rarity
-  aggregate). The profile TTL is short on purpose: identity-service avatar/name edits have no
+  `USER_PROFILE_CACHE_TTL` (60 s) and `RECORDS_CACHE_TTL` (24 h, `/statistics/records` and the per-workspace
+  achievement rarity: it bounds only what no write announces, such as catalog names and pictures or an operator's
+  backfill). The profile TTL is short on purpose: identity-service avatar/name edits have no
   cross-service invalidation hook, so that TTL is the only bound on their staleness.
 - **Disciplines** — `STATS_DISCIPLINES` (see above).
 - **Ingestion caps** — `MAX_MATCH_LOG_BYTES` (25 MiB); `MAX_MATCH_LOG_LINES` (500k) is read by the Overwatch decoder (`shared/disciplines/overwatch/ingest.py`).
@@ -673,5 +679,5 @@ deployment slice: its schedules are Redis leader-locked, so extra replicas are s
   match-log parsing are deduped (Redis keys and content hash respectively), so scaling the worker
   horizontally does not duplicate work.
 - **Cache invalidation is broad on purpose.** A `cache.invalidated` event carries no user list, so every
-  `/users/*` and rarity key misses after any tournament write. Expect a cold-cache burst of heavy
+  `/users/*` key misses after any tournament write. Expect a cold-cache burst of heavy
   aggregation queries on stats-svc right after tournament ingestion.

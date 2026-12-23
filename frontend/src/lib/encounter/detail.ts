@@ -62,7 +62,7 @@ export function encounterSeatScore(
  * and may disagree with one. Neither is derived from the other.
  */
 export interface SeriesSlot {
-  /** 1-based position in the series; `null` for a map whose log names none (`unnumberedMaps`). */
+  /** 1-based position in the series; `null` for a log nobody could place in it (`looseSlots`). */
   index: number | null;
   /** The encounter's own result for this position, when present. */
   game: EncounterGameWithMap | null;
@@ -126,13 +126,13 @@ export function slotsTellSeries(encounter: Encounter, slots: SeriesSlot[]): bool
 }
 
 /**
- * The maps whose logs name no position, which is every map of most older series. Rows beside the numbered slots, in the
- * logs' own order (a log's name carries its time), and never given a place in the series.
+ * The logs no game of the series is bound to, one slot each, in the order they were played: the game client names a
+ * log by its start time. They are maps like any other, only without a number and an accepted score.
  */
-export function unnumberedMaps(encounter: Encounter): SeriesSlot[] {
+export function looseSlots(encounter: Encounter): SeriesSlot[] {
   return (encounter.matches ?? [])
     .filter((match) => match.map_index == null)
-    .sort((a, b) => (a.log_name ?? "").localeCompare(b.log_name ?? ""))
+    .sort((a, b) => (a.log_name ?? "").localeCompare(b.log_name ?? "", "en", { numeric: true }) || a.id - b.id)
     .map((match) => ({
       index: null,
       game: null,

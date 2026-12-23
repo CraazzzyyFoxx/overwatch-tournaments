@@ -1,10 +1,9 @@
 """map_coverage / map_winrate — which maps and gamemodes a player actually played.
 
 Participation is telemetry, not a roster: a player counts for a map when they
-have a round-0 ``HeroTimePlayed`` row on it, so substitutes who never played are
+have a whole-match ``HeroTimePlayed`` on it, in total or on any character, so substitutes who never played are
 absent by construction and no ``is_substitution`` filter is needed.
 
-Participation reads only whole-match playtime facts, not every statistic.
 Wins compare the participant's observed score with its opponent, not the
 official game result.
 
@@ -23,7 +22,7 @@ from sqlalchemy.orm import aliased
 from shared import models
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 
 from . import ResultSet, register
 from .match_win import winning_teams
@@ -37,20 +36,21 @@ OPERATORS = {
     "<": lambda col, val: col < val,
 }
 
-_FACTS = player_facts(discipline="overwatch")
+_LINES = player_lines(discipline="overwatch")
 _WINNERS = winning_teams()
 _PLAYER_WON_MAP = sa.exists(
     sa.select(1)
     .select_from(_WINNERS)
     .where(
-        _WINNERS.c.match_id == _FACTS.c.match_id,
-        _WINNERS.c.encounter_team_id == _FACTS.c.encounter_team_id,
+        _WINNERS.c.match_id == _LINES.c.match_id,
+        _WINNERS.c.encounter_team_id == _LINES.c.encounter_team_id,
     )
-    .correlate(_FACTS)
+    .correlate(_LINES)
 )
 # Mix stats live only inside the mix (mix encounters have no tournament).
 _PLAYED_MAP = sa.and_(
-    _FACTS.c.segment == 0, _FACTS.c.stat_code == "hero_time_played", _FACTS.c.tournament_id.is_not(None)
+    stat_value(_LINES.c["values"], "hero_time_played", discipline="overwatch").is_not(None),
+    _LINES.c.tournament_id.is_not(None),
 )
 
 
@@ -78,10 +78,10 @@ async def execute_map_coverage(
     scope = params.get("scope", "global")
 
     if field == "map":
-        distinct_col = _FACTS.c.map_entity_id
+        distinct_col = _LINES.c.map_entity_id
     elif field == "gamemode":
         # The match's own mode, not the map's catalog parent.
-        distinct_col = _FACTS.c.mode_entity_id
+        distinct_col = _LINES.c.mode_entity_id
     else:
         raise ValueError(f"Unsupported map_coverage field: {field!r}")
 
@@ -91,16 +91,16 @@ async def execute_map_coverage(
     op_fn = OPERATORS[op]
     count_expr = sa.func.count(sa.distinct(distinct_col))
 
-    group_cols: list[Any] = [_FACTS.c.player_id]
+    group_cols: list[Any] = [_LINES.c.player_id]
     if scope == "tournament":
-        group_cols.append(_FACTS.c.tournament_id)
+        group_cols.append(_LINES.c.tournament_id)
 
     query = (
         sa.select(*group_cols, count_expr.label("measured"))
-        .select_from(_FACTS)
-        .join(models.CatalogEntity, models.CatalogEntity.id == _FACTS.c.map_entity_id)
+        .select_from(_LINES)
+        .join(models.CatalogEntity, models.CatalogEntity.id == _LINES.c.map_entity_id)
         .where(
-            _FACTS.c.workspace_id == context.workspace_id,
+            _LINES.c.workspace_id == context.workspace_id,
             models.CatalogEntity.kind == "map",
             models.CatalogEntity.discipline == "overwatch",
             _PLAYED_MAP,
@@ -114,12 +114,12 @@ async def execute_map_coverage(
 
     if gamemode:
         mode = aliased(models.CatalogEntity, name="mode")
-        query = query.join(mode, mode.id == _FACTS.c.mode_entity_id).where(
+        query = query.join(mode, mode.id == _LINES.c.mode_entity_id).where(
             mode.name == gamemode, mode.kind == "mode", mode.discipline == "overwatch"
         )
 
     if context.tournament and scope == "tournament":
-        query = query.where(_FACTS.c.tournament_id == context.tournament.id)
+        query = query.where(_LINES.c.tournament_id == context.tournament.id)
 
     result = await session.execute(query)
     keys: ResultSet = set()
@@ -156,27 +156,27 @@ async def execute_map_winrate(
     min_matches = params.get("min_matches", 5)
 
     op_fn = OPERATORS[op]
-    played_expr = sa.func.count(sa.distinct(_FACTS.c.match_id))
-    won_expr = sa.func.count(sa.distinct(sa.case((_PLAYER_WON_MAP, _FACTS.c.match_id))))
+    played_expr = sa.func.count(sa.distinct(_LINES.c.match_id))
+    won_expr = sa.func.count(sa.distinct(sa.case((_PLAYER_WON_MAP, _LINES.c.match_id))))
     winrate_expr = sa.cast(won_expr, sa.Float) / played_expr
 
     query = (
         sa.select(
-            _FACTS.c.player_id.label("user_id"),
+            _LINES.c.player_id.label("user_id"),
             models.CatalogEntity.name.label("map_name"),
             won_expr.label("wins"),
             played_expr.label("played"),
             winrate_expr.label("winrate"),
         )
-        .select_from(_FACTS)
-        .join(models.CatalogEntity, models.CatalogEntity.id == _FACTS.c.map_entity_id)
+        .select_from(_LINES)
+        .join(models.CatalogEntity, models.CatalogEntity.id == _LINES.c.map_entity_id)
         .where(
-            _FACTS.c.workspace_id == context.workspace_id,
+            _LINES.c.workspace_id == context.workspace_id,
             models.CatalogEntity.kind == "map",
             models.CatalogEntity.discipline == "overwatch",
             _PLAYED_MAP,
         )
-        .group_by(_FACTS.c.player_id, models.CatalogEntity.id, models.CatalogEntity.name)
+        .group_by(_LINES.c.player_id, models.CatalogEntity.id, models.CatalogEntity.name)
         .having(played_expr >= min_matches, op_fn(winrate_expr, value))
     )
 

@@ -15,6 +15,7 @@ from fractions import Fraction
 from hashlib import sha256
 from pathlib import Path
 
+import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.sql import operators, visitors
 from sqlalchemy.sql.elements import BinaryExpression
@@ -68,11 +69,14 @@ def _reductions(statement):
         target = ordered.target
         if isinstance(target, BinaryExpression) and target.operator is operators.mul:
             terms["numerator"] = node
-            rate, time = target.left.table.c, target.right.table.c
+            # Both operands are elements of one line's ``values``: ``values[slot]``.
+            rate, time = target.left, target.right
+            assert rate.left is time.left
+            line = rate.left.table.c
         else:
             terms["denominator"] = node
     assert terms.keys() == {"numerator", "denominator"}
-    assert next(iter(terms["denominator"].clauses)).target.shares_lineage(time.value)
+    assert next(iter(terms["denominator"].clauses)).target.compare(time)
     for term in terms.values():
         order = tuple(next(iter(term.clauses)).order_by.clauses)
         assert len(order) == 2
@@ -80,11 +84,17 @@ def _reductions(statement):
             a.shares_lineage(b)
             for a, b in zip(
                 order,
-                (rate.match_id, rate.workspace_member_id),
+                (line.match_id, line.workspace_member_id),
                 strict=True,
             )
         )
-    return terms, rate, time
+    return terms, line, rate, time
+
+
+def _code(operand):
+    """The stat whose slot the operand reads."""
+    stat = models.StatDef
+    return sa.select(stat.code).where(stat.discipline == "overwatch", stat.slot == operand.right).scalar_subquery()
 
 
 def _prove(group, pool, native_numerator, native_denominator, native_metric, *, native_operands):
@@ -192,33 +202,27 @@ async def assert_condition_golden(session, ids, actual):
                 tournament=tournament,
             ),
         )
-        terms, rate, time = _reductions(statement)
+        terms, line, rate, time = _reductions(statement)
         operands = defaultdict(list)
         projected = statement.with_only_columns(
-            rate.match_id,
-            rate.workspace_member_id,
-            rate.player_id,
-            rate.tournament_team_id,
-            rate.encounter_id,
-            rate.stat_code,
-            time.stat_code,
-            rate.value,
-            time.value,
-            rate.value * time.value,
-            rate.tournament_id,
-            rate.workspace_id,
-            rate.discipline,
-            rate.encounter_team_id,
-            time.match_id,
-            time.workspace_member_id,
-            time.encounter_team_id,
-            time.workspace_id,
-            time.discipline,
+            line.match_id,
+            line.workspace_member_id,
+            line.player_id,
+            line.tournament_team_id,
+            line.encounter_id,
+            _code(rate),
+            _code(time),
+            rate,
+            time,
+            rate * time,
+            line.tournament_id,
+            line.workspace_id,
+            line.discipline,
+            line.encounter_team_id,
             maintain_column_froms=True,
         ).group_by(None)
         for row in (await session.execute(projected)).all():
             assert row[11:13] == (ids["workspace"], "overwatch")
-            assert row[14:19] == (row[0], row[1], row[13], row[11], row[12])
             operands[row[2], row[10]].append((*row[:7], *map(_bits, row[7:10]), row[13]))
         reductions = {
             (row.user_id, row.tournament_id): row

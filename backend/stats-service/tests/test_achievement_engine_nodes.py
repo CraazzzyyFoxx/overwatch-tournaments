@@ -454,17 +454,22 @@ class HeroKdBestTests(_NodeCase):
         self.db.player(REAL_TOURNAMENT_ID, home, self.db.member(REAL_HOME_USER), name="home")
         self.db.player(REAL_TOURNAMENT_ID, away, self.db.member(REAL_AWAY_USER), name="away")
         match_id = self.db.match(self.db.encounter(REAL_TOURNAMENT_ID, home, away), home, away)
-        tracer, ana = self._hero("tracer"), self._hero("ana")
-        # Home tops tracer (5.0 vs 2.0); away tops ana (6.0 vs 1.0).
-        for user, team, hero, kills, deaths in (
-            (REAL_HOME_USER, home, tracer, 10, 2),
-            (REAL_AWAY_USER, away, tracer, 4, 2),
-            (REAL_AWAY_USER, away, ana, 6, 1),
-            (REAL_HOME_USER, home, ana, 3, 3),
+        tracer, ana, kiriko, genji = (self._hero(slug) for slug in ("tracer", "ana", "kiriko", "genji"))
+        # Home tops tracer (5.0 vs 2.0); away tops ana (6.0 vs 1.0). Both have 3.0 on the other two: away has more
+        # eliminations on kiriko, and needed less time for the same on genji.
+        for user, team, hero, kills, deaths, seconds in (
+            (REAL_HOME_USER, home, tracer, 10, 2, 300),
+            (REAL_AWAY_USER, away, tracer, 4, 2, 300),
+            (REAL_AWAY_USER, away, ana, 6, 1, 300),
+            (REAL_HOME_USER, home, ana, 3, 3, 300),
+            (REAL_HOME_USER, home, kiriko, 3, 1, 300),
+            (REAL_AWAY_USER, away, kiriko, 6, 2, 400),
+            (REAL_HOME_USER, home, genji, 3, 1, 300),
+            (REAL_AWAY_USER, away, genji, 3, 1, 200),
         ):
             self.db.statistics(match_id, user, team, LogStatsName.Eliminations, kills, hero_id=hero)
             self.db.statistics(match_id, user, team, LogStatsName.Deaths, deaths, hero_id=hero)
-            self.db.statistics(match_id, user, team, LogStatsName.HeroTimePlayed, 300, hero_id=hero)
+            self.db.statistics(match_id, user, team, LogStatsName.HeroTimePlayed, seconds, hero_id=hero)
         self.db.session.commit()
 
         context = await self.context(REAL_TOURNAMENT_ID)
@@ -485,7 +490,8 @@ class HeroKdBestTests(_NodeCase):
             )
 
         self.assertEqual({(REAL_HOME_USER, REAL_TOURNAMENT_ID)}, await best(hero_slug="tracer"))
-        self.assertEqual({(REAL_AWAY_USER, REAL_TOURNAMENT_ID)}, await best(hero_slug="ana"))
+        for hero in ("ana", "kiriko", "genji"):
+            self.assertEqual({(REAL_AWAY_USER, REAL_TOURNAMENT_ID)}, await best(hero_slug=hero), hero)
         self.assertEqual(set(), await best(hero_slug="mercy"))
         self.assertEqual({(REAL_HOME_USER, REAL_TOURNAMENT_ID), (REAL_AWAY_USER, REAL_TOURNAMENT_ID)}, await best())
         self.assertEqual(1, executed)

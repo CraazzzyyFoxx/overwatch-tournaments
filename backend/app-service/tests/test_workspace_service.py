@@ -15,8 +15,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.disciplines import discipline
 from shared.repository.workspace import WorkspaceRepository
+from shared.services.cache_generations import current
+from shared.services.realtime import Resource, resource_generation
 from shared.testing import create_test_async_engine
 from src.schemas.workspace import WorkspaceCreate, WorkspaceListItem, WorkspaceRead, WorkspaceUpdate
+from src.services.workspace import registry
 
 workspace_service = importlib.import_module("src.services.workspace.service")
 workspaces = workspace_service.workspaces
@@ -211,6 +214,45 @@ class WorkspaceServiceTests(IsolatedAsyncioTestCase):
             result = await workspaces.resolve_member_role_ids(session, 2, role_ids=None, role_name=None)
         get_role.assert_awaited_once_with(session, 2, "player")
         self.assertEqual([4], result)
+
+
+class WorkspaceVisibilityCacheTests(IsolatedAsyncioTestCase):
+    """The public statistics are cached until a generation moves, and only this write knows a workspace was hidden."""
+
+    async def _moved(self, resource: Resource, operation) -> bool:  # noqa: ANN001
+        generation = resource_generation(resource)
+        before = await current(generation)
+        await operation
+        return await current(generation) != before
+
+    async def _update(self, workspace: models.Workspace, **fields: object) -> bool:
+        session = Mock(commit=AsyncMock(), flush=AsyncMock(), refresh=AsyncMock())
+        with patch.object(registry.workspace_service, "get_by_id", AsyncMock(return_value=workspace)):
+            return await self._moved(
+                Resource.TOURNAMENT_DETAIL, registry._svc_update(session, 1, WorkspaceUpdate(**fields), {})
+            )
+
+    async def test_hiding_or_showing_a_workspace_misses_the_public_statistics(self) -> None:
+        workspace = models.Workspace(id=1, slug="w", name="w", is_hidden=False, disciplines_enabled=["overwatch"])
+        self.assertTrue(await self._update(workspace, is_hidden=True))
+        self.assertTrue(workspace.is_hidden)
+        # Sent again unchanged, or another field alone: every cached read stays.
+        self.assertFalse(await self._update(workspace, is_hidden=True))
+        self.assertFalse(await self._update(workspace, name="renamed"))
+        self.assertTrue(await self._update(workspace, is_hidden=False))
+
+    async def test_a_failed_bump_never_fails_the_committed_write(self) -> None:
+        workspace = models.Workspace(id=1, slug="w", name="w", is_hidden=False, disciplines_enabled=["overwatch"])
+        with patch("shared.services.user_cache.bump", AsyncMock(side_effect=ConnectionError)):
+            self.assertFalse(await self._update(workspace, is_hidden=True))
+        self.assertTrue(workspace.is_hidden)
+
+    async def test_deleting_a_workspace_misses_every_read_of_its_tournaments(self) -> None:
+        with (
+            patch.object(registry.workspace_service, "get_by_id", AsyncMock(return_value=object())),
+            patch.object(registry.workspace_service, "delete", AsyncMock()),
+        ):
+            self.assertTrue(await self._moved(Resource.TOURNAMENT_STRUCTURE, registry._svc_delete(AsyncMock(), 1, {})))
 
 
 class WorkspaceGetAllVisibilityTests(IsolatedAsyncioTestCase):

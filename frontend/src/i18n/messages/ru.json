@@ -4866,6 +4866,8 @@
       "confirmedAt": "Подтверждено",
       "scoreboard": "Результат серии",
       "mapNotPlayed": "Не сыграна",
+      "mapUnconfirmed": "Результат не подтверждён",
+      "mapWithoutLog": "Карта без лога",
       "mapInProgress": "Идёт сейчас",
       "mapInProgressHint": "Результат этой карты ещё не внесён",
       "mapScoreAria": "{first} {firstScore}, {second} {secondScore}",
@@ -4908,8 +4910,6 @@
       "mapsUnnumbered": "Карты без номера: в их логах он не записан"
     },
     "history": {
-      "title": "Логи без номера карты",
-      "description": "Неизвестно, к какой карте серии относится каждый из этих логов. В общей статистике они учтены.",
       "participation": "Участие №{id}",
       "retiredParticipation": "Историческое участие"
     },

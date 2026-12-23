@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from sqlalchemy.orm import Session
 
 from shared import models
+from shared.models.stats.match import fact_rows
 from shared.repository.support import AchievementRuleRepository
 from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, validate_transition
 from shared.testing.stats_access import native_role
@@ -310,15 +311,9 @@ def test_native_ingest_and_reparse_commit_observations_outbox_and_evidence_atomi
                     scores = dict(
                         (
                             await session.execute(
-                                sa.select(
-                                    models.StatsFact.encounter_team_id,
-                                    models.StatsFact.value,
-                                )
-                                .join(models.StatDef)
-                                .where(
-                                    models.StatsFact.match_id == match.id,
-                                    models.StatDef.code == "score",
-                                )
+                                sa.select(fact_rows.c.encounter_team_id, fact_rows.c.value)
+                                .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
+                                .where(fact_rows.c.match_id == match.id, models.StatDef.code == "score")
                             )
                         ).all()
                     )

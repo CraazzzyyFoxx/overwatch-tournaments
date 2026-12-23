@@ -36,12 +36,11 @@ const MAP_NAME = "font-display text-ui font-semibold wrap-anywhere text-[color:v
 const MAP_MODE = cn(CARD_SUB, "inline-flex flex-wrap items-center gap-1.5");
 const META_WARN = "text-[color:var(--aqt-amber)]";
 const SCORE_SEP = "text-label text-[color:var(--aqt-fg-faint)]";
-/** `MAP_ROW` without the number's column, for a map whose position nobody recorded. */
-const UNNUMBERED_ROW = "md:grid-cols-[5rem_minmax(0,1fr)_4.5rem_4.5rem_10rem]";
 
 interface EncounterMapRowProps {
   slot: SeriesSlot;
-  names: Duel<string>;
+  /** Absent in a lobby: its results are the lobby table's, so the row carries the log alone. */
+  names?: Duel<string>;
   teams: Encounter["teams"];
   /** Every played map of the encounter, in order: the scoreboard dialog's map switcher. */
   series: MatchStatsSeriesEntry[];
@@ -68,8 +67,8 @@ export default function EncounterMapRow({
   const game = slot.game;
   // Two contracts for one position: the game carries the result the encounter
   // stands behind, the match is the parsed log (spec §11).
-  const accepted = acceptedScore(game, teams);
-  const parsed = slot.parsedScore;
+  const accepted = names ? acceptedScore(game, teams) : null;
+  const parsed = names ? slot.parsedScore : null;
 
   if (!match && game == null) {
     // The page only hands over an empty position while it is being played.
@@ -95,39 +94,29 @@ export default function EncounterMapRow({
   // The position names its map from the moment it is picked; the parsed log
   // names the same map later. Prefer the match's object when both exist.
   const map = match?.map ?? game?.map ?? null;
-  const mapName = map?.name ?? t("encounters.match.mapAlt");
+  const mapName = map?.name ?? t(match ? "encounters.match.mapAlt" : "encounters.detail.mapWithoutLog");
   // The match's own mode: a map several modes share (Deadlock's Midtown) has no parent to name it.
   const mode = match?.mode ?? game?.mode ?? map?.parent ?? null;
   const duration = formatLength(format, match?.duration_s);
-  const shown = accepted ?? (game == null ? parsed : null);
   // The log's own score is news only when it is not the score above: a map no
   // one confirmed yet, or a log that disagrees with the confirmed result.
   const parsedDiffers =
-    parsed != null &&
-    shown !== parsed &&
-    (shown == null || shown.one !== parsed.one || shown.two !== parsed.two);
+    parsed != null && (accepted == null || accepted.one !== parsed.one || accepted.two !== parsed.two);
   const scoreLabel =
-    shown != null
+    names && accepted
       ? t("encounters.detail.mapScoreAria", {
           first: names.one,
           second: names.two,
-          firstScore: shown.one,
-          secondScore: shown.two
+          firstScore: accepted.one,
+          secondScore: accepted.two
         })
-      : t("encounters.detail.mapNotPlayed");
+      : t(match ? "encounters.detail.mapUnconfirmed" : "encounters.detail.mapNotPlayed");
   const scoreKind: ScoreKind =
-    shown == null || shown.one === shown.two ? "draw" : shown.one > shown.two ? "win" : "loss";
+    accepted == null || accepted.one === accepted.two ? "draw" : accepted.one > accepted.two ? "win" : "loss";
 
   return (
-    <div
-      className={cn(
-        MAP_ROW,
-        slot.index == null && UNNUMBERED_ROW,
-        "transition-colors",
-        slot.isLive ? LIVE_ROW : ROW_HOVER
-      )}
-    >
-      {slot.index == null ? null : <span className={MAP_INDEX}>{slot.index}</span>}
+    <div className={cn(MAP_ROW, "transition-colors", slot.isLive ? LIVE_ROW : ROW_HOVER)}>
+      <span className={MAP_INDEX}>{slot.index ?? "–"}</span>
 
       <span className={cn(MAP_THUMB, !map?.image_path && THUMB_PLACEHOLDER)}>
         {map?.image_path ? (
@@ -147,9 +136,9 @@ export default function EncounterMapRow({
               ) : null}
               {mode.name}
             </>
-          ) : (
+          ) : map ? (
             t("encounters.match.gamemodeAlt")
-          )}
+          ) : null}
           {slot.isLive ? (
             <Badge shape="pill" tone="danger">
               <StatusDot pulse />
@@ -157,7 +146,7 @@ export default function EncounterMapRow({
             </Badge>
           ) : null}
           {parsedDiffers ? (
-            <span className={cn(shown != null && META_WARN)}>
+            <span className={cn(accepted != null && META_WARN)}>
               · {t("encounters.game.parsedScore")}{" "}
               <span className="aqt-tnum">
                 {parsed.one}:{parsed.two}
@@ -170,21 +159,26 @@ export default function EncounterMapRow({
         </span>
       </span>
 
-      <span data-game-state={game?.state ?? "none"} className={MAP_SCORE} aria-label={scoreLabel}>
-        {shown != null ? (
-          <>
-            <ScoreCell kind={scoreKind} value={String(shown.one)} />
-            <span aria-hidden className={SCORE_SEP}>
-              :
+      {names ? (
+        <span data-game-state={game?.state ?? "none"} className={MAP_SCORE} aria-label={scoreLabel}>
+          {accepted != null ? (
+            <>
+              <ScoreCell kind={scoreKind} value={String(accepted.one)} />
+              <span aria-hidden className={SCORE_SEP}>
+                :
+              </span>
+              <ScoreCell kind={scoreKind} value={String(accepted.two)} />
+            </>
+          ) : (
+            <span aria-hidden className="aqt-tnum text-ui font-bold text-[color:var(--aqt-amber)]">
+              —
             </span>
-            <ScoreCell kind={scoreKind} value={String(shown.two)} />
-          </>
-        ) : (
-          <span aria-hidden className="aqt-tnum text-ui font-bold text-[color:var(--aqt-amber)]">
-            —
-          </span>
-        )}
-      </span>
+          )}
+        </span>
+      ) : (
+        // Keeps the grid column.
+        <span className={MAP_SCORE} />
+      )}
 
       <span className={MAP_TIME}>{duration}</span>
 
@@ -202,6 +196,7 @@ export default function EncounterMapRow({
             matchId={match.id}
             summary={match}
             names={names}
+            lobby={names == null}
             series={series}
             score={parsed}
             game={game}
@@ -211,7 +206,10 @@ export default function EncounterMapRow({
               <Button
                 variant="accent"
                 size="sm"
-                aria-label={t("encounters.match.openStats", { map: mapName })}
+                aria-label={t("encounters.match.openStats", {
+                  // Without a number only the log tells two plays of one map apart.
+                  map: slot.index == null ? `${mapName} · #${match.id}` : mapName
+                })}
               >
                 <BarChart3 aria-hidden />
                 {/* Icon only below `md`: the button keeps its map-naming

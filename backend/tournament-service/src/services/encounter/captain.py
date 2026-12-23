@@ -61,6 +61,7 @@ from shared.repository import (
 from shared.services.encounter.events import enqueue_encounter_completed
 from shared.services.encounter.participants import active_teams
 from shared.services.encounter.result import apply_result, hold_result, lock_encounter, reopen
+from shared.services.realtime import Resource, Scope, emit
 from src import schemas
 from src.services.bracket import advancement
 from src.services.bracket.usability import is_encounter_live
@@ -473,7 +474,16 @@ class CaptainService:
             )
 
         if locked:
-            encounter.closeness = self._closeness(await self.report_repo.list_for_encounter(session, encounter.id))
+            closeness = self._closeness(await self.report_repo.list_for_encounter(session, encounter.id))
+            if closeness != encounter.closeness:
+                encounter.closeness = closeness
+                # The one public figure a late report moves; no recalculation follows it to announce the change.
+                await emit(
+                    session,
+                    scope=Scope.tournament(encounter.tournament_id),
+                    invalidates=[Resource.TOURNAMENT_ENCOUNTERS],
+                    entity_ids={"encounter_ids": [encounter.id]},
+                )
             await session.commit()
             return encounter
 

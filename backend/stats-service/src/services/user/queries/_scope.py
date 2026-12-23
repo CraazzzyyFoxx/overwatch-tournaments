@@ -16,7 +16,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.division_grid import DivisionGrid, division_filter_predicates, ladder_grid
 from shared.models.catalog.role import CatalogRole, RoleDimension
 from shared.models.tournament.player_role import PlayerRole
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_facts, stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
 
@@ -76,17 +76,11 @@ def _build_eligible_hero_stats_cte(
     workspace_id: int | None = None,
 ) -> sa.CTE:
     facts = player_facts(discipline=discipline)
-    # A (match, member, hero) counts once its playtime passes 60 s: observed member/entity grain, not today's
-    # roster. A window over the user's hero rows, one index-only scan of the member's covering index; a
-    # self-join for the qualification let the planner probe the fact heap match by match (10-17 s cold).
-    qualified = sa.func.bool_or(
-        sa.and_(facts.c.stat_code == enums.LogStatsName.HeroTimePlayed.value, facts.c.value > 60)
-    ).over(partition_by=(facts.c.match_id, facts.c.workspace_member_id, facts.c.entity_id))
-    # Every filter below is per match, so it drops whole partitions and never changes a qualification.
     where = [
         facts.c.player_id == user_id,
-        facts.c.segment == 0,
         facts.c.entity_id.is_not(None),
+        # A character counts once its playtime in the match passes 60 s.
+        stat_value(facts.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=discipline) > 60,
         # Mix stats live only inside the mix (mix encounters have no tournament).
         facts.c.tournament_id.is_not(None),
     ]
@@ -95,9 +89,8 @@ def _build_eligible_hero_stats_cte(
     if workspace_id is not None:
         where.append(facts.c.workspace_id == workspace_id)
     if stats:
-        # Only playtime can qualify a partition. Drop unrequested metrics before the window sort.
-        where.append(facts.c.stat_code.in_({stat.value for stat in stats} | {enums.LogStatsName.HeroTimePlayed.value}))
-    rows = (
+        where.append(facts.c.stat_code.in_([stat.value for stat in stats]))
+    return (
         sa.select(
             facts.c.match_id,
             facts.c.workspace_member_id,
@@ -105,23 +98,10 @@ def _build_eligible_hero_stats_cte(
             facts.c.entity_id,
             facts.c.stat_code,
             facts.c.value,
-            qualified.label("qualified"),
         )
         .where(*where)
-        .subquery(f"{cte_name}_rows")
+        .cte(cte_name)
     )
-    base_select = sa.select(
-        rows.c.match_id,
-        rows.c.workspace_member_id,
-        rows.c.player_id,
-        rows.c.entity_id,
-        rows.c.stat_code,
-        rows.c.value,
-    ).where(rows.c.qualified)
-    # After the window: a stats filter must not hide the playtime rows that qualify a hero.
-    if stats:
-        base_select = base_select.where(rows.c.stat_code.in_([stat.value for stat in stats]))
-    return base_select.cte(cte_name)
 
 
 def canonical_division_predicates(
@@ -252,25 +232,24 @@ def _apply_overview_role_filters(
 
 
 def user_has_logs(user_id: typing.Any, *, discipline: str | None) -> sa.Exists:
-    """The user owns a parsed player-total row of the game (``None``: of any game).
+    """The user owns a parsed player-total line of the game (``None``: of any game).
 
-    Walks the user's observed seats (``match_player``, tens of thousands of rows) and probes each seat's total row by
-    ``(match_id, workspace_member_id)``. Joining the totals directly lets the planner hash every total row of the
-    game for a whole candidate set: 10-25 s cold on production against 25 ms here. The total-row probe stays: some
-    seats have no total row, and ``match_player`` alone would count those users as having logs.
+    Walks the user's observed seats (``match_player``) and probes each seat's total line by
+    ``(match_id, workspace_member_id)``: joining the totals directly lets the planner hash every total of the game for
+    a whole candidate set. The probe stays: some seats have no total line, and ``match_player`` alone would count
+    those users as having logs.
     """
-    f, mp, m, wm, e = (
-        models.StatsFact,
+    line, mp, m, wm, e = (
+        models.StatsMatchLine,
         models.StatsMatchPlayer,
         models.StatsMatch,
         models.WorkspaceMember,
         models.Encounter,
     )
-    total_row = sa.exists().where(
-        f.match_id == mp.match_id,
-        f.workspace_member_id == mp.workspace_member_id,
-        f.segment == 0,
-        f.entity_id.is_(None),
+    total_line = sa.exists().where(
+        line.match_id == mp.match_id,
+        line.workspace_member_id == mp.workspace_member_id,
+        line.entity_id.is_(None),
     )
     return sa.exists().where(
         wm.player_id == user_id,
@@ -281,7 +260,7 @@ def user_has_logs(user_id: typing.Any, *, discipline: str | None) -> sa.Exists:
         e.id == m.encounter_id,
         e.tournament_id.is_not(None),
         *([m.discipline == discipline] if discipline is not None else []),
-        total_row,
+        total_line,
     )
 
 
@@ -417,18 +396,3 @@ def _compare_user_scope_exists(
     if workspace_id is not None:
         filters.append(scoped_tournament.workspace_id == workspace_id)
     return sa.exists(sa.select(1).select_from(scoped_player).select_from(scoped_tournament).where(*filters))
-
-
-def _hero_compare_stat_visibility_condition(
-    name_column: sa.ColumnElement[typing.Any],
-    hero_id_column: sa.ColumnElement[typing.Any],
-    *,
-    hero_id: int | None,
-) -> sa.ColumnElement[bool]:
-    if hero_id is not None:
-        return hero_id_column == hero_id
-
-    return sa.or_(
-        hero_id_column.isnot(None),
-        name_column == enums.LogStatsName.ImpactRank,
-    )
