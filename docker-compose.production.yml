@@ -219,7 +219,9 @@ services:
       - app-network
 
   proxy:
-    # Pinned: 26.12 dropped the config shape of ./proxy/xray.json, and services wait for this one to be healthy.
+    # Pinned: 26.12 dropped the config shape of ./proxy/xray.json.
+    # Dependents take `service_started`, never `service_healthy`: one waiting service is enough for compose to abandon
+    # the rest of the stack, gateway included. `up --wait` still fails the deploy while the proxy is unhealthy.
     image: dockerhub.timeweb.cloud/teddysun/xray:26.11.9
     logging: *log-rotate
     deploy:
@@ -293,7 +295,7 @@ services:
       rabbitmq:
         condition: service_healthy
       proxy:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./logs/discord-worker:/logs
     extra_hosts:
@@ -412,7 +414,7 @@ services:
       rabbitmq:
         condition: service_healthy
       proxy:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./logs/stats-svc:/logs
     networks:
@@ -467,7 +469,7 @@ services:
       rabbitmq:
         condition: service_healthy
       proxy:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./logs/stats-worker:/logs
     networks:
@@ -572,7 +574,7 @@ services:
       rabbitmq:
         condition: service_healthy
       proxy:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./logs/app-svc:/logs
     networks:
@@ -917,7 +919,7 @@ services:
       rabbitmq:
         condition: service_healthy
       proxy:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./logs/identity-svc:/logs
     networks:
@@ -969,7 +971,7 @@ services:
       rabbitmq:
         condition: service_healthy
       proxy:
-        condition: service_healthy
+        condition: service_started
     volumes:
       - ./logs/identity-auth-svc:/logs
     networks:
