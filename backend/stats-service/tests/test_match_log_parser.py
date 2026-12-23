@@ -33,8 +33,8 @@ class BulkInsertTests(IsolatedAsyncioTestCase):
         with engine.begin() as conn:
             conn.exec_driver_sql("ATTACH DATABASE ':memory:' AS stats")
             conn.exec_driver_sql(
-                "CREATE TABLE stats.fact (match_id BIGINT, segment INTEGER, encounter_team_id BIGINT,"
-                " workspace_member_id BIGINT, entity_id BIGINT, entity_kind VARCHAR, stat_id BIGINT, value FLOAT)"
+                "CREATE TABLE stats.event (id INTEGER PRIMARY KEY, match_id BIGINT, segment INTEGER, t FLOAT,"
+                " type_id BIGINT, actor_member_id BIGINT, entity_id BIGINT, entity_kind VARCHAR)"
             )
         statements.clear()
 
@@ -42,24 +42,23 @@ class BulkInsertTests(IsolatedAsyncioTestCase):
             {
                 "match_id": 1,
                 "segment": 1,
-                "encounter_team_id": 2,
-                "workspace_member_id": 3,
+                "t": t,
+                "type_id": type_id,
+                "actor_member_id": 3,
                 "entity_id": None,
-                "stat_id": stat_id,
-                "value": value,
             }
-            for stat_id, value in ((1, 4.0), (2, 1.0))
+            for type_id, t in ((1, 4.0), (2, 1.0))
         ]
-        rows.insert(1, {**rows[0], "entity_id": 9, "stat_id": 3, "value": 60.0})
+        rows.insert(1, {**rows[0], "entity_id": 9, "type_id": 3, "t": 60.0})
 
         with Session(engine) as session:
-            await _bulk_insert(SimpleNamespace(execute=_sync_execute(session)), models.StatsFact, rows)
+            await _bulk_insert(SimpleNamespace(execute=_sync_execute(session)), models.StatsEvent, rows)
             session.commit()
             stored = session.execute(
-                sa.select(models.StatsFact.entity_id, models.StatsFact.value).order_by(models.StatsFact.value)
+                sa.select(models.StatsEvent.entity_id, models.StatsEvent.t).order_by(models.StatsEvent.t)
             ).all()
 
-        self.assertEqual([(None, 1.0), (None, 4.0), (9, 60.0)], [(hero_id, value) for hero_id, value in stored])
+        self.assertEqual([(None, 1.0), (None, 4.0), (9, 60.0)], [(hero_id, t) for hero_id, t in stored])
         inserts = [(statement, many) for statement, many in statements if statement.lstrip().startswith("INSERT")]
         self.assertEqual(1, len(inserts), inserts)
         self.assertTrue(inserts[0][1], "the batch must go out as one executemany")

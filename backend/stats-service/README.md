@@ -42,8 +42,10 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
 ## Responsibilities
 
 - **Match-log ingestion** — owns the `stats.ingest_job` lifecycle and native observations in
-  `stats.match`, `stats.match_team`, `stats.match_player`, `stats.segment`, `stats.fact` and
-  `stats.event`. One match belongs to one existing live encounter game.
+  `stats.match`, `stats.match_team`, `stats.match_player`, `stats.segment`, `stats.match_line`,
+  `stats.round_line` and `stats.event`. One match belongs to one existing live encounter game. A line
+  holds every stat of one player in one match (or round), in total or on one character, as an array
+  indexed by `stats.stat_def.slot`; `shared/repository/stats_queries.py` is how readers take a stat out of it.
 - **Catalog name resolution** — Overwatch map/gamemode/hero names resolve through canonical names
   or `catalog.entity.aliases`, scoped to the discipline and kind, never through code. Unknown names
   fail the attempt rather than silently dropping observations. After rollback, their
@@ -138,7 +140,7 @@ except the champion/winrate boards, the players table and the records, where it 
 game; the parsed-log records then are left out). Every `/users/*` statistics read takes a required `discipline`, except
 the tournaments and encounters tabs, where it is optional (absent or `all`: every game, each row naming its own
 `discipline`; `mvp1` then is a 422); the per-tournament reads use their tournament's own game. Readers use native
-`stats.fact`/`stats.stat_def` queries bound to the request's explicit discipline (`UserService.of(code)`,
+`stats.match_line`/`stats.stat_def` queries bound to the request's explicit discipline (`UserService.of(code)`,
 `HeroQueries.of(code)`) and workspace-member ownership; historical observations survive membership removal. The
 per-user maps read filters by `mode_id` and expands `parent` / `character_stats`. GET role filters carry JSON
 `RoleRef`s: on overview, overview stats and overview catalog reads omission means no filter, while explicit
@@ -329,8 +331,8 @@ Filename/tournament are display fields only. A pending or failed job is never in
 latest-by-filename database query.
 
 **Follow-up and recovery.** Successful observation writes enqueue `AchievementEvaluateEvent`
-with `stats.match`, `stats.fact` and `stats.event`; a job reaching `done`/`failed`/`awaiting_link`
-(and a new upload) uses `stats.ingest_job`. Their `event_id` is
+with `stats.match`, `stats.fact` (the event's name for a match's numeric observations) and `stats.event`; a job
+reaching `done`/`failed`/`awaiting_link` (and a new upload) uses `stats.ingest_job`. Their `event_id` is
 `achievement:<workspace>:<tournament or 0>:<source>:<key>`, unique per emission (`event_outbox.event_id`
 is UNIQUE). Every transition to `pending` stages its ingest request. These durable outbox rows and
 their creation evidence share the writing transaction; both stats processes drain the outbox every

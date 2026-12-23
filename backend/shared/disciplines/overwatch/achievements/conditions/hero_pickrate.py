@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 
 from . import ResultSet, register
 from .stat_threshold import OPERATORS
@@ -47,36 +47,34 @@ async def execute_hero_pickrate(
     value = params.get("value", 0.001)
     op_fn = OPERATORS[op]
 
-    facts = player_facts(discipline="overwatch")
+    lines = player_lines(discipline="overwatch")
+    playtime = stat_value(lines.c["values"], "hero_time_played", discipline="overwatch")
     base_where = [
-        facts.c.stat_code == "hero_time_played",
-        facts.c.value > MIN_PLAYTIME_SEC,
-        facts.c.entity_id.is_not(None),
-        facts.c.segment == 0,
-        facts.c.workspace_id == context.workspace_id,
+        playtime > MIN_PLAYTIME_SEC,
+        lines.c.entity_id.is_not(None),
+        lines.c.workspace_id == context.workspace_id,
         # Custom-game encounters carry no tournament; without this they would pool into one NULL "tournament".
-        facts.c.tournament_id.is_not(None),
+        lines.c.tournament_id.is_not(None),
     ]
     if context.tournament:
-        base_where.append(facts.c.tournament_id == context.tournament.id)
+        base_where.append(lines.c.tournament_id == context.tournament.id)
 
-    # One read of the facts: playtime per (tournament, hero, player), with the hero's and the tournament's
-    # totals summed over those groups by window functions. Reading ``player_facts`` three times (total, per
-    # hero, per player) and joining the reads back together fetched every fact of the tournament's matches
-    # three times and ran past the 30 s statement timeout on a single production tournament.
-    player_hero_time = sa.func.sum(facts.c.value)
+    # One read of the lines: playtime per (tournament, hero, player), with the hero's and the tournament's
+    # totals summed over those groups by window functions, not three reads (total, per hero, per player) joined
+    # back together.
+    player_hero_time = sa.func.sum(playtime)
     pickrate = (
         sa.select(
-            facts.c.player_id,
-            facts.c.tournament_id,
+            lines.c.player_id,
+            lines.c.tournament_id,
             sa.func.sum(player_hero_time)
-            .over(partition_by=(facts.c.tournament_id, facts.c.entity_id))
+            .over(partition_by=(lines.c.tournament_id, lines.c.entity_id))
             .label("hero_time"),
-            sa.func.sum(player_hero_time).over(partition_by=facts.c.tournament_id).label("total_time"),
+            sa.func.sum(player_hero_time).over(partition_by=lines.c.tournament_id).label("total_time"),
         )
-        .select_from(facts)
+        .select_from(lines)
         .where(*base_where)
-        .group_by(facts.c.tournament_id, facts.c.entity_id, facts.c.player_id)
+        .group_by(lines.c.tournament_id, lines.c.entity_id, lines.c.player_id)
     ).subquery("pickrate")
 
     query = (

@@ -18,8 +18,6 @@ from unittest.mock import AsyncMock, patch
 import numpy as np
 import pandas as pd
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -30,7 +28,7 @@ sys.path.insert(0, str(backend_root / "analytics-service"))
 from shared.domain.analytics import PERFORMANCE_MODEL  # noqa: E402
 from shared.models.catalog.role import CatalogRole, RoleDimension  # noqa: E402
 from shared.models.tournament.player_role import PlayerRole  # noqa: E402
-from shared.testing import create_sqlite_tables  # noqa: E402
+from shared.testing import create_sqlite_tables, install_postgres_type_shims  # noqa: E402
 from tests.ow_analytics import module as ow_module  # noqa: E402
 
 models = importlib.import_module("shared.models")
@@ -49,14 +47,7 @@ HISTORY = ((JAN, JAN, 1500, 3, 0), (FEB, FEB, 2500, 0, 3), (MAR, MAR, 2500, 2, 1
 TIED = ((JAN, JAN_3, 1500, 3, 0), (JAN, JAN_9, 2500, 0, 3), (MAR, MAR, 2500, 2, 1))
 
 
-@compiles(JSONB, "sqlite")
-def _compile_jsonb_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
-
-
-@compiles(ARRAY, "sqlite")
-def _compile_array_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
+install_postgres_type_shims()
 
 
 def _analytics_rows(ids: tuple[int, int, int], history=HISTORY) -> list[dict]:  # noqa: ANN001
@@ -226,7 +217,7 @@ class _Database:
         models.EncounterTeam.__table__,
         models.StatsMatch.__table__,
         models.StatsMatchTeam.__table__,
-        models.StatsFact.__table__,
+        models.StatsMatchLine.__table__,
         models.StatDef.__table__,
     )
 

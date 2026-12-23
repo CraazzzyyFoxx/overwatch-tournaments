@@ -14,6 +14,7 @@ import pytest
 import sqlalchemy as sa
 
 from shared import models
+from shared.models.stats.match import fact_rows
 from shared.repository import stats as stats_repository
 from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
 from src.services.ingest import jobs, process, writer
@@ -62,7 +63,7 @@ async def run_replacement_with_failure(env, job_id, *, fail_at):
     real_insert = stats_repository._bulk_insert
 
     async def failing_insert(session, model, rows):
-        if fail_at == "after_delete" and model is models.StatsFact:
+        if fail_at == "after_delete" and model is models.StatsMatchLine:
             raise InjectedWriteFailure("flush failed after the delete")
         return await real_insert(session, model, rows)
 
@@ -439,13 +440,13 @@ async def _team_scores(env, case):
     async with db(env) as session:
         return sorted(
             await session.scalars(
-                sa.select(models.StatsFact.value)
-                .join(models.StatDef, models.StatDef.id == models.StatsFact.stat_id)
-                .join(models.StatsMatch, models.StatsMatch.id == models.StatsFact.match_id)
+                sa.select(fact_rows.c.value)
+                .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
+                .join(models.StatsMatch, models.StatsMatch.id == fact_rows.c.match_id)
                 .where(
                     models.StatsMatch.encounter_game_id == case.game_id,
                     models.StatDef.code == "score",
-                    models.StatsFact.workspace_member_id.is_(None),
+                    fact_rows.c.workspace_member_id.is_(None),
                 )
             )
         )
@@ -594,13 +595,13 @@ def test_canonical_maps_are_read_only_inputs_of_a_mixed_producer_series(ingest_d
             async with db(env) as session:
                 return sorted(
                     await session.scalars(
-                        sa.select(models.StatsFact.value)
-                        .join(models.StatDef, models.StatDef.id == models.StatsFact.stat_id)
-                        .join(models.StatsMatch, models.StatsMatch.id == models.StatsFact.match_id)
+                        sa.select(fact_rows.c.value)
+                        .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
+                        .join(models.StatsMatch, models.StatsMatch.id == fact_rows.c.match_id)
                         .where(
                             models.StatsMatch.encounter_game_id == game_id,
                             models.StatDef.code == "score",
-                            models.StatsFact.workspace_member_id.is_(None),
+                            fact_rows.c.workspace_member_id.is_(None),
                         )
                     )
                 )

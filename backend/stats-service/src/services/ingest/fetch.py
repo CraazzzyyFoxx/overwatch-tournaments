@@ -37,6 +37,7 @@ from shared.disciplines.ingest import MatchFetchFailed, MatchFetchNotReady
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE
 from shared.messaging.outbox import enqueue_outbox_event
 from shared.models import MatchFetch, MatchFetchStatus
+from shared.models.stats.match import fact_rows
 from shared.observability import observe_scheduled_job
 from shared.repository import CustomGameRepository
 from shared.repository.encounter import EncounterGameRepository
@@ -256,8 +257,8 @@ async def _warnings(session: AsyncSession, row: MatchFetch) -> list[dict[str, An
             entry.status == enums.MapPoolEntryStatus.BANNED,
         )
     )
-    played = sa.select(models.StatsFact.entity_id).where(
-        models.StatsFact.match_id == match.id, models.StatsFact.entity_id.is_not(None)
+    played = sa.select(fact_rows.c.entity_id).where(
+        fact_rows.c.match_id == match.id, fact_rows.c.entity_id.is_not(None)
     )
     names = list(
         await session.scalars(

@@ -176,6 +176,9 @@ class MixStatsIsolationTest(IsolatedAsyncioTestCase):
         self.assertEqual(await execute_global_stat_sum(session, {**lifetime, "value": 600}, context), {(a.player_id,)})
         threshold = {"stat": "eliminations", "op": ">=", "value": 50}
         self.assertEqual(await stat_threshold.execute(session, threshold, context), set())
+        # A stat nobody observed satisfies no rule, ``== null`` included.
+        unobserved = {"stat": "healing_dealt", "op": "==", "value": None}
+        self.assertEqual(await stat_threshold.execute(session, unobserved, context), set())
 
         # The global hero view: the mix game feeds neither the average nor the best value (and does not drop the
         # hero's row, which a mix-held best used to do).

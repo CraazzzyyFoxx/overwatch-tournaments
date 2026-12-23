@@ -1,21 +1,38 @@
-"""Pushdown-capable native observations; authorization/visibility belongs to each reader."""
+"""Pushdown-capable native observations; authorization/visibility belongs to each reader.
+
+A line (``stats.match_line``, ``stats.round_line``) holds every stat of one player in one match, in total or on one
+character, as an array. :func:`player_lines` reads whole matches line by line and :func:`stat_value` picks a stat out of
+``values``: one row then answers "how long did they play it" and "what did they do" together. :func:`player_facts` and
+:func:`round_facts` are the same rows once per observed stat, for reads that group by stat.
+"""
+
+import typing
 
 import sqlalchemy as sa
 
 from shared import models
 
-__all__ = ("player_facts", "team_scores", "match_context")
+__all__ = ("match_context", "player_facts", "player_lines", "round_facts", "stat_slot", "stat_value", "team_scores")
 
 
-def player_facts(*, discipline: str | None) -> sa.Subquery:
-    """Player facts at their original segment/entity grain, including historical members; ``None`` spans every game."""
-    f, m, d = models.StatsFact, models.StatsMatch, models.StatDef
-    wm, e, et = models.WorkspaceMember, models.Encounter, models.EncounterTeam
-    mt = models.StatsMatchTeam
+def stat_slot(code: str, *, discipline: str) -> sa.ScalarSelect[int]:
+    """The place of a game's stat in ``values``: an uncorrelated subquery, so one index probe per statement."""
+    d = models.StatDef
+    # ``correlate(None)``: a reader may join ``stat_def`` itself, and must not lend this lookup its own row.
+    return sa.select(d.slot).where(d.discipline == discipline, d.code == code).correlate(None).scalar_subquery()
+
+
+def stat_value(values: typing.Any, code: str, *, discipline: str) -> sa.ColumnElement[float]:
+    """One stat of a line's ``values`` column; NULL when nobody observed it, which is not zero."""
+    return values[stat_slot(code, discipline=discipline)]
+
+
+def _lines(line: type[models.StatsMatchLine] | type[models.StatsRoundLine], discipline: str | None) -> sa.Subquery:
+    m, wm = models.StatsMatch, models.WorkspaceMember
+    e, et, mt = models.Encounter, models.EncounterTeam, models.StatsMatchTeam
     return (
         sa.select(
-            *f.__table__.c,
-            d.code.label("stat_code"),
+            *(column for column in line.__table__.c if column.name != "entity_kind"),
             m.workspace_id,
             m.discipline,
             wm.player_id,
@@ -27,53 +44,80 @@ def player_facts(*, discipline: str | None) -> sa.Subquery:
             m.mode_entity_id,
             mt.source_position,
         )
-        .select_from(f)
-        .join(m, m.id == f.match_id)
-        .join(d, sa.and_(d.id == f.stat_id, d.discipline == m.discipline))
-        .join(wm, sa.and_(wm.id == f.workspace_member_id, wm.workspace_id == m.workspace_id))
+        .select_from(line)
+        .join(m, m.id == line.match_id)
+        # Drops a team's own per-character lines as well: they have no member.
+        .join(wm, sa.and_(wm.id == line.workspace_member_id, wm.workspace_id == m.workspace_id))
         # The match/encounter owner of match_team and encounter.team is already pinned by the composite FKs
-        # (fk_fact_team, fk_match_team_match, fk_match_team_encounter_team). Restating it as join predicates makes
+        # (fk_match_line_team, fk_match_team_match, fk_match_team_encounter_team). Restating it as join predicates makes
         # the planner multiply their selectivities as independent, estimate one row and nest-loop millions.
-        # Those FKs (on NOT NULL keys) also guarantee exactly one match_team/encounter.team row per fact, so the outer
+        # Those FKs (on NOT NULL keys) also guarantee exactly one match_team/encounter.team row per line, so the outer
         # joins return the same rows. Outer, PostgreSQL drops them when a reader projects neither ``source_position``
         # nor ``tournament_team_id``, and never estimates the still-correlated two-column match_team join below the
-        # fact rows; inner, it read as one row per match team instead of hundreds, and a one-player hero compare
+        # lines; inner, it read as one row per match team instead of hundreds, and a one-player hero compare
         # probed every match team of the game past the 30s statement timeout.
-        .outerjoin(mt, sa.and_(mt.match_id == f.match_id, mt.encounter_team_id == f.encounter_team_id))
+        .outerjoin(mt, sa.and_(mt.match_id == line.match_id, mt.encounter_team_id == line.encounter_team_id))
         .join(e, sa.and_(e.id == m.encounter_id, e.workspace_id == m.workspace_id, e.discipline == m.discipline))
-        .outerjoin(et, et.id == f.encounter_team_id)
-        .where(f.workspace_member_id.is_not(None), *([m.discipline == discipline] if discipline is not None else []))
+        .outerjoin(et, et.id == line.encounter_team_id)
+        .where(*([m.discipline == discipline] if discipline is not None else []))
         .subquery()
     )
 
 
-def team_scores(*, discipline: str, stat_code: str) -> sa.Subquery:
-    """Observed whole-match team values, never the game's official result."""
-    f, m, d, mt = models.StatsFact, models.StatsMatch, models.StatDef, models.StatsMatchTeam
-    e, et = models.Encounter, models.EncounterTeam
+def _per_stat(lines: sa.Subquery) -> sa.Subquery:
+    d = models.StatDef
+    value = lines.c["values"][d.slot]
     return (
         sa.select(
-            f.match_id,
-            f.encounter_team_id,
+            *lines.c,
+            d.id.label("stat_id"),
+            d.code.label("stat_code"),
+            value.label("value"),
+        )
+        .select_from(lines)
+        .join(d, d.discipline == lines.c.discipline)
+        .where(value.is_not(None))
+        .subquery()
+    )
+
+
+def player_lines(*, discipline: str | None) -> sa.Subquery:
+    """One row per player and match, in total (``entity_id IS NULL``) and per character, including historical members;
+    ``None`` spans every game. ``c["values"]`` (``c.values`` is a method) goes to :func:`stat_value`."""
+    return _lines(models.StatsMatchLine, discipline)
+
+
+def player_facts(*, discipline: str | None) -> sa.Subquery:
+    """:func:`player_lines` once per observed stat (``stat_id``, ``stat_code``, ``value``). ``c["values"]`` is still the
+    whole line, for a condition on another stat of it."""
+    return _per_stat(player_lines(discipline=discipline))
+
+
+def round_facts(*, discipline: str) -> sa.Subquery:
+    """:func:`player_facts` of single rounds, with their ``segment``."""
+    return _per_stat(_lines(models.StatsRoundLine, discipline))
+
+
+def team_scores(*, discipline: str, stat_code: str) -> sa.Subquery:
+    """Observed whole-match team values, never the game's official result."""
+    m, mt = models.StatsMatch, models.StatsMatchTeam
+    e, et = models.Encounter, models.EncounterTeam
+    value = stat_value(mt.values, stat_code, discipline=discipline)
+    return (
+        sa.select(
+            mt.match_id,
+            mt.encounter_team_id,
             mt.source_position,
             et.slot,
             et.team_id.label("tournament_team_id"),
-            f.value,
+            value.label("value"),
         )
-        .select_from(f)
-        .join(m, m.id == f.match_id)
-        .join(d, sa.and_(d.id == f.stat_id, d.discipline == m.discipline))
-        # FK-implied owner predicates omitted for the planner, as in ``player_facts``.
-        .join(mt, sa.and_(mt.match_id == f.match_id, mt.encounter_team_id == f.encounter_team_id))
+        .select_from(mt)
+        .join(m, m.id == mt.match_id)
+        # FK-implied owner predicates omitted for the planner, as in ``_lines``.
         .join(e, sa.and_(e.id == m.encounter_id, e.workspace_id == m.workspace_id, e.discipline == m.discipline))
-        .join(et, et.id == f.encounter_team_id)
-        .where(
-            m.discipline == discipline,
-            d.code == stat_code,
-            f.segment == 0,
-            f.workspace_member_id.is_(None),
-            f.entity_id.is_(None),
-        )
+        .join(et, et.id == mt.encounter_team_id)
+        .where(m.discipline == discipline, value.is_not(None))
         .subquery()
     )
 

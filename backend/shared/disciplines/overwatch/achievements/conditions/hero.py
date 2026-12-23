@@ -8,12 +8,13 @@ from __future__ import annotations
 from typing import Any
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 
 from . import ResultSet, register, stat_param
 from .stat_threshold import OPERATORS
@@ -41,37 +42,31 @@ async def execute_hero_stat(
     value = params["value"]
 
     op_fn = OPERATORS[op]
-    facts = player_facts(discipline="overwatch")
-    sum_expr = sa.func.sum(facts.c.value)
+    lines = player_lines(discipline="overwatch")
+    measured = stat_value(lines.c["values"], stat, discipline="overwatch")
 
     query = (
         sa.select(
-            facts.c.player_id,
-            facts.c.tournament_id,
-            facts.c.match_id,
+            lines.c.player_id,
+            lines.c.tournament_id,
+            lines.c.match_id,
         )
-        .select_from(facts)
-        .join(models.CatalogEntity, models.CatalogEntity.id == facts.c.entity_id)
+        .select_from(lines)
+        .join(models.CatalogEntity, models.CatalogEntity.id == lines.c.entity_id)
         .where(
             models.CatalogEntity.kind == "character",
             models.CatalogEntity.discipline == "overwatch",
-            facts.c.stat_code == stat,
-            facts.c.segment == 0,
             models.CatalogEntity.slug == hero_slug,
-            facts.c.workspace_id == context.workspace_id,
+            measured.is_not(None),
+            op_fn(measured, value),
+            lines.c.workspace_id == context.workspace_id,
             # Mix stats live only inside the mix (mix encounters have no tournament).
-            facts.c.tournament_id.is_not(None),
+            lines.c.tournament_id.is_not(None),
         )
-        .group_by(
-            facts.c.player_id,
-            facts.c.tournament_id,
-            facts.c.match_id,
-        )
-        .having(op_fn(sum_expr, value))
     )
 
     if context.tournament:
-        query = query.where(facts.c.tournament_id == context.tournament.id)
+        query = query.where(lines.c.tournament_id == context.tournament.id)
 
     result = await session.execute(query)
     return {(row[0], row[1], row[2]) for row in result}
@@ -129,75 +124,35 @@ async def _hero_kd_best_by_slug(
     min_match_time: float,
 ) -> dict[str, set[tuple[int, int]]]:
     """``{hero_slug: {(user_id, tournament_id)}}`` — each hero's best K/D per tournament."""
-    facts = player_facts(discipline="overwatch")
-    base = (
-        sa.select(
-            facts.c.player_id,
-            facts.c.tournament_id,
-            facts.c.match_id,
-            facts.c.entity_id,
-            facts.c.stat_code,
-            sa.func.sum(facts.c.value).label("val"),
-        )
-        .where(
-            facts.c.segment == 0,
-            facts.c.entity_id.is_not(None),
-            facts.c.stat_code.in_(("eliminations", "deaths", "hero_time_played")),
-            facts.c.workspace_id == context.workspace_id,
-            # Mix stats live only inside the mix (mix encounters have no tournament).
-            facts.c.tournament_id.is_not(None),
-        )
-        .group_by(
-            facts.c.player_id,
-            facts.c.tournament_id,
-            facts.c.match_id,
-            facts.c.entity_id,
-            facts.c.stat_code,
-        )
+    lines = player_lines(discipline="overwatch")
+    eliminations, deaths, time_played = (
+        stat_value(lines.c["values"], code, discipline="overwatch")
+        for code in ("eliminations", "deaths", "hero_time_played")
     )
-
+    # One line per player, match and hero; a stat nobody observed counts 0, a line with none of the three is no match.
+    qualified = sa.select(
+        lines.c.player_id,
+        lines.c.tournament_id,
+        lines.c.match_id,
+        lines.c.entity_id,
+        sa.func.coalesce(eliminations, 0).label("eliminations"),
+        sa.func.coalesce(deaths, 0).label("deaths"),
+        sa.func.coalesce(time_played, 0).label("time_played"),
+    ).where(
+        lines.c.entity_id.is_not(None),
+        sa.func.coalesce(time_played, eliminations, deaths).is_not(None),
+        sa.func.coalesce(time_played, 0) >= min_match_time,
+        lines.c.workspace_id == context.workspace_id,
+        # Mix stats live only inside the mix (mix encounters have no tournament).
+        lines.c.tournament_id.is_not(None),
+    )
     if context.tournament:
-        base = base.where(facts.c.tournament_id == context.tournament.id)
+        qualified = qualified.where(lines.c.tournament_id == context.tournament.id)
+    qualified_matches = qualified.subquery("qualified_matches")
 
-    base_sq = base.subquery("base")
-
-    # Pivot: per-user-per-match → eliminations, deaths, time_played
-    user_match = (
-        sa.select(
-            base_sq.c.player_id,
-            base_sq.c.tournament_id,
-            base_sq.c.entity_id,
-            base_sq.c.match_id,
-            sa.func.sum(
-                sa.case(
-                    (base_sq.c.stat_code == "eliminations", base_sq.c.val),
-                    else_=0,
-                )
-            ).label("eliminations"),
-            sa.func.sum(
-                sa.case(
-                    (base_sq.c.stat_code == "deaths", base_sq.c.val),
-                    else_=0,
-                )
-            ).label("deaths"),
-            sa.func.sum(
-                sa.case(
-                    (base_sq.c.stat_code == "hero_time_played", base_sq.c.val),
-                    else_=0,
-                )
-            ).label("time_played"),
-        ).group_by(
-            base_sq.c.player_id,
-            base_sq.c.tournament_id,
-            base_sq.c.entity_id,
-            base_sq.c.match_id,
-        )
-    ).subquery("user_match")
-
-    # Filter out matches where hero playtime is below per-match minimum
-    qualified_matches = (sa.select(user_match).where(user_match.c.time_played >= min_match_time)).subquery(
-        "qualified_matches"
-    )
+    def total(name: str) -> sa.ColumnElement[float]:
+        # In match order, not the plan's: one last bit decides whether two players' K/D tie.
+        return sa.func.sum(aggregate_order_by(qualified_matches.c[name], qualified_matches.c.match_id))
 
     # Aggregate across matches: per-user-per-hero-per-tournament
     agg = (
@@ -205,12 +160,9 @@ async def _hero_kd_best_by_slug(
             qualified_matches.c.player_id,
             qualified_matches.c.tournament_id,
             qualified_matches.c.entity_id,
-            (
-                sa.func.sum(qualified_matches.c.eliminations)
-                / sa.func.nullif(sa.func.sum(qualified_matches.c.deaths), 0)
-            ).label("kd"),
-            sa.func.sum(qualified_matches.c.time_played).label("total_time"),
-            sa.func.count().label("match_count"),
+            (total("eliminations") / sa.func.nullif(total("deaths"), 0)).label("kd"),
+            total("eliminations").label("eliminations"),
+            total("time_played").label("time_played"),
         )
         .group_by(
             qualified_matches.c.player_id,
@@ -218,12 +170,12 @@ async def _hero_kd_best_by_slug(
             qualified_matches.c.entity_id,
         )
         .having(
-            sa.func.sum(qualified_matches.c.time_played) >= min_time,
+            total("time_played") >= min_time,
             sa.func.count() >= min_matches,
         )
     ).subquery("agg")
 
-    # Best K/D per hero per tournament
+    # Best K/D per hero per tournament; of equal ones the player with more eliminations, then the one who needed less time.
     best = (
         sa.select(
             agg.c.player_id,
@@ -232,7 +184,7 @@ async def _hero_kd_best_by_slug(
             sa.func.row_number()
             .over(
                 partition_by=[agg.c.tournament_id, agg.c.entity_id],
-                order_by=agg.c.kd.desc(),
+                order_by=(agg.c.kd.desc(), agg.c.eliminations.desc(), agg.c.time_played, agg.c.player_id),
             )
             .label("rn"),
         )

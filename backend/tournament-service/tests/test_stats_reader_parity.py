@@ -1018,7 +1018,7 @@ def test_match_update_rpc_rejects_removed_fields(stats_parity_database, field):
 
 def test_native_admin_no_raw_rows_and_map_conflict(stats_parity_database):
     async def exercise():
-        from shared.models import StatsFact, StatsMatch
+        from shared.models import StatsMatch, fact_rows
         from src.services.admin.encounter import encounter_service as admin
 
         url, ids = stats_parity_database
@@ -1045,8 +1045,8 @@ def test_native_admin_no_raw_rows_and_map_conflict(stats_parity_database):
                 assert ids["match_no_raw"] in {row.id for row in page.results}
                 before = (
                     await session.execute(
-                        sa.select(StatsFact.__table__).where(
-                            StatsFact.match_id == ids["match"],
+                        sa.select(fact_rows).where(
+                            fact_rows.c.match_id == ids["match"],
                         )
                     )
                 ).all()
@@ -1056,8 +1056,8 @@ def test_native_admin_no_raw_rows_and_map_conflict(stats_parity_database):
                 assert (await session.get(StatsMatch, ids["match"])).map_entity_id == ids["map"]
                 assert (
                     await session.execute(
-                        sa.select(StatsFact.__table__).where(
-                            StatsFact.match_id == ids["match"],
+                        sa.select(fact_rows).where(
+                            fact_rows.c.match_id == ids["match"],
                         )
                     )
                 ).all() == before
@@ -1384,7 +1384,8 @@ def test_native_nullable_events_and_historical_source_teams_are_not_dropped(stat
 
 def test_parsed_non_roster_member_keeps_snapshot_and_side_scoped_numbers(stats_parity_database):
     async def exercise():
-        from shared.models import EncounterTeamMember, Player, StatDef, StatsFact, StatsMatchPlayer, WorkspaceMember
+        from shared.models import EncounterTeamMember, Player, StatDef, StatsMatchPlayer, WorkspaceMember, fact_rows
+        from shared.testing.facts import put_facts
 
         url, ids = stats_parity_database
         engine = create_async_engine(make_url(url).set(drivername="postgresql+asyncpg"))
@@ -1450,20 +1451,21 @@ def test_parsed_non_roster_member_keeps_snapshot_and_side_scoped_numbers(stats_p
                     .where(WorkspaceMember.id == ids["member"])
                     .values(player_id=ids["player_away"])
                 )
-                await session.execute(
-                    sa.update(StatsFact)
-                    .where(
-                        StatsFact.match_id == ids["match"],
-                        StatsFact.workspace_member_id == ids["member"],
-                        StatsFact.entity_id.is_not(None),
-                        StatsFact.stat_id.in_(
-                            sa.select(StatDef.id).where(
-                                StatDef.discipline == "overwatch", StatDef.code == "hero_time_played"
-                            )
-                        ),
+                playtime = (
+                    await session.execute(
+                        sa.select(fact_rows).where(
+                            fact_rows.c.match_id == ids["match"],
+                            fact_rows.c.workspace_member_id == ids["member"],
+                            fact_rows.c.entity_id.is_not(None),
+                            fact_rows.c.stat_id.in_(
+                                sa.select(StatDef.id).where(
+                                    StatDef.discipline == "overwatch", StatDef.code == "hero_time_played"
+                                )
+                            ),
+                        )
                     )
-                    .values(value=30)
-                )
+                ).mappings()
+                await session.run_sync(put_facts, [{**row, "value": 30} for row in playtime])
                 session.expire_all()
                 changed = await _uncached(
                     encounters.get_match_with_stats,

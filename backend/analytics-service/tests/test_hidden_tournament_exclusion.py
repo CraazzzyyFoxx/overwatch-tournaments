@@ -24,14 +24,12 @@ from unittest import IsolatedAsyncioTestCase
 
 import pandas as pd
 import sqlalchemy as sa
-from sqlalchemy.dialects.postgresql import ARRAY, JSONB
-from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from shared.models.catalog.role import CatalogRole, RoleDimension
 from shared.models.tournament.player_role import PlayerRole
-from shared.testing import create_sqlite_tables
+from shared.testing import create_sqlite_tables, install_postgres_type_shims
 
 backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
@@ -46,17 +44,7 @@ enums = importlib.import_module("shared.core.enums")
 analytics_flows = importlib.import_module("src.services.analytics.flows")
 
 
-# Only ``tournament`` carries Postgres-only column types among the tables these
-# queries touch. Rendering them as JSON keeps the DDL SQLite-compatible without
-# altering any column the queries read.
-@compiles(JSONB, "sqlite")
-def _compile_jsonb_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
-
-
-@compiles(ARRAY, "sqlite")
-def _compile_array_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
-    return "JSON"
+install_postgres_type_shims()
 
 
 # The tables reachable from the queries under test. Their foreign keys into
@@ -74,7 +62,7 @@ TABLES = (
     models.EncounterTeam.__table__,
     models.StatsMatch.__table__,
     models.StatsMatchTeam.__table__,
-    models.StatsFact.__table__,
+    models.StatsMatchLine.__table__,
     models.StatDef.__table__,
     models.Standing.__table__,
     models.ParticipantResult.__table__,
@@ -164,6 +152,7 @@ class _Fixture:
             name="Impact points",
             value_format="decimal",
             aggregation="avg",
+            slot=1,
         )
 
     def close(self) -> None:
@@ -310,14 +299,12 @@ class _Fixture:
             .where(models.StatsMatchTeam.match_id == match_id, models.EncounterTeam.team_id == team_id)
         )
         self.insert(
-            models.StatsFact.__table__,
+            models.StatsMatchLine.__table__,
             match_id=match_id,
             encounter_team_id=seat_id,
             workspace_member_id=member_id,
-            segment=0,
             entity_id=None,
-            stat_id=1,
-            value=value,
+            values=[value],
         )
 
     def roster(self, tournament_id: int, *, user_id: int, label: str) -> dict[str, int]:

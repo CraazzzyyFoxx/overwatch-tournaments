@@ -17,6 +17,7 @@ import sqlalchemy as sa
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException
+from shared.models.stats.match import fact_rows
 from shared.repository.workspace import WorkspaceMemberRepository, get_or_create_workspace_member
 from shared.rpc.identity import rehydrate_user
 from shared.services.stats_evidence import capture_stats_evidence, owner_scopes
@@ -842,9 +843,10 @@ def test_public_workshop_csv_document_never_reaches_the_decoder_or_derivation(in
         async with db(env) as session:
             stored = (
                 await session.execute(
-                    sa.select(models.StatDef.code, models.StatsFact.value, models.StatsFact.workspace_member_id)
-                    .join(models.StatDef, models.StatDef.id == models.StatsFact.stat_id)
-                    .join(models.StatsMatch, models.StatsMatch.id == models.StatsFact.match_id)
+                    sa.select(models.StatDef.code, fact_rows.c.value, fact_rows.c.workspace_member_id)
+                    .select_from(fact_rows)
+                    .join(models.StatDef, models.StatDef.id == fact_rows.c.stat_id)
+                    .join(models.StatsMatch, models.StatsMatch.id == fact_rows.c.match_id)
                     .where(models.StatsMatch.encounter_game_id == case.game_id)
                 )
             ).all()

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core.errors import BaseAPIException
 from shared.disciplines import DisciplineSpec
+from shared.models.stats.match import fact_rows
 
 __all__ = (
     "StatDefRepository",
@@ -104,6 +105,13 @@ class StatDefRepository:
             (await session.execute(sa.select(table.c.code, table.c.id).where(table.c.discipline == discipline))).all()
         )
 
+    async def slots(self, session: AsyncSession, *, discipline: str) -> dict[int, int]:
+        """``{stat id: its place in the values arrays}``, retired stats included."""
+        table = models.StatDef.__table__
+        return dict(
+            (await session.execute(sa.select(table.c.id, table.c.slot).where(table.c.discipline == discipline))).all()
+        )
+
 
 class EventTypeRepository:
     async def project_module(self, session: AsyncSession, spec: DisciplineSpec) -> None:
@@ -116,17 +124,16 @@ class EventTypeRepository:
         )
 
 
-def _rows(model: type, rows: Sequence[dict], match_id: int) -> list[dict]:
+def _rows(table: sa.Table, rows: Sequence[dict], match_id: int) -> list[dict]:
     """Normalize optional Core columns once; executemany must not silently drop a later row's extra keys."""
-    table = model.__table__
-    columns = {column.name for column in table.columns} - ({"id"} if model is models.StatsEvent else set())
+    columns = {column.name for column in table.columns} - ({"id"} if table is models.StatsEvent.__table__ else set())
     defaults = {
         column.name: column.default.arg
         for column in table.columns
         if column.default is not None and column.default.is_scalar
     }
     defaults.update({column.name: None for column in table.columns if column.nullable})
-    if model is models.StatsSegment:
+    if table is models.StatsSegment.__table__:
         defaults["attrs"] = {}
     integer_columns = [
         column.name for column in table.columns if column.name in columns and isinstance(column.type, sa.Integer)
@@ -152,6 +159,54 @@ def _rows(model: type, rows: Sequence[dict], match_id: int) -> list[dict]:
             raise ValueError(f"{table.name}: identities and positions must be integers")
         result.append(normalized)
     return result
+
+
+def _array(by_slot: Mapping[int, float | None]) -> list[float | None] | None:
+    """``{slot: value}`` as a stored ``values`` array: NULL for what was not observed, none at the end; all of it
+    unobserved is no array."""
+    last = max((slot for slot, value in by_slot.items() if value is not None), default=0)
+    return [by_slot.get(slot) for slot in range(1, last + 1)] or None
+
+
+def _pack(
+    facts: Sequence[Mapping], slots: Mapping[int, int]
+) -> tuple[list[dict], list[dict], dict[int, dict[int, float]]]:
+    """One-stat rows as they are stored: match lines, round lines, and ``{team: {slot: value}}`` of the teams' own
+    whole-match stats."""
+    lines: dict[tuple, dict[int, float]] = {}
+    for fact in facts:
+        grain = ("match_id", "encounter_team_id", "workspace_member_id", "entity_id", "segment")
+        # ``float``: psycopg refuses an array of mixed int and float.
+        lines.setdefault(tuple(fact[column] for column in grain), {})[slots[fact["stat_id"]]] = float(fact["value"])
+    match_lines, round_lines, teams = [], [], {}
+    for (match_id, team, member, entity, segment), by_slot in lines.items():
+        line = {
+            "match_id": match_id,
+            "encounter_team_id": team,
+            "workspace_member_id": member,
+            "entity_id": entity,
+            "entity_kind": "character",
+            "values": _array(by_slot),
+        }
+        if segment:
+            round_lines.append({**line, "segment": segment})
+        elif member is None and entity is None:
+            teams[team] = by_slot
+        else:
+            match_lines.append(line)
+    return match_lines, round_lines, teams
+
+
+async def _set_team_values(
+    session: AsyncSession, match_id: int, values: Mapping[int, list[float | None] | None]
+) -> None:
+    team = models.StatsMatchTeam.__table__
+    for team_id, array in values.items():
+        await session.execute(
+            sa.update(team)
+            .where(team.c.match_id == match_id, team.c.encounter_team_id == team_id)
+            .values({team.c["values"]: array})
+        )
 
 
 async def _bulk_insert(session: AsyncSession, model: type, rows: Sequence[dict]) -> None:
@@ -487,20 +542,25 @@ class StatsMatchRepository:
         """Validate the complete replacement before the first DELETE. Caller owns revision/evidence/commit."""
         if match.encounter_game_id is None:
             raise ValueError("new observations require a proven encounter game")
-        teams = _rows(models.StatsMatchTeam, teams, match.id)
-        players = _rows(models.StatsMatchPlayer, players, match.id)
-        segments = _rows(models.StatsSegment, segments, match.id)
-        facts = _rows(models.StatsFact, facts, match.id)
-        events = _rows(models.StatsEvent, events, match.id)
+        teams = _rows(models.StatsMatchTeam.__table__, teams, match.id)
+        players = _rows(models.StatsMatchPlayer.__table__, players, match.id)
+        segments = _rows(models.StatsSegment.__table__, segments, match.id)
+        facts = _rows(fact_rows, facts, match.id)
+        events = _rows(models.StatsEvent.__table__, events, match.id)
         with session.no_autoflush:
             await _validate_match(session, match)
             team_ids, member_teams = await _validate_teams_players(session, match, teams, players)
             segment_ids = _validate_segments(segments)
             await _validate_facts(session, match, facts, team_ids, member_teams, segment_ids)
             await _validate_events(session, match, events, team_ids, member_teams, segment_ids)
+            slots = await StatDefRepository().slots(session, discipline=match.discipline)
+        match_lines, round_lines, team_values = _pack(facts, slots)
+        for team in teams:
+            team["values"] = _array(team_values.get(team["encounter_team_id"], {}))
         for model in (
             models.StatsEvent,
-            models.StatsFact,
+            models.StatsMatchLine,
+            models.StatsRoundLine,
             models.StatsSegment,
             models.StatsMatchPlayer,
             models.StatsMatchTeam,
@@ -511,7 +571,8 @@ class StatsMatchRepository:
             (models.StatsMatchTeam, teams),
             (models.StatsMatchPlayer, players),
             (models.StatsSegment, segments),
-            (models.StatsFact, facts),
+            (models.StatsMatchLine, match_lines),
+            (models.StatsRoundLine, round_lines),
             (models.StatsEvent, events),
         ):
             await _bulk_insert(session, model, rows)
@@ -533,7 +594,8 @@ class StatsMatchRepository:
     async def replace_fact_codes(
         self, session: AsyncSession, *, match_id: int, discipline: str, stat_codes: Sequence[str], rows: Sequence[dict]
     ) -> None:
-        rows = _rows(models.StatsFact, rows, match_id)
+        """Replace the named stats on every line without a character: members and teams, whole match and rounds."""
+        rows = _rows(fact_rows, rows, match_id)
         with session.no_autoflush:
             match = await self._match(session, match_id, discipline)
             stat = models.StatDef.__table__
@@ -550,16 +612,24 @@ class StatsMatchRepository:
                 raise ValueError("fact replacement must use only the named active stat codes")
             if any(row["entity_id"] is not None for row in rows):
                 raise ValueError("fact replacement accepts only non-character observations")
-            await _validate_facts(session, match, rows, *(await _fact_context(session, match_id)))
-        table = models.StatsFact.__table__
-        await session.execute(
-            sa.delete(table).where(
-                table.c.match_id == match_id,
-                table.c.stat_id.in_(ids.values()),
-                table.c.entity_id.is_(None),
-            )
-        )
-        await _bulk_insert(session, models.StatsFact, rows)
+            teams, players, segments = await _fact_context(session, match_id)
+            await _validate_facts(session, match, rows, teams, players, segments)
+            slots = await StatDefRepository().slots(session, discipline=discipline)
+            kept = (
+                await session.execute(
+                    sa.select(fact_rows).where(
+                        fact_rows.c.match_id == match_id,
+                        fact_rows.c.entity_id.is_(None),
+                        fact_rows.c.stat_id.not_in(ids.values()),
+                    )
+                )
+            ).mappings()
+            match_lines, round_lines, team_values = _pack([*kept, *rows], slots)
+        for model, lines in ((models.StatsMatchLine, match_lines), (models.StatsRoundLine, round_lines)):
+            table = model.__table__
+            await session.execute(sa.delete(table).where(table.c.match_id == match_id, table.c.entity_id.is_(None)))
+            await _bulk_insert(session, model, lines)
+        await _set_team_values(session, match_id, {team: _array(team_values.get(team, {})) for team in teams})
         await session.flush()
 
     async def set_team_scores(
@@ -576,7 +646,7 @@ class StatsMatchRepository:
             if score_id is None:
                 raise ValueError("discipline has no active score definition")
             rows = _rows(
-                models.StatsFact,
+                fact_rows,
                 [
                     {
                         "match_id": match_id,
@@ -592,18 +662,23 @@ class StatsMatchRepository:
                 match_id,
             )
             await _validate_facts(session, match, rows, *(await _fact_context(session, match_id)))
-        table = models.StatsFact.__table__
-        await session.execute(
-            sa.delete(table).where(
-                table.c.match_id == match_id,
-                table.c.stat_id == score_id,
-                table.c.segment == 0,
-                table.c.workspace_member_id.is_(None),
-                table.c.entity_id.is_(None),
-                table.c.encounter_team_id.in_(scores),
+            slot = (await StatDefRepository().slots(session, discipline=discipline))[score_id]
+            team = models.StatsMatchTeam.__table__
+            stored = dict(
+                (
+                    await session.execute(
+                        sa.select(team.c.encounter_team_id, team.c["values"]).where(team.c.match_id == match_id)
+                    )
+                ).all()
             )
+        await _set_team_values(
+            session,
+            match_id,
+            {
+                team_id: _array({**dict(enumerate(stored[team_id] or (), start=1)), slot: float(value)})
+                for team_id, value in scores.items()
+            },
         )
-        await _bulk_insert(session, models.StatsFact, rows)
         await session.flush()
 
     async def merge_member_history(
@@ -656,7 +731,7 @@ class StatsMatchRepository:
             raise ValueError("stats_member_history_conflict")
         if not owned:
             return 0
-        # The source-player FK cascades facts: insert/repoint/delete order is mandatory.
+        # The source-player FK cascades the lines: insert/repoint/delete order is mandatory.
         await session.execute(
             sa.insert(player).from_select(
                 ["match_id", "encounter_team_id", "workspace_member_id", "handle_snapshot", "observed_role_id"],
@@ -669,12 +744,14 @@ class StatsMatchRepository:
                 ).where(player.c.workspace_member_id == source_member_id),
             )
         )
-        fact, event = models.StatsFact.__table__, models.StatsEvent.__table__
-        await session.execute(
-            sa.update(fact)
-            .where(fact.c.workspace_member_id == source_member_id)
-            .values(workspace_member_id=target_member_id)
-        )
+        for line in (models.StatsMatchLine.__table__, models.StatsRoundLine.__table__):
+            # By match first: ``round_line`` has no index that starts with the member.
+            await session.execute(
+                sa.update(line)
+                .where(line.c.match_id.in_(source_matches), line.c.workspace_member_id == source_member_id)
+                .values(workspace_member_id=target_member_id)
+            )
+        event = models.StatsEvent.__table__
         for column in (event.c.actor_member_id, event.c.target_member_id):
             await session.execute(
                 sa.update(event).where(column == source_member_id).values({column.name: target_member_id})

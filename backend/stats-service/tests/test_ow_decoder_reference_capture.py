@@ -36,6 +36,7 @@ import sqlalchemy as sa
 from shared import models
 from shared.core.enums import LogStatsName
 from shared.core.impact import IMPACT_FEATURES
+from shared.models.stats.match import fact_rows as stored_facts
 from shared.repository.baselines import StatBaselineRepository
 from shared.repository.roles import CatalogRoleRepository
 from shared.repository.stats import StatDefRepository
@@ -216,7 +217,7 @@ async def observe(env) -> dict:
             )
         ).all()
         handle = {player.workspace_member_id: player.handle_snapshot for player in players}
-        facts = (await session.scalars(sa.select(models.StatsFact).filter_by(**scoped))).all()
+        facts = (await session.execute(sa.select(stored_facts).where(stored_facts.c.match_id == match.id))).all()
         events = (await session.scalars(sa.select(models.StatsEvent).filter_by(**scoped))).all()
         segments = (await session.scalars(sa.select(models.StatsSegment).filter_by(**scoped))).all()
 

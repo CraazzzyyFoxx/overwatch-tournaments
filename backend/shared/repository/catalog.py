@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import enums
 from shared.repository.base import BaseRepository
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 from shared.services.tournament.visibility import visible_tournament_ids_subquery
 
 
@@ -125,34 +125,33 @@ class CatalogEntityRepository(BaseRepository[models.CatalogEntity]):
         """
         if self.discipline is None:
             raise ValueError("Character playtime requires an explicit discipline")
-        facts = player_facts(discipline=self.discipline)
+        lines = player_lines(discipline=self.discipline)
+        played = stat_value(lines.c["values"], enums.LogStatsName.HeroTimePlayed.value, discipline=self.discipline)
         playtime_filters = [
-            facts.c.stat_code == enums.LogStatsName.HeroTimePlayed.value,
-            facts.c.value > 60,
-            facts.c.segment == 0,
-            facts.c.entity_id.isnot(None),
+            played > 60,
+            lines.c.entity_id.isnot(None),
         ]
         if user_id is not None and user_id != "all":
-            playtime_filters.append(facts.c.player_id == user_id)
+            playtime_filters.append(lines.c.player_id == user_id)
         if tournament_id is None:
-            playtime_filters.append(facts.c.tournament_id.in_(visible_tournament_ids_subquery(None)))
+            playtime_filters.append(lines.c.tournament_id.in_(visible_tournament_ids_subquery(None)))
         else:
-            playtime_filters.append(facts.c.tournament_id == tournament_id)
+            playtime_filters.append(lines.c.tournament_id == tournament_id)
         if workspace_id is not None:
-            playtime_filters.append(facts.c.workspace_id == workspace_id)
+            playtime_filters.append(lines.c.workspace_id == workspace_id)
         playtime_cte = (
             sa.select(
-                facts.c.entity_id,
+                lines.c.entity_id,
                 sa.func.sum(
                     aggregate_order_by(
-                        facts.c.value,
-                        facts.c.match_id,
-                        facts.c.workspace_member_id,
+                        played,
+                        lines.c.match_id,
+                        lines.c.workspace_member_id,
                     )
                 ).label("playtime"),
             )
             .where(*playtime_filters)
-            .group_by(facts.c.entity_id)
+            .group_by(lines.c.entity_id)
             .cte("playtime_cte")
         )
 

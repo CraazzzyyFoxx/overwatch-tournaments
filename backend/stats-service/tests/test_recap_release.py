@@ -251,7 +251,7 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
             await s.flush()
             match = sa.select(models.StatsMatch.id).where(models.StatsMatch.encounter_id == encounter.id)
             mid = (await s.execute(match)).scalar_one()
-            await s.execute(sa.delete(models.StatsFact).where(models.StatsFact.match_id == mid))
+            await s.execute(sa.delete(models.StatsMatchLine).where(models.StatsMatchLine.match_id == mid))
             replaced = await release.calculate(s, 2001, date(2002, 1, 1))
             assert all(p["id"] != str(self.player.id) for scope in replaced["scopes"] for p in scope["players"])
 
