@@ -36,6 +36,7 @@ from src.schemas import ffa as ffa_schemas
 from src.schemas import flow as flow_schemas
 from src.schemas import individual_swiss as individual_swiss_schemas
 from src.schemas import pick_ban_outcomes as pick_ban_outcomes_schemas
+from src.schemas import prediction as prediction_schemas
 from src.schemas import pregame_rooms as pregame_rooms_schemas
 from src.schemas import registration as reg_schemas
 from src.schemas import registration_form as reg_form_schemas
@@ -72,6 +73,19 @@ OPERATIONS: dict[str, Op] = {
     ),
     "rpc.tournament.statistics_overall": Op(response=schemas.OverallStatistics, query_params=(_WS_ANY,)),
     "rpc.tournament.pick_ban_outcomes": Op(response=pick_ban_outcomes_schemas.TournamentPickBanOutcomes),
+    # ── podium predictions ─────────────────────────────────────────────────
+    "rpc.tournament.predictions_get": Op(response=prediction_schemas.TournamentPredictions),
+    "rpc.tournament.predictions_put_mine": Op(
+        request=prediction_schemas.PredictionWrite, response=prediction_schemas.TournamentPredictions
+    ),
+    "rpc.tournament.predictions_leaderboard": Op(
+        response=Paginated[prediction_schemas.TournamentPredictionRow],
+        query=prediction_schemas.PredictionLeaderboardQueryParams,
+    ),
+    "rpc.tournament.predictions_workspace_leaderboard": Op(
+        response=Paginated[prediction_schemas.WorkspacePredictionRow],
+        query=prediction_schemas.PredictionLeaderboardQueryParams,
+    ),
     # ── public reads (arrays) ──────────────────────────────────────────────
     "rpc.tournament.lookup_tournaments": Op(
         response=schemas.LookupItem,

@@ -65,6 +65,9 @@ var PublicWriteRoutes = []edge.RouteSpec{
 	{Method: "POST", Pattern: "/api/v1/encounters/views", Queue: "rpc.tournament.saved_view_create", Query: []string{"workspace_id"}, Body: true, Auth: edge.AuthRequired, Success: 200},
 	{Method: "DELETE", Pattern: "/api/v1/encounters/views/{saved_view_id}", Queue: "rpc.tournament.saved_view_delete", Path: []string{"saved_view_id"}, Query: []string{"workspace_id"}, Auth: edge.AuthRequired, Success: 204},
 
+	// predictions.py — the caller's own podium prediction, replaced whole.
+	{Method: "PUT", Pattern: "/api/v1/tournaments/{id}/predictions/mine", Queue: "rpc.tournament.predictions_put_mine", IDParam: "id", Body: true, Auth: edge.AuthRequired},
+
 	// registration.py — public user sign-up (prefix /tournaments/{tournament_id}/registration).
 	// The three cheap public reads carry regReadTimeout, not the 120s edge
 	// default: they are the registration-open / check-in herd (every realtime

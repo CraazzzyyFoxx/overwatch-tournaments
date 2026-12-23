@@ -3,7 +3,7 @@ import type { StreamVods, TournamentStreams } from "@/types/stream.types";
 import type { StageSummary, TournamentDisplayStatus } from "@/types/tournament.types";
 
 export type TournamentSectionId =
-  | "overview" | "rules" | "bracket" | "ranking" | "table" | "teams" | "matches" | "maps" | "stats" | "stream" | "participants";
+  | "overview" | "rules" | "bracket" | "ranking" | "table" | "teams" | "matches" | "maps" | "stats" | "predictions" | "stream" | "participants";
 
 type TournamentNavReasonKey =
   | "tournamentDetail.nav.reasons.competitionNotStarted"
@@ -57,6 +57,8 @@ type BuildTournamentSectionNavInput = {
    * never locked: the table shows tentative rows as soon as results exist.
    */
   hasLeaderboard?: boolean;
+  /** Whether predictions are open or somebody made one. Absent-or-present like Rules. */
+  hasPredictions?: boolean;
   pathname: string;
 };
 
@@ -85,7 +87,8 @@ const preCompetitionOrder: TournamentSectionId[] = [
   "ranking",
   "table",
   "matches",
-  "stats"
+  "stats",
+  "predictions"
 ];
 
 const competitionOrder: TournamentSectionId[] = [
@@ -98,6 +101,7 @@ const competitionOrder: TournamentSectionId[] = [
   "matches",
   "maps",
   "stats",
+  "predictions",
   "stream",
   "participants"
 ];
@@ -108,21 +112,21 @@ function normalizePathname(pathname: string): string {
 }
 
 /**
- * Whether `pathname` is a tournament's overview route. The shell shows the full
- * hero there and a one-row header on every other section, and with a
- * `tournamentId` this is the same comparison `buildTournamentSectionNav` makes
- * for the overview item - so the hero and the rail's `aria-current` can never
- * disagree about which section is open.
- *
- * Without one it answers the same question about the route SHAPE, for the
- * loading fallback: it renders before any tournament is known, and must still
- * reserve the header the resolved shell will put there.
+ * The part of a tournament route after its ref: `""` on the overview, `/stats` on Statistics, `null` off a
+ * tournament. The ref itself is never compared: a notification links by numeric id and an old link by a retired
+ * slug, and both open the same shell without a redirect.
  */
-export function isTournamentOverviewPath(pathname: string, tournamentId?: string): boolean {
-  const path = normalizePathname(pathname);
-  return tournamentId === undefined
-    ? /^\/tournaments\/[^/]+$/.test(path)
-    : path === `/tournaments/${tournamentId}`;
+function sectionPath(pathname: string): string | null {
+  const match = /^\/tournaments\/[^/]+(.*)$/.exec(normalizePathname(pathname));
+  return match ? match[1] : null;
+}
+
+/**
+ * Whether `pathname` is a tournament's overview route: the same comparison `buildTournamentSectionNav` makes for
+ * the overview item, so the shell's header and the rail's `aria-current` cannot disagree.
+ */
+export function isTournamentOverviewPath(pathname: string): boolean {
+  return sectionPath(pathname) === "";
 }
 
 function resolveBracketHref(
@@ -182,10 +186,11 @@ export function buildTournamentSectionNav({
   hasRules = false,
   hasMapPool = false,
   hasLeaderboard = false,
+  hasPredictions = false,
   pathname
 }: BuildTournamentSectionNavInput): TournamentSectionNavItem[] {
   const competitionStarted = hasPlayStarted(status, stages);
-  const currentPath = normalizePathname(pathname);
+  const currentSection = sectionPath(pathname);
   // `stream`, `rules` and `maps` are present-or-absent rather than open-or-locked,
   // because a locked tab claims the content exists somewhere. They are filtered
   // from their display position so the rail keeps one order in every case.
@@ -201,6 +206,7 @@ export function buildTournamentSectionNav({
       (id !== "maps" || hasMapPool) &&
       (id !== "ranking" || hasRanking) &&
       (id !== "table" || hasLeaderboard) &&
+      (id !== "predictions" || hasPredictions) &&
       (id !== "teams" || hasTeams || !competitionStarted)
   );
 
@@ -211,7 +217,6 @@ export function buildTournamentSectionNav({
         : id === "bracket"
           ? resolveBracketHref(tournamentId, status, stages)
           : `/tournaments/${tournamentId}/${id}`;
-    const canonicalPath = href.split("?", 1)[0];
     const phaseLocked =
       (competitionOnlySections.has(id) && !competitionStarted) ||
       (id === "ranking" && !rankingOpen);
@@ -223,7 +228,7 @@ export function buildTournamentSectionNav({
       id,
       labelKey: `common.${id}`,
       href,
-      active: currentPath === canonicalPath,
+      active: currentSection === sectionPath(href),
       available: reasonKey === null,
       reasonKey
     };

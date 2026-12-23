@@ -463,6 +463,7 @@ These stay on `auth.user.id` because they belong to a session or an operator, no
 - `draft_session.captain_auth_user_id`, audit `actor_auth_user_id`
 - `favorite_player` — `(auth_user_id, player_id)`: an account bookmarks someone else's game profile
 - `encounter_saved_view`
+- `tournament.prediction`: when two accounts that predicted one tournament merge, the surviving account's prediction wins whole
 
 `rank.rank_snapshot` stays on `players.user.id` (it is a fact about a game account — a BattleTag, a Riot ID or a Steam account — not about membership). It is the resolver's `ow` layer, not the workspace canon.
 

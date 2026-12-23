@@ -11,10 +11,11 @@ from shared.core.flow_state import FINAL_STATUSES, LIFECYCLE_KINDS
 from shared.domain.flow.config import RegistrationNodeConfig, parse_node_config
 from shared.models.registration.registration import Registration, RegistrationEntry, RegistrationTeam
 from shared.models.tournament.flow import FlowEdge, FlowNode, FlowNodeResult
-from shared.models.tournament.team import Player
+from shared.models.tournament.team import Player, Team
 
 __all__ = (
     "downstream_lifecycle_started",
+    "formation_teams",
     "input_boundary_tied",
     "input_member_ids",
     "registration_output_rows",
@@ -82,6 +83,11 @@ async def registration_output_rows(session: AsyncSession, node: FlowNode) -> lis
             ~held_back,
         )
     return [(member_id, team_id) for member_id, team_id in await session.execute(query)]
+
+
+def formation_teams(node_id: sa.ColumnElement[int] | sa.ScalarSelect[int] | int) -> sa.ColumnElement[bool]:
+    """A formation's output over ``Team``: the node's teams plus the tournament-wide ones (plan Decision 8)."""
+    return sa.or_(Team.formation_node_id == node_id, Team.formation_node_id.is_(None))
 
 
 async def input_member_ids(session: AsyncSession, node_id: int) -> list[int]:

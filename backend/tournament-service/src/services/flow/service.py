@@ -36,19 +36,23 @@ __all__ = ("FlowChangePlan", "FlowService", "flow_service", "load_flow_specs")
 
 async def load_flow_specs(session: AsyncSession, tournament_id: int) -> tuple[list[FlowNodeSpec], list[FlowEdgeSpec]]:
     node_rows = await session.execute(
-        sa.select(FlowNode, Stage.stage_type)
+        sa.select(FlowNode.id, FlowNode.kind, FlowNode.config, FlowNode.stage_id, Stage.stage_type)
         .outerjoin(Stage, Stage.id == FlowNode.stage_id)
         .where(FlowNode.tournament_id == tournament_id)
         .order_by(FlowNode.id)
     )
     nodes = [
-        FlowNodeSpec(id=n.id, kind=FlowNodeKind(n.kind), config=n.config, stage_id=n.stage_id, stage_type=stage_type)
-        for n, stage_type in node_rows
+        FlowNodeSpec(id=n.id, kind=FlowNodeKind(n.kind), config=n.config, stage_id=n.stage_id, stage_type=n.stage_type)
+        for n in node_rows
     ]
-    edge_rows = await session.scalars(
-        sa.select(FlowEdge).where(FlowEdge.tournament_id == tournament_id).order_by(FlowEdge.id)
+    edge_rows = await session.execute(
+        sa.select(
+            FlowEdge.id, FlowEdge.source_node_id, FlowEdge.source_port, FlowEdge.target_node_id, FlowEdge.target_port
+        )
+        .where(FlowEdge.tournament_id == tournament_id)
+        .order_by(FlowEdge.id)
     )
-    edges = [FlowEdgeSpec(e.id, e.source_node_id, e.source_port, e.target_node_id, e.target_port) for e in edge_rows]
+    edges = [FlowEdgeSpec(*e) for e in edge_rows]
     return nodes, edges
 
 

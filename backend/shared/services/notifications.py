@@ -71,6 +71,8 @@ __all__ = (
     "MixRoomOpenedPayload",
     "NotificationGroup",
     "PersonalNotification",
+    "PredictionsOpenedPayload",
+    "PredictionsSettledPayload",
     "RecapReadyPayload",
     "RegistrationDecisionPayload",
     "TeamInviteAnsweredPayload",
@@ -236,6 +238,26 @@ class MixRoomOpenedPayload(_Payload):
     lobby: str = Field(pattern=r"^[A-F]$")
 
 
+class PredictionsOpenedPayload(_Payload):
+    """``predictions.opened``: the channel post that the podium may be predicted. ``teams`` is how many there are."""
+
+    tournament_id: int
+    tournament_name: str
+    teams: int
+
+
+class PredictionsSettledPayload(_Payload):
+    """``predictions.settled``: what a prediction earned, as counted when the tournament finished; a later correction
+    of the results moves the table, not this row. In-app only -- the kind is in no DM group."""
+
+    tournament_id: int
+    tournament_name: str
+    points: int
+    rank: int
+    #: How many people the rank is out of.
+    total: int
+
+
 class RecapReadyPayload(_Payload):
     """``recap.ready``: the player's annual recap is open. In-app only -- the kind is in no DM group, so it is never
     DMed. The counts are the player's own all-communities totals when the notice was written; the link is
@@ -325,12 +347,16 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "mix.ban_room_opened": MixRoomOpenedPayload,
     "mix.draft_started": MixRoomOpenedPayload,
     "recap.ready": RecapReadyPayload,
+    "predictions.opened": PredictionsOpenedPayload,
+    "predictions.settled": PredictionsSettledPayload,
 }
 
 #: Kinds ``broadcast()`` may post to a workspace channel. Everything else is
 #: either personal (a channel post would name one person's business) or an
 #: announcement (operator text that already has its own banner).
-BROADCASTABLE_KINDS: frozenset[str] = frozenset({"registration.opened", "check_in.opened", "encounter.scheduled"})
+BROADCASTABLE_KINDS: frozenset[str] = frozenset(
+    {"registration.opened", "check_in.opened", "encounter.scheduled", "predictions.opened"}
+)
 
 #: The switches a user sees for Discord DMs. Groups rather than one toggle per
 #: kind: twelve checkboxes is a settings page nobody reads. ``staff`` is the
@@ -340,8 +366,9 @@ NotificationGroup = Literal["tournament", "matches", "team", "staff"]
 NOTIFICATION_GROUPS: tuple[NotificationGroup, ...] = get_args(NotificationGroup)
 
 #: Every personal kind -> its DM group. ``registration.opened`` and
-#: ``announcement.published`` are never personal, and ``recap.ready`` is personal
-#: but in-app only, so they are absent: a kind missing here is never DMed.
+#: ``announcement.published`` are never personal (``predictions.opened`` is not
+#: even a row), and ``recap.ready`` and ``predictions.settled`` are personal but
+#: in-app only, so they are absent: a kind missing here is never DMed.
 NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "check_in.opened": "tournament",
     "registration.approved": "tournament",

@@ -1539,6 +1539,22 @@ DOCS: dict[str, dict] = {
         "summary": "List the tournament's pick-ban outcomes",
         "description": "Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns every hero ban of the tournament's encounters an anonymous spectator may see in the room (`hero_bans`: one row per banned hero of a current-attempt submission to a ban step that is revealed or not blind; `first_map` when the step plays round 1, `target_player_id` the opponent roster player a per-player ban is spent on) and every map its map rooms picked or banned (`map_outcomes`). Cached up to 30 seconds: a live room's newest bans may lag that long.",
     },
+    "rpc.tournament.predictions_get": {
+        "summary": "Get the tournament's podium predictions",
+        "description": "Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns where the predictions stand (`state`), the teams that may be predicted (`team_ids`: those of the last completed formation, every team of a tournament without formations), how many people predicted (`total`), the caller's own prediction (`mine`) and how many people put each team on each place (`shares`: null while the predictions are `open` and the caller has none). `open`: the teams are formed and no match of theirs has started; `closed`: one has; `finished`: the final places are known, `points` and `rank` are filled in; `unavailable`: there is nothing to predict. An exact place is worth 5, 3 and 2 points (first, second, third), a top-three team on another place 1.",
+    },
+    "rpc.tournament.predictions_put_mine": {
+        "summary": "Save my podium prediction",
+        "description": "Permission: any authenticated user — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Replaces the caller's whole prediction and returns the same body as the read. 422 `invalid_prediction` unless `team_ids` holds exactly `places` different teams of the read's `team_ids`; 409 `predictions_closed` unless the predictions are `open`.",
+    },
+    "rpc.tournament.predictions_leaderboard": {
+        "summary": "List the tournament's predictions",
+        "description": "Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). One row per person with their picks: empty while the predictions are `open`, by name with null `rank` and `points` while `closed`, by points once `finished` (equal points share a rank). An account linked to a player is named as that player, any other by its username.",
+    },
+    "rpc.tournament.predictions_workspace_leaderboard": {
+        "summary": "List the community's all-time prediction table",
+        "description": "Permission: public; no authentication required — a hidden workspace is 404 except for its members and superusers. Sums each person's points over the workspace's finished tournaments that are not hidden, best first (equal points share a rank); `tournaments` is how many of them they predicted, `champions` how many winners they named.",
+    },
     "rpc.tournament.pick_ban_rules_catalog": {
         "summary": "Get the pick-ban ruleset catalog",
         "description": "Permission: public; no authentication required — the catalog describes the rules ENGINE (which condition leaves and constraints exist, what parameters they take) plus ONE discipline's vocabulary: its item groups per kind (character classes declared by its module, mode slugs for maps) and its presets (the module's own plus the generic map presets; a preset's `first_ban_rotation`, when set, is the rotation the preset needs; `mix_eligible` says whether a pickup mix may play it -- a hero preset that bans no player on map 1 of a Bo1). `discipline` is required: 422 when absent, 404 `discipline_not_installed` for a code no module declares, never another game's presets. The pick-ban constructor loads it before a config exists to attach it to.",

@@ -456,8 +456,14 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
     def test_every_personal_kind_has_exactly_one_group(self) -> None:
         # A kind outside every group is silently never DMed; one that is not a
         # registered kind is a typo.
-        never_personal = {"registration.opened", "announcement.published", "recap.ready"}
-        self.assertEqual(set(NOTIFICATION_KINDS) - never_personal, set(NOTIFICATION_KIND_GROUPS))
+        never_dmed = {
+            "registration.opened",
+            "announcement.published",
+            "recap.ready",
+            "predictions.opened",
+            "predictions.settled",
+        }
+        self.assertEqual(set(NOTIFICATION_KINDS) - never_dmed, set(NOTIFICATION_KIND_GROUPS))
         self.assertTrue(BROADCASTABLE_KINDS <= set(NOTIFICATION_KINDS))
 
     def test_groups_default_on_and_honour_an_opt_out(self) -> None:

@@ -169,6 +169,8 @@ class FlowNodeService:
         await enqueue_flow_node_state_changed(session, node, workspace_id=workspace_id, old_status=current.value)
         await flow_engine.recompute(session, node.tournament_id)
         await self.sync_tournament_status(session, node.tournament_id)
+        if kind == FlowNodeKind.FORMATION and target == _S.COMPLETED:
+            await lifecycle_notifier.on_formation_completed(session, tournament)
         # A last stage that finished the tournament is already covered by the finish's own run.
         if kind == FlowNodeKind.STAGE and target == _S.COMPLETED and not tournament.is_finished:
             await enqueue_achievement_evaluation(session, tournament, [], reason="stage_completed")
@@ -212,6 +214,7 @@ class FlowNodeService:
         tournament.is_finished = is_finished_for_status(new)
         if tournament.is_finished != was_finished:
             await write_participant_results(session, tournament_id)
+            await lifecycle_notifier.on_results_written(session, tournament)
             # A reopen (True -> False) is a plain data change: it must not read as a finish.
             await enqueue_achievement_evaluation(
                 session,

@@ -1987,7 +1987,7 @@
       "summary": "List my administered Discord guilds"
     },
     "rpc.app.workspaces.notification_config_get": {
-      "description": "Permission: workspace `workspace.update` \u2014 the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string, and `discord_channels`, game code to channel id, for the games whose tournaments post elsewhere), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults \u2014 no channel, `ru`, registration and check-in openings. 404 if workspace missing.",
+      "description": "Permission: workspace `workspace.update` \u2014 the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string, and `discord_channels`, game code to channel id, for the games whose tournaments post elsewhere), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults \u2014 no channel, `ru`, registration, check-in and prediction openings. 404 if workspace missing.",
       "response": {
         "array": false,
         "ref": "app.NotificationWorkspaceConfigRead"
@@ -11080,6 +11080,88 @@
         "ref": "tournament.PlayerStandingPinsRead"
       },
       "summary": "Set individual Swiss pins"
+    },
+    "rpc.tournament.predictions_get": {
+      "description": "Permission: public; no authentication required \u2014 a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns where the predictions stand (`state`), the teams that may be predicted (`team_ids`: those of the last completed formation, every team of a tournament without formations), how many people predicted (`total`), the caller's own prediction (`mine`) and how many people put each team on each place (`shares`: null while the predictions are `open` and the caller has none). `open`: the teams are formed and no match of theirs has started; `closed`: one has; `finished`: the final places are known, `points` and `rank` are filled in; `unavailable`: there is nothing to predict. An exact place is worth 5, 3 and 2 points (first, second, third), a top-three team on another place 1.",
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentPredictions"
+      },
+      "summary": "Get the tournament's podium predictions"
+    },
+    "rpc.tournament.predictions_leaderboard": {
+      "description": "Permission: public; no authentication required \u2014 a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). One row per person with their picks: empty while the predictions are `open`, by name with null `rank` and `points` while `closed`, by points once `finished` (equal points share a rank). An account linked to a player is named as that player, any other by its username.",
+      "query_params": [
+        {
+          "name": "page",
+          "required": false,
+          "schema": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Per Page",
+            "type": "integer"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "tournament.Paginated_TournamentPredictionRow_"
+      },
+      "summary": "List the tournament's predictions"
+    },
+    "rpc.tournament.predictions_put_mine": {
+      "description": "Permission: any authenticated user \u2014 a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Replaces the caller's whole prediction and returns the same body as the read. 422 `invalid_prediction` unless `team_ids` holds exactly `places` different teams of the read's `team_ids`; 409 `predictions_closed` unless the predictions are `open`.",
+      "request": {
+        "array": false,
+        "ref": "tournament.PredictionWrite"
+      },
+      "response": {
+        "array": false,
+        "ref": "tournament.TournamentPredictions"
+      },
+      "summary": "Save my podium prediction"
+    },
+    "rpc.tournament.predictions_workspace_leaderboard": {
+      "description": "Permission: public; no authentication required \u2014 a hidden workspace is 404 except for its members and superusers. Sums each person's points over the workspace's finished tournaments that are not hidden, best first (equal points share a rank); `tournaments` is how many of them they predicted, `champions` how many winners they named.",
+      "query_params": [
+        {
+          "name": "page",
+          "required": false,
+          "schema": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Per Page",
+            "type": "integer"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "tournament.Paginated_WorkspacePredictionRow_"
+      },
+      "summary": "List the community's all-time prediction table"
     },
     "rpc.tournament.preview_access_add": {
       "description": "Permission: workspace `owner`/`admin` role on the tournament's workspace (403 otherwise). Allowlists one account (body `auth_user_id`, 422 when absent) to view a tournament before it is public and invalidates the cached tournament read so the change lands immediately.",
@@ -53802,6 +53884,46 @@
       "title": "MergeNodeConfig",
       "type": "object"
     },
+    "tournament.MyPrediction": {
+      "properties": {
+        "picks": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.PredictionPick"
+          },
+          "title": "Picks",
+          "type": "array"
+        },
+        "points": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Points"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank"
+        }
+      },
+      "required": [
+        "picks",
+        "points",
+        "rank"
+      ],
+      "title": "MyPrediction",
+      "type": "object"
+    },
     "tournament.NativeFact": {
       "properties": {
         "encounter_team_id": {
@@ -54289,6 +54411,37 @@
       "title": "Paginated[TeamRead]",
       "type": "object"
     },
+    "tournament.Paginated_TournamentPredictionRow_": {
+      "properties": {
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "per_page": {
+          "title": "Per Page",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.TournamentPredictionRow"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "page",
+        "per_page",
+        "total",
+        "results"
+      ],
+      "title": "Paginated[TournamentPredictionRow]",
+      "type": "object"
+    },
     "tournament.Paginated_TournamentRead_": {
       "properties": {
         "page": {
@@ -54318,6 +54471,37 @@
         "results"
       ],
       "title": "Paginated[TournamentRead]",
+      "type": "object"
+    },
+    "tournament.Paginated_WorkspacePredictionRow_": {
+      "properties": {
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "per_page": {
+          "title": "Per Page",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.WorkspacePredictionRow"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "page",
+        "per_page",
+        "total",
+        "results"
+      ],
+      "title": "Paginated[WorkspacePredictionRow]",
       "type": "object"
     },
     "tournament.PersonDisplayRead": {
@@ -55684,6 +55868,95 @@
         }
       },
       "title": "PlayerUpdate",
+      "type": "object"
+    },
+    "tournament.PredictionLeaderboardQueryParams": {
+      "properties": {
+        "page": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "per_page": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Per Page",
+          "type": "integer"
+        }
+      },
+      "title": "PredictionLeaderboardQueryParams",
+      "type": "object"
+    },
+    "tournament.PredictionPick": {
+      "properties": {
+        "place": {
+          "title": "Place",
+          "type": "integer"
+        },
+        "points": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Points"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "place",
+        "team_id",
+        "points"
+      ],
+      "title": "PredictionPick",
+      "type": "object"
+    },
+    "tournament.PredictionShare": {
+      "description": "How many people put this team on this place.",
+      "properties": {
+        "count": {
+          "title": "Count",
+          "type": "integer"
+        },
+        "place": {
+          "title": "Place",
+          "type": "integer"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "place",
+        "team_id",
+        "count"
+      ],
+      "title": "PredictionShare",
+      "type": "object"
+    },
+    "tournament.PredictionWrite": {
+      "properties": {
+        "team_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Team Ids",
+          "type": "array"
+        }
+      },
+      "required": [
+        "team_ids"
+      ],
+      "title": "PredictionWrite",
       "type": "object"
     },
     "tournament.PregameGamesSummary": {
@@ -63404,6 +63677,113 @@
       "title": "TournamentPickBanOutcomes",
       "type": "object"
     },
+    "tournament.TournamentPredictionRow": {
+      "properties": {
+        "person": {
+          "$ref": "#/components/schemas/tournament.PersonDisplayRead"
+        },
+        "picks": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.PredictionPick"
+          },
+          "title": "Picks",
+          "type": "array"
+        },
+        "points": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Points"
+        },
+        "rank": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Rank"
+        }
+      },
+      "required": [
+        "rank",
+        "person",
+        "points",
+        "picks"
+      ],
+      "title": "TournamentPredictionRow",
+      "type": "object"
+    },
+    "tournament.TournamentPredictions": {
+      "properties": {
+        "mine": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/tournament.MyPrediction"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "places": {
+          "title": "Places",
+          "type": "integer"
+        },
+        "shares": {
+          "anyOf": [
+            {
+              "items": {
+                "$ref": "#/components/schemas/tournament.PredictionShare"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Shares"
+        },
+        "state": {
+          "enum": [
+            "unavailable",
+            "open",
+            "closed",
+            "finished"
+          ],
+          "title": "State",
+          "type": "string"
+        },
+        "team_ids": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Team Ids",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "state",
+        "places",
+        "team_ids",
+        "total",
+        "mine",
+        "shares"
+      ],
+      "title": "TournamentPredictions",
+      "type": "object"
+    },
     "tournament.TournamentRead": {
       "properties": {
         "auto_transitions_enabled": {
@@ -64696,6 +65076,38 @@
         "code"
       ],
       "title": "VoiceWarning",
+      "type": "object"
+    },
+    "tournament.WorkspacePredictionRow": {
+      "properties": {
+        "champions": {
+          "title": "Champions",
+          "type": "integer"
+        },
+        "person": {
+          "$ref": "#/components/schemas/tournament.PersonDisplayRead"
+        },
+        "points": {
+          "title": "Points",
+          "type": "integer"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "tournaments": {
+          "title": "Tournaments",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank",
+        "person",
+        "points",
+        "tournaments",
+        "champions"
+      ],
+      "title": "WorkspacePredictionRow",
       "type": "object"
     },
     "tournament.WorkspaceSubscriptionRequirementRead": {

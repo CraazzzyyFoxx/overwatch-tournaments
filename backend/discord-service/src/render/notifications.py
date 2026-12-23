@@ -67,6 +67,7 @@ _COLORS: dict[str, int] = {
     "registration.opened": TEAL,
     "check_in.opened": AMBER,
     "encounter.scheduled": BLUE,
+    "predictions.opened": TEAL,
     "mix.ban_room_opened": AMBER,
     "mix.draft_started": AMBER,
 }
@@ -137,8 +138,8 @@ _MAP_SCOPE = {"ru": "карта {position}", "en": "map {position}"}
 #: ``kind -> (heading, sentence, detail lines)`` per locale. The heading is the
 #: kind's label from the workspace admin screen; every kind in
 #: ``NOTIFICATION_KINDS`` except ``announcement.published`` (operator text that
-#: already carries its own copy, and never leaves the app) and ``recap.ready``
-#: (bell only) appears in both locales -- the parity test is what keeps that true.
+#: already carries its own copy, and never leaves the app), ``recap.ready`` and
+#: ``predictions.settled`` (bell only) appears in both locales -- the parity test is what keeps that true.
 TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
     "ru": {
         "team_invite.received": (
@@ -184,6 +185,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Матч назначен",
             "{teams} на **{tournament_name}**.",
             ("**Начало:** {scheduled_at}",),
+        ),
+        "predictions.opened": (
+            "Прогнозы открыты",
+            "Угадайте призёров **{tournament_name}**, пока не начался первый матч.",
+            ("**Команд:** {teams}",),
         ),
         "mix.ban_room_opened": (
             "Пик-бан в миксе",
@@ -249,6 +255,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "{teams} in **{tournament_name}**.",
             ("**Starts:** {scheduled_at}",),
         ),
+        "predictions.opened": (
+            "Predictions opened",
+            "Predict the top teams of **{tournament_name}** before the first match starts.",
+            ("**Teams:** {teams}",),
+        ),
         "mix.ban_room_opened": (
             "Mix pick-ban",
             "You captain lobby {lobby} of **{mix_name}**: the pick-ban room is open.",
@@ -280,6 +291,7 @@ _HEADING_EMOJI: dict[str, str] = {
     "registration.opened": "join",
     "check_in.opened": "clock",
     "encounter.scheduled": "vs",
+    "predictions.opened": "trophy",
     "mix.ban_room_opened": "lock",
     "mix.draft_started": "players",
 }
@@ -345,7 +357,11 @@ _ACTION_EMOJI = {
 }
 
 #: The kinds a Discord message exists for at all.
-DELIVERABLE_KINDS: frozenset[str] = frozenset(NOTIFICATION_KINDS) - {"announcement.published", "recap.ready"}
+DELIVERABLE_KINDS: frozenset[str] = frozenset(NOTIFICATION_KINDS) - {
+    "announcement.published",
+    "recap.ready",
+    "predictions.settled",
+}
 
 _PARTICIPANTS_KINDS = frozenset(
     {
@@ -358,7 +374,7 @@ _PARTICIPANTS_KINDS = frozenset(
     }
 )
 _PREGAME_KINDS = frozenset({"encounter.report_disputed", "encounter.dispute_review", "encounter.scheduled"})
-_TOURNAMENT_KINDS = frozenset({"registration.opened", "check_in.opened"})
+_TOURNAMENT_KINDS = frozenset({"registration.opened", "check_in.opened", "predictions.opened"})
 #: A mix captain's room: the lobby's own page, not a tournament's.
 _MIX_ROOM_KINDS = frozenset({"mix.ban_room_opened", "mix.draft_started"})
 

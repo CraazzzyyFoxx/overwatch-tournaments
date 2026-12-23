@@ -60,9 +60,9 @@ class RenderDiscordTests(TestCase):
         """A kind without a template is a notification that silently never sends.
 
         ``announcement.published`` (operator text already carries its own copy)
-        and ``recap.ready`` (bell only) never leave the app.
+        and ``recap.ready`` / ``predictions.settled`` (bell only) never leave the app.
         """
-        deliverable = set(NOTIFICATION_KINDS) - {"announcement.published", "recap.ready"}
+        deliverable = set(NOTIFICATION_KINDS) - {"announcement.published", "recap.ready", "predictions.settled"}
 
         for locale in ("ru", "en"):
             self.assertEqual(set(TEMPLATES[locale]), deliverable, locale)
@@ -253,6 +253,13 @@ class RenderDiscordTests(TestCase):
         self.assertIsNone(details("deadlock", "agent"))
         self.assertEqual(details("deadlock", "agent", substitute=True), "**Слот:** замена")
 
+    def test_the_predictions_post_names_the_tournament_and_its_teams(self) -> None:
+        payload = {"tournament_id": 3, "tournament_name": "Cup", "teams": 8}
+        for locale, line in (("ru", "**Команд:** 8"), ("en", "**Teams:** 8")):
+            card = render_discord("predictions.opened", payload, locale=locale, site_url=SITE)
+            self.assertIn("**Cup**", card.text)
+            self.assertEqual(line, card.details)
+
     def test_links_land_where_the_inbox_lands(self) -> None:
         """The paths are duplicated from ``lib/notifications/href.ts`` by hand.
 
@@ -271,6 +278,7 @@ class RenderDiscordTests(TestCase):
             "encounter.scheduled": "/tournaments/3/pregame/5",
             "registration.opened": "/tournaments/3",
             "check_in.opened": "/tournaments/3",
+            "predictions.opened": "/tournaments/3",
             "team_invite.answered": None,
         }
         payload = {"tournament_id": 3, "encounter_id": 5}

@@ -42,6 +42,8 @@ RESOURCES = {
     models.NotificationPreference.__table__: ("auth_user_id", ("auth_user_id",), ("discord_dm",)),
     models.UserPermissionDeny.__table__: ("user_id", ("user_id", "permission_id", "workspace_id"), ("reason",)),
     models.TournamentPreviewAccess.__table__: ("auth_user_id", ("tournament_id", "auth_user_id"), ()),
+    # No payload: the planner first drops the donor's whole prediction where the survivor has one.
+    models.Prediction.__table__: ("auth_user_id", ("tournament_id", "auth_user_id", "place"), ()),
     models.CustomGameCoHost.__table__: ("user_id", ("custom_game_id", "user_id"), ()),
     models.ScrimRoom.__table__: ("created_by_auth_user_id", ("id",), ()),
     models.NotificationRead.__table__: ("auth_user_id", ("auth_user_id", "notification_id"), ("read_at", "deleted_at")),

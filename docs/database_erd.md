@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`swissprog01`** (203 revisions in `backend/migrations/versions/`).
+Alembic head: **`predict01`** (204 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1089,6 +1089,10 @@ queueing several. `slug_redirect` keeps old URLs alive after a rename, `scrim_ro
 tokenized link for one encounter, and `tournament_preview_access` is the allow-list for a
 tournament that is still hidden.
 
+`prediction` is an account's guess of the podium, one row per place. It holds no state and no
+points: whether it may still be changed follows from the formations and the matches, and what it
+earned from `participant_result`, both on every read.
+
 <!-- ERD:auto tournament -->
 ```mermaid
 erDiagram
@@ -1331,6 +1335,15 @@ erDiagram
         bigint workspace_member_id FK
         int position
     }
+    TOURNAMENT_PREDICTION {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint tournament_id FK
+        bigint auth_user_id FK
+        smallint place
+        bigint team_id FK
+    }
     TOURNAMENT_RECALCULATION_STATE {
         bigint tournament_id PK,FK
         bigint requested_generation
@@ -1567,6 +1580,7 @@ erDiagram
     }
 
     AUTH_USER |o--o{ TOURNAMENT_COMPUTATION_JOB : "requested_by_user_id"
+    AUTH_USER ||--o{ TOURNAMENT_PREDICTION : "auth_user_id"
     AUTH_USER ||--o{ TOURNAMENT_SCRIM_ROOM : "created_by_auth_user_id"
     AUTH_USER ||--o{ TOURNAMENT_TOURNAMENT_PREVIEW_ACCESS : "auth_user_id"
     CATALOG_DISCIPLINE ||--o{ TOURNAMENT_TOURNAMENT : "discipline"
@@ -1639,6 +1653,7 @@ erDiagram
     TOURNAMENT_TEAM |o--o{ TOURNAMENT_VOICE_CHANNEL : "team_id"
     TOURNAMENT_TEAM ||--o{ TOURNAMENT_CHALLONGE_PARTICIPANT_MAPPING : "team_id"
     TOURNAMENT_TEAM ||--o{ TOURNAMENT_PLAYER : "team_id"
+    TOURNAMENT_TEAM ||--o{ TOURNAMENT_PREDICTION : "team_id"
     TOURNAMENT_TEAM ||--o{ TOURNAMENT_STANDING : "team_id"
     TOURNAMENT_TEAM ||--o{ TOURNAMENT_STANDING_PIN : "team_id"
     TOURNAMENT_TEAM ||--o{ TOURNAMENT_SWISS_BYE : "team_id"
@@ -1650,6 +1665,7 @@ erDiagram
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_PICK_BAN_CONFIG : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_PLAYER : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_PLAYER_STANDING : "tournament_id"
+    TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_PREDICTION : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_SCRIM_ROOM : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_SLUG_REDIRECT : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ TOURNAMENT_STAGE : "tournament_id"
@@ -1680,6 +1696,8 @@ Composite unique keys:
 - `TOURNAMENT_PICK_BAN_CONFIG_SLOT_ITEM` unique on (`pick_ban_config_slot_id`, `item_id`)
 - `TOURNAMENT_PLAYER_STANDING` unique on (`stage_id`, `workspace_member_id`)
 - `TOURNAMENT_PLAYER_STANDING_PIN` unique on (`stage_id`, `workspace_member_id`)
+- `TOURNAMENT_PREDICTION` unique on (`tournament_id`, `auth_user_id`, `place`)
+- `TOURNAMENT_PREDICTION` unique on (`tournament_id`, `auth_user_id`, `team_id`)
 - `TOURNAMENT_STAGE` unique on (`id`, `tournament_id`)
 - `TOURNAMENT_STAGE_ITEM` unique on (`id`, `stage_id`)
 - `TOURNAMENT_STAGE_ITEM_INPUT` unique on (`stage_item_id`, `slot`)
