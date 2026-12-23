@@ -22,7 +22,15 @@ beforeEach(() => {
 });
 
 describe("a map that is not there", () => {
-  const params = Promise.resolve({ id: 99999999 });
+  const params = Promise.resolve({ id: "99999999" });
+
+  it("is the missing page for an address that is no id, without asking the API", async () => {
+    const noId = Promise.resolve({ id: "abc" });
+
+    expect((await EncounterPage({ params: noId })).type).toBe(MissingPage);
+    expect(await generateMetadata({ params: noId })).toEqual({});
+    expect(getMatch).not.toHaveBeenCalled();
+  });
 
   it("is the missing page when the API says 404, and an error when the API fails", async () => {
     getMatch.mockRejectedValue(new ApiError(404, [{ msg: "Match not found", code: "not_found" }]));
@@ -56,7 +64,7 @@ describe("match page metadata", () => {
         }
       ]
     });
-    const metadata = await generateMetadata({ params: Promise.resolve({ id: 7 }) });
+    const metadata = await generateMetadata({ params: Promise.resolve({ id: "7" }) });
     expect(metadata.title).toContain("Archived A vs Archived B");
     expect(metadata.description).toBe("Archived A vs Archived B");
   });
@@ -79,7 +87,7 @@ describe("match page header", () => {
         { encounter_team_id: 2, slot: 2, name: "Red", tournament_team_id: null, team_facts: {} }
       ]
     });
-    const page = await EncounterPage({ params: Promise.resolve({ id: 3 }) });
+    const page = await EncounterPage({ params: Promise.resolve({ id: "3" }) });
     const html = renderToStaticMarkup(<QueryClientProvider client={new QueryClient()}>{page}</QueryClientProvider>);
     // Past the backdrop, which is the map's own picture: neither team has a logo, so an image here is the mode's badge.
     return html.slice(html.indexOf("<header"));
