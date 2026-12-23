@@ -315,7 +315,7 @@ export default function BalancerPickupListPage() {
         lede={
           rating
             ? t("leaderboard.ranking")
-            : browsable && !totalsFailed && totals
+            : browsable && !totalsFailed && totals && totals.mixes > 0
               ? t("hero.summary", { mixes: totals.mixes, matches: totals.matches, players: totals.players })
               : undefined
         }
