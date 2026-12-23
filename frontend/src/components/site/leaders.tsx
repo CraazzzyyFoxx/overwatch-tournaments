@@ -10,7 +10,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 import { OpenEmptyRow, OpenLoadError } from "./open-layout";
 
-/** One player leaderboard: its head, then the players as rows with a bar against the leader. */
+/** One player leaderboard: its head, then the players as rows with a bar against the leader (a phone keeps the number). */
 interface PlayerBoardSpec {
   title: ReactNode;
   sub?: ReactNode;
@@ -40,11 +40,11 @@ export function PlayerBoard({ board, format }: Readonly<{ board: PlayerBoardSpec
                 href={`/users/${getPlayerSlug(player.name)}`}
                 prefetch={false}
                 title={player.name}
-                className="grid min-h-11 grid-cols-[1.25rem_minmax(0,1fr)_minmax(2.5rem,7.5rem)_3.75rem] items-center gap-3 rounded-[10px] px-2.5 text-ui transition-colors hover:bg-[color:var(--aqt-overlay-3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]"
+                className="grid min-h-11 grid-cols-[1.25rem_minmax(0,1fr)_3.75rem] sm:grid-cols-[1.25rem_minmax(0,1fr)_minmax(2.5rem,7.5rem)_3.75rem] items-center gap-3 rounded-[10px] px-2.5 text-ui transition-colors hover:bg-[color:var(--aqt-overlay-3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]"
               >
                 <span className="text-center text-caption font-semibold tabular-nums text-[color:var(--aqt-fg-faint)]">{index + 1}</span>
                 <PersonLabel display={canonicalDisplay(player.name)} className="font-semibold text-[color:var(--aqt-fg)]" />
-                <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]">
+                <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)] max-sm:hidden">
                   <span className="block h-full rounded-full bg-[color:var(--aqt-teal)]" style={{ width: `${(player.value / leader) * 100}%` }} />
                 </span>
                 <span className="whitespace-nowrap text-right font-semibold tabular-nums text-[color:var(--aqt-fg)]">

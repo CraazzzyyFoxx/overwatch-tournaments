@@ -1,3 +1,4 @@
+import { formatSeconds, type NumberFormatter } from "@/lib/format";
 import { getSocialProviderConfig } from "@/lib/social/providers";
 import type { StreamEntry, StreamPlatform } from "@/types/stream.types";
 
@@ -189,7 +190,7 @@ export function sortStreamsByAudience(entries: readonly StreamEntry[]): StreamEn
  * How long the channel has been on air, as `3h 12m` / `47m`, or `null` when
  * the poller has not stamped `started_at` (or stamped something unparseable).
  *
- * Coarser than `formatSeriesClock`: seconds on an uptime tick over would just
+ * To the minute, unlike `formatLength`: seconds on an uptime tick over would just
  * be a number that changes while you read it. Anything under a minute reads as
  * `0m` rather than `null` — the channel IS live, it just started.
  *
@@ -202,19 +203,14 @@ export function sortStreamsByAudience(entries: readonly StreamEntry[]): StreamEn
  */
 export function formatStreamUptime(
   startedAt: string | null | undefined,
-  units: { h: string; m: string },
+  format: NumberFormatter,
   now: number | null
 ): string | null {
   if (!startedAt || now == null) {
     return null;
   }
   const start = Date.parse(startedAt);
-  if (!Number.isFinite(start)) {
-    return null;
-  }
-  const minutes = Math.max(0, Math.floor((now - start) / 60_000));
-  const hours = Math.floor(minutes / 60);
-  return hours > 0 ? `${hours}${units.h} ${minutes % 60}${units.m}` : `${minutes}${units.m}`;
+  return Number.isFinite(start) ? formatSeconds(format, (now - start) / 1000) : null;
 }
 
 /**
@@ -233,7 +229,7 @@ export function twitchVodUrl(vodId: string, seconds: number): string {
 
 /**
  * A moment of a past broadcast as the player's own clock shows it:
- * `2710` → `0:45:10`. Not `formatSeriesClock`: this is a position to seek to,
+ * `2710` → `0:45:10`. Not `formatLength`: this is a position to seek to,
  * read against Twitch's scrubber, not a duration.
  */
 export function formatVodClock(seconds: number): string {

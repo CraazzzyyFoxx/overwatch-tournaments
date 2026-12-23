@@ -1,4 +1,4 @@
-import { formatPercent } from "@/lib/format";
+import { formatCompact, formatDecimal, type NumberFormatter } from "@/lib/format";
 import type { CharacterLeaderboardEntry } from "@/types/statistics.types";
 
 export type StatKey = string;
@@ -31,7 +31,7 @@ export interface StatColumnDef {
   labelKey: StatLabelKey;
   /** Lower is better (deaths, damage taken): the natural order is ascending. */
   ascending: boolean;
-  formatValue: (v: number) => string;
+  formatValue: (format: NumberFormatter, v: number) => string;
   getValue: (e: CharacterLeaderboardEntry) => number;
 }
 
@@ -41,11 +41,12 @@ const _k =
     e[field] as number;
 
 const _fmt = {
-  count: (v: number) => v.toFixed(2),
-  large: (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toFixed(0)),
+  count: (format: NumberFormatter, v: number) => formatDecimal(format, v),
+  large: (format: NumberFormatter, v: number) => (v >= 1000 ? formatCompact(format, v) : formatDecimal(format, v, 0)),
   /** The API reports accuracy as a fraction (0.32), not as percent points. */
-  pct:   (v: number) => formatPercent(v, 1),
-  ratio: (v: number) => v.toFixed(2),
+  pct: (format: NumberFormatter, v: number) =>
+    format.number(v, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }),
+  ratio: (format: NumberFormatter, v: number) => formatDecimal(format, v),
 } as const;
 
 export const COL: Record<string, StatColumnDef> = {

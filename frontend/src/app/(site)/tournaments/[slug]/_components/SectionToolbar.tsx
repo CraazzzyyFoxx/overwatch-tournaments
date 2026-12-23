@@ -55,7 +55,7 @@ export function SectionToolbar({
         className
       )}
     >
-      <div className="peer flex min-w-0 max-w-full basis-full gap-1.75 overflow-x-auto overflow-y-hidden overscroll-x-contain py-0.5 [scrollbar-width:thin] empty:hidden max-sm:[&:not(:has(>:not(.hidden)))]:hidden *:flex-none sm:flex-1 sm:basis-auto [&>[role=group]+[role=group]]:border-s [&>[role=group]+[role=group]]:ps-1.75">
+      <div className="scroll-more peer flex min-w-0 max-w-full basis-full gap-1.75 overflow-x-auto overflow-y-hidden overscroll-x-contain py-0.5 [scrollbar-width:thin] empty:hidden max-sm:[&:not(:has(>:not(.hidden)))]:hidden *:flex-none sm:flex-1 sm:basis-auto [&>[role=group]+[role=group]]:border-s [&>[role=group]+[role=group]]:ps-1.75">
         {children}
       </div>
       {end || view ? (

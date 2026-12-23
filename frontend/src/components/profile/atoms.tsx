@@ -3,18 +3,16 @@ import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { Card, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
-import { ResTag } from "@/components/match/cells";
+import { ResTag, type ResTagKind } from "@/components/match/cells";
 
 // ─── Profile-only atoms (no cross-page consumer; kept local) ──────────────────
 
-export type FormResult = "W" | "L" | "D";
-
-export const FormStreak = ({ results, className }: { results: FormResult[]; className?: string }) => {
+export const FormStreak = ({ results, className }: { results: ResTagKind[]; className?: string }) => {
   const t = useTranslations();
   return (
-    <span className={cn("inline-flex gap-[3px]", className)} aria-label={t("users.profile.atoms.recentForm")}>
-      {results.map((r, i) => (
-        <ResTag key={i} kind={r === "W" ? "w" : r === "L" ? "l" : "d"} />
+    <span role="group" className={cn("inline-flex flex-wrap gap-[3px]", className)} aria-label={t("users.profile.atoms.recentForm")}>
+      {results.map((kind, i) => (
+        <ResTag key={i} kind={kind} />
       ))}
     </span>
   );
@@ -41,7 +39,7 @@ interface CardSurfaceProps {
 
 /** The "All N →" link in a `CardSurface` head: plain mixed-case teal caption text. */
 export const CARD_HEAD_LINK =
-  "inline-flex items-center gap-1 whitespace-nowrap text-caption font-medium text-[color:var(--aqt-teal)] underline-offset-3 hover:underline";
+  "inline-flex min-h-6 items-center gap-1 whitespace-nowrap text-caption font-medium text-[color:var(--aqt-teal)] underline-offset-3 hover:underline";
 
 /**
  * The profile's one level of framing. The title is a mixed-case section
@@ -69,14 +67,15 @@ export const CardSurface = ({
             headerClassName
           )}
         >
-          <div className="flex min-w-0 items-baseline gap-3">
+          {/* A narrow card wraps its head: a cut-off title or subtitle has nowhere to be read in full. */}
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-0.5">
             {title !== undefined ? (
-              <CardTitle asChild className="truncate font-display text-[color:var(--aqt-fg)]">
+              <CardTitle asChild className="font-display text-[color:var(--aqt-fg)]">
                 <TitleTag>{title}</TitleTag>
               </CardTitle>
             ) : null}
             {subtitle !== undefined ? (
-              <span className="truncate font-[family-name:var(--aqt-data)] text-label text-[color:var(--aqt-fg-dim)]">
+              <span className="font-[family-name:var(--aqt-data)] text-label text-[color:var(--aqt-fg-dim)]">
                 {subtitle}
               </span>
             ) : null}
@@ -131,7 +130,10 @@ export const ProfileStat = ({
   </div>
 );
 
-/** One cell of a dossier's hairline summary strip: uppercase label over an Onest figure. `color` encodes quality. */
+/**
+ * One cell of a dossier's hairline summary strip: uppercase label over an Onest figure. `color` encodes quality.
+ * In the strip's two columns the left one draws no divider.
+ */
 export const SummaryCellBox = ({
   label,
   value,
@@ -141,7 +143,7 @@ export const SummaryCellBox = ({
   value: React.ReactNode;
   color?: string;
 }) => (
-  <div className="flex flex-col gap-1 border-l border-[color:var(--aqt-border)] px-3 py-2.5 first:border-l-0">
+  <div className="flex flex-col gap-1 border-l border-[color:var(--aqt-border)] px-3 py-2.5 first:border-l-0 @max-[540px]:odd:border-l-0">
     <Eyebrow className="aqt-tnum">{label}</Eyebrow>
     <span className="aqt-display aqt-tnum text-base font-bold leading-none" style={{ color: color ?? "var(--aqt-fg)" }}>
       {value}

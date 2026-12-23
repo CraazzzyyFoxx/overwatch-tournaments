@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import DivisionIcon from "@/components/DivisionIcon";
 import PlayerName from "@/components/PlayerName";
 import { TableCell, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import { useFormatter } from "@/lib/datetime/client";
 import { getDivisionLabel } from "@/lib/divisions/grid";
 import { formatSeconds } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -75,6 +76,7 @@ const LeaderboardRow = ({
   onHoverUser
 }: LeaderboardRowProps) => {
   const t = useTranslations();
+  const format = useFormatter();
   const bg = isHighlighted ? ROW_HIGHLIGHT : ROW_BG;
 
   return (
@@ -96,7 +98,7 @@ const LeaderboardRow = ({
           {entry.games_played}
         </span>
         <span className="block text-label tabular-nums text-[color:var(--aqt-fg-faint)]">
-          {formatSeconds(entry.playtime_seconds)}
+          {formatSeconds(format, entry.playtime_seconds)}
         </span>
       </TableCell>
       {cells.map(({ def, sorted }, i) => {
@@ -105,7 +107,7 @@ const LeaderboardRow = ({
         return (
           <TableCell
             key={`${def.key}-${i}`}
-            title={t("users.heroesCompare.table.beats", { value: Math.round(share * 100) })}
+            title={t("users.heroesCompare.table.beats", { value: share })}
             className={cn(CELL, "text-center", isHighlighted && ROW_HIGHLIGHT)}
           >
             <span
@@ -114,7 +116,7 @@ const LeaderboardRow = ({
                 HEAT[heatTier(share)]
               )}
             >
-              {def.formatValue(value)}
+              {def.formatValue(format, value)}
             </span>
           </TableCell>
         );

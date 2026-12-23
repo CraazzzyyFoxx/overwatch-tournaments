@@ -3,8 +3,8 @@
 // The mix directory is a directory surface: it shows every game under `?discipline=all` and one game under a
 // concrete choice, and the open mixes, the history, the scoreboard and the creation form all follow that one resolved
 // choice. Pinned here: the requested game reaches every list read (and is part of its key, so a game's rows never
-// serve another's), an invalid choice makes no read at all, creating a mix names its game, and `?view=rating` swaps
-// the directory for the full scoreboard.
+// serve another's), an invalid choice makes no read at all, creating a mix names its game, a mix nobody closed is
+// history and not "now", and `?view=rating` is the full scoreboard alone.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
@@ -16,12 +16,14 @@ import { navigation } from "@/test/url-navigation";
 import { disciplineServiceMock } from "@/test/discipline-metadata";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
-import type {
-  CustomGameListItem,
-  MixListFilter,
-  MixListPage,
-  MixMemberStats
+import {
+  customGameKeys,
+  type CustomGameListItem,
+  type MixListFilter,
+  type MixListPage,
+  type MixMemberStats
 } from "@/services/custom-game.service";
+import { OPEN_MIXES } from "./pickup-chrome";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -33,16 +35,23 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), stats: vi.fn(), create: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), stats: vi.fn(), create: vi.fn(), close: vi.fn() }));
 
 vi.mock("next/navigation", async () => (await import("@/test/url-navigation")).nextNavigationMock);
 vi.mock("@/services/discipline.service", () => disciplineServiceMock);
-vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ canAccessPermission: () => true }) }));
+vi.mock("@/hooks/usePermissions", () => ({
+  usePermissions: () => ({ canAccessPermission: () => true, isSuperuser: false })
+}));
+vi.mock("@/hooks/useCatalogEntities", () => ({ useCatalogEntities: () => ({ data: [], isPending: false }) }));
 vi.mock("@/services/custom-game.service", async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
-    customGameService: { list: mocks.list, stats: mocks.stats, create: mocks.create }
+    customGameService: {
+      ...mocks,
+      getById: async () => ({ lobbies: [], players: [], roster_shape: null }),
+      getMySeat: async () => ({ seat: null, policy: { can_join: false, join_blocker: "signup_closed" } })
+    }
   };
 });
 
@@ -59,9 +68,11 @@ function mix(id: number, discipline: string, name: string): CustomGameListItem {
     name,
     status: "draft",
     settings: { points_per_win: 0, team_names: {}, workspace_discord_channel_id: null },
-    created_at: "2026-01-02T00:00:00Z",
+    created_at: new Date(Date.now() - 3_600_000).toISOString(),
     lobby_count: 1,
-    lobbies: [{ lobby_index: 0, selected_variant_index: 0, next_map_id: null, balanced_at: null }],
+    lobbies: [
+      { lobby_index: 0, selected_variant_index: 0, next_map_id: null, balanced_at: null, live_encounter_id: null }
+    ],
     self_signup: "closed",
     self_role_edit: false,
     roster_shape: null,
@@ -79,7 +90,7 @@ const LOL_MIX = mix(2, "lol", "Rift night");
 
 const mounts: { root: Root; container: HTMLDivElement }[] = [];
 
-async function mountPage(url: string) {
+async function mountPage(url: string, client = new QueryClient({ defaultOptions: { queries: { retry: false } } })) {
   navigation.reset(url);
   const container = document.createElement("div");
   document.body.appendChild(container);
@@ -87,7 +98,7 @@ async function mountPage(url: string) {
   mounts.push({ root, container });
   await act(async () => {
     root.render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
           <BalancerPickupListPage />
         </NextIntlClientProvider>
@@ -141,7 +152,11 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const rows = (container: ParentNode) => [...container.querySelectorAll("li a")].map((link) => link.textContent ?? "");
+/** Every mix on the page, wherever it stands: the stage, the other open ones, the history. */
+const mixes = (container: ParentNode) =>
+  [...new Set([...container.querySelectorAll('a[href^="/balancer/mix/"]')].map((link) => link.closest("li, article")))]
+    .map((block) => block?.textContent ?? "")
+    .join("|");
 const lists = () => mocks.list.mock.calls.map((call) => [call[0], call[1], call[2].status]);
 
 describe("mix directory browsing game", () => {
@@ -153,10 +168,9 @@ describe("mix directory browsing game", () => {
       [1, null, "history"]
     ]);
     expect(mocks.stats.mock.calls.map((call) => call[2])).toEqual([undefined]);
-    const text = rows(container).join("|");
-    expect(text).toContain("Overwatch night");
-    expect(text).toContain("Rift night");
-    expect(text).toContain("League of Legends");
+    expect(mixes(container)).toContain("Overwatch night");
+    expect(mixes(container)).toContain("Rift night");
+    expect(mixes(container)).toContain("League of Legends");
   });
 
   it("narrows the list and the scoreboard to the chosen game", async () => {
@@ -167,26 +181,26 @@ describe("mix directory browsing game", () => {
       [1, "lol", "history"]
     ]);
     expect(mocks.stats.mock.calls.map((call) => call[2])).toEqual(["lol"]);
-    expect(rows(container).join("|")).toContain("Rift night");
-    expect(rows(container).join("|")).not.toContain("Overwatch night");
+    expect(mixes(container)).toContain("Rift night");
+    expect(mixes(container)).not.toContain("Overwatch night");
   });
 
   it("never shows the previous game's rows for the next one", async () => {
     const pending = Promise.withResolvers<MixListPage>();
     const container = await mountPage("/balancer/mix?discipline=overwatch");
-    expect(rows(container).join("|")).toContain("Overwatch night");
+    expect(mixes(container)).toContain("Overwatch night");
 
     mocks.list.mockImplementationOnce(() => pending.promise);
     await act(async () => navigation.push("/balancer/mix?discipline=lol"));
     await settle();
 
     // The LoL read is still in flight: the OW rows must not stand in for it.
-    expect(rows(container).join("|")).not.toContain("Overwatch night");
+    expect(mixes(container)).not.toContain("Overwatch night");
     expect(container.querySelector('[role="status"]')?.textContent).toContain("Loading");
 
     await act(async () => pending.resolve({ items: [LOL_MIX], next_before_id: null }));
     await settle();
-    expect(rows(container).join("|")).toContain("Rift night");
+    expect(mixes(container)).toContain("Rift night");
   });
 
   it("makes no read for an invalid game and names it", async () => {
@@ -195,7 +209,7 @@ describe("mix directory browsing game", () => {
     expect(mocks.list).not.toHaveBeenCalled();
     expect(mocks.stats).not.toHaveBeenCalled();
     expect(container.textContent).toContain("chess");
-    expect(rows(container)).toEqual([]);
+    expect(mixes(container)).toBe("");
   });
 
   it("creates a mix for the directory's game", async () => {
@@ -225,11 +239,62 @@ describe("mix directory browsing game", () => {
       [1, "lol", "history"]
     ]);
     expect(navigation.replaces).toEqual([]);
-    expect(rows(container).join("|")).toContain("Rift night");
-    expect(rows(container).join("|")).not.toContain("League of Legends");
+    expect(mixes(container)).toContain("Rift night");
+    expect(mixes(container)).not.toContain("League of Legends");
   });
 
-  it("swaps the directory for the full scoreboard under ?view=rating", async () => {
+  it("does not call a mix its host never closed current, and lets the host close it", async () => {
+    const left = {
+      ...mix(3, "lol", "Left open"),
+      host_user_id: 9,
+      created_at: new Date(Date.now() - 60 * 86_400_000).toISOString()
+    };
+    mocks.list.mockImplementation(async (_workspaceId: number, _discipline: string | null, filter: MixListFilter) => ({
+      items: filter.status === "open" ? [left] : [],
+      next_before_id: null
+    }));
+    mocks.close.mockReset().mockResolvedValue({ ...left, status: "completed" });
+    useAuthProfileStore.setState({
+      status: "authenticated",
+      user: { id: 9, username: "host", workspaces: [], linkedPlayers: [] } as never
+    });
+    const container = await mountPage("/balancer/mix?discipline=lol");
+
+    // The stage is gone; the row says why the mix is in the history.
+    expect(container.querySelector("article")).toBeNull();
+    expect(mixes(container)).toContain("never closed");
+    const press = async (scope: ParentNode, label: string) => {
+      await act(async () => {
+        [...scope.querySelectorAll("button")].find((button) => button.textContent?.trim() === label)?.click();
+      });
+      await settle();
+    };
+    await press(container, "Close");
+    await press(document.body, "Yes, close it");
+    expect(mocks.close).toHaveBeenCalledWith(1, 3);
+  });
+
+  it("moves a mix into the history once its host closes it, with nobody telling the page", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 60_000 } } });
+    const container = await mountPage("/balancer/mix?discipline=lol", client);
+    expect(container.querySelector("article")?.textContent).toContain("Rift night");
+
+    const closed = { ...LOL_MIX, status: "completed", matches_count: 2, last_match_at: new Date().toISOString() };
+    mocks.list.mockImplementation(async (_workspaceId: number, _discipline: string | null, filter: MixListFilter) => ({
+      items: filter.status === "open" ? [] : [closed],
+      next_before_id: null
+    }));
+    mocks.stats.mockClear();
+    // What the minute's poll does: only the open list is asked for.
+    await act(async () => client.refetchQueries({ queryKey: customGameKeys.list(1, "lol", OPEN_MIXES), exact: true }));
+    await settle();
+
+    expect(container.querySelector('li a[href="/balancer/mix/2"]')?.closest("li")?.textContent).toContain("matches");
+    expect(container.querySelector("article")?.textContent).toContain("The last mix was");
+    expect(mocks.stats).toHaveBeenCalled();
+  });
+
+  it("shows the full scoreboard alone under ?view=rating, one step from the mixes", async () => {
     const aria: MixMemberStats = {
       workspace_member_id: 3,
       display_name: "Aria",
@@ -247,9 +312,11 @@ describe("mix directory browsing game", () => {
       by_role: null
     };
     mocks.stats.mockResolvedValue({ since: null, members: [aria], mixes: 2, matches: 9 });
-    const container = await mountPage("/balancer/mix?view=rating");
+    const container = await mountPage("/balancer/mix?view=rating&discipline=lol");
 
-    expect(container.querySelector('[aria-current="page"]')?.textContent).toBe("Leaderboard");
+    expect(container.querySelector("h1")?.textContent).toBe("Leaderboard");
+    expect(container.querySelector('a[href="/balancer/mix?discipline=lol"]')?.textContent).toBe("Mixes");
+    expect(mocks.list).not.toHaveBeenCalled();
     expect([...container.querySelectorAll("tbody tr")].map((row) => row.textContent)).toEqual([
       expect.stringContaining("Aria")
     ]);

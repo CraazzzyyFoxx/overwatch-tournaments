@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { NextIntlClientProvider } from "next-intl";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import messages from "@/i18n/messages/en.json";
 import type { SeriesSlot } from "@/lib/encounter/detail";
 import type { Encounter, EncounterGameWithMap, Match } from "@/types/encounter.types";
 import EncounterMapRow from "./EncounterMapRow";
@@ -58,13 +60,9 @@ function render(value: SeriesSlot) {
   root = createRoot(host);
   act(() =>
     root?.render(
-      <EncounterMapRow
-        slot={value}
-        names={{ one: "INDIGO", two: "ShaMan" }}
-        teams={teams}
-        series={[]}
-        clockUnits={{ h: "h", m: "m", s: "s" }}
-      />
+      <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+        <EncounterMapRow slot={value} names={{ one: "INDIGO", two: "ShaMan" }} teams={teams} series={[]} />
+      </NextIntlClientProvider>
     )
   );
   return host;

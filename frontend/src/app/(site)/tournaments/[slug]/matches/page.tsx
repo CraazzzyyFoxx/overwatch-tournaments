@@ -1,3 +1,4 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentEncountersPage from "@/app/(site)/tournaments/[slug]/_views/TournamentEncountersPage";
 import { tournamentEncountersQueryOptions } from "@/lib/tournament/encounters-query";
@@ -5,6 +6,8 @@ import { tournamentEncountersQueryOptions } from "@/lib/tournament/encounters-qu
 type TournamentMatchesPageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("matches");
 
 /**
  * Prefetches the whole match list with its maps — the section IS that list, in

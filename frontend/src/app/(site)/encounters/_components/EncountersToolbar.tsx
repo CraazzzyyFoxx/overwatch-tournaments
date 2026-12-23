@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { ChartColumn, List, X } from "lucide-react";
 
 import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
@@ -16,7 +17,6 @@ import type { LookupItem } from "@/types/pagination.types";
 import {
   CLOSENESS_STEPS,
   DEFAULT_FILTERS,
-  formatPercent,
   QUICK_FILTERS,
   type EncounterFilterState,
   type EncounterStatus,
@@ -46,15 +46,20 @@ function useClosenessLabel() {
 
 /** Phones get 40px targets; from `md` the row is the shared 32px toolbar height. */
 const TOUCH = "max-md:h-10";
+/**
+ * A phone's row that scrolls sideways instead of wrapping, out to the screen's edge, so a control it cuts reads as
+ * "more". The padding is the focus ring's: a scroller clips what it cannot hold.
+ */
+const STRIP =
+  "scroll-more min-w-0 [scrollbar-width:none] max-md:-my-1 max-md:-ml-4 max-md:overflow-x-auto max-md:py-1 max-md:pl-4 [&::-webkit-scrollbar]:hidden";
 
 /**
- * The one toolbar: status segments with the filtered overview's counts, the scoping selects (the tournament
- * picker is one game's, so under every game the scope hint stands in for it), search, sort, «Подборки» and the
- * list/summary switch. Sticky under the site header from `md` up; on a phone it would eat half the viewport.
+ * The one toolbar: status segments with the filtered overview's counts, the list/summary switch, the scoping selects
+ * (the tournament picker is one game's, so under every game the scope hint stands in for it), «Подборки», sort and
+ * search. Sticky under the site header from `md` up; on a phone it would eat too much of the viewport.
  *
- * From `md` it is two rows: what is shown (segments … presets, view) over how it is narrowed (selects … search,
- * sort). On a phone the same controls stack as one grid column, the last row holding sort, presets and the view
- * toggle; the row wrappers dissolve (`contents`) there and `order` places them.
+ * What is shown stands over how it is narrowed; a phone gives the search a third row. The DOM order is the drawn one
+ * at every width, so Tab never jumps between the rows.
  */
 export function EncountersToolbar({
   controls,
@@ -86,64 +91,57 @@ export function EncountersToolbar({
     filters.best_of != null && !BEST_OF.includes(filters.best_of) ? [...BEST_OF, filters.best_of] : BEST_OF;
 
   return (
-    <div className="z-30 -mx-4 bg-[color:var(--aqt-bg)]/95 px-4 py-2 backdrop-blur md:sticky md:top-[var(--aqt-header-h)] md:-mx-6 md:px-6 xl:-mx-10 xl:px-10">
-        <section
-          aria-label={t("encounters.toolbar.label")}
-          className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-2 md:flex md:flex-col md:items-stretch"
-        >
-          <div className="contents md:flex md:flex-wrap md:items-center md:gap-2">
-            {/* Phone: one horizontally scrollable row rather than segments wrapping under each other. */}
-            <div className="min-w-0 overflow-x-auto [scrollbar-width:none] max-md:order-1 max-md:col-span-3 [&::-webkit-scrollbar]:hidden md:mx-0 md:overflow-visible md:px-0">
-              <ToggleGroup
-                variant="pill"
-                size="sm"
-                value={filters.status ?? "all"}
-                onValueChange={(value) => patchFilters({ status: value === "all" ? null : (value as EncounterStatus) })}
-                aria-label={t("common.status")}
-                className="w-max"
-              >
-                {SEGMENTS.map((segment) => {
-                  const count = counts?.[segment.value];
-                  return (
-                    <ToggleGroupItem key={segment.value} value={segment.value} className={`group gap-1.5 ${TOUCH}`}>
-                      {t(segment.label)}
-                      {count == null ? null : (
-                        <span className="tabular-nums text-[color:var(--aqt-fg-faint)] group-data-[state=on]:text-current">
-                          {format.number(count)}
-                        </span>
-                      )}
-                    </ToggleGroupItem>
-                  );
-                })}
-              </ToggleGroup>
-            </div>
-            <EncountersPresets
-              controls={controls}
-              counts={counts}
-              triggerClassName={`${TOUCH} max-md:order-6 md:ml-auto`}
-            />
-            {/* A phone row of its own with «Подборки»: room for the labels. */}
-            <div className="max-md:order-7 max-md:col-span-2">
-              <ToggleGroup
-                variant="pill"
-                size="sm"
-                value={controls.view}
-                onValueChange={(value) => controls.setView(value as EncountersView)}
-                aria-label={t("encounters.toolbar.view.label")}
-              >
-                <ToggleGroupItem value="list" className={`gap-1.5 ${TOUCH}`}>
-                  <List aria-hidden width={14} height={14} />
-                  <span>{t("encounters.toolbar.view.list")}</span>
-                </ToggleGroupItem>
-                <ToggleGroupItem value="insights" className={`gap-1.5 ${TOUCH}`}>
-                  <ChartColumn aria-hidden width={14} height={14} />
-                  <span>{t("encounters.toolbar.view.insights")}</span>
-                </ToggleGroupItem>
-              </ToggleGroup>
-            </div>
+    <div
+      data-pinned=""
+      className="z-30 -mx-4 bg-[color:var(--aqt-bg)]/95 px-4 py-2 backdrop-blur md:sticky md:top-[var(--aqt-header-h)] md:-mx-6 md:px-6 xl:-mx-10 xl:px-10"
+    >
+      <section aria-label={t("encounters.toolbar.label")} className="flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <div className={STRIP}>
+            <ToggleGroup
+              variant="pill"
+              size="sm"
+              value={filters.status ?? "all"}
+              onValueChange={(value) => patchFilters({ status: value === "all" ? null : (value as EncounterStatus) })}
+              aria-label={t("common.status")}
+              className="w-max"
+            >
+              {SEGMENTS.map((segment) => {
+                const count = counts?.[segment.value];
+                return (
+                  <ToggleGroupItem key={segment.value} value={segment.value} className={`group gap-1.5 ${TOUCH}`}>
+                    {t(segment.label)}
+                    {count == null ? null : (
+                      <span className="tabular-nums text-[color:var(--aqt-fg-faint)] group-data-[state=on]:text-current">
+                        {format.number(count)}
+                      </span>
+                    )}
+                  </ToggleGroupItem>
+                );
+              })}
+            </ToggleGroup>
           </div>
+          <ToggleGroup
+            variant="pill"
+            size="sm"
+            value={controls.view}
+            onValueChange={(value) => controls.setView(value as EncountersView)}
+            aria-label={t("encounters.toolbar.view.label")}
+            className="ml-auto shrink-0"
+          >
+            <ToggleGroupItem value="list" className={`gap-1.5 ${TOUCH}`}>
+              <List aria-hidden width={14} height={14} />
+              <span className="max-md:sr-only">{t("encounters.toolbar.view.list")}</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value="insights" className={`gap-1.5 ${TOUCH}`}>
+              <ChartColumn aria-hidden width={14} height={14} />
+              <span className="max-md:sr-only">{t("encounters.toolbar.view.insights")}</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+        </div>
 
-          <div className="contents md:flex md:flex-wrap md:items-center md:gap-2">
+        <div className="flex flex-col gap-2 md:flex-row md:flex-wrap md:items-center">
+          <div className={cn(STRIP, "flex gap-2 max-md:-mr-4 max-md:pr-4 md:contents")}>
             {gameBound ? (
               <FilterSelect
                 label={t("common.tournament")}
@@ -153,49 +151,38 @@ export function EncountersToolbar({
                   ["all", t("encounters.toolbar.tournamentAny")],
                   ...tournaments.map((item): [string, string] => [String(item.id), item.name])
                 ]}
-                className="max-md:order-2 max-md:col-span-3"
               />
             ) : (
-              <GameFilterHint className={`shrink-0 max-md:order-2 max-md:col-span-3 ${TOUCH}`} />
+              <GameFilterHint className={`max-w-none shrink-0 ${TOUCH}`} />
             )}
-            {/* Two equal columns on a phone; at `md` the wrapper dissolves into the row. */}
-            <div className="grid grid-cols-2 gap-2 max-md:order-3 max-md:col-span-3 md:contents">
-              <FilterSelect
-                label={t("encounters.toolbar.format")}
-                value={filters.best_of == null ? "all" : String(filters.best_of)}
-                onValueChange={(value) => patchFilters({ best_of: value === "all" ? null : Number(value) })}
-                items={[
-                  ["all", t("encounters.toolbar.formatAny")],
-                  ...bestOfItems.map((count): [string, string] => [
-                    String(count),
-                    t("encounters.toolbar.formatValue", { count })
-                  ])
-                ]}
-              />
-              <FilterSelect
-                label={t("encounters.toolbar.closeness")}
-                value={closenessValue}
-                onValueChange={(value) => {
-                  const [min, max] = value === "all" ? ["", ""] : value.split(":");
-                  patchFilters({ closeness_min: min ? Number(min) : null, closeness_max: max ? Number(max) : null });
-                }}
-                items={[
-                  ["all", t("encounters.toolbar.closenessAny")],
-                  ...closenessItems.map((key): [string, string] => {
-                    const [min, max] = key.split(":");
-                    return [key, closenessLabel(min ? Number(min) : null, max ? Number(max) : null)];
-                  })
-                ]}
-              />
-            </div>
-            <SearchField
-              value={controls.searchValue}
-              onValueChange={controls.setSearchValue}
-              label={t("encounters.toolbar.searchLabel")}
-              placeholder={t("encounters.toolbar.searchPlaceholder")}
-              containerClassName="max-md:order-4 max-md:col-span-3 md:ml-auto md:min-w-[10rem] md:max-w-sm md:flex-1"
-              className={TOUCH}
+            <FilterSelect
+              label={t("encounters.toolbar.format")}
+              value={filters.best_of == null ? "all" : String(filters.best_of)}
+              onValueChange={(value) => patchFilters({ best_of: value === "all" ? null : Number(value) })}
+              items={[
+                ["all", t("encounters.toolbar.formatAny")],
+                ...bestOfItems.map((count): [string, string] => [
+                  String(count),
+                  t("encounters.toolbar.formatValue", { count })
+                ])
+              ]}
             />
+            <FilterSelect
+              label={t("encounters.toolbar.closeness")}
+              value={closenessValue}
+              onValueChange={(value) => {
+                const [min, max] = value === "all" ? ["", ""] : value.split(":");
+                patchFilters({ closeness_min: min ? Number(min) : null, closeness_max: max ? Number(max) : null });
+              }}
+              items={[
+                ["all", t("encounters.toolbar.closenessAny")],
+                ...closenessItems.map((key): [string, string] => {
+                  const [min, max] = key.split(":");
+                  return [key, closenessLabel(min ? Number(min) : null, max ? Number(max) : null)];
+                })
+              ]}
+            />
+            <EncountersPresets controls={controls} counts={counts} triggerClassName={`shrink-0 ${TOUCH}`} />
             {/* «Предстоят» always reads soonest first: the select says so instead of offering an order it ignores. */}
             <FilterSelect
               label={t("common.sortBy")}
@@ -210,10 +197,18 @@ export function EncountersToolbar({
                       ["closeness", t("encounters.toolbar.sort.closeness")]
                     ]
               }
-              className="max-md:order-5 max-md:col-span-3"
             />
           </div>
-        </section>
+          <SearchField
+            value={controls.searchValue}
+            onValueChange={controls.setSearchValue}
+            label={t("encounters.toolbar.searchLabel")}
+            placeholder={t("encounters.toolbar.searchPlaceholder")}
+            containerClassName="md:ml-auto md:min-w-[10rem] md:max-w-sm md:flex-1"
+            className={TOUCH}
+          />
+        </div>
+      </section>
     </div>
   );
 }
@@ -223,23 +218,20 @@ function FilterSelect({
   value,
   onValueChange,
   items,
-  disabled,
-  className
+  disabled
 }: Readonly<{
   label: string;
   value: string;
   onValueChange: (value: string) => void;
   items: [string, string][];
   disabled?: boolean;
-  className?: string;
 }>) {
   return (
     <Select value={value} onValueChange={onValueChange} disabled={disabled}>
       <SelectTrigger
         size="sm"
         variant="surface"
-        // A phone's grid cell sets the width; from `md` the trigger takes its label's.
-        className={cn("gap-1.5 md:w-auto md:max-w-[220px] md:flex-none", TOUCH, className)}
+        className={`w-auto max-w-[220px] flex-none gap-1.5 ${TOUCH}`}
         aria-label={label}
       >
         {/* Unset, a filter names its dimension ("Формат"); the list's first item still reads "Любой формат". */}

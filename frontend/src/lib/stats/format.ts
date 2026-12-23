@@ -13,11 +13,13 @@ export interface StatFormatter {
 /** A missing or non-finite value. Zero is a real value and never prints this. */
 const MISSING = "—";
 
-function formatDuration(secondsRaw: number): string {
+function formatDuration(formatter: StatFormatter, secondsRaw: number): string {
   const seconds = Math.max(0, Math.floor(secondsRaw));
-  const m = Math.floor(seconds / 60);
-  const s = seconds % 60;
-  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+  const unit = (value: number, name: "minute" | "second") =>
+    formatter.number(value, { style: "unit", unit: name, unitDisplay: "narrow" }).replace(" ", "\u00a0");
+  return seconds < 60
+    ? unit(seconds, "second")
+    : `${unit(Math.floor(seconds / 60), "minute")} ${unit(seconds % 60, "second")}`;
 }
 
 /**
@@ -36,9 +38,11 @@ export function formatStat(
   const num = (v: number) => formatter.number(v, { maximumFractionDigits: 2 });
   switch (def.value_format) {
     case "percent":
-      return value > 1.0001 ? MISSING : `${(value * 100).toFixed(1)}%`;
+      return value > 1.0001
+        ? MISSING
+        : formatter.number(value, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 });
     case "duration":
-      return formatDuration(value);
+      return formatDuration(formatter, value);
     case "decimal":
       return num(Number(value.toFixed(2)));
     case "integer":

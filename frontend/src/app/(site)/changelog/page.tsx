@@ -58,7 +58,7 @@ export default async function ChangelogPage() {
                 {release.title[lang]}
               </h2>
               <Content components={changelogComponents} />
-              <Button variant="outline" asChild className="mt-10">
+              <Button variant="outline" asChild className="mt-10 h-auto min-h-9 max-w-full whitespace-normal">
                 <a href={`${REPO_URL}/releases/tag/${id}`} target="_blank" rel="noreferrer">
                   {t("fullLog")}
                   <ArrowUpRight aria-hidden />

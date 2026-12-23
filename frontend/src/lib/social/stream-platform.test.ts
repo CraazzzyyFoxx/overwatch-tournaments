@@ -11,6 +11,7 @@
 // and the clock is nullable by design (see `useMinuteClock`).
 import { describe, expect, it } from "vitest";
 
+import { formatterFor } from "@/lib/datetime/formatter";
 import type { StreamEntry } from "@/types/stream.types";
 
 import {
@@ -38,7 +39,7 @@ function entry(overrides: Partial<StreamEntry> = {}): StreamEntry {
   };
 }
 
-const UNITS = { h: "h", m: "m" };
+const EN = formatterFor("en", "UTC");
 
 describe("sortStreamsByAudience", () => {
   it("puts the busiest channel first", () => {
@@ -95,34 +96,34 @@ describe("formatStreamUptime", () => {
   const startedMs = Date.parse(started);
 
   it("reads hours and minutes past the hour", () => {
-    expect(formatStreamUptime(started, UNITS, startedMs + 3 * 3_600_000 + 12 * 60_000)).toBe("3h 12m");
+    expect(formatStreamUptime(started, EN, startedMs + 3 * 3_600_000 + 12 * 60_000)).toBe("3h 12m");
   });
 
   it("drops the hour segment under an hour", () => {
-    expect(formatStreamUptime(started, UNITS, startedMs + 47 * 60_000)).toBe("47m");
+    expect(formatStreamUptime(started, EN, startedMs + 47 * 60_000)).toBe("47m");
   });
 
   // The channel IS live; it just started. `null` here would read as "no data".
   it("reports a just-started channel as zero minutes, not nothing", () => {
-    expect(formatStreamUptime(started, UNITS, startedMs + 5_000)).toBe("0m");
+    expect(formatStreamUptime(started, EN, startedMs + 5_000)).toBe("0m");
   });
 
   // The poller's clock and the browser's disagree by seconds routinely; a
   // negative duration on screen would be a bug report.
   it("clamps a start in the future to zero", () => {
-    expect(formatStreamUptime(started, UNITS, startedMs - 90_000)).toBe("0m");
+    expect(formatStreamUptime(started, EN, startedMs - 90_000)).toBe("0m");
   });
 
   it("renders nothing before the client clock exists", () => {
-    expect(formatStreamUptime(started, UNITS, null)).toBeNull();
+    expect(formatStreamUptime(started, EN, null)).toBeNull();
   });
 
   it("renders nothing without a stamped start", () => {
-    expect(formatStreamUptime(null, UNITS, startedMs)).toBeNull();
+    expect(formatStreamUptime(null, EN, startedMs)).toBeNull();
   });
 
   it("renders nothing for an unparseable stamp", () => {
-    expect(formatStreamUptime("not a date", UNITS, startedMs)).toBeNull();
+    expect(formatStreamUptime("not a date", EN, startedMs)).toBeNull();
   });
 });
 

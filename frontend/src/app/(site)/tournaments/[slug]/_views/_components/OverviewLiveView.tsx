@@ -132,13 +132,7 @@ function GroupTablesCard({
                       <TableCell className={cell}>
                         <span className="flex gap-1">
                           {row.form.slice(-3).map((result, index) => (
-                            <ResTag
-                              key={index}
-                              kind={result}
-                              aria-label={t(`result.word.${result}`)}
-                            >
-                              {t(`result.letter.${result}`)}
-                            </ResTag>
+                            <ResTag key={index} kind={result} />
                           ))}
                         </span>
                       </TableCell>

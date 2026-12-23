@@ -43,6 +43,8 @@ export default function StatsTableView({
     definitions.map((def) => [def.code, def])
   );
   const span = 1 + (withMaps ? 1 : 0) + table.columns.length;
+  // The number tells an earlier line-up from the current one; without one the team's name is enough.
+  const numbered = table.sections.some((section) => section.live === false);
 
   return (
     <div className="overflow-hidden rounded-[12px] border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]">
@@ -77,12 +79,14 @@ export default function StatsTableView({
                 <TableHead scope="colgroup" colSpan={span} className="text-caption normal-case tracking-normal text-[color:var(--aqt-fg)]">
                   <span className="inline-flex flex-wrap items-center gap-x-2">
                     <span>{section.name}</span>
-                    <span className="text-label font-normal text-[color:var(--aqt-fg-dim)]">
-                      {t("encounters.history.participation", { id: section.encounterTeamId })}
-                      {section.live === false
-                        ? ` · ${t("encounters.history.retiredParticipation")}`
-                        : null}
-                    </span>
+                    {numbered ? (
+                      <span className="text-label font-normal text-[color:var(--aqt-fg-dim)]">
+                        {t("encounters.history.participation", { id: section.encounterTeamId })}
+                        {section.live === false
+                          ? ` · ${t("encounters.history.retiredParticipation")}`
+                          : null}
+                      </span>
+                    ) : null}
                     {teamFacts.map(([code, value]) => (
                       <span
                         key={code}

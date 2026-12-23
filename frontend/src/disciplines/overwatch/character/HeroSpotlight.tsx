@@ -10,7 +10,7 @@ import { characterClass } from "@/lib/catalog/attrs";
 import { LOW_SAMPLE_GAMES, winrateColor } from "@/lib/colors";
 import { useFormatter } from "@/lib/datetime/client";
 import { cn } from "@/lib/utils";
-import { formatSeconds } from "@/lib/format";
+import { formatPercent, formatSeconds } from "@/lib/format";
 import type { CharacterWithUserStats } from "@/types/user.types";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 
@@ -49,7 +49,7 @@ const HeroSpotlight = ({
   const lowSample = hero.games < LOW_SAMPLE_GAMES;
   const winrate = heroWinrate(hero);
   const winrateVs =
-    !lowSample && winrate != null && hero.win_rate_all != null ? signedPoints(winrate - hero.win_rate_all) : null;
+    !lowSample && winrate != null && hero.win_rate_all != null ? signedPoints(format, winrate - hero.win_rate_all) : null;
   const kda = hero.stats.find((stat) => stat.name === LogStatsName.KDA);
   const kdaDelta = kda && !lowSample ? computeDelta(kda.avg_10, kda.avg_10_all, false) : null;
 
@@ -84,7 +84,7 @@ const HeroSpotlight = ({
           <ProfileStat
             size="md"
             label={t("users.heroes.quick.winrate")}
-            value={winrate == null ? "—" : `${(winrate * 100).toFixed(0)}%`}
+            value={winrate == null ? "—" : formatPercent(format, winrate)}
             color={winrate == null ? undefined : winrateColor(winrate * 100, lowSample)}
           >
             {winrateVs ? (
@@ -103,8 +103,8 @@ const HeroSpotlight = ({
           <ProfileStat
             size="md"
             label={t("matches.stat.heroTimePlayed")}
-            value={formatSeconds(playtime)}
-            sub={t("users.heroes.poolShare", { pct: (share * 100).toFixed(0) })}
+            value={formatSeconds(format, playtime)}
+            sub={t("users.heroes.poolShare", { pct: share })}
           />
           <ProfileStat
             size="md"
@@ -113,7 +113,7 @@ const HeroSpotlight = ({
           >
             {kdaDelta == null ? null : (
               <span className="aqt-tnum text-label font-bold" style={{ color: deltaColor(kdaDelta) }}>
-                {t("users.heroes.card.vsAvg", { value: formatDelta(kdaDelta) })}
+                {t("users.heroes.card.vsAvg", { value: formatDelta(format, kdaDelta) })}
               </span>
             )}
           </ProfileStat>

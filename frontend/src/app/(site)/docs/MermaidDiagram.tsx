@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type MermaidApi = (typeof import("mermaid"))["default"];
@@ -127,6 +129,7 @@ interface MermaidDiagramProps {
 
 export function MermaidDiagram({ code, diagramKey }: Readonly<MermaidDiagramProps>) {
   const t = useTranslations("docs.schema");
+  const format = useFormatter();
   const viewportRef = useRef<HTMLDivElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ id: number; x: number; y: number } | null>(null);
@@ -230,7 +233,7 @@ export function MermaidDiagram({ code, diagramKey }: Readonly<MermaidDiagramProp
           −
         </Button>
         <span className="aqt-tnum inline-flex min-w-11 items-center justify-center px-1.5 text-label text-[color:var(--aqt-fg-muted)]">
-          {Math.round(zoom * 100)}%
+          {formatPercent(format, zoom)}
         </span>
         <Button
           variant="outline"

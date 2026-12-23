@@ -55,7 +55,7 @@ export function SiteFooter({
   const own = tenant ? communityLinks(tenant) : [];
 
   return (
-    <footer className="relative isolate mt-14 border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] pb-[calc(1.75rem+var(--aqt-bottom-nav-h)+var(--overlay-bar-h,0px))] pt-8 text-caption">
+    <footer className="relative isolate mt-14 border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] pb-[calc(1.75rem+var(--aqt-bottom-nav-h)+var(--overlay-bar-h,0px)+var(--foot-clear,0px))] pt-8 text-caption">
       <span
         aria-hidden
         className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(36rem_18rem_at_0%_100%,color-mix(in_srgb,var(--aqt-teal)_14%,transparent),transparent)]"

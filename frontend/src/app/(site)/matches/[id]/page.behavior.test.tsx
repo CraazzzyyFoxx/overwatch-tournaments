@@ -2,10 +2,13 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { formatterFor } from "@/lib/datetime/formatter";
+
 import EncounterPage, { generateMetadata } from "./page";
 
 const { getMatch } = vi.hoisted(() => ({ getMatch: vi.fn() }));
 
+vi.mock("@/lib/datetime/server", () => ({ getFormatter: async () => formatterFor("en", "UTC") }));
 vi.mock("@/services/encounter.service", () => ({ default: { getMatch } }));
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string, values?: Record<string, unknown>) =>

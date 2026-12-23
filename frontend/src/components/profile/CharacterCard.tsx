@@ -6,7 +6,8 @@ import { useTranslations } from "next-intl";
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { LOW_SAMPLE_GAMES, winrateColor } from "@/lib/colors";
-import { formatSeconds } from "@/lib/format";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent, formatSeconds, type NumberFormatter } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type { UserMapCharacterStats } from "@/types/user.types";
@@ -62,10 +63,10 @@ function CardFact({ label, value, color }: Readonly<{ label: string; value: stri
 }
 
 /** A signed percentage-point difference, coloured by direction. */
-export const signedPoints = (fraction: number) => {
+export const signedPoints = (format: NumberFormatter, fraction: number) => {
   const points = Math.round(fraction * 100);
   return {
-    text: `${points > 0 ? "+" : points < 0 ? "−" : ""}${Math.abs(points)}%`,
+    text: `${points > 0 ? "+" : points < 0 ? "−" : ""}${formatPercent(format, Math.abs(points) / 100)}`,
     color: points > 0 ? "var(--aqt-emerald)" : points < 0 ? "var(--aqt-rose)" : "var(--aqt-fg-muted)"
   };
 };
@@ -86,9 +87,9 @@ export function CharacterMapStats({
   mapWinRate: number;
 }>) {
   const t = useTranslations("common.heroStats");
+  const format = useFormatter();
   const lowSample = stats.games < LOW_SAMPLE_GAMES;
-  const winPct = stats.win_rate * 100;
-  const vsMap = lowSample ? null : signedPoints(stats.win_rate - mapWinRate);
+  const vsMap = lowSample ? null : signedPoints(format, stats.win_rate - mapWinRate);
   const split = [...characters].sort((a, b) => b.playtime_share_on_map - a.playtime_share_on_map);
   // The maps read returns a map's top five characters only; the rest of its time is one unnamed segment.
   const rest = 1 - split.reduce((sum, row) => sum + row.playtime_share_on_map, 0);
@@ -96,8 +97,12 @@ export function CharacterMapStats({
   return (
     <>
       <dl className="grid grid-cols-3 gap-3 border-t border-[color:var(--aqt-border)] pt-3">
-        <CardFact label={t("winrate")} value={`${winPct.toFixed(0)}%`} color={winrateColor(winPct, lowSample)} />
-        <CardFact label={t("record")} value={`${stats.win}-${stats.loss}-${stats.draw}`} />
+        <CardFact
+          label={t("winrate")}
+          value={formatPercent(format, stats.win_rate)}
+          color={winrateColor(stats.win_rate * 100, lowSample)}
+        />
+        <CardFact label={t("record")} value={`${stats.win}–${stats.loss}–${stats.draw}`} />
         {vsMap ? <CardFact label={t("vsMap")} value={vsMap.text} color={vsMap.color} /> : null}
       </dl>
 
@@ -105,7 +110,7 @@ export function CharacterMapStats({
         <div className="flex items-baseline justify-between gap-3">
           <Eyebrow className="truncate">{t("playtimeOnMap")}</Eyebrow>
           <span className="aqt-tnum shrink-0 text-caption font-bold text-[color:var(--aqt-fg)]">
-            {formatSeconds(stats.playtime_seconds)} · {(stats.playtime_share_on_map * 100).toFixed(0)}%
+            {formatSeconds(format, stats.playtime_seconds)} · {formatPercent(format, stats.playtime_share_on_map)}
           </span>
         </div>
         {/* The figure above says this character's share; the split only places it among the others. */}
@@ -117,7 +122,7 @@ export function CharacterMapStats({
                 key={row.character.id}
                 className="flex min-w-0 flex-col items-center gap-1.5"
                 style={{ flexGrow: row.playtime_share_on_map, flexBasis: 0 }}
-                title={`${row.character.name} · ${(row.playtime_share_on_map * 100).toFixed(0)}%`}
+                title={`${row.character.name} · ${formatPercent(format, row.playtime_share_on_map)}`}
               >
                 <span
                   className={cn(

@@ -621,6 +621,8 @@ export const customGameKeys = {
       filter.before_id ?? null,
     ] as const,
   one: (workspaceId: number, gameId: number) => ["custom-games", workspaceId, gameId] as const,
+  /** The directory's own copy of the mix on its stage: apart from `one`, so the mix's page never opens on an old one. */
+  stage: (workspaceId: number, gameId: number) => ["custom-games", workspaceId, gameId, "stage"] as const,
   byId: (gameId: number, workspaceId: number | null) =>
     ["custom-game-entity", gameId, workspaceId] as const,
   /** One round's match imports (`matchId` = the round's encounter id). */

@@ -1,4 +1,4 @@
-import type { Formatter } from "@/lib/datetime";
+import type { NumberFormatter } from "@/lib/format";
 import type {
   EncounterFilters,
   EncounterOverview,
@@ -221,13 +221,6 @@ export function sameFilters(a: EncounterFilterState, b: EncounterFilterState): b
 /** True once anything narrows the list, status included: the empty list then offers to clear them. */
 export function hasActiveFilters(filters: EncounterFilterState): boolean {
   return !sameFilters({ ...filters, sort: DEFAULT_FILTERS.sort }, DEFAULT_FILTERS);
-}
-
-/** Only `number` is needed here; `useFormatter()` and `await getFormatter()` both satisfy it. */
-export type NumberFormatter = Pick<Formatter, "number">;
-
-export function formatPercent(format: NumberFormatter, fraction: number): string {
-  return format.number(fraction, { style: "percent", maximumFractionDigits: 0 });
 }
 
 /** A series length in the locale's own units: minutes under an hour, hours to one decimal past it. */

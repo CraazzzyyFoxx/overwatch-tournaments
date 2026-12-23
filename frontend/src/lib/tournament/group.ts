@@ -8,8 +8,11 @@
  */
 export function groupDisplayName(name: string, groupWord: string): string {
   const trimmed = name.trim();
-  return trimmed.length <= 2 ? `${groupWord} ${trimmed}` : trimmed;
+  return BARE_LABEL.test(trimmed) ? `${groupWord} ${trimmed}` : trimmed;
 }
+
+/** "A", "12", "A1", "1A". Two letters are a stage's abbreviation ("DE"), never a group. */
+const BARE_LABEL = /^(\d+|\p{L}\d?|\d\p{L})$/u;
 
 /** Group letters in enumeration order. The Cyrillic run skips the letters
  *  nobody numbers groups with (Ё, Й, Ъ, Ы, Ь), so "Группа К" is the tenth. */
@@ -51,4 +54,3 @@ const GROUP_HUES = [
 export function groupHue(name?: string | null): string {
   return GROUP_HUES[(groupIndex(name) ?? 0) % GROUP_HUES.length];
 }
-

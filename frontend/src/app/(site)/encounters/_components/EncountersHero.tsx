@@ -4,9 +4,8 @@ import { useTranslations } from "next-intl";
 
 import { PageHero } from "@/components/site/PageHero";
 import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import type { EncounterOverview } from "@/types/encounter.types";
-
-import { formatPercent } from "./encounters.helpers";
 
 /** The page's name and what the status tabs under it cannot say: the last week's pace and how much of it has logs. */
 export function EncountersHero({ overview }: Readonly<{ overview: EncounterOverview | undefined }>) {

@@ -1,10 +1,7 @@
-import type { Formatter } from "@/lib/datetime";
+import { formatPercent, type NumberFormatter } from "@/lib/format";
 
 import { LogStatsName } from "../stat-names";
 import type { CharacterSummary } from "@/types/user.types";
-
-/** Only `number` is needed here; `useFormatter()` and `await getFormatter()` both satisfy it. */
-export type NumberFormatter = Pick<Formatter, "number">;
 
 const STAT_NUMBER_OPTIONS = { maximumFractionDigits: 2 } as const;
 const ACCURACY_OPTIONS = { style: "percent", maximumFractionDigits: 1 } as const;
@@ -47,10 +44,8 @@ export const computeDelta = (userAvg: number, globalAvg: number, reversed: boole
   return raw;
 };
 
-export const formatDelta = (delta: number) => {
-  const sign = delta > 0 ? "+" : "";
-  return `${sign}${(delta * 100).toFixed(0)}%`;
-};
+export const formatDelta = (format: NumberFormatter, delta: number) =>
+  `${delta > 0 ? "+" : ""}${formatPercent(format, delta)}`;
 
 /** A delta's quality colour: emerald when better, rose when worse, faint when there is none. */
 export const deltaColor = (delta: number | null) => {

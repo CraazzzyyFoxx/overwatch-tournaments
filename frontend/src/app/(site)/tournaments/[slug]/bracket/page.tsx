@@ -1,3 +1,4 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentBracketPage from "./TournamentBracketPage";
 import { createBracketQueryPlan } from "./bracketData";
@@ -7,6 +8,8 @@ type BracketPageProps = {
   params: Promise<{ slug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
+
+export const generateMetadata = sectionMetadata("bracket");
 
 /**
  * The bracket's three reads, planned exactly the way the client plans them:

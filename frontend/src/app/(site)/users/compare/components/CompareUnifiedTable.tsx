@@ -10,8 +10,10 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { CompareRow } from "@/app/(site)/users/compare/types";
-import { formatDuration, formatMetricValue } from "@/app/(site)/users/compare/utils";
+import { formatMetricValue } from "@/app/(site)/users/compare/utils";
 import TrendDelta from "@/app/(site)/users/compare/components/TrendDelta";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatSeconds } from "@/lib/format";
 
 interface HeroInfo {
   name?: string;
@@ -75,6 +77,7 @@ const NEUTRAL_BAR = "bg-[hsl(0_0%_100%/0.14)]";
 /* ------------------------------------------------------------------ */
 
 const CompareMetricRow = ({ row }: { row: CompareRow }) => {
+  const format = useFormatter();
   const { leftPercent, rightPercent } = computeBarPercents(row.subjectValue, row.baselineValue);
   const winner = getRowWinner(row);
 
@@ -88,10 +91,7 @@ const CompareMetricRow = ({ row }: { row: CompareRow }) => {
 
   return (
     <TableRow>
-      <TableCell
-        className="truncate px-3.5 py-2.5 text-caption font-medium text-[color:var(--aqt-fg)]"
-        title={row.label}
-      >
+      <TableCell className="px-3.5 py-2.5 text-caption font-medium text-[color:var(--aqt-fg)]">
         {row.label}
       </TableCell>
 
@@ -99,7 +99,7 @@ const CompareMetricRow = ({ row }: { row: CompareRow }) => {
         className={`aqt-tnum px-3 py-2.5 text-right text-caption tabular-nums whitespace-nowrap ${winner === "left" ? "font-bold" : ""}`}
         style={leftValueStyle}
       >
-        {formatMetricValue(row.subjectValue)}
+        {formatMetricValue(format, row.subjectValue, row.share)}
       </TableCell>
 
       {/* Twin bars, mirrored around the column's centre line (where "vs" sits). */}
@@ -125,13 +125,14 @@ const CompareMetricRow = ({ row }: { row: CompareRow }) => {
         className={`aqt-tnum px-3 py-2.5 text-left text-caption tabular-nums whitespace-nowrap ${winner === "right" ? "font-bold" : ""}`}
         style={rightValueStyle}
       >
-        {formatMetricValue(row.baselineValue)}
+        {formatMetricValue(format, row.baselineValue, row.share)}
       </TableCell>
 
       <TableCell className="px-3.5 py-2.5 text-right whitespace-nowrap">
         <TrendDelta
           delta={row.delta}
           deltaPercent={row.deltaPercent}
+          share={row.share}
           betterWorse={row.betterWorse}
         />
       </TableCell>
@@ -193,11 +194,7 @@ const ColumnIdentity = ({
   align: "left" | "right";
 }) => {
   const t = useTranslations();
-  const durationUnits = {
-    h: t("common.duration.h"),
-    m: t("common.duration.m"),
-    s: t("common.duration.s")
-  };
+  const format = useFormatter();
   const heroName = hero?.name ?? t("users.compare.allHeroes");
 
   return (
@@ -222,7 +219,7 @@ const ColumnIdentity = ({
         {hero?.playtimeSeconds !== undefined ? (
           <span className="aqt-tnum truncate text-label font-medium normal-case tracking-normal text-[color:var(--aqt-fg-dim)]">
             {hero.playtimeLabel ?? t("users.compare.playtime")}:{" "}
-            {formatDuration(hero.playtimeSeconds, durationUnits)}
+            {formatSeconds(format, hero.playtimeSeconds)}
           </span>
         ) : null}
       </div>
@@ -263,7 +260,7 @@ const CompareTableFrame = ({
           className="aqt-tnum min-w-[920px] table-fixed border-collapse"
         >
           <colgroup>
-            <col className="w-[22%]" />
+            <col className="w-[24%]" />
             <col className="w-[20%]" />
             <col />
             <col className="w-[20%]" />

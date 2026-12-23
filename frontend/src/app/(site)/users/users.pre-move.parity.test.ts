@@ -19,7 +19,6 @@ import type {
  * captured outputs that include Overwatch figures (compare `subject_fraction`) are reproduced with the Overwatch
  * module's own functions.
  */
-const UNITS = { h: "h", m: "m", s: "s" };
 const COMPARE_PLAYERS = ["player", "player_away", "player_other"];
 const SCOPES = ["workspace", "workspace_other", "all"];
 
@@ -28,6 +27,11 @@ const SCOPES = ["workspace", "workspace_other", "all"];
  * the badge ranked client-side): dropped from the captured side, not re-pinned.
  */
 const LEGACY_MVP_OUTPUTS = new Set(["performance", "avg_mvp", "overperformance_badge"]);
+
+/** Numbers follow the reader's language now (`@/lib/format`): the captured English texts are no longer the contract. */
+const TEXT_OUTPUTS = new Set(["metric_text", "percent_text", "percentile_text", "playtime"]);
+const withoutTexts = (value: unknown): unknown =>
+  JSON.parse(JSON.stringify(value, (key, item: unknown) => (TEXT_OUTPUTS.has(key) ? undefined : item)));
 
 /** The removed-field filter of the header, applied to the captured side only. */
 const HERO_COLORS = new Set<unknown>();
@@ -57,7 +61,6 @@ const removedFields = (value: unknown): unknown => {
 
 describe("users/compare/utils.ts", () => {
   const RENAMED_QUERY: Record<string, string> = { left_entity_id: "left_hero_id", right_entity_id: "right_hero_id" };
-  const text = (values: (number | null)[]) => values.map((v) => compareUtils.formatMetricValue(v ?? NaN));
 
   it.each(COMPARE_PLAYERS)("reproduces every captured compare derivation from the real native wire: %s", (player) => {
     const expectedUtils = read(PRE, `users-compare-utils.${player}.json`).output;
@@ -73,9 +76,7 @@ describe("users/compare/utils.ts", () => {
             left: compareUtils.normalizeNumber(metric.left_value),
             right: compareUtils.normalizeNumber(metric.right_value),
             delta: compareUtils.normalizeNumber(metric.delta),
-            delta_percent: compareUtils.normalizeNumber(metric.delta_percent),
-            metric_text: text([metric.left_value, metric.right_value, metric.delta]),
-            percent_text: compareUtils.formatPercent(metric.delta_percent)
+            delta_percent: compareUtils.normalizeNumber(metric.delta_percent)
           }))
         : (rec.body as UserCompareResponse).metrics.map((metric) => ({
             key: metric.key,
@@ -84,22 +85,12 @@ describe("users/compare/utils.ts", () => {
             delta: compareUtils.normalizeNumber(metric.delta),
             delta_percent: compareUtils.normalizeNumber(metric.delta_percent),
             percentile: compareUtils.normalizeNumber(metric.subject_percentile),
-            metric_text: text([metric.subject_value, metric.baseline_value, metric.delta]),
-            percent_text: compareUtils.formatPercent(metric.delta_percent),
-            percentile_text: compareUtils.formatPercent(metric.subject_percentile),
             subject_fraction: toFraction(metric.subject_value)
           }));
       const characterBody = rec.body as UserCharacterCompareResponse;
       utils[label] = {
         metrics,
         map_icon: isCharacter ? compareUtils.getMapIconSrc(characterBody.map) : null,
-        playtime: isCharacter
-          ? {
-              left: compareUtils.formatDuration(characterBody.left_playtime_seconds),
-              right: compareUtils.formatDuration(characterBody.right_playtime_seconds),
-              left_units: compareUtils.formatDuration(characterBody.left_playtime_seconds, UNITS)
-            }
-          : null,
         query_ints: Object.fromEntries(
           rec.request.query
             .filter(([key]) => key !== "discipline")
@@ -107,7 +98,7 @@ describe("users/compare/utils.ts", () => {
         )
       };
     }
-    expect(norm({ per_response: utils })).toEqual(expectedUtils);
+    expect(norm({ per_response: utils })).toEqual(withoutTexts(expectedUtils));
   });
 
   it("keeps parseScope over the captured domain tokens (parseRole/roleLabelKey removed, see header)", () => {

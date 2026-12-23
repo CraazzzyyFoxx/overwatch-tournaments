@@ -25,6 +25,9 @@ import { findRole } from "@/lib/roster/ontology";
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
 import type { StatsScope } from "@/lib/site/stats-scope";
 
+/** The overall metrics that are 0–1 shares. The hero ones are all rates per 10 minutes. */
+const SHARES = new Set(["maps_winrate", "avg_closeness"]);
+
 interface UseUserCompareDataParams {
   isHeroScope: boolean;
   subjectUserId?: number;
@@ -193,12 +196,18 @@ export const useUserCompareData = ({
   }, [effectiveBaseline, selectedTargetName, roleFilter, metadata, nameOf, divMin, divMax, divisionGrid, t]);
 
   const rows = useMemo<CompareRow[]>(() => {
+    // In the reader's language; the API and the game's metadata name them in English only.
+    const named = (key: string, fallback: string) => (t.has(key as never) ? t(key as never) : fallback);
     if (isHeroScope) {
       // A conflicting selection has no results: a previous selection's data is never shown for it.
       if (!heroCompareData) return [];
       return heroCompareData.metrics.map((metric) => ({
         key: metric.stat,
-        label: metadata?.stat_defs.find((def) => def.code === metric.stat)?.name ?? metric.stat,
+        label: named(
+          `matches.stat.${metric.stat.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase())}`,
+          metadata?.stat_defs.find((def) => def.code === metric.stat)?.name ?? metric.stat
+        ),
+        share: false,
         subjectValue: normalizeNumber(metric.left_value),
         baselineValue: normalizeNumber(metric.right_value),
         delta: normalizeNumber(metric.delta),
@@ -212,7 +221,8 @@ export const useUserCompareData = ({
     if (!compareQuery.data) return [];
     return compareQuery.data.metrics.map((metric) => ({
       key: metric.key,
-      label: metric.label.replace("/10", "").trim(),
+      label: named(`users.compare.metric.${metric.key}`, metric.label),
+      share: SHARES.has(metric.key),
       subjectValue: normalizeNumber(metric.subject_value),
       baselineValue: normalizeNumber(metric.baseline_value),
       delta: normalizeNumber(metric.delta),
@@ -221,7 +231,7 @@ export const useUserCompareData = ({
       betterWorse: metric.better_worse,
       higherIsBetter: metric.higher_is_better
     }));
-  }, [isHeroScope, compareQuery.data, heroCompareData, metadata]);
+  }, [isHeroScope, compareQuery.data, heroCompareData, metadata, t]);
 
   const activeLoading = isHeroScope ? heroCompareQuery.isLoading : compareQuery.isLoading;
   const activeFetching = isHeroScope ? heroCompareQuery.isFetching : compareQuery.isFetching;

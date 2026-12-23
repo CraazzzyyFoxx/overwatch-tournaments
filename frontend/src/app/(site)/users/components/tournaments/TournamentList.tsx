@@ -76,8 +76,8 @@ const TournamentRow = ({
             <span className="truncate">{tr("users.tournaments.teamName", { name: t.team })}</span>
           ) : null}
           {wr != null ? (
-            <span className="aqt-tnum ml-auto shrink-0 pl-2 text-[color:var(--aqt-fg-faint)]">
-              {tr("users.tournaments.list.mapsWr", { maps: String(agg.mapsWon + agg.mapsLost), wr: String(Math.round(wr)) })}
+            <span className="aqt-tnum ml-auto shrink-0 pl-2">
+              {tr("users.tournaments.list.mapsWr", { maps: String(agg.mapsWon + agg.mapsLost), wr: wr / 100 })}
             </span>
           ) : null}
         </div>

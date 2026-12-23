@@ -44,11 +44,6 @@ export function getStandingsStagesQueryOptions(
   };
 }
 
-type ResultKind = "w" | "l" | "t";
-
-/** A tie is a draw square (`ResTag` "d") that keeps its own letter. */
-const RES_TAG_KIND: Record<ResultKind, ResTagKind> = { w: "w", l: "l", t: "d" };
-
 /** The row's place against the lines: the crowned winner, a tie a line cuts, the advancing block. */
 type Zone = "crown" | "tie" | "advance";
 
@@ -92,10 +87,10 @@ function seatScores(teamId: number, encounter: Encounter): { own: number; others
   };
 }
 
-function resultOf(teamId: number, encounter: Encounter): ResultKind {
+function resultOf(teamId: number, encounter: Encounter): ResTagKind {
   const { own, others } = seatScores(teamId, encounter);
   const best = Math.max(...others, 0);
-  if (own === best) return "t";
+  if (own === best) return "d";
   return own > best ? "w" : "l";
 }
 
@@ -125,16 +120,14 @@ export function MapDiff({ diff }: Readonly<{ diff: number }>) {
   );
 }
 
-function FormChips({ results }: Readonly<{ results: ResultKind[] }>) {
+function FormChips({ results }: Readonly<{ results: ResTagKind[] }>) {
   if (results.length === 0) {
     return <span className="text-[color:var(--aqt-fg-faint)]">—</span>;
   }
   return (
     <span data-form className="inline-flex gap-0.75">
       {results.slice(-5).map((result, index) => (
-        <ResTag key={index} kind={RES_TAG_KIND[result]}>
-          {result.toUpperCase()}
-        </ResTag>
+        <ResTag key={index} kind={result} />
       ))}
     </span>
   );
@@ -452,9 +445,9 @@ const StandingsTable = ({
                     <TableCell className={cn(CELL, "text-center")}>
                       <span className="aqt-tnum inline-flex items-baseline gap-1 text-body font-semibold">
                         <span className="text-[color:var(--aqt-emerald)]">{standing.win}</span>
-                        <span className="text-[color:var(--aqt-fg-faint)]">·</span>
+                        <span className="text-[color:var(--aqt-fg-dim)]">·</span>
                         <span className="text-[color:var(--aqt-amber)]">{standing.draw}</span>
-                        <span className="text-[color:var(--aqt-fg-faint)]">·</span>
+                        <span className="text-[color:var(--aqt-fg-dim)]">·</span>
                         <span className="text-[color:var(--aqt-fg-dim)]">{standing.lose}</span>
                       </span>
                     </TableCell>

@@ -20,11 +20,6 @@ export default function LobbyMaps({ encounter }: Readonly<{ encounter: Encounter
       ? []
       : [{ index: slot.index, matchId: slot.match.id, summary: slot.match, game: slot.game, score: null }]
   );
-  const clockUnits = {
-    h: t("common.duration.h"),
-    m: t("common.duration.m"),
-    s: t("common.duration.s")
-  };
 
   return (
     <section aria-label={t("common.maps")}>
@@ -36,7 +31,6 @@ export default function LobbyMaps({ encounter }: Readonly<{ encounter: Encounter
             slot={slot}
             teams={encounter.teams}
             series={series}
-            clockUnits={clockUnits}
           />
         ))}
       </Card>

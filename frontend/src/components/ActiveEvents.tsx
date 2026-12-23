@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
+import { tournamentSize } from "@/components/tournaments/TournamentFacts";
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { useFormatter } from "@/lib/datetime/client";
@@ -118,9 +119,7 @@ export default function ActiveEvents() {
                     ? t("nav.activeEvents.registrations", {
                         count: tournament.registrations_count ?? 0
                       })
-                    : t("nav.activeEvents.participants", {
-                        count: tournament.participants_count ?? 0
-                      });
+                    : tournamentSize(tournament, t)[0];
                 return (
                   <Link
                     key={tournament.id}
@@ -130,7 +129,7 @@ export default function ActiveEvents() {
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{tournament.name}</span>
                       <span className="block truncate text-caption text-[color:var(--aqt-fg-dim)]">
-                        {t(`common.statusBadge.${shown}`)} · {counted}
+                        {[t(`common.statusBadge.${shown}`), counted].filter(Boolean).join(" · ")}
                       </span>
                     </span>
                     <span

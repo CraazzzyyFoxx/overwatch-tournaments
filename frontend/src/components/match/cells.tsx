@@ -1,4 +1,5 @@
 import type * as React from "react";
+import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
 
@@ -18,26 +19,30 @@ const RES_TAG_FILL: Record<ResTagKind, string> = {
 };
 
 /**
- * The W/L/D square: a form streak, a match row's result, a map pip. The letter
- * is always there (never colour alone); pass `children` for a translated one.
+ * The result square: a form streak, a match row's result, a map pip. Its letter is the reader's language's and always
+ * there (never colour alone); read aloud it is the word.
  */
 export const ResTag = ({
   kind,
   className,
-  children,
   ...props
-}: { kind: ResTagKind } & React.HTMLAttributes<HTMLSpanElement>) => (
-  <span
-    className={cn(
-      "inline-flex size-4.5 shrink-0 items-center justify-center rounded-sm font-display text-label leading-none font-extrabold text-[color:var(--aqt-bg)]",
-      RES_TAG_FILL[kind],
-      className
-    )}
-    {...props}
-  >
-    {children ?? kind.toUpperCase()}
-  </span>
-);
+}: { kind: ResTagKind } & Omit<React.HTMLAttributes<HTMLSpanElement>, "children">) => {
+  const t = useTranslations("tournamentDetail.result");
+  return (
+    <span
+      role="img"
+      aria-label={t(`word.${kind}`)}
+      className={cn(
+        "inline-flex size-4.5 shrink-0 items-center justify-center rounded-sm font-display text-label leading-none font-extrabold text-[color:var(--aqt-bg)]",
+        RES_TAG_FILL[kind],
+        className
+      )}
+      {...props}
+    >
+      {t(`letter.${kind}`)}
+    </span>
+  );
+};
 
 export type ScoreKind = "win" | "loss" | "draw";
 

@@ -62,16 +62,16 @@ describe("formatStat", () => {
     expect(seen).toEqual([12, 2.25]);
   });
 
-  it("formats percent and duration without the formatter", () => {
-    const never: StatFormatter = {
-      number: () => {
-        throw new Error("formatter must not be used for percent/duration stats");
-      }
-    };
+  it("writes a percentage and a duration in the caller's language", () => {
+    const [en, ru] = [formatterFor("en-US"), formatterFor("ru-RU")];
+    /** Intl separates with no-break spaces. */
+    const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
 
-    expect(formatStat(LogStatsName.WeaponAccuracy, 0.4567, never)).toBe("45.7%");
-    expect(formatStat(LogStatsName.WeaponAccuracy, 1.5, never)).toBe("—");
-    expect(formatStat(LogStatsName.HeroTimePlayed, 125, never)).toBe("2m 5s");
+    expect(formatStat(LogStatsName.WeaponAccuracy, 0.4567, en)).toBe("45.7%");
+    expect(plain(formatStat(LogStatsName.WeaponAccuracy, 0.4567, ru))).toBe("45,7 %");
+    expect(formatStat(LogStatsName.WeaponAccuracy, 1.5, en)).toBe("—");
+    expect(formatStat(LogStatsName.HeroTimePlayed, 125, en)).toBe("2m 5s");
+    expect(plain(formatStat(LogStatsName.HeroTimePlayed, 125, ru))).toBe("2 мин 5 с");
   });
 
   it("returns an em dash for absent values", () => {

@@ -2245,7 +2245,7 @@
       "path": "frontend/src/app/(site)/users/compare/components/ComparePageHero.tsx",
       "rule": "catalog-label",
       "token": "hero",
-      "context": "<ToggleGroupItem value=\"hero\" className=\"flex-1 whitespace-nowrap sm:flex-none\">",
+      "context": "<ToggleGroupItem value=\"hero\" className={SCOPE_CLASS}>",
       "count": 1,
       "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
       "owner": "P9",

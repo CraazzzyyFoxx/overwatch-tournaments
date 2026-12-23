@@ -119,7 +119,7 @@ export default function TournamentStatsPage({ slug }: Readonly<{ slug: string }>
       className="grid w-full min-w-0 max-w-full gap-4 *:min-w-0"
       aria-label={t("stats.title")}
     >
-      <div className="flex min-w-0 max-w-full overflow-x-auto py-0.5 [scrollbar-width:thin] *:flex-none">
+      <div className="scroll-more flex min-w-0 max-w-full overflow-x-auto py-0.5 [scrollbar-width:thin] *:flex-none">
         <ViewSegment
           param="tab"
           options={TABS.map((value) => ({ value, label: t(`stats.tabs.${value}`) }))}
@@ -250,6 +250,18 @@ function PlayersTab({ tournament }: Readonly<{ tournament: Tournament }>) {
     statColumn("hero_damage_dealt"),
     statColumn("damage_delta")
   ];
+
+  if (insights.isPending) return <TournamentHeroesSkeleton />;
+  // No log was read: there is nobody to rank, and a table of dashes under an empty "Leaders" says so eighty times.
+  if (insights.playersTotal === 0) {
+    return (
+      <TournamentPageState
+        state="empty"
+        title={t("stats.players.emptyTitle")}
+        description={t("stats.players.emptyDescription")}
+      />
+    );
+  }
 
   return (
     <div className="grid gap-4">

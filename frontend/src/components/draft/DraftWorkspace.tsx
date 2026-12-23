@@ -541,6 +541,7 @@ export function DraftWorkspace({
                 the pool, going back to Teams is a tap, not a scroll. */}
             <div
               ref={tabsBarRef}
+              data-pinned=""
               className="sticky top-[var(--aqt-header-h)] z-20 -mx-4 bg-[color:var(--aqt-bg)] px-4 pb-2 md:-mx-6 md:px-6"
             >
               <TabsList aria-label={t("mobileViews")}>

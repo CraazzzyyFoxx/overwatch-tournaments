@@ -32,6 +32,7 @@ import { cn, hexToRgba } from "@/lib/utils";
 import { ApiError, getApiErrorMessage } from "@/lib/api/error";
 import { activeRequirements, formatAdmissionReason, formatRequirementName } from "@/lib/registration/admission";
 import { formatShortfall } from "@/lib/registration/team-shortfall";
+import { localizedStatusMeta } from "@/lib/registration/balancer-statuses";
 import { getRegistrationTeamStatus } from "@/lib/registration/team-tone";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
@@ -272,6 +273,7 @@ function MyRegistrationCard({
   columns: readonly ColumnDefinition[];
 }>) {
   const t = useTranslations();
+  const tStatus = useTranslations("registrationOrganizer");
   // The tournament's own game: roles, slots and the identity provider are all named in its scope.
   const ownerMetadata = useDisciplineMetadata(tournament.workspace_id, tournament.discipline);
   const ontology = ownerMetadata.data ?? null;
@@ -360,7 +362,7 @@ function MyRegistrationCard({
 
   const statusConfig = STATUS_BAR_CONFIG[registration.status] ?? STATUS_BAR_CONFIG.pending;
 
-  const statusMeta = registration.status_meta;
+  const statusMeta = registration.status_meta ? localizedStatusMeta(registration.status_meta, tStatus) : null;
   const statusName =
     statusMeta?.name ??
     registration.status.charAt(0).toUpperCase() + registration.status.slice(1).replace(/_/g, " ");

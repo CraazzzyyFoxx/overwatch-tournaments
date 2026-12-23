@@ -8,7 +8,7 @@ import type { SlotProps } from "@/disciplines/types";
 import { LogStatsName } from "../stat-names";
 import { characterClass } from "@/lib/catalog/attrs";
 import { CARD_HEAD_LINK, CardSurface } from "@/components/profile/atoms";
-import { formatSeconds } from "@/lib/format";
+import { formatDecimal, formatPercent, formatSeconds } from "@/lib/format";
 import { formatStatValue, getOverall, heroWinrate, statAvg10 } from "./utils";
 import { LOW_SAMPLE_GAMES, winrateColor } from "@/lib/colors";
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
@@ -41,7 +41,7 @@ interface Row {
 const EMPTY = "—";
 
 const numHeader = "aqt-tnum px-3 py-2.5 text-right";
-const numCell = "aqt-tnum px-3 py-2.5 text-right text-caption text-[color:var(--aqt-fg-muted)]";
+const numCell = "aqt-tnum whitespace-nowrap px-3 py-2.5 text-right text-caption text-[color:var(--aqt-fg-muted)]";
 
 /** Overwatch's most-played heroes on the profile overview (the `topCharacters` slot). */
 const TopHeroesTable = ({ characters, userSlug, metadata }: SlotProps["topCharacters"]) => {
@@ -150,10 +150,10 @@ const TopHeroesTable = ({ characters, userSlug, metadata }: SlotProps["topCharac
                 </TableCell>
                 {columns.games ? <TableCell className={numCell}>{r.games}</TableCell> : null}
                 {columns.playtime ? (
-                  <TableCell className={numCell}>{r.playtime > 0 ? formatSeconds(r.playtime) : EMPTY}</TableCell>
+                  <TableCell className={numCell}>{r.playtime > 0 ? formatSeconds(format, r.playtime) : EMPTY}</TableCell>
                 ) : null}
                 {columns.share ? (
-                  <TableCell className={numCell}>{r.share == null ? EMPTY : `${(r.share * 100).toFixed(0)}%`}</TableCell>
+                  <TableCell className={numCell}>{r.share == null ? EMPTY : formatPercent(format, r.share)}</TableCell>
                 ) : null}
                 {columns.winrate ? (
                   <TableCell className={numCell}>
@@ -163,14 +163,14 @@ const TopHeroesTable = ({ characters, userSlug, metadata }: SlotProps["topCharac
                       </span>
                     ) : (
                       <span className="font-bold" style={{ color: winrateColor(r.winPct) }}>
-                        {r.winPct.toFixed(0)}%
+                        {formatPercent(format, r.winPct / 100)}
                       </span>
                     )}
                   </TableCell>
                 ) : null}
                 {columns.kda ? (
                   <TableCell className={`${numCell} font-semibold text-[color:var(--aqt-fg)]`}>
-                    {r.kda == null ? EMPTY : r.kda.toFixed(2)}
+                    {r.kda == null ? EMPTY : formatDecimal(format, r.kda)}
                   </TableCell>
                 ) : null}
                 {columns.dmg10 ? (

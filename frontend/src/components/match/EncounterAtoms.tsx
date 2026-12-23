@@ -27,7 +27,7 @@ export const CARD_SUB = "font-[family-name:var(--aqt-data)] text-label text-[col
 
 /* The header, over the map's picture: crumbs and actions, the board, then the series facts. The board is one row at
    every width: the score between the two teams, both reading toward it. */
-export const HEADER = "grid gap-6 md:gap-8 md:pt-3";
+export const HEADER = "grid grid-cols-1 gap-6 md:gap-8 md:pt-3";
 export const HEADER_TOP = "flex min-h-9 flex-wrap items-center justify-between gap-3";
 export const BOARD = "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 md:gap-10";
 export const BOARD_SIDE = "flex w-full min-w-0 flex-col items-start gap-2 md:flex-row md:items-center md:gap-4";

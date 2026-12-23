@@ -5,6 +5,8 @@ import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { tournamentHref } from "@/lib/tournament/url";
 import { Trophy } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent, type NumberFormatter } from "@/lib/format";
 import { canonicalDisplay } from "@/lib/player";
 import type { UserTournamentEntry } from "@/types/user.types";
 import { TournamentTeamTable } from "@/components/TournamentTeamCard";
@@ -46,6 +48,7 @@ const SectionLabel = ({ children }: { children: React.ReactNode }) => (
 
 const summaryCells = (
   t: ReturnType<typeof useTranslations<never>>,
+  format: NumberFormatter,
   args: {
     won: number;
     lost: number;
@@ -77,12 +80,12 @@ const summaryCells = (
       key: "winrate",
       label: t("users.tournaments.dossier.summary.winrate"),
       color: winrateColor(wr),
-      value: wr != null ? `${Math.round(wr)}%` : "—"
+      value: wr != null ? formatPercent(format, wr / 100) : "—"
     },
     {
       key: "closeness",
       label: t("users.tournaments.dossier.summary.closeness"),
-      value: args.closeness != null ? `${Math.round(args.closeness * 100)}%` : "—"
+      value: args.closeness != null ? formatPercent(format, args.closeness) : "—"
     }
   ];
 };
@@ -177,9 +180,10 @@ const SingleDossier = ({
   loadingEncounters?: boolean;
 }) => {
   const tr = useTranslations();
+  const format = useFormatter();
   const ontology = useDisciplineMetadata(t.workspace_id, t.discipline).data ?? null;
   const agg = tournamentAggregate(t);
-  const cells = summaryCells(tr, {
+  const cells = summaryCells(tr, format, {
     won: agg.won,
     lost: agg.lost,
     draw: agg.draw,

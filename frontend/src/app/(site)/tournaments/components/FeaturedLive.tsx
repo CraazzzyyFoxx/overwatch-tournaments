@@ -14,6 +14,7 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import { duelSeats, seatTeam } from "@/lib/encounter/seats";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
+import { tournamentSize } from "@/components/tournaments/TournamentFacts";
 import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import { type LiveTournamentGroup, currentMapName } from "./tournaments-helpers";
@@ -38,7 +39,7 @@ const FeaturedTournamentCard = ({
 
   const stageName = current.stage?.name ?? null;
   const mapName = currentMapName(current);
-  const players = tournament.participants_count ?? 0;
+  const size = tournamentSize(tournament, t);
 
   return (
     <Card asChild className="flex flex-col overflow-hidden transition-colors hover:border-[color:var(--aqt-border-3)]">
@@ -50,7 +51,7 @@ const FeaturedTournamentCard = ({
                 A stretched overlay link is not an option here: the footer's
                 Bracket/Open buttons could never sit above the overlay. The title
                 carries the link instead. */}
-            <h3
+            <h2
               className={cn(
                 "mt-1.5 max-w-[90%] font-display font-bold",
                 small ? "text-title" : "text-headline"
@@ -62,7 +63,7 @@ const FeaturedTournamentCard = ({
               >
                 {tournament.name}
               </Link>
-            </h3>
+            </h2>
           </div>
           <TournamentStatusPill status="live">
             {stageName ? `${t("common.live")} · ${stageName}` : t("common.live")}
@@ -70,9 +71,13 @@ const FeaturedTournamentCard = ({
         </div>
 
         <p className="flex flex-wrap items-center gap-x-1.5 px-5.5 pb-4 text-caption text-[color:var(--aqt-fg-muted)]">
-          <Users aria-hidden className="size-3 text-[color:var(--aqt-fg-faint)]" />
-          <span className="font-semibold text-[color:var(--aqt-fg)]">{players}</span> {t("common.players")}
-          <span aria-hidden className="text-[color:var(--aqt-fg-dim)]">·</span>
+          {size.length > 0 ? (
+            <>
+              <Users aria-hidden className="size-3 text-[color:var(--aqt-fg-faint)]" />
+              <span className="font-semibold text-[color:var(--aqt-fg)]">{size.join(" · ")}</span>
+              <span aria-hidden className="text-[color:var(--aqt-fg-dim)]">·</span>
+            </>
+          ) : null}
           <span className="font-semibold text-[color:var(--aqt-fg)]">{encounters.length}</span>{" "}
           {t("tournamentsList.featured.liveNow")}
         </p>
@@ -87,9 +92,7 @@ const FeaturedTournamentCard = ({
                 {t("tournamentsList.featured.liveWord")}
               </span>
             </span>
-            <span className={STAT_SUB}>
-              {t("tournamentsList.featured.playersCount", { count: players })}
-            </span>
+            {size.length > 0 ? <span className={STAT_SUB}>{size[0]}</span> : null}
           </div>
           <div className="flex flex-col gap-0.5">
             <Eyebrow>{t("common.stage")}</Eyebrow>

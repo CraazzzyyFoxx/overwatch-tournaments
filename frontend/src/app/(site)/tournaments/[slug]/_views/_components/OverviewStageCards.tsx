@@ -63,7 +63,7 @@ export function OverviewMiniBracket({
         </SectionLink>
       }
     >
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      <div className="scroll-more flex gap-2 overflow-x-auto pb-1">
         {pickRoundWindow(roundGroups, currentRoundOf(roundGroups)).map((group) => (
           <div className="min-w-[13rem] flex-1 space-y-1.5" key={group.round}>
             <Eyebrow as="div">{roundLabel(group.round, roundShape)}</Eyebrow>

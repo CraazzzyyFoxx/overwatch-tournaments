@@ -1,3 +1,4 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentParticipantsPage from "@/app/(site)/tournaments/[slug]/_views/TournamentParticipantsPage";
 import { tournamentRegistrationsQueryOptions } from "@/lib/tournament/registrations-query";
@@ -7,6 +8,8 @@ import { overviewVariant } from "../_views/tournamentOverview.model";
 type TournamentParticipantsRoutePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("participants");
 
 /**
  * The roster is first paint: the registrations until the tournament is over,

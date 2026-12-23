@@ -15,7 +15,10 @@ import {
   uniqueViewerCharacters
 } from "@/app/(site)/users/components/shared/encounter-perspective";
 import { GameIcon } from "@/components/workspace/GameIcon";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { EncounterWithUserStats } from "@/types/user.types";
+import { groupDisplayName } from "@/lib/tournament/group";
 import { tournamentHref } from "@/lib/tournament/url";
 
 interface MatchRowProps {
@@ -27,6 +30,7 @@ interface MatchRowProps {
 const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
   const router = useRouter();
   const t = useTranslations();
+  const format = useFormatter();
   const { opponent, userScore, oppScore, kind: scoreKind } = encounterPerspective(enc, selfUserId);
   const resKind = scoreKind === "win" ? "w" : scoreKind === "loss" ? "l" : "d";
   const opponentName = opponent?.name;
@@ -34,7 +38,8 @@ const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
   // `viewer.characters` is already the viewer's characters for each match (the module's eligibility rule is
   // applied server-side from native character facts).
   const heroList = uniqueViewerCharacters(enc);
-  const stage = (enc.stage_item?.name ?? enc.stage?.name)?.trim();
+  const stageName = enc.stage_item?.name ?? enc.stage?.name;
+  const stage = stageName ? groupDisplayName(stageName, t("common.group")) : null;
 
   const observedMatches = (enc.matches ?? []).filter((m) => m.viewer != null);
 
@@ -68,7 +73,7 @@ const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
         </span>
       </TableCell>
       <TableCell className="px-3.5 py-3">
-        <ScoreCell kind={scoreKind} value={`${userScore}-${oppScore}`} />
+        <ScoreCell kind={scoreKind} value={`${userScore}–${oppScore}`} />
       </TableCell>
       <TableCell className="px-3.5 py-3">
         <CatalogEntityStrip entities={heroList} size="sm" limit={4} />
@@ -87,7 +92,7 @@ const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
         )}
       </TableCell>
       <TableCell className="aqt-tnum px-3.5 py-3 text-label text-[color:var(--aqt-fg-dim)]">
-        {enc.closeness != null ? `${(enc.closeness * 100).toFixed(0)}%` : "—"}
+        {enc.closeness != null ? formatPercent(format, enc.closeness) : "—"}
       </TableCell>
       <TableCell className="px-3.5 py-3" onClick={(e) => e.stopPropagation()}>
         <MatchLogIndicator hasLogs={enc.has_logs} logs={encounterLogEntries(enc, t("encounters.match.mapAlt"))} />

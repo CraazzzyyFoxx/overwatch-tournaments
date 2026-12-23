@@ -14,9 +14,12 @@ import disciplineService from "@/services/discipline.service";
 import { SocialIcon } from "@/components/social/SocialIcon";
 import { canonicalDisplay, getPlayerImage } from "@/lib/player";
 import DivisionIcon from "@/components/DivisionIcon";
-import { FormStreak, type FormResult } from "@/components/profile/atoms";
+import type { ResTagKind } from "@/components/match/cells";
+import { FormStreak } from "@/components/profile/atoms";
 import { StatBand } from "@/components/site/StatBand";
 import { winrateColor } from "@/lib/colors";
+import { getFormatter } from "@/lib/datetime/server";
+import { formatDecimal, formatPercent, type NumberFormatter } from "@/lib/format";
 import ProfileToolbar from "@/app/(site)/users/components/header/ProfileToolbar";
 import userService from "@/services/user.service";
 import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
@@ -39,18 +42,14 @@ interface UserHeaderProps {
 /** Results the band has room for; the share card takes all of them. */
 const FORM_SHOWN = 8;
 
-const formatPlace = (value: number | null | undefined) => {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return "-";
-  }
-  return value.toFixed(1);
-};
+const formatPlace = (format: NumberFormatter, value: number | null | undefined) =>
+  value === null || value === undefined || !Number.isFinite(value) ? "—" : formatDecimal(format, value, 1);
 
 const deriveFormStreak = async (
   userId: number,
   discipline: string | null,
   scope: StatsScope
-): Promise<FormResult[]> => {
+): Promise<ResTagKind[]> => {
   try {
     // The streak reads each encounter's seats (scores and rosters) only: no matches, no tournament.
     const encounters = await userService.getUserEncounters(
@@ -67,9 +66,9 @@ const deriveFormStreak = async (
     return encounters.results
       .slice(0, 10)
       .reverse()
-      .map((enc): FormResult => {
+      .map((enc): ResTagKind => {
         const { kind } = encounterPerspective(enc, userId);
-        return kind === "win" ? "W" : kind === "loss" ? "L" : "D";
+        return kind === "win" ? "w" : kind === "loss" ? "l" : "d";
       });
   } catch {
     return [];
@@ -83,7 +82,11 @@ const primaryRoleOf = (profile: UserProfile) =>
   );
 
 const UserHeader = async ({ profile, user, scope, discipline, axis }: UserHeaderProps) => {
-  const [t, tRoles] = await Promise.all([getTranslations(), getTranslations("common.roles")]);
+  const [t, tRoles, format] = await Promise.all([
+    getTranslations(),
+    getTranslations("common.roles"),
+    getFormatter()
+  ]);
   const { name, tag } = canonicalDisplay(user.name);
   const primaryRole = primaryRoleOf(profile);
   const avatarSrc = getPlayerImage(profile, user);
@@ -283,14 +286,14 @@ const UserHeader = async ({ profile, user, scope, discipline, axis }: UserHeader
             {
               key: "winrate",
               label: t("users.profile.stats.winrate"),
-              value: winrate !== null ? `${winrate.toFixed(1)}%` : "-",
+              value: winrate !== null ? formatPercent(format, winrate / 100, 1) : "—",
               color: winrate !== null ? winrateColor(winrate, false) : undefined,
               // Above or below their own career, by the hue; the title says what is compared.
               note:
                 lastWinrate !== null && winrate !== null ? (
                   <span title={t("users.profile.stats.deltaTitle")}>
                     {t.rich("users.profile.stats.lastTournament", {
-                      value: Math.round(lastWinrate),
+                      value: lastWinrate / 100,
                       b: (chunks) => (
                         <b
                           className="font-semibold"
@@ -314,11 +317,11 @@ const UserHeader = async ({ profile, user, scope, discipline, axis }: UserHeader
             {
               key: "place",
               label: t("users.profile.stats.avgPlace"),
-              value: formatPlace(profile.avg_placement),
+              value: formatPlace(format, profile.avg_placement),
               note:
                 profile.avg_playoff_placement !== null
                   ? t("users.profile.stats.playoffs", {
-                      place: formatPlace(profile.avg_playoff_placement)
+                      place: formatPlace(format, profile.avg_playoff_placement)
                     })
                   : null
             },

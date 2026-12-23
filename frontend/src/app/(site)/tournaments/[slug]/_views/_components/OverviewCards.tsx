@@ -81,7 +81,7 @@ export function SectionLink({ href, children }: Readonly<{ href: string; childre
   return (
     <HoverPrefetchLink
       href={href}
-      className="inline-flex items-center gap-1 text-caption font-medium text-[color:var(--aqt-fg-muted)] transition-colors hover:text-[color:var(--aqt-teal)]"
+      className="inline-flex items-center gap-1 whitespace-nowrap text-caption font-medium text-[color:var(--aqt-fg-muted)] transition-colors hover:text-[color:var(--aqt-teal)]"
     >
       {children}
       <ArrowRight aria-hidden className="size-3.5" />

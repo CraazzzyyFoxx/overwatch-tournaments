@@ -81,7 +81,7 @@ export function ResultCard({
   return (
     <section
       aria-label={t("podium.label")}
-      className="min-w-0 overflow-hidden rounded-2xl border border-[color:color-mix(in_srgb,var(--aqt-medal-gold)_30%,var(--aqt-border))] bg-[color:var(--aqt-card)]"
+      className="@container min-w-0 overflow-hidden rounded-2xl border border-[color:color-mix(in_srgb,var(--aqt-medal-gold)_30%,var(--aqt-border))] bg-[color:var(--aqt-card)]"
     >
       <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 bg-[radial-gradient(75%_180%_at_0%_0%,color-mix(in_srgb,var(--aqt-medal-gold)_20%,transparent),transparent)] p-5 md:p-6">
         <div className="flex min-w-0 items-center gap-4">
@@ -129,14 +129,12 @@ export function ResultCard({
       </div>
 
       {roster.length > 1 ? (
-        <ul
-          className="grid grid-cols-2 gap-px border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-border)] sm:grid-cols-3 lg:grid-cols-[repeat(var(--roster),minmax(0,1fr))] max-sm:[&>:last-child:nth-child(odd)]:col-span-2"
-          style={{ "--roster": roster.length } as React.CSSProperties}
-        >
+        // Two, three or all seats a row by the card's own width; a short last row stretches, so no cell stays empty.
+        <ul className="flex flex-wrap gap-px border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-border)]">
           {roster.map((player) => (
             <li
               key={player.id}
-              className="flex min-w-0 items-center gap-2.5 bg-[color:var(--aqt-card)] px-3.5 py-3"
+              className="flex min-w-0 grow basis-[calc(50%-1px)] items-center gap-2 bg-[color:var(--aqt-card)] px-3 py-3 @lg:basis-[calc(33.333%-1px)] @3xl:basis-0"
             >
               <DivisionIcon
                 division={player.division}
@@ -169,7 +167,7 @@ export function ResultCard({
 
       <ol
         start={2}
-        className="grid gap-px border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-border)] sm:auto-cols-fr sm:grid-flow-col"
+        className="grid gap-px border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-border)] @2xl:auto-cols-fr @2xl:grid-flow-col"
       >
         {[second, third].map((team, index) =>
           team ? (

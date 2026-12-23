@@ -3,7 +3,7 @@
 import { AchievementArt } from "@/components/achievements/AchievementArt";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { useLocale, useTranslations } from "next-intl";
-import { formatSeriesClock, observedScore } from "@/lib/encounter/detail";
+import { observedScore } from "@/lib/encounter/detail";
 import {
   Dialog,
   DialogContent,
@@ -15,15 +15,12 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import type { AchievementRarity, AchievementMatchLink } from "@/types/achievement.types";
 import { cn } from "@/lib/utils";
 import { classifyRarity, localizedText, rarityVarClass, type Rarity } from "@/lib/achievements/rarity";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatLength, formatPercent } from "@/lib/format";
 
 const MatchRow = ({ match }: { match: AchievementMatchLink }) => {
-  const t = useTranslations();
   // The link carries the map's length in seconds, never a date.
-  const duration = formatSeriesClock(match.duration_s, {
-    h: t("common.duration.h"),
-    m: t("common.duration.m"),
-    s: t("common.duration.s")
-  });
+  const duration = formatLength(useFormatter(), match.duration_s);
   const scores = match.participants.map((participant) => observedScore(participant) ?? "?");
   const [home, away] = match.participants;
   return (
@@ -60,6 +57,7 @@ interface Props {
 export const AchievementDetailDialog = ({ achievement, onClose }: Props) => {
   const tr = useTranslations();
   const locale = useLocale();
+  const format = useFormatter();
   const ach = achievement;
   const rarity: Rarity | null = ach ? classifyRarity(ach.rarity * 100) : null;
   const locked = ach ? ach.count === 0 : false;
@@ -87,7 +85,7 @@ export const AchievementDetailDialog = ({ achievement, onClose }: Props) => {
                           {tr(`achievements.rarityName.${rarity}`)}
                         </span>
                       ) : null}
-                      <span className="aqt-tnum">{(ach.rarity * 100).toFixed(2)}%</span>
+                      <span className="aqt-tnum">{formatPercent(format, ach.rarity, 2)}</span>
                       {ach.count > 0 ? (
                         <span className="aqt-tnum">
                           {tr("users.achievements.detail.earnedCount", { count: String(ach.count) })}

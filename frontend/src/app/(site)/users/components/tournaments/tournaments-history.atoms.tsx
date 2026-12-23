@@ -66,10 +66,10 @@ export interface SummaryCell {
 }
 
 /** Open hairline summary strip — top+bottom border only, cells hairline-divided; `extra` is a game module's
- *  own trailing cell (or nothing). Scrolls horizontally inside its own container on narrow screens (§7). */
+ *  own trailing cell (or nothing). Under 540px of its own width the row folds into two columns. */
 export const SummaryStrip = ({ cells, extra }: { cells: SummaryCell[]; extra?: React.ReactNode }) => (
-  <div className="overflow-x-auto border-y border-[color:var(--aqt-border)]">
-    <div className="grid min-w-[540px] auto-cols-fr grid-flow-col">
+  <div className="@container border-y border-[color:var(--aqt-border)]">
+    <div className="grid grid-cols-2 @[540px]:auto-cols-fr @[540px]:grid-flow-col @[540px]:grid-cols-none">
       {cells.map((cell) => (
         <SummaryCellBox key={cell.key} label={cell.label} value={cell.value} color={cell.color} />
       ))}

@@ -1,3 +1,4 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentPredictionsPage from "../_views/TournamentPredictionsPage";
 import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
@@ -5,6 +6,8 @@ import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 type TournamentPredictionsRoutePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("predictions");
 
 /** Only the team names are prefetched: the predictions carry the viewer's own picks and load in the browser. */
 export default async function TournamentPredictionsRoutePage({

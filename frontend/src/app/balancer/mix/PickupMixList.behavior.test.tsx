@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import messages from "@/i18n/messages/en.json";
 import type { CustomGameListItem } from "@/services/custom-game.service";
 
-import { ActiveMixes, MixHistory } from "./PickupMixList";
+import { MixHistory } from "./PickupMixList";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -88,9 +88,17 @@ async function click(node: Element | null | undefined) {
 
 const button = (container: ParentNode, label: string) =>
   [...container.querySelectorAll("button")].find((node) => node.textContent?.trim() === label);
+const row = (container: ParentNode, id: number) =>
+  container.querySelector(`a[href="/balancer/mix/${id}"]`)?.closest("li")?.textContent;
 
 function history(items: CustomGameListItem[], props: Partial<Parameters<typeof MixHistory>[0]> = {}) {
-  const handlers = { onLoadMore: vi.fn(), onSearchChange: vi.fn(), onCreateGame: vi.fn(), onRetry: vi.fn() };
+  const handlers = {
+    onLoadMore: vi.fn(),
+    onSearchChange: vi.fn(),
+    onCreateGame: vi.fn(),
+    onRetry: vi.fn(),
+    onClose: vi.fn()
+  };
   return {
     handlers,
     node: (
@@ -105,6 +113,8 @@ function history(items: CustomGameListItem[], props: Partial<Parameters<typeof M
         query=""
         nothingYet={false}
         canEdit={false}
+        canClose={() => false}
+        closing={false}
         {...handlers}
         {...props}
       />
@@ -112,55 +122,14 @@ function history(items: CustomGameListItem[], props: Partial<Parameters<typeof M
   };
 }
 
-describe("ActiveMixes", () => {
-  it("renders nothing when no mix is running", async () => {
-    const container = await mount(<ActiveMixes games={[]} loading={false} error={false} onRetry={vi.fn()} />);
-    expect(container.textContent).toBe("");
-  });
-
-  it("says which game each lobby is on, who signed up, and that signup is open", async () => {
-    const container = await mount(
-      <ActiveMixes
-        games={[
-          game(5, {
-            status: "balanced",
-            self_signup: "pool",
-            lobby_count: 2,
-            lobbies: [lobby(0, 10), lobby(1, 4)],
-            roster_count: 16
-          })
-        ]}
-        loading={false}
-        error={false}
-        onRetry={vi.fn()}
-      />
-    );
-
-    const card = container.querySelector('a[href="/balancer/mix/5"]');
-    expect(card?.textContent).toContain("Lobby A");
-    expect(card?.textContent).toContain("game 11");
-    expect(card?.textContent).toContain("Lobby B");
-    expect(card?.textContent).toContain("game 5");
-    expect(card?.textContent).toContain("16");
-    expect(card?.textContent).toContain("Signup open");
-  });
-
-  it("shows no status for a mix still being prepared with signup closed", async () => {
-    const container = await mount(
-      <ActiveMixes games={[game(5, { status: "draft" })]} loading={false} error={false} onRetry={vi.fn()} />
-    );
-    expect(container.textContent).not.toContain("Signup open");
-    expect(container.textContent).not.toContain("Teams ready");
-  });
-});
-
 describe("MixHistory", () => {
-  it("groups finished mixes under their month, newest first", async () => {
+  it("groups mixes under the month they were played in, a night past midnight with its evening", async () => {
     const container = await mount(
       history([
-        game(9, { created_at: "2026-02-14T18:00:00Z" }),
-        game(8, { created_at: "2026-02-01T18:00:00Z" }),
-        game(4, { created_at: "2026-01-20T18:00:00Z" })
+        // Set up in January for February; ended after midnight on 1 March.
+        game(9, { created_at: "2026-01-30T18:00:00Z", last_match_at: "2026-03-01T00:40:00Z" }),
+        game(8, { last_match_at: "2026-02-01T21:00:00Z" }),
+        game(4, { last_match_at: "2026-01-20T21:00:00Z" })
       ]).node
     );
 
@@ -170,6 +139,7 @@ describe("MixHistory", () => {
       [...group.querySelectorAll("a")].map((link) => link.getAttribute("href"))
     );
     expect(groups).toEqual([["/balancer/mix/9", "/balancer/mix/8"], ["/balancer/mix/4"]]);
+    expect(row(container, 9)).toContain("28");
   });
 
   it("names a cancelled mix, a second lobby, and the maps past the previews", async () => {
@@ -178,11 +148,32 @@ describe("MixHistory", () => {
       history([game(3, { status: "cancelled", lobby_count: 2, lobbies: [lobby(0), lobby(1)], maps, maps_count: 6 })]).node
     );
 
-    const row = container.querySelector('a[href="/balancer/mix/3"]');
-    expect(row?.textContent).toContain("Cancelled");
-    expect(row?.textContent).toContain("2 lobbies");
-    expect(row?.textContent).toContain("Maps: Ilios, Oasis, Havana, Hollywood");
-    expect(row?.textContent).toContain("+2");
+    expect(row(container, 3)).toContain("cancelled");
+    expect(row(container, 3)).toContain("2 lobbies");
+    expect(row(container, 3)).toContain("Maps: Ilios, Oasis, Havana, Hollywood");
+    expect(row(container, 3)).toContain("+2");
+  });
+
+  it("says a mix without a single match was not played, and counts nothing for it", async () => {
+    const container = await mount(history([game(3, { matches_count: 0, last_match_at: null, players_count: 0 })]).node);
+    expect(row(container, 3)).toContain("not played");
+    expect(row(container, 3)).not.toContain("matches");
+  });
+
+  it("marks a mix nobody closed, and lets only its host close it, after asking", async () => {
+    const left = game(3, { status: "balanced" });
+    const reader = await mount(history([left]).node);
+    expect(row(reader, 3)).toContain("never closed");
+    expect(button(reader, "Close")).toBeUndefined();
+
+    const host = history([left, game(2)], { canClose: (mix) => mix.status === "balanced" });
+    const container = await mount(host.node);
+    expect(container.querySelectorAll("li button")).toHaveLength(1);
+    await click(button(container, "Close"));
+    expect(host.handlers.onClose).not.toHaveBeenCalled();
+    expect(document.body.textContent).toContain("Close “Mix 3”?");
+    await click(button(document.body, "Yes, close it"));
+    expect(host.handlers.onClose).toHaveBeenCalledWith(left);
   });
 
   it("loads the next page on request, and offers nothing once the last one is in", async () => {

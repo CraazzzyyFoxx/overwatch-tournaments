@@ -173,6 +173,7 @@ export default function TournamentSectionNav({
       <div ref={stuckRef} aria-hidden className="!mt-0" />
       {/* Clear over the header's picture; its own ground once the page scrolls under it. */}
       <div
+        data-pinned=""
         className={cn(
           "sticky top-14 z-40 min-w-0 max-w-full pt-2 transition-colors",
           stuck && "bg-[color:var(--aqt-bg)]"
@@ -211,6 +212,8 @@ export default function TournamentSectionNav({
             <TooltipProvider>
               <div
                 ref={railRef}
+                // A half-hidden tab is "visible" to the browser, which leaves it under the arrow when Tab lands on it.
+                onFocus={(event) => event.target.scrollIntoView({ block: "nearest", inline: "nearest" })}
                 className="flex w-full max-w-full scroll-px-5 gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
               >
                 {items.map((item) => {
