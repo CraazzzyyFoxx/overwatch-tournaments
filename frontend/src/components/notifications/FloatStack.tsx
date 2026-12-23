@@ -16,6 +16,7 @@ import { ACTIONABLE_RANK, KIND_FALLBACK, KIND_VISUAL } from "@/components/notifi
 import { useRecapEvent } from "@/components/recap/RecapEntryEvent";
 import { RecapPortrait, RecapSnow } from "@/components/recap/RecapEntryMenuCard";
 import { personalHref } from "@/components/recap/RecapEntryModel";
+import { isRoom } from "@/components/site/site-nav-groups";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { GameMark } from "@/components/workspace/GameMark";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
@@ -122,11 +123,13 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   const announcement = useActiveAnnouncement(initialAnnouncements, authUserId);
   const urgent = useUrgentItems(authUserId, tenantWorkspaceId, setStatus);
 
+  // A captain on the clock is not read the news; what needs them (urgent, the announcement) still comes through.
+  const room = isRoom(pathname ?? "");
   // The recap is the platform's, like the release: a community's own host stays out of it.
-  const recap = useRecapEvent(tenantWorkspaceId === null && authUserId !== null, pathname);
+  const recap = useRecapEvent(tenantWorkspaceId === null && authUserId !== null && !room, pathname);
   const onChangelog = pathname === "/changelog";
   const [releaseClosed, setReleaseClosed] = useState(false);
-  const shownRelease = release && !releaseClosed && !onChangelog ? release : null;
+  const shownRelease = release && !releaseClosed && !onChangelog && !room ? release : null;
   // Opening the page is reading the release.
   useEffect(() => {
     if (release && onChangelog) rememberReleaseSeen(release.version);

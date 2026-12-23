@@ -9,6 +9,7 @@ import { SiteCommandPalette } from "@/components/site/SiteCommandPalette";
 import { SiteFooter, type TenantSource } from "@/components/site/SiteFooter";
 import { SiteSidebar } from "@/components/site/SiteSidebar";
 import { SiteTopBar } from "@/components/site/SiteTopBar";
+import { isRoom } from "@/components/site/site-nav-groups";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { SIDEBAR_COOKIE_NAMES, SITE_SHELL_WIDE_COOKIE } from "@/lib/site/sidebar-cookies";
@@ -18,12 +19,6 @@ const SHELL_STYLE = {
   "--sidebar-width": "var(--aqt-sidebar-w)",
   "--sidebar-width-icon": "var(--aqt-sidebar-rail-w)"
 } as CSSProperties;
-
-/**
- * A live room: the sidebar steps back to its rail, and the page takes the whole window, with no footer and no bottom
- * bar, so a captain on the clock has every pixel of it.
- */
-const ROOMS = /^\/(draft|scrims|tournaments\/[^/]+\/pregame)\/./;
 
 /** Boards and tables that use every pixel; everything else keeps the 1440px measure. */
 const WIDE_PAGES = /^\/tournaments\/[^/]+\/(bracket|table|ranking|stats)(\/|$)/;
@@ -54,7 +49,7 @@ export function SiteShell({
 }: Readonly<SiteShellProps>) {
   const t = useTranslations();
   const pathname = usePathname() ?? "/";
-  const room = ROOMS.test(pathname);
+  const room = isRoom(pathname);
   const screen = useMediaQuery("(min-width: 1520px)", wideHint);
   const wide = screen && !room;
   const [pinned, setPinned] = useState(sidebarPinned ?? true);

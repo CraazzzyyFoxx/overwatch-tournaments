@@ -282,6 +282,21 @@ describe("FloatStack tray", () => {
     expect(tray?.querySelector('a[href="/news"]')?.textContent).toBe(en.notifications.banner.more);
   });
 
+  it.each(["/draft/117", "/tournaments/txao-5/pregame/6666", "/scrims/abc"])(
+    "keeps the news out of the room at %s, unread, and lets an urgent row through",
+    async (room) => {
+      pathname = room;
+      catalog = { ...catalog, years: [season()] };
+      items = [checkIn(1)];
+      const text = (await render("en", RELEASE)).textContent ?? "";
+
+      expect(text).toContain("Check-in for Cup 1 is open");
+      expect(text).not.toContain("Version 2.0 is out");
+      expect(text).not.toContain("Your 2026 in review is ready");
+      expect(document.cookie).not.toContain("owt-release-seen=2.0.0");
+    }
+  );
+
   it("drops the release card on /changelog and counts the release as seen", async () => {
     pathname = "/changelog";
     const container = await render("en", RELEASE);

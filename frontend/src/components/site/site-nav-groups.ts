@@ -88,6 +88,13 @@ export function navItemAvailable(
 }
 
 /**
+ * A live room: the sidebar steps back to its rail, and the page takes the whole window, with no footer and no bottom
+ * bar, so a captain on the clock has every pixel of it. News waits for the next page.
+ */
+export const isRoom = (pathname: string): boolean =>
+  /^\/(draft|scrims|tournaments\/[^/]+\/pregame)\/./.test(pathname);
+
+/**
  * The href of the item the reader is on: the longest item href that is the
  * path itself or a parent of it. Longest, because `/tournaments/analytics`
  * sits under `/tournaments` and `/users/compare` under `/users` — a plain
