@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.14.0",
+    date: "2026-12-23",
+    title: {
+      ru: "Прогнозы на турниры и MVP",
+      en: "Tournament predictions and MVP"
+    }
+  },
+  {
     version: "2.13.0",
     date: "2026-12-23",
     title: {
