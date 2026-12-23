@@ -66,7 +66,8 @@ def test_no_index_of_the_career_covers_what_an_update_changes() -> None:
     (key,) = (c for c in table.constraints if c.name == "uq_career_snapshot_series")
     assert [c.name for c in key.columns] == ["social_account_id", "platform", "queue", "character", "season"]
     assert key.dialect_options["postgresql"]["nulls_not_distinct"] is True
-    assert not table.indexes
+    assert not key.dialect_options["postgresql"]["include"]
+    assert not {"stats", "digest", "captured_at"} & {c.name for index in table.indexes for c in index.columns}
 
 
 def test_the_series_indexes_carry_the_queue_and_a_poll_updates_no_index() -> None:
