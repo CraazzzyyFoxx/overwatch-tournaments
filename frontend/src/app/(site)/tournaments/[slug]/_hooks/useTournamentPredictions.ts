@@ -8,11 +8,14 @@ import type { Tournament } from "@/types/tournament.types";
 
 const GUEST = "guest";
 
-/** Whose predictions to read: the account, `"guest"`, or `null` until that is known. */
+/**
+ * Whose predictions to read: the account, `"guest"`, or `null` until that is known. A failed profile read is not a
+ * guest: the cookie still answers with the account's own picks.
+ */
 export function usePredictionViewer(): string | null {
   const { status, user } = useAuthProfile();
-  if (status === "idle" || status === "loading") return null;
-  return user ? String(user.id ?? user.username) : GUEST;
+  if (user) return String(user.id ?? user.username);
+  return status === "anonymous" ? GUEST : null;
 }
 
 /**

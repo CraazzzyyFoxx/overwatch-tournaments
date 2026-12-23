@@ -201,6 +201,8 @@ function PickForm({
       queryClient.setQueryData(queryKey, saved);
       notify.success(t("saved"));
       onSaved();
+      // The first match may have started while the answer travelled.
+      void queryClient.invalidateQueries({ queryKey });
     },
     onError: (error) => {
       if (error instanceof ApiError && error.status === 409) {

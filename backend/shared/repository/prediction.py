@@ -19,17 +19,16 @@ class PredictionRepository(BaseRepository[models.Prediction]):
 
     async def lock(self, session: AsyncSession, *, tournament_id: int, auth_user_id: int) -> None:
         """Taken first in a save's transaction. Two saves of one account wait for each other on the advisory lock:
-        rows they both insert would violate the unique keys, and there may be no row to lock yet. The account row comes
-        before the prediction rows, the order an account merge locks them in.
+        rows they both insert would violate the unique keys, and there may be no row to lock yet. The tournament and
+        account rows come before the prediction rows, the order a tournament delete and an account merge lock them in.
         """
         await session.execute(
             sa.select(sa.func.pg_advisory_xact_lock(sa.func.hashtext(f"prediction:{tournament_id}:{auth_user_id}")))
         )
-        await session.execute(
-            sa.select(models.AuthUser.id)
-            .where(models.AuthUser.id == auth_user_id)
-            .with_for_update(read=True, key_share=True)
-        )
+        for parent, parent_id in ((models.Tournament, tournament_id), (models.AuthUser, auth_user_id)):
+            await session.execute(
+                sa.select(parent.id).where(parent.id == parent_id).with_for_update(read=True, key_share=True)
+            )
 
     async def replace(
         self, session: AsyncSession, *, tournament_id: int, auth_user_id: int, team_ids: Sequence[int]

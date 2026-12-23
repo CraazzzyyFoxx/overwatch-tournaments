@@ -167,9 +167,32 @@ describe("PredictionCard", () => {
     expect(getPredictions).not.toHaveBeenCalled();
   });
 
+  it("does not read an account's picks as a guest's when the profile read fails", async () => {
+    await render(OPEN);
+    getPredictions.mockClear();
+    await act(async () => useAuthProfileStore.setState({ status: "error", user: undefined }));
+    await settle();
+
+    expect(container.textContent).toBe("");
+    expect(getPredictions).not.toHaveBeenCalled();
+  });
+
+  it("closes the form when the first match started while the save was answering", async () => {
+    savePrediction.mockResolvedValue(SAVED);
+    await render(SAVED);
+    await click(button("Edit"));
+    getPredictions.mockResolvedValue({ ...SAVED, state: "closed" });
+    await click(button("Save prediction"));
+    await settle();
+
+    expect(container.textContent).toContain("My prediction");
+    expect(button("Edit")).toBeUndefined();
+  });
+
   it("saves the picks in place order once every place has its own team", async () => {
     savePrediction.mockResolvedValue(SAVED);
     await render(OPEN);
+    getPredictions.mockResolvedValue(SAVED);
     expect(container.textContent).toContain("Your nickname and prediction will show");
     expect(container.textContent).not.toContain("picked by");
 
@@ -245,18 +268,18 @@ describe("PredictionCard", () => {
   });
 
   it("keeps the saved prediction when a read sent before it answers late", async () => {
-    let answerLate!: (stale: TournamentPredictions) => void;
+    const late = Promise.withResolvers<TournamentPredictions>();
     savePrediction.mockResolvedValue(SAVED);
     await render(OPEN);
     await pick(0, "Alpha");
     await pick(1, "Beta");
     await pick(2, "Gamma");
 
-    getPredictions.mockReturnValue(new Promise((resolve) => (answerLate = resolve)));
+    getPredictions.mockResolvedValue(SAVED).mockReturnValueOnce(late.promise);
     void client.invalidateQueries({ queryKey: ["tournament", 88] });
     await settle();
     await click(button("Save prediction"));
-    await act(async () => answerLate(OPEN));
+    await act(async () => late.resolve(OPEN));
     await settle();
 
     expect(button("Save prediction")).toBeUndefined();
