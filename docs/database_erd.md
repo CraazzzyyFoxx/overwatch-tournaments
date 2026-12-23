@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`statline01`** (207 revisions in `backend/migrations/versions/`).
+Alembic head: **`careercur01`** (208 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1040,6 +1040,7 @@ erDiagram
 
 Composite unique keys:
 
+- `RANK_CAREER_SNAPSHOT` unique on (`social_account_id`, `platform`, `queue`, `character`, `season`)
 - `RANK_CHARACTER_RATE` unique on (`discipline`, `captured_on`, `platform`, `queue`, `region`, `division`, `map`, `character`)
 <!-- /ERD:auto -->
 

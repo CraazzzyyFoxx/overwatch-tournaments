@@ -197,9 +197,9 @@ def parse_career(stats: Mapping[str, Any] | None, competitive: Mapping[str, Any]
 def changed_career(
     observed: Iterable[CareerSeries], latest: Mapping[tuple[str, str, str], tuple[int | None, str]]
 ) -> list[CareerSeries]:
-    """The series worth a row: new ones, and those whose season or figures moved since their last row.
+    """The series worth a write: new ones, and those whose season or figures moved since they were last written.
 
-    ``latest`` maps ``(platform, queue, character)`` to the last stored ``(season, digest)``. A series the
+    ``latest`` maps ``(platform, queue, character)`` to the last written ``(season, digest)``. A series the
     profile no longer shows (a hero not yet played this competitive season) writes nothing: its last row,
     with its season, stays the record of what it was.
     """

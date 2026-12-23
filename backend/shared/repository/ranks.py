@@ -176,10 +176,27 @@ class GameAccountProfileRepository(BaseRepository[models.GameAccountProfile]):
 
 
 class CareerSnapshotRepository(BaseRepository[models.CareerSnapshot]):
-    """``rank.career_snapshot`` — one row per observed career change of one character."""
+    """``rank.career_snapshot`` — the current career of one character, one row per season."""
 
     def __init__(self) -> None:
         super().__init__(models.CareerSnapshot)
+
+    async def save(self, session: AsyncSession, rows: Sequence[Mapping[str, Any]]) -> int:
+        """Write each row over its series' row of the same season, or add it. Returns rows written.
+
+        A row stored by a later poll stays: of two polls of one account the one that commits last may be the older.
+        """
+        statement = pg_insert(self.model).values([dict(row) for row in rows])
+        excluded = statement.excluded
+        result = await session.execute(
+            statement.on_conflict_do_update(
+                constraint="uq_career_snapshot_series",
+                set_={"stats": excluded.stats, "digest": excluded.digest, "captured_at": excluded.captured_at},
+                where=self.model.captured_at <= excluded.captured_at,
+            ).returning(self.model.id)
+        )
+        # ``rowcount`` is -1 for a multi-row VALUES under the async driver; the returned ids are the count.
+        return len(result.all())
 
 
 class CharacterRateRepository(BaseRepository[models.CharacterRate]):
