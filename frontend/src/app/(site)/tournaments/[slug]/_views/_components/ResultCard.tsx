@@ -13,8 +13,11 @@ import { useFormatter } from "@/lib/datetime/client";
 import { sortTeamPlayers } from "@/lib/player";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { Encounter } from "@/types/encounter.types";
-import type { Player, Team } from "@/types/team.types";
+import type { Team } from "@/types/team.types";
 import type { Tournament } from "@/types/tournament.types";
+import type { PersonDisplay } from "@/types/user.types";
+
+import type { RosterEntry } from "../useTournamentRoster";
 
 export type PodiumTeam = TeamNameInput & {
   id: number;
@@ -24,8 +27,9 @@ export type PodiumTeam = TeamNameInput & {
 
 /** The tournament's best player by average place on a map (`TournamentInsights.ranked`). */
 export type TournamentMvp = {
-  player: Player;
-  team: Team;
+  display: PersonDisplay;
+  /** Absent for a stand-in no roster lists. */
+  seat: RosterEntry | undefined;
   place: number;
   maps: number;
   kda: number | undefined;
@@ -206,13 +210,15 @@ export function ResultCard({
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-[color:var(--aqt-border)] px-5 py-3.5">
           <h3 className="text-ui font-bold text-[color:var(--aqt-teal)]">{t("overview.result.mvp")}</h3>
           <div className="min-w-0 flex-1 basis-40">
-            <PlayerName display={mvp.player.display} className="text-ui" />
-            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
-              <PlayerRoleIcon role={mvp.player.role} ontology={ontology} size={12} decorative />
-              <span className="truncate" title={mvp.team.name}>
-                {mvp.team.name}
-              </span>
-            </p>
+            <PlayerName display={mvp.display} className="text-ui" />
+            {mvp.seat ? (
+              <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
+                <PlayerRoleIcon role={mvp.seat.player.role} ontology={ontology} size={12} decorative />
+                <span className="truncate" title={mvp.seat.team.name}>
+                  {mvp.seat.team.name}
+                </span>
+              </p>
+            ) : null}
           </div>
           <dl className="flex shrink-0 gap-x-6">
             {[

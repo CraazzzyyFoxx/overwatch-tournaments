@@ -39,6 +39,9 @@ def test_player_stats_are_every_players_leaderboard_rows(stats_parity_database) 
     assert expected, "the fixture tournament has no stats to rank"
     assert {row.player_id: {k: v.model_dump() for k, v in row.stats.items()} for row in read.players} == expected
     assert read.total_players == max(board.total_players for board in boards)
+    assert {row.player_id: row.display for row in read.players} == {
+        entry.player_id: entry.display for board in boards for entry in board.entries
+    }
     # A player has a map count exactly when they have a placement to average.
     assert any(row.maps > 0 for row in read.players), "the fixture tournament has no placed maps"
     assert all((row.maps > 0) == ("impact_rank" in row.stats) for row in read.players)

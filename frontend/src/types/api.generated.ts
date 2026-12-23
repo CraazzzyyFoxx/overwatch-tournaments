@@ -18449,6 +18449,7 @@ export interface components {
         };
         /** TournamentPlayerStatsRow */
         "stats.TournamentPlayerStatsRow": {
+            display: components["schemas"]["stats.PersonDisplayRead"];
             /** Maps */
             maps: number;
             /** Player Id */

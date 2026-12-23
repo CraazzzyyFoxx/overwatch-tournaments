@@ -1901,10 +1901,13 @@ class UserService(DisciplineQueries):
                     value=row.value, rank=row.rank
                 )
         maps = await self.statistics_queries.get_tournament_placed_map_counts(session, tournament_id)
+        displays = await self._tournament_displays(session, tournament_id, players)
         return schemas.TournamentPlayerStats(
             total_players=total,
             players=[
-                schemas.TournamentPlayerStatsRow(player_id=pid, maps=maps.get(pid, 0), stats=stats)
+                schemas.TournamentPlayerStatsRow(
+                    player_id=pid, display=displays[pid], maps=maps.get(pid, 0), stats=stats
+                )
                 for pid, stats in players.items()
             ],
         )

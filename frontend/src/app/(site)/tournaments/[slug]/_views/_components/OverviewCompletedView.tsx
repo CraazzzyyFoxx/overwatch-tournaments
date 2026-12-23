@@ -290,8 +290,7 @@ export function OverviewCompletedView({
   const grandFinal = stageId === null ? null : findGrandFinal(encounters, stageId);
   const prizePool = tournament.prize_pool;
   const prizeText = usePrizeText(prizePool);
-  const mvpId = insights.ranked.find((id) => roster.byUser.has(id));
-  const mvpEntry = mvpId === undefined ? undefined : roster.byUser.get(mvpId);
+  const mvpId = insights.ranked.at(0);
   const mvpStats = mvpId === undefined ? undefined : insights.players[mvpId];
 
   return (
@@ -326,9 +325,10 @@ export function OverviewCompletedView({
                   prize: prizeText.prize(row)
                 }))}
                 mvp={
-                  mvpId !== undefined && mvpEntry && mvpStats?.impact_rank
+                  mvpId !== undefined && mvpStats?.impact_rank
                     ? {
-                        ...mvpEntry,
+                        display: insights.displays[mvpId],
+                        seat: roster.byUser.get(mvpId),
                         place: mvpStats.impact_rank.value,
                         maps: insights.maps[mvpId],
                         kda: mvpStats.kda?.value

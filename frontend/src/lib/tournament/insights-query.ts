@@ -81,6 +81,8 @@ export type TournamentInsights = {
   /** user id -> stat -> value and rank among the tournament's players. */
   players: Record<number, Partial<Record<TournamentPlayerStatKey, PlayerStat>>>;
   playersTotal: number;
+  /** user id -> name, stand-ins without a roster row included. */
+  displays: Record<number, PersonDisplay>;
   /** user id -> logged maps the average place is taken over. */
   maps: Record<number, number>;
   /** User ids by average place, best first: the MVP, then the rest. Only players with `rankedFrom` maps or more. */
@@ -94,14 +96,17 @@ export type TournamentInsights = {
 
 export function mapPlayerStats(
   response: TournamentPlayerStatsResponse
-): Pick<TournamentInsights, "players" | "playersTotal" | "maps" | "ranked" | "rankedFrom"> {
+): Omit<TournamentInsights, "heroBans" | "mapBans" | "draft"> {
   const players: TournamentInsights["players"] = {};
+  const displays: TournamentInsights["displays"] = {};
   const maps: TournamentInsights["maps"] = {};
   const placed: { id: number; place: number; maps: number }[] = [];
   for (const row of response.players) {
     players[row.player_id] = row.stats;
+    displays[row.player_id] = row.display;
     maps[row.player_id] = row.maps;
-    const place = row.stats.impact_rank?.value;
+    // The server's rank, not the average: that one is rounded for display and ties where the players do not.
+    const place = row.stats.impact_rank?.rank;
     if (place != null) placed.push({ id: row.player_id, place, maps: row.maps });
   }
   const counts = placed.map((player) => player.maps).sort((a, b) => a - b);
@@ -110,7 +115,7 @@ export function mapPlayerStats(
     .filter((player) => player.maps >= rankedFrom)
     .sort((a, b) => a.place - b.place || b.maps - a.maps || a.id - b.id)
     .map((player) => player.id);
-  return { players, playersTotal: response.total_players, maps, ranked, rankedFrom };
+  return { players, playersTotal: response.total_players, displays, maps, ranked, rankedFrom };
 }
 
 export function mapPickBanOutcomes(

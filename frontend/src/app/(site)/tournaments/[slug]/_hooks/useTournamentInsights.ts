@@ -11,6 +11,7 @@ import {
 import type { Tournament } from "@/types/tournament.types";
 
 const NO_PLAYERS: TournamentInsights["players"] = {};
+const NO_DISPLAYS: TournamentInsights["displays"] = {};
 const NO_MAPS: TournamentInsights["maps"] = {};
 const NO_RANKED: TournamentInsights["ranked"] = [];
 const NO_BANS: TournamentInsights["heroBans"] = [];
@@ -30,6 +31,7 @@ export function useTournamentInsights(
   return {
     players: stats.data?.players ?? NO_PLAYERS,
     playersTotal: stats.data?.playersTotal ?? 0,
+    displays: stats.data?.displays ?? NO_DISPLAYS,
     maps: stats.data?.maps ?? NO_MAPS,
     ranked: stats.data?.ranked ?? NO_RANKED,
     rankedFrom: stats.data?.rankedFrom ?? 0,

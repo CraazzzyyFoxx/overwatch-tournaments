@@ -1108,22 +1108,59 @@ describe("once it is over", () => {
     getPlayerStats.mockResolvedValue({
       total_players: 3,
       players: [
-        { player_id: 1001, maps: 1, stats: { impact_rank: { value: 1, rank: 1 } } },
+        {
+          player_id: 1001,
+          display: canonicalDisplay("Kenny"),
+          maps: 1,
+          stats: { impact_rank: { value: 1, rank: 1 } }
+        },
         {
           player_id: 1000,
+          display: canonicalDisplay("yaLucky"),
           maps: 12,
           stats: { impact_rank: { value: 3.42, rank: 2 }, kda: { value: 4.06, rank: 1 } }
         },
-        { player_id: 77, maps: 12, stats: { impact_rank: { value: 2, rank: 3 } } }
+        {
+          player_id: 77,
+          display: canonicalDisplay("Spare"),
+          maps: 12,
+          stats: { impact_rank: { value: 5, rank: 3 } }
+        }
       ]
     });
     await mount();
 
     const mvp = card(COPY.result.mvp)?.querySelector("h3")?.parentElement;
     expect(mvp?.querySelector('a[href^="/users/"]')?.textContent).toContain("yaLucky");
+    expect(mvp?.textContent).toContain("Alpha");
     expect(mvp?.textContent).toContain("average place3.42");
     expect(mvp?.textContent).toContain("maps12");
     expect(mvp?.textContent).toContain("KDA4.06");
+  });
+
+  it("gives the title to a stand-in no roster lists, not to the runner-up", async () => {
+    getPlayerStats.mockResolvedValue({
+      total_players: 2,
+      players: [
+        {
+          player_id: 1000,
+          display: canonicalDisplay("yaLucky"),
+          maps: 12,
+          stats: { impact_rank: { value: 3.42, rank: 2 } }
+        },
+        {
+          player_id: 77,
+          display: canonicalDisplay("Spare"),
+          maps: 12,
+          stats: { impact_rank: { value: 2, rank: 1 } }
+        }
+      ]
+    });
+    await mount();
+
+    const mvp = card(COPY.result.mvp)?.querySelector("h3")?.parentElement;
+    expect(mvp?.querySelector('a[href^="/users/"]')?.textContent).toContain("Spare");
+    expect(mvp?.textContent).not.toContain("yaLucky");
   });
 
   it("draws no MVP without match logs", async () => {

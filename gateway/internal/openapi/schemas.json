@@ -37923,6 +37923,9 @@
     },
     "stats.TournamentPlayerStatsRow": {
       "properties": {
+        "display": {
+          "$ref": "#/components/schemas/stats.PersonDisplayRead"
+        },
         "maps": {
           "title": "Maps",
           "type": "integer"
@@ -37941,6 +37944,7 @@
       },
       "required": [
         "player_id",
+        "display",
         "maps",
         "stats"
       ],
