@@ -46,6 +46,8 @@ from shared.models.registration.registration import (  # noqa: E402
 from shared.models.tenancy.workspace import Workspace, WorkspaceMember  # noqa: E402
 from shared.models.tournament.tournament import Tournament  # noqa: E402
 from shared.repository import CatalogRoleRepository  # noqa: E402
+from shared.services.cache_generations import current  # noqa: E402
+from shared.services.realtime import Resource, resource_generation  # noqa: E402
 from shared.services.team_format import save_tournament_format  # noqa: E402
 from shared.testing import create_test_async_engine  # noqa: E402
 from shared.testing.factories import add_entry  # noqa: E402
@@ -242,6 +244,19 @@ class RegisteredExportIntegrationTests(IsolatedAsyncioTestCase):
         self.assertEqual("Alpha", team.name)
         self.assertEqual("Alpha", team.balancer_name)
         self.assertEqual(4, len(players))
+
+    async def test_the_new_rosters_and_their_invalidation_are_one_commit(self) -> None:
+        """The export commits by itself: a caller that dies before its own commit must not leave the teams published
+        and every cached read of them stale."""
+        await self._complete_team()
+        generation = resource_generation(Resource.TOURNAMENT_TEAMS, self.tournament_id)
+        before = await current(generation)
+        async with self.Session() as session:
+            await registered_teams_service.export_registered(session, self.tournament_id, self.node_id, actor_user_id=1)
+            await session.rollback()
+
+        self.assertIsNotNone((await self._exported())[0])
+        self.assertNotEqual(before, await current(generation))
 
     async def test_slot_codes_become_player_roles(self) -> None:
         await self._complete_team()

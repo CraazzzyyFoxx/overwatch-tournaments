@@ -24,7 +24,7 @@ class EnabledDisciplinesTests(IsolatedAsyncioTestCase):
         The list reaches the service deduplicated and in the order sent -- ``[0]`` is the
         default discipline, so the order is data.
         """
-        workspace = SimpleNamespace(id=1)
+        workspace = SimpleNamespace(id=1, is_hidden=False)
         with (
             patch.object(registry.workspace_service, "get_by_id", AsyncMock(return_value=workspace)),
             patch.object(registry.workspace_service, "update", AsyncMock(return_value=workspace)) as update,

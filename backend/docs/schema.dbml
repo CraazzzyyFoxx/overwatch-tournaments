@@ -1306,6 +1306,7 @@ Table encounter.team {
   indexes {
     (id, encounter_id) [unique, name: "uq_team_id_encounter"]
     (id, encounter_id, active) [unique, name: "uq_team_id_encounter_active"]
+    (encounter_id, slot) [name: "ix_team_encounter_slot"]
     (team_id) [name: "ix_team_team_id"]
     (encounter_id, slot) [unique, name: "uq_team_active_slot"]
     (encounter_id, team_id) [unique, name: "uq_team_active_source"]
@@ -2107,10 +2108,6 @@ Table rank.account_state {
   next_eligible_at timestamptz
   last_error text
   priority_tier smallint [not null, default: 0]
-  indexes {
-    (discipline, status, next_eligible_at, last_checked_at) [name: "ix_account_state_due"]
-    (priority_tier, last_checked_at) [name: "ix_account_state_priority"]
-  }
 }
 
 Table rank.career_snapshot {

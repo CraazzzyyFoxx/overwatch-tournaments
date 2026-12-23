@@ -60,7 +60,7 @@ def test_a_lol_row_fits_the_snapshot_and_the_state() -> None:
     assert "player_id_slug" not in state and "battle_tag" not in RankFetchLog.__table__.c
 
 
-def test_the_series_and_claim_indexes_carry_the_queue_and_the_game() -> None:
+def test_the_series_indexes_carry_the_queue_and_a_poll_updates_no_index() -> None:
     snapshot = {index.name: index for index in UserRankSnapshot.__table__.indexes}
     assert [c.name for c in snapshot["ix_rank_snapshot_series_captured"].columns] == [
         "social_account_id",
@@ -70,8 +70,10 @@ def test_the_series_and_claim_indexes_carry_the_queue_and_the_game() -> None:
         "captured_at",
     ]
     assert "queue" in str(snapshot["ix_rank_snapshot_latest_ranked"].expressions)
-    state = {index.name: [c.name for c in index.columns] for index in RankAccountState.__table__.indexes}
-    assert state["ix_account_state_due"][0] == "discipline"
+    # Every poll rewrites these: one index holding any of them and no update of the row can be HOT.
+    polled = {"last_checked_at", "next_eligible_at", "status", "last_success_at", "consecutive_failures"}
+    indexed = {column.name for index in RankAccountState.__table__.indexes for column in index.columns}
+    assert not polled & indexed
 
 
 class _Session:

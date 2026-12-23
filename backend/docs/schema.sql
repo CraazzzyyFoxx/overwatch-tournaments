@@ -1408,6 +1408,8 @@ CREATE TABLE encounter.team (
 	FOREIGN KEY(encounter_id) REFERENCES encounter.encounter (id) ON DELETE CASCADE
 );
 
+CREATE INDEX ix_team_encounter_slot ON encounter.team (encounter_id, slot);
+
 CREATE INDEX ix_team_team_id ON encounter.team (team_id);
 
 CREATE UNIQUE INDEX uq_team_active_slot ON encounter.team (encounter_id, slot) WHERE active;
@@ -2286,10 +2288,6 @@ CREATE TABLE rank.account_state (
 	UNIQUE (social_account_id),
 	FOREIGN KEY(social_account_id) REFERENCES players.social_account (id) ON DELETE CASCADE
 );
-
-CREATE INDEX ix_account_state_due ON rank.account_state (discipline, status, next_eligible_at, last_checked_at);
-
-CREATE INDEX ix_account_state_priority ON rank.account_state (priority_tier, last_checked_at);
 
 CREATE TABLE rank.career_snapshot (
 	id BIGSERIAL NOT NULL,

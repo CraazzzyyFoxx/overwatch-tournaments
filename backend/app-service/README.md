@@ -215,7 +215,7 @@ Behaviour-changing settings:
 - `POSTGRES_*` and the `DB_POOL_*` knobs. Set `DB_PGBOUNCER=true` **before** scaling replicas — each
   process opens up to `DB_POOL_SIZE + DB_MAX_OVERFLOW` server connections.
 - `S3_ACCESS_KEY` / `S3_SECRET_KEY` / `S3_ENDPOINT_URL` / `S3_BUCKET_NAME` / `S3_PUBLIC_URL`.
-- The public read-cache TTLs (`users_cache_ttl`, `user_profile_cache_ttl`, `achievements_cache_ttl`)
+- The public read-cache TTLs (`users_cache_ttl`, `user_profile_cache_ttl`, `records_cache_ttl`)
   are stats-service settings.
 - `WORKER_METRICS_PORT`, `TRACING_ENABLED`, `OTLP_ENDPOINT`, `OTEL_TRACES_SAMPLER*`, `SENTRY_*`,
   `LOG_LEVEL`, `JSON_LOGGING`.

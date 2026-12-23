@@ -48,6 +48,8 @@ class EncounterTeam(db.TimeStampIntegerMixin):
             unique=True,
             postgresql_where=text("active AND team_id IS NOT NULL"),
         ),
+        # ``selectinload(Encounter.teams)`` does not filter ``active``, so the partial indexes above cannot serve it.
+        Index("ix_team_encounter_slot", "encounter_id", "slot"),
         #: "every encounter of this team", in place of the old home/away indexes.
         Index("ix_team_team_id", "team_id"),
         UniqueConstraint("id", "encounter_id", name="uq_team_id_encounter"),

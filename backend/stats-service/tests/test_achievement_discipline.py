@@ -43,6 +43,8 @@ from shared.repository.support import (  # noqa: E402
 )
 from shared.schemas.events import AchievementEvaluateEvent  # noqa: E402
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery  # noqa: E402
+from shared.services.cache_generations import current  # noqa: E402
+from shared.services.user_cache import ACHIEVEMENTS  # noqa: E402
 from shared.testing import create_test_async_engine, ensure_test_postgres  # noqa: E402
 from src import schemas  # noqa: E402
 from src.services.achievement import admin_reads  # noqa: E402
@@ -396,6 +398,57 @@ class RuleWritesTests(_DbCase):
         self.assertEqual(0, await self.session.scalar(sa.select(sa.func.count()).select_from(AchievementOverride)))
         granted = await achievement_rule_service.create_rule_override(self.session, **override_args(ow_rule))
         self.assertEqual(ow_rule.id, granted.achievement_rule_id)
+
+
+class RarityInvalidationTests(_DbCase):
+    async def test_every_rule_and_override_write_moves_the_achievements_generation(self) -> None:
+        """Rarity is cached for a day: a writer that forgets the bump shows yesterday's numbers."""
+        member = await self.member(self.ws, "player")
+        admin = models.AuthUser(email=f"{self.tag}@example.test", username=self.tag)
+        self.session.add(admin)
+        await self.session.commit()
+        service, ws = achievement_rule_service, {"workspace_id": self.ws.id}
+
+        async def moved(write):  # noqa: ANN001, ANN202
+            before = await current(ACHIEVEMENTS)
+            result = await write
+            self.assertNotEqual(before, await current(ACHIEVEMENTS), write.__qualname__)
+            return result
+
+        data = schemas.AchievementRuleCreate(
+            slug="alpha",
+            name="Alpha",
+            description_ru="RU",
+            description_en="EN",
+            discipline="overwatch",
+            category="overall",
+            scope="global",
+            grain="user",
+            condition_tree=PLAYED_ONCE,
+        )
+        rule = await moved(service.create_rule(self.session, **ws, rule_data=data.model_dump()))
+        # Both paths of an edit: committed here, and by the evaluation it starts (which awards nobody).
+        await moved(service.update_rule(self.session, **ws, rule_id=rule.id, update_data={"enabled": False}))
+        await moved(service.update_rule(self.session, **ws, rule_id=rule.id, update_data={"enabled": True}))
+        override = await moved(
+            service.create_rule_override(
+                self.session,
+                **ws,
+                rule_id=rule.id,
+                user_id=member.player_id,
+                granted_by=admin.id,
+                tournament_id=None,
+                match_id=None,
+                action=AchievementOverrideAction.grant,
+                reason="test",
+            )
+        )
+        await moved(service.delete_workspace_override(self.session, **ws, override_id=override.id))
+        exported = await portable.export_rules(self.session, **ws, discipline="overwatch")
+        body = schemas.AchievementRuleExportEnvelope.model_validate({**exported, "source_workspace": None})
+        await moved(portable.import_envelope(self.session, None, user=admin, **ws, body=body))
+        await moved(service.delete_rule(self.session, **ws, rule_id=rule.id))
+        await moved(AchievementSeederService().seed_workspace(self.session, self.ws.id, discipline="overwatch"))
 
 
 class PortableTests(_DbCase):

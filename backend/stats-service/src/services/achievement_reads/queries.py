@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
@@ -16,14 +17,13 @@ from shared.models.achievements.achievement import AchievementRule
 from shared.repository.stats_reads import MatchReadContext, get_match_reads
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery
 from shared.services.cache_generations import versioned
-from shared.services.user_cache import TOURNAMENT_DATA
+from shared.services.user_cache import RARITY_GENERATIONS
 from src.core import config
 
 __all__ = ("AchievementQueries", "UserAchievementRow", "queries")
 
-# Cache-key prefix for the per-workspace rarity aggregate. Misses after any tournament
-# write that moves a user aggregate (``user_cache.TOURNAMENT_DATA``) — earned
-# achievements and the player denominator both move with tournament/match data.
+# Cache-key prefix for the per-workspace rarity aggregate. Misses after a write to the
+# rosters, a user, an award, an override or a rule (``user_cache.RARITY_GENERATIONS``).
 # The map is ``{rule_id: rarity}`` over every discipline: each rule's rarity already
 # divides by its own discipline's players, so one entry per workspace is not game-mixed.
 _RARITY_MAP_CACHE_KEY = "backend:achievement_rarity_map:{workspace_id}"
@@ -196,9 +196,12 @@ class AchievementQueries:
 
         Without a workspace (the cross-workspace view) rules are deduplicated by
         (discipline, slug): one representative per key, carrying the pooled rarity.
-        ``discipline`` narrows either view to one game.
+        ``discipline`` narrows either view to one game. Rarity comes from the cached per-workspace map
+        (``_get_rarity_map``), joined back in so that SQL still sorts and paginates by it.
         """
         merge_slugs = not workspace_id
+        # Read first: a miss runs the aggregate on this same session.
+        rarity_map = await self._get_rarity_map(session, workspace_id=workspace_id or None)
         filters = [AchievementRule.enabled.is_(True)]
         if workspace_id:
             filters.append(AchievementRule.workspace_id == workspace_id)
@@ -211,14 +214,18 @@ class AchievementQueries:
         if merge_slugs:
             count_query = count_query.where(AchievementRule.id.in_(_slug_representatives()))
 
-        rarity_subq = get_rarity_subq(workspace_id=workspace_id, merge_slugs=merge_slugs)
-        query = (
-            sa.select(AchievementRule, rarity_subq.c.rarity.label("rarity"))
-            .options(*rule_entity(params.entities))
-            .outerjoin(
-                rarity_subq,
-                AchievementRule.id == rarity_subq.c.achievement_rule_id,
+        rarities = (
+            sa.func.unnest(
+                sa.literal(list(rarity_map), ARRAY(sa.BigInteger)),
+                sa.literal(list(rarity_map.values()), ARRAY(sa.Float)),
             )
+            .table_valued(sa.column("achievement_rule_id", sa.BigInteger), sa.column("rarity", sa.Float))
+            .render_derived(name="rule_rarity")
+        )
+        query = (
+            sa.select(AchievementRule, rarities.c.rarity.label("rarity"))
+            .options(*rule_entity(params.entities))
+            .outerjoin(rarities, AchievementRule.id == rarities.c.achievement_rule_id)
             .where(*filters)
         )
         if merge_slugs:
@@ -229,7 +236,12 @@ class AchievementQueries:
         results = await session.execute(query)
         return results.all(), count.scalar()
 
-    @versioned(generations=TOURNAMENT_DATA, ttl=config.settings.achievements_cache_ttl, key=_RARITY_MAP_CACHE_KEY)
+    @versioned(
+        generations=RARITY_GENERATIONS,
+        ttl=config.settings.records_cache_ttl,
+        key=_RARITY_MAP_CACHE_KEY,
+        lock=True,
+    )
     async def _get_rarity_map(
         self,
         session: AsyncSession,
@@ -241,9 +253,8 @@ class AchievementQueries:
         This is the expensive, profile-independent aggregate (UNION ALL + correlated
         EXISTS + GROUP BY over the *whole* workspace history, plus the player-count
         denominator). It does not depend on whose profile is being viewed, so it is
-        cached per ``workspace_id`` (TTL ``achievements_cache_ttl``) instead of being
-        recomputed on every "Achievements" tab open. Invalidated on
-        a ``tournament.standings`` invalidation (services.cache_resources).
+        cached per ``workspace_id`` until something it counts changes, instead of being
+        recomputed on every "Achievements" tab open.
         """
         rarity_subq = get_rarity_subq(workspace_id=workspace_id, merge_slugs=workspace_id is None)
         result = await session.execute(sa.select(rarity_subq.c.achievement_rule_id, rarity_subq.c.rarity))

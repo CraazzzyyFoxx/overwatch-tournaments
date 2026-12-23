@@ -105,16 +105,13 @@ class RankAccountState(db.TimeStampIntegerMixin):
     """Collection bookkeeping for one game account (one row per ``players.social_account``).
 
     Kept separate from ``players.social_account`` (identity data) because this row is high-churn — updated on every
-    poll — and drives scheduling, backoff and prioritization without touching the identity table or its indexes.
+    poll — and drives scheduling, backoff and prioritization without touching the identity table or its indexes. A claim
+    scans the table: an index on the columns a poll changes would cost more than it saves and make no update HOT.
     ``external_id`` is the upstream's own id (OverFast "Name-1234", Riot PUUID); ``region`` the LoL platform.
     """
 
     __tablename__ = "account_state"
-    __table_args__ = (
-        Index("ix_account_state_due", "discipline", "status", "next_eligible_at", "last_checked_at"),
-        Index("ix_account_state_priority", "priority_tier", "last_checked_at"),
-        {"schema": RANK_SCHEMA},
-    )
+    __table_args__ = ({"schema": RANK_SCHEMA},)
 
     discipline: Mapped[str] = mapped_column(String(32))
     social_account_id: Mapped[int] = mapped_column(
@@ -124,7 +121,6 @@ class RankAccountState(db.TimeStampIntegerMixin):
     external_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     region: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
-    # Not individually indexed: covered by the composite indexes above.
     last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_success_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
