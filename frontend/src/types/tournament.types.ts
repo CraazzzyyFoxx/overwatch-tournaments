@@ -970,3 +970,12 @@ export interface PickBanRulesPreview {
   maps: PickBanPreviewMap[];
   issues: PickBanRulesIssue[];
 }
+
+// ─── Predictions ────────────────────────────────────────────────────────────
+
+/** The podium prediction round of a tournament: its state, the viewer's own picks and, once theirs to see, the shares. */
+export type TournamentPredictions = Schema<"tournament.TournamentPredictions">;
+
+export type TournamentPredictionRow = Schema<"tournament.TournamentPredictionRow">;
+
+export type WorkspacePredictionRow = Schema<"tournament.WorkspacePredictionRow">;

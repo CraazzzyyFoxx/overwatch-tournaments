@@ -58,6 +58,7 @@ from src.rpc import (
     integrations,
     match_import,
     pick_ban_admin,
+    predictions,
     public_rpc,
     registration_admin,
     registration_notes,
@@ -151,6 +152,8 @@ pick_ban_admin.register(broker, logger)
 # FFA lobbies: the public table reads and the organizer's three result levers.
 ffa.register(broker, logger)
 public_rpc.register(broker, logger)
+# Podium predictions (services/prediction.py): reads, both tables and the caller's save.
+predictions.register(broker, logger)
 # A game's match imported by external id (captain or organizer), forwarded to the stats service.
 match_import.register(broker, logger)
 # Team logo upload/delete (binary body, base64 on the wire).

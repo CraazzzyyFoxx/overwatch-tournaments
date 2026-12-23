@@ -9,7 +9,10 @@ import {
   Tournament,
   TournamentFacets,
   TournamentPlayerStatsResponse,
-  TournamentStatus
+  TournamentPredictionRow,
+  TournamentPredictions,
+  TournamentStatus,
+  WorkspacePredictionRow
 } from "@/types/tournament.types";
 import { apiFetch } from "@/lib/api/fetch";
 import { normalizePaginatedResponse } from "@/lib/api/normalize-paginated-response";
@@ -305,5 +308,39 @@ export default class tournamentService {
     return apiFetch(`/api/v1/tournaments/${id}/pick-ban/outcomes`).then((response) =>
       response.json()
     );
+  }
+
+  /** The podium predictions: `mine` is the caller's own. */
+  static async getPredictions(id: number): Promise<TournamentPredictions> {
+    return apiFetch(`/api/v1/tournaments/${id}/predictions`).then((response) => response.json());
+  }
+
+  /** Replaces the caller's whole prediction; `teamIds` are first, second, third. */
+  static async savePrediction(id: number, teamIds: number[]): Promise<TournamentPredictions> {
+    return apiFetch(`/api/v1/tournaments/${id}/predictions/mine`, {
+      method: "PUT",
+      body: { team_ids: teamIds }
+    }).then((response) => response.json());
+  }
+
+  static async getPredictionLeaderboard(
+    id: number,
+    page: number,
+    perPage: number
+  ): Promise<PaginatedResponse<TournamentPredictionRow>> {
+    return apiFetch(`/api/v1/tournaments/${id}/predictions/leaderboard`, {
+      query: { page, per_page: perPage }
+    }).then((response) => response.json());
+  }
+
+  /** The community's all-time prediction table over its finished tournaments. */
+  static async getWorkspacePredictionLeaderboard(
+    workspaceId: number,
+    page: number,
+    perPage: number
+  ): Promise<PaginatedResponse<WorkspacePredictionRow>> {
+    return apiFetch(`/api/v1/workspaces/${workspaceId}/predictions/leaderboard`, {
+      query: { page, per_page: perPage }
+    }).then((response) => response.json());
   }
 }

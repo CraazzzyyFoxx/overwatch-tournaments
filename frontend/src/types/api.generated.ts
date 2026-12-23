@@ -3910,6 +3910,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tournaments/{id}/predictions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the tournament's podium predictions
+         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Returns where the predictions stand (`state`), the teams that may be predicted (`team_ids`: those of the last completed formation, every team of a tournament without formations), how many people predicted (`total`), the caller's own prediction (`mine`) and how many people put each team on each place (`shares`: null while the predictions are `open` and the caller has none). `open`: the teams are formed and no match of theirs has started; `closed`: one has; `finished`: the final places are known, `points` and `rank` are filled in; `unavailable`: there is nothing to predict. An exact place is worth 5, 3 and 2 points (first, second, third), a top-three team on another place 1.
+         *
+         *     RPC subject: `rpc.tournament.predictions_get`
+         */
+        get: operations["get__api_v1_tournaments__id__predictions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{id}/predictions/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the tournament's predictions
+         * @description Permission: public; no authentication required — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). One row per person with their picks: empty while the predictions are `open`, by name with null `rank` and `points` while `closed`, by points once `finished` (equal points share a rank). An account linked to a player is named as that player, any other by its username.
+         *
+         *     RPC subject: `rpc.tournament.predictions_leaderboard`
+         */
+        get: operations["get__api_v1_tournaments__id__predictions_leaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{id}/predictions/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save my podium prediction
+         * @description Permission: any authenticated user — a hidden tournament is visible only to its workspace's admins and users on its preview allowlist (404 otherwise, and for an unknown tournament). Replaces the caller's whole prediction and returns the same body as the read. 422 `invalid_prediction` unless `team_ids` holds exactly `places` different teams of the read's `team_ids`; 409 `predictions_closed` unless the predictions are `open`.
+         *
+         *     RPC subject: `rpc.tournament.predictions_put_mine`
+         */
+        put: operations["put__api_v1_tournaments__id__predictions_mine"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tournaments/{id}/stages": {
         parameters: {
             query?: never;
@@ -4914,6 +4980,28 @@ export interface paths {
          *     RPC subject: `rpc.app.admin.update`
          */
         patch: operations["patch__api_v1_workspaces__id_"];
+        trace?: never;
+    };
+    "/api/v1/workspaces/{id}/predictions/leaderboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the community's all-time prediction table
+         * @description Permission: public; no authentication required — a hidden workspace is 404 except for its members and superusers. Sums each person's points over the workspace's finished tournaments that are not hidden, best first (equal points share a rank); `tournaments` is how many of them they predicted, `champions` how many winners they named.
+         *
+         *     RPC subject: `rpc.tournament.predictions_workspace_leaderboard`
+         */
+        get: operations["get__api_v1_workspaces__id__predictions_leaderboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/workspaces/{workspace_id}/staff": {
@@ -12871,7 +12959,7 @@ export interface paths {
         };
         /**
          * Read a workspace's notification delivery settings
-         * @description Permission: workspace `workspace.update` — the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string, and `discord_channels`, game code to channel id, for the games whose tournaments post elsewhere), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults — no channel, `ru`, registration and check-in openings. 404 if workspace missing.
+         * @description Permission: workspace `workspace.update` — the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string, and `discord_channels`, game code to channel id, for the games whose tournaments post elsewhere), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults — no channel, `ru`, registration, check-in and prediction openings. 404 if workspace missing.
          *
          *     RPC subject: `rpc.app.workspaces.notification_config_get`
          */
@@ -20844,6 +20932,15 @@ export interface components {
             /** Starting Side */
             starting_side: string | null;
         };
+        /** MyPrediction */
+        "tournament.MyPrediction": {
+            /** Picks */
+            picks: components["schemas"]["tournament.PredictionPick"][];
+            /** Points */
+            points: number | null;
+            /** Rank */
+            rank: number | null;
+        };
         /** NativeFact */
         "tournament.NativeFact": {
             /** Encounter Team Id */
@@ -20978,6 +21075,17 @@ export interface components {
             /** Total */
             total: number;
         };
+        /** Paginated[TournamentPredictionRow] */
+        "tournament.Paginated_TournamentPredictionRow_": {
+            /** Page */
+            page: number;
+            /** Per Page */
+            per_page: number;
+            /** Results */
+            results: components["schemas"]["tournament.TournamentPredictionRow"][];
+            /** Total */
+            total: number;
+        };
         /** Paginated[TournamentRead] */
         "tournament.Paginated_TournamentRead_": {
             /** Page */
@@ -20986,6 +21094,17 @@ export interface components {
             per_page: number;
             /** Results */
             results: components["schemas"]["tournament.TournamentRead"][];
+            /** Total */
+            total: number;
+        };
+        /** Paginated[WorkspacePredictionRow] */
+        "tournament.Paginated_WorkspacePredictionRow_": {
+            /** Page */
+            page: number;
+            /** Per Page */
+            per_page: number;
+            /** Results */
+            results: components["schemas"]["tournament.WorkspacePredictionRow"][];
             /** Total */
             total: number;
         };
@@ -21190,6 +21309,32 @@ export interface components {
             wins: number;
             /** Workspace Member Id */
             workspace_member_id: number;
+        };
+        /** PredictionPick */
+        "tournament.PredictionPick": {
+            /** Place */
+            place: number;
+            /** Points */
+            points: number | null;
+            /** Team Id */
+            team_id: number;
+        };
+        /**
+         * PredictionShare
+         * @description How many people put this team on this place.
+         */
+        "tournament.PredictionShare": {
+            /** Count */
+            count: number;
+            /** Place */
+            place: number;
+            /** Team Id */
+            team_id: number;
+        };
+        /** PredictionWrite */
+        "tournament.PredictionWrite": {
+            /** Team Ids */
+            team_ids: number[];
         };
         /**
          * PrizePlace
@@ -22980,6 +23125,33 @@ export interface components {
             /** Map Outcomes */
             map_outcomes: components["schemas"]["tournament.PickBanMapOutcome"][];
         };
+        /** TournamentPredictionRow */
+        "tournament.TournamentPredictionRow": {
+            person: components["schemas"]["tournament.PersonDisplayRead"];
+            /** Picks */
+            picks: components["schemas"]["tournament.PredictionPick"][];
+            /** Points */
+            points: number | null;
+            /** Rank */
+            rank: number | null;
+        };
+        /** TournamentPredictions */
+        "tournament.TournamentPredictions": {
+            mine: components["schemas"]["tournament.MyPrediction"] | null;
+            /** Places */
+            places: number;
+            /** Shares */
+            shares: components["schemas"]["tournament.PredictionShare"][] | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: TournamentTournamentPredictionsState;
+            /** Team Ids */
+            team_ids: number[];
+            /** Total */
+            total: number;
+        };
         /** TournamentRead */
         "tournament.TournamentRead": {
             /**
@@ -23158,6 +23330,18 @@ export interface components {
              * @default []
              */
             social_accounts: components["schemas"]["tournament.SocialAccountRead"][];
+        };
+        /** WorkspacePredictionRow */
+        "tournament.WorkspacePredictionRow": {
+            /** Champions */
+            champions: number;
+            person: components["schemas"]["tournament.PersonDisplayRead"];
+            /** Points */
+            points: number;
+            /** Rank */
+            rank: number;
+            /** Tournaments */
+            tournaments: number;
         };
         /** AnalyticsJobCreate */
         "analytics.AnalyticsJobCreate": {
@@ -48209,6 +48393,211 @@ export interface operations {
             };
         };
     };
+    get__api_v1_tournaments__id__predictions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentPredictions"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_tournaments__id__predictions_leaderboard: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.Paginated_TournamentPredictionRow_"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put__api_v1_tournaments__id__predictions_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["tournament.PredictionWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentPredictions"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_tournaments__id__stages: {
         parameters: {
             query?: never;
@@ -51597,6 +51986,69 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_workspaces__id__predictions_leaderboard: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.Paginated_WorkspacePredictionRow_"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
@@ -87289,6 +87741,12 @@ export enum TournamentTournamentLinkReadKind {
     bracket = "bracket",
     rules = "rules",
     other = "other"
+}
+export enum TournamentTournamentPredictionsState {
+    unavailable = "unavailable",
+    open = "open",
+    closed = "closed",
+    finished = "finished"
 }
 export enum TournamentTournamentStatus {
     announcement = "announcement",

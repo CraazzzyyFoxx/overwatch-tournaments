@@ -15,7 +15,8 @@ export const KINDS = [
   "mix.draft_started",
   "team.kicked",
   "team.rejected",
-  "team.disbanded"
+  "team.disbanded",
+  "predictions.settled"
 ] as const;
 
 export const KIND_PARAM = "kind";

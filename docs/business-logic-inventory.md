@@ -406,6 +406,18 @@ Start then replaces the stage's `PlayerStanding` rows with the **frozen pool** (
 
 **Known gaps.** No teammate / opponent history penalty in pairing; round teams get no direct messages (`lifecycle_notifier.on_encounters_changed` skips seats with `team_id IS NULL`); the lock is two commits, not one transaction; `max_roles = 1` is not guarded against the `all_roles` / `forced` flex modes.
 
+### Podium predictions
+
+`tournament-service/src/services/prediction.py`. Any signed-in account names the top `min(3, teams)` teams.
+
+- **Teams**: the output of the formation completed last (its own teams plus the tournament-wide ones); every team when there is no formation. A pick of a team that is no longer one of them counts nowhere.
+- **State**: `unavailable` (fewer than two teams, a formation not completed, a final table of players, archived with no predictions) → `open` → `closed` once a match of these teams has started → `finished` when the tournament is finished and has final places.
+- **Started**: a pick-ban session with `started_at`, every seat ready (one captain is not enough), `encounter.started_at`, `COMPLETED`, or any `result_audit` row (it outlives a cancelled result). `scheduled_at` is not read.
+- **Save**: `FOR SHARE` on the tournament, then on the teams' encounters, then the check, so no node move or match start lands between the check and the commit; an advisory lock per account and tournament. 409 `predictions_closed`, 422 `invalid_prediction`.
+- **Points**: 5 / 3 / 2 for the exact place, 1 for a top-three team on another place, from `min(participant_result.placement)` of the team; a shared place is both teams'. Counted on read, so a correction moves the tables. Equal points share a rank.
+- **Shown**: shares only after one's own prediction while `open`; other people's picks once `closed`. The community table sums finished tournaments that are not hidden.
+- **Notifications**: `predictions.opened` (channel post, at most one per tournament) when the last formation completes; `predictions.settled` (bell only) when the final places are written, its numbers as of that moment.
+
 ---
 
 ## 8. Encounters, reports, pick-ban

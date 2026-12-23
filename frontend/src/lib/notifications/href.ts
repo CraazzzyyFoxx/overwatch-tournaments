@@ -35,6 +35,10 @@ export function notificationHref(item: NotificationItem): string | null {
     case "registration.opened":
     case "check_in.opened":
       return isId(payload.tournament_id) ? tournamentHref(payload.tournament_id) : null;
+    case "predictions.settled":
+      return isId(payload.tournament_id)
+        ? tournamentHref(payload.tournament_id, "/predictions")
+        : null;
     // A mix captain's room: the lobby's own page, whose route takes the letter. On the platform host, like the
     // Discord DM's `PUBLIC_SITE_URL` link: the bell is read on any community's host, and a mix answers 404 on
     // another community's.

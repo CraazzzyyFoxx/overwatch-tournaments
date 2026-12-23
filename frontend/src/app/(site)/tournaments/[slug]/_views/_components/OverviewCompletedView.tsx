@@ -50,6 +50,7 @@ import {
 } from "../useTournamentRoster";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
 import { BansCard, TeamSeriesRow, useHeroCatalog } from "./OverviewInsightCards";
+import { PredictionCard } from "./PredictionCard";
 import { ResultCard, type PodiumTeam } from "./ResultCard";
 
 type Ontology = RoleOntology | null;
@@ -356,6 +357,7 @@ export function OverviewCompletedView({
           <>
             {/* No podium to carry the prizes (an FFA league, an unfinished table): the split keeps its card. */}
             {podium ? null : prizesCard}
+            <PredictionCard tournament={tournament} />
             {bans ? (
               <BansCard
                 bans={bans}

@@ -23,7 +23,7 @@ function SkeletonRegion({
   message,
   children
 }: Readonly<{
-  variant: "shell" | "overview" | "bracket" | "teams" | "participants" | "schedule" | "matches" | "heroes" | "standings" | "maps" | "stream";
+  variant: "shell" | "overview" | "bracket" | "teams" | "participants" | "schedule" | "matches" | "heroes" | "standings" | "maps" | "stream" | "predictions";
   message: string;
   children: React.ReactNode;
 }>) {
@@ -278,6 +278,45 @@ export function TournamentRankingSkeleton() {
             <Skeleton style={{ width: "3rem", height: "0.55rem", justifySelf: "end" }} />
           </div>
           <TableRowsSkeleton count={10} />
+        </SkeletonSurface>
+      </TournamentPageSkeletonLayout>
+    </SkeletonRegion>
+  );
+}
+
+export function TournamentPredictionTableSkeleton() {
+  const t = useTranslations();
+
+  return (
+    <SkeletonRegion variant="predictions" message={t("tournamentDetail.loading.pages.predictions")}>
+      <SkeletonSurface>
+        <TableRowsSkeleton count={8} />
+      </SkeletonSurface>
+    </SkeletonRegion>
+  );
+}
+
+/** The shares card over the table. */
+export function TournamentPredictionsSkeleton() {
+  const t = useTranslations();
+
+  return (
+    <SkeletonRegion variant="predictions" message={t("tournamentDetail.loading.pages.predictions")}>
+      <TournamentPageSkeletonLayout>
+        <SkeletonSurface>
+          <div className="grid gap-x-10 gap-y-6 p-4.5 md:grid-cols-3">
+            {Array.from({ length: 3 }, (_, place) => (
+              <div className="grid gap-3" key={place}>
+                <Skeleton style={{ width: "5rem", height: "0.8rem" }} />
+                {Array.from({ length: 4 }, (_, row) => (
+                  <Skeleton key={row} style={{ width: "100%", height: "1.6rem" }} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </SkeletonSurface>
+        <SkeletonSurface>
+          <TableRowsSkeleton count={8} />
         </SkeletonSurface>
       </TournamentPageSkeletonLayout>
     </SkeletonRegion>

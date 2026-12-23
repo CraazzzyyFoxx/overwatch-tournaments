@@ -24,6 +24,7 @@ import { hasPoolFormation } from "../participants.model";
 import { ROLE_ORDER } from "../tournamentInsights.model";
 import { registrationDisplay } from "../tournamentOverview.model";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
+import { PredictionCard } from "./PredictionCard";
 
 const OUT = new Set(["withdrawn", "rejected", "declined", "cancelled"]);
 const primaryRole = (registration: Registration) =>
@@ -66,6 +67,7 @@ export function OverviewPreStartView({
   const active = field.filter((registration) => !OUT.has(registration.status));
   return (
     <div className="grid min-w-0 gap-4">
+      <PredictionCard tournament={tournament} />
       {phase === "announcement" ? (
         // Nothing is filling yet: when registration opens beside the schedule, then the reference, full width.
         <>

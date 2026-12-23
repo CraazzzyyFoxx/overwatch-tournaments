@@ -33,6 +33,7 @@ import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
 import { useTournamentStreamsQuery, useTournamentVodsQuery } from "../_hooks/useTournamentStreams";
 import { useTournamentHasMapPool } from "../_hooks/useTournamentMapPool";
+import { useTournamentPredictions } from "../_hooks/useTournamentPredictions";
 
 import { useTranslations } from "next-intl";
 import TournamentSectionNav from "./TournamentSectionNav";
@@ -109,6 +110,7 @@ export default function TournamentClientLayout({
   ).data;
 
   const hasMapPool = useTournamentHasMapPool(inRoom ? undefined : tournamentId);
+  const predictions = useTournamentPredictions(inRoom ? undefined : tournamentId).data;
   const picture = useTournamentPicture(inRoom ? undefined : tournament);
   const community = useWorkspaceStore((state) =>
     state.workspaces.find((item) => item.id === tournament?.workspace_id)
@@ -299,6 +301,7 @@ export default function TournamentClientLayout({
         hasRules={Boolean(tournament.rules?.trim())}
         hasMapPool={hasMapPool}
         hasLeaderboard={(tournament.flow_nodes ?? []).some((n) => kindOf(n) === "leaderboard")}
+        hasPredictions={predictions?.state === "open" || (predictions?.total ?? 0) > 0}
       />
 
       {/* The docks are fixed to the bottom-trailing corner, so they take no

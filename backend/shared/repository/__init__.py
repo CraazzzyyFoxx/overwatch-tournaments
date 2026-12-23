@@ -74,6 +74,7 @@ from .pick_ban import (
     PickBanSubmissionRepository,
 )
 from .player_standing import PlayerStandingPinRepository
+from .prediction import PredictionRepository
 from .preferences import FavoritePlayerRepository
 from .ranks import (
     RankAccountStateRepository,
@@ -263,6 +264,7 @@ __all__ = (
     "PickBanSubmissionRepository",
     "PlayerRepository",
     "PlayerStandingPinRepository",
+    "PredictionRepository",
     "QuotaApiKeyLimitRepository",
     "QuotaOperationRepository",
     "QuotaPlanLimitRepository",

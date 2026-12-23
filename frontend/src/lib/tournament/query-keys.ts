@@ -34,6 +34,12 @@ export const tournamentQueryKeys = {
   /** Every public hero ban and map pick/ban of the tournament's series. */
   pickBanOutcomes: (tournamentId: number) =>
     ["tournament", tournamentId, "pick-ban-outcomes"] as const,
+  /** The podium predictions as the viewer sees them; the tournament's own table sits under it. */
+  predictions: (tournamentId: number) => ["tournament", tournamentId, "predictions"] as const,
+  predictionLeaderboard: (tournamentId: number, page: number) =>
+    ["tournament", tournamentId, "predictions", "leaderboard", page] as const,
+  workspacePredictionLeaderboard: (workspaceId: number, page: number) =>
+    ["workspace-prediction-leaderboard", workspaceId, page] as const,
   standings: (tournamentId: number, workspaceId?: number | null) =>
     workspaceId == null
       ? (["standings", tournamentId] as const)

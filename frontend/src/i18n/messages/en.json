@@ -129,6 +129,7 @@
     "stream": "Streams",
     "rules": "Rules",
     "stats": "Statistics",
+    "predictions": "Predictions",
     "bracketPreview": "Preview",
     "rolesList": "Roles",
     "ranks": "Ranks",
@@ -3822,6 +3823,57 @@
         "description": "The table appears once the first round is played."
       }
     },
+    "predictions": {
+      "sectionTitle": "Predictions",
+      "pickTitle": "Who will win?",
+      "intro": "{places, plural, =2 {Name the champion and second place before the first match: 5 and 3 points for the exact place, 1 for a team in the wrong place.} other {Name the top three before the first match: 5, 3 and 2 points for the exact place, 1 for a top-three team in the wrong place.}}",
+      "signIn": "Sign in to predict",
+      "choose": "Choose a team",
+      "none": "Not chosen",
+      "save": "Save prediction",
+      "edit": "Edit",
+      "nameNotice": "Your nickname and prediction will show in the public table once the first match starts.",
+      "saved": "Prediction saved",
+      "saveError": "Could not save the prediction",
+      "closedOnSave": "Predictions are closed: the first match has started.",
+      "myTitle": "My prediction",
+      "maxPoints": "{places, plural, =2 {of 8} other {of 10}}",
+      "place": "Place",
+      "total": "{count, plural, one {# prediction} other {# predictions}}",
+      "share": "picked by {share}",
+      "all": "All predictions",
+      "tabsLabel": "Prediction table",
+      "tabs": {
+        "tournament": "This tournament",
+        "all": "All time"
+      },
+      "shares": "How people voted",
+      "sharesHidden": "The votes open once you make your own prediction.",
+      "toOverview": "To the overview",
+      "moreTeams": "{count, plural, one {# more team} other {# more teams}}",
+      "tableHidden": {
+        "title": "The table is still hidden",
+        "description": "Other people's predictions open when the first match starts."
+      },
+      "table": {
+        "label": "Tournament predictions",
+        "allTimeLabel": "All-time predictions",
+        "person": "Participant",
+        "points": "Points",
+        "tournaments": "Tournaments",
+        "tournamentsHint": "Finished tournaments with a prediction",
+        "champions": "Champions",
+        "championsHint": "How many times the champion was guessed"
+      },
+      "empty": {
+        "title": "No predictions",
+        "description": "They are open from when the teams are set until the first match."
+      },
+      "allTimeEmpty": {
+        "title": "No table yet",
+        "description": "It appears once the first tournament with predictions is finished."
+      }
+    },
     "table": {
       "title": "Table",
       "empty": "The table appears once the first results are in.",
@@ -3909,6 +3961,7 @@
         "heroes": "Loading hero statistics",
         "maps": "Loading the tournament map pool",
         "ranking": "Loading player standings",
+        "predictions": "Loading predictions",
         "stream": "Loading tournament streams"
       }
     },
@@ -8685,6 +8738,9 @@
         "kicked": "You were removed from <b>{team_name}</b> ({tournament_name})",
         "rejected": "Team <b>{team_name}</b> was rejected from <b>{tournament_name}</b>. {reason}",
         "disbanded": "<b>{team_name}</b> was disbanded ({tournament_name})"
+      },
+      "predictions": {
+        "settled": "<b>{tournament_name}</b>: your prediction scored {points, plural, one {# point} other {# points}}, {rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {total}"
       }
     },
     "admin": {
@@ -8789,6 +8845,9 @@
           "kicked": "Removed from team",
           "rejected": "Team rejected",
           "disbanded": "Team disbanded"
+        },
+        "predictions": {
+          "settled": "Prediction settled"
         }
       },
       "columns": {
@@ -13197,6 +13256,7 @@
         "registrationOpened": "Registration opened",
         "checkInOpened": "Check-in opened",
         "encounterScheduled": "Match scheduled",
+        "predictionsOpened": "Predictions opened",
         "activeHelp": "Active (offered in pickers and reports)"
       }
     },

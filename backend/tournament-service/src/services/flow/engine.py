@@ -36,7 +36,7 @@ from shared.models.tournament.stage import Stage, StageItem
 from shared.models.tournament.standings import Standing
 from shared.models.tournament.team import Player, Team
 from shared.models.tournament.tournament import Tournament
-from shared.services.flow_queries import registration_output_rows
+from shared.services.flow_queries import formation_teams, registration_output_rows
 from shared.services.participant_result import write_participant_results
 from src.domain.flow.aggregate import AggregateInput, Seat, compute_aggregate
 from src.domain.flow.compute import (
@@ -288,10 +288,7 @@ class FlowEngine:
             place = None
         team_ids = await session.scalars(
             sa.select(Team.id)
-            .where(
-                Team.tournament_id == node.tournament_id,
-                sa.or_(Team.formation_node_id == node.id, Team.formation_node_id.is_(None)),
-            )
+            .where(Team.tournament_id == node.tournament_id, formation_teams(node.id))
             .order_by(*([] if place is None else [place.asc().nulls_last()]), Team.id)
         )
         return [ResultRow(None, team_id) for team_id in team_ids]

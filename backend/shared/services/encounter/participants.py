@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import enums, http_status
@@ -22,6 +23,7 @@ from shared.core.errors import BaseAPIException
 from shared.domain.roles import UnknownRole
 from shared.models.catalog.role import CatalogRole
 from shared.models.encounter.encounter import Encounter
+from shared.models.encounter.readiness import EncounterReadiness
 from shared.models.encounter.team import EncounterTeam, EncounterTeamMember, EncounterTeamMemberRole
 from shared.repository import (
     CatalogRoleRepository,
@@ -37,6 +39,7 @@ __all__ = (
     "MemberSnapshot",
     "active_teams",
     "add_substitute",
+    "all_seats_ready",
     "place_team",
     "vacate_slot",
 )
@@ -70,6 +73,19 @@ class MemberSnapshot:
 async def active_teams(session: AsyncSession, encounter_id: int) -> list[EncounterTeam]:
     """The live seats, in slot order. Retired participations are history."""
     return list(await _teams.list_active(session, encounter_id))
+
+
+def all_seats_ready() -> sa.ColumnElement[bool]:
+    """ "Every slot's live participation confirmed readiness", as one predicate over ``Encounter``:
+    ``uq_readiness_team`` keeps one row per seat, so the count is exact."""
+    return (
+        sa.select(sa.func.count())
+        .select_from(EncounterReadiness)
+        .join(EncounterTeam, EncounterTeam.id == EncounterReadiness.encounter_team_id)
+        .where(EncounterReadiness.encounter_id == Encounter.id, EncounterTeam.active.is_(True))
+        .correlate(Encounter)
+        .scalar_subquery()
+    ) == Encounter.slot_count
 
 
 async def place_team(

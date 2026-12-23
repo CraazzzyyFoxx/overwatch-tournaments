@@ -158,6 +158,26 @@ describe("buildTournamentSectionNav", () => {
     ).toMatchObject({ available: true });
   });
 
+  it("shows Predictions only when there are any, and never locks them", () => {
+    const section = (hasPredictions: boolean, status: TournamentDisplayStatus) =>
+      buildTournamentSectionNav({
+        tournamentId,
+        status,
+        stages: [stage({ status: status === "live" ? "live" : "draft" })],
+        hasPredictions,
+        pathname: `/tournaments/${tournamentId}/predictions`
+      }).find((item) => item.id === "predictions");
+
+    for (const status of ["registration", "live"] as const) {
+      expect(section(false, status)).toBeUndefined();
+      expect(section(true, status)).toMatchObject({
+        available: true,
+        active: true,
+        href: `/tournaments/${tournamentId}/predictions`
+      });
+    }
+  });
+
   it("locks only the bracket for missing stage structure once the tournament is over", () => {
     const items = model("completed", `/tournaments/${tournamentId}/bracket`, []);
     const bracket = items.find((item) => item.id === "bracket");

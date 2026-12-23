@@ -3,7 +3,7 @@ import type { StreamVods, TournamentStreams } from "@/types/stream.types";
 import type { StageSummary, TournamentDisplayStatus } from "@/types/tournament.types";
 
 export type TournamentSectionId =
-  | "overview" | "rules" | "bracket" | "ranking" | "table" | "teams" | "matches" | "maps" | "stats" | "stream" | "participants";
+  | "overview" | "rules" | "bracket" | "ranking" | "table" | "teams" | "matches" | "maps" | "stats" | "predictions" | "stream" | "participants";
 
 type TournamentNavReasonKey =
   | "tournamentDetail.nav.reasons.competitionNotStarted"
@@ -57,6 +57,8 @@ type BuildTournamentSectionNavInput = {
    * never locked: the table shows tentative rows as soon as results exist.
    */
   hasLeaderboard?: boolean;
+  /** Whether predictions are open or somebody made one. Absent-or-present like Rules. */
+  hasPredictions?: boolean;
   pathname: string;
 };
 
@@ -85,7 +87,8 @@ const preCompetitionOrder: TournamentSectionId[] = [
   "ranking",
   "table",
   "matches",
-  "stats"
+  "stats",
+  "predictions"
 ];
 
 const competitionOrder: TournamentSectionId[] = [
@@ -98,6 +101,7 @@ const competitionOrder: TournamentSectionId[] = [
   "matches",
   "maps",
   "stats",
+  "predictions",
   "stream",
   "participants"
 ];
@@ -182,6 +186,7 @@ export function buildTournamentSectionNav({
   hasRules = false,
   hasMapPool = false,
   hasLeaderboard = false,
+  hasPredictions = false,
   pathname
 }: BuildTournamentSectionNavInput): TournamentSectionNavItem[] {
   const competitionStarted = hasPlayStarted(status, stages);
@@ -201,6 +206,7 @@ export function buildTournamentSectionNav({
       (id !== "maps" || hasMapPool) &&
       (id !== "ranking" || hasRanking) &&
       (id !== "table" || hasLeaderboard) &&
+      (id !== "predictions" || hasPredictions) &&
       (id !== "teams" || hasTeams || !competitionStarted)
   );
 

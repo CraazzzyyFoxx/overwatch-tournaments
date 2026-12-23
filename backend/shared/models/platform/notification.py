@@ -242,7 +242,7 @@ class NotificationWorkspaceConfig(db.Base):
     broadcast_kinds: Mapped[list[str]] = mapped_column(
         JSONB(),
         nullable=False,
-        server_default=text("""'["registration.opened", "check_in.opened"]'"""),
+        server_default=text("""'["registration.opened", "check_in.opened", "predictions.opened"]'"""),
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

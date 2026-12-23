@@ -61,6 +61,8 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     // The admin metadata read is the same server read and embeds the same live
     // participants_count / registrations_count.
     getTournamentWorkspaceQueryKeys(id).tournament,
+    // Finishing the tournament settles them.
+    tournamentQueryKeys.predictions(id),
   ],
   "tournament.stages": (id) => [getTournamentWorkspaceQueryKeys(id).stages],
   // The `["ffa", id]` prefix covers both the stage list and every single-lobby
@@ -69,9 +71,12 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.encounters(id),
     getTournamentWorkspaceQueryKeys(id).encounters,
     tournamentQueryKeys.ffaAll(id),
+    // The first match closes them.
+    tournamentQueryKeys.predictions(id),
   ],
   "tournament.standings": (id) => [
     tournamentQueryKeys.standings(id),
+    tournamentQueryKeys.predictions(id),
     tournamentQueryKeys.characterPlaytime(id),
     getTournamentWorkspaceQueryKeys(id).standings,
     getTournamentWorkspaceQueryKeys(id).standingsTable,
@@ -80,6 +85,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   "tournament.teams": (id) => [
     tournamentQueryKeys.teams(id),
     getTournamentWorkspaceQueryKeys(id).teams,
+    tournamentQueryKeys.predictions(id),
     // The balancer page reads the same materialized rows.
     balancerQueryKeys.publicBalance(id),
   ],
@@ -97,12 +103,15 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     getTournamentWorkspaceQueryKeys(id).teams,
     // Generating or regenerating an FFA stage gives its lobbies new ids.
     tournamentQueryKeys.ffaAll(id),
+    tournamentQueryKeys.predictions(id),
   ],
   // A node's status moved: the flow graph in both its public and admin keys, and the tournament read whose
   // `flow_nodes` and derived `status` changed with it.
   "tournament.flow": (id, ctx) => [
     tournamentQueryKeys.detail(ctx.detailRef ?? id),
     tournamentQueryKeys.flow(id),
+    // A completed formation opens them.
+    tournamentQueryKeys.predictions(id),
     getTournamentWorkspaceQueryKeys(id).tournament,
     adminQueryKeys.tournamentFlow(id),
   ],

@@ -44,6 +44,11 @@ var PublicReadRoutes = []edge.RouteSpec{
 	// tournament's pick-ban rooms, in one read (the tournament page's ban and
 	// map tables). Same gating as standings.
 	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/pick-ban/outcomes", Queue: "rpc.tournament.pick_ban_outcomes", IDParam: "id", Auth: edge.AuthOptional, Timeout: publicReadTimeout},
+	// Podium predictions: the tournament's own (AuthOptional: the body carries the viewer's prediction, so it is not in
+	// cacheable.go), its table, and the community's all-time one.
+	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/predictions", Queue: "rpc.tournament.predictions_get", IDParam: "id", Auth: edge.AuthOptional, Timeout: publicReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/predictions/leaderboard", Queue: "rpc.tournament.predictions_leaderboard", IDParam: "id", Query: []string{"page", "per_page"}, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/workspaces/{id}/predictions/leaderboard", Queue: "rpc.tournament.predictions_workspace_leaderboard", IDParam: "id", Query: []string{"page", "per_page"}, Auth: edge.AuthOptional, Timeout: publicReadTimeout},
 	// FFA league: one stage's lobby tables, and one lobby's own. AuthOptional
 	// like the reads above — the worker 404s a hidden tournament for an
 	// ineligible viewer and computes the body viewer-agnostically.

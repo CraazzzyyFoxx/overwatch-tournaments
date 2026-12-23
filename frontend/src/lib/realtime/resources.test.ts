@@ -48,6 +48,7 @@ describe("realtime resource registry", () => {
     expect(resourceQueryKeys(["tournament.flow"], 42)).toEqual([
       ["tournament", 42],
       ["tournament", 42, "flow"],
+      ["tournament", 42, "predictions"],
       ["admin", "tournament", 42],
       ["admin", "tournament", 42, "flow"],
     ]);

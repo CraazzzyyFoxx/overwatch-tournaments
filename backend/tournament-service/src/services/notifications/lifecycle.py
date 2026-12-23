@@ -1,8 +1,10 @@
 """Lifecycle facts a competitor is waiting to hear: registration opened, the
-check-in started, their next match is ready to play.
+check-in started, their next match is ready to play, predictions opened and
+what a prediction earned.
 
 Called inline from the mutations that produce those facts (``FlowNodeService.transition`` into a registration node's
-``open`` / ``check_in``, encounter create/update, bracket advancement), inside
+``open`` / ``check_in``, a completed formation, the finish, encounter
+create/update, bracket advancement), inside
 the caller's transaction and before its ``commit()`` -- the same shape as every
 other ``notify()`` producer in this service. Nothing here commits, and nothing
 here raises for a missing recipient: a lifecycle write must not fail because
@@ -39,6 +41,7 @@ from shared.domain.pick_ban_config import has_pool
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services.notifications import PersonalNotification, broadcast, notify, notify_users
 from src.services.bracket.advancement import AdvanceOutcome, advance_after_result
+from src.services.prediction import prediction_service
 from src.services.registration.windows import is_check_in_open_for, is_sign_up_open_for, node_config, windows_service
 from src.services.tournament.events import registration_node_label
 
@@ -68,7 +71,7 @@ def _phase_entry(schedule: Iterable[models.FlowNodeSchedule], phase: str) -> mod
 
 
 class LifecycleNotifier:
-    """The three tournament events that leave the app."""
+    """The tournament events that people are told about."""
 
     def __init__(
         self,
@@ -174,6 +177,47 @@ class LifecycleNotifier:
                 workspace_id=tournament.workspace_id,
                 dedupe_key=dedupe_key,
             )
+
+    async def on_formation_completed(self, session: AsyncSession, tournament: models.Tournament) -> None:
+        """Post that the podium may be predicted: only once the last formation is done and no match has started."""
+        if tournament.is_hidden or not tournament.discord_broadcasts_enabled:
+            return
+        teams = await prediction_service.open_team_count(session, tournament.id)
+        if teams is None:
+            return
+        await broadcast(
+            session,
+            kind="predictions.opened",
+            payload={"tournament_id": tournament.id, "tournament_name": tournament.name, "teams": teams},
+            workspace_id=tournament.workspace_id,
+            dedupe_key=f"tournament:{tournament.id}",
+        )
+
+    async def on_results_written(self, session: AsyncSession, tournament: models.Tournament) -> None:
+        """Tell everybody who predicted what it earned. Called after every write of the final places, because the
+        places may follow the finish; the key keeps it to one notification."""
+        if tournament.is_hidden:
+            return
+        settled = await prediction_service.settled(session, tournament.id)
+        await notify_users(
+            session,
+            kind="predictions.settled",
+            notifications=[
+                PersonalNotification(
+                    row.auth_user_id,
+                    {
+                        "tournament_id": tournament.id,
+                        "tournament_name": tournament.name,
+                        "points": row.points,
+                        "rank": row.rank,
+                        "total": len(settled),
+                    },
+                    f"tournament:{tournament.id}",
+                    tournament.workspace_id,
+                )
+                for row in settled
+            ],
+        )
 
     async def on_encounter_changed(
         self,
