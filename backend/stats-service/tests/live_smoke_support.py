@@ -1009,7 +1009,7 @@ class Live:
     def children(self, match_id: int) -> dict[str, int]:
         return {
             table: self.s(f"SELECT count(*) FROM stats.{table} WHERE match_id=%s", match_id)
-            for table in ("match_team", "match_player", "segment", "fact", "event")
+            for table in ("match_team", "match_player", "segment", "fact_rows", "event")
         }
 
     def drain(self, *, timeout: float = 60) -> None:

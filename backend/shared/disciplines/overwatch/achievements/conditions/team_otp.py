@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 
 from . import ResultSet, register
 from .stat_threshold import OPERATORS
@@ -49,28 +49,26 @@ async def execute_team_otp_count(
     value = params.get("value", 1)
     op_fn = OPERATORS[op]
 
-    facts = player_facts(discipline="overwatch")
+    lines = player_lines(discipline="overwatch")
     otp_where = [
-        facts.c.segment == 0,
-        facts.c.stat_code == "hero_time_played",
-        facts.c.value > MIN_PLAYTIME_SEC,
-        facts.c.entity_id.is_not(None),
-        facts.c.workspace_id == context.workspace_id,
+        stat_value(lines.c["values"], "hero_time_played", discipline="overwatch") > MIN_PLAYTIME_SEC,
+        lines.c.entity_id.is_not(None),
+        lines.c.workspace_id == context.workspace_id,
     ]
     if context.tournament:
-        otp_where.append(facts.c.tournament_id == context.tournament.id)
+        otp_where.append(lines.c.tournament_id == context.tournament.id)
 
     otp_users = (
         sa.select(
-            facts.c.workspace_member_id,
-            facts.c.tournament_id,
+            lines.c.workspace_member_id,
+            lines.c.tournament_id,
         )
         .where(*otp_where)
-        .group_by(facts.c.workspace_member_id, facts.c.tournament_id)
+        .group_by(lines.c.workspace_member_id, lines.c.tournament_id)
         .having(
             sa.and_(
-                sa.func.count(facts.c.entity_id.distinct()) == 1,
-                sa.func.count(facts.c.match_id.distinct()) > MIN_OTP_MATCHES,
+                sa.func.count(lines.c.entity_id.distinct()) == 1,
+                sa.func.count(lines.c.match_id.distinct()) > MIN_OTP_MATCHES,
             )
         )
     ).subquery("otp_users")

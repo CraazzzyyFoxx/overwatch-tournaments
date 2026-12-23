@@ -89,6 +89,7 @@ Procedures for an operator. Commands are meant to be run verbatim.
 | [`releases/2026-11-05-flow-p4-transition-nodes.md`](./releases/2026-11-05-flow-p4-transition-nodes.md) | Advancement through flow nodes: wire-from-groups routes, advance counts and TENTATIVE seats removed, seats from flow results (`seat_source`), requalification and corrections rules; **deploy order: `flowP3_06`, `recompute_flows.py`, then head** |
 | [`releases/2026-12-21-marvel-rivals.md`](./releases/2026-12-21-marvel-rivals.md) | Marvel Rivals (`marvel_rivals`): self-declared UIDs, Discord-only mix signup, 6v6 formats, MRC hero bans and locks, catalog sync and a 23-tier ladder with rank collection on by default. `marvelrivals01`, operator steps, live checks still needed and deferred match import |
 | [`releases/2026-12-22-discord-any-game.md`](./releases/2026-12-22-discord-any-game.md) | The Discord bot reads every game from its module: role names and icons, the game named in notifications, a mix and an announcement channel per game, `/mix seat` with a choice of mix, Discord match logs only for games that read them. `notifgame01`, 85 new emoji, **`sync_commands` once** |
+| [`releases/2026-12-23-stats-lines.md`](./releases/2026-12-23-stats-lines.md) | Match statistics packed from one row per stat into one per player and character: `statslot01`, `statline01`, what the site cannot do for the 5 minutes of the deploy, **stop `stats-worker` first**, **roll back with `alembic downgrade` before the old tag** |
 
 ## Designs, plans and reviews
 

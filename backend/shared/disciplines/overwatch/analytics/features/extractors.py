@@ -1,16 +1,14 @@
 """Feature extractors: SQL → pandas DataFrames at four granularities.
 
-All extractors pivot native ``stats.fact`` rows from long-format (one row per
-``(member, match, segment, entity, stat_code)``) into wide-format DataFrames using a
-single SQL query with ``CASE`` expressions per stat. This keeps the database
-round-trip cost to one query per granularity regardless of how many stats are
+A player's match total is one packed ``stats.match_line`` row, so every stat is a
+column of a single SQL query per granularity regardless of how many stats are
 materialised.
 
 Granularities:
 
 - :func:`extract_match_features` — one row per ``(player_id, match_id)``,
-  aggregated over ``segment = 0`` and ``entity_id IS NULL`` rows (these are
-  already-summed per-match totals produced upstream by the parser).
+  from the lines with ``entity_id IS NULL`` (already-summed per-match totals
+  produced upstream by the parser).
 - :func:`extract_tournament_features` — roll-up of match features to
   ``(player_id, tournament_id)`` weighted by ``hero_time_played``.
 - :func:`extract_encounter_features` — pairwise team matchup vector per
@@ -33,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.enums import LogStatsName
-from shared.repository.stats_queries import player_facts, team_scores
+from shared.repository.stats_queries import player_lines, round_facts, stat_value, team_scores
 from shared.services.workspace_scope import workspace_scope_filter
 
 __all__ = (
@@ -123,11 +121,6 @@ RATE_COLUMNS: tuple[str, ...] = (
 )
 
 
-def _stat_col(facts: sa.Subquery, stat: LogStatsName, column_name: str) -> sa.Label[typing.Any]:
-    """Pivot the unique native whole-match, non-character player fact."""
-    return sa.func.max(sa.case((facts.c.stat_code == stat.value, facts.c.value))).label(column_name)
-
-
 # ---------------------------------------------------------------------------
 # Match-level extractor
 # ---------------------------------------------------------------------------
@@ -142,10 +135,9 @@ async def extract_match_features(
 ) -> pd.DataFrame:
     """Return per-(player, match) feature DataFrame for the given tournaments.
 
-    Source ``stats.fact`` rows with ``segment = 0`` and ``entity_id IS NULL``
-    are already-aggregated per-match totals (one row per member and stat).
-    The pivot below turns one such row-set per
-    match into a single wide row with one column per stat.
+    Source ``stats.match_line`` rows with ``entity_id IS NULL`` are
+    already-aggregated per-match totals: one row per member and match, holding
+    every stat.
 
     Output columns (always present, NaN if missing):
 
@@ -164,34 +156,16 @@ async def extract_match_features(
     if not tournament_ids:
         return pd.DataFrame()
 
-    facts = player_facts(discipline="overwatch")
-    # Pivot first: the score/roster joins and the per-row role subquery then run once per (player, match), not once
-    # per stat fact — grouping by ``Player.role`` evaluated its correlated lookup for every fact row.
-    keys = (
-        facts.c.tournament_id,
-        facts.c.encounter_id,
-        facts.c.match_id,
-        facts.c.map_entity_id,
-        facts.c.duration_s,
-        facts.c.player_id,
-        facts.c.tournament_team_id,
-        facts.c.workspace_member_id,
-    )
-    pivot = (
-        sa.select(*keys, *[_stat_col(facts, stat, name) for stat, name in STAT_COLUMNS])
-        .where(facts.c.tournament_id.in_(tournament_ids), facts.c.segment == 0, facts.c.entity_id.is_(None))
-        .group_by(*keys)
-        .subquery()
-    )
+    lines = player_lines(discipline="overwatch")
 
     def side(position: int, name: str) -> sa.Lateral:
         # A per-row index lookup: as a plain join the planner under-estimates both sides and nest-loops the score
-        # subquery unparameterized, rescanning every match's score facts per row. LIMIT keeps PostgreSQL from
-        # flattening the LATERAL back into that join; (match, source position) holds at most one score fact anyway.
+        # subquery unparameterized, rescanning every match's scores per row. LIMIT keeps PostgreSQL from
+        # flattening the LATERAL back into that join; (match, source position) holds at most one score anyway.
         scores = team_scores(discipline="overwatch", stat_code="score")
         return (
             sa.select(scores.c.tournament_team_id, sa.cast(scores.c.value, sa.Integer).label("score"))
-            .where(scores.c.match_id == pivot.c.match_id, scores.c.source_position == position)
+            .where(scores.c.match_id == lines.c.match_id, scores.c.source_position == position)
             .limit(1)
             .lateral(name)
         )
@@ -201,36 +175,44 @@ async def extract_match_features(
     query = (
         sa.select(
             models.Tournament.id.label("tournament_id"),
-            pivot.c.encounter_id,
-            pivot.c.match_id,
-            pivot.c.map_entity_id.label("map_id"),
+            lines.c.encounter_id,
+            lines.c.match_id,
+            lines.c.map_entity_id.label("map_id"),
             home.c.tournament_team_id.label("home_team_id"),
             away.c.tournament_team_id.label("away_team_id"),
             home.c.score.label("home_score"),
             away.c.score.label("away_score"),
-            pivot.c.duration_s.label("match_time"),
-            pivot.c.player_id.label("user_id"),
-            pivot.c.tournament_team_id.label("team_id"),
+            lines.c.duration_s.label("match_time"),
+            lines.c.player_id.label("user_id"),
+            lines.c.tournament_team_id.label("team_id"),
             models.Player.id.label("player_id"),
             models.Player.role.label("role"),
             models.Player.rank.label("rank"),
             models.Player.is_newcomer.label("is_newcomer"),
-            *[pivot.c[name] for _, name in STAT_COLUMNS],
+            *(
+                stat_value(lines.c["values"], stat.value, discipline="overwatch").label(name)
+                for stat, name in STAT_COLUMNS
+            ),
         )
-        .select_from(pivot)
-        .join(models.Tournament, models.Tournament.id == pivot.c.tournament_id)
+        .select_from(lines)
+        .join(models.Tournament, models.Tournament.id == lines.c.tournament_id)
         .join(home, sa.true())
         .join(away, sa.true())
         .join(
             models.Player,
             sa.and_(
-                models.Player.team_id == pivot.c.tournament_team_id,
-                models.Player.tournament_id == pivot.c.tournament_id,
-                models.Player.workspace_member_id == pivot.c.workspace_member_id,
+                models.Player.team_id == lines.c.tournament_team_id,
+                models.Player.tournament_id == lines.c.tournament_id,
+                models.Player.workspace_member_id == lines.c.workspace_member_id,
             ),
         )
-        .where(models.Player.is_substitution.is_(False), *workspace_scope_filter(workspace_id, workspace_ids))
-        .order_by(models.Tournament.id, pivot.c.encounter_id, pivot.c.match_id, pivot.c.player_id, models.Player.id)
+        .where(
+            lines.c.tournament_id.in_(tournament_ids),
+            lines.c.entity_id.is_(None),
+            models.Player.is_substitution.is_(False),
+            *workspace_scope_filter(workspace_id, workspace_ids),
+        )
+        .order_by(models.Tournament.id, lines.c.encounter_id, lines.c.match_id, lines.c.player_id, models.Player.id)
     )
 
     result = await session.execute(query)
@@ -563,7 +545,7 @@ async def extract_round_residuals(
     the detector can compare early vs late rounds on a stable scale even when
     absolute impact-point magnitudes differ sharply by role.
     """
-    facts = player_facts(discipline="overwatch")
+    facts = round_facts(discipline="overwatch")
     query = (
         sa.select(
             facts.c.encounter_id.label("encounter_id"),
@@ -585,7 +567,6 @@ async def extract_round_residuals(
         )
         .where(
             facts.c.tournament_id == tournament_id,
-            facts.c.segment > 0,
             facts.c.entity_id.is_(None),
             facts.c.stat_code == LogStatsName.ImpactPoints.value,
             models.Player.is_substitution.is_(False),

@@ -287,7 +287,7 @@ async def _load(since: datetime, max_maps: int) -> tuple:
     from shared import models
     from shared.core.enums import LogStatsName
     from shared.disciplines.overwatch.baselines import load_baseline_inputs
-    from shared.repository.stats_queries import player_facts, team_scores
+    from shared.repository.stats_queries import player_lines, stat_value, team_scores
     from src.core import db
 
     async with db.async_session_maker() as session:
@@ -303,14 +303,14 @@ async def _load(since: datetime, max_maps: int) -> tuple:
                 )
             )
         ).all()
-        facts = player_facts(discipline="overwatch")
+        lines = player_lines(discipline="overwatch")
+        points = stat_value(lines.c["values"], LogStatsName.ImpactPoints, discipline="overwatch")
         v1 = (
             await session.execute(
-                sa.select(facts.c.match_id, facts.c.encounter_team_id.label("team_id"), facts.c.value).where(
-                    facts.c.match_id.in_(ids),
-                    facts.c.stat_code == LogStatsName.ImpactPoints.value,
-                    facts.c.segment == 0,
-                    facts.c.entity_id.is_(None),
+                sa.select(lines.c.match_id, lines.c.encounter_team_id.label("team_id"), points.label("value")).where(
+                    lines.c.match_id.in_(ids),
+                    lines.c.entity_id.is_(None),
+                    points.is_not(None),
                 )
             )
         ).all()

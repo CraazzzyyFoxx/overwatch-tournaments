@@ -526,7 +526,7 @@ Impact `impact_v2` (pure, `shared/disciplines/overwatch/impact.py`; design `docs
 
 Achievements: JSON condition tree (AND ∩, OR ∪, NOT complements the eligible universe at the inferred leaf grain). ~22 leaf types: stats, standings, bracket path (UB/LB, min LB wins, lost-in-round), MVP, newcomer, captain, revenge, streaks, OTP, teammate recurrence, …
 
-Overwatch conditions read workspace-scoped native `stats` facts, match/game context and events. Stat and event comparisons use catalog codes; observed map winners come from participant score facts, while comeback order follows game position. Event actor/target members are converted explicitly to global player evaluation keys; identical events retain their multiplicity. Upload counts use actual ingest-job uploader, tournament hint and lifecycle state. Rule edits, imports and seeding derive native `depends_on` arrays from the tree (`stats.fact`, `stats.match`, `stats.event`, `stats.ingest_job`), never client arrays. Rule dependencies and evaluation/override match references are captured with transaction-bound evidence; mutations and cascades use bounded owner batches.
+Overwatch conditions read workspace-scoped native `stats` facts, match/game context and events. Stat and event comparisons use catalog codes; observed map winners come from participant score facts, while comeback order follows game position. Event actor/target members are converted explicitly to global player evaluation keys; identical events retain their multiplicity. Upload counts use actual ingest-job uploader, tournament hint and lifecycle state. Rule edits, imports and seeding derive native `depends_on` arrays from the tree (`stats.fact`, `stats.match`, `stats.event`, `stats.ingest_job`), never client arrays; `stats.fact` there is the name of a match's numeric observations, whichever tables hold them. Rule dependencies and evaluation/override match references are captured with transaction-bound evidence; mutations and cascades use bounded owner batches.
 
 Time-weighted rate rankings reduce the observed rate × playtime products and playtime denominator in immutable `(match_id, workspace_member_id)` order. Workspace-wide and tournament-scoped queries therefore use the same arithmetic order rather than whichever join plan PostgreSQL chooses.
 
@@ -550,7 +550,7 @@ Shift (`actual div − predicted`) feeds achievement `div_change` / `div_level`.
 
 Match quality scores an encounter (competitiveness, predictability, skill balance) from series scores + pre-encounter team µ.
 
-Feature extraction reads native `stats.fact` rows (segment 0, `entity_id IS NULL`) joined to `tournament.player` — a tournament-scoped roster, not `workspace_member`.
+Feature extraction reads players' whole-match totals (`stats.match_line`, `entity_id IS NULL`) joined to `tournament.player` — a tournament-scoped roster, not `workspace_member`.
 
 ---
 

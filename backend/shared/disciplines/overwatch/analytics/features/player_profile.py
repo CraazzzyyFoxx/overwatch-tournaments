@@ -10,7 +10,7 @@ from shared import models
 from shared.core.chrono import tournament_chrono_key
 from shared.core.enums import LogStatsName
 from shared.domain.analytics import PERFORMANCE_MODEL
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 from shared.services.workspace_scope import workspace_filter
 
 from .mvp_dominance import compute_mvp_dominance
@@ -63,45 +63,27 @@ async def load_player_signal_profile(
         return base_df
 
     user_ids = [int(u) for u in base_df["user_id"].unique().tolist() if u is not None]
-    facts = player_facts(discipline="overwatch")
+    lines = player_lines(discipline="overwatch")
+
+    def average(stat: LogStatsName) -> sa.ColumnElement[float]:
+        return sa.func.coalesce(
+            sa.func.avg(stat_value(lines.c["values"], stat.value, discipline="overwatch")),
+            0.0,
+        )
+
     stats_query = (
         sa.select(
-            facts.c.player_id.label("user_id"),
-            sa.func.coalesce(
-                sa.func.avg(sa.case((facts.c.stat_code == LogStatsName.KD.value, facts.c.value))),
-                0.0,
-            ).label("kd"),
-            sa.func.coalesce(
-                sa.func.avg(
-                    sa.case(
-                        (
-                            facts.c.stat_code == LogStatsName.WeaponAccuracy.value,
-                            facts.c.value,
-                        )
-                    )
-                ),
-                0.0,
-            ).label("weapon_accuracy"),
-            sa.func.coalesce(
-                sa.func.avg(
-                    sa.case(
-                        (
-                            facts.c.stat_code == LogStatsName.FinalBlows.value,
-                            facts.c.value,
-                        )
-                    )
-                ),
-                0.0,
-            ).label("final_blows_p10"),
+            lines.c.player_id.label("user_id"),
+            average(LogStatsName.KD).label("kd"),
+            average(LogStatsName.WeaponAccuracy).label("weapon_accuracy"),
+            average(LogStatsName.FinalBlows).label("final_blows_p10"),
         )
-        .select_from(facts)
         .where(
-            facts.c.tournament_id == tournament_id,
-            facts.c.player_id.in_(user_ids),
-            facts.c.segment == 0,
-            facts.c.entity_id.is_(None),
+            lines.c.tournament_id == tournament_id,
+            lines.c.player_id.in_(user_ids),
+            lines.c.entity_id.is_(None),
         )
-        .group_by(facts.c.player_id)
+        .group_by(lines.c.player_id)
     )
     stats_df = pd.DataFrame((await session.execute(stats_query)).mappings().all())
     if not stats_df.empty:

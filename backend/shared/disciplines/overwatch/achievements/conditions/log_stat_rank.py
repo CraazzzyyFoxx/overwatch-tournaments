@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared.core.impact import CONTRIBUTION_STATS
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 
 from . import ResultSet, register, stat_param
 
@@ -112,93 +112,56 @@ async def execute_log_stat_rank(
     return {(row[0], row[1]) for row in result}
 
 
-def _count_query(stat: str, context: EvalContext, *, normalize_by_time: bool) -> sa.Select:
-    facts = player_facts(discipline="overwatch")
-    log_value = sa.func.sum(sa.case((facts.c.stat_code == stat, facts.c.value), else_=0))
-    time_value = sa.func.sum(sa.case((facts.c.stat_code == "hero_time_played", facts.c.value), else_=0))
-    metric = log_value / sa.func.nullif(time_value, 0) if normalize_by_time else log_value
-    stat_codes = [stat, "hero_time_played"] if normalize_by_time else [stat]
+def _per_user(
+    context: EvalContext, lines: sa.Subquery, metric: sa.ColumnElement[float], observed: sa.ColumnElement[bool]
+) -> sa.Select:
+    """``metric`` per player and tournament over the whole-match total lines that hold what it needs."""
     query = (
-        sa.select(facts.c.player_id.label("user_id"), facts.c.tournament_id, metric.label("metric"))
+        sa.select(lines.c.player_id.label("user_id"), lines.c.tournament_id, metric.label("metric"))
         .where(
-            facts.c.stat_code.in_(stat_codes),
-            facts.c.segment == 0,
-            facts.c.entity_id.is_(None),
-            facts.c.workspace_id == context.workspace_id,
+            observed,
+            lines.c.entity_id.is_(None),
+            lines.c.workspace_id == context.workspace_id,
             # Mix stats live only inside the mix (mix encounters have no tournament).
-            facts.c.tournament_id.is_not(None),
+            lines.c.tournament_id.is_not(None),
         )
-        .group_by(facts.c.player_id, facts.c.tournament_id)
+        .group_by(lines.c.player_id, lines.c.tournament_id)
     )
     if context.tournament:
-        query = query.where(facts.c.tournament_id == context.tournament.id)
+        query = query.where(lines.c.tournament_id == context.tournament.id)
     return query
+
+
+def _count_query(stat: str, context: EvalContext, *, normalize_by_time: bool) -> sa.Select:
+    if normalize_by_time:
+        return _ratio_query(stat, "hero_time_played", context)
+    lines = player_lines(discipline="overwatch")
+    value = stat_value(lines.c["values"], stat, discipline="overwatch")
+    return _per_user(context, lines, sa.func.sum(value), value.is_not(None))
 
 
 def _fraction_query(stat: str, context: EvalContext) -> sa.Select:
-    numerator, denominator = _RATE_FRACTIONS[stat]
-    facts = player_facts(discipline="overwatch")
-    num_value = sa.func.sum(sa.case((facts.c.stat_code == numerator, facts.c.value), else_=0))
-    den_value = sa.func.sum(sa.case((facts.c.stat_code == denominator, facts.c.value), else_=0))
-    query = (
-        sa.select(
-            facts.c.player_id.label("user_id"),
-            facts.c.tournament_id,
-            (num_value / sa.func.nullif(den_value, 0)).label("metric"),
-        )
-        .where(
-            facts.c.stat_code.in_((numerator, denominator)),
-            facts.c.segment == 0,
-            facts.c.entity_id.is_(None),
-            facts.c.workspace_id == context.workspace_id,
-            # Mix stats live only inside the mix (mix encounters have no tournament).
-            facts.c.tournament_id.is_not(None),
-        )
-        .group_by(facts.c.player_id, facts.c.tournament_id)
-    )
-    if context.tournament:
-        query = query.where(facts.c.tournament_id == context.tournament.id)
-    return query
+    return _ratio_query(*_RATE_FRACTIONS[stat], context)
+
+
+def _ratio_query(numerator: str, denominator: str, context: EvalContext) -> sa.Select:
+    """Ratio of the tournament's sums; a player with only the denominator observed ranks at 0."""
+    lines = player_lines(discipline="overwatch")
+    num_value = stat_value(lines.c["values"], numerator, discipline="overwatch")
+    den_value = stat_value(lines.c["values"], denominator, discipline="overwatch")
+    metric = sa.func.sum(sa.func.coalesce(num_value, 0)) / sa.func.nullif(sa.func.sum(den_value), 0)
+    return _per_user(context, lines, metric, sa.func.coalesce(num_value, den_value).is_not(None))
 
 
 def _time_weighted_rate_query(stat: str, context: EvalContext) -> sa.Select:
     """Mean of the stored rate, weighted by playtime — not rate/time."""
-    rate_row = player_facts(discipline="overwatch")
-    time_row = rate_row.alias("playtime")
+    lines = player_lines(discipline="overwatch")
+    rate = stat_value(lines.c["values"], stat, discipline="overwatch")
+    playtime = stat_value(lines.c["values"], "hero_time_played", discipline="overwatch")
     # Both scopes reduce the same observations in the same native order, even
     # when PostgreSQL chooses a different join or grouping plan.
-    reduction_order = (rate_row.c.match_id, rate_row.c.workspace_member_id)
-    query = (
-        sa.select(
-            rate_row.c.player_id.label("user_id"),
-            rate_row.c.tournament_id,
-            (
-                sa.func.sum(aggregate_order_by(rate_row.c.value * time_row.c.value, *reduction_order))
-                / sa.func.nullif(sa.func.sum(aggregate_order_by(time_row.c.value, *reduction_order)), 0)
-            ).label("metric"),
-        )
-        .select_from(rate_row)
-        .join(
-            time_row,
-            sa.and_(
-                time_row.c.match_id == rate_row.c.match_id,
-                time_row.c.workspace_member_id == rate_row.c.workspace_member_id,
-                time_row.c.encounter_team_id == rate_row.c.encounter_team_id,
-                time_row.c.segment == 0,
-                time_row.c.entity_id.is_(None),
-                time_row.c.stat_code == "hero_time_played",
-            ),
-        )
-        .where(
-            rate_row.c.stat_code == stat,
-            rate_row.c.segment == 0,
-            rate_row.c.entity_id.is_(None),
-            rate_row.c.workspace_id == context.workspace_id,
-            # Mix stats live only inside the mix (mix encounters have no tournament).
-            rate_row.c.tournament_id.is_not(None),
-        )
-        .group_by(rate_row.c.player_id, rate_row.c.tournament_id)
+    reduction_order = (lines.c.match_id, lines.c.workspace_member_id)
+    metric = sa.func.sum(aggregate_order_by(rate * playtime, *reduction_order)) / sa.func.nullif(
+        sa.func.sum(aggregate_order_by(playtime, *reduction_order)), 0
     )
-    if context.tournament:
-        query = query.where(rate_row.c.tournament_id == context.tournament.id)
-    return query
+    return _per_user(context, lines, metric, sa.and_(rate.is_not(None), playtime.is_not(None)))

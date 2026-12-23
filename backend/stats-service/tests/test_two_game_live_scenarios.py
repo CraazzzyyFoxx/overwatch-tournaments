@@ -2843,7 +2843,7 @@ def readback_isolation(live: Live, ids: dict[str, Any]) -> None:
         disciplines = {
             row[0]
             for row in live.q(
-                "SELECT DISTINCT d.discipline FROM stats.fact f JOIN stats.stat_def d ON d.id=f.stat_id WHERE f.match_id=%s "
+                "SELECT DISTINCT d.discipline FROM stats.fact_rows f JOIN stats.stat_def d ON d.id=f.stat_id WHERE f.match_id=%s "
                 "UNION SELECT DISTINCT t.discipline FROM stats.event e JOIN stats.event_type t ON t.id=e.type_id WHERE e.match_id=%s",
                 match_id,
                 match_id,

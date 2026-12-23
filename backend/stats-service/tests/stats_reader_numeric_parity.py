@@ -23,13 +23,15 @@ from pathlib import Path
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.sql import visitors
+from sqlalchemy.sql.elements import FunctionFilter
 from sqlalchemy.sql.functions import FunctionElement
 from sqlalchemy.sql.selectable import CTE
 
 from shared import models
 from shared.core import enums
 from shared.division_grid import DEFAULT_GRID, ladder_grid
-from shared.models.stats import StatDef, StatsFact, StatsMatch, StatsMatchPlayer
+from shared.models.stats import StatDef, StatsMatch, StatsMatchPlayer
+from shared.models.stats.match import fact_rows
 from shared.schemas.role import RoleRef
 from shared.testing.stats_parity import is_mvp_stat, without_mvp
 from src.services.user.queries import UserCompareQueries, UserProfileQueries
@@ -62,6 +64,24 @@ def _cte(statement, name):
     return next(iter(matches.values()))
 
 
+def _per_10_terms(aggregate, lines, column):
+    """The actual SUM expressions of a per-10 average; a changed numerator or denominator cannot hide behind a ratio."""
+    terms = {}
+    for node in visitors.iterate(aggregate.element.selected_columns[column]):
+        call = node.func if isinstance(node, FunctionFilter) else node
+        if isinstance(call, FunctionElement) and call.name == "sum":
+            argument = next(iter(call.clauses))
+            assert isinstance(argument, aggregate_order_by)
+            if argument.target.compare(lines.c[column]):
+                terms["sum"] = node
+            elif isinstance(node, FunctionFilter):
+                assert argument.target.compare(lines.c.duration_s)
+                assert node.criterion.compare(lines.c[column].is_not(None))
+                terms["time"] = node
+    assert terms.keys() == {"sum", "time"}, column
+    return terms
+
+
 def _operand_columns(facts, duration, participant):
     return (
         facts.c.match_id,
@@ -81,7 +101,7 @@ async def _operands(session, query):
 
 async def _all_native_operands(session):
     """Independent native fact/owner/qualification read, not a legacy reader or adapter."""
-    fact, match, stat = StatsFact.__table__, StatsMatch.__table__, StatDef.__table__
+    fact, match, stat = fact_rows, StatsMatch.__table__, StatDef.__table__
     member, entity = models.WorkspaceMember.__table__, models.CatalogEntity.__table__
     player = StatsMatchPlayer.__table__
     time_fact, time_stat = fact.alias("time_fact"), stat.alias("time_stat")
@@ -240,10 +260,12 @@ async def assert_app_golden(session, ids, actual):
         _without_mvp_operands(pool)
     ), "Frozen/native operand bits or owners changed"
 
-    # The fact/match subqueries are the OW-bound instances' own (built once per discipline), so the operand columns
+    # The match subqueries are the OW-bound instances' own (built once per discipline), so the operand columns
     # below are the very objects the readers' statements embed.
     compare_module = compare_queries
     profile_module = profile_queries
+    stats = [stat for stat in enums.LogStatsName if not is_mvp_stat(stat)]
+    player = StatsMatchPlayer.__table__
 
     for scope, workspace in (
         ("all", None),
@@ -254,7 +276,7 @@ async def assert_app_golden(session, ids, actual):
             user_ids=None,
             hero_id=None,
             map_id=None,
-            stats=list(enums.LogStatsName),
+            stats=stats,
             role=None,
             div_min=None,
             div_max=None,
@@ -262,50 +284,62 @@ async def assert_app_golden(session, ids, actual):
             workspace_id=workspace,
             grid=DEFAULT_GRID,
         )
-        aggregate = _cte(statement, "compare_hero_stats")
-        columns = _operand_columns(
-            compare_module._facts,
-            compare_module._matches.c.duration_s,
-            compare_module._facts.c.encounter_team_id,
-        )
-        observed = await _operands(
-            session,
-            aggregate.element.with_only_columns(
-                *columns,
-                maintain_column_froms=True,
-            ).group_by(None),
-        )
+        lines, aggregate = _cte(statement, "compare_hero_lines"), _cte(statement, "compare_hero_stats")
+        line_rows = (
+            await session.execute(
+                sa.select(lines, player.c.encounter_team_id).join(
+                    player,
+                    sa.and_(
+                        player.c.match_id == lines.c.match_id,
+                        player.c.workspace_member_id == lines.c.workspace_member_id,
+                    ),
+                )
+            )
+        ).mappings()
+        observed = [
+            (
+                *(row[key] for key in ("match_id", "workspace_member_id", "player_id", "entity_id")),
+                stat.value,
+                _bits(row[stat.value]),
+                _bits(row["duration_s"]),
+                row["encounter_team_id"],
+            )
+            for row in line_rows
+            for stat in stats
+            if row[stat.value] is not None
+        ]
         groups = [group for group in witness["scopes"][scope] if not is_mvp_stat(group[1])]
-        assert Counter(_without_mvp_operands(observed)) == Counter(
-            pool[index] for group in groups for index in group[2]
-        ), scope
-        # Extract the actual SUM expressions; a changed denominator/expression cannot hide behind a ratio.
-        terms = {}
-        for node in visitors.iterate(aggregate.element.selected_columns.avg_10):
-            if isinstance(node, FunctionElement) and node.name == "sum":
-                argument = next(iter(node.clauses))
-                assert isinstance(argument, aggregate_order_by)
-                for label, column in (
-                    ("sum", compare_module._facts.c.value),
-                    ("time", compare_module._matches.c.duration_s),
-                ):
-                    if argument.target.shares_lineage(column):
-                        terms[label] = node.label(f"proof_{label}")
-        assert terms.keys() == {"sum", "time"}
+        assert Counter(observed) == Counter(pool[index] for group in groups for index in group[2]), scope
+        totals = (
+            await session.execute(
+                aggregate.element.add_columns(
+                    *(
+                        node.label(f"proof_{part}_{stat.value}")
+                        for stat in stats
+                        for part, node in _per_10_terms(aggregate, lines, stat.value).items()
+                    )
+                )
+            )
+        ).mappings()
         reductions = {
-            (row.user_id, row.name): row
-            for row in (await session.execute(aggregate.element.add_columns(terms["sum"], terms["time"]))).all()
-            if not is_mvp_stat(row.name)
+            (row["player_id"], stat.value): (
+                row[f"proof_sum_{stat.value}"],
+                row[f"proof_time_{stat.value}"],
+                row[stat.value],
+            )
+            for row in totals
+            for stat in stats
+            if row[stat.value] is not None
         }
         old_rows = {(row[0], row[1]): row for row in expected[scope]["hero_compare_raw"]["values"]}
         new_rows = {(row[0], row[1]): row for row in actual[scope]["hero_compare_raw"]["values"]}
         assert old_rows.keys() == new_rows.keys() == reductions.keys() == {(g[0], g[1]) for g in groups}
         for group in groups:
             key = (group[0], group[1])
-            row, old, new = reductions[key], old_rows[key], new_rows[key]
+            reduction, old, new = reductions[key], old_rows[key], new_rows[key]
             assert _bits(old[2]) == group[5]
-            assert _bits(new[2]) == _bits(row.avg_10)
-            _prove(group, pool, row.proof_sum, row.proof_time, row.avg_10)
+            assert _bits(new[2]) == _bits(reduction[-1])
+            _prove(group, pool, *reduction)
             old[2] = new[2]
 
     profiles = (
@@ -316,15 +350,14 @@ async def assert_app_golden(session, ids, actual):
         ("removed", ("edge_users", "player_removed"), ids["player_removed"], ids["workspace"], None),
         ("tournament", ("tournaments", "tournament"), ids["player"], None, ids["tournament"]),
     )
-    for case, path, player, workspace, tournament in profiles:
+    for case, path, user, workspace, tournament in profiles:
         statement = profile_queries._statistics_by_heroes_query(
-            user_id=player,
+            user_id=user,
             stats=None,
             workspace_id=workspace,
             tournament_id=tournament,
         )
         eligible, aggregate = _cte(statement, "eligible_user_hero_stats"), _cte(statement, "hero_stats_agg")
-        player = StatsMatchPlayer.__table__
         observed = await _operands(
             session,
             sa.select(
@@ -581,21 +614,13 @@ async def _prove_comparison_population(session, ids, expected, actual, module, p
         population = {row["id"]: without_mvp(row) for row in native_population}
         assert len(population) == len(native_population) == len(old_population)
         assert population.keys() == old_population.keys(), name
-        inner, aggregate = _cte(statement, "compare_hero_match_stats"), _cte(statement, "compare_match_stats")
+        inner, aggregate = _cte(statement, "compare_stat_lines"), _cte(statement, "compare_match_stats")
         player = StatsMatchPlayer.__table__
         inner_rows = (
             (
                 await session.execute(
-                    sa.select(
-                        inner,
-                        module._matches.c.duration_s.label("proof_duration"),
-                        player.c.encounter_team_id.label("proof_participant"),
-                    )
+                    sa.select(inner, player.c.encounter_team_id.label("proof_participant"))
                     .select_from(inner)
-                    .join(
-                        module._matches,
-                        module._matches.c.id == inner.c.match_id,
-                    )
                     .join(
                         player,
                         sa.and_(
@@ -603,6 +628,7 @@ async def _prove_comparison_population(session, ids, expected, actual, module, p
                             player.c.workspace_member_id == inner.c.workspace_member_id,
                         ),
                     )
+                    .where(inner.c.entity_id.is_not(None))
                 )
             )
             .mappings()
@@ -612,9 +638,9 @@ async def _prove_comparison_population(session, ids, expected, actual, module, p
         for row in inner_rows:
             for code in allowed:
                 metric = f"{code}_avg_10"
-                # The faithful frozen capture has one raw observation per inner stat.
-                # Never flatten a fan-out, missing stat, or multi-row reduction.
-                assert row[f"{metric}_rows"] == 1, (name, row["match_id"], code)
+                # The faithful frozen capture has one raw observation per inner stat: a fan-out shows up in the Counter
+                # below, a missing stat here.
+                assert row[metric] is not None, (name, row["match_id"], code)
                 observed.append(
                     (
                         row["match_id"],
@@ -622,8 +648,8 @@ async def _prove_comparison_population(session, ids, expected, actual, module, p
                         row["user_id"],
                         row["entity_id"],
                         code,
-                        _bits(row[f"{metric}_value"]),
-                        _bits(row["proof_duration"]),
+                        _bits(row[metric]),
+                        _bits(row["duration_s"]),
                         row["proof_participant"],
                     )
                 )
@@ -631,23 +657,11 @@ async def _prove_comparison_population(session, ids, expected, actual, module, p
         assert Counter(observed) == Counter(pool[index] for group in groups for index in group[2]), name
 
         # Observe the actual outer numerator/denominator expressions, not a guessed equivalent.
-        extras = []
-        for code in allowed:
-            metric = f"{code}_avg_10"
-            targets = {
-                "sum": inner.c[f"{metric}_value"],
-                "time": module._matches.c.duration_s * inner.c[f"{metric}_rows"],
-            }
-            terms = {}
-            for node in visitors.iterate(aggregate.element.selected_columns[metric]):
-                if isinstance(node, FunctionElement) and node.name == "sum":
-                    argument = next(iter(node.clauses))
-                    assert isinstance(argument, aggregate_order_by)
-                    for part, target in targets.items():
-                        if argument.target.compare(target):
-                            terms[part] = node.label(f"proof_{metric}_{part}")
-            assert terms.keys() == targets.keys(), (name, metric)
-            extras.extend(terms.values())
+        extras = [
+            node.label(f"proof_{code}_avg_10_{part}")
+            for code in allowed
+            for part, node in _per_10_terms(aggregate, inner, f"{code}_avg_10").items()
+        ]
         reductions = {
             row["user_id"]: row
             for row in (

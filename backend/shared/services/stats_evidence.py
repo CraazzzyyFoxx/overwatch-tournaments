@@ -341,7 +341,10 @@ def projection(scope: Scope, identity_map: Sequence[dict] = ()) -> tuple[Project
                 _cols("r.match_id r.segment r.kind r.attrs", text=("r.kind",), jsons=("r.attrs",)),
             ), params
         if subset in {"team_scores", "raw_facts"} or subset.startswith("derived/"):
-            source = "stats.fact r JOIN stats.match m ON m.id=r.match_id LEFT JOIN stats.stat_def d ON d.id=r.stat_id"
+            # The view, not the arrays: one row per stat is the frozen shape these digests were always taken over.
+            source = (
+                "stats.fact_rows r JOIN stats.match m ON m.id=r.match_id LEFT JOIN stats.stat_def d ON d.id=r.stat_id"
+            )
             scores = "(r.segment=0 AND r.workspace_member_id IS NULL AND r.entity_id IS NULL AND d.code='score')"
             codes = ",".join(f"'{code}'" for code in DERIVED_CODES)
             if subset == "team_scores":

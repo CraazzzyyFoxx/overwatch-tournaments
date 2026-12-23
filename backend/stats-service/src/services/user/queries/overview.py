@@ -14,6 +14,7 @@ from shared.core import enums, pagination
 from shared.core.chrono import tournament_chrono_key
 from shared.disciplines import DISCIPLINES, discipline, rated_role_codes
 from shared.division_grid import DivisionGrid, division_case_expr, ladder_grid
+from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery
 from shared.services.cache_generations import versioned
@@ -779,42 +780,36 @@ class UserOverviewQueries(DisciplineQueries):
         # Characters are one game's catalog: the cross-game read lists none.
         if not user_ids or self._discipline is None:
             return {}
-        playtime_sum = sa.func.sum(
-            aggregate_order_by(
-                self._facts.c.value,
-                self._facts.c.match_id,
-                self._facts.c.workspace_member_id,
-            )
-        )
+        lines = self._lines
+        playtime = stat_value(lines.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=self.discipline)
+        playtime_sum = sa.func.sum(aggregate_order_by(playtime, lines.c.match_id, lines.c.workspace_member_id))
 
         playtime_select = (
             sa.select(
-                self._facts.c.player_id.label("user_id"),
-                self._facts.c.entity_id.label("hero_id"),
+                lines.c.player_id.label("user_id"),
+                lines.c.entity_id.label("hero_id"),
                 playtime_sum.label("playtime_seconds"),
                 sa.func.row_number()
                 .over(
-                    partition_by=self._facts.c.player_id,
+                    partition_by=lines.c.player_id,
                     order_by=[
                         playtime_sum.desc(),
-                        self._facts.c.entity_id.asc(),
+                        lines.c.entity_id.asc(),
                     ],
                 )
                 .label("row_num"),
             )
             .where(
-                self._facts.c.player_id.in_(user_ids),
-                self._facts.c.stat_code == enums.LogStatsName.HeroTimePlayed,
-                self._facts.c.segment == 0,
-                self._facts.c.entity_id.isnot(None),
-                self._facts.c.value > 0,
+                lines.c.player_id.in_(user_ids),
+                lines.c.entity_id.isnot(None),
+                playtime > 0,
                 # Mix stats live only inside the mix (mix encounters have no tournament).
-                self._facts.c.tournament_id.is_not(None),
+                lines.c.tournament_id.is_not(None),
             )
-            .group_by(self._facts.c.player_id, self._facts.c.entity_id)
+            .group_by(lines.c.player_id, lines.c.entity_id)
         )
         if workspace_id is not None:
-            playtime_select = playtime_select.where(self._facts.c.workspace_id == workspace_id)
+            playtime_select = playtime_select.where(lines.c.workspace_id == workspace_id)
         playtime_subquery = playtime_select.cte("overview_user_hero_playtime")
 
         query = (

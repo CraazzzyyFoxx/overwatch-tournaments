@@ -43,7 +43,7 @@ WITH bounds AS (
     FROM workspace_member wm JOIN players."user" u ON u.id = wm.player_id
     JOIN public_spaces w ON w.id = wm.workspace_id
 ), metrics AS MATERIALIZED (
-    SELECT id, code FROM stats.stat_def WHERE discipline = 'overwatch' AND code IN (
+    SELECT slot, code FROM stats.stat_def WHERE discipline = 'overwatch' AND code IN (
         'hero_time_played', 'hero_damage_dealt', 'damage_blocked', 'damage_taken', 'healing_dealt',
         'defensive_assists', 'offensive_assists', 'assists', 'eliminations', 'final_blows', 'deaths',
         'solo_kills', 'multikills', 'multikill_best', 'objective_kills', 'critical_hits', 'ultimates_used',
@@ -94,15 +94,16 @@ LEFT JOIN encounter.game_team me ON me.game_id = eg.id AND me.encounter_team_id 
 LEFT JOIN LATERAL (SELECT max(op.score) AS best FROM encounter.game_team op
                    WHERE op.game_id = me.game_id AND op.encounter_team_id <> me.encounter_team_id
                      AND op.score IS NOT NULL) o ON true
-CROSS JOIN LATERAL (SELECT json_object_agg(d.code, f.value) AS totals FROM stats.fact f JOIN metrics d ON d.id = f.stat_id
-                    WHERE f.match_id = m.id AND f.segment = 0 AND f.workspace_member_id = mp.workspace_member_id
-                      AND f.entity_id IS NULL) t
-CROSS JOIN LATERAL (SELECT coalesce(json_agg(json_build_array(e.name, e.attrs->>'class', f.value, e.image_path)
-                                             ORDER BY f.entity_id, f.value), '[]') AS times
-                    FROM stats.fact f JOIN metrics d ON d.id = f.stat_id AND d.code = 'hero_time_played'
-                    JOIN catalog.entity e ON e.id = f.entity_id AND e.discipline = 'overwatch' AND e.kind = 'character'
-                    WHERE f.match_id = m.id AND f.segment = 0 AND f.workspace_member_id = mp.workspace_member_id
-                      AND f.value > 0) h
+CROSS JOIN LATERAL (SELECT json_object_agg(d.code, l.values[d.slot]) AS totals
+                    FROM stats.match_line l JOIN metrics d ON l.values[d.slot] IS NOT NULL
+                    WHERE l.match_id = m.id AND l.workspace_member_id = mp.workspace_member_id
+                      AND l.entity_id IS NULL) t
+CROSS JOIN LATERAL (SELECT coalesce(json_agg(json_build_array(e.name, e.attrs->>'class', l.values[d.slot], e.image_path)
+                                             ORDER BY l.entity_id), '[]') AS times
+                    FROM stats.match_line l JOIN metrics d ON d.code = 'hero_time_played'
+                    JOIN catalog.entity e ON e.id = l.entity_id AND e.discipline = 'overwatch' AND e.kind = 'character'
+                    WHERE l.match_id = m.id AND l.workspace_member_id = mp.workspace_member_id
+                      AND l.values[d.slot] > 0) h
 WHERE g.tid IS NOT NULL AND m.discipline = 'overwatch' AND t.totals IS NOT NULL
 UNION ALL
 SELECT 1, t.workspace_id, p.pid, 0, json_build_array('mvp', t.workspace_id, p.pid)

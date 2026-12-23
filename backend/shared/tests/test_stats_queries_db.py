@@ -35,7 +35,6 @@ async def _player_grain(stats_parity_database):
                 facts.c.player_id == ids["player"],
                 facts.c.workspace_id == ids["workspace"],
                 facts.c.stat_code == "hero_damage_dealt",
-                facts.c.segment == 0,
                 facts.c.entity_id.is_(None),
             )
             rows = {row.match_id: (row.value, row.source_position) for row in await session.execute(query)}
@@ -61,7 +60,6 @@ async def _player_grain(stats_parity_database):
                         facts.c.match_id == ids["match"],
                         facts.c.workspace_member_id == ids["member"],
                         facts.c.stat_code == "hero_damage_dealt",
-                        facts.c.segment == 0,
                         facts.c.entity_id.is_not(None),
                     )
                 )
@@ -72,7 +70,6 @@ async def _player_grain(stats_parity_database):
                     sa.select(facts.c.value).where(
                         facts.c.match_id == ids["match"],
                         facts.c.workspace_member_id == ids["member_removed"],
-                        facts.c.segment == 0,
                         facts.c.entity_id.is_(None),
                         facts.c.stat_code == "hero_damage_dealt",
                     )
@@ -103,7 +100,6 @@ async def _player_grain(stats_parity_database):
                 await session.scalar(
                     sa.select(foreign.c.value).where(
                         foreign.c.match_id == ids["match_lol"],
-                        foreign.c.segment == 0,
                         foreign.c.entity_id.is_(None),
                         foreign.c.stat_code == "hero_damage_dealt",
                     )
@@ -192,7 +188,6 @@ async def _native_ownership(stats_parity_database):
                 assert missing.value.status_code == 404
             for model, column, wanted, forbidden in (
                 (models.StatsMatch, models.StatsMatch.id, ids["match"], ids["match_other"]),
-                (models.StatsFact, models.StatsFact.match_id, ids["match"], ids["match_other"]),
                 (models.IngestJob, models.IngestJob.id, ids["record"], ids["record_other"]),
             ):
                 scoped = set(
@@ -254,7 +249,8 @@ async def _encounter_deletion(stats_parity_database):
             await session.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
             for model in (
                 models.StatsMatch,
-                models.StatsFact,
+                models.StatsMatchLine,
+                models.StatsRoundLine,
                 models.StatsEvent,
                 models.StatsMatchPlayer,
                 models.StatsMatchTeam,

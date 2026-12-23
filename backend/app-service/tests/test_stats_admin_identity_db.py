@@ -19,6 +19,7 @@ from shared.core.errors import BaseAPIException
 from shared.repository.stats import StatsMatchRepository
 from shared.testing import configure_test_cache
 from shared.testing.db import create_test_async_engine, ensure_test_postgres
+from shared.testing.facts import put_facts
 from shared.tests.test_stats_integrity_db import seed_native_stats
 from src import schemas
 from src.rpc import binary
@@ -135,7 +136,7 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
             ],
             preview.conflicts.stats_member_history_conflicts,
         )
-        query = sa.select(models.StatsFact.__table__).where(models.StatsFact.match_id == self.seed["match"].id)
+        query = sa.select(models.fact_rows).where(models.fact_rows.c.match_id == self.seed["match"].id)
         before = (await self.session.execute(query)).all()
         with self.assertRaises(BaseAPIException) as caught:
             await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
@@ -169,8 +170,8 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
         self.assertEqual(
             self.source_member_id,
             await self.session.scalar(
-                sa.select(models.StatsFact.workspace_member_id).where(
-                    models.StatsFact.match_id == self.seed["match"].id
+                sa.select(models.fact_rows.c.workspace_member_id).where(
+                    models.fact_rows.c.match_id == self.seed["match"].id
                 )
             ),
         )
@@ -219,6 +220,19 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
         )
         await self.session.execute(sa.text("SET CONSTRAINTS ALL IMMEDIATE"))
 
+    async def test_preview_counts_every_observed_stat_and_no_gap(self):
+        fact = self.seed["observations"]["facts"][0]
+        other = self.seed["stat_ids"]["score"]
+        rows = [
+            {**fact, "segment": 1},
+            # Alone in its line: the place before it was never observed.
+            {**fact, "segment": 1, "entity_id": self.seed["catalog"][1].id, "stat_id": other},
+            {**fact, "stat_id": other},
+        ]
+        await self.session.run_sync(put_facts, rows)
+        preview, _ = await self._request()
+        self.assertEqual(4, preview.affected_counts["stats_facts"])
+
     async def test_disjoint_histories_repoint_without_losing_values_or_events(self):
         member = models.WorkspaceMember(workspace_id=self.seed["workspace"].id, player_id=self.target_id)
         game = models.EncounterGame(
@@ -259,8 +273,8 @@ class StatsAdminIdentityTests(IsolatedAsyncioTestCase):
         result = await self.merges.execute_merge(self.session, request, operator_auth_user_id=None)
         facts = (
             await self.session.execute(
-                sa.select(models.StatsFact.workspace_member_id, models.StatsFact.value).where(
-                    models.StatsFact.match_id.in_((self.seed["match"].id, match.id))
+                sa.select(models.fact_rows.c.workspace_member_id, models.fact_rows.c.value).where(
+                    models.fact_rows.c.match_id.in_((self.seed["match"].id, match.id))
                 )
             )
         ).all()

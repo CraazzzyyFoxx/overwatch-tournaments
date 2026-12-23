@@ -4,6 +4,8 @@ Run with all writers drained for capture. Receipt files are immutable release
 artifacts, not runtime storage. Exit 0=unchanged, 2=review required, 1=blocking.
 Receipt v2 requires streamed per-observation handles.jsonl and original generated
 provenance IDs in owners.jsonl; surviving source rows cannot reconstruct either.
+A database older than ``statline01`` lacks the view the evidence reads: create ``stats.fact_rows`` as a plain copy of
+``stats.fact``'s columns before the capture, and drop it before upgrading.
 """
 
 from __future__ import annotations

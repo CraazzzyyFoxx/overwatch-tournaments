@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`pghot01`** (205 revisions in `backend/migrations/versions/`).
+Alembic head: **`statline01`** (207 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -2900,16 +2900,6 @@ erDiagram
         varchar(128) name
         boolean active
     }
-    STATS_FACT {
-        bigint match_id FK
-        smallint segment
-        bigint encounter_team_id FK
-        bigint workspace_member_id FK "nullable"
-        bigint entity_id FK "nullable"
-        varchar(16) entity_kind FK
-        smallint stat_id FK
-        float8 value
-    }
     STATS_INGEST_JOB {
         bigint id PK
         timestamptz created_at
@@ -2970,6 +2960,14 @@ erDiagram
         text last_error "nullable"
         bigint ingest_job_id FK "nullable"
     }
+    STATS_MATCH_LINE {
+        bigint match_id FK
+        bigint encounter_team_id FK
+        bigint workspace_member_id FK "nullable"
+        bigint entity_id FK "nullable"
+        varchar(16) entity_kind FK
+        double_precision[] values
+    }
     STATS_MATCH_PLAYER {
         bigint match_id PK,FK
         bigint encounter_team_id FK
@@ -2995,6 +2993,7 @@ erDiagram
         bigint encounter_id FK
         bigint encounter_team_id PK,FK
         int source_position
+        double_precision[] values "nullable"
     }
     STATS_RECAP_INVITATION {
         bigint owner_id PK,FK
@@ -3019,6 +3018,15 @@ erDiagram
         bigint player_id FK
         varchar(32) token UK
         jsonb card
+    }
+    STATS_ROUND_LINE {
+        bigint match_id FK
+        bigint encounter_team_id FK
+        bigint workspace_member_id FK "nullable"
+        bigint entity_id FK "nullable"
+        smallint segment
+        varchar(16) entity_kind FK
+        double_precision[] values
     }
     STATS_SEGMENT {
         bigint match_id PK,FK
@@ -3048,6 +3056,7 @@ erDiagram
         varchar(32) stat_group "nullable"
         boolean active
         int sort_order
+        smallint slot
     }
 
     AUTH_API_KEY |o--o{ STATS_INGEST_JOB : "api_key_id"
@@ -3061,15 +3070,17 @@ erDiagram
     CATALOG_DISCIPLINE ||--o{ STATS_STAT_DEF : "discipline"
     CATALOG_ENTITY |o--o{ STATS_EVENT : "entity_id"
     CATALOG_ENTITY |o--o{ STATS_EVENT : "related_entity_id"
-    CATALOG_ENTITY |o--o{ STATS_FACT : "entity_id"
     CATALOG_ENTITY |o--o{ STATS_MATCH : "mode_entity_id"
+    CATALOG_ENTITY |o--o{ STATS_MATCH_LINE : "entity_id"
+    CATALOG_ENTITY |o--o{ STATS_ROUND_LINE : "entity_id"
     CATALOG_ENTITY |o--o{ STATS_STAT_BASELINE : "entity_id"
     CATALOG_ENTITY ||--o{ STATS_EVENT : "entity_kind"
-    CATALOG_ENTITY ||--o{ STATS_FACT : "entity_kind"
     CATALOG_ENTITY ||--o{ STATS_MATCH : "discipline"
     CATALOG_ENTITY ||--o{ STATS_MATCH : "map_entity_id"
     CATALOG_ENTITY ||--o{ STATS_MATCH : "map_kind"
     CATALOG_ENTITY ||--o{ STATS_MATCH : "mode_kind"
+    CATALOG_ENTITY ||--o{ STATS_MATCH_LINE : "entity_kind"
+    CATALOG_ENTITY ||--o{ STATS_ROUND_LINE : "entity_kind"
     CATALOG_ROLE |o--o{ STATS_MATCH_PLAYER : "observed_role_id"
     CATALOG_ROLE ||--o{ STATS_STAT_BASELINE : "role_id"
     ENCOUNTER_ENCOUNTER |o--o{ STATS_INGEST_JOB : "hint_encounter_id"
@@ -3097,20 +3108,23 @@ erDiagram
     STATS_MATCH ||--o| STATS_SEGMENT : "match_id"
     STATS_MATCH_PLAYER |o--o{ STATS_EVENT : "actor_member_id"
     STATS_MATCH_PLAYER |o--o{ STATS_EVENT : "target_member_id"
-    STATS_MATCH_PLAYER |o--o{ STATS_FACT : "workspace_member_id"
+    STATS_MATCH_PLAYER |o--o{ STATS_MATCH_LINE : "workspace_member_id"
+    STATS_MATCH_PLAYER |o--o{ STATS_ROUND_LINE : "workspace_member_id"
     STATS_MATCH_PLAYER ||--o{ STATS_EVENT : "match_id"
-    STATS_MATCH_PLAYER ||--o{ STATS_FACT : "match_id"
+    STATS_MATCH_PLAYER ||--o{ STATS_MATCH_LINE : "match_id"
+    STATS_MATCH_PLAYER ||--o{ STATS_ROUND_LINE : "match_id"
     STATS_MATCH_TEAM |o--o{ STATS_EVENT : "actor_team_id"
     STATS_MATCH_TEAM |o--o{ STATS_EVENT : "target_team_id"
     STATS_MATCH_TEAM ||--o{ STATS_EVENT : "match_id"
-    STATS_MATCH_TEAM ||--o{ STATS_FACT : "encounter_team_id"
-    STATS_MATCH_TEAM ||--o{ STATS_FACT : "match_id"
+    STATS_MATCH_TEAM ||--o{ STATS_MATCH_LINE : "encounter_team_id"
+    STATS_MATCH_TEAM ||--o{ STATS_MATCH_LINE : "match_id"
     STATS_MATCH_TEAM ||--o{ STATS_MATCH_PLAYER : "encounter_team_id"
+    STATS_MATCH_TEAM ||--o{ STATS_ROUND_LINE : "encounter_team_id"
+    STATS_MATCH_TEAM ||--o{ STATS_ROUND_LINE : "match_id"
     STATS_MATCH_TEAM ||--o| STATS_MATCH_PLAYER : "match_id"
     STATS_RECAP_SEASON ||--o| STATS_RECAP_INVITATION : "year"
     STATS_RECAP_SEASON ||--o| STATS_RECAP_PROFILE : "year"
     STATS_RECAP_SEASON ||--o| STATS_RECAP_SHARE : "year"
-    STATS_STAT_DEF ||--o{ STATS_FACT : "stat_id"
     STATS_STAT_DEF ||--o{ STATS_STAT_BASELINE : "stat_id"
     TOURNAMENT_TOURNAMENT |o--o{ STATS_INGEST_JOB : "hint_tournament_id"
     TOURNAMENT_TOURNAMENT |o--o{ STATS_MATCH_FETCH : "hint_tournament_id"
@@ -3120,12 +3134,14 @@ erDiagram
 Composite unique keys:
 
 - `STATS_EVENT_TYPE` unique on (`discipline`, `code`)
-- `STATS_FACT` unique on (`match_id`, `segment`, `encounter_team_id`, `workspace_member_id`, `entity_id`, `stat_id`)
 - `STATS_MATCH` unique on (`id`, `encounter_id`)
 - `STATS_MATCH_FETCH` unique on (`source_kind`, `external_id`, `hint_encounter_game_id`)
+- `STATS_MATCH_LINE` unique on (`match_id`, `workspace_member_id`, `entity_id`, `encounter_team_id`)
 - `STATS_MATCH_TEAM` unique on (`match_id`, `source_position`)
+- `STATS_ROUND_LINE` unique on (`match_id`, `segment`, `workspace_member_id`, `entity_id`, `encounter_team_id`)
 - `STATS_STAT_BASELINE` unique on (`formula_version`, `role_id`, `rank_bucket`, `stat_id`, `entity_id`)
 - `STATS_STAT_DEF` unique on (`discipline`, `code`)
+- `STATS_STAT_DEF` unique on (`discipline`, `slot`)
 <!-- /ERD:auto -->
 
 ## achievements — `achievements`

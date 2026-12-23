@@ -15,6 +15,7 @@ from shared import models
 from shared.core import enums, pagination
 from shared.core.chrono import tournament_chrono_key
 from shared.division_grid import DivisionGrid, division_case_expr, ladder_grid
+from shared.repository.stats_queries import stat_value
 from shared.repository.stats_reads import duel_matches
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
 from shared.services.tournament.visibility import visible_tournament_ids_subquery
@@ -22,30 +23,6 @@ from src.services.discipline_queries import DisciplineQueries
 
 __all__ = ("HeroQueries",)
 
-
-_LEADERBOARD_STATS = [
-    enums.LogStatsName.HeroTimePlayed,
-    enums.LogStatsName.Eliminations,
-    enums.LogStatsName.HealingDealt,
-    enums.LogStatsName.Deaths,
-    enums.LogStatsName.HeroDamageDealt,
-    enums.LogStatsName.FinalBlows,
-    enums.LogStatsName.DamageBlocked,
-    enums.LogStatsName.SoloKills,
-    enums.LogStatsName.ObjectiveKills,
-    enums.LogStatsName.DefensiveAssists,
-    enums.LogStatsName.OffensiveAssists,
-    enums.LogStatsName.AllDamageDealt,
-    enums.LogStatsName.DamageTaken,
-    enums.LogStatsName.SelfHealing,
-    enums.LogStatsName.UltimatesUsed,
-    enums.LogStatsName.Multikills,
-    enums.LogStatsName.EnvironmentalKills,
-    enums.LogStatsName.CriticalHits,
-    # percentage stats — use AVG not per-10
-    enums.LogStatsName.WeaponAccuracy,
-    enums.LogStatsName.CriticalHitAccuracy,
-]
 
 # Maps LogStatsName → column name in stats_agg CTE (used for backend sorting)
 _STAT_COLUMN_MAP: dict[enums.LogStatsName, str] = {
@@ -84,29 +61,23 @@ class HeroQueries(DisciplineQueries):
         tournament_id: int | None = None,
         workspace_id: int | None = None,
     ) -> typing.Sequence[tuple[models.CatalogEntity, int, float]]:
+        lines = self._lines
+        playtime = stat_value(lines.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=self.discipline)
+        playtime_sum = sa.func.sum(
+            aggregate_order_by(playtime, lines.c.match_id, lines.c.workspace_member_id, lines.c.entity_id)
+        )
         overall_play_time_subquery = (
-            sa.select(
-                sa.func.sum(
-                    aggregate_order_by(
-                        self._facts.c.value,
-                        self._facts.c.match_id,
-                        self._facts.c.workspace_member_id,
-                        self._facts.c.entity_id,
-                    )
-                )
-            )
+            sa.select(playtime_sum)
             .select_from(models.CatalogEntity)
-            .join(self._facts, self._facts.c.entity_id == models.CatalogEntity.id)
-            .join(self._matches, self._matches.c.id == self._facts.c.match_id)
+            .join(lines, lines.c.entity_id == models.CatalogEntity.id)
+            .join(self._matches, self._matches.c.id == lines.c.match_id)
             .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
             .where(
                 sa.and_(
                     models.CatalogEntity.kind == "character",
                     models.CatalogEntity.discipline == self.discipline,
-                    self._facts.c.stat_code == enums.LogStatsName.HeroTimePlayed,
-                    self._facts.c.value > 60,
-                    self._facts.c.segment == 0,
-                    self._facts.c.player_id == user_id,
+                    playtime > 60,
+                    lines.c.player_id == user_id,
                     self._matches.c.map_entity_id.in_(maps_ids),
                     # Mix stats live only inside the mix (mix encounters have no tournament).
                     models.Encounter.tournament_id.is_not(None),
@@ -128,30 +99,18 @@ class HeroQueries(DisciplineQueries):
             sa.select(
                 models.CatalogEntity,
                 self._matches.c.map_entity_id,
-                (
-                    sa.func.sum(
-                        aggregate_order_by(
-                            self._facts.c.value,
-                            self._facts.c.match_id,
-                            self._facts.c.workspace_member_id,
-                            self._facts.c.entity_id,
-                        )
-                    )
-                    / overall_play_time_subquery.as_scalar()
-                ).label("playtime"),
+                (playtime_sum / overall_play_time_subquery.as_scalar()).label("playtime"),
             )
             .select_from(models.CatalogEntity)
             .join(
-                self._facts,
+                lines,
                 sa.and_(
-                    self._facts.c.entity_id == models.CatalogEntity.id,
-                    self._facts.c.stat_code == enums.LogStatsName.HeroTimePlayed,
-                    self._facts.c.value > 60,
-                    self._facts.c.segment == 0,
-                    self._facts.c.player_id == user_id,
+                    lines.c.entity_id == models.CatalogEntity.id,
+                    playtime > 60,
+                    lines.c.player_id == user_id,
                 ),
             )
-            .join(self._matches, self._matches.c.id == self._facts.c.match_id)
+            .join(self._matches, self._matches.c.id == lines.c.match_id)
             .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
             .where(
                 self._matches.c.map_entity_id.in_(maps_ids),
@@ -193,7 +152,7 @@ class HeroQueries(DisciplineQueries):
         per-map playtime share and a W/L/D record based on match score.
 
         Notes:
-        - Counts games where the hero time-played stat exists for the match (round=0)
+        - Counts games where the hero time-played stat exists for the whole match
           and is above `min_seconds`.
         - Winrate is wins / games (draws count as games, but not wins).
         """
@@ -201,25 +160,24 @@ class HeroQueries(DisciplineQueries):
         if not maps_ids:
             return []
 
+        lines = self._lines
+        playtime = stat_value(lines.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=self.discipline)
+        # One line per hero and match: a player has one member per workspace, on one team of the match.
         hero_match_q = (
             sa.select(
-                self._facts.c.entity_id.label("hero_id"),
-                self._facts.c.encounter_team_id,
+                lines.c.entity_id.label("hero_id"),
+                lines.c.encounter_team_id,
                 self._matches.c.id.label("match_id"),
                 self._matches.c.map_entity_id.label("map_id"),
-                sa.func.sum(aggregate_order_by(self._facts.c.value, self._facts.c.workspace_member_id)).label(
-                    "playtime_seconds"
-                ),
+                playtime.label("playtime_seconds"),
             )
-            .select_from(self._facts)
-            .join(self._matches, self._matches.c.id == self._facts.c.match_id)
+            .select_from(lines)
+            .join(self._matches, self._matches.c.id == lines.c.match_id)
             .where(
                 sa.and_(
-                    self._facts.c.stat_code == enums.LogStatsName.HeroTimePlayed,
-                    self._facts.c.value > min_seconds,
-                    self._facts.c.segment == 0,
-                    self._facts.c.player_id == user_id,
-                    self._facts.c.entity_id.isnot(None),
+                    playtime > min_seconds,
+                    lines.c.player_id == user_id,
+                    lines.c.entity_id.isnot(None),
                     self._matches.c.map_entity_id.in_(maps_ids),
                     # Mix stats live only inside the mix (mix encounters have no tournament).
                     self._matches.c.tournament_id.is_not(None),
@@ -238,12 +196,7 @@ class HeroQueries(DisciplineQueries):
                     models.Tournament, models.Tournament.id == models.Encounter.tournament_id
                 ).where(models.Tournament.workspace_id == workspace_id)
 
-        hero_match = hero_match_q.group_by(
-            self._facts.c.entity_id,
-            self._facts.c.encounter_team_id,
-            self._matches.c.id,
-            self._matches.c.map_entity_id,
-        ).cte("hero_match")
+        hero_match = hero_match_q.cte("hero_match")
 
         # The user's duels only, MATERIALIZED: the planner estimates both sides at one row, and an inlined whole-game
         # duel subquery lands on the inner side of a nested loop and re-runs its score lookups per hero row (past the
@@ -358,31 +311,17 @@ class HeroQueries(DisciplineQueries):
         *,
         grid: DivisionGrid | None,
     ) -> tuple[typing.Sequence[typing.Any], int]:
-        hero_pt_alias = sa.alias(self._facts)
-
+        lines = self._lines
         base_conditions: list[typing.Any] = [
-            self._facts.c.segment == 0,
-            self._facts.c.entity_id == hero_id,
-            self._facts.c.stat_code.in_(_LEADERBOARD_STATS),
-            sa.exists(
-                sa.select(sa.literal(1))
-                .select_from(hero_pt_alias)
-                .where(
-                    hero_pt_alias.c.match_id == self._facts.c.match_id,
-                    hero_pt_alias.c.workspace_member_id == self._facts.c.workspace_member_id,
-                    hero_pt_alias.c.entity_id == hero_id,
-                    hero_pt_alias.c.stat_code == enums.LogStatsName.HeroTimePlayed.value,
-                    hero_pt_alias.c.segment == 0,
-                    hero_pt_alias.c.value > 60,
-                )
-            ),
+            lines.c.entity_id == hero_id,
+            stat_value(lines.c["values"], enums.LogStatsName.HeroTimePlayed, discipline=self.discipline) > 60,
         ]
 
         if tournament_id is None:
             # Cross-tournament leaderboard: exclude hidden tournaments' stats. A
             # specific tournament_id is authorized upstream by the handler gate.
             base_conditions.append(
-                self._facts.c.match_id.in_(
+                lines.c.match_id.in_(
                     sa.select(self._matches.c.id)
                     .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
                     .where(models.Encounter.tournament_id.in_(visible_tournament_ids_subquery(None)))
@@ -390,24 +329,22 @@ class HeroQueries(DisciplineQueries):
             )
 
         base_select = sa.select(
-            self._facts.c.match_id,
-            self._facts.c.workspace_member_id,
-            self._facts.c.stat_id,
-            self._facts.c.player_id.label("user_id"),
-            self._facts.c.stat_code.label("name"),
-            self._facts.c.value,
+            lines.c.match_id,
+            lines.c.workspace_member_id,
+            lines.c.player_id.label("user_id"),
+            lines.c["values"],
         ).where(*base_conditions)
 
         if tournament_id is not None:
             base_select = (
-                base_select.join(self._matches, self._matches.c.id == self._facts.c.match_id)
+                base_select.join(self._matches, self._matches.c.id == lines.c.match_id)
                 .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
                 .where(models.Encounter.tournament_id == tournament_id)
             )
 
         if workspace_id is not None:
             if tournament_id is None:
-                base_select = base_select.join(self._matches, self._matches.c.id == self._facts.c.match_id).join(
+                base_select = base_select.join(self._matches, self._matches.c.id == lines.c.match_id).join(
                     models.Encounter, models.Encounter.id == self._matches.c.encounter_id
                 )
             base_select = base_select.join(
@@ -416,17 +353,16 @@ class HeroQueries(DisciplineQueries):
 
         eligible_cte = base_select.cte("eligible")
 
+        def _value(stat_name: enums.LogStatsName) -> sa.ColumnElement[float]:
+            return stat_value(eligible_cte.c["values"], stat_name, discipline=self.discipline)
+
         def _sum_stat(stat_name: enums.LogStatsName, col_label: str) -> sa.Label:  # type: ignore[type-arg]
-            return sa.func.coalesce(
-                sa.func.sum(
-                    aggregate_order_by(
-                        sa.case((eligible_cte.c.name == stat_name, eligible_cte.c.value), else_=0),
-                        eligible_cte.c.match_id,
-                        eligible_cte.c.workspace_member_id,
-                        eligible_cte.c.stat_id,
-                    )
-                ),
-                0,
+            return sa.func.sum(
+                aggregate_order_by(
+                    sa.func.coalesce(_value(stat_name), 0),
+                    eligible_cte.c.match_id,
+                    eligible_cte.c.workspace_member_id,
+                )
             ).label(col_label)
 
         def _avg_pct(sum_col: sa.Column, count_col: sa.Column) -> sa.ColumnElement:  # type: ignore[type-arg]
@@ -434,15 +370,13 @@ class HeroQueries(DisciplineQueries):
             return sa.func.coalesce(sum_col / sa.func.nullif(count_col, 0), 0).cast(sa.Numeric(10, 2))
 
         def _pct_count(stat_name: enums.LogStatsName, col_label: str) -> sa.Label:  # type: ignore[type-arg]
-            return sa.func.sum(sa.case((eligible_cte.c.name == stat_name, 1), else_=0)).label(col_label)
+            return sa.func.count(_value(stat_name)).label(col_label)
 
         # Step 1: sum raw values per user
         sums_cte = (
             sa.select(
                 eligible_cte.c.user_id,
-                sa.func.sum(sa.case((eligible_cte.c.name == enums.LogStatsName.HeroTimePlayed, 1), else_=0)).label(
-                    "games_played"
-                ),
+                sa.func.count().label("games_played"),
                 _sum_stat(enums.LogStatsName.HeroTimePlayed, "total_playtime"),
                 _sum_stat(enums.LogStatsName.Eliminations, "sum_eliminations"),
                 _sum_stat(enums.LogStatsName.HealingDealt, "sum_healing"),

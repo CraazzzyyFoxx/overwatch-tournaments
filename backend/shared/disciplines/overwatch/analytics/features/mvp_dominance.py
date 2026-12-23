@@ -15,7 +15,7 @@ This module derives that raw-dominance signal straight from the match log:
 score is 1.0 for a player who is always match MVP, ~0.5 for a median player and
 0.0 for a player who is always last. ``lobby_size`` counts the players that have
 a rank in that match: unscored players (no hero class, too little playtime, no
-baselines) carry no ``impact_rank`` fact and are not part of the lobby. It is
+baselines) carry no ``impact_rank`` and are not part of the lobby. It is
 consumed by the smurf detector (flag a consistent raw dominator) and as a
 secondary lift for the Shift v2 individual modifier (so such a player actually
 moves, not only gets flagged) — both only once the player has
@@ -31,7 +31,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.enums import LogStatsName
-from shared.repository.stats_queries import player_facts
+from shared.repository.stats_queries import player_lines, stat_value
 
 __all__ = ("MVP_MIN_MATCHES", "compute_mvp_dominance", "dominance_from_impact_ranks")
 
@@ -77,33 +77,33 @@ async def compute_mvp_dominance(
 ) -> pd.DataFrame:
     """Per-player raw MVP dominance for one tournament (keyed by ``player_id``).
 
-    Reads the per-match ``ImpactRank`` (segment 0, hero-agnostic), scoped to the
+    Reads the whole-match ``ImpactRank`` (hero-agnostic), scoped to the
     tournament via the encounter, and maps each match participant back to their
     tournament ``player_id``. The lobby of a match is the players that have a
     rank in it. Empty when no match log exists.
     """
-    facts = player_facts(discipline="overwatch")
+    lines = player_lines(discipline="overwatch")
+    impact_rank = stat_value(lines.c["values"], LogStatsName.ImpactRank.value, discipline="overwatch")
     query = (
         sa.select(
             models.Player.id.label("player_id"),
-            facts.c.match_id.label("match_id"),
-            facts.c.value.label("impact_rank"),
+            lines.c.match_id.label("match_id"),
+            impact_rank.label("impact_rank"),
         )
-        .select_from(facts)
+        .select_from(lines)
         .join(
             models.Player,
             sa.and_(
                 models.Player.tournament_id == tournament_id,
-                models.Player.workspace_member_id == facts.c.workspace_member_id,
-                models.Player.team_id == facts.c.tournament_team_id,
+                models.Player.workspace_member_id == lines.c.workspace_member_id,
+                models.Player.team_id == lines.c.tournament_team_id,
             ),
         )
         .where(
-            facts.c.tournament_id == tournament_id,
+            lines.c.tournament_id == tournament_id,
             models.Player.is_substitution.is_(False),
-            facts.c.stat_code == LogStatsName.ImpactRank.value,
-            facts.c.segment == 0,
-            facts.c.entity_id.is_(None),
+            impact_rank.is_not(None),
+            lines.c.entity_id.is_(None),
         )
     )
     df = pd.DataFrame((await session.execute(query)).mappings().all())

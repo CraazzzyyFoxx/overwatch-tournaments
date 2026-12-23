@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from shared import models
 from shared.core.errors import BaseAPIException
 from shared.services.tournament.visibility import ensure_tournament_viewable
+from shared.testing.facts import put_facts
 from shared.testing.stats_parity import _DATES, BASE, STAMP, _insert, seed_native_sentinel
 from src import schemas
 from src.services.admin.matches import matches_service
@@ -165,6 +166,8 @@ def _seed(conn: sa.Connection, ids: dict[str, int]) -> dict[str, int]:
                 handle_snapshot=handle,
             )
 
+    facts: list[dict[str, Any]] = []
+
     def fact(
         match: int,
         seat: int,
@@ -175,16 +178,16 @@ def _seed(conn: sa.Connection, ids: dict[str, int]) -> dict[str, int]:
         entity: int | None = None,
         segment: int = 0,
     ) -> None:
-        _insert(
-            conn,
-            "stats.fact",
-            match_id=match,
-            segment=segment,
-            encounter_team_id=seat,
-            workspace_member_id=member,
-            entity_id=entity,
-            stat_id=stat_id,
-            value=value,
+        facts.append(
+            {
+                "match_id": match,
+                "segment": segment,
+                "encounter_team_id": seat,
+                "workspace_member_id": member,
+                "entity_id": entity,
+                "stat_id": stat_id,
+                "value": value,
+            }
         )
 
     # Team facts: seat one and two observed a score; seat three has none (missing, never zero).
@@ -216,6 +219,7 @@ def _seed(conn: sa.Connection, ids: dict[str, int]) -> dict[str, int]:
     # A character of another game is not a character of this match.
     seed_native_sentinel(conn, ids)
     fact(UNBOUND, SEATS[0], stat["hero_time_played"], 77.0, member=alpha, entity=ids["hero_lol"], segment=3)
+    put_facts(conn, facts)
     for segment in (1, 2):
         _insert(conn, "stats.segment", match_id=UNBOUND, segment=segment, kind="round", attrs={"n": segment})
     for t, segment, type_id, actor, target, entity in (

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.disciplines import DISCIPLINES
+from shared.models.stats.match import fact_rows
 from shared.repository.roles import CatalogRoleRepository
 from shared.repository.stats import IngestJobRepository
 from shared.schemas.match_doc import MatchDoc
@@ -360,8 +361,9 @@ async def observation_snapshot(session: AsyncSession, game_id: int) -> dict[str,
     if match is None:
         return {}
 
-    async def rows(model, *order):
-        result = await session.execute(sa.select(model.__table__).where(model.__table__.c.match_id == match.id))
+    async def rows(source, *order):
+        table = sa.inspect(source).selectable
+        result = await session.execute(sa.select(table).where(table.c.match_id == match.id))
         keyed = [dict(row._mapping) for row in result]
         return sorted(keyed, key=lambda row: tuple(str(row[name]) for name in order))
 
@@ -373,9 +375,7 @@ async def observation_snapshot(session: AsyncSession, game_id: int) -> dict[str,
         "teams": await rows(models.StatsMatchTeam, "source_position"),
         "players": await rows(models.StatsMatchPlayer, "workspace_member_id"),
         "segments": await rows(models.StatsSegment, "segment"),
-        "facts": await rows(
-            models.StatsFact, "segment", "encounter_team_id", "workspace_member_id", "entity_id", "stat_id"
-        ),
+        "facts": await rows(fact_rows, "segment", "encounter_team_id", "workspace_member_id", "entity_id", "stat_id"),
         "events": await rows(models.StatsEvent, "t", "type_id", "actor_member_id", "target_member_id", "id"),
     }
 
