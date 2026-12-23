@@ -66,6 +66,8 @@ class DecodeContext:
     attrs: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     #: Mode names/aliases whose log writes a 0:0 end whoever won (Push/Clash): the log carries no result for them.
     objectiveless_modes: frozenset[str] = frozenset()
+    #: Mode name or alias, as a log spells it -> canonical mode code.
+    mode_codes: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)

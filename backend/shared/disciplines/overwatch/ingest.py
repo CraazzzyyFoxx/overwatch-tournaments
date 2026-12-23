@@ -32,11 +32,12 @@ from shared.disciplines.ingest import BoundMatch, DecodeContext, DecodeError
 from shared.disciplines.overwatch import PLAYER_ROLE, baselines, impact, impact_weights
 from shared.disciplines.overwatch.enums import LogEventType
 from shared.disciplines.overwatch.event_models import KillEvent, MatchEventRow, PlayerStatRow
+from shared.disciplines.overwatch.objectives import objective_events
 from shared.disciplines.overwatch.rank_quintiles import match_quintiles
 from shared.disciplines.overwatch.settings import settings
 from shared.schemas.match_doc import IngestIssue, MatchDoc, MatchDocError
 
-__all__ = ("decode", "derive_match", "placements")
+__all__ = ("decode", "decode_objectives", "derive_match", "placements")
 
 _COLUMNS = ["event_type", "time", "data", "round_number"]
 _LOG_EVENT_TYPE_BY_VALUE = {member.value: member for member in LogEventType}
@@ -394,6 +395,20 @@ def _facts(
     return roles
 
 
+def _objectives(log: _Log, mode: str | None) -> list[dict]:
+    if not log.rows(LogEventType.Kill).empty:
+        return []
+    _, _, home, away = log.start()[:4]
+    return objective_events(log.df.itertuples(index=False), mode, {home: _HOME, away: _AWAY})
+
+
+def decode_objectives(raw: bytes, mode: str | None, label: str) -> list[dict]:
+    """The objective events ``decode`` would give a stored log, without its statistics."""
+    log = _Log(raw.decode("utf-8").splitlines(), label)
+    log.validate()
+    return _objectives(log, mode)
+
+
 def decode(raw: bytes, ctx: DecodeContext) -> MatchDoc:
     """One finished Workshop log -> its canonical document."""
     label = ctx.source.external_id or ctx.source.kind
@@ -470,6 +485,7 @@ def decode(raw: bytes, ctx: DecodeContext) -> MatchDoc:
                 "segment": int(row.round_number),
             }
         )
+    events.extend(_objectives(log, ctx.mode_codes.get(gamemode)))
 
     segments = sorted({row["segment"] for row in (*facts, *events) if row["segment"] > 0})
     # Workshop writes 0:0 for Push/Clash whoever won: an artifact, not a tie, so no result is claimed.
