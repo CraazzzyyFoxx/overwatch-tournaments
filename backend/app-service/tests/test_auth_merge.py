@@ -241,6 +241,49 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual({"matches": False, "tournaments": False, "announcements": False}, preferences)
 
+    async def test_the_survivors_podium_prediction_wins_whole(self):
+        """On a clash no pick of the donor's survives, not even on a place the survivor's prediction lost."""
+        clash, donors_only = (
+            models.Tournament(workspace_id=self.workspace.id, name=name, slug=f"{name}-{self.donor.username}")
+            for name in ("clash", "donors-only")
+        )
+        self.session.add_all([clash, donors_only])
+        await self.session.flush()
+        teams = [
+            models.Team(tournament_id=tournament.id, name=f"t{i}", balancer_name=f"t{i}")
+            for tournament in (clash, donors_only)
+            for i in range(3)
+        ]
+        self.session.add_all(teams)
+        await self.session.flush()
+
+        def predict(auth, tournament, *picks):
+            self.session.add_all(
+                models.Prediction(tournament_id=tournament.id, auth_user_id=auth.id, place=place, team_id=team.id)
+                for place, team in picks
+            )
+
+        predict(self.donor, clash, (1, teams[0]), (2, teams[1]), (3, teams[2]))
+        predict(self.survivor, clash, (1, teams[2]), (2, teams[0]))
+        predict(self.donor, donors_only, (1, teams[3]), (2, teams[4]), (3, teams[5]))
+        await self.session.flush()
+
+        preview = await self.preview()
+        self.assertEqual([], preview.data_conflicts)
+        await self.apply(preview)
+        rows = await self.session.execute(
+            sa.select(models.Prediction.team_id, models.Prediction.auth_user_id, models.Prediction.place)
+            .where(models.Prediction.tournament_id.in_([clash.id, donors_only.id]))
+            .order_by(models.Prediction.tournament_id, models.Prediction.place)
+        )
+        self.assertEqual(
+            [
+                (team.id, self.survivor.id, place)
+                for team, place in zip((teams[2], teams[0], *teams[3:]), (1, 2, 1, 2, 3), strict=True)
+            ],
+            [tuple(row) for row in rows],
+        )
+
     async def test_stale_resource_content_and_ownership_are_rejected(self):
         saved = models.EncounterSavedView(
             workspace_id=self.workspace.id, auth_user_id=self.donor.id, name="Review", filters_json={"map": "old"}

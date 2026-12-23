@@ -148,7 +148,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.app.workspaces.notification_config_get": {
         "summary": "Read a workspace's notification delivery settings",
-        "description": "Permission: workspace `workspace.update` — the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string, and `discord_channels`, game code to channel id, for the games whose tournaments post elsewhere), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults — no channel, `ru`, registration and check-in openings. 404 if workspace missing.",
+        "description": "Permission: workspace `workspace.update` — the stored channel names a private guild. Returns where this workspace's broadcast notifications are posted (`discord_channel_id`, a snowflake as a string, and `discord_channels`, game code to channel id, for the games whose tournaments post elsewhere), the language they are written in, which kinds are posted (`broadcast_kinds`), and the full set that may be enabled (`broadcastable_kinds`) so the screen needs no second source of truth. A workspace that never saved anything reads as its defaults — no channel, `ru`, registration, check-in and prediction openings. 404 if workspace missing.",
     },
     "rpc.app.workspaces.notification_config_update": {
         "summary": "Update a workspace's notification delivery settings",

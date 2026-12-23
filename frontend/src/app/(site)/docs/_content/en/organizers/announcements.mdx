@@ -47,7 +47,7 @@ A retired notification disappears from every recipient's inbox and stops countin
 
 The **Admin → Tournaments → tournament → Settings → Discord** screen decides what this tournament posts on Discord:
 
-- **Post announcements to Discord** — registration and check-in opening and match times go to the workspace's announcement channel: the one of the tournament's game, or the common one if the game has none. On by default.
+- **Post announcements to Discord** — registration, check-in and predictions opening and match times go to the workspace's announcement channel: the one of the tournament's game, or the common one if the game has none. On by default.
 - **Message players on Discord** — invites, registration decisions, check-in and match times for this tournament reach players as Discord direct messages. Switched off, those notifications only appear on the site. On by default.
 
 The same screen holds **Discord match logs** — the channel the bot reads match logs from. The group exists only for games whose logs the bot reads from Discord, which today is Overwatch. A tournament of another game shows it only if a channel was bound earlier, and only to remove it. See [Match logs](/docs/organizers/logs).
@@ -58,7 +58,7 @@ The **Tournament announcements** block on **Admin → Settings → Discord** dec
 
 - **Channel**: the common channel the bot posts in. With neither this one nor a game's own channel it posts nothing; personal notifications and the in-app inbox are unaffected. Hidden tournaments never reach the channel, whatever is ticked below.
 - **Channels by game**: a channel for each game. The row is there once the workspace has at least two games enabled; a game without its own channel posts to the common one.
-- **Events**: which events to announce: **Registration opened**, **Check-in opened**, **Match scheduled**. The last one is one post per match, so scheduling a whole round is a whole round of posts; that is why it is off by default.
+- **Events**: which events to announce: **Registration opened**, **Check-in opened**, **Predictions opened**, **Match scheduled**. The last one is one post per match, so scheduling a whole round is a whole round of posts; that is why it is off by default.
 - **Language**: the language of the channel posts. Times render in each reader's own timezone, whichever language is chosen.
 
 A tournament has no announcement channel of its own: it posts to its game's channel or the common one, and only turns its own announcements on or off.
@@ -72,6 +72,8 @@ A tournament has no announcement channel of its own: it posts to its game's chan
 | Team rejected, disbanded, removed from team | Personally: the bell and, if enabled, a Discord direct message |
 | Match report disputed | Personally: the bell and, if enabled, a Discord direct message |
 | Registration opened, check-in opened, match scheduled | Personally to participants and, if ticked, in the workspace channel |
+| Predictions opened | If ticked, in the workspace channel |
+| Prediction settled | Personally: the bell only |
 | Workspace announcement | The bell of every workspace member |
 | Platform-wide announcement | A banner on every page for every visitor |
 

@@ -47,13 +47,13 @@ from shared.domain import pick_ban_rules as pbr
 from shared.models.encounter.encounter import Encounter
 from shared.models.encounter.game import EncounterGame
 from shared.models.encounter.pick_ban import PickBanSession, PickBanSubmission
-from shared.models.encounter.readiness import EncounterReadiness
 from shared.models.encounter.team import EncounterTeam
 from shared.models.tournament.bracket_encounter import BracketEncounter
 from shared.models.tournament.pick_ban import PickBanConfig
 from shared.models.tournament.scrim import ScrimRoom
 from shared.models.tournament.stage import Stage
 from shared.models.tournament.tournament import Tournament
+from shared.services.encounter.participants import all_seats_ready
 from src.core import db
 from src.services.encounter.games import OPEN_STATES
 from src.services.encounter.veto_session import ROOM_SLOT_COUNT
@@ -220,20 +220,6 @@ def _fully_seated() -> Any:
     ) == Encounter.slot_count
 
 
-def _all_seats_ready() -> Any:
-    """ "Every slot's live participation confirmed readiness" (``all_ready``) as
-    one predicate, beside :func:`_fully_seated`: ``uq_readiness_team`` keeps one
-    row per seat, so the count is exact."""
-    return (
-        select(func.count())
-        .select_from(EncounterReadiness)
-        .join(EncounterTeam, EncounterTeam.id == EncounterReadiness.encounter_team_id)
-        .where(EncounterReadiness.encounter_id == Encounter.id, EncounterTeam.active.is_(True))
-        .correlate(Encounter)
-        .scalar_subquery()
-    ) == Encounter.slot_count
-
-
 async def _encounters_of(session: AsyncSession, kind: str, scope_id: int) -> list[int]:
     """The rooms one staged scope covers."""
     if kind == "encounter":
@@ -247,7 +233,7 @@ async def _encounters_of(session: AsyncSession, kind: str, scope_id: int) -> lis
         # A config edit changes whether a room may OPEN, and opening waits for
         # every seat's readiness; a running room plays its own snapshot and
         # freeplay reads no config. So only all-ready rooms re-answer.
-        query = query.where(Encounter.tournament_id == scope_id, _all_seats_ready())
+        query = query.where(Encounter.tournament_id == scope_id, all_seats_ready())
     else:
         query = query.join(BracketEncounter, BracketEncounter.encounter_id == Encounter.id).where(
             BracketEncounter.stage_id == scope_id

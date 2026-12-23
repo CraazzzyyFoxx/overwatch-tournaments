@@ -33,6 +33,7 @@ import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
 import { useTournamentStreamsQuery, useTournamentVodsQuery } from "../_hooks/useTournamentStreams";
 import { useTournamentHasMapPool } from "../_hooks/useTournamentMapPool";
+import { useTournamentPredictions } from "../_hooks/useTournamentPredictions";
 
 import { useTranslations } from "next-intl";
 import TournamentSectionNav from "./TournamentSectionNav";
@@ -109,6 +110,7 @@ export default function TournamentClientLayout({
   ).data;
 
   const hasMapPool = useTournamentHasMapPool(inRoom ? undefined : tournamentId);
+  const predictions = useTournamentPredictions(inRoom ? undefined : tournamentId).data;
   const picture = useTournamentPicture(inRoom ? undefined : tournament);
   const community = useWorkspaceStore((state) =>
     state.workspaces.find((item) => item.id === tournament?.workspace_id)
@@ -154,7 +156,7 @@ export default function TournamentClientLayout({
   const overviewHref = `/tournaments/${tournament.slug}`;
   // The full hero belongs to the section it describes. Resolved exactly the way
   // the rail resolves its own active tab, so the two cannot disagree.
-  const isOverviewSection = isTournamentOverviewPath(pathname, tournament.slug);
+  const isOverviewSection = isTournamentOverviewPath(pathname);
   // The draft room is an external route, so it cannot be a rail tab. It appears
   // once the draft formation node leaves `draft` — a session is created only
   // while it is `forming`, so before that there is no room to open.
@@ -299,6 +301,7 @@ export default function TournamentClientLayout({
         hasRules={Boolean(tournament.rules?.trim())}
         hasMapPool={hasMapPool}
         hasLeaderboard={(tournament.flow_nodes ?? []).some((n) => kindOf(n) === "leaderboard")}
+        hasPredictions={predictions?.state === "open" || (predictions?.total ?? 0) > 0}
       />
 
       {/* The docks are fixed to the bottom-trailing corner, so they take no

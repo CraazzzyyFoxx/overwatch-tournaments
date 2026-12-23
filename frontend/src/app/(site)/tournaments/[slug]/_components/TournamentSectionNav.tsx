@@ -17,6 +17,7 @@ import {
   Radio,
   Scale,
   Table as TableIcon,
+  Target,
   Users
 } from "lucide-react";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -49,6 +50,7 @@ const icons: Record<TournamentSectionId, React.ComponentType<{ className?: strin
   matches: Calendar,
   maps: MapIcon,
   stats: BarChart3,
+  predictions: Target,
   stream: Radio,
   rules: Scale,
   participants: ClipboardList
@@ -80,6 +82,7 @@ type TournamentSectionNavProps = {
   hasRules?: boolean;
   hasMapPool?: boolean;
   hasLeaderboard?: boolean;
+  hasPredictions?: boolean;
 };
 
 export default function TournamentSectionNav({
@@ -90,7 +93,8 @@ export default function TournamentSectionNav({
   hasStreams,
   hasRules,
   hasMapPool,
-  hasLeaderboard
+  hasLeaderboard,
+  hasPredictions
 }: Readonly<TournamentSectionNavProps>) {
   const t = useTranslations();
   const pathname = usePathname();
@@ -112,11 +116,13 @@ export default function TournamentSectionNav({
         hasRules,
         hasMapPool,
         hasLeaderboard,
+        hasPredictions,
         pathname
       }),
     [
       hasLeaderboard,
       hasMapPool,
+      hasPredictions,
       hasRules,
       hasTeams,
       hasStreams,

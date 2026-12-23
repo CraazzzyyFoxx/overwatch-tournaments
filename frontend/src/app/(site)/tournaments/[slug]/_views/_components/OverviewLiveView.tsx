@@ -47,6 +47,7 @@ import {
 } from "../useTournamentRoster";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
 import { BansCard, TeamSeriesRow, useHeroCatalog } from "./OverviewInsightCards";
+import { PredictionCard } from "./PredictionCard";
 
 /**
  * The group tables side by side: place, the last three results, map difference and points.
@@ -291,6 +292,7 @@ export function OverviewLiveView({
           presenter={presenter}
         />
       ) : null}
+      <PredictionCard tournament={tournament} />
       <LiveNumbers
         encounters={encounters}
         stageEncounters={stageEncounters}

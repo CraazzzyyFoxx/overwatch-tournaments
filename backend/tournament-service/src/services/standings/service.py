@@ -35,6 +35,7 @@ from src.domain.stage.pins import apply_pins
 from src.services.bracket.swiss_state import bye_rounds_by_scope, stopped_scopes
 from src.services.encounter.ffa import ffa_encounter_service
 from src.services.individual_swiss.standings import recalculate_individual_stage
+from src.services.notifications.lifecycle import lifecycle_notifier
 
 GROUP_STAGE_TYPES = {StageType.ROUND_ROBIN, StageType.SWISS}
 ELIMINATION_STAGE_TYPES = {
@@ -1564,6 +1565,7 @@ class StandingsService:
         if changed and tournament.is_finished:
             # A standings correction of a finished tournament (spec §4.7).
             await write_participant_results(session, tournament.id)
+            await lifecycle_notifier.on_results_written(session, tournament)
         if commit:
             await session.commit()
         else:

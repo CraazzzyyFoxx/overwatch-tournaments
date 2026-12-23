@@ -86,6 +86,14 @@ describe("notification destinations", () => {
     }
   });
 
+  it("opens the prediction table for a settled prediction", () => {
+    const settled = { ...item, kind: "predictions.settled" };
+    expect(notificationHref({ ...settled, payload: { tournament_id: 42 } })).toBe(
+      "/tournaments/42/predictions"
+    );
+    expect(notificationHref({ ...settled, payload: { tournament_id: "42" } })).toBeNull();
+  });
+
   // The bell is read on whatever host the reader is on, often another community's, where the mix is not
   // reachable; so the room link is the platform's, like the Discord DM's `PUBLIC_SITE_URL` link.
   it("sends a mix captain to the lobby's own room on the platform host", async () => {

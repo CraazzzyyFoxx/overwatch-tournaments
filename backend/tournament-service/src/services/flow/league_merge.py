@@ -258,6 +258,7 @@ TOURNAMENT_FKS: dict[str, Rule] = {
     "tournament.pick_ban_config.tournament_id": _rule("dedupe", "kind", "stage_id", "round"),
     "tournament.player.tournament_id": _rule("move"),
     "tournament.player_standing.tournament_id": _rule("move"),
+    "tournament.prediction.tournament_id": _rule("drop"),  # a day's podium says nothing about the league's
     "tournament.recalculation_state.tournament_id": _rule("drop"),
     "tournament.scrim_room.tournament_id": _rule("move"),
     "tournament.slug_redirect.tournament_id": _rule("move"),

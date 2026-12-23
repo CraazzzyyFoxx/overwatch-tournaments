@@ -158,6 +158,26 @@ describe("buildTournamentSectionNav", () => {
     ).toMatchObject({ available: true });
   });
 
+  it("shows Predictions only when there are any, and never locks them", () => {
+    const section = (hasPredictions: boolean, status: TournamentDisplayStatus) =>
+      buildTournamentSectionNav({
+        tournamentId,
+        status,
+        stages: [stage({ status: status === "live" ? "live" : "draft" })],
+        hasPredictions,
+        pathname: `/tournaments/${tournamentId}/predictions`
+      }).find((item) => item.id === "predictions");
+
+    for (const status of ["registration", "live"] as const) {
+      expect(section(false, status)).toBeUndefined();
+      expect(section(true, status)).toMatchObject({
+        available: true,
+        active: true,
+        href: `/tournaments/${tournamentId}/predictions`
+      });
+    }
+  });
+
   it("locks only the bracket for missing stage structure once the tournament is over", () => {
     const items = model("completed", `/tournaments/${tournamentId}/bracket`, []);
     const bracket = items.find((item) => item.id === "bracket");
@@ -352,6 +372,28 @@ describe("buildTournamentSectionNav", () => {
   });
 });
 
+describe("a link by numeric id or retired slug", () => {
+  it("marks the same section as the current slug does", () => {
+    const active = (pathname: string) =>
+      buildTournamentSectionNav({
+        tournamentId: "anak-cup",
+        status: "live",
+        stages: [stage()],
+        hasTeams: true,
+        hasPredictions: true,
+        pathname
+      })
+        .filter((item) => item.active)
+        .map((item) => item.id);
+
+    expect(active("/tournaments/72/predictions")).toEqual(["predictions"]);
+    expect(active("/tournaments/old-cup/participants")).toEqual(["participants"]);
+    expect(active("/tournaments/72/bracket?stage=9")).toEqual(["bracket"]);
+    expect(active("/tournaments/72")).toEqual(["overview"]);
+    expect(active("/tournaments/72/pregame/5")).toEqual([]);
+  });
+});
+
 describe("isTournamentOverviewPath", () => {
   it("agrees with the rail about which section is open", () => {
     for (const pathname of [
@@ -363,11 +405,9 @@ describe("isTournamentOverviewPath", () => {
     ]) {
       const overviewIsActive =
         model("live", pathname).find((item) => item.id === "overview")?.active === true;
-      expect(isTournamentOverviewPath(pathname, tournamentId)).toBe(overviewIsActive);
+      expect(isTournamentOverviewPath(pathname)).toBe(overviewIsActive);
     }
 
-    // Without a slug it answers the same question about the route shape, which
-    // is all the loading fallback has.
     expect(isTournamentOverviewPath(`/tournaments/${tournamentId}`)).toBe(true);
     expect(isTournamentOverviewPath(`/tournaments/${tournamentId}/?ref=1`)).toBe(true);
     expect(isTournamentOverviewPath(`/tournaments/${tournamentId}/stats`)).toBe(false);

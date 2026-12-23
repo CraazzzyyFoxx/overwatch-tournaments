@@ -10,6 +10,7 @@ import {
   Megaphone,
   Snowflake,
   Swords,
+  Target,
   TriangleAlert,
   UserPlus,
   type LucideIcon
@@ -42,6 +43,7 @@ export const KIND_VISUAL: Record<string, readonly [LucideIcon, string]> = {
   // A mix captain's room just opened: their turn is coming, so the alert tone.
   "mix.ban_room_opened": [Ban, "var(--aqt-amber)"],
   "mix.draft_started": [Swords, "var(--aqt-amber)"],
+  "predictions.settled": [Target, "var(--aqt-teal)"],
   "announcement.published": [Megaphone, "var(--aqt-teal)"],
   // The winter year-in-review: the season's own snowflake, in the calm info tone.
   "recap.ready": [Snowflake, "var(--aqt-blue)"]

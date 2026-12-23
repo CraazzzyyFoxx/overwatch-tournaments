@@ -64,8 +64,8 @@ The worker subscribes to two namespaces on RabbitMQ:
 
 | Namespace | What it carries |
 | --- | --- |
-| `rpc.tournament.*` | 245 typed methods, one subscriber per subject |
-| `rpc.tournament.admin.*` | Generic admin CRUD (`create` / `update` / `get` / `list` / `delete`) dispatched by entity through the shared admin engine — 246 subjects in all |
+| `rpc.tournament.*` | 266 typed methods, one subscriber per subject |
+| `rpc.tournament.admin.*` | Generic admin CRUD (`create` / `update` / `get` / `list` / `delete`) dispatched by entity through the shared admin engine — 271 subjects in all |
 
 Method groups:
 
@@ -83,6 +83,7 @@ Method groups:
 | Pick/ban | `get_pick_ban_configs`, `admin_pick_ban_*` | Config CRUD, admin acting, opener election, session reset |
 | Lifecycle | `tournament_archive` | Archive / unarchive a completed tournament |
 | Individual Swiss | `get_player_standings`, `get_individual_rounds`, `player_standing_pins_set`, `individual_swiss_lock_qualification` | The personal table and round teams (public reads), organizer pins, and the qualification lock |
+| Podium predictions | `predictions_*` | A tournament's predictions, its table and the community's all-time one (public reads); the caller's own save |
 | Flow | get_flow, flow_get, flow_apply, flow_node_transition, flow_node_schedule_set | The tournament's node graph with resolved ports and per-node results (public read; admin read adds validation issues and the port catalogue), graph edits under the frozen-node rules, node lifecycle moves and node schedules |
 | Images | `teams.image_*`, `tournaments.image_*`, `regteam_image_*` | Binary upload/delete (base64 on the wire) to S3 |
 | Scrims | `scrim_*` | Ad-hoc room provisioning, claiming and closing |
@@ -521,7 +522,8 @@ project at [`../migrations/`](../migrations/).
   `bracket_encounter` (an encounter's stage, stage item and round), `encounter_link`,
   `encounter_report_form`, the `pick_ban_config*` template tables, `standing`, `recalculation_state`,
   `computation_job`, the four `challonge_*` mapping/log tables, `scrim_room`,
-  `tournament_preview_access`, `tournament_link`, `tournament_sponsor`, `slug_redirect`, `encounter_saved_view`.
+  `tournament_preview_access`, `tournament_link`, `tournament_sponsor`, `slug_redirect`, `encounter_saved_view`,
+  `prediction`.
 - **`encounter`** — the match layer, written through the single writers in
   [`shared/services/encounter/`](../shared/services/encounter/): `encounter`, `team` (participations)
   with `team_member` / `team_member_role (team_member_id, dimension_id, role_id)`, `game` and `game_team`, `game_claim` /
