@@ -544,7 +544,7 @@ system.
   (about a second, a short stagger at most), once per page view, never again
   on a re-scroll. A block already on screen when the page hydrates shows its
   final state, and so does everything under reduced motion. The titles
-  podium (`PlatformLeaders`, through `NumbersReveal`) is the reference; a
+  podium (`TitlesPodium`, through `NumbersReveal`) is the reference; a
   running tournament's stage bar grows in (`.aqt-bar-grow`).
 - No perpetual loops — except the live pulse (`StatusDot pulse`) on
   something that is live, and autoplay that has a pause button, through
@@ -653,11 +653,7 @@ game narrows every block but the last (`home-scope.ts`). In order:
    with their results. A guest has none.
 3. **The latest champions** (`Champions`): four finished tournaments, each told
    by who won it, under its picture.
-4. **How the last one was decided** (`RecentResults`): the deciding series on
-   top, then the way to it, ordered by the bracket. Beside it **the most
-   titles** (`PlatformLeaders`): the top three on a podium in medal colours
-   with their main character and career, the fourth and fifth as rows.
-5. **The platform in numbers** (`PlatformNumbers`): what all of it adds up to,
+4. **The platform in numbers** (`PlatformNumbers`): what all of it adds up to,
    every community and all time whatever is picked. `/statistics` opens with
    the same block.
 
@@ -665,7 +661,9 @@ Every block reads behind its own Suspense boundary and fails on its own.
 
 On a community's host `/` is that community's page (`CommunityPage`), the same
 one `/workspace/<slug>` shows: its latest event's picture and its mark, what
-runs now, its champions, its figures and leaders, its statistics.
+runs now, its champions, its figures and leaders, its statistics. The most
+titles stand on a podium there (`TitlesPodium`): the top three in medal colours
+with their main character and career, the fourth and fifth as rows.
 `/communities` is the catalogue: a card per community with its tournament
 ("now" or "next") and a dashed place for the reader's own.
 

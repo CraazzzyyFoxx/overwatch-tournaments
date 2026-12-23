@@ -4173,13 +4173,6 @@
         "text": "Создайте страницу сообщества и проводите турниры на OWT."
       }
     },
-    "leaders": {
-      "more": "Вся статистика",
-      "mostWins": "Больше всего побед",
-      "titles": "{count, plural, one {титул} few {титула} many {титулов} other {титула}}",
-      "main": "Основной герой: {name}",
-      "career": "<b>{tournaments}</b> {tournamentsCount, plural, one {турнир} few {турнира} many {турниров} other {турнира}} · <b>{maps}</b> {mapsCount, plural, one {карта} few {карты} many {карт} other {карты}}"
-    },
     "organizer": {
       "cta": "Создать сообщество"
     }
@@ -4478,6 +4471,11 @@
       "winrateSub": "от 4 турниров",
       "winrateHint": "Учитываются игроки, сыгравшие больше 3 турниров",
       "winrateEmpty": "Рейтинг появится, когда игроки сыграют больше трёх турниров в сообществе."
+    },
+    "podium": {
+      "titles": "{count, plural, one {титул} few {титула} many {титулов} other {титула}}",
+      "main": "Основной герой: {name}",
+      "career": "<b>{tournaments}</b> {tournamentsCount, plural, one {турнир} few {турнира} many {турниров} other {турнира}} · <b>{maps}</b> {mapsCount, plural, one {карта} few {карты} many {карт} other {карты}}"
     },
     "stats": {
       "title": "Статистика сообщества",
@@ -7004,7 +7002,6 @@
       "recent": "Недавние игроки",
       "favorites": "Избранное",
       "back": "Назад: {section}",
-      "results": "Последние результаты",
       "mine": "Мои матчи",
       "nextMatch": "Ближайший матч",
       "noNext": "Назначенных матчей нет",
@@ -7020,8 +7017,6 @@
       "champion": "Чемпион",
       "champions": "Последние чемпионы",
       "allTournaments": "Все турниры",
-      "resultsDecided": "Как решался турнир «{name}»",
-      "resultsLive": "Идёт {name}",
       "guestSidebar": "Войдите, чтобы видеть свои матчи, ранги и избранных игроков",
       "communityPage": "О сообществе"
     }

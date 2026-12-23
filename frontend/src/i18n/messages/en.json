@@ -4173,13 +4173,6 @@
         "text": "Create a community page and run your tournaments on OWT."
       }
     },
-    "leaders": {
-      "more": "All statistics",
-      "mostWins": "Most wins",
-      "titles": "{count, plural, one {title} other {titles}}",
-      "main": "Main hero: {name}",
-      "career": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{maps}</b> {mapsCount, plural, one {map} other {maps}}"
-    },
     "organizer": {
       "cta": "Create a community"
     }
@@ -4478,6 +4471,11 @@
       "winrateSub": "from 4 tournaments",
       "winrateHint": "Only players with more than 3 tournaments are counted",
       "winrateEmpty": "The ranking appears once players have played more than three tournaments in this community."
+    },
+    "podium": {
+      "titles": "{count, plural, one {title} other {titles}}",
+      "main": "Main hero: {name}",
+      "career": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{maps}</b> {mapsCount, plural, one {map} other {maps}}"
     },
     "stats": {
       "title": "Community statistics",
@@ -7004,7 +7002,6 @@
       "recent": "Recent players",
       "favorites": "Favourites",
       "back": "Back to {section}",
-      "results": "Latest results",
       "mine": "My matches",
       "nextMatch": "Next match",
       "noNext": "No matches scheduled",
@@ -7020,8 +7017,6 @@
       "champion": "Champion",
       "champions": "Latest champions",
       "allTournaments": "All tournaments",
-      "resultsDecided": "How {name} was decided",
-      "resultsLive": "{name}, live",
       "guestSidebar": "Sign in to see your matches, ranks and favorite players",
       "communityPage": "Community page"
     }

@@ -1,7 +1,6 @@
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 
-import { TitlesPodium } from "@/app/(site)/(home)/_components/PlatformLeaders";
 import { CardSurface } from "@/components/profile/atoms";
 import { PlayerBoard, PlayerBoardSkeleton } from "@/components/site/leaders";
 import { OpenEmptyRow, OpenLoadError, Section, SectionHead } from "@/components/site/open-layout";
@@ -11,6 +10,8 @@ import type { PageGame } from "@/lib/site/discipline-scope";
 import statisticsService from "@/services/statistics.service";
 import type { Workspace } from "@/types/workspace.types";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+
+import { TitlesPodium } from "./TitlesPodium";
 
 const TITLE_ID = "hof-title";
 /** Three on the podium and two rows under it. */

@@ -1,75 +1,31 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { getTranslations } from "next-intl/server";
 import { Crown } from "lucide-react";
 
+import { NumbersReveal } from "@/app/(site)/(home)/_components/NumbersReveal";
 import { PersonLabel } from "@/components/PlayerName";
-import { MoreLink, OpenEmptyRow, OpenLoadError, Section, SectionHead } from "@/components/site/open-layout";
 import Image from "@/components/ui/image";
-import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { ServerGameScopeNotice } from "@/components/workspace/ServerGameScopeNotice";
 import type { Formatter } from "@/lib/datetime";
 import { getFormatter } from "@/lib/datetime/server";
 import { canonicalDisplay, getPlayerSlug } from "@/lib/player";
-import { resolveServerPageGame } from "@/lib/site/discipline-server";
 import { cn, initials } from "@/lib/utils";
-import statisticsService from "@/services/statistics.service";
 import userService from "@/services/user.service";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type { PlayerStatistics } from "@/types/statistics.types";
 import type { UserProfile } from "@/types/user.types";
 
-import { homeScope } from "./home-scope";
-import { NumbersReveal } from "./NumbersReveal";
-import styles from "./PlatformLeaders.module.css";
+import styles from "./TitlesPodium.module.css";
 
-const TITLE_ID = "home-leaders-title";
-const TOP = 5;
 const PODIUM = 3;
 
 /** By place: #1 stands in the middle, #2 on its left, #3 on its right. */
 const PLACE_CLASS = [styles.p1, styles.p2, styles.p3];
 
 /**
- * The players with the most titles in the viewed scope, on a podium (#4–5 as rows under it). Titles span every game
- * under "all games" and the game's own under one (spec §6.5); the main characters and careers are one game's: the
- * page's, or under all games the first one installed. An invalid or empty game reads nothing and shows its notice,
- * never another game's. A failed read says so, a failed profile leaves the player's initial.
+ * The podium with what it reads for itself: the main character and career, in `profileGame`, of the three on it. A
+ * profile that cannot be read leaves the player's initial.
  */
-export async function PlatformLeaders({ discipline }: Readonly<{ discipline: string | string[] | undefined }>) {
-  const [{ init, resolution }, { workspaceId }] = await Promise.all([resolveServerPageGame("multi", discipline), homeScope()]);
-  const page = resolution?.game ?? null;
-  const boards = page?.kind === "all" || page?.kind === "game";
-  const game = page?.kind === "game" ? page.code : null;
-  const profileGame = game ?? (init.disciplines ?? []).find((entry) => entry.enabled)?.code ?? null;
-
-  const [t, champions] = await Promise.all([
-    getTranslations("home.leaders"),
-    boards
-      ? statisticsService.getChampions(game, workspaceId === "all" ? { skipWorkspace: true } : { workspaceId }).catch(() => null)
-      : null
-  ]);
-  const top = champions === null ? null : champions.results.slice(0, TOP);
-
-  return (
-    <Section labelledBy={TITLE_ID} className="flex flex-col">
-      <SectionHead title={t("mostWins")} titleId={TITLE_ID} aside={<MoreLink href="/statistics">{t("more")}</MoreLink>} />
-      <ServerGameScopeNotice initial={init} />
-      {!boards ? null : top === null ? (
-        <OpenLoadError />
-      ) : top.length === 0 ? (
-        <OpenEmptyRow />
-      ) : (
-        <div className="flex flex-1 flex-col rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]">
-          <TitlesPodium players={top} profileGame={profileGame} />
-        </div>
-      )}
-    </Section>
-  );
-}
-
-/** The podium with what it reads for itself: the main character and career, in `profileGame`, of the three on it. */
 export async function TitlesPodium({
   players,
   profileGame
@@ -98,7 +54,7 @@ function Podium({
   profiles,
   format
 }: Readonly<{ players: PlayerStatistics[]; profiles: (UserProfile | null)[]; format: Formatter }>) {
-  const t = useTranslations("home.leaders");
+  const t = useTranslations("workspace.podium");
   const leader = players[0].value;
 
   return (
@@ -230,14 +186,5 @@ function Avatar({
         initials(name, 1)
       )}
     </span>
-  );
-}
-
-export function PlatformLeadersSkeleton() {
-  return (
-    <div aria-hidden>
-      <Skeleton className="mb-4 h-6 w-52" />
-      <Skeleton className="h-[31rem] w-full rounded-xl" />
-    </div>
   );
 }

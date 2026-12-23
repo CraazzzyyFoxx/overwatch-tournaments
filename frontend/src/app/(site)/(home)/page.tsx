@@ -12,9 +12,7 @@ import { CommunityPage } from "../workspace/_components/CommunityPage";
 import { Champions, ChampionsSkeleton } from "./_components/Champions";
 import { MyPanel } from "./_components/MyPanel";
 import { NowOnPlatform, NowSkeleton } from "./_components/NowOnPlatform";
-import { PlatformLeaders, PlatformLeadersSkeleton } from "./_components/PlatformLeaders";
 import { PlatformNumbers, PlatformNumbersSkeleton } from "./_components/PlatformNumbers";
-import { RecentResults, RecentResultsSkeleton } from "./_components/RecentResults";
 
 export async function generateMetadata(): Promise<Metadata> {
   // A tenant host's landing is its community page: the root layout already
@@ -63,9 +61,8 @@ async function tenantWorkspace() {
 /**
  * `/` is two pages. On a community host it IS that community's page — the
  * visitor came to the community, not to the platform. On the apex it is the
- * app's first screen: what runs now, the reader's own next step, who won last
- * and how, who leads, what it all adds up to. What the platform is lives on
- * `/get-workspace`.
+ * app's first screen: what runs now, the reader's own next step, who won last,
+ * what it all adds up to. What the platform is lives on `/get-workspace`.
  * Every section that reads the API sits behind its own Suspense boundary, so a
  * slow statistics read holds back one block, never the page.
  */
@@ -89,14 +86,6 @@ export default async function Home({
       <Suspense fallback={<ChampionsSkeleton />}>
         <Champions />
       </Suspense>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-x-6 gap-y-[var(--section-gap)] lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]">
-        <Suspense fallback={<RecentResultsSkeleton />}>
-          <RecentResults />
-        </Suspense>
-        <Suspense fallback={<PlatformLeadersSkeleton />}>
-          <PlatformLeaders discipline={discipline} />
-        </Suspense>
-      </div>
       <Suspense fallback={<PlatformNumbersSkeleton />}>
         <PlatformNumbers />
       </Suspense>
