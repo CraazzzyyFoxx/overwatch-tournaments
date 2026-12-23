@@ -118,6 +118,9 @@ class RegisteredTeamsService:
                     fresh.export_status = "failed"
                     fresh.export_error = str(exc)[:500]
 
+        # ``run`` commits, so the signals are staged first to ride that commit.
+        await emit_balancer_data(session, tournament_id, BALANCER_TEAMS_CHANGED, actor_user_id=actor_user_id)
+        await stage_export_invalidation(session, tournament_id)
         outcome = await team_materialization.run(
             session,
             ExportPlan(
@@ -132,9 +135,6 @@ class RegisteredTeamsService:
                 on_failure=_on_failure,
             ),
         )
-        if outcome.imported_teams:
-            await emit_balancer_data(session, tournament_id, BALANCER_TEAMS_CHANGED, actor_user_id=actor_user_id)
-            await stage_export_invalidation(session, tournament_id)
         return RegisteredExportResult(
             removed_teams=outcome.removed_teams,
             imported_teams=outcome.imported_teams,

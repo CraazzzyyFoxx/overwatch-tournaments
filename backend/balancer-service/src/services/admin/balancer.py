@@ -361,6 +361,9 @@ class BalancerAdminService:
                 fresh.export_status = "failed"
                 fresh.export_error = str(exc)
 
+        # ``run`` commits, so the signals are staged first to ride that commit.
+        await emit_balancer_data(session, balance.tournament_id, BALANCER_TEAMS_CHANGED, actor_user_id=actor_user_id)
+        await stage_export_invalidation(session, balance.tournament_id)
         outcome = await team_materialization.run(
             session,
             ExportPlan(
@@ -374,8 +377,6 @@ class BalancerAdminService:
                 on_failure=_on_failure,
             ),
         )
-        await emit_balancer_data(session, balance.tournament_id, BALANCER_TEAMS_CHANGED, actor_user_id=actor_user_id)
-        await stage_export_invalidation(session, balance.tournament_id)
         return balance, outcome.removed_teams, outcome.imported_teams, outcome.materialization.advisories
 
     async def export_balance_ranks(
