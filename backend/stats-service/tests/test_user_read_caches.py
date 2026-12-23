@@ -25,6 +25,7 @@ sys.path.insert(0, str(backend_root / "stats-service"))
 
 flows = importlib.import_module("src.services.user.service")
 statistics_service = importlib.import_module("src.services.statistics.service")
+achievement_queries = importlib.import_module("src.services.achievement_reads.queries")
 enums = importlib.import_module("shared.core.enums")
 pagination = importlib.import_module("shared.core.pagination")
 user_cache = importlib.import_module("shared.services.user_cache")
@@ -193,6 +194,31 @@ class RecordsCacheTests(_CacheTestBase):
         self.assertEqual((1, 0), (await self.read(), await self.read()))
         await _tournament_write(Resource.TOURNAMENT_REGISTRATIONS)
         self.assertEqual(0, await self.read())
+
+
+class RarityCacheTests(_CacheTestBase):
+    """One rarity map per workspace, rebuilt when rosters, users or awards change and not by new standings."""
+
+    async def read(self) -> int:
+        """Read the map; how many statements that took."""
+        session = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [(1, 0.5)])))
+        rarity = await achievement_queries.queries._get_rarity_map(session, workspace_id=1)
+        self.assertEqual({1: 0.5}, rarity)
+        return session.execute.await_count
+
+    async def test_only_a_write_it_counts_rebuilds_the_map(self) -> None:
+        self.assertEqual((1, 0), (await self.read(), await self.read()))
+        await _tournament_write(Resource.TOURNAMENT_STANDINGS, Resource.TOURNAMENT_ENCOUNTERS)
+        self.assertEqual(0, await self.read())
+        # A balancer export; an admin's roster edit or a deleted tournament; a merge; an award, override or rule.
+        for write in (
+            _tournament_write(Resource.TOURNAMENT_TEAMS),
+            _tournament_write(Resource.TOURNAMENT_STRUCTURE),
+            user_cache.invalidate_user_caches(5),
+            user_cache.invalidate_after_commit(user_cache.ACHIEVEMENTS),
+        ):
+            await write
+            self.assertEqual((1, 0), (await self.read(), await self.read()))
 
 
 class CharactersCacheTests(_CacheTestBase):

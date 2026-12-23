@@ -45,8 +45,8 @@ from typing import Any, NoReturn
 import click
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from shared.services.cache_generations import bump, configure_generations
-from shared.services.user_cache import COMPARE_GENERATIONS
+from shared.services.cache_generations import configure_generations
+from shared.services.user_cache import ACHIEVEMENTS, COMPARE_GENERATIONS, invalidate_after_commit
 
 # The merge calls the flow engine, which is tournament-service code.
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tournament-service"))
@@ -120,7 +120,7 @@ def _echo_log(entry: Any, log: Any) -> None:
 @click.option("--file", "file", default="league_merge.json", show_default=True, type=click.Path(exists=True))
 @click.option("--dry-run", is_flag=True, help="Run every merge and roll it back.")
 def apply(file: str, dry_run: bool) -> None:
-    """Merge every league of the file, then queue evaluation/analytics and bump the cache."""
+    """Merge every league of the file, then bump the cache and queue evaluation/analytics."""
     try:
         entries = load_mapping(Path(file).read_text(encoding="utf-8"))
     except MappingError as exc:
@@ -152,19 +152,24 @@ async def _apply(file: str, entries: Sequence[Any], *, dry_run: bool) -> None:
             await _after_merge(path, snapshot, entries, committed, workspaces)
 
 
+async def _invalidate(*generations: str) -> None:
+    from src.core.config import settings  # noqa: PLC0415  # ty: ignore[import-not-found]
+
+    configure_generations(str(settings.redis_url))
+    await invalidate_after_commit(*generations)
+
+
 async def _after_merge(
     path: Path, snapshot: GrantSnapshot, entries: Sequence[Any], logs: Sequence[Any], workspaces: set[int]
 ) -> None:
+    # First: the merge is committed, and queuing or writing the snapshot can fail.
+    await _invalidate(*COMPARE_GENERATIONS)
     async with _session_maker()() as session:
         run_ids = await queue_evaluations(session, workspaces)
         await session.commit()
     snapshot.run_ids = [*snapshot.run_ids, *run_ids]
     path.write_text(snapshot.to_json(), encoding="utf-8")
 
-    from src.core.config import settings  # noqa: PLC0415  # ty: ignore[import-not-found]
-
-    configure_generations(str(settings.redis_url))
-    await bump(*COMPARE_GENERATIONS)
     for entry, log in zip(entries, logs, strict=False):
         _echo_log(entry, log)
     click.echo(f"evaluation runs: {snapshot.run_ids}")
@@ -192,7 +197,8 @@ def grant(file: str, granted_by: int) -> None:
         async with _session_maker()() as session:
             granted = await grant_missing(session, snapshot, granted_by=granted_by)
             await session.commit()
-            return granted
+        await _invalidate(ACHIEVEMENTS)
+        return granted
 
     try:
         granted = asyncio.run(run())

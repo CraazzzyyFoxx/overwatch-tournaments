@@ -41,6 +41,7 @@ from shared.services.division_grid.normalization import (
     DivisionGridNormalizationError,
     DivisionGridNormalizer,
 )
+from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 
 from .differ import diff_and_apply, load_existing_results, persist_slice_for_grain
 
@@ -239,6 +240,8 @@ class AchievementEvaluationRunnerService:
         run_id = run.id
         workspace_id = run.workspace_id
         tournament_id = run.tournament_id
+        total_created = 0
+        total_removed = 0
 
         try:
             trigger = await self._resolve_trigger(session, workspace_id, tournament_id, match_id)
@@ -262,8 +265,6 @@ class AchievementEvaluationRunnerService:
                 else {}
             )
 
-            total_created = 0
-            total_removed = 0
             rules_ok = 0
             # Keyed by reason, not by rule: one grid-mapping gap fails dozens of
             # rules with the identical sentence, and one entry per rule would push
@@ -436,6 +437,10 @@ class AchievementEvaluationRunnerService:
             await _mark_run_failed(session, run, exc)
             logger.exception(f"Evaluation run {run_id} failed")
             raise
+        finally:
+            # Rules commit one by one: a run that raised has already changed the awards of the ones before.
+            if total_created or total_removed:
+                await invalidate_after_commit(ACHIEVEMENTS)
 
         logger.info(
             f"Evaluation run {run_id} {run.status}: {run.rules_evaluated} rules, "

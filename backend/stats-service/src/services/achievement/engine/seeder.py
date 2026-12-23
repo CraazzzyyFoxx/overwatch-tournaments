@@ -21,6 +21,7 @@ from shared.models.achievements.achievement import (
 )
 from shared.models.catalog.entity import CatalogEntity
 from shared.repository.support import AchievementEvaluationResultRepository, AchievementRuleRepository
+from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src.services.achievement.admin_reads import resolve_rule_ids
 
 from .runner import AchievementEvaluationRunnerService, achievement_evaluation_runner_service
@@ -144,6 +145,7 @@ class AchievementSeederService:
             count += 1
 
         await session.commit()
+        await invalidate_after_commit(ACHIEVEMENTS)
         logger.info(
             "Seeded workspace {} ({}) with {} achievement rules (upsert), removed {}",
             workspace_id,
@@ -172,12 +174,17 @@ class AchievementSeederService:
         )
         cleared_results = await self.results_repo.delete_for_rules(session, discipline_rule_ids)
 
-        run = await self.runner.run_evaluation(
-            session=session,
-            workspace_id=workspace_id,
-            trigger=EvaluationRunTrigger.manual,
-            rule_ids=await resolve_rule_ids(session, workspace_id=workspace_id, discipline=discipline, rule_ids=None),
-        )
+        rule_ids = await resolve_rule_ids(session, workspace_id=workspace_id, discipline=discipline, rule_ids=None)
+        try:
+            run = await self.runner.run_evaluation(
+                session=session,
+                workspace_id=workspace_id,
+                trigger=EvaluationRunTrigger.manual,
+                rule_ids=rule_ids,
+            )
+        finally:
+            # The run commits the clear above and counts only the awards it makes itself.
+            await invalidate_after_commit(ACHIEVEMENTS)
         logger.info(
             "Hard-reset workspace {} ({}): seeded={}, removed={}, cleared_results={}, run={}",
             workspace_id,

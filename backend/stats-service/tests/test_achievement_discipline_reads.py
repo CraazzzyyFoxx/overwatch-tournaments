@@ -22,6 +22,8 @@ from shared import models
 from shared.core import pagination
 from shared.models.achievements.achievement import AchievementRule
 from shared.repository.support import AchievementEvaluationResultRepository, AchievementRuleRepository
+from shared.services.cache_generations import bump
+from shared.services.user_cache import RARITY_GENERATIONS
 from shared.testing import create_test_async_engine, ensure_test_postgres
 from src.schemas import AchievementRead
 from src.services.achievement_reads.service import achievements
@@ -114,6 +116,7 @@ class _DbCase(IsolatedAsyncioTestCase):
                 )
             )
         await self.session.flush()
+        await bump(*RARITY_GENERATIONS)  # as every real roster writer does
 
     async def character(self, discipline: str) -> models.CatalogEntity:
         entity = models.CatalogEntity(
@@ -166,6 +169,7 @@ class _DbCase(IsolatedAsyncioTestCase):
                 }
             ],
         )
+        await bump(*RARITY_GENERATIONS)
 
     async def _catalogue(
         self, workspace_id: int | None = None, discipline: str | None = None
@@ -272,6 +276,30 @@ class PooledCatalogueTests(_TwoGames):
         self.assertTrue(all(r.entity is None and r.count is None for r in mine))
         self.assertNotIn("hero_id", AchievementRead.model_fields)
         self.assertNotIn("hero", AchievementRead.model_fields)
+
+
+class RaritySortTests(_TwoGames):
+    async def test_sql_sorts_and_paginates_by_the_cached_rarity(self) -> None:
+        """A rule nobody earned has no rarity: it sorts last ascending and first descending, and reads as 0."""
+        ids: dict[str, int] = {}
+        for label, earners in (("half", [self.a]), ("all", [self.a, self.b]), ("none", [])):
+            self.slug = f"{label}-{self.tag}"
+            rule = await self.rule(self.wo1, OW)
+            ids[label] = rule.id
+            for member in earners:
+                await self.award(rule, member)
+        await self.session.delete(self.ow1)  # its rarity would tie with "half"
+        await self.session.flush()
+
+        async def page(order: str, number: int) -> list[tuple[int, float]]:
+            params = pagination.PaginationSortParams(page=number, per_page=2, sort="rarity", order=order, entities=[])
+            listed = await achievements.get_all(self.session, params, workspace_id=self.wo1.id)
+            self.assertEqual(3, listed.total)
+            return [(row.id, row.rarity) for row in listed.results]
+
+        half, everyone, nobody = (ids["half"], 0.5), (ids["all"], 1.0), (ids["none"], 0.0)
+        self.assertEqual([[half, everyone], [nobody]], [await page("asc", 1), await page("asc", 2)])
+        self.assertEqual([[nobody, everyone], [half]], [await page("desc", 1), await page("desc", 2)])
 
 
 class DisciplineFilterTests(_TwoGames):

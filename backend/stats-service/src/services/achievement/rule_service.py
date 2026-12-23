@@ -31,6 +31,7 @@ from shared.repository.support import AchievementOverrideRepository, Achievement
 from shared.repository.workspace import get_or_create_workspace_member
 from shared.services.achievement_effective import build_effective_achievement_rows_subquery
 from shared.services.achievements.evaluator import evaluate
+from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src import schemas
 from src.core.workspace import get_division_grid
 from src.services.achievement.admin_reads import (
@@ -199,6 +200,7 @@ class AchievementRuleService:
         rule = AchievementRule(workspace_id=workspace_id, **rule_data)
         await self.rule_repo.create(session, rule)
         await session.commit()
+        await invalidate_after_commit(ACHIEVEMENTS)
         await session.refresh(rule)
         return rule
 
@@ -248,28 +250,33 @@ class AchievementRuleService:
             update_data.pop("depends_on", None)
         await self.rule_repo.update_fields(session, rule, update_data)
         await session.refresh(rule)
-        # ``manual`` means only an admin's run recomputes, a rule edit included.
-        if (
-            (condition_tree_changed or "enabled" in update_data)
-            and rule.enabled
-            and rule.condition_tree
-            and workspace.achievement_eval_mode != AchievementEvalMode.manual
-        ):
-            # ``run_evaluation`` owns the commit for this path.
-            await self.runner.run_evaluation(
-                session,
-                workspace_id,
-                EvaluationRunTrigger.rule_version_bump,
-                rule_ids=[rule.id],
-            )
-        else:
-            await session.commit()
+        try:
+            # ``manual`` means only an admin's run recomputes, a rule edit included.
+            if (
+                (condition_tree_changed or "enabled" in update_data)
+                and rule.enabled
+                and rule.condition_tree
+                and workspace.achievement_eval_mode != AchievementEvalMode.manual
+            ):
+                # ``run_evaluation`` owns the commit for this path.
+                await self.runner.run_evaluation(
+                    session,
+                    workspace_id,
+                    EvaluationRunTrigger.rule_version_bump,
+                    rule_ids=[rule.id],
+                )
+            else:
+                await session.commit()
+        finally:
+            # The run commits this edit before it evaluates, so a run that raised or changed no award keeps it too.
+            await invalidate_after_commit(ACHIEVEMENTS)
         return rule
 
     async def delete_rule(self, session: AsyncSession, *, workspace_id: int, rule_id: int) -> None:
         rule = await self.get_rule(session, workspace_id=workspace_id, rule_id=rule_id)
         await self.rule_repo.delete(session, rule)
         await session.commit()
+        await invalidate_after_commit(ACHIEVEMENTS)
 
     async def calculation_workspace(
         self, session: AsyncSession, *, tournament_id: int, workspace_id: int | None
@@ -493,6 +500,7 @@ class AchievementRuleService:
     async def create_override(self, session: AsyncSession, override: AchievementOverride) -> AchievementOverride:
         await self.override_repo.create(session, override)
         await session.commit()
+        await invalidate_after_commit(ACHIEVEMENTS)
         await session.refresh(override)
         return override
 
@@ -511,6 +519,7 @@ class AchievementRuleService:
     async def delete_override(self, session: AsyncSession, override: AchievementOverride) -> None:
         await self.override_repo.delete(session, override)
         await session.commit()
+        await invalidate_after_commit(ACHIEVEMENTS)
 
 
 achievement_rule_service = AchievementRuleService()

@@ -16,6 +16,7 @@ from shared.disciplines import DISCIPLINES
 from shared.domain.achievements.validation import derive_depends_on, validate_rule_definition
 from shared.models.achievements.achievement import AchievementRule
 from shared.repository import AchievementRuleRepository, WorkspaceRepository
+from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src import schemas
 from src.services.achievement.admin_reads import (
     get_source_workspace_or_404,
@@ -498,6 +499,7 @@ async def import_envelope(
         session, s3, target_workspace=target_workspace, rules=body.rules, source_workspace=source_workspace
     )
     await session.commit()
+    await invalidate_after_commit(ACHIEVEMENTS)
     return result
 
 
@@ -580,4 +582,5 @@ async def import_from_library(
         for slug in missing_slugs
     )
     await session.commit()
+    await invalidate_after_commit(ACHIEVEMENTS)
     return result

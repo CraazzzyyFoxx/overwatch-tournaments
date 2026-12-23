@@ -15,7 +15,11 @@ tournament writer bumps the tournament-resource generations through ``emit``:
 * or, for the compare caches (:data:`COMPARE_GENERATIONS`), which depend on *other* users too (target-user / cohort
   baselines), any user's edit;
 * the all-time records (:data:`RECORDS_GENERATIONS`) depend on all of the above plus ``tournament.encounters``: an
-  edited match emits that one alone, and nothing but their day-long TTL would bring the new result in.
+  edited match emits that one alone, and nothing but their day-long TTL would bring the new result in;
+* achievement rarity (:data:`RARITY_GENERATIONS`) divides earners by the players of a workspace's rosters: roster
+  writes (a balancer export emits ``tournament.teams``, an admin's team or player edit and a tournament's deletion
+  ``tournament.structure``), any user's edit (a merge pools two players), and :data:`ACHIEVEMENTS`, bumped by whoever
+  changes awards, overrides or rules. New standings alone move none of them.
 
 A read about ONE tournament (:func:`tournament_generations`) depends on that tournament's generations instead of ``*``:
 a write elsewhere cannot move it. It also lists ``tournament.encounters``, which :data:`TOURNAMENT_DATA` leaves out: a
@@ -30,7 +34,9 @@ from shared.services.cache_generations import bump
 from shared.services.realtime import Resource, resource_generation
 
 __all__ = (
+    "ACHIEVEMENTS",
     "COMPARE_GENERATIONS",
+    "RARITY_GENERATIONS",
     "RECORDS_GENERATIONS",
     "TOURNAMENT_DATA",
     "invalidate_after_commit",
@@ -51,6 +57,13 @@ TOURNAMENT_DATA: tuple[str, ...] = tuple(resource_generation(resource) for resou
 _ANY_USER = "app.user:*"
 COMPARE_GENERATIONS: tuple[str, ...] = (*TOURNAMENT_DATA, _ANY_USER)
 RECORDS_GENERATIONS: tuple[str, ...] = (*COMPARE_GENERATIONS, resource_generation(Resource.TOURNAMENT_ENCOUNTERS))
+ACHIEVEMENTS = "stats.achievements"
+RARITY_GENERATIONS: tuple[str, ...] = (
+    resource_generation(Resource.TOURNAMENT_TEAMS),
+    resource_generation(Resource.TOURNAMENT_STRUCTURE),
+    _ANY_USER,
+    ACHIEVEMENTS,
+)
 
 
 def _user(user_id: int | str) -> str:

@@ -105,10 +105,12 @@ def test_a_failed_league_keeps_the_snapshot_and_still_queues_what_merged(tmp_pat
 
     async def bump(*generations):
         calls.append("bump")
+        raise ConnectionError("redis is down")
 
     monkeypatch.setattr(league_merge, "_session_maker", lambda: Session)
-    for fn in (affected_scope, snapshot_results, apply_mapping, queue_evaluations, queue_analytics, bump):
+    for fn in (affected_scope, snapshot_results, apply_mapping, queue_evaluations, queue_analytics):
         monkeypatch.setattr(league_merge, fn.__name__, fn)
+    monkeypatch.setattr("shared.services.user_cache.bump", bump)
     monkeypatch.setattr(league_merge, "configure_generations", lambda url: None)
 
     result = CliRunner().invoke(league_merge.cli, ["apply", "--file", str(mapping)])
@@ -117,4 +119,40 @@ def test_a_failed_league_keeps_the_snapshot_and_still_queues_what_merged(tmp_pat
     saved = GrantSnapshot.from_json(snapshot_file.read_text(encoding="utf-8"))
     assert saved.keys == [(1, 8, 1, None, None), (9, 9, 9, None, None)]
     assert saved.run_ids == ["old-run", "new-run"]
-    assert calls == ["evaluations", "commit", "bump", "analytics [1]", "commit"]
+    assert calls == ["bump", "evaluations", "commit", "analytics [1]", "commit"]
+
+
+def test_a_committed_grant_moves_the_achievements_generation_and_survives_a_dead_redis(tmp_path, monkeypatch) -> None:
+    from shared.services.user_cache import ACHIEVEMENTS  # noqa: PLC0415
+    from src.services.flow.league_merge import GrantSnapshot  # noqa: PLC0415
+
+    mapping = tmp_path / "league_merge.json"
+    mapping.with_suffix(".snapshot.json").write_text(GrantSnapshot([], []).to_json(), encoding="utf-8")
+    calls: list[str] = []
+
+    class Session:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def commit(self):
+            calls.append("commit")
+
+    async def grant_missing(session, snapshot, *, granted_by):
+        return {1: 2}
+
+    async def bump(*generations):
+        calls.extend(generations)
+        raise ConnectionError("redis is down")
+
+    monkeypatch.setattr(league_merge, "_session_maker", lambda: Session)
+    monkeypatch.setattr(league_merge, "grant_missing", grant_missing)
+    monkeypatch.setattr("shared.services.user_cache.bump", bump)
+    monkeypatch.setattr(league_merge, "configure_generations", lambda url: None)
+
+    result = CliRunner().invoke(league_merge.cli, ["grant", "--file", str(mapping), "--granted-by", "1"])
+
+    assert result.exit_code == 0 and "2 grants in total" in result.output
+    assert calls == ["commit", ACHIEVEMENTS]

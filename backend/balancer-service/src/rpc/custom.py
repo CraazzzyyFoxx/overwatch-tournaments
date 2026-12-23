@@ -64,6 +64,7 @@ from shared.services.discord_messages import mix_subject
 from shared.services.member_rank import MIX_ORDER
 from shared.services.ontology import workspace_discipline
 from shared.services.pickup_mix_realtime import emit_pickup_mix_changed
+from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src.core import db
 from src.core.config import config
 from src.domain.balancer.result_serializer import as_lobby_document
@@ -758,6 +759,13 @@ def _since(data: dict[str, Any]) -> datetime | None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="since must be an ISO 8601 datetime"
         ) from None
+
+
+async def _commit_match_deletion(session: Any) -> None:
+    """Commit a write that deletes a mix's matches. An achievement granted or revoked on one goes with it by cascade,
+    and nothing else tells the cached rarity."""
+    await session.commit()
+    await invalidate_after_commit(ACHIEVEMENTS)
 
 
 def register(broker: Any, logger: Any) -> None:
@@ -1886,7 +1894,7 @@ def register(broker: Any, logger: Any) -> None:
             await emit_pickup_mix_changed(
                 session, workspace_id, custom_game_id=game.id, change="match", actor_user_id=user.id
             )
-            await session.commit()
+            await _commit_match_deletion(session)
             return await _with_roster(session, game, user.id)
 
         return await c.envelope(logger, "custom.cancel_match", op, session_factory=_SF)
@@ -1943,7 +1951,7 @@ def register(broker: Any, logger: Any) -> None:
             await emit_pickup_mix_changed(
                 session, workspace_id, custom_game_id=game.id, change="outcome", actor_user_id=user.id
             )
-            await session.commit()
+            await _commit_match_deletion(session)
             return await _with_roster(session, game, user.id)
 
         return await c.envelope(logger, "custom.undo_match", op, session_factory=_SF)
@@ -2001,7 +2009,7 @@ def register(broker: Any, logger: Any) -> None:
             await emit_pickup_mix_changed(
                 session, workspace_id, custom_game_id=game.id, change="close", actor_user_id=user.id
             )
-            await session.commit()
+            await _commit_match_deletion(session)
             return await _with_roster(session, game, user.id)
 
         return await c.envelope(logger, "custom.close", op, session_factory=_SF)
@@ -2022,7 +2030,7 @@ def register(broker: Any, logger: Any) -> None:
             await emit_pickup_mix_changed(
                 session, workspace_id, custom_game_id=game.id, change="delete", actor_user_id=user.id
             )
-            await session.commit()
+            await _commit_match_deletion(session)
             channel_id, guild_id = await custom_game_service.discord_target(session, workspace_id, game.discipline)
             return _dump_game(
                 game,
@@ -2063,7 +2071,7 @@ def register(broker: Any, logger: Any) -> None:
                 session, workspace_id, custom_game_id=custom_game_id, change="hard_delete", actor_user_id=user.id
             )
             await discord_messages.enqueue(session, commands)
-            await session.commit()
+            await _commit_match_deletion(session)
             return {"id": custom_game_id}
 
         return await c.envelope(logger, "custom.hard_delete", op, session_factory=_SF)
