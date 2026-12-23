@@ -4516,17 +4516,6 @@
     "metaDescription": "View statistics on {siteName}.",
     "title": "Statistics",
     "encountersLink": "Encounter analytics",
-    "figures": {
-      "tournaments": "Tournaments",
-      "players": "Players",
-      "encounters": "Encounters",
-      "maps": "Maps",
-      "hours": "Hours played",
-      "days": "Tournament days",
-      "what": "the totals",
-      "empty": "The totals appear after the first tournament.",
-      "label": "All-time totals"
-    },
     "players": {
       "title": "Players",
       "sub": "Titles, tournaments and maps played, all time.",
