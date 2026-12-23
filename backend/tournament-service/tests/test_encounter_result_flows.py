@@ -30,7 +30,9 @@ from shared.models.tournament.bracket_encounter import BracketEncounter
 from shared.models.tournament.encounter_link import EncounterLink
 from shared.models.tournament.stage import Stage, StageItem
 from shared.models.tournament.team import Team
+from shared.services.cache_generations import current
 from shared.services.encounter import participants
+from shared.services.realtime import Resource, resource_generation
 from shared.tests.encounter_writer_case import EncounterWriterCase
 from src import schemas
 from src.services.admin.encounter import encounter_service as admin_encounter_service
@@ -539,7 +541,14 @@ class SeriesReportTests(ResultFlowCase):
         self.assertEqual(409, caught.exception.status_code)
         self.assertEqual(["result_locked"], _codes(caught.exception))
 
+        # The new rating can change the closest final of the cached records; the same report again changes nothing.
+        generation = resource_generation(Resource.TOURNAMENT_ENCOUNTERS)
+        before = await current(generation)
         await report((2.0, 0.0), 2)
+        rated = await current(generation)
+        self.assertNotEqual(before, rated)
+        await report((2.0, 0.0), 2)
+        self.assertEqual(rated, await current(generation))
         async with self.Session() as s:
             encounter = await self.encounter(s)
             self.assertEqual(enums.EncounterResultStatus.CONFIRMED, encounter.result_status)

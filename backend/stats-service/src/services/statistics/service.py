@@ -6,8 +6,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import pagination
 from shared.schemas.identity import PersonDisplayRead
+from shared.services.cache_generations import versioned
 from shared.services.person_display import load_person_displays
+from shared.services.user_cache import RECORDS_GENERATIONS
 from src import schemas
+from src.core import config
 
 from .queries import MAP_STAT_RECORDS, StatisticsQueries
 
@@ -149,6 +152,13 @@ class StatisticsService:
             ],
         )
 
+    # The same records for every viewer, and a second to compute over the whole history.
+    @versioned(
+        generations=RECORDS_GENERATIONS,
+        ttl=config.settings.records_cache_ttl,
+        key="backend:statistics_records:v1:{discipline}:{workspace_id}",
+        lock=True,
+    )
     async def get_records(
         self, session: AsyncSession, *, discipline: str | None, workspace_id: int | None = None
     ) -> schemas.StatRecords:

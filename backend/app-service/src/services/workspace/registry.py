@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.rpc.crud import CrudDispatcher, EntityConfig
+from shared.services.realtime import Resource, resource_generation
+from shared.services.user_cache import invalidate_after_commit
 from src import schemas
 from src.core import db
 from src.services.workspace.service import workspaces as workspace_service
@@ -37,8 +39,13 @@ async def _svc_update(
     if not workspace:
         raise HTTPException(status_code=404, detail="Workspace not found")
     update_data = payload.model_dump(exclude_unset=True)
+    was_hidden = workspace.is_hidden
     workspace = await workspace_service.update(session, workspace, update_data)
+    visibility_changed = workspace.is_hidden != was_hidden
     await session.commit()
+    if visibility_changed:
+        # Public statistics leave out a hidden workspace's tournaments, and no tournament write announces the change.
+        await invalidate_after_commit(resource_generation(Resource.TOURNAMENT_DETAIL))
     return workspace
 
 
@@ -48,6 +55,8 @@ async def _svc_delete(session: AsyncSession, obj_id: int, data: dict[str, Any]) 
         raise HTTPException(status_code=404, detail="Workspace not found")
     await workspace_service.delete(session, workspace)
     await session.commit()
+    # Its tournaments went by cascade: what ``delete_tournament`` emits, for all of them.
+    await invalidate_after_commit(resource_generation(Resource.TOURNAMENT_STRUCTURE))
 
 
 REGISTRY: dict[str, EntityConfig] = {

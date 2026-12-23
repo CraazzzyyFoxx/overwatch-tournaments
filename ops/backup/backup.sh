@@ -62,13 +62,16 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# The image the database runs, by id: a tag can move or be pruned by ops/cleanup, and Docker Hub is unreachable.
+PG_IMAGE=$(docker inspect -f '{{.Image}}' "$CONTAINER")
+
 echo "=== $(date -u +%FT%TZ) backup start ($HOSTTAG)"
 docker exec "$CONTAINER" pg_dumpall -U "$PGSUPER" --globals-only | gzip -6 > "$TMP/globals-$STAMP.sql.gz"
 for db in $(docker exec "$CONTAINER" psql -U "$PGSUPER" -d postgres -Atc \
     "select datname from pg_database where not datistemplate and datallowconn and datname <> 'postgres' order by 1"); do
   docker exec "$CONTAINER" pg_dump -U "$PGSUPER" -Fc -Z6 -d "$db" > "$TMP/$db-$STAMP.dump"
   # a truncated dump is worse than no dump: refuse to upload one pg_restore cannot read
-  docker run --rm -v "$TMP:/b" postgres:18.1 pg_restore -l "/b/$db-$STAMP.dump" > /dev/null
+  docker run --rm -v "$TMP:/b" "$PG_IMAGE" pg_restore -l "/b/$db-$STAMP.dump" > /dev/null
   echo "dumped $db -> $(du -h "$TMP/$db-$STAMP.dump" | cut -f1)"
 done
 BYTES_TOTAL="$(du -sb "$TMP" | cut -f1)"

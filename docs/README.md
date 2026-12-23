@@ -65,7 +65,7 @@ Procedures for an operator. Commands are meant to be run verbatim.
 
 | Runbook | When |
 | --- | --- |
-| [`production-host.md`](./production-host.md) | Sizing a production host (minimum 4 vCPU / 8 GB / 80 GB SSD); running it with the bundled Postgres + pgBouncer (`db` profile) |
+| [`production-host.md`](./production-host.md) | Sizing a production host (minimum 4 vCPU / 8 GB / 80 GB SSD); running it with the bundled Postgres + pgBouncer (`db` profile); a minor PostgreSQL upgrade on a host with an external one |
 | [`backup-rustfs.md`](./backup-rustfs.md) | Daily PostgreSQL dumps to S3, alerts, restore |
 | [`disk-cleanup.md`](./disk-cleanup.md) | Daily disk cleanup on a production host: stale docker images, build cache, compose-level log caps |
 | [`dev-site.md`](./dev-site.md) | A second deployment of the stack (dev/staging): what differs from production, deploy, data refresh |

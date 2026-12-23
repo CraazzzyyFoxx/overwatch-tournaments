@@ -43,7 +43,8 @@ production (app-network)                     monitoring host
   `job` = `instance` = service name), RabbitMQ's built-in `rabbitmq_prometheus` plugin
   (`rabbitmq:15692/metrics/per-object`, filtered to the four metrics rules and dashboards use,
   plus `up`), and embedded exporters with the old `job` labels: `node` (with the textfile
-  collector for `owt_backup.prom`), `cadvisor`, `redis`, `postgres`. It also scrapes itself
+  collector for `owt_backup.prom`), `cadvisor`, `redis`, `postgres` (every 30 s, its per-table
+  `pg_stat_user_tables_*` / `pg_statio_user_tables_*` every 4 minutes). It also scrapes itself
   (`job="alloy"`): that is where the `nginx_limit_*` counters derived from the nginx access
   log live. The host's TLS proxy is scraped at `host.docker.internal:8405` (`job="haproxy"`,
   the Edge dashboard). Everything goes out through `remote_write`.

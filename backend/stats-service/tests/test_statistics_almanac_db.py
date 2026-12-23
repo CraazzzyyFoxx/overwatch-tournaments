@@ -16,6 +16,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums
+from shared.services.cache_generations import bump
+from shared.services.user_cache import RECORDS_GENERATIONS
 from shared.testing import create_test_async_engine, ensure_test_postgres
 from src import schemas
 from src.services.statistics.service import statistics
@@ -193,6 +195,7 @@ class StatisticsAlmanacTest(IsolatedAsyncioTestCase):
     # ---- records ------------------------------------------------------------------
 
     async def _records(self, discipline: str | None = OW) -> dict[str, schemas.StatRecord]:
+        await bump(*RECORDS_GENERATIONS)  # the seed bypasses the writers that move them
         result = await statistics.get_records(self.session, discipline=discipline, workspace_id=self.ws.id)
         return {record.code: record for record in result.records}
 

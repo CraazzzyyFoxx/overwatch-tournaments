@@ -19,14 +19,18 @@ import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
+
+from sqlalchemy import exc as sa_exc
 
 backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
 sys.path.insert(0, str(backend_root / "stats-service"))
 
 achievement = importlib.import_module("shared.models.achievements.achievement")
+cache_generations = importlib.import_module("shared.services.cache_generations")
 messaging_config = importlib.import_module("shared.messaging.config")
+user_cache = importlib.import_module("shared.services.user_cache")
 runner = importlib.import_module("src.services.achievement.engine.runner")
 
 WORKSPACE_ID = 7
@@ -103,12 +107,14 @@ class _RunnerTestCase(IsolatedAsyncioTestCase):
         self.published: list[tuple[dict, str]] = []
         self.evaluated: list[str] = []
         self.diffed: list[str] = []
+        self.rules = [_rule()]
+        self.diff = SimpleNamespace(to_insert=[], to_delete=[])
 
         async def _enqueue(_session, event, *, exchange, routing_key):  # noqa: ANN001, ANN202
             self.published.append((event.model_dump(), routing_key))
 
         async def _select_rules(_session, _workspace_id, _discipline, _rule_ids, _changed_tables):  # noqa: ANN001, ANN202
-            return [_rule()]
+            return self.rules
 
         async def _evaluate(_session, _condition, _context):  # noqa: ANN001, ANN202
             self.evaluated.append("evaluate")
@@ -116,7 +122,7 @@ class _RunnerTestCase(IsolatedAsyncioTestCase):
 
         async def _diff_and_apply(_session, rule, _results, _run_id, **_kwargs):  # noqa: ANN001, ANN003, ANN202
             self.diffed.append(rule.slug)
-            return SimpleNamespace(to_insert=[], to_delete=[])
+            return self.diff
 
         async def _grid(_session, _workspace_id, **_kwargs):  # noqa: ANN001, ANN003, ANN202
             return None
@@ -182,6 +188,38 @@ class DeferralTests(_RunnerTestCase):
         run = await self._run(self._session("trusted"), achievement.EvaluationRunTrigger.manual)
 
         self._assert_inline(run)
+
+
+class RarityInvalidationTests(_RunnerTestCase):
+    """A run moves the ``ACHIEVEMENTS`` generation exactly when it changed somebody's awards."""
+
+    async def _moved(self) -> bool:
+        before = await cache_generations.current(user_cache.ACHIEVEMENTS)
+        try:
+            await self._run(self._session("verified"), achievement.EvaluationRunTrigger.parse_complete)
+        finally:
+            self.moved = await cache_generations.current(user_cache.ACHIEVEMENTS) != before
+        return self.moved
+
+    async def test_a_run_that_changed_nothing_keeps_the_cached_rarity(self) -> None:
+        self.assertFalse(await self._moved())
+        self.assertEqual(["captain"], self.diffed)
+
+    async def test_a_run_that_created_or_removed_awards_misses_it(self) -> None:
+        for diff in ({"to_insert": [{}], "to_delete": []}, {"to_insert": [], "to_delete": [1]}):
+            self.diff = SimpleNamespace(**diff)
+            self.assertTrue(await self._moved(), diff)
+
+    async def test_a_run_that_died_after_a_committed_rule_misses_it(self) -> None:
+        self.rules = [_rule(), _rule()]
+        self.diff = SimpleNamespace(to_insert=[{}], to_delete=[])
+        lost = sa_exc.InterfaceError("SELECT 1", {}, Exception("connection is closed"))
+        with (
+            patch.object(runner, "evaluate", AsyncMock(side_effect=[set(), lost])),
+            self.assertRaises(sa_exc.InterfaceError),
+        ):
+            await self._moved()
+        self.assertTrue(self.moved)
 
 
 class ResumeTests(_RunnerTestCase):

@@ -24,6 +24,7 @@ from shared.services.encounter.participants import MemberSnapshot, active_teams,
 from shared.services.realtime import Resource, Scope, emit
 from shared.services.stats_evidence import capture_stats_evidence, owner_scopes, stage_stats_evidence
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
+from shared.services.user_cache import ACHIEVEMENTS, invalidate_after_commit
 from src import schemas
 from src.services.bracket.advancement import reset_downstream
 from src.services.bracket.swiss_state import remove_swiss_bye_round
@@ -766,6 +767,8 @@ class AdminEncounterService:
             entity_id=encounter_id,
         )
         await session.commit()
+        # Its awards went by cascade, and ``tournament.encounters`` alone does not reach their rarity.
+        await invalidate_after_commit(ACHIEVEMENTS)
 
     @staticmethod
     async def _round_has_other_encounters(

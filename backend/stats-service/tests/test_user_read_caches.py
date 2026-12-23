@@ -24,6 +24,8 @@ sys.path.insert(0, str(backend_root / "stats-service"))
 
 
 flows = importlib.import_module("src.services.user.service")
+statistics_service = importlib.import_module("src.services.statistics.service")
+achievement_queries = importlib.import_module("src.services.achievement_reads.queries")
 enums = importlib.import_module("shared.core.enums")
 pagination = importlib.import_module("shared.core.pagination")
 user_cache = importlib.import_module("shared.services.user_cache")
@@ -143,6 +145,80 @@ class TournamentRanksCacheTests(_CacheTestBase):
         await self.read(43)
         await user_cache.invalidate_user_caches(5)
         self.assertEqual(2, await self.read(42) + await self.read(43))
+
+
+class RecordsCacheTests(_CacheTestBase):
+    """The all-time records are computed once and again only after a write that can move them."""
+
+    async def asyncSetUp(self) -> None:
+        await super().asyncSetUp()
+        self.compute = AsyncMock(return_value=None)
+        empty = AsyncMock(return_value=None)
+        queries = SimpleNamespace(
+            get_win_streak=self.compute,
+            get_biggest_upset=empty,
+            get_underdog_champion=empty,
+            get_closest_final=empty,
+            get_map_stat_records=AsyncMock(return_value=[]),
+            get_most_mvps=empty,
+            get_longest_map=empty,
+        )
+        patcher = patch.object(statistics_service.StatisticsQueries, "of", return_value=queries)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def read(self, discipline: str | None = "overwatch", workspace_id: int | None = None) -> int:
+        """Read the records; how many times they were computed."""
+        before = self.compute.await_count
+        await statistics_service.statistics.get_records(object(), discipline=discipline, workspace_id=workspace_id)
+        return self.compute.await_count - before
+
+    async def test_each_game_and_workspace_has_its_own_records(self) -> None:
+        scopes = [("overwatch", None), ("overwatch", 1), ("lol", None), (None, None), (None, 1)]
+        self.assertEqual([1] * 5, [await self.read(*scope) for scope in scopes])
+        self.assertEqual([0] * 5, [await self.read(*scope) for scope in scopes])
+
+    async def test_a_match_a_tournament_or_a_user_edit_recomputes_them(self) -> None:
+        await self.read()
+        for resource in (
+            Resource.TOURNAMENT_ENCOUNTERS,
+            Resource.TOURNAMENT_STANDINGS,
+            Resource.TOURNAMENT_TEAMS,
+            Resource.TOURNAMENT_STRUCTURE,
+            Resource.TOURNAMENT_DETAIL,
+            Resource.TOURNAMENT_STAGES,
+        ):
+            await _tournament_write(resource)
+            self.assertEqual((1, 0), (await self.read(), await self.read()), resource)
+        await user_cache.invalidate_user_caches(5)
+        self.assertEqual((1, 0), (await self.read(), await self.read()))
+        await _tournament_write(Resource.TOURNAMENT_REGISTRATIONS)
+        self.assertEqual(0, await self.read())
+
+
+class RarityCacheTests(_CacheTestBase):
+    """One rarity map per workspace, rebuilt when rosters, users or awards change and not by new standings."""
+
+    async def read(self) -> int:
+        """Read the map; how many statements that took."""
+        session = SimpleNamespace(execute=AsyncMock(return_value=SimpleNamespace(all=lambda: [(1, 0.5)])))
+        rarity = await achievement_queries.queries._get_rarity_map(session, workspace_id=1)
+        self.assertEqual({1: 0.5}, rarity)
+        return session.execute.await_count
+
+    async def test_only_a_write_it_counts_rebuilds_the_map(self) -> None:
+        self.assertEqual((1, 0), (await self.read(), await self.read()))
+        await _tournament_write(Resource.TOURNAMENT_STANDINGS, Resource.TOURNAMENT_ENCOUNTERS)
+        self.assertEqual(0, await self.read())
+        # A balancer export; an admin's roster edit or a deleted tournament; a merge; an award, override or rule.
+        for write in (
+            _tournament_write(Resource.TOURNAMENT_TEAMS),
+            _tournament_write(Resource.TOURNAMENT_STRUCTURE),
+            user_cache.invalidate_user_caches(5),
+            user_cache.invalidate_after_commit(user_cache.ACHIEVEMENTS),
+        ):
+            await write
+            self.assertEqual((1, 0), (await self.read(), await self.read()))
 
 
 class CharactersCacheTests(_CacheTestBase):
