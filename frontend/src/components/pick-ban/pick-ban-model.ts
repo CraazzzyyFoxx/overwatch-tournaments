@@ -115,7 +115,7 @@ export interface SeriesMatchLike {
 /**
  * One proven `Match` row per 1-based position. A null map ID means the
  * game's map was not expanded; the row must still name its exact position.
- * Unbound observations remain separate history, even on the same map.
+ * An unbound log names no position, even on the same map.
  */
 export function seriesMatchesByPosition<T extends SeriesMatchLike>(
   matches: T[],

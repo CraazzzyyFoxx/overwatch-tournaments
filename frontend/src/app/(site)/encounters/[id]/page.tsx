@@ -30,7 +30,7 @@ import { getEncounterState } from "@/lib/encounter/status";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import EncounterHeader, { type EncounterHeaderFact } from "./components/EncounterHeader";
 import EncounterMapRow from "./components/EncounterMapRow";
-import EncounterHistory from "./components/EncounterHistory";
+import LobbyMaps from "./components/LobbyMaps";
 import EncounterWatch from "./components/EncounterWatch";
 import EncounterRosterPanel from "@/components/match/EncounterRosterPanel";
 import EncounterSeriesStats from "./components/EncounterSeriesStats";
@@ -43,7 +43,8 @@ import {
   buildSeriesSlots,
   formatCloseness,
   formatSeriesClock,
-  getSeriesSeconds
+  getSeriesSeconds,
+  looseSlots
 } from "@/lib/encounter/detail";
 import { mapWithModeName } from "@/lib/catalog/mode";
 import { EncounterCrumbs } from "@/components/match/EncounterCrumbs";
@@ -154,20 +155,22 @@ const EncounterPage = async (props: {
   const tournamentGrid = encounter.tournament?.division_grid_version ?? null;
 
   const observations = encounter.matches ?? [];
-  const hasUnboundHistory = observations.some((match) => match.map_index == null);
   const slots = buildSeriesSlots(encounter);
+  const loose = looseSlots(encounter);
   // A position counts as played once it has a RESULT or a parsed log: a scrim
   // writes no `Match` rows at all, and a log can land before the captains
   // confirm.
-  const playedSlots = slots.filter(
-    (slot) => slot.match != null || acceptedScore(slot.game, encounter.teams) != null
-  );
+  const playedSlots = [
+    ...slots.filter((slot) => slot.match != null || acceptedScore(slot.game, encounter.teams) != null),
+    ...loose
+  ];
   // The map on air gets its row even before anything is recorded on it; every
   // other empty position is one line under the list, not a ghost row each.
-  const listedSlots = slots.filter((slot) => playedSlots.includes(slot) || slot.isLive);
-  const unplayedCount = slots.length - listedSlots.length;
+  const listedSlots = [...slots, ...loose].filter((slot) => playedSlots.includes(slot) || slot.isLive);
+  // A loose log was played on one of the empty positions.
+  const unplayedCount = Math.max(0, slots.length - listedSlots.length);
   // Every parsed map in order: each row's scoreboard dialog switches between them.
-  const series = slots.flatMap((slot) =>
+  const series = listedSlots.flatMap((slot) =>
     slot.match == null
       ? []
       : [{ index: slot.index, matchId: slot.match.id, summary: slot.match, game: slot.game, score: slot.parsedScore }]
@@ -193,7 +196,7 @@ const EncounterPage = async (props: {
   const withStats = observations.length > 0;
 
   const visible: Record<EncounterTab, boolean> = {
-    overview: listedSlots.length > 0 || hasUnboundHistory,
+    overview: listedSlots.length > 0,
     players: withStats || seatOne?.team != null || seatTwo?.team != null,
     pregame: hasPregame
   };
@@ -213,10 +216,6 @@ const EncounterPage = async (props: {
   ).find(([, value]) => value);
   // A stat with nothing to say is left out rather than printed as a dash.
   const facts: EncounterHeaderFact[] = [
-    // The score and the list below count the maps; only observations no map is bound to need a count of their own.
-    ...(hasUnboundHistory
-      ? [{ label: t("encounters.detail.statObservations"), value: String(observations.length) }]
-      : []),
     ...(seriesClock
       ? [
           {
@@ -311,7 +310,7 @@ const EncounterPage = async (props: {
               <Card className="flex flex-col divide-y divide-[color:var(--aqt-overlay-border)] overflow-hidden">
                 {listedSlots.map((slot) => (
                   <EncounterMapRow
-                    key={slot.index}
+                    key={slot.index ?? `log-${slot.match?.id}`}
                     slot={slot}
                     names={names}
                     teams={encounter.teams}
@@ -321,15 +320,13 @@ const EncounterPage = async (props: {
                 ))}
                 {unplayedCount > 0 ? (
                   <p className="px-4.5 py-3 font-[family-name:var(--aqt-data)] text-label text-[color:var(--aqt-fg-faint)]">
-                    {t(hasUnboundHistory ? "encounters.history.slotsWithoutBinding" : "encounters.detail.mapsUnplayed", { count: unplayedCount })}
+                    {t("encounters.detail.mapsUnplayed", { count: unplayedCount })}
                   </p>
                 ) : null}
               </Card>
             </section>
 
             <EncounterWatch encounterId={encounter.id} />
-
-            <EncounterHistory matches={observations} />
 
             {playedSlots.length > 0 || withStats ? (
               <section aria-label={t("encounters.detail.seriesStats")}>
@@ -499,7 +496,8 @@ const FfaLobbyPage = async ({ encounter }: Readonly<{ encounter: Encounter }>) =
           )}
         </Card>
       </section>
-      <EncounterHistory matches={encounter.matches ?? []} />
+
+      <LobbyMaps encounter={encounter} />
     </div>
   );
 };

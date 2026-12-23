@@ -7,7 +7,8 @@ import {
   formatCloseness,
   formatSeriesClock,
   getSeriesSeconds,
-  getSeriesVerdict
+  getSeriesVerdict,
+  looseSlots
 } from "@/lib/encounter/detail";
 import { duelWinner } from "@/lib/encounter/seats";
 
@@ -137,6 +138,27 @@ describe("buildSeriesSlots", () => {
     expect(slots[0].match).toBeNull();
     expect(getSeriesSeconds(value)).toBe(1800);
     expect(value.matches.map((row) => row.id)).toEqual([7, 8, 9]);
+  });
+
+  it("lists the logs no position claims in the order they were started, without a number", () => {
+    const log = (id: number, log_name: string, map_index: number | null = null) => ({
+      ...match(id, 2, 1),
+      map_index,
+      log_name
+    });
+    const slots = looseSlots(
+      encounter({
+        matches: [
+          log(7, "Log-2024-06-08-19-07-38.txt"),
+          log(8, "Log-2024-06-08-18-28-12.txt"),
+          log(9, "Log-2024-06-08-18-00-00.txt", 1),
+          log(10, "Log-2024-06-08-18-58-03.txt")
+        ]
+      })
+    );
+    expect(slots.map((slot) => slot.match?.id)).toEqual([8, 10, 7]);
+    expect(slots.every((slot) => slot.index === null && slot.winner === null)).toBe(true);
+    expect(slots[0].parsedScore).toEqual({ one: 2, two: 1 });
   });
 
   it("keeps sparse proven positions without filling gaps from historical rows", () => {
