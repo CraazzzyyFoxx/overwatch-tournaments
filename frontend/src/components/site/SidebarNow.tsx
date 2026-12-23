@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
+import { tournamentSize } from "@/components/tournaments/TournamentFacts";
 import Image from "@/components/ui/image";
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
 import { useFormatter } from "@/lib/datetime/client";
@@ -73,9 +74,9 @@ export function SidebarNow() {
       ? format.dateTime(start, { day: "numeric", month: "short", timeZone: "UTC" })
       : null,
     variant === "live"
-      ? t("nav.activeEvents.participants", { count: tournament.participants_count ?? 0 })
+      ? tournamentSize(tournament, t)[0]
       : t("nav.activeEvents.registrations", { count: tournament.registrations_count ?? 0 })
-  ].filter((fact) => fact !== null);
+  ].filter(Boolean);
   const picture = tournament.cover_image_url ?? tournament.logo_url;
 
   return (

@@ -2,7 +2,7 @@ import type { useTranslations } from "next-intl";
 
 import { BUILTIN_ANSWER_LABELS } from "@/components/balancer/registrations/_components/registrationColumnCells";
 import { BUILTIN_STATUS_MESSAGE_KEYS } from "@/lib/registration/balancer-statuses";
-import type { AdmissionDecision, StatusMeta } from "@/types/registration.types";
+import type { AdmissionDecision } from "@/types/registration.types";
 
 /** The `registrationsAdmin` translator the table hands to its column and row-action builders. */
 export type RegistrationsTranslator = ReturnType<typeof useTranslations<"registrationsAdmin">>;
@@ -13,20 +13,6 @@ type StatusMessageKey = Parameters<RegistrationsTranslator>[0];
 export function builtinStatusName(value: string, t: RegistrationsTranslator): string {
   const keys = BUILTIN_STATUS_MESSAGE_KEYS[value];
   return keys ? t(`status.${keys.label}` as StatusMessageKey) : value;
-}
-
-/**
- * The status chip's meta with a built-in status named in the UI language. A workspace's own status
- * keeps the name and description the organizer gave it.
- */
-export function localizedStatusMeta(meta: StatusMeta, t: RegistrationsTranslator): StatusMeta {
-  const keys = meta.is_builtin ? BUILTIN_STATUS_MESSAGE_KEYS[meta.value] : undefined;
-  if (!keys) return meta;
-  return {
-    ...meta,
-    name: t(`status.${keys.label}` as StatusMessageKey),
-    description: t(`status.${keys.description}` as StatusMessageKey)
-  };
 }
 
 const TRANSLATED_ANSWER_KEYS = {

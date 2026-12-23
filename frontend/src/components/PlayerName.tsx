@@ -81,10 +81,11 @@ const PlayerName = ({
   return (
     <div className={cn("min-w-0 text-base", className)}>
       {link && display.canonical ? (
-        // Hover/focus prefetch: a roster or a player index renders dozens of these at once.
+        // Hover/focus prefetch: a roster or a player index renders dozens of these at once. The target reaches 3px past
+        // the line on both sides: 24px over the smallest text a name is set in.
         <HoverPrefetchLink
           href={`/users/${getPlayerSlug(display.canonical)}`}
-          className="block min-w-0 transition-colors hover:text-[color:var(--aqt-teal)]"
+          className="-my-0.75 block min-w-0 py-0.75 transition-colors hover:text-[color:var(--aqt-teal)]"
         >
           {label}
         </HoverPrefetchLink>

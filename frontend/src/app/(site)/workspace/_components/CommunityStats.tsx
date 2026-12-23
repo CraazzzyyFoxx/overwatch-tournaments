@@ -173,9 +173,17 @@ async function ActivityColumn({ history }: Readonly<{ history: TournamentStatist
         {rows.map((row, index) => (
           <span
             key={row.id}
-            className={`${BAR_CLASS} ${rows.length <= NAMED ? "min-w-0 truncate" : "overflow-visible whitespace-nowrap"} text-center font-[family-name:var(--aqt-data)] text-label font-medium leading-tight tabular-nums text-[color:var(--aqt-fg-dim)]`}
+            className={`${BAR_CLASS} overflow-visible text-center font-[family-name:var(--aqt-data)] text-label font-medium leading-tight tabular-nums text-[color:var(--aqt-fg-dim)]`}
           >
-            {rows.length <= NAMED ? row.name : index % every === 0 || index === rows.length - 1 ? shortLabel(row.name, index) : ""}
+            {rows.length <= NAMED ? (
+              // A phone's column is narrower than a word: the short label stands in there.
+              <>
+                <span className="sm:hidden">{shortLabel(row.name, index)}</span>
+                <span className="text-balance max-sm:hidden">{row.name}</span>
+              </>
+            ) : index % every === 0 || index === rows.length - 1 ? (
+              <span className="whitespace-nowrap">{shortLabel(row.name, index)}</span>
+            ) : null}
           </span>
         ))}
       </div>

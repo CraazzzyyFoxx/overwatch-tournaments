@@ -6,6 +6,8 @@ import { AchievementRarity } from "@/types/achievement.types";
 import { CARD_HEAD_LINK, CardSurface } from "@/components/profile/atoms";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { classifyRarity, rarityVarClass, type Rarity } from "@/lib/achievements/rarity";
+import { getFormatter } from "@/lib/datetime/server";
+import { formatPercent } from "@/lib/format";
 
 interface Props {
   achievements: AchievementRarity[];
@@ -30,7 +32,7 @@ const OverviewAchievementsPreview = async ({ achievements, userSlug, limit = DEF
   const unlocked = achievements.filter((a) => a.count > 0);
   if (unlocked.length === 0) return null;
 
-  const t = await getTranslations();
+  const [t, format] = await Promise.all([getTranslations(), getFormatter()]);
 
   // Rarest first (lower fraction = rarer), then most-earned.
   const top = [...unlocked]
@@ -63,7 +65,7 @@ const OverviewAchievementsPreview = async ({ achievements, userSlug, limit = DEF
                     {rarityLabel}
                   </Eyebrow>
                   <span className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">
-                    {(ach.rarity * 100).toFixed(2)}%
+                    {formatPercent(format, ach.rarity, 2)}
                   </span>
                 </div>
               </div>

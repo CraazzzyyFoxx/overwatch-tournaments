@@ -76,7 +76,7 @@ const TournamentsFilters = ({
        toolbar row again. Below `md` every control is 40px: the 32px toolbar
        row is under the touch minimum. */
     <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
-      <div className="flex items-center gap-x-5 gap-y-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
+      <div className="scroll-more flex items-center gap-x-5 gap-y-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0">
         <div
           role="group"
           aria-label={t("common.status")}
@@ -152,7 +152,7 @@ const TournamentsFilters = ({
           aria-label={t("tournamentsList.view.label")}
           variant="pill"
           size="sm"
-          className="max-md:hidden"
+          className="max-lg:hidden"
         >
           <ToggleGroupItem value="cards">
             <LayoutGrid aria-hidden width={14} height={14} />

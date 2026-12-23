@@ -37,9 +37,9 @@ export function RoleIntake({
     .filter((row) => row.need > 0);
 
   return (
-    <aside
+    <section
       aria-label={t("overview.field.title")}
-      className="rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-bg)_78%,transparent)] p-4 backdrop-blur-md"
+      className="rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-bg)_84%,transparent)] p-4 backdrop-blur-md"
     >
       <p className="flex items-baseline justify-between gap-3">
         <span className="text-caption text-[color:var(--aqt-fg-muted)]">
@@ -85,6 +85,6 @@ export function RoleIntake({
             .join(", ")
         })}
       </p>
-    </aside>
+    </section>
   );
 }

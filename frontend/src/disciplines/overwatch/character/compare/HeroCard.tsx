@@ -121,14 +121,14 @@ export default function HeroCard({
         />
         <Fact
           label={t("users.heroesCompare.hero.bestKd")}
-          value={bestKd ? COL.kd.formatValue(bestKd.kd) : "—"}
+          value={bestKd ? COL.kd.formatValue(format, bestKd.kd) : "—"}
           sub={bestKd ? <PersonLabel display={bestKd.display} className="block" /> : undefined}
         />
       </div>
 
       <div className="relative flex flex-col gap-2.5">
         <Eyebrow>{t("users.heroesCompare.hero.rankBy")}</Eyebrow>
-        <div className="-mx-5 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
+        <div className="scroll-more -mx-5 flex gap-1.5 overflow-x-auto px-5 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0 [&::-webkit-scrollbar]:hidden">
           {columnKeys.map((key, i) => {
             const active = i === sortIndex;
             return (

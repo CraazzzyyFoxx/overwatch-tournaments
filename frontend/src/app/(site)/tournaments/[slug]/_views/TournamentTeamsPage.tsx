@@ -154,7 +154,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
                   onValueChange={(value) => setParams({ q: value || null })}
                   label={t("tournamentDetail.teams.searchLabel")}
                   placeholder={t("tournamentDetail.teams.searchPlaceholder")}
-                  containerClassName="w-[12.5rem]"
+                  containerClassName="w-full sm:w-[12.5rem]"
                   className="py-1"
                 />
                 <Select
@@ -167,7 +167,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
                   <SelectTrigger
                     aria-label={t("tournamentDetail.sortTeams")}
                     size="sm"
-                    className="w-[12.5rem]"
+                    className="min-w-0 flex-1 sm:w-[12.5rem] sm:flex-none"
                   >
                     <SelectValue />
                   </SelectTrigger>
@@ -246,7 +246,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
               onReset={() => setParams({ group: null, q: null })}
             />
           ) : view === "cards" ? (
-            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <div className="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
               {visibleTeams.map((team) => {
                 const matched =
                   needle === ""

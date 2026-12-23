@@ -178,7 +178,7 @@ async function CommunityCard({
 
         {shown ? (
           <div className="mt-3.5 border-t border-[color:var(--aqt-border)] pt-3">
-            <p className="truncate text-ui font-semibold">{shown.name}</p>
+            <p className="text-pretty text-ui font-semibold">{shown.name}</p>
             <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
               {active ? (
                 closes ? (

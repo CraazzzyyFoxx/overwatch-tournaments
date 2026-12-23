@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConditionFlowEditor } from "@/components/admin/achievements/ConditionFlowEditor";
+import { formatterFor } from "@/lib/datetime/formatter";
 import type { ConditionTypeInfo } from "@/types/admin.types";
 
 declare global {
@@ -24,6 +25,7 @@ vi.mock("next-intl", async (importOriginal) => {
       actual.createTranslator({ locale: "en", messages: en, namespace: namespace as never })
   };
 });
+vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => formatterFor("en", "UTC") }));
 vi.mock("@/services/admin.service", () => ({ default: { getConditionTypes } }));
 vi.mock("@/stores/workspace.store", () => ({
   useWorkspaceStore: (select: (state: { currentWorkspaceId: number }) => unknown) => select({ currentWorkspaceId: 7 })

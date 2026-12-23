@@ -34,14 +34,16 @@ export default function AchievementConditionFlow({
   const t = useTranslations();
   const { leafLabel, leafLine } = useConditionText(tree, discipline, axis);
 
-  const labels = useMemo(
-    () => ({
+  const labels = useMemo(() => {
+    // The sentences' own headings ("Все условия:"), which introduce a list there and stand alone here.
+    const operatorName = (op: string) =>
+      t(`achievements.conditionText.group.${op.toLowerCase()}` as never).replace(/:$/, "");
+    return {
       outlineTitle: t("achievements.conditionText.diagram.outlineTitle"),
-      outlineGroup: (path: string, op: string) =>
-        t("achievements.conditionText.diagram.outlineGroup", { path, op }),
-    }),
-    [t]
-  );
+      outlineGroup: (path: string, op: string) => `${path} ${operatorName(op)}`,
+      operatorName
+    };
+  }, [t]);
 
   return (
     <div className="mt-5">

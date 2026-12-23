@@ -80,20 +80,23 @@ export function UsersIndexFilters({
     controls.hasActiveFilters || minEncounters !== DEFAULT_MIN_ENCOUNTERS;
 
   return (
-    <div className="z-30 -mx-4 bg-[color:var(--aqt-bg)]/95 px-4 py-2 backdrop-blur md:sticky md:top-[var(--aqt-header-h)] md:-mx-6 md:px-6 xl:-mx-10 xl:px-10">
+    <div
+      data-pinned=""
+      className="z-30 -mx-4 bg-[color:var(--aqt-bg)]/95 px-4 py-2 backdrop-blur md:sticky md:top-[var(--aqt-header-h)] md:-mx-6 md:px-6 xl:-mx-10 xl:px-10"
+    >
       <div className="flex flex-col gap-2.5 md:flex-row md:flex-wrap md:items-center md:gap-2">
         {allGames ? (
           <GameFilterHint className="shrink-0" />
         ) : showsRoles(ontology) ? (
           <FilterChipGroup
             label={t("users.list.filters.roleGroup")}
-            className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0"
+            className="scroll-more flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:mx-0 md:flex-wrap md:overflow-visible md:px-0 md:pb-0"
           >
             {roleChips.map((chip) => (
               <FilterChip
                 key={chip.value ?? "all"}
                 active={role === chip.value}
-                count={chip.count}
+                count={chip.count === undefined ? undefined : format.number(chip.count)}
                 onClick={() => controls.setRole(chip.value)}
                 className="shrink-0"
               >
@@ -171,7 +174,7 @@ export function UsersIndexFilters({
           value={view}
           onValueChange={(next) => next && controls.setView(next as ViewMode)}
           aria-label={t("users.list.a11y.viewMode")}
-          className="max-md:hidden"
+          className="max-lg:hidden"
         >
           <ToggleGroupItem value="table">
             <Table2 aria-hidden width={14} height={14} />

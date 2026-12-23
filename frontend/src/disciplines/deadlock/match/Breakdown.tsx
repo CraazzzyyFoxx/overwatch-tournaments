@@ -285,9 +285,9 @@ function CarryRow({ team, code }: Readonly<{ team: DlTeam; code: string }>) {
     .filter((entry) => entry.value > 0)
     .sort((a, b) => b.value - a.value)
     .map((entry) => ({ ...entry, share: total > 0 ? entry.value / total : 0 }));
-  const pct = (share: number) => Math.round(share * 100);
+  const pct = (share: number) => text(share, "pct");
   const nameOf = (player: DlPlayer) => player.display.name;
-  const summary = shares.map(({ player, share }) => `${nameOf(player)} ${pct(share)}%`);
+  const summary = shares.map(({ player, share }) => `${nameOf(player)} ${pct(share)}`);
   return (
     <div
       role="img"
@@ -302,7 +302,7 @@ function CarryRow({ team, code }: Readonly<{ team: DlTeam; code: string }>) {
             return (
               <span
                 key={player.memberId}
-                title={`${nameOf(player)}: ${text(value, "int")} · ${pct(share)}%`}
+                title={`${nameOf(player)}: ${text(value, "int")} · ${pct(share)}`}
                 className="block min-w-0 overflow-hidden whitespace-nowrap rounded-sm px-2 text-label font-semibold leading-6"
                 style={{
                   width: `${share * 100}%`,
@@ -311,7 +311,7 @@ function CarryRow({ team, code }: Readonly<{ team: DlTeam; code: string }>) {
                 }}
               >
                 {share >= 0.2 ? <span className="hidden sm:inline">{`${nameOf(player)}\u00a0`}</span> : null}
-                {share >= 0.09 ? `${pct(share)}%` : null}
+                {share >= 0.09 ? pct(share) : null}
               </span>
             );
           })}
@@ -365,7 +365,7 @@ function SoulsSources({ teams }: Readonly<{ teams: readonly [DlTeam, DlTeam] }>)
               const total = split.reduce((sum, part) => sum + part.value, 0);
               const summary = split
                 .filter((part) => part.value > 0)
-                .map((part) => `${label(part.key)} ${Math.round((part.value / total) * 100)}%`)
+                .map((part) => `${label(part.key)} ${text(part.value / total, "pct")}`)
                 .join(", ");
               return (
                 <li key={player.memberId} className="grid grid-cols-[3px_22px_minmax(0,9rem)_minmax(0,1fr)] items-center gap-x-2.5">
@@ -378,7 +378,7 @@ function SoulsSources({ teams }: Readonly<{ teams: readonly [DlTeam, DlTeam] }>)
                           part.value > 0 ? (
                             <span
                               key={part.key}
-                              title={`${label(part.key)}: ${text(part.value, "int")} · ${Math.round((part.value / total) * 100)}%`}
+                              title={`${label(part.key)}: ${text(part.value, "int")} · ${text(part.value / total, "pct")}`}
                               className="block h-full"
                               style={{ width: `${(part.value / total) * 100}%`, background: part.color }}
                             />

@@ -11,6 +11,8 @@ describe("groupDisplayName", () => {
   it("leaves a name the organizer already spelled out alone", () => {
     expect(groupDisplayName("Группа А", "Group")).toBe("Группа А");
     expect(groupDisplayName("Upper", "Group")).toBe("Upper");
+    // A stage may stand where a group does: its abbreviation is not a group's letter.
+    expect(groupDisplayName("DE", "Группа")).toBe("DE");
   });
 });
 

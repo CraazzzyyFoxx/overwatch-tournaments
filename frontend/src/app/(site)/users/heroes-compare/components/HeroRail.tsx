@@ -68,7 +68,7 @@ export default function HeroRail({
                 {label}
                 <span className="font-semibold tabular-nums tracking-normal text-[color:var(--aqt-fg-faint)]">{list.length}</span>
               </Eyebrow>
-              <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
+              <div className="scroll-more -mx-4 flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:flex-wrap md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
                 {list.map((hero) => {
                   const selected = hero.id === selectedId;
                   return (

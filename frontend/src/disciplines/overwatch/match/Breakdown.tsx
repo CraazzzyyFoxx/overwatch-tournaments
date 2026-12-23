@@ -13,6 +13,7 @@ import Image from "@/components/ui/image";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useHeroClass } from "@/disciplines/overwatch/character/classes";
 import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import type { MatchWithStats } from "@/types/encounter.types";
@@ -580,9 +581,9 @@ function CarryRow({
   const t = useTranslations();
   const format = useFormatter();
   const { shares, total } = carryShares(team, round, name);
-  const pct = (share: number) => Math.round(share * 100);
+  const pct = (share: number) => formatPercent(format, share);
   const nameOf = (player: MatchStatsPlayer) => player.display.name;
-  const summary = shares.map(({ player, share }) => `${nameOf(player)} ${pct(share)}%`);
+  const summary = shares.map(({ player, share }) => `${nameOf(player)} ${pct(share)}`);
   return (
     <div
       role="img"
@@ -598,7 +599,7 @@ function CarryRow({
             return (
               <span
                 key={player.workspace_member_id}
-                title={`${nameOf(player)}: ${formatStat(name, value, format)} · ${pct(share)}%`}
+                title={`${nameOf(player)}: ${formatStat(name, value, format)} · ${pct(share)}`}
                 className="block min-w-0 overflow-hidden whitespace-nowrap rounded-sm px-2 text-label font-semibold leading-6"
                 style={{
                   width: `${share * 100}%`,
@@ -607,7 +608,7 @@ function CarryRow({
                 }}
               >
                 {label === "full" ? <span className="hidden sm:inline">{`${nameOf(player)}\u00a0`}</span> : null}
-                {label === "none" ? null : `${pct(share)}%`}
+                {label === "none" ? null : pct(share)}
               </span>
             );
           })}

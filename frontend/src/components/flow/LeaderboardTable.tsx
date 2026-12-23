@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import {
   Table,
@@ -130,20 +131,19 @@ function DayCellView({
     >
       <Tooltip open={open} onOpenChange={setOpen}>
         <TooltipTrigger asChild>
-          <button
-            type="button"
+          <RowButton
             // A tap has no hover or focus to open the tooltip, so the click toggles it (and skips Radix's own close).
             onClick={(event) => {
               event.preventDefault();
               setOpen((was) => !was);
             }}
-            className="inline-flex min-h-9 w-full items-center justify-end gap-1.5 px-2 py-1 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring pointer-coarse:min-h-11"
+            className="flex min-h-9 items-center justify-end gap-1.5 px-2 py-1 pointer-coarse:min-h-11"
           >
             {cell.counted ? <Check aria-hidden className="size-3.5 shrink-0 text-primary" /> : null}
             <span className={cn("aqt-tnum text-sm", cell.counted && "font-semibold text-foreground")}>{cell.score}</span>
             <span className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">#{cell.place}</span>
             <span className="sr-only">{counted}</span>
-          </button>
+          </RowButton>
         </TooltipTrigger>
         <TooltipContent side="top" className="space-y-1">
           <p className="font-semibold">
@@ -244,7 +244,7 @@ export function LeaderboardTable({
             onValueChange={(value) =>
               apply({ ...view, query: text, role: value === NO_ROLE_PARAM ? null : value })
             }
-            className="max-w-full overflow-x-auto"
+            className="scroll-more max-w-full overflow-x-auto"
           >
             {table.roles.map((role) => (
               <ToggleGroupItem

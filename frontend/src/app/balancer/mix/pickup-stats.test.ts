@@ -147,18 +147,20 @@ describe("mergeMixStats", () => {
     ]);
 
     expect(joined).toMatchObject({ streak: 10, streakOpen: true });
-    expect(formatStreak(joined.streak, joined.streakOpen)).toBe("W10+");
+    expect(formatStreak(joined.streak, (kind) => kind.toUpperCase(), joined.streakOpen)).toBe("W10+");
   });
 });
 
 describe("formatStreak", () => {
-  it("reads a run as its direction and length", () => {
-    expect(formatStreak(3)).toBe("W3");
-    expect(formatStreak(-2)).toBe("L2");
+  const letter = (kind: "w" | "l") => ({ w: "В", l: "П" })[kind];
+
+  it("reads a run as its direction and length, in the reader's letters", () => {
+    expect(formatStreak(3, letter)).toBe("В3");
+    expect(formatStreak(-2, letter)).toBe("П2");
   });
 
   it("has nothing to show once a run is broken", () => {
-    expect(formatStreak(0)).toBeNull();
+    expect(formatStreak(0, letter)).toBeNull();
   });
 });
 

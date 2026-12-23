@@ -21,8 +21,9 @@ const PER_PAGE = 30;
 
 const ROW =
   "grid grid-cols-[34px_1fr_auto] items-center gap-3.5 border-b border-[color:var(--aqt-border)] px-4.5 py-2.75 transition-colors last:border-b-0 hover:bg-[color:var(--aqt-overlay-2)]";
+/** A 24px target over a 16px line. */
 const META_LINK =
-  "inline-flex items-center gap-1.5 text-[color:var(--aqt-fg-muted)] transition-colors hover:text-[color:var(--aqt-teal)] [&_svg]:shrink-0 [&_svg]:opacity-65";
+  "-my-1 inline-flex min-h-6 min-w-0 items-center gap-1.5 text-[color:var(--aqt-fg-muted)] transition-colors hover:text-[color:var(--aqt-teal)] [&_svg]:shrink-0 [&_svg]:opacity-65";
 
 const AchievementUsers = ({ achievement, scope }: { achievement: Achievement; scope: StatsScope }) => {
   const t = useTranslations();
@@ -68,7 +69,7 @@ const AchievementUsers = ({ achievement, scope }: { achievement: Achievement; sc
               <div className="min-w-0">
                 <PlayerName display={canonicalDisplay(earned.user.name)} />
                 {(earned.last_tournament || earned.last_match) && (
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-label text-[color:var(--aqt-fg-dim)]">
+                  <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-label text-[color:var(--aqt-fg-dim)]">
                     {earned.last_tournament ? (
                       <Link href={`/tournaments/${earned.last_tournament.id}`} className={META_LINK}>
                         <Trophy size={12} aria-hidden />

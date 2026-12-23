@@ -99,7 +99,7 @@ export function PlayerCard({
             {user.best_placement ? (
               <PlaceBadge place={user.best_placement} />
             ) : (
-              <span className="text-[color:var(--aqt-fg-faint)]">-</span>
+              <span className="text-[color:var(--aqt-fg-faint)]">—</span>
             )}
           </div>
         </div>
@@ -156,7 +156,7 @@ export function UsersCatalogView({
           onAction={() => catalogQuery.refetch()}
         />
       ) : catalogQuery.isPending ? (
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (
             <Skeleton key={`card-skeleton-${index}`} className="h-44 rounded-xl" />
           ))}
@@ -171,7 +171,7 @@ export function UsersCatalogView({
                   {bucket.count}
                 </span>
               </h2>
-              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {bucket.users.map((entry) => (
                   <PlayerCard
                     key={entry.id}

@@ -4,6 +4,8 @@ import { useTranslations } from "next-intl";
 
 import { SummaryCellBox } from "@/components/profile/atoms";
 import type { SlotProps } from "@/disciplines/types";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatDecimal } from "@/lib/format";
 import type { UserTournamentEntry } from "@/types/user.types";
 
 import { resolveMvpPlacement } from "../match/mvp";
@@ -29,8 +31,14 @@ export const avgMvpPlacement = (entries: Pick<UserTournamentEntry, "encounters">
 /** Overwatch's "avg MVP" cell of a tournament dossier's summary strip (the `tournamentSummary` slot). */
 const AvgMvpCell = ({ entries }: SlotProps["tournamentSummary"]) => {
   const t = useTranslations();
+  const format = useFormatter();
   const avg = avgMvpPlacement(entries);
-  return <SummaryCellBox label={t("users.tournaments.dossier.summary.avgMvp")} value={avg != null ? avg.toFixed(1) : "—"} />;
+  return (
+    <SummaryCellBox
+      label={t("users.tournaments.dossier.summary.avgMvp")}
+      value={avg != null ? formatDecimal(format, avg, 1) : "—"}
+    />
+  );
 };
 
 export default AvgMvpCell;

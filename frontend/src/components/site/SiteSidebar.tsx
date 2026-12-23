@@ -159,7 +159,7 @@ export function SiteSidebar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSourc
         {open && !tenant ? <CommunityRail /> : null}
         <div className="relative isolate flex min-w-0 flex-1 flex-col">
           <Ambience tenant={tenant} />
-          <SidebarHeader className="gap-3 px-3 pb-3 pt-0 group-data-[collapsible=icon]:px-2.5 group-data-[collapsible=icon]:pt-2">
+          <SidebarHeader className="gap-3 px-3 pb-3 pt-2.5 group-data-[collapsible=icon]:px-2.5 group-data-[collapsible=icon]:pt-4">
             <Place tenant={tenant} />
             {open ? <GameSwitch /> : <ScopeTile />}
           </SidebarHeader>
@@ -167,7 +167,7 @@ export function SiteSidebar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSourc
           <SidebarContent className="gap-0 !overflow-y-auto pb-3 pt-1 [mask-image:linear-gradient(to_bottom,black_calc(100%-20px),transparent)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <nav
               aria-label={t("nav.label")}
-              className="flex flex-col gap-4 px-3 pb-4 group-data-[collapsible=icon]:gap-1.5 group-data-[collapsible=icon]:px-1.5 [@media(max-height:800px)]:gap-2.5 [@media(max-height:800px)]:pb-2"
+              className="flex flex-col gap-4 px-3 pb-4 group-data-[collapsible=icon]:gap-1.5 group-data-[collapsible=icon]:px-0.5 [@media(max-height:800px)]:gap-2.5 [@media(max-height:800px)]:pb-2"
             >
               {groups.map((items, index) => (
                 <ul key={items[0]?.key ?? index} className="flex flex-col gap-0.5">
@@ -250,8 +250,8 @@ export function SiteSidebar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSourc
 }
 
 /**
- * Where the reader is, on the top bar's own line: the platform, a tenant's community, or the community picked on the
- * rail, whose name leads to its page. The collapsed sidebar keeps the mark alone.
+ * Where the reader is, level with the rail's first mark: the platform, a tenant's community, or the community picked on
+ * the rail, whose name leads to its page. The collapsed sidebar keeps the mark alone.
  */
 function Place({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource }>) {
   const t = useTranslations();
@@ -285,7 +285,7 @@ function Place({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource }>) {
     <Link
       prefetch={false}
       href={community ? `/workspace/${community.slug}` : "/"}
-      className="group/name flex h-14 min-w-0 items-center gap-3 rounded-lg px-1 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      className="group/name flex h-14 min-w-0 items-center gap-3 rounded-lg px-3 outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       {tenant ? <WorkspaceAvatar workspace={tenant} size={38} /> : null}
       <span className="min-w-0 flex-1">

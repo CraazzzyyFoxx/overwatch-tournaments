@@ -31,9 +31,6 @@ export default function EncounterHistory({ matches }: Readonly<{ matches: Match[
                     {mapWithModeName(match.map, match.mode) ?? t("encounters.match.mapAlt")} · #{match.id}
                   </Link>
                 </Button>
-                <p className="text-sm text-[color:var(--aqt-fg-muted)]">
-                  {t("encounters.history.unconfirmed")}
-                </p>
                 <p className="text-label text-[color:var(--aqt-fg-muted)]">
                   <RawLogStatus raw_status={match.raw_status} raw_available={match.raw_available} />
                 </p>

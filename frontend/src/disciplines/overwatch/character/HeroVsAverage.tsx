@@ -25,7 +25,7 @@ const HeroVsAverage = ({ rows, lowSampleNote }: { rows: StatRow[]; lowSampleNote
   }
 
   return (
-    <div className="gap-x-10 md:columns-2">
+    <div className="gap-x-10 lg:columns-2">
       {sections(rows).map((section) => (
         <section
           key={section.group}
@@ -45,7 +45,7 @@ const HeroVsAverage = ({ rows, lowSampleNote }: { rows: StatRow[]; lowSampleNote
                 <div
                   key={row.name}
                   title={average ?? undefined}
-                  className="grid grid-cols-[minmax(0,1fr)_auto_4rem_2.75rem] items-center gap-x-3 border-b border-[color:var(--aqt-border)] py-2 last:border-b-0 sm:grid-cols-[minmax(8rem,1fr)_auto_minmax(4.5rem,1fr)_3rem]"
+                  className="grid grid-cols-[minmax(0,1fr)_auto_3.5rem_3.25rem] items-center gap-x-3 border-b border-[color:var(--aqt-border)] py-2 last:border-b-0 sm:grid-cols-[minmax(8rem,1fr)_auto_minmax(4.5rem,1fr)_3.25rem]"
                 >
                   <dt className="truncate text-caption text-[color:var(--aqt-fg-muted)]">
                     {t(row.labelKey as Parameters<typeof t>[0])}
@@ -76,7 +76,7 @@ const HeroVsAverage = ({ rows, lowSampleNote }: { rows: StatRow[]; lowSampleNote
                     style={{ color: deltaColor(row.delta) }}
                     title={row.delta == null ? (lowSampleNote ?? undefined) : undefined}
                   >
-                    {row.delta == null ? "—" : formatDelta(row.delta)}
+                    {row.delta == null ? "—" : formatDelta(format, row.delta)}
                   </dd>
                 </div>
               );

@@ -14,6 +14,8 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { PlaceBadge } from "@/components/ui/place-badge";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { winrateColor } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { getPlayerSlug } from "@/lib/player";
 import { formatOptional } from "@/app/(site)/users/components/shared/list-utils";
 import { SummaryStrip } from "@/app/(site)/users/components/tournaments/tournaments-history.atoms";
@@ -24,11 +26,12 @@ const sharePct = (won: number, total: number): number | null =>
   total > 0 ? (won / total) * 100 : null;
 
 function Winrate({ won, total }: Readonly<{ won: number; total: number }>) {
+  const format = useFormatter();
   const pct = sharePct(won, total);
-  if (pct === null) return <span className="text-[color:var(--aqt-fg-faint)]">-</span>;
+  if (pct === null) return <span className="text-[color:var(--aqt-fg-faint)]">—</span>;
   return (
     <span className="font-semibold tabular-nums" style={{ color: winrateColor(pct) }}>
-      {pct.toFixed(0)}%
+      {formatPercent(format, pct / 100)}
     </span>
   );
 }
@@ -57,6 +60,7 @@ export function UserExpandedRow({
   onToggleCompare: () => void;
 }>) {
   const t = useTranslations();
+  const format = useFormatter();
   const nameOf = useRoleName();
   const { data, isPending, isError } = useQuery({
     queryKey: userQueryKeys.draftCard(user.id, workspaceId, discipline),
@@ -94,14 +98,14 @@ export function UserExpandedRow({
           {
             key: "winrate",
             label: t("users.list.table.winrate"),
-            value: winratePct === null ? "-" : `${winratePct.toFixed(0)}%`,
+            value: winratePct === null ? "—" : formatPercent(format, winratePct / 100),
             color: winratePct === null ? undefined : winrateColor(winratePct)
           },
-          { key: "avgPlacement", label: t("users.list.table.avgPlacement"), value: formatOptional(data.avg_placement) },
+          { key: "avgPlacement", label: t("users.list.table.avgPlacement"), value: formatOptional(format, data.avg_placement) },
           {
             key: "bestPlacement",
             label: t("users.list.table.bestPlacement"),
-            value: data.best_placement ? <PlaceBadge place={data.best_placement} /> : "-"
+            value: data.best_placement ? <PlaceBadge place={data.best_placement} /> : "—"
           }
         ]}
       />

@@ -45,8 +45,9 @@ export function StatBand({
           className="flex min-w-0 flex-col bg-[color:var(--aqt-card)] px-4 py-3.5 md:px-5 md:py-4"
         >
           <dt className="text-caption text-[color:var(--aqt-fg-muted)]">{stat.label}</dt>
+          {/* A long value (a map's name, "23 мин 24 с") takes a second line in a phone's half-width cell. */}
           <dd
-            className="mt-1.5 flex h-8 items-center whitespace-nowrap font-onest text-headline font-semibold leading-none tabular-nums"
+            className="mt-1.5 flex min-h-8 items-center font-onest text-headline font-semibold leading-8 tabular-nums wrap-anywhere"
             style={{ color: stat.color ?? "var(--aqt-fg)" }}
           >
             {stat.value}

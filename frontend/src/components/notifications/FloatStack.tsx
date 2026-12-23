@@ -50,26 +50,32 @@ const SOON_MS = 30 * 60_000;
 const TRAY_ROWS = 3;
 const PHONE_ROWS = 2;
 
-const CONTAINER_CLASS = cn(
-  // Always mounted, even with nothing to show: the screen-reader status line
-  // lives inside and `display:none` would silence it. Empty, it has no height.
-  "pointer-events-none fixed end-0 start-[var(--aqt-page-start)] bottom-[var(--aqt-bottom-nav-h)] z-40 grid grid-cols-[minmax(0,1fr)] gap-2",
-  // From 640 a card pinned under the top bar, over the page rather than in its
-  // flow: nothing moves when it comes or goes. In the trailing corner, clear of
-  // the page's title. `z-[45]` keeps it above the pages' own z-40 sticky tab
-  // bars that pin into the same strip, and under the header and modals (z-50).
-  "sm:bottom-auto sm:top-[calc(var(--aqt-header-h)+8px)] sm:z-[45] sm:me-4 sm:ms-auto sm:w-[min(560px,calc(100%-2rem))] md:me-6"
-);
+// Always mounted, even with nothing to show: the screen-reader status line
+// lives inside and `display:none` would silence it. Empty, it has no height.
+const CONTAINER_CLASS =
+  "pointer-events-none fixed end-0 start-[var(--aqt-page-start)] z-40 grid grid-cols-[minmax(0,1fr)] gap-2";
+// What needs the viewer. From 640 a card pinned under the top bar, over the
+// page rather than in its flow: nothing moves when it comes or goes. In the
+// trailing corner, clear of the page's title. `z-[45]` keeps it above the
+// pages' own z-40 sticky tab bars that pin into the same strip, and under the
+// header and modals (z-50).
+const URGENT_PLACE =
+  "bottom-[var(--aqt-bottom-nav-h)] sm:bottom-auto sm:top-[calc(var(--aqt-header-h)+8px)] sm:z-[45] sm:me-4 sm:ms-auto sm:w-[min(560px,calc(100%-2rem))] md:me-6";
+// News alone asks for nothing, so it keeps off the page's title, actions and
+// tabs: low in the leading corner, where the footer clears it (`--foot-clear`).
+const NEWS_PLACE =
+  "bottom-[calc(var(--aqt-bottom-nav-h)+var(--overlay-bar-h,0px))] sm:end-auto sm:mb-4 sm:ms-4 sm:w-[min(30rem,calc(100%-var(--aqt-page-start)-2rem))]";
 const SURFACE_CLASS =
-  "pointer-events-auto relative overflow-hidden border shadow-[0_18px_40px_-12px_rgb(0_0_0/0.65),0_2px_6px_rgb(0_0_0/0.3)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 sm:rounded-[14px] sm:shadow-[0_14px_30px_-14px_rgb(0_0_0/0.7)] motion-safe:sm:slide-in-from-top-2";
+  "pointer-events-auto relative overflow-hidden border shadow-[0_18px_40px_-12px_rgb(0_0_0/0.65),0_2px_6px_rgb(0_0_0/0.3)] motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2 sm:rounded-[14px] sm:shadow-[0_14px_30px_-14px_rgb(0_0_0/0.7)]";
 // A phone gets a sheet along the bottom edge, within thumb reach.
 const TRAY_CLASS = cn(
   SURFACE_CLASS,
-  "rounded-t-[20px] border-x-0 border-b-0 border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card-2)] pb-[env(safe-area-inset-bottom)] sm:border-x sm:border-b sm:pb-0"
+  "rounded-t-[20px] border-x-0 border-b-0 border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card-2)] pb-[env(safe-area-inset-bottom)] motion-safe:sm:slide-in-from-top-2 sm:border-x sm:border-b sm:pb-0"
 );
+// One low row on a phone: the picture is left out and the text takes its place.
 const EVENT_CLASS = cn(
   SURFACE_CLASS,
-  "mx-3 mb-[calc(12px+env(safe-area-inset-bottom))] grid grid-cols-[minmax(0,1fr)] gap-3 rounded-[14px] border-[color:color-mix(in_srgb,var(--aqt-teal)_28%,var(--aqt-border-2))] p-3.5 pr-11 sm:mx-0 sm:mb-0 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-center sm:gap-4"
+  "mx-3 mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-[14px] border-[color:color-mix(in_srgb,var(--aqt-teal)_28%,var(--aqt-border-2))] py-3 pl-3.5 pr-11 sm:mx-0 sm:mb-0 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:gap-4"
 );
 const EVENT_BACKGROUND =
   "radial-gradient(70% 150% at 0% 0%, color-mix(in srgb, var(--aqt-teal) 13%, transparent), transparent 62%), var(--aqt-card-2)";
@@ -105,12 +111,13 @@ type Row =
  * announcement and the news, as one tray of rows. Urgent rows come first
  * (check-in, then invites), then the announcement, then the news: the yearly
  * recap, then the release. News alone on the screen is an event card instead
- * of a row; with both, the recap is the card and the release a row under it.
+ * of a row, one at a time: the release waits until the recap is closed.
  *
- * In the DOM right after the header, so a keyboard reader reaches an urgent
- * action before the page body rather than after the footer. Phones get a sheet
- * along the bottom edge, from 640px a card in the corner under the top bar: both
- * float over the page and never push it down.
+ * In the DOM right after the header (`SiteShell notices`), so a keyboard reader
+ * reaches an urgent action before the page body rather than after the footer.
+ * The tray is a phone's sheet along the bottom edge, from 640px a card in the
+ * corner under the top bar; news alone stays at the page's foot. All of it
+ * floats over the page and never pushes it down.
  */
 export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }: Readonly<FloatStackProps>) {
   const t = useTranslations("notifications");
@@ -150,9 +157,8 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   const [rowOnPath, setRowOnPath] = useState<string | null>(null);
   if (hasNews && crowded && rowOnPath !== pathname) setRowOnPath(pathname);
   const newsAsEvent = hasNews && !crowded && rowOnPath !== pathname;
-  const releaseAsEvent = newsAsEvent && recap.season === null;
   if (recap.season && !newsAsEvent) rows.push({ key: "recap", type: "recap", season: recap.season });
-  if (shownRelease && !releaseAsEvent) rows.push({ key: "release", type: "release", release: shownRelease });
+  if (shownRelease && !newsAsEvent) rows.push({ key: "release", type: "release", release: shownRelease });
 
   const closeRecap = () => {
     recap.close();
@@ -208,11 +214,11 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   };
 
   return (
-    <div className={CONTAINER_CLASS}>
+    <div className={cn(CONTAINER_CLASS, newsAsEvent ? NEWS_PLACE : URGENT_PLACE)}>
       <Live message={status} />
       {newsAsEvent && recap.season ? (
         <RecapEvent season={recap.season} onClose={closeRecap} />
-      ) : releaseAsEvent && shownRelease ? (
+      ) : newsAsEvent && shownRelease ? (
         <ReleaseEvent release={shownRelease} onClose={closeRelease} />
       ) : null}
       {rows.length > 0 ? (
@@ -559,41 +565,40 @@ function ReleaseEvent({ release, onClose }: Readonly<{ release: Release; onClose
   });
 
   return (
-    <section aria-label={t("label")} className={EVENT_CLASS} style={{ background: EVENT_BACKGROUND }}>
-      {marks.length > 0 ? (
-        <span aria-hidden className="grid w-fit grid-cols-[repeat(4,26px)] gap-1.5 sm:grid-cols-[repeat(2,28px)]">
-          {marks.map((game) => (
-            <span
-              key={game.code}
-              className="inline-flex size-[26px] items-center justify-center rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] sm:size-7"
-            >
-              <GameMark discipline={game} size={16} decorative />
-            </span>
-          ))}
-        </span>
-      ) : (
-        <Tile tone="var(--aqt-teal)">
-          <Sparkles className="size-4" />
-        </Tile>
-      )}
-      <div className="min-w-0">
-        <p className="flex flex-wrap items-center gap-2 text-caption font-semibold text-[color:var(--aqt-teal)]">
-          {t("kicker", { version: shortVersion(release.version) })}
-          <span className="rounded-[5px] border border-[color:var(--aqt-border-2)] px-1.5 py-px text-label tabular-nums text-[color:var(--aqt-fg-dim)]">
-            v{release.version}
+    <section aria-label={t("label")} data-news-card="" className={EVENT_CLASS} style={{ background: EVENT_BACKGROUND }}>
+      <span aria-hidden className="max-sm:hidden">
+        {marks.length > 0 ? (
+          <span className="flex max-w-[62px] flex-wrap gap-1.5">
+            {marks.map((game) => (
+              <span
+                key={game.code}
+                className="inline-flex size-7 items-center justify-center rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)]"
+              >
+                <GameMark discipline={game} size={16} decorative />
+              </span>
+            ))}
           </span>
+        ) : (
+          <Tile tone="var(--aqt-teal)">
+            <Sparkles className="size-4" />
+          </Tile>
+        )}
+      </span>
+      <div className="min-w-0">
+        <p className="text-caption font-semibold text-[color:var(--aqt-teal)]">
+          {t("kicker", { version: shortVersion(release.version) })}
         </p>
-        <p className="mt-1 text-pretty font-display text-ui font-bold leading-snug text-[color:var(--aqt-fg)]">
+        <p className="mt-0.5 text-pretty font-display text-body font-bold leading-snug text-[color:var(--aqt-fg)] sm:text-ui">
           {release.title[locale === "en" ? "en" : "ru"]}
         </p>
       </div>
-      <Button asChild size="sm" className="max-sm:w-full">
+      <Button asChild size="sm">
         <Link href={`/changelog#v${release.version}`} prefetch={false}>
           {t("cta")}
-          <ArrowRight aria-hidden />
+          <ArrowRight aria-hidden className="max-sm:hidden" />
         </Link>
       </Button>
-      <CloseButton label={t("hide")} onClick={onClose} />
+      <CloseButton label={t("hide")} onClick={onClose} className="top-1/2 -translate-y-1/2" />
     </section>
   );
 }
@@ -622,22 +627,24 @@ function RecapRow({ season, onClose }: Readonly<{ season: RecapSeason; onClose: 
 function RecapEvent({ season, onClose }: Readonly<{ season: RecapSeason; onClose: () => void }>) {
   const t = useTranslations("notifications.recapCard");
   return (
-    <section aria-label={t("label")} className={EVENT_CLASS} style={RECAP_EVENT_STYLE}>
+    <section aria-label={t("label")} data-news-card="" className={EVENT_CLASS} style={RECAP_EVENT_STYLE}>
       <RecapSnow />
-      <RecapPortrait key={season.heroImage ?? ""} src={season.heroImage} />
+      <span className="max-sm:hidden">
+        <RecapPortrait key={season.heroImage ?? ""} src={season.heroImage} />
+      </span>
       <div className="relative min-w-0">
         <p className="text-caption font-semibold text-[hsl(204_47%_86%)]">{t("kicker", { year: season.year })}</p>
         <p className="mt-1 font-display text-[1.375rem] font-bold leading-tight text-[hsl(164_92%_71%)] [text-shadow:0_0_18px_hsl(164_92%_71%/0.35)]">
           {t("title", { year: season.year })}
         </p>
       </div>
-      <Button asChild size="sm" className="relative max-sm:w-full">
+      <Button asChild size="sm" className="relative">
         <Link href={personalHref(season.year)} prefetch={false}>
           {t("cta")}
-          <ArrowRight aria-hidden />
+          <ArrowRight aria-hidden className="max-sm:hidden" />
         </Link>
       </Button>
-      <CloseButton label={t("hide")} onClick={onClose} />
+      <CloseButton label={t("hide")} onClick={onClose} className="top-1/2 -translate-y-1/2" />
     </section>
   );
 }

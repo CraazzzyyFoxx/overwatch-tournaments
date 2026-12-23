@@ -101,18 +101,20 @@ export default async function SiteLayout({
             }
             sidebarPinned={parseSidebarOpenCookie(cookieStore.get(SIDEBAR_COOKIE_NAMES.site)?.value)}
             wideHint={cookieStore.get(SITE_SHELL_WIDE_COOKIE)?.value === "1"}
+            notices={
+              <FloatStack
+                initialAnnouncements={withoutDismissedAnnouncements(
+                  announcements,
+                  cookieStore.get(DISMISSED_ANNOUNCEMENTS_COOKIE)?.value
+                )}
+                tenantWorkspaceId={tenantMode && workspace ? workspace.id : null}
+                // A community's own host speaks for the community, not for the platform's releases.
+                release={tenantMode ? null : releaseForCard(cookieStore.get(RELEASE_SEEN_COOKIE)?.value)}
+              />
+            }
           >
             {children}
           </SiteShell>
-          <FloatStack
-            initialAnnouncements={withoutDismissedAnnouncements(
-              announcements,
-              cookieStore.get(DISMISSED_ANNOUNCEMENTS_COOKIE)?.value
-            )}
-            tenantWorkspaceId={tenantMode && workspace ? workspace.id : null}
-            // A community's own host speaks for the community, not for the platform's releases.
-            release={tenantMode ? null : releaseForCard(cookieStore.get(RELEASE_SEEN_COOKIE)?.value)}
-          />
         </div>
       </InstalledGames>
     </ZoneIntlProvider>

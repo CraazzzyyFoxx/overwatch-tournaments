@@ -42,9 +42,9 @@ describe("profile role split", () => {
     const html = render();
     expect(html).toContain("10–20");
     expect(html).toContain("33.3%");
-    expect(html).toContain("75.0%");
+    expect(html).toContain("75% of pool");
     expect(html).toContain("5–5");
-    expect(html).toContain("25.0%");
+    expect(html).toContain("25% of pool");
   });
 
   it("names and paints roles from the game's ontology, in its declared order, unassigned last", () => {

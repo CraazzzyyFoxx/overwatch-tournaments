@@ -102,7 +102,7 @@ export async function PlayersSection({
 
   return (
     <Shell sort={params.sort} aside={search}>
-      <div role="region" aria-labelledby={TITLE_ID} tabIndex={0} className={FRAME_CLASS}>
+      <div role="group" aria-labelledby={TITLE_ID} tabIndex={0} className={FRAME_CLASS}>
         <Table wrapperClassName="overflow-visible" className="min-w-[34rem]">
           <TableHeader>
             <TableRow className="whitespace-nowrap border-[color:var(--aqt-overlay-border)]">

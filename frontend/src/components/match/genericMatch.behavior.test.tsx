@@ -26,7 +26,9 @@ vi.mock("@/services/discipline.service", () => ({
   default: { list: async () => [], metadata: (...args: unknown[]) => getMetadata(...args) }
 }));
 vi.mock("@/lib/datetime/client", () => ({
-  useFormatter: () => ({ number: (value: number) => String(value) })
+  useFormatter: () => ({
+    number: (value: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat("en", options).format(value)
+  })
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 

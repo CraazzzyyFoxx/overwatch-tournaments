@@ -11,6 +11,7 @@ import { GameMarkButton } from "@/components/workspace/GameMarkButton";
 import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { useFormatter } from "@/lib/datetime/client";
 import { winrateColor } from "@/lib/colors";
+import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { UserOverviewRoleDivision } from "@/types/user.types";
 import type { DivisionGrid, DivisionGridVersion } from "@/types/workspace.types";
@@ -98,6 +99,7 @@ export function WinrateCell({
   record?: boolean;
 }>) {
   const t = useTranslations();
+  const format = useFormatter();
   const pct = mapsWinratePct(user);
   const lowSample = user.encounters_played < minEncounters;
 
@@ -113,15 +115,15 @@ export function WinrateCell({
     <span className={cn("flex flex-col gap-0.5", align === "center" ? "items-center" : "items-start")}>
       <span className={cn("flex flex-wrap items-baseline gap-x-1.5", align === "center" && "justify-center")}>
         <span className="font-semibold tabular-nums" style={{ color: winrateColor(pct, lowSample) }}>
-          {pct.toFixed(0)}%
+          {formatPercent(format, pct / 100)}
         </span>
         {record ? (
-          <span className="text-label tabular-nums text-[color:var(--aqt-fg-muted)]">
+          <span className="whitespace-nowrap text-label tabular-nums text-[color:var(--aqt-fg-muted)]">
             {t("users.list.table.mapsRecord", { won: user.maps_won, lost: user.maps_lost })}
           </span>
         ) : null}
       </span>
-      <span className="text-label tabular-nums text-[color:var(--aqt-fg-faint)]">
+      <span className="whitespace-nowrap text-label tabular-nums text-[color:var(--aqt-fg-faint)]">
         {t("users.list.table.encounters", { count: user.encounters_played })}
       </span>
     </span>

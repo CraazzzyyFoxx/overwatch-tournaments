@@ -91,6 +91,8 @@ function SeriesPlayerTable({
     columns
   );
   const head = "h-auto whitespace-nowrap px-2.5 py-2.25 text-right";
+  // The number tells an earlier line-up from the current one; without one the team's name is enough.
+  const numbered = aggregate.participations.some((participation) => participation.live === false);
 
   return (
     <Card className="overflow-hidden">
@@ -150,13 +152,15 @@ function SeriesPlayerTable({
                     team={{ name: participation.name, image_url: participation.team?.image_url }}
                     size="xs"
                   />
-                  <span className={CARD_SUB}>
-                    {" · "}
-                    {t("encounters.history.participation", { id: participation.id })}
-                    {participation.live === false
-                      ? ` · ${t("encounters.history.retiredParticipation")}`
-                      : null}
-                  </span>
+                  {numbered ? (
+                    <span className={CARD_SUB}>
+                      {" · "}
+                      {t("encounters.history.participation", { id: participation.id })}
+                      {participation.live === false
+                        ? ` · ${t("encounters.history.retiredParticipation")}`
+                        : null}
+                    </span>
+                  ) : null}
                 </TableCell>
               </TableRow>
               {participation.players.map((player) => (

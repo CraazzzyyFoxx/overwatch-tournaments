@@ -78,7 +78,6 @@ export default function PlayerDetail({
       ? t("common.roles.flex")
       : roleCode;
   const roleLower = roleLabel.toLowerCase();
-  const confPct = Math.round(player.confidence * 100);
   const predictedDivision = player.predicted_division ?? player.division;
   // An unranked player has no division: the copy says "Div —" rather than inventing one.
   const division = player.division ?? "—";
@@ -110,11 +109,12 @@ export default function PlayerDetail({
   const why: string[] = [];
   if (flag) {
     why.push(t("analytics.community.why.flag", { kind: flagLabel }));
-    why.push(t("analytics.community.why.flagSignal", { pct: Math.round(flag.score * 100) }));
+    // A magnitude of the anomaly's own kind, not a share: 2.5 is not 250 %.
+    why.push(t("analytics.community.why.flagSignal", { score: format.number(flag.score, { maximumFractionDigits: 1 }) }));
   } else if (up) {
     // An impact line is said only when the score's own bucket agrees with it; a hidden impact says nothing.
     if (eliteImpact) why.push(t("analytics.community.why.climbImpact", { division, role: roleLower }));
-    why.push(t("analytics.community.why.climbConfidence", { pct: confPct }));
+    why.push(t("analytics.community.why.climbConfidence", { pct: player.confidence }));
   } else if (down) {
     if (lowImpact) why.push(t("analytics.community.why.dropImpact", { division, role: roleLower }));
     why.push(t("analytics.community.why.dropConsistent", { maps: player.sample_matches }));
@@ -122,7 +122,7 @@ export default function PlayerDetail({
     why.push(t("analytics.community.why.holdInBand", { division }));
     why.push(
       player.confidence < 0.6
-        ? t("analytics.community.why.holdThin", { pct: confPct })
+        ? t("analytics.community.why.holdThin", { pct: player.confidence })
         : t("analytics.community.why.holdSteady")
     );
   }

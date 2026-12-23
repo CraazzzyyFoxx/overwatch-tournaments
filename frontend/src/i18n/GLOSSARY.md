@@ -46,6 +46,7 @@ appears, use exactly this translation for consistency across the app.
 | Reserve map | Резервная карта | reserve used on a tie |
 | One-trick | Вантрик | a player who lives on one hero; «Вантрики» |
 | Blind ban / per-player ban | Бан вслепую / бан по игроку | first-map ban vs a ban aimed at one opponent |
+| Upset | Апсет | a lower-rated side beats a higher-rated one; «сенсация» is only the analytics page's own rubric |
 | Autopick | Автопик | a draft pick the clock made |
 | Form | Форма | a team's last results (W/D/L) |
 | Prize pool | Призовой фонд | the announced total; its parts are «призы по местам» |

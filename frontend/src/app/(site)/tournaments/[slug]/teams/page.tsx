@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentTeamsPage from "@/app/(site)/tournaments/[slug]/_views/TournamentTeamsPage";
 import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
@@ -7,6 +8,8 @@ import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 type TournamentTeamsRoutePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("teams");
 
 /**
  * Prefetches the roster itself. The W–L column (encounters) and the declared

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { formatterFor } from "@/lib/datetime/formatter";
+
 import { COL, getDefaultColumnKeys } from "./stat-columns";
 
 describe("hero leaderboard default columns", () => {
@@ -19,7 +21,8 @@ describe("hero leaderboard default columns", () => {
 
 describe("hero leaderboard accuracy columns", () => {
   it("print the API's fraction as percent points", () => {
-    expect(COL.avg_weapon_accuracy.formatValue(0.32)).toBe("32.0%");
-    expect(COL.avg_crit_accuracy.formatValue(0.055)).toBe("5.5%");
+    const en = formatterFor("en", "UTC");
+    expect(COL.avg_weapon_accuracy.formatValue(en, 0.32)).toBe("32.0%");
+    expect(COL.avg_crit_accuracy.formatValue(en, 0.055)).toBe("5.5%");
   });
 });

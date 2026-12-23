@@ -166,7 +166,7 @@ export function SiteTopBar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource
           variant="outline"
           aria-keyshortcuts="Control+K Meta+K"
           onClick={() => openPalette(true)}
-          className="hidden w-[clamp(200px,24vw,340px)] justify-start gap-2 px-3 font-normal text-[color:var(--aqt-fg-dim)] md:inline-flex"
+          className="hidden w-[clamp(18rem,24vw,340px)] justify-start gap-2 px-3 font-normal text-[color:var(--aqt-fg-dim)] md:inline-flex"
         >
           <Search aria-hidden />
           <span className="min-w-0 flex-1 truncate text-left">

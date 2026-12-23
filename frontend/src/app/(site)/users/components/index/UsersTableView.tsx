@@ -16,6 +16,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { formatOptional } from "@/app/(site)/users/components/shared/list-utils";
+import { useFormatter } from "@/lib/datetime/client";
 import { canonicalDisplay } from "@/lib/player";
 import { cn } from "@/lib/utils";
 import type { UserOverviewRow } from "@/types/user.types";
@@ -134,9 +135,9 @@ export function UsersTableView({
 
   return (
     <section className="space-y-3">
-      {/* Below `md` the ten columns cannot be read, so the same rows render as
+      {/* Below `lg` the ten columns cannot be read, so the same rows render as
           the catalog's cards rather than as a horizontally scrolled table. */}
-      <div className="grid gap-3 sm:grid-cols-2 md:hidden">
+      <div className="grid gap-3 sm:grid-cols-2 lg:hidden">
         {response.results.map((user) => (
           <PlayerCard
             key={user.id}
@@ -151,7 +152,7 @@ export function UsersTableView({
         ))}
       </div>
 
-      <Card className="max-md:hidden overflow-hidden">
+      <Card className="max-lg:hidden overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -289,6 +290,7 @@ function PlayerRow({
   onSelectGame: (code: string) => void;
 }>) {
   const t = useTranslations();
+  const format = useFormatter();
   const selected = compare.isSelected(user.id);
   const allGames = game.discipline === null;
 
@@ -332,13 +334,13 @@ function PlayerRow({
         <WinrateCell user={user} minEncounters={minEncounters} record={allGames} />
       </TableCell>
       <TableCell className="text-center tabular-nums">
-        {formatOptional(user.averages.avg_placement)}
+        {formatOptional(format, user.averages.avg_placement)}
       </TableCell>
       <TableCell className="text-center">
         {user.best_placement ? (
           <PlaceBadge place={user.best_placement} />
         ) : (
-          <span className="text-[color:var(--aqt-fg-faint)]">-</span>
+          <span className="text-[color:var(--aqt-fg-faint)]">—</span>
         )}
       </TableCell>
       <TableCell className="text-center tabular-nums">{user.achievements_count}</TableCell>

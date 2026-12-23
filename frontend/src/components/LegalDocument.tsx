@@ -23,7 +23,7 @@ type LegalDocumentProps = {
 export function LegalDocument({ title, intro, sections, children }: Readonly<LegalDocumentProps>) {
   return (
     <div className="mx-auto max-w-2xl py-16">
-      <h1 className="text-balance font-display text-2xl uppercase tracking-wide text-foreground sm:text-3xl">
+      <h1 className="text-balance font-onest text-title font-semibold text-foreground md:text-headline">
         {title}
       </h1>
       <p className="mt-3 text-pretty text-sm leading-relaxed text-muted-foreground">{intro}</p>

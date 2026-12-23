@@ -9,6 +9,8 @@ import { ArrowRight } from "lucide-react";
 import { UserBestTeammate } from "@/types/user.types";
 import { CardSurface } from "@/components/profile/atoms";
 import { winrateColor } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatDecimal, formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { canonicalDisplay, getPlayerSlug } from "@/lib/player";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -30,9 +32,6 @@ interface Props {
   totalMaps: number;
 }
 
-const formatStat = (value: number | null | undefined, digits: number) =>
-  value != null && Number.isFinite(value) ? value.toFixed(digits) : "—";
-
 const OverviewTeammatesSynergy = ({ teammates, totalCount, totalMaps }: Props) => {
   const t = useTranslations();
   const [search, setSearch] = useState("");
@@ -47,7 +46,7 @@ const OverviewTeammatesSynergy = ({ teammates, totalCount, totalMaps }: Props) =
       action={
         <Dialog>
           <DialogTrigger asChild>
-            <Button variant="link" size="inline" className="gap-1 text-caption [&_svg]:size-3">
+            <Button variant="link" size="inline" className="min-h-6 gap-1 text-caption [&_svg]:size-3">
               {t("common.all")}
               <ArrowRight aria-hidden />
             </Button>
@@ -86,6 +85,7 @@ const TeammateRows = ({
   totalMaps: number;
 }) => {
   const t = useTranslations();
+  const format = useFormatter();
   return (
     <div data-players>
       {top.map((tm) => {
@@ -115,8 +115,8 @@ const TeammateRows = ({
               >
                 <span className="block h-full rounded-full" style={{ width: `${wrPct}%`, background: color }} />
               </span>
-              <span className="aqt-tnum w-9 text-right text-caption font-bold" style={{ color }}>
-                {wrPct.toFixed(0)}%
+              <span className="aqt-tnum w-11 text-right text-caption font-bold" style={{ color }}>
+                {formatPercent(format, wrPct / 100)}
               </span>
             </div>
           </HoverPrefetchLink>
@@ -141,6 +141,7 @@ const AllTeammatesTable = ({
   onSearchChange: (value: string) => void;
 }) => {
   const t = useTranslations();
+  const format = useFormatter();
   // The teammate read's per-match averages (`kda`, MVP `impact_rank`) exist only for games that record them: a
   // column shows when some teammate has a value, never as a column of dashes for a game without that vocabulary.
   const hasKda = teammates.some((tm) => tm.stats?.kda != null);
@@ -215,16 +216,16 @@ const AllTeammatesTable = ({
                 className="aqt-tnum px-3 py-2 text-right font-semibold"
                 style={{ color: winrateColor(tm.winrate * 100) }}
               >
-                {(tm.winrate * 100).toFixed(0)}%
+                {formatPercent(format, tm.winrate)}
               </TableCell>
               {hasKda ? (
                 <TableCell className="aqt-tnum px-3 py-2 text-right text-[color:var(--aqt-fg-muted)]">
-                  {formatStat(tm.stats?.kda, 2)}
+                  {tm.stats?.kda == null ? "—" : formatDecimal(format, tm.stats.kda)}
                 </TableCell>
               ) : null}
               {hasMvp ? (
                 <TableCell className="aqt-tnum px-3 py-2 text-right text-[color:var(--aqt-fg-muted)]">
-                  {formatStat(tm.stats?.impact_rank, 1)}
+                  {tm.stats?.impact_rank == null ? "—" : formatDecimal(format, tm.stats.impact_rank, 1)}
                 </TableCell>
               ) : null}
             </TableRow>

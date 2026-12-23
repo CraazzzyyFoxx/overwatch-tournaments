@@ -31,6 +31,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { getApiErrorMessage } from "@/lib/api/error";
 import { formatAdmissionRefusal } from "@/lib/registration/admission";
+import { localizedStatusMeta } from "@/lib/registration/balancer-statuses";
 import { isCheckInOpen, registrationIntake, registrationNodeConfig } from "@/lib/tournament/flow-nodes";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import {
@@ -89,6 +90,7 @@ import {
 
 function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tournament }>) {
   const t = useTranslations();
+  const tStatus = useTranslations("registrationOrganizer");
   const { user, status: authStatus } = useAuthProfile();
   const queryClient = useQueryClient();
   const pathname = usePathname();
@@ -278,8 +280,8 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
     const map: Record<string, { name: string; dot: string }> = {};
     for (const reg of registrations) {
       if (!map[reg.status]) {
-        // Resolve name: prefer status_meta.name, fallback to humanized value
-        let name = reg.status_meta?.name ?? reg.status;
+        // Resolve name: prefer the status's own, fallback to humanized value
+        let name = reg.status_meta ? localizedStatusMeta(reg.status_meta, tStatus).name : reg.status;
         if (name === reg.status) {
           name = name.charAt(0).toUpperCase() + name.slice(1).replace(/_/g, " ");
         }
@@ -294,7 +296,7 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
       }
     }
     return map;
-  }, [registrations]);
+  }, [registrations, tStatus]);
 
   const defaultColumnIds = useMemo(() => participantDefaultColumnIds(allColumns), [allColumns]);
   // Optional column ids persisted per tournament. localStorage is an external

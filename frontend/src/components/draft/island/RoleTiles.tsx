@@ -11,9 +11,11 @@ import { RankCrest } from "@/components/RankCrest";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { tint } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
 import { getDivisionLabel, resolveDivisionFromRank } from "@/lib/divisions/grid";
 import { canSeat, type RoomSelection, type TeamView } from "@/lib/draft/room-model";
 import { playerRoles, roleTopHeroes } from "@/lib/draft/workspace-model";
+import { formatPercent } from "@/lib/format";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { ratedDimension, roleTint, showsRoles, type RoleOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
@@ -56,6 +58,7 @@ export function RoleTiles({
   ontology
 }: Readonly<RoleTilesProps>) {
   const t = useTranslations("draftRedesign");
+  const format = useFormatter();
   const slotLabel = useSlotLabel(ontology);
   const ratedCode = ontology ? (ratedDimension(ontology)?.code ?? null) : null;
   const roles = playerRoles(player);
@@ -168,7 +171,7 @@ export function RoleTiles({
                           : record == null
                             ? `${name} · ${t("island.tile.noMaps")}`
                             : `${name} · ${t("island.tile.maps", { n: record.maps })} · ${
-                                heroLow ? t("island.stats.winrateHidden") : `${Math.round(heroShare * 100)}%`
+                                heroLow ? t("island.stats.winrateHidden") : formatPercent(format, heroShare)
                               }`;
                       return (
                         <span key={hero.slug} className="flex w-8 flex-col items-center gap-0.5" title={heroTitle}>
@@ -187,7 +190,7 @@ export function RoleTiles({
                               ) : heroLow ? (
                                 "—"
                               ) : (
-                                `${Math.round(heroShare * 100)}%`
+                                formatPercent(format, heroShare)
                               )}
                             </span>
                           )}
@@ -208,7 +211,7 @@ export function RoleTiles({
                         {t("island.tile.maps", { n: roleStats.maps })}
                         {" · "}
                         <span className="font-semibold" style={{ color: winrateColor(share, roleStats.maps) }}>
-                          {lowMaps ? "—" : `${Math.round(share * 100)}%`}
+                          {lowMaps ? "—" : formatPercent(format, share)}
                         </span>
                       </>
                     ) : (

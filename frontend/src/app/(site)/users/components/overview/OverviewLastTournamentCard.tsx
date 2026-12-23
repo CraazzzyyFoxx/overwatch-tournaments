@@ -21,6 +21,7 @@ import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useRoleName } from "@/hooks/useRoleName";
 import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent, formatSeconds } from "@/lib/format";
 import { formatStat } from "@/lib/stats/format";
 import { findRole } from "@/lib/roster/ontology";
 import { tournamentHref } from "@/lib/tournament/url";
@@ -39,27 +40,16 @@ interface Props {
   mapPips?: MapResultPip[] | null;
 }
 
-const formatPercent = (value: number | null | undefined, digits = 0) => {
-  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
-  return `${(value * 100).toFixed(digits)}%`;
-};
-
 // The card title IS the tournament switcher: heading type, no box. The title
 // row truncates (clips), so the focus ring is drawn inside.
 const HEADING_TRIGGER =
-  "group/trigger -ml-1 min-w-0 max-w-full px-1 font-semibold focus-visible:ring-inset focus-visible:ring-offset-0";
+  "group/trigger -ml-1 min-h-6 min-w-0 max-w-full px-1 font-semibold focus-visible:ring-inset focus-visible:ring-offset-0";
 
-// Map result → the same `ResTag` square the header's form streak uses, with
-// its always-present letter/title (design-book: never colour alone).
+// Map result → the same `ResTag` square the header's form streak uses.
 const PIP_KIND: Record<MapResultPip, ResTagKind> = {
   win: "w",
   loss: "l",
   draw: "d"
-};
-const PIP_LABEL_KEY: Record<MapResultPip, string> = {
-  win: "users.overview.win",
-  loss: "users.overview.loss",
-  draw: "users.overview.draw"
 };
 const PIP_TITLE_KEY: Record<MapResultPip, string> = {
   win: "users.overview.lastTournament.mapWon",
@@ -80,19 +70,8 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
-  const playtimeH = Math.floor(tournament.playtime / 3600);
-  const playtimeM = Math.floor((tournament.playtime % 3600) / 60);
   const mapsLost = tournament.maps - tournament.maps_won;
   const winrate = tournament.maps > 0 ? tournament.maps_won / tournament.maps : null;
-  // Real per-map order when the encounters carried it; otherwise the aggregate
-  // W/L counts (flagged as such under the row).
-  const resultPips: MapResultPip[] =
-    mapPips && mapPips.length > 0
-      ? mapPips
-      : [
-          ...Array.from({ length: tournament.maps_won }, () => "win" as const),
-          ...Array.from({ length: Math.max(0, mapsLost) }, () => "loss" as const)
-        ];
 
   const onSelectTournament = (id: number | undefined) => {
     if (id === undefined) return;
@@ -179,14 +158,7 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
                 {" · "}
                 {/* Only a parsed log knows the time. */}
                 {tournament.playtime > 0
-                  ? `${
-                      playtimeH > 0
-                        ? t("users.overview.lastTournament.playtime", {
-                            hours: String(playtimeH),
-                            minutes: String(playtimeM)
-                          })
-                        : t("users.overview.lastTournament.playtimeNoHours", { minutes: String(playtimeM) })
-                    } · `
+                  ? `${t("users.overview.lastTournament.playtime", { time: formatSeconds(format, tournament.playtime) })} · `
                   : null}
                 {t("users.overview.mapsCount", { count: tournament.maps })}
               </div>
@@ -199,7 +171,7 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
                 <span className="mx-1 text-[color:var(--aqt-fg-faint)]">–</span>
                 <span style={{ color: "var(--aqt-rose)" }}>{mapsLost}</span>
               </div>
-              <div className="aqt-tnum mt-1 text-label text-[color:var(--aqt-fg-dim)]">{formatPercent(winrate)}<span className="max-sm:hidden"> {t("users.overview.lastTournament.mapWinrate")}</span></div>
+              <div className="aqt-tnum mt-1 text-label text-[color:var(--aqt-fg-dim)]">{winrate == null ? "—" : formatPercent(format, winrate)}<span className="max-sm:hidden"> {t("users.overview.lastTournament.mapWinrate")}</span></div>
             </div>
           ) : null}
         </div>
@@ -219,25 +191,19 @@ const OverviewLastTournamentCard = ({ tournament, metadata, tournaments, userId,
         {/* Heroes played per THIS tournament is intentionally omitted: the
             UserTournamentWithStats shape carries no per-hero breakdown, so there
             is nothing real to show (design-book §5 — never fabricate data). */}
-        {tournament.maps > 0 ? (
+        {/* Only the maps' real order is news: without it the squares would restate the score above. */}
+        {mapPips && mapPips.length > 0 ? (
           <div className="flex flex-col gap-2 border-t border-[color:var(--aqt-border)] pt-3">
             <Eyebrow>{t("users.overview.lastTournament.mapResults")}</Eyebrow>
             <div className="flex flex-wrap gap-[3px]">
-              {resultPips.map((pip, i) => (
+              {mapPips.map((pip, i) => (
                 <ResTag
                   key={`${pip}${i}`}
                   kind={PIP_KIND[pip]}
                   title={t(PIP_TITLE_KEY[pip] as Parameters<typeof t>[0])}
-                >
-                  {t(PIP_LABEL_KEY[pip] as Parameters<typeof t>[0])}
-                </ResTag>
+                />
               ))}
             </div>
-            {mapPips && mapPips.length > 0 ? null : (
-              <span className="aqt-tnum text-label text-[color:var(--aqt-fg-faint)]">
-                {t("users.overview.lastTournament.mapResultsAggregate")}
-              </span>
-            )}
           </div>
         ) : null}
         {ranked.length > 0 ? (

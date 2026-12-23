@@ -208,7 +208,7 @@ export default function MixBalancerSection() {
               <span className="aqt-tnum">
                 {draft.tilt === DEFAULT_COMFORT_TILT
                   ? t("mixBalancer.tilt.balanced")
-                  : t("mixBalancer.tilt.comfort", { percent: Math.round(draft.tilt * 100) })}
+                  : t("mixBalancer.tilt.comfort", { percent: draft.tilt })}
               </span>
               <span>{t("mixBalancer.tilt.preferredRoles")}</span>
             </div>

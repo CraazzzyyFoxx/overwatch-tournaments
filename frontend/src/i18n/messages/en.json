@@ -60,11 +60,10 @@
     "cancel": "Cancel",
     "next": "Next",
     "submit": "Submit",
-    "loading": "Loading...",
+    "loading": "Loading…",
     "error": "Error",
     "retry": "Retry",
     "registered": "registered",
-    "players": "players",
     "inTeams": "in teams",
     "done": "done",
     "stages": "Stages",
@@ -110,6 +109,10 @@
       "exitFullscreen": "Exit fullscreen (Esc)",
       "arrange": "Arrange nodes",
       "deleteEdge": "Remove connection",
+      "controls": "Canvas controls",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "fitView": "Fit view",
       "palette": {
         "searchPlaceholder": "Search nodes…",
         "searchLabel": "Search nodes",
@@ -121,7 +124,7 @@
     },
     "matches": "Matches",
     "heroes": "Heroes",
-    "characters": "Characters",
+    "characters": "Heroes",
     "maps": "Maps",
     "schedule": "Schedule",
     "standings": "Standings",
@@ -188,9 +191,9 @@
     "withdrawReg": "Withdraw registration?",
     "withdrawDesc": "Your application will be marked as withdrawn, and you will not be able to register for this tournament again.",
     "confirmWithdraw": "Confirm withdraw",
-    "checkingIn": "Checking in...",
+    "checkingIn": "Checking in…",
     "checkInFailed": "Check-in failed",
-    "withdrawing": "Withdrawing...",
+    "withdrawing": "Withdrawing…",
     "checkIn": "Check-in",
     "withdraw": "Withdraw",
     "yourRegistration": "Your registration",
@@ -200,7 +203,7 @@
     "withdrawn": "Withdrawn",
     "banned": "Banned",
     "incomplete": "Incomplete",
-    "searchParticipants": "Search participants...",
+    "searchParticipants": "Search participants…",
     "columns": "Columns",
     "reset": "Reset",
     "more": "more",
@@ -209,7 +212,6 @@
     "open": "Open",
     "view": "View",
     "champions": "Champions",
-    "playersLabel": "Players",
     "tournament": "Tournament",
     "stage": "Stage",
     "updated": "Updated",
@@ -231,7 +233,7 @@
     "any": "Any",
     "firstTeam": "First team",
     "secondTeam": "Second team",
-    "selectPlaceholder": "Select...",
+    "selectPlaceholder": "Select…",
     "required": "Required",
     "sortBy": "Sort by",
     "order": "Order",
@@ -313,7 +315,7 @@
       "pickSecond": "Now pick the other end of the range",
       "wholeRow": "All of {name}"
     },
-    "searchDivision": "Search division...",
+    "searchDivision": "Search division…",
     "stageWithId": "Stage {id}",
     "showingRange": "Showing {start}–{end} of {total}",
     "smurfBattleTags": "Smurf Battle.net accounts",
@@ -487,11 +489,6 @@
       "unverified": "Raw source has not been verified or is ambiguous. Download and reprocessing are unavailable; parsed statistics are preserved.",
       "none": "No raw source is recorded. Parsed statistics are preserved."
     },
-    "duration": {
-      "h": "h",
-      "m": "m",
-      "s": "s"
-    },
     "heroStats": {
       "winrate": "Winrate",
       "record": "Record",
@@ -514,7 +511,7 @@
       "idle": "Not connected",
       "connecting": "Connecting",
       "connected": "Live connection",
-      "reconnecting": "Reconnecting"
+      "reconnecting": "Reconnecting…"
     },
     "confirm": {
       "cascade": "This also removes:",
@@ -703,7 +700,7 @@
         "desc": "Pick up to {max} heroes you play best in this role.",
         "descNoRole": "Pick up to {max} heroes you play best.",
         "count": "{count}/{max}",
-        "search": "Search characters"
+        "search": "Search heroes"
       }
     },
     "details": {
@@ -1267,7 +1264,7 @@
         "evenRanks": "Even ranks",
         "preferredRoles": "Preferred roles",
         "balanced": "Balanced",
-        "comfort": "{percent}% comfort",
+        "comfort": "{percent, number, percent} comfort",
         "hint": "Pulled left, the engine only cares how evenly the two teams' ranks split. Pulled right, it will accept a wider rank gap to seat more players on the role they asked for. The middle is its own default weighting."
       },
       "weights": {
@@ -2134,8 +2131,8 @@
       "algorithm": "Algorithm",
       "selectTournament": "Select a tournament",
       "selectAlgorithm": "Select an algorithm",
-      "loadingTournaments": "Loading tournaments...",
-      "loadingAlgorithms": "Loading algorithms...",
+      "loadingTournaments": "Loading tournaments…",
+      "loadingAlgorithms": "Loading algorithms…",
       "errorTournaments": "Failed to load tournaments",
       "errorAlgorithms": "Failed to load algorithms"
     },
@@ -2461,13 +2458,13 @@
       },
       "why": {
         "flag": "Flagged as {kind} — the model is holding its forecast until it sees more.",
-        "flagSignal": "Signal strength {pct}% · still under review.",
+        "flagSignal": "Signal strength {score} · still under review.",
         "climbImpact": "Top-tier impact among Div {division} {role}s this event.",
-        "climbConfidence": "The model is {pct}% confident — enough evidence to suggest a climb.",
+        "climbConfidence": "The model is {pct, number, percent} confident — enough evidence to suggest a climb.",
         "dropImpact": "Bottom-tier impact for a Div {division} {role}.",
         "dropConsistent": "Consistent across {maps} maps, so the model leans toward a drop.",
         "holdInBand": "Performing about where a Div {division} player should — no move expected.",
-        "holdThin": "Sample is still thin, so confidence is only {pct}%.",
+        "holdThin": "Sample is still thin, so confidence is only {pct, number, percent}.",
         "holdSteady": "Steady, in-band results across the bracket."
       }
     },
@@ -2579,8 +2576,7 @@
       "liveWord": "live",
       "inProgress": "in progress",
       "now": "NOW",
-      "started": "Started {time}",
-      "playersCount": "{count, plural, one {# player} other {# players}}"
+      "started": "Started {time}"
     },
     "stage": {
       "final": "Final",
@@ -2778,7 +2774,11 @@
       "shotsMissed": "Shots Missed",
       "fbe": "Final Blows per Elimination",
       "scopedShotsFired": "Scoped Shots Fired",
-      "scopedShotsHit": "Scoped Shots Hit"
+      "scopedShotsHit": "Scoped Shots Hit",
+      "impactPoints": "Impact Points",
+      "impactRank": "Impact Rank",
+      "overperformanceScore": "Above Expectations, Score",
+      "overperformanceBadge": "Above Expectations"
     },
     "round": "Round {round}",
     "playtime": "Playtime",
@@ -2786,7 +2786,7 @@
     "allMatch": "All Match",
     "native": {
       "player": "Player",
-      "noMembers": "No observed players",
+      "noMembers": "No players of this team in the logs",
       "noValues": "No values at this grain",
       "noStats": "No statistics were recorded for this match.",
       "segmentLabel": "Segment",
@@ -3044,7 +3044,7 @@
       "avgRarity": "Avg Rarity"
     },
     "sort": {
-      "placeholder": "Sort by...",
+      "placeholder": "Sort by…",
       "rarityAsc": "Rarest First",
       "rarityDesc": "Most Common First",
       "countDesc": "Most Earned",
@@ -3055,7 +3055,6 @@
       "title": "No achievements found",
       "body": "Try adjusting your filters."
     },
-    "rarity": "{percent}% rarity",
     "noConditionsDefined": "No conditions defined",
     "emptyCondition": "Empty condition",
     "condition": {
@@ -3127,8 +3126,7 @@
         "lt": "less than {value}"
       },
       "diagram": {
-        "outlineTitle": "Condition tree outline",
-        "outlineGroup": "{path} {op} group"
+        "outlineTitle": "Condition tree outline"
       },
       "leaf": {
         "stat_threshold": "{stat} on a single map: {amount}",
@@ -3362,7 +3360,7 @@
     "sectionsNav": "Tournament sections",
     "header": {
       "players": "{players, plural, one {# player} other {# players}}",
-      "teamsAndPlayers": "{teams, plural, one {# team} other {# teams}} · {players, plural, one {# player} other {# players}}"
+      "teamsAndPlayers": "{teams, plural, one {# team} other {# teams}}{players, plural, =0 {} one { · # player} other { · # players}}"
     },
     "phaseFact": {
       "starts": "{phase} starts",
@@ -3523,7 +3521,7 @@
         "title": "Bans",
         "oneTrick": "Top one-trick",
         "oneTrickLine": "{hero}: {count} of {total} bans against them",
-        "size": "{bans} in {series, plural, one {# series} other {# series}}"
+        "size": "{bans, number} in {series, plural, one {# series} other {# series}}"
       },
       "my": {
         "title": "My tournament",
@@ -3721,6 +3719,8 @@
         "searchPlaceholder": "Player or team",
         "table": "Player statistics",
         "empty": "No one found: check the name or reset the role.",
+        "emptyTitle": "No player statistics yet",
+        "emptyDescription": "They appear once the match logs are processed.",
         "footnote": "Per-map averages over maps with logs. {hint} The top three of each column are bold, the leader in teal."
       },
       "bans": {
@@ -4177,7 +4177,7 @@
       "more": "All statistics",
       "mostWins": "Most wins",
       "titles": "{count, plural, one {title} other {titles}}",
-      "main": "Main character: {name}",
+      "main": "Main hero: {name}",
       "career": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{maps}</b> {mapsCount, plural, one {map} other {maps}}"
     },
     "organizer": {
@@ -4576,12 +4576,12 @@
       }
     },
     "heroes": {
-      "title": "Characters",
+      "title": "Heroes",
       "sub": "Share of playtime, all time, from match logs.",
-      "what": "the character stats",
+      "what": "the hero stats",
       "empty": "Shares appear once the first match logs are uploaded.",
       "noClass": "No class",
-      "compare": "{name}: player leaderboard on this character"
+      "compare": "{name}: player leaderboard on this hero"
     },
     "maps": {
       "title": "Maps",
@@ -4794,7 +4794,7 @@
         "title": "Length and sweeps",
         "avg": "Average length",
         "sweepRate": "Sweep rate",
-        "sweepsMeta": "{sweeps, plural, one {# sweep} other {# sweeps}} · {distance} went the distance · Bo1 excluded"
+        "sweepsMeta": "{sweeps, plural, one {# sweep} other {# sweeps}} · {distance, number} went the distance · Bo1 excluded"
       },
       "scoreLines": {
         "title": "Final scores",
@@ -4859,7 +4859,6 @@
       "pipUnplayed": "not played",
       "challonge": "Challonge",
       "statMaps": "Maps played",
-      "statObservations": "Parsed observations",
       "statMapsSub": "{format} · {one}–{two} on maps",
       "statDuration": "Series time",
       "statDurationSub": "{value} average per map",
@@ -4868,7 +4867,6 @@
       "endedAt": "Ended",
       "confirmedAt": "Confirmed",
       "scoreboard": "Series result",
-      "mapsMeta": "{played} of {slots} slots played",
       "mapNotPlayed": "Not played",
       "mapInProgress": "In progress",
       "mapInProgressHint": "The result of this map has not been reported yet",
@@ -4878,10 +4876,10 @@
       "seriesStats": "Series statistics",
       "seriesStatsNoLogs": "No game logs were parsed for this series, so per-player statistics are unavailable.",
       "seriesTableTitle": "Player totals",
-      "seriesTableSub": "All parsed observations · grouped by participation",
-      "statsPartial": "Showing {counted} of {total} observations — the rest could not be loaded.",
-      "colMaps": "OBS.",
-      "colMapsTitle": "Parsed observations this player appears in",
+      "seriesTableSub": "Across all parsed logs",
+      "statsPartial": "Showing {counted} of {total} logs — the rest could not be loaded.",
+      "colMaps": "Maps",
+      "colMapsTitle": "Maps with logs this player appears in",
       "reports": "Captain reports",
       "reportsMeta": "{count, plural, one {# report} other {# reports}} filed",
       "reportsDisagree": "The captains reported different scores. An organizer decides the official result.",
@@ -4908,13 +4906,12 @@
         "players": "Players",
         "pregame": "Pre-game"
       },
-      "mapsUnplayed": "{count, plural, one {# more map} other {# more maps}} not played"
+      "mapsUnplayed": "{count, plural, one {# more map} other {# more maps}} not played",
+      "mapsUnnumbered": "Maps without a number: their logs carry none"
     },
     "history": {
-      "title": "Unordered historical observations",
-      "description": "Game binding and play order are unconfirmed. Every observation remains included in ordinary statistics.",
-      "unconfirmed": "Game binding is unconfirmed",
-      "slotsWithoutBinding": "{count, plural, one {# official game slot has no confirmed observation binding} other {# official game slots have no confirmed observation binding}}",
+      "title": "Logs without a map number",
+      "description": "It is not known which map of the series each of these logs belongs to. They still count in the overall statistics.",
       "participation": "Participation #{id}",
       "retiredParticipation": "Historical participation"
     },
@@ -5026,7 +5023,7 @@
           "confirmBan": "Ban {map}",
           "confirmPick": "Pick {map}",
           "cancel": "Cancel",
-          "sending": "Sending...",
+          "sending": "Sending…",
           "actionFailed": "Veto action failed"
         },
         "admin": {
@@ -5139,7 +5136,7 @@
       "bracketPreviewHint": "The organizer generated this bracket ahead of time. It opens once they activate the stage.",
       "ready": {
         "button": "I'm ready",
-        "sending": "Confirming...",
+        "sending": "Confirming…",
         "confirmed": "You're ready",
         "stateReady": "Ready",
         "statePending": "Not ready",
@@ -5252,7 +5249,7 @@
         "confirmPick": "Pick {item}",
         "confirmProtect": "Protect {item}",
         "cancel": "Cancel",
-        "sending": "Sending...",
+        "sending": "Sending…",
         "actionFailed": "Action failed",
         "confirmSide": "Choose {side}",
         "chooseSideHint": "Choose the side your team starts on",
@@ -5322,7 +5319,7 @@
         "hint": "Your side lost the previous map. Choose who bans first this round.",
         "choose": "{team} opens",
         "confirm": "Confirm",
-        "sending": "Sending...",
+        "sending": "Sending…",
         "failed": "Failed to submit the choice",
         "waiting": "Waiting for {team} to choose who bans first this round."
       },
@@ -5331,7 +5328,7 @@
         "yourScore": "Your team's score",
         "opponentScore": "Opponent's score",
         "submit": "Submit report",
-        "sending": "Sending...",
+        "sending": "Sending…",
         "failed": "Failed to submit the report",
         "waitingOpponent": "Waiting for the other captain's report",
         "disputed": "Reports disagree",
@@ -6085,7 +6082,7 @@
     "profile": {
       "meta": {
         "title": "{name} — Player Profile | {siteName}",
-        "description": "{name}'s tournament profile on {siteName}: match history, characters, maps, teammates, achievements and career stats.",
+        "description": "{name}'s tournament profile on {siteName}: match history, heroes, maps, teammates, achievements and career stats.",
         "notFoundTitle": "User Not Found | {siteName}",
         "notFoundDescription": "The requested user profile could not be found on {siteName}."
       },
@@ -6106,7 +6103,7 @@
         "avgPlace": "Avg Place",
         "playoffs": "Playoffs {place}",
         "deltaTitle": "Map winrate in the last tournament vs career",
-        "lastTournament": "last tournament <b>{value}%</b>"
+        "lastTournament": "last tournament <b>{value, number, percent}</b>"
       },
       "tabs": {
         "overview": "Overview",
@@ -6160,9 +6157,6 @@
     },
     "overview": {
       "mapsCount": "{count, plural, one {# map} other {# maps}}",
-      "win": "W",
-      "loss": "L",
-      "draw": "D",
       "career": {
         "title": "Career",
         "closeness": "Closeness",
@@ -6177,7 +6171,7 @@
           "topHalf": "Top half",
           "bottom": "Bottom"
         },
-        "placementsPodium": "{count, plural, one {# tournament} other {# tournaments}}, on the podium {pct}%"
+        "placementsPodium": "{count, plural, one {# tournament} other {# tournaments}}, on the podium {pct, number, percent}"
       },
       "topHeroes": {
         "title": "Top heroes",
@@ -6249,23 +6243,21 @@
         "open": "Open lobby leaderboard · {stat}",
         "vsLeader": "Bar = vs leader",
         "lowerIsBetter": "lower is better",
-        "yourRank": "Your rank: #{rank} of {total} · top {pct}%",
+        "yourRank": "Your rank: #{rank} of {total} · top {pct, number, percent}",
         "you": "this player"
       },
       "lastTournament": {
         "openTournament": "Tournament page",
         "placed": "Placed",
-        "playtime": "{hours}h {minutes}m playtime",
-        "playtimeNoHours": "{minutes}m playtime",
+        "playtime": "{time} played",
         "mapWinrate": "map winrate",
         "noData": "No stats for this tournament yet",
         "noDataHint": "They appear once its matches are played and the results are uploaded.",
         "lobbyRank": "Rank in lobby",
         "percentileHint": "Rank in lobby — fuller is better",
-        "rankTop": "Top {pct}%",
+        "rankTop": "Top {pct, number, percent}",
         "players": "{count, plural, one {# player} other {# players}}",
         "mapResults": "Map results",
-        "mapResultsAggregate": "Aggregate result · map order not recorded",
         "mapWon": "Map won",
         "mapLost": "Map lost",
         "mapDraw": "Map drawn",
@@ -6332,7 +6324,7 @@
         "bestGame": "Best game",
         "recordValue": "{stat, select, damage_blocked {{value} blocked} hero_damage_dealt {{value} damage} healing_dealt {{value} healing} other {{value}}}"
       },
-      "poolShare": "{pct}% pool share",
+      "poolShare": "{pct, number, percent} pool share",
       "searchHeroes": "Search heroes…",
       "vsAverage": "Against the average",
       "vsAverageSubtitle": "Every player on this hero, per 10 minutes",
@@ -6380,7 +6372,7 @@
       "filterByMode": "Filter by {mode}",
       "clearModeFilter": "Clear mode filter",
       "minGamesTitle": "Minimum games",
-      "minGames": "Min {count} games",
+      "minGames": "Min {count, plural, one {# game} other {# games}}",
       "rowsTitle": "Rows per page",
       "rowsAll": "Rows: All",
       "rows": "Rows: {count}",
@@ -6448,7 +6440,7 @@
         "searchPlaceholder": "Find a tournament",
         "empty": "No tournaments match these filters.",
         "resetFilters": "Reset filters",
-        "mapsWr": "{maps} maps · {wr}%",
+        "mapsWr": "{maps} maps · {wr, number, percent}",
         "filter": {
           "all": "All",
           "titles": "Titles",
@@ -6503,7 +6495,7 @@
           "topHalf": "Top half",
           "bottomHalf": "Bottom half"
         },
-        "summary": "{count, plural, one {# tournament} other {# tournaments}}, {podium} on the podium ({rate}%)"
+        "summary": "{count, plural, one {# tournament} other {# tournaments}}, {podium} on the podium ({rate, number, percent})"
       }
     },
     "achievements": {
@@ -6526,16 +6518,16 @@
           "range": "< 1% earn"
         },
         "legendary": {
-          "range": "1-5%"
+          "range": "1–5%"
         },
         "epic": {
-          "range": "5-15%"
+          "range": "5–15%"
         },
         "rare": {
-          "range": "15-30%"
+          "range": "15–30%"
         },
         "uncommon": {
-          "range": "30-50%"
+          "range": "30–50%"
         },
         "common": {
           "range": "> 50%"
@@ -6549,7 +6541,7 @@
         "earnedNoDetails": "Earned {count}×. No tournament or match details recorded."
       },
       "searchLabel": "Search achievements",
-      "earnedBy": "{pct}% have it"
+      "earnedBy": "{pct, number, ::percent .##} have it"
     },
     "list": {
       "meta": {
@@ -6558,7 +6550,7 @@
       },
       "hero": {
         "title": "Players",
-        "summary": "{active, number} played in the last 30 days, {logs, number} have match logs. {average} tournaments per player on average."
+        "summary": "{active, plural, =0 {Nobody} other {#}} played in the last 30 days, {logs, number} have match logs. {average} tournaments per player on average."
       },
       "view": {
         "table": "Table",
@@ -6584,7 +6576,7 @@
         "avgPlacement": "Avg place",
         "bestPlacement": "Best",
         "achievements": "Achievements",
-        "topHeroes": "Characters",
+        "topHeroes": "Heroes",
         "details": "Details",
         "encounters": "{count, plural, one {# encounter} other {# encounters}}",
         "mapsRecord": "maps {won}–{lost}",
@@ -6604,8 +6596,8 @@
         "recentTournaments": "Recent tournaments",
         "noTournaments": "No tournaments.",
         "outOf": "of {count}",
-        "heroes": "Characters",
-        "noHeroData": "No character data.",
+        "heroes": "Heroes",
+        "noHeroData": "No hero data.",
         "openProfile": "Player profile"
       },
       "compare": {
@@ -6685,6 +6677,22 @@
       "compareAgainst": "Compare against",
       "noMetrics": "No metrics available for current filters.",
       "colMetric": "Metric",
+      "metric": {
+        "tournaments_count": "Tournaments",
+        "achievements_count": "Achievements",
+        "maps_total": "Maps played",
+        "maps_won": "Maps won",
+        "maps_winrate": "Winrate",
+        "avg_placement": "Average placement",
+        "avg_playoff_placement": "Average playoff placement",
+        "avg_group_placement": "Average group placement",
+        "avg_closeness": "Average closeness",
+        "mvp_score_avg": "Average place on a map",
+        "eliminations_avg_10": "Eliminations / 10",
+        "final_blows_avg_10": "Final blows / 10",
+        "hero_damage_dealt_avg_10": "Damage / 10",
+        "healing_dealt_avg_10": "Healing / 10"
+      },
       "colDelta": "Δ",
       "colDeltaTitle": "Difference from the baseline",
       "selectSubjectUser": "Select subject user",
@@ -6702,8 +6710,8 @@
         "compareHero": "Compare hero",
         "mapFilter": "Map filter",
         "allMaps": "All maps",
-        "searchHero": "Search hero...",
-        "searchMap": "Search map..."
+        "searchHero": "Search hero…",
+        "searchMap": "Search map…"
       },
       "compareWithAllAvg": "Compare with all players avg",
       "invalidSelection": {
@@ -6713,6 +6721,9 @@
       }
     },
     "heroesCompare": {
+      "meta": {
+        "description": "The best players on every hero on {siteName}."
+      },
       "selectHeroPrompt": "Select a hero above to rank every player who's logged time on it.",
       "stat": {
         "elims": "Elims / 10",
@@ -6740,7 +6751,7 @@
       "filters": {
         "heroLabel": "Hero",
         "selectHero": "Select hero",
-        "searchHeroes": "Search heroes...",
+        "searchHeroes": "Search heroes…",
         "tournamentScope": "Tournament scope",
         "minGames": "Minimum games on the hero",
         "minGamesValue": "Min. games: {value}",
@@ -6766,7 +6777,7 @@
         "player": "Player",
         "games": "Games",
         "lowerIsBetter": "lower is better",
-        "beats": "Better than {value}% of ranked players",
+        "beats": "Better than {value, number, percent} of ranked players",
         "belowFloor": "{count, plural, one {# player} other {# players}} with fewer than {min} games {count, plural, one {is} other {are}} hidden.",
         "showBelowFloor": "Show everyone",
         "showing": "Showing {shown} of {total}",
@@ -6789,7 +6800,7 @@
         "medianGames": "games, median",
         "bestKd": "Best K/D",
         "rankBy": "Rank by",
-        "title": "Characters leaderboard"
+        "title": "Hero leaderboard"
       },
       "invalidHero": {
         "title": "That hero is not in this game",
@@ -6943,7 +6954,7 @@
         "title": "Compare"
       },
       "heroesLeaderboard": {
-        "title": "Characters leaderboard"
+        "title": "Hero leaderboard"
       },
       "achievements": {
         "title": "Achievements"
@@ -6977,8 +6988,7 @@
       "trigger": "Active events: {count}",
       "word": "{count, plural, one {active} other {active}}",
       "summary": "{count, plural, one {# active event} other {# active events}} across {workspaces, plural, one {# community} other {# communities}}",
-      "registrations": "{count, plural, one {# entry} other {# entries}}",
-      "participants": "{count, plural, one {# participant} other {# participants}}"
+      "registrations": "{count, plural, one {# entry} other {# entries}}"
     },
     "search": {
       "searching": "Searching players…",
@@ -8877,11 +8887,14 @@
   },
   "mixes": {
     "title": "Mixes",
+    "meta": {
+      "description": "Community mixes on {siteName}: teams, maps and match history."
+    },
     "createAction": "Create mix",
     "chooseWorkspace": "Choose a community",
     "workspaceHint": "Select a community to see its mixes.",
     "browseCommunities": "Browse communities",
-    "loading": "Loading mixes...",
+    "loading": "Loading mixes…",
     "retry": "Retry",
     "hero": {
       "summary": "{mixes, plural, one {# mix} other {# mixes}}, {matches, plural, one {# match} other {# matches}}, {players, plural, one {# player} other {# players}}"
@@ -8902,7 +8915,7 @@
     },
     "now": {
       "title": "Now",
-      "loading": "Loading open mixes...",
+      "loading": "Loading open mixes…",
       "errorTitle": "Unable to load open mixes",
       "signupOpen": "Signup open",
       "teamsReady": "Teams ready",
@@ -8947,23 +8960,23 @@
       "empty": "No players",
       "previous": "From a previous mix",
       "source": "Previous mix",
-      "search": "Search mixes...",
+      "search": "Search mixes…",
       "noResults": "No mixes match your search.",
       "emptyHint": "Add players from the community pool after creating the mix.",
       "copyHint": "Copies the lineup and settings. All players return to the pool; match history is not copied.",
       "cancel": "Cancel",
       "submit": "Create mix",
-      "pending": "Creating mix...",
+      "pending": "Creating mix…",
       "error": "Unable to create the mix. Your entries have been kept. Review the details and try again.",
       "sourceRequired": "Choose a previous mix.",
       "workspace": "Community",
       "workspacePlaceholder": "Choose a community",
-      "searchWorkspace": "Search communities...",
+      "searchWorkspace": "Search communities…",
       "noWorkspaces": "No communities match your search.",
       "workspaceRequired": "Choose a community where you can host a mix.",
       "game": "Game",
       "gamePlaceholder": "Choose a game",
-      "searchGame": "Search games...",
+      "searchGame": "Search games…",
       "noGames": "No games match your search.",
       "gameRequired": "Choose the game this mix is for.",
       "gameUnavailable": "This community has not enabled this game."
@@ -9003,7 +9016,7 @@
       "emptyTitle": "No qualifying players in this period",
       "emptyDescription": "Players appear after {minGames} recorded matches in the selected period.",
       "allTime": "Show all time",
-      "loading": "Loading player results..."
+      "loading": "Loading player results…"
     },
     "self": {
       "signupLabel": "Signup",
@@ -9129,7 +9142,7 @@
       "nameLabel": "mix name",
       "noMix": "No mix yet",
       "deleteTitle": "Delete this mix?",
-      "deleteDescription": "Permanently removes {name} and every match it recorded. This cannot be undone -- unlike Close, there is no way back to it afterwards.",
+      "deleteDescription": "Permanently removes {name} and every match it recorded. This cannot be undone — unlike Close, there is no way back to it afterwards.",
       "thisMix": "this mix",
       "deleteConfirm": "Delete permanently",
       "formation": "Teams",
@@ -9530,7 +9543,7 @@
       }
     },
     "sheet": {
-      "record": "Mixes: {record} · {rate}%",
+      "record": "Mixes: {record} · {rate, number, percent}",
       "draftHint": "Nothing here writes until you press Save.",
       "readOnly": "Read-only — only this mix's host can edit it.",
       "statusFor": "Lineup status for {name}",
@@ -9566,7 +9579,7 @@
       "noTeamsTitle": "No teams yet",
       "noTeamsHost": "Fill the lineup, then press Balance teams to see the matchup.",
       "noTeamsViewer": "This mix has not been balanced yet.",
-      "extraBenched": "{count, plural, one {# extra player will be benched automatically -- rotation fairness picks who} other {# extra players will be benched automatically -- rotation fairness picks who}}",
+      "extraBenched": "{count, plural, one {# extra player will be benched automatically — rotation fairness picks who} other {# extra players will be benched automatically — rotation fairness picks who}}",
       "balance": "Balance teams",
       "previousOption": "Previous balance option",
       "nextOption": "Next balance option",
@@ -9583,7 +9596,7 @@
       "close": "Close mix",
       "closeHint": "Stops balancing and results; recorded matches stay",
       "closeTitle": "Close this mix?",
-      "closeDescription": "Stops further balancing, roster edits, and outcome recording. Matches already recorded stay recorded -- this cannot be undone from here.",
+      "closeDescription": "Stops further balancing, roster edits, and outcome recording. Matches already recorded stay recorded — this cannot be undone from here.",
       "closeConfirm": "Yes, close mix",
       "teamName": "team name",
       "average": "avg",
@@ -15498,7 +15511,7 @@
         "registrationUpdated": "Registration updated",
         "registrationExcluded": "Registration excluded from balancer",
         "registrationReady": "Registration moved to Ready",
-        "registrationIncomplete": "Registration included in balancer, but marked Incomplete -- not every active role has a rank yet",
+        "registrationIncomplete": "Registration included in balancer, but marked Incomplete — not every active role has a rank yet",
         "statusUpdated": "Balancer status updated",
         "bulkIncluded": "{count, plural, one {# registration} other {# registrations}} included",
         "bulkExcluded": "{count, plural, one {# registration} other {# registrations}} excluded",
@@ -15638,7 +15651,7 @@
         "downloadAll": "Download all",
         "copyFull": "Copy full image",
         "fullCopied": "Full image copied",
-        "generating": "Generating images...",
+        "generating": "Generating images…",
         "failed": "Could not generate balance images.",
         "failedToast": "Image export failed",
         "copyUnavailable": "Clipboard image copy unavailable",

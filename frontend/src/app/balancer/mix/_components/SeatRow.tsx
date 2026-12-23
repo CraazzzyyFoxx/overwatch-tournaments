@@ -66,7 +66,7 @@ export function SeatRow({
         draggable.setNodeRef(node);
         droppable.setNodeRef(node);
       }}
-      {...draggable.attributes}
+      // Pointer only (`useDragSensors`): without dnd-kit's `attributes` the row stays a list item, not a dead button.
       {...draggable.listeners}
       // The same name the player wears in the room, so entering it flies them from this row to their side.
       style={{ viewTransitionName: playerTransitionName(lineupSeatKey(seat.uuid)) }}

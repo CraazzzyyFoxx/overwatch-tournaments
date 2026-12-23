@@ -156,8 +156,9 @@ export function ScopeTile() {
   );
 }
 
+/** The border takes one of the 12px, so the mark and the name stand over the navigation's icons and names. */
 const SWITCH_CLASS =
-  "flex h-10 w-full items-center gap-2.5 rounded-lg border border-[color:var(--aqt-border-2)] px-2.5 text-body font-medium text-[color:var(--aqt-fg)]";
+  "flex h-10 w-full items-center gap-3 rounded-lg border border-[color:var(--aqt-border-2)] px-[11px] text-body font-medium text-[color:var(--aqt-fg)]";
 
 /**
  * The open sidebar's game: the communities have their own rail there, so this row and its menu are the game's alone.

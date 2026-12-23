@@ -66,7 +66,6 @@ export default function Loading() {
       <section>
         <div className={SECTION_HEAD}>
           <Skeleton className="h-6 w-28" />
-          <Skeleton className="h-3 w-32" />
         </div>
         <Card className="flex flex-col divide-y divide-[color:var(--aqt-overlay-border)] overflow-hidden">
           {Array.from({ length: 3 }).map((_, index) => (

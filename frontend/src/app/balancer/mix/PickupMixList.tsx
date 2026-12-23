@@ -31,13 +31,13 @@ type RowMarks = {
 
 /**
  * One `text-caption` meta line, facts joined by a dim middle dot (DESIGN §4). `narrowTail` is a fact the row shows in
- * its own column from `md` up, so below that it joins the line instead.
+ * its own column from `lg` up, so below that it joins the line instead.
  */
 function MetaLine({ parts, narrowTail }: Readonly<{ parts: ReactNode[]; narrowTail?: string }>) {
   const shown = parts.filter((part) => part != null && part !== false && part !== "");
   const dot = <span className="text-[color:var(--aqt-fg-dim)]"> · </span>;
   return (
-    <span className="block min-w-0 truncate text-caption text-[color:var(--aqt-fg-muted)]">
+    <span className="block min-w-0 text-caption wrap-anywhere text-[color:var(--aqt-fg-muted)]">
       {shown.map((part, index) => (
         <Fragment key={index}>
           {index > 0 ? dot : null}
@@ -45,7 +45,7 @@ function MetaLine({ parts, narrowTail }: Readonly<{ parts: ReactNode[]; narrowTa
         </Fragment>
       ))}
       {narrowTail ? (
-        <span className="md:hidden">
+        <span className="lg:hidden">
           {shown.length > 0 ? dot : null}
           {narrowTail}
         </span>
@@ -273,7 +273,7 @@ export function MixHistory({
               <Skeleton className="h-4 w-1/2 motion-reduce:animate-none" />
               <Skeleton className="h-3 w-1/3 motion-reduce:animate-none" />
             </div>
-            <Skeleton className="hidden h-7 w-28 shrink-0 md:block motion-reduce:animate-none" />
+            <Skeleton className="hidden h-7 w-28 shrink-0 lg:block motion-reduce:animate-none" />
             <Skeleton className="h-7 w-10 shrink-0 motion-reduce:animate-none" />
           </div>
         ))}
@@ -385,7 +385,7 @@ function HistoryRow({
     <li className="min-w-0 first:[&>a]:rounded-t-xl last:[&>a]:rounded-b-xl">
       <Link
         href={`/balancer/mix/${game.id}`}
-        className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-3 transition-colors hover:bg-[color:var(--aqt-overlay-2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)] sm:gap-x-4 sm:px-4 md:grid-cols-[2.75rem_minmax(0,1fr)_8.5rem_3.5rem_3.5rem_5.5rem]"
+        className="grid min-w-0 grid-cols-[2.5rem_minmax(0,1fr)_auto] items-center gap-x-3 px-3 py-3 transition-colors hover:bg-[color:var(--aqt-overlay-2)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)] sm:gap-x-4 sm:px-4 lg:grid-cols-[2.75rem_minmax(0,1fr)_8.5rem_3.5rem_3.5rem_5.5rem]"
       >
         <span aria-hidden="true" className="flex flex-col items-center border-e border-[color:var(--aqt-border)] pe-3">
           {created ? (
@@ -438,7 +438,7 @@ function HistoryRow({
           </span>
         </span>
 
-        <span className="hidden text-end md:block">
+        <span className="hidden text-end lg:block">
           <span className="block font-display text-ui font-semibold leading-tight tabular-nums text-[color:var(--aqt-fg)]">
             {format.number(game.players_count)}
           </span>
@@ -449,7 +449,7 @@ function HistoryRow({
 
         <span
           title={activityTitle}
-          className="hidden text-end text-caption tabular-nums text-[color:var(--aqt-fg-dim)] md:block"
+          className="hidden text-end text-caption tabular-nums text-[color:var(--aqt-fg-dim)] lg:block"
         >
           {relative}
         </span>
@@ -462,12 +462,12 @@ function HistoryRow({
 function MapStack({ game }: Readonly<{ game: CustomGameListItem }>) {
   const t = useTranslations("mixes.history");
   const format = useFormatter();
-  if (game.maps.length === 0) return <span aria-hidden="true" className="hidden md:block" />;
+  if (game.maps.length === 0) return <span aria-hidden="true" className="hidden lg:block" />;
   const names = game.maps.map((map) => map.name).join(", ");
   const extra = game.maps_count - game.maps.length;
 
   return (
-    <span title={names} className="hidden min-w-0 items-center md:flex">
+    <span title={names} className="hidden min-w-0 items-center lg:flex">
       <span className="sr-only">{t("maps", { names })}</span>
       {game.maps.map((map) => (
         <CatalogEntityImage

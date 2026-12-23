@@ -10,13 +10,15 @@ import userService from "@/services/user.service";
 import { UserMapsSummary } from "@/types/user.types";
 import { CardSurface, ProfileStat } from "@/components/profile/atoms";
 import { StatBand } from "@/components/site/StatBand";
-import MapRow from "@/app/(site)/users/components/maps/MapRow";
+import MapRow, { MAP_GRID } from "@/app/(site)/users/components/maps/MapRow";
 import MapsFilters from "@/app/(site)/users/components/maps/MapsFilters";
 import { DataPagination } from "@craazzzyyfoxx/admin-kit/ui/data-pagination";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { winrateColor } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { userQueryKeys } from "@/lib/users/query-keys";
 import type { StatsScope } from "@/lib/site/stats-scope";
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
@@ -38,6 +40,7 @@ type OrderKey = "asc" | "desc";
 
 const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
   const t = useTranslations();
+  const format = useFormatter();
   const [modeFilter, setModeFilter] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch] = useDebounce(search, 300);
@@ -133,7 +136,7 @@ const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
   const mapRecord = (entry: { win_rate: number; count: number }) => (
     <>
       <b className="font-semibold" style={{ color: winrateColor(entry.win_rate * 100) }}>
-        {(entry.win_rate * 100).toFixed(0)}%
+        {formatPercent(format, entry.win_rate)}
       </b>{" "}
       · {t("users.maps.gamesCount", { count: entry.count })}
     </>
@@ -147,7 +150,7 @@ const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
           {
             key: "winrate",
             label: t("users.maps.overallWinrate"),
-            value: overall ? `${(overall.win_rate * 100).toFixed(1)}%` : "—",
+            value: overall ? formatPercent(format, overall.win_rate, 1) : "—",
             color: overall ? winrateColor(overall.win_rate * 100) : undefined,
             note: overall
               ? `${overall.win}–${overall.loss}–${overall.draw} · ${t("users.maps.gamesCount", { count: overall.total_games })}`
@@ -202,7 +205,7 @@ const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
                 <ProfileStat
                   size="md"
                   label={<span style={active ? { color: "var(--aqt-teal)" } : undefined}>{b.mode}</span>}
-                  value={`${wr.toFixed(0)}%`}
+                  value={formatPercent(format, wr / 100)}
                   color={totalDecisive > 0 ? winrateColor(wr) : undefined}
                   sub={`${b.win}–${b.loss} · ${t("users.maps.mapsCount", { count: b.maps.size })}`}
                 >
@@ -240,14 +243,14 @@ const MapsView = ({ userId, tournaments, scope, discipline, axis }: Props) => {
       <CardSurface flush>
         <Eyebrow
           as="div"
-          className="grid grid-cols-[64px_1fr_1fr_minmax(0,1.2fr)_60px_50px] items-center gap-3.5 border-b border-[color:var(--aqt-border)] px-[18px] py-3"
+          className={cn(MAP_GRID, "border-b border-[color:var(--aqt-border)] py-3")}
         >
           <div />
           <div>{t("users.maps.colMap")}</div>
-          <div>{t("users.maps.colWinrate")}</div>
-          <div>{t("common.characters")}</div>
-          <div className="text-right">{t("users.maps.colRecord")}</div>
-          <div className="text-right">{t("users.maps.colGames")}</div>
+          <div className="max-sm:text-right">{t("users.maps.colWinrate")}</div>
+          <div className="max-sm:hidden">{t("common.characters")}</div>
+          <div className="text-right max-sm:hidden">{t("users.maps.colRecord")}</div>
+          <div className="text-right max-sm:hidden">{t("users.maps.colGames")}</div>
         </Eyebrow>
         {pageMaps.map((row) => (
           <MapRow key={row.map.id} row={row} discipline={discipline} axis={axis} />

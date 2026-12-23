@@ -14,8 +14,7 @@ import RegistrationInspectorBody from "@/components/balancer/registrations/_comp
 import { buildRegistrationRowActions } from "@/components/balancer/registrations/_components/registrationRowActions";
 import {
   admissionDecisionLabel,
-  builtinStatusName,
-  localizedStatusMeta
+  builtinStatusName
 } from "@/components/balancer/registrations/_components/registrationsTranslator";
 import { RegistrationStatusBadge } from "@/components/status/RegistrationBadges";
 import { formatAdmissionReason } from "@/lib/registration/admission";
@@ -467,10 +466,7 @@ export default function RegistrationsTable({
           inspected ? (
             // The review status and one line on admission; the checklist in the body says why.
             <span className="mt-1 flex flex-wrap items-center gap-1.5">
-              <RegistrationStatusBadge
-                status={inspected.status}
-                meta={localizedStatusMeta(inspected.status_meta, tRegistrations)}
-              />
+              <RegistrationStatusBadge status={inspected.status} meta={inspected.status_meta} />
               <span className={inspected.admission.decision === "not_admitted" ? "text-destructive" : undefined}>
                 {admissionDecisionLabel(inspected.admission.decision, t)}
                 {inspected.admission.decision === "not_admitted" && inspected.admission.blockers[0]?.reasons[0]

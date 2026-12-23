@@ -137,7 +137,7 @@ export default function Scoreboard({ home, away, round, metadata }: Readonly<Sco
           title={full}
           aria-label={t("matches.scoreboard.sortBy", { stat: full })}
           onClick={() => toggleSort(key)}
-          className={cn("hover:bg-transparent", active && "text-[color:var(--aqt-fg)]")}
+          className={cn("min-h-6 min-w-6 justify-end hover:bg-transparent", active && "text-[color:var(--aqt-fg)]")}
         >
           {active ? <Arrow aria-hidden /> : null}
           {abbr}
@@ -156,7 +156,7 @@ export default function Scoreboard({ home, away, round, metadata }: Readonly<Sco
             variant="pill"
             size="sm"
             aria-label={t("matches.scoreboard.columns")}
-            className="max-w-full overflow-x-auto"
+            className="scroll-more max-w-full overflow-x-auto"
           >
             {PRESET_ORDER.map((key) => (
               // Items keep their padding; the group scrolls on a narrow screen instead of squeezing them.
@@ -176,13 +176,9 @@ export default function Scoreboard({ home, away, round, metadata }: Readonly<Sco
           <TableHeader>
             {bands.length > 1 ? (
               <TableRow>
-                <TableHead
-                  scope="colgroup"
-                  aria-label={t("matches.scoreboard.player")}
-                  className={cn("h-7 bg-[color:var(--aqt-card)]", STICKY)}
-                />
-                <TableHead scope="colgroup" className="h-7" />
-                <TableHead scope="colgroup" className="h-7" />
+                {/* Nothing is grouped over the player, heroes and MVP columns: blank cells, not unnamed headers. */}
+                <TableCell className={cn("h-7 bg-[color:var(--aqt-card)] p-0", STICKY)} />
+                <TableCell colSpan={2} className="h-7 p-0" />
                 {bands.map((band, index) => (
                   <TableHead
                     key={band.columns[0]}
@@ -242,7 +238,7 @@ export default function Scoreboard({ home, away, round, metadata }: Readonly<Sco
                     </span>
                   </TableHead>
                   <TableCell className={cn(CELL, "h-10")} />
-                  <TableCell className={cn(CELL, "h-10", eyebrowClass("faint", "text-right"))}>
+                  <TableCell className={cn(CELL, "h-10", eyebrowClass("dim", "text-right"))}>
                     {t("matches.scoreboard.total")}
                   </TableCell>
                   {columns.map((name) => {

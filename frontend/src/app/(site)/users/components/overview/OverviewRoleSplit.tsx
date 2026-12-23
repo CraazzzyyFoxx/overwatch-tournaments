@@ -9,6 +9,8 @@ import ProfileWidget from "@/components/profile/ProfileWidget";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useRoleName } from "@/hooks/useRoleName";
 import { winrateColor } from "@/lib/colors";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import { findRole, ratedDimension, roleTint, rosterRoleRank } from "@/lib/roster/ontology";
 import { aggregateRoleStats } from "@/lib/roster/role-ref";
 import type { WorkspaceAxis } from "@/lib/site/discipline-scope";
@@ -16,8 +18,6 @@ import type { CharacterSummary, UserProfile, UserRole } from "@/types/user.types
 
 /** The unassigned bucket's hue: the open roster slot's, never a role's. */
 const UNASSIGNED_COLOR = "var(--aqt-flex)";
-
-const formatPercent = (value: number, digits = 1) => `${(value * 100).toFixed(digits)}%`;
 
 interface Bucket {
   id: string;
@@ -49,6 +49,7 @@ interface Props {
  */
 const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => {
   const t = useTranslations();
+  const format = useFormatter();
   const nameOf = useRoleName();
   const ontology = useDisciplineMetadata(axis, discipline).data ?? null;
   if (!profile.roles.length) return null;
@@ -89,7 +90,7 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => 
               <div
                 key={b.id}
                 style={{ width: `${b.share * 100}%`, background: b.color }}
-                title={`${b.label} · ${Math.round(b.share * 100)}%`}
+                title={`${b.label} · ${formatPercent(format, b.share)}`}
               />
             ) : null
           )}
@@ -109,7 +110,7 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => 
                   {b.label}
                   {primary && b.id === primary.id ? (
                     <span className="ml-1 text-label font-semibold text-[color:var(--aqt-fg-muted)]">
-                      · {t("users.overview.roleSplit.main")}
+                      {t("users.overview.roleSplit.main")}
                     </span>
                   ) : null}
                 </div>
@@ -122,10 +123,10 @@ const OverviewRoleSplit = ({ profile, discipline, axis, characters }: Props) => 
                   className="aqt-tnum font-onest text-title font-bold leading-none"
                   style={{ color: winrateColor(b.winrate * 100) }}
                 >
-                  {formatPercent(b.winrate)}
+                  {formatPercent(format, b.winrate, 1)}
                 </div>
                 <div className="aqt-tnum mt-0.5 text-label text-[color:var(--aqt-fg-dim)]">
-                  {formatPercent(b.share)} {t("users.overview.roleSplit.ofPool")}
+                  {formatPercent(format, b.share, 1)} {t("users.overview.roleSplit.ofPool")}
                 </div>
               </div>
             </div>

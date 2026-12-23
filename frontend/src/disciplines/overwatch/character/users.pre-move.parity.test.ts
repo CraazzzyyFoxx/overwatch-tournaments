@@ -8,6 +8,12 @@ import { LogStatsName } from "../stat-names";
 import * as statColumns from "./compare/stat-columns";
 import * as characterUtils from "./utils";
 
+/** The captured board printed its thousands unseparated; the grouping is the reader's language since. */
+const ungrouped = {
+  number: (value: number, options?: Intl.NumberFormatOptions) =>
+    new Intl.NumberFormat("en-US", { ...options, useGrouping: false }).format(value)
+};
+
 /** §10.2 users rows, the Overwatch module's half (fixtures, renames and dropped fields: `@/test/users-parity`). */
 const fmt = {
   number: (value: number, options?: Intl.NumberFormatOptions) =>
@@ -64,7 +70,7 @@ describe("users/components/heroes/utils.ts → disciplines/overwatch/character/u
               formatted_overall: characterUtils.formatStatValue(fmt, stat.name, stat.overall),
               formatted_avg10: characterUtils.formatStatValue(fmt, stat.name, stat.avg_10),
               delta,
-              formatted_delta: delta == null ? null : characterUtils.formatDelta(delta),
+              formatted_delta: delta == null ? null : characterUtils.formatDelta(fmt, delta),
               overall_fraction: characterUtils.toFraction(stat.overall),
               avg10_fraction: characterUtils.toFraction(stat.avg_10)
             };
@@ -104,7 +110,7 @@ describe("users/heroes-compare/config/stat-columns.ts → disciplines/overwatch/
             columns: Object.fromEntries(
               Object.values(statColumns.COL).map((col) => {
                 const value = col.getValue(entry);
-                return [col.key, { value, formatted: col.formatValue(value) }];
+                return [col.key, { value, formatted: col.formatValue(ungrouped, value) }];
               })
             )
           }))

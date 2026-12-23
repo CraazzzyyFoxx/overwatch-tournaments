@@ -28,7 +28,7 @@ export function CommunityRail() {
     <div
       role="group"
       aria-label={t("nav.workspaces")}
-      className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)] pb-3 pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="flex w-[4.25rem] shrink-0 flex-col items-center gap-2 overflow-y-auto border-r border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)] pb-3 pt-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
     >
       <Place
         label={BRAND_NAME}

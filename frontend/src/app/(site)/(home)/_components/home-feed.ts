@@ -38,7 +38,8 @@ export const homeFeed = cache(async () => {
     active,
     /** The finished tournament that leads the page when nothing is active. */
     lead: active.length === 0 ? (done?.[0] ?? null) : null,
-    champions: done?.slice(active.length === 0 ? 1 : 0).slice(0, FINISHED - 1) ?? null,
+    /** A tournament whose standings name no first place yet has no champion to show. */
+    champions: done?.slice(active.length === 0 ? 1 : 0).filter((row) => row.winner).slice(0, FINISHED - 1) ?? null,
     last: done?.[0]?.tournament ?? null,
     workspaces: new Map(workspaces.map((workspace) => [workspace.id, workspace]))
   };

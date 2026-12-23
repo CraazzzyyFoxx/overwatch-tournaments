@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 
+import { useFormatter } from "@/lib/datetime/client";
+
 import type { RadarAxis } from "./hero-stats";
 import { formatDelta } from "./utils";
 
@@ -34,6 +36,7 @@ const polygon = (fractions: number[]) =>
  */
 const HeroRadar = ({ heroName, axes }: { heroName: string; axes: RadarAxis[] }) => {
   const t = useTranslations();
+  const format = useFormatter();
   const count = axes.length;
   const label = (axis: RadarAxis) => t(`users.heroes.radar.${axis.name}` as Parameters<typeof t>[0]);
   const gains = axes.map((axis) => Math.min(Math.max(1 + axis.delta, 0), 2) / 2);
@@ -42,7 +45,7 @@ const HeroRadar = ({ heroName, axes }: { heroName: string; axes: RadarAxis[] }) 
   const halfHeight = RADIUS + LABEL_GAP + LABEL_HEIGHT;
   const summary = t("users.heroes.radarSummary", {
     hero: heroName,
-    axes: axes.map((axis) => `${label(axis)} ${formatDelta(axis.delta)}`).join(", ")
+    axes: axes.map((axis) => `${label(axis)} ${formatDelta(format, axis.delta)}`).join(", ")
   });
 
   return (

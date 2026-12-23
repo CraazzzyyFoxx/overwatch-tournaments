@@ -5,6 +5,8 @@ export type CompareScope = "overall" | "hero";
 export interface CompareRow {
   key: string;
   label: string;
+  /** A 0–1 share, read as a percentage. */
+  share: boolean;
   subjectValue: number | null;
   baselineValue: number | null;
   delta: number | null;

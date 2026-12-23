@@ -306,7 +306,7 @@ own layer).
 | Titled group card          | `TournamentTeamCardFrame` (`components/TournamentTeamCard.tsx`): `name`, optional `leadingTag` / `positionTag`, `metricLabel` + `metricValue` on the right, `slot` (1 teal, 2 rose) for a seat's top edge. Teams, match rounds, map-pool rounds and stat role columns all use it. A card that cannot be the frame (the Teams list's `<details>`) wears its parts: `Card asChild` + `TEAM_CARD_CLASS`, `TEAM_CARD_HEADER`, `TEAM_CARD_NAME`, `TeamCardMetric`, `TeamCardDivider`. Do not retype them by hand. |
 | Section card               | `Card` (`ui/card.tsx`, keeps `data-ui="card"`): fill + border, never a shadow; `CardTitle` is `text-heading` (a smaller title goes on `CardTitle`'s own `className`: `asChild` does not merge classes) — never a hand-typed `rounded-xl border bg-card` |
 | Page head, a list or a tool | `PageHero` (`components/site/PageHero.tsx`): the name, `count` only where nothing else on the page counts, one `lede`, `actions`. It stands on the page's own ground, never in a card |
-| Page head, one object      | `<ObjectBackdrop src kind>` (`components/site/ObjectBackdrop.tsx`) + `<header data-over-art>`: the mark, the `h1` in `OBJECT_TITLE_CLASS`, one line of facts, actions at the end. `scene` (default) keeps the picture clear of the title, `field` lies evenly under a scoreboard, `figure` is a cut-out portrait, `glow` an avatar's colours alone. The picture is decorative and first the object's own (§13, tournament pictures); no picture, no backdrop. Outline buttons and selects under `[data-over-art]` get a ground of their own in `globals.css`: no call-site background |
+| Page head, one object      | `<ObjectBackdrop src kind>` (`components/site/ObjectBackdrop.tsx`) + `<header data-over-art>`: the mark, the `h1` in `OBJECT_TITLE_CLASS`, one line of facts, actions at the end. `scene` (default) keeps the picture clear of the title, `field` lies evenly under a scoreboard, `figure` is a cut-out portrait, `glow` an avatar's colours alone. The picture is decorative and first the object's own (§13, tournament pictures); no picture, no backdrop. Under `[data-over-art]` `globals.css` lifts the greys a step and gives outline buttons, selects and badges a ground of their own: no call-site colour or background |
 | Headline figures           | `StatBand` (`components/site/StatBand.tsx`): two to six figures as one ruled panel the width of the page, each a label, a figure and the line it is measured against (`note`), colour for quality only. For pages whose figures are their subject; it replaces tiles |
 | Match head                 | `SeriesBoard` (names, `text-display` score between them, one `lines` slot per side), `EncounterCrumbs`, `MapArt` (`components/match/*`): the match page and its pre-game room share them |
 | Profile section / open KPI | `CardSurface`, `ProfileStat`, `SummaryCellBox` (`components/profile/atoms.tsx`): uppercase label, Onest figure, dim sub line, colour only for quality                                                                                                                                                  |
@@ -396,7 +396,7 @@ the page, a bottom bar on a phone. Pages never draw a header, a footer or a
 section menu of their own.
 
 - **Sidebar** (`SiteSidebar`): open beside the page from `2xl` (the reader's
-  choice, kept in a cookie), an 84px rail with named icons below it; opened
+  choice, kept in a cookie), a 92px rail with named icons below it; opened
   there it lies over the page and never squeezes it. It holds the scope (the
   community rail and the game), the sections, the tournament that matters now
   (`SidebarNow`, silent where the page already shows it) and the reader's card.
@@ -418,6 +418,11 @@ section menu of their own.
 - **Fixed surfaces** stand on the page, not on the window: start at
   `--aqt-page-start` (the sidebar's width), sit above `--aqt-bottom-nav-h`,
   stick under `--aqt-sticky-top`.
+- **What floats** (`FloatStack`): the urgent (a match call, a queue) under the
+  top bar on the right; news (a release, the year's recap) as one low card at
+  the foot, one at a time, after the cookie question is answered and never in a
+  room. What stands at the foot must not cover a page's controls: the footer
+  keeps `--foot-clear` free while it is there.
 
 ### Measure
 
@@ -426,6 +431,10 @@ section menu of their own.
   tournament's statistics (`WIDE_PAGES`) and the rooms use every pixel.
 - Breakpoints (`--breakpoint-*` in `globals.css`): `xs` 320, `xs1` 540,
   `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1520, `3xl` 1720.
+- A breakpoint counts the window, and the rail takes 92px of it: at 768 the
+  page has 628. A table or a row of five columns or more starts at `lg`, not
+  `md`, and what lives in one column of a page asks its own width
+  (`@container`).
 - Verify every change at **390, 768, 1024, 1440, 1920** (the last one has the
   sidebar open). The page body never scrolls sideways; measure
   `document.documentElement.scrollWidth` against `innerWidth`, do not eyeball
@@ -473,6 +482,10 @@ switch goes in `view`, always at the far end; search and sort in `end`.
 - A horizontal strip is allowed **inside** a row for items of one kind (map
   candidates, filter chips): `-mx-3.5 flex snap-x snap-mandatory
 scroll-px-3.5 overflow-x-auto px-3.5`, the next item half visible.
+- What scrolls sideways fades at the far edge until its end is in view: a
+  strip wears `scroll-more`, tables do it by themselves (`globals.css`), tab
+  rows through `useTabRow`. An edge that falls between two columns says
+  nothing.
 - Touch targets: 44px for primary actions on mobile; small icon links grow
   their hit area with `-m-2 p-2 md:m-0 md:p-0` instead of growing the row.
 
@@ -560,7 +573,11 @@ system.
 
 - **Numbers and dates** go through next-intl (`useFormatter()`,
   `getFormatter()` on the server). Never `Intl.NumberFormat("en-US")` or
-  `toLocaleDateString("en-US")`: the default locale is `ru`.
+  `toLocaleDateString("en-US")`: the default locale is `ru`. Percentages,
+  decimals and durations come from `lib/format.ts` (`formatPercent`,
+  `formatDecimal`, `formatCompact`, `formatSeconds` to the minute,
+  `formatLength` to the second), never from `${x}%` or a hand-made "h/m": a
+  Russian reader sees "50,9 %" and "18 ч 43 мин".
 - **Dates**: relative (`2d ago`) with the absolute date in `title`.
 - **Low-sample gate**: percentiles and vs-average comparisons hide below 10
   games (`LOW_SAMPLE_GAMES`): an em dash, the rule in `title`.
@@ -571,7 +588,9 @@ system.
   oriented to the encounter's sides (`encounterSideScore` in
   `lib/encounter/detail.ts`) before it is shown or compared.
 - **Mix tournaments**: a player has no permanent team.
-- **Truncation**: `truncate` plus the full value in `title`.
+- **Truncation**: let a name wrap first (`line-clamp-2`, `wrap-anywhere`).
+  `truncate` is for a row that opens the full value; `title` alone is no
+  access to it, neither touch nor the keyboard has one.
 - **Roles**: icon only in rows and tables (name in `title`/`aria-label`); icon
   - word only in a role split; text only in a meta line. Divisions: icon only,
     name in `title`.
@@ -601,6 +620,10 @@ system.
 - No `<div onClick>` / `<span role="button">`: a link is `<a>`, an action is
   `<button>` (lint rule R7).
 - Every hover popover also opens on focus and tap.
+- Focus never lands under a bar: `globals.css` gives every control of the page
+  a `scroll-margin` for the top bar, a strip pinned under it and what stands
+  at the foot. A strip that sticks itself carries `data-pinned`, or its own
+  controls would make the page jump.
 - `--aqt-fg-faint` is the minimum text colour on `--aqt-bg`; 12px is the
   minimum size for anything meant to be read.
 - A wide table gets its own labelled `overflow-x-auto` region (`tabIndex={0}`),

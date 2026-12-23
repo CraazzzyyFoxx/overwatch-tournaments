@@ -4,10 +4,10 @@ import type { Encounter, Match } from "@/types/encounter.types";
 import {
   buildSeriesSlots,
   encounterSeatScore,
-  formatCloseness,
-  formatSeriesClock,
   getSeriesSeconds,
-  getSeriesVerdict
+  getSeriesVerdict,
+  slotsTellSeries,
+  unnumberedMaps
 } from "@/lib/encounter/detail";
 import { duelWinner } from "@/lib/encounter/seats";
 
@@ -99,6 +99,38 @@ describe("parsed scores from the encounter's seats", () => {
 
   it("turns a log recorded with the sides flipped around", () => {
     expect(encounterSeatScore(flipped(1, 0, 3), encounter())).toEqual({ one: 3, two: 0 });
+  });
+});
+
+describe("unnumberedMaps", () => {
+  it("lists the maps without a position by their logs' time, scored by seat, and leaves the numbered ones out", () => {
+    const late = { ...match(1, 0, 2), map_index: null, log_name: "Log-2026-09-12-21-28-42.txt" };
+    const early = { ...match(2, 2, 1), map_index: null, log_name: "Log-2026-09-12-20-47-21.txt" };
+
+    const maps = unnumberedMaps(encounter({ matches: [late, early, match(3, 1, 0)] }));
+
+    expect(maps.map((map) => [map.index, map.match?.id, map.parsedScore])).toEqual([
+      [null, 2, { one: 2, two: 1 }],
+      [null, 1, { one: 0, two: 2 }]
+    ]);
+  });
+});
+
+describe("slotsTellSeries", () => {
+  const unnumbered = { ...match(9, 2, 0), map_index: null };
+  const tells = (overrides: Partial<Encounter>) => {
+    const value = encounter({ best_of: 3, ...overrides });
+    return slotsTellSeries(value, buildSeriesSlots(value));
+  };
+
+  it("lets an empty slot read as unplayed only when every map of the series is accounted for", () => {
+    expect(tells({ matches: [match(1, 2, 0), match(2, 2, 1)] })).toBe(true);
+    expect(tells({ status: "pending", matches: [] })).toBe(true);
+    // The log without a position may be the empty slot's own.
+    expect(tells({ matches: [match(1, 2, 0), unnumbered] })).toBe(false);
+    expect(tells({ best_of: 1, matches: [match(1, 2, 0), unnumbered] })).toBe(true);
+    // Finished, and not one of its maps was recorded.
+    expect(tells({ matches: [] })).toBe(false);
   });
 });
 
@@ -278,33 +310,5 @@ describe("getSeriesSeconds", () => {
       getSeriesSeconds(encounter({ matches: [match(1, 2, 0, null), match(2, 2, 1, null)] }))
     ).toBeNull();
     expect(getSeriesSeconds(encounter({ matches: [] }))).toBeNull();
-  });
-});
-
-describe("formatSeriesClock", () => {
-  const units = { h: "h", m: "m", s: "s" };
-
-  it("scales the unit set to the magnitude and zero-pads the tail", () => {
-    expect(formatSeriesClock(48, units)).toBe("48s");
-    expect(formatSeriesClock(725, units)).toBe("12m 05s");
-    expect(formatSeriesClock(3870, units)).toBe("1h 04m 30s");
-  });
-
-  it("uses the caller's localized units", () => {
-    expect(formatSeriesClock(725, { h: "ч", m: "м", s: "с" })).toBe("12м 05с");
-  });
-
-  it("returns null for absent or non-positive input", () => {
-    expect(formatSeriesClock(null, units)).toBeNull();
-    expect(formatSeriesClock(0, units)).toBeNull();
-    expect(formatSeriesClock(Number.NaN, units)).toBeNull();
-  });
-});
-
-describe("formatCloseness", () => {
-  it("renders the 0..1 fraction as whole percent", () => {
-    expect(formatCloseness(0.72)).toBe("72%");
-    expect(formatCloseness(0)).toBe("0%");
-    expect(formatCloseness(null)).toBeNull();
   });
 });

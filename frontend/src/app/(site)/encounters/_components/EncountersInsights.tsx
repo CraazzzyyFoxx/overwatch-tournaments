@@ -6,6 +6,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 
 import { useFormatter } from "@/lib/datetime/client";
 import { duelSeats } from "@/lib/encounter/seats";
+import { formatPercent } from "@/lib/format";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
@@ -13,7 +14,7 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import type { EncounterInsights, EncounterStageKind } from "@/types/encounter.types";
 
-import { formatPercent, formatSeriesLength } from "./encounters.helpers";
+import { formatSeriesLength } from "./encounters.helpers";
 
 const STAGE_KIND_LABEL = {
   groups: "encounters.insights.stages.groups",
@@ -96,7 +97,7 @@ export function EncountersInsights({
     if (query.isError) return <PageStateCard state="error" onAction={() => void query.refetch()} />;
     if (!data) {
       return (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }, (_, index) => (
             <Skeleton key={index} className="h-56 rounded-xl" />
           ))}
@@ -120,7 +121,7 @@ export function EncountersInsights({
     const staged = data.stage_kinds.reduce((sum, kind) => sum + kind.count, 0);
 
     return (
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
         <InsightCard
           title={t("encounters.insights.closeness.title")}
           description={

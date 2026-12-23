@@ -182,14 +182,14 @@ function Podium({
                 href={`/users/${getPlayerSlug(player.name)}`}
                 prefetch={false}
                 title={player.name}
-                className="grid min-h-12 grid-cols-[1.375rem_1.875rem_minmax(0,1fr)_minmax(2.5rem,7.5rem)_2.5rem] items-center gap-3 rounded-[10px] px-3 text-ui transition-colors hover:bg-[color:var(--aqt-overlay-3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]"
+                className="grid min-h-12 grid-cols-[1.375rem_1.875rem_minmax(0,1fr)_2.5rem] sm:grid-cols-[1.375rem_1.875rem_minmax(0,1fr)_minmax(2.5rem,7.5rem)_2.5rem] items-center gap-3 rounded-[10px] px-3 text-ui transition-colors hover:bg-[color:var(--aqt-overlay-3)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]"
               >
                 <span className="text-center text-caption font-semibold tabular-nums text-[color:var(--aqt-fg-faint)]">
                   {PODIUM + 1 + index}
                 </span>
                 <Avatar name={player.name} portrait={null} className="size-[30px] text-caption" />
                 <PersonLabel display={canonicalDisplay(player.name)} className="font-semibold text-[color:var(--aqt-fg)]" />
-                <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)]">
+                <span aria-hidden className="block h-1 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-3)] max-sm:hidden">
                   <span
                     className={cn(styles.bar, "block h-full rounded-full bg-[color:var(--aqt-teal)]")}
                     style={{ width: `${(player.value / leader) * 100}%` }}

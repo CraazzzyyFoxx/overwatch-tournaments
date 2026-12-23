@@ -285,7 +285,7 @@ const AchievementsView = ({ achievements, tournaments = [], selectedTournament, 
                           </span>
                         ) : null}
                         <span className="aqt-tnum">
-                          {tr("users.achievements.earnedBy", { pct: (ach.rarity * 100).toFixed(2) })}
+                          {tr("users.achievements.earnedBy", { pct: ach.rarity })}
                         </span>
                         {ach.count > 1 ? <span className="aqt-tnum">×{ach.count}</span> : null}
                       </div>

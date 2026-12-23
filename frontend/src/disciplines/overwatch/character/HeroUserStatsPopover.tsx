@@ -8,7 +8,7 @@ import type { SlotProps } from "@/disciplines/types";
 import { characterClass } from "@/lib/catalog/attrs";
 import { LOW_SAMPLE_GAMES, winrateColor } from "@/lib/colors";
 import { useFormatter } from "@/lib/datetime/client";
-import { formatSeconds } from "@/lib/format";
+import { formatPercent, formatSeconds } from "@/lib/format";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import type { CharacterSummary } from "@/types/user.types";
@@ -83,11 +83,11 @@ export function HeroStatsPopover({ hero, metadata }: Readonly<{ hero: CharacterS
   const lowSample = hero.games < LOW_SAMPLE_GAMES;
   const winFrac = heroWinrate(hero);
   const vsAvg =
-    !lowSample && winFrac != null && hero.win_rate_all != null ? signedPoints(winFrac - hero.win_rate_all) : null;
+    !lowSample && winFrac != null && hero.win_rate_all != null ? signedPoints(format, winFrac - hero.win_rate_all) : null;
   const playtime = getOverall(hero, LogStatsName.HeroTimePlayed);
   const meta = [
     hero.games > 0 ? t("users.maps.gamesCount", { count: hero.games }) : null,
-    playtime > 0 ? formatSeconds(playtime) : null
+    playtime > 0 ? formatSeconds(format, playtime) : null
   ]
     .filter(Boolean)
     .join(" · ");
@@ -137,7 +137,7 @@ export function HeroStatsPopover({ hero, metadata }: Readonly<{ hero: CharacterS
               style={{ color: winrateColor(winFrac * 100, lowSample) }}
             >
               <span className="sr-only">{t("common.heroStats.winrate")} </span>
-              {(winFrac * 100).toFixed(0)}%
+              {formatPercent(format, winFrac)}
             </div>
             {vsAvg ? (
               <div className="aqt-tnum text-label font-bold" style={{ color: vsAvg.color }}>

@@ -62,8 +62,8 @@ export function encounterSeatScore(
  * and may disagree with one. Neither is derived from the other.
  */
 export interface SeriesSlot {
-  /** 1-based position in the series. */
-  index: number;
+  /** 1-based position in the series; `null` for a map whose log names none (`unnumberedMaps`). */
+  index: number | null;
   /** The encounter's own result for this position, when present. */
   game: EncounterGameWithMap | null;
   match: Match | null;
@@ -109,6 +109,40 @@ export function buildSeriesSlots(encounter: Encounter): SeriesSlot[] {
   });
 }
 
+/** Played: a parsed log or an accepted result. */
+export function isPlayed(slot: SeriesSlot, teams: Encounter["teams"]): boolean {
+  return slot.match != null || acceptedScore(slot.game, teams) != null;
+}
+
+/**
+ * Whether an empty slot is a map nobody played, so that the slots can stand for the whole series. It is not while a log
+ * without a position may belong there, nor when a finished series recorded none of its maps.
+ */
+export function slotsTellSeries(encounter: Encounter, slots: SeriesSlot[]): boolean {
+  const played = slots.filter((slot) => isPlayed(slot, encounter.teams)).length;
+  if (played === slots.length) return played > 0;
+  if ((encounter.matches ?? []).some((match) => match.map_index == null)) return false;
+  return played > 0 || !isEncounterCompleted(encounter);
+}
+
+/**
+ * The maps whose logs name no position, which is every map of most older series. Rows beside the numbered slots, in the
+ * logs' own order (a log's name carries its time), and never given a place in the series.
+ */
+export function unnumberedMaps(encounter: Encounter): SeriesSlot[] {
+  return (encounter.matches ?? [])
+    .filter((match) => match.map_index == null)
+    .sort((a, b) => (a.log_name ?? "").localeCompare(b.log_name ?? ""))
+    .map((match) => ({
+      index: null,
+      game: null,
+      match,
+      parsedScore: encounterSeatScore(match, encounter),
+      winner: null,
+      isLive: false
+    }));
+}
+
 type SeriesOutcome = "win" | "draw" | "unplayed";
 
 export interface SeriesVerdict {
@@ -143,26 +177,4 @@ export function getSeriesSeconds(encounter: Encounter): number | null {
     }
   }
   return any ? total : null;
-}
-
-/** Localized `1h 04m 30s` / `12m 05s` / `48s`. Units come from the catalog. */
-export function formatSeriesClock(
-  seconds: number | null | undefined,
-  units: { h: string; m: string; s: string }
-): string | null {
-  if (seconds == null || !Number.isFinite(seconds) || seconds <= 0) return null;
-  const total = Math.round(seconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const rest = total % 60;
-  const pad = (value: number) => String(value).padStart(2, "0");
-  if (hours > 0) return `${hours}${units.h} ${pad(minutes)}${units.m} ${pad(rest)}${units.s}`;
-  if (minutes > 0) return `${minutes}${units.m} ${pad(rest)}${units.s}`;
-  return `${rest}${units.s}`;
-}
-
-/** `closeness` is a 0..1 fraction; the UI shows whole percent. */
-export function formatCloseness(value: number | null | undefined): string | null {
-  if (value == null || !Number.isFinite(value)) return null;
-  return `${Math.round(value * 100)}%`;
 }

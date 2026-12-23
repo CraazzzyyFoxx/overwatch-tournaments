@@ -7,6 +7,7 @@ import { createTranslator } from "next-intl";
 
 import en from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
+import { formatterFor } from "@/lib/datetime/formatter";
 import type { ConditionNode } from "@/types/achievement.types";
 
 import {
@@ -27,7 +28,7 @@ function options(locale: "en" | "ru"): ConditionTextOptions {
     locale,
     messages: locale === "en" ? en : (ru as typeof en),
   }) as unknown as ConditionTranslator;
-  return { t, heroName: (slug) => HERO_NAMES[slug] ?? slug };
+  return { t, format: formatterFor(locale, "UTC"), heroName: (slug) => HERO_NAMES[slug] ?? slug };
 }
 
 /** One realistic parameter set per registered engine node, including the two

@@ -1,9 +1,12 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentStreamPage from "../_views/TournamentStreamPage";
 
 type TournamentPublicStreamPageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("stream");
 
 /**
  * Server component for the tournament id and the shared overview; no prefetch

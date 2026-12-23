@@ -93,7 +93,7 @@ export async function Feature({
       {/* Readable lines over any artwork: from below on a phone, from the left on a wide card. */}
       <span
         aria-hidden
-        className="absolute inset-0 -z-10 bg-gradient-to-t from-[color:var(--aqt-bg)] via-[color:color-mix(in_srgb,var(--aqt-bg)_72%,transparent)] to-transparent lg:bg-gradient-to-r lg:via-45% lg:via-[color:color-mix(in_srgb,var(--aqt-bg)_55%,transparent)] lg:to-75%"
+        className="absolute inset-0 -z-10 bg-gradient-to-t from-[color:var(--aqt-bg)] via-[color:color-mix(in_srgb,var(--aqt-bg)_84%,transparent)] via-70% to-transparent lg:bg-gradient-to-r lg:via-45% lg:via-[color:color-mix(in_srgb,var(--aqt-bg)_70%,transparent)] lg:to-88%"
       />
       <div className="grid gap-6 p-5 pt-28 lg:grid-cols-[minmax(0,1fr)_19rem] lg:items-end lg:p-8">
         <div className="flex min-w-0 flex-col items-start gap-3.5">
@@ -102,7 +102,8 @@ export async function Feature({
               <TournamentStatusPill status={variant}>{t(`common.statusBadge.${status}`)}</TournamentStatusPill>
             </span>
           )}
-          <div className="min-w-0 max-w-full">
+          {/* A long name breaks before it leaves the shade for the bright half of the picture. */}
+          <div className="min-w-0 max-w-full lg:max-w-[40rem]">
             <h2 id={TITLE_ID} className="text-balance font-display text-display font-extrabold text-[color:var(--aqt-fg)] [overflow-wrap:anywhere]">
               <Link href={tournamentHref(tournament)} prefetch={false} className="after:absolute after:inset-0 after:rounded-2xl">
                 {tournament.name}
@@ -167,7 +168,7 @@ async function Intake({ tournament }: Readonly<{ tournament: Tournament }>) {
 async function Champion({ winner }: Readonly<{ winner: NonNullable<FinishedTournament["winner"]> }>) {
   const t = await getTranslations("nav.app");
   return (
-    <aside className="rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-bg)_78%,transparent)] p-4 backdrop-blur-md">
+    <div className="rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-bg)_84%,transparent)] p-4 backdrop-blur-md">
       <p className="flex items-center gap-2 text-caption text-[color:var(--aqt-fg-muted)]">
         <Trophy aria-hidden className="size-4 text-[color:var(--aqt-medal-gold)]" />
         {t("champion")}
@@ -178,7 +179,7 @@ async function Champion({ winner }: Readonly<{ winner: NonNullable<FinishedTourn
           {winner.players.map((name) => canonicalDisplay(name).name).join(", ")}
         </p>
       ) : null}
-    </aside>
+    </div>
   );
 }
 

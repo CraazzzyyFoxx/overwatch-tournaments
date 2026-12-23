@@ -226,10 +226,10 @@ export const TeamListRow = ({
         captainUserId={team.captain_id}
       />
       <TeamCardDivider />
-      <div className="px-3.5 py-2.5 text-label">
+      <div className="px-3.5 py-1.5 text-label">
         <Link
           href={`/tournaments/${slug}/matches?team=${team.id}`}
-          className="inline-flex items-center gap-1 text-[color:var(--aqt-fg-muted)] transition-colors hover:text-[color:var(--aqt-teal)]"
+          className="inline-flex min-h-6 items-center gap-1 text-[color:var(--aqt-fg-muted)] transition-colors hover:text-[color:var(--aqt-teal)]"
         >
           {t("tournamentDetail.teams.teamMatches")}
           <ArrowRight aria-hidden className="size-3" />

@@ -68,8 +68,7 @@ describe("EncounterHistory", () => {
     expect([...host.querySelectorAll("a")].map((link) => link.getAttribute("href"))).toEqual([
       "/matches/7001", "/matches/7002", "/matches/7003"
     ]);
-    expect(host.textContent).toContain("Game binding is unconfirmed");
-    expect(host.textContent).toContain("ordinary statistics");
+    expect(host.textContent).toContain("overall statistics");
     expect(host.textContent).toContain("Raw log file is missing");
     expect(host.textContent).toContain("recorded hash");
     expect(host.textContent).toContain("not been verified");

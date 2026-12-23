@@ -47,34 +47,34 @@ export default function CareerRanks({
   if (lines.length === 0) return null;
 
   const list = (
-    <dl aria-label={t("rank.title")} className={compact ? "grid grid-cols-3 gap-3" : "grid grid-cols-1 gap-4 sm:grid-cols-3"}>
+    <ul aria-label={t("rank.title")} className={compact ? "grid grid-cols-3 gap-3" : "grid grid-cols-1 gap-4 sm:grid-cols-3"}>
       {lines.map((role) => {
         const rank = byRole.get(role.code) as CurrentRank;
         const ranked = rank.is_ranked && rank.rank_value != null;
         const tier = ranked ? tierAt(metadata.native_ladder, rank.rank_value) : undefined;
         return (
-          <div key={role.code} className={compact ? "flex flex-col items-center gap-1 text-center" : "flex items-center gap-3"}>
+          <li key={role.code} className={compact ? "flex flex-col items-center gap-1 text-center" : "flex items-center gap-3"}>
             {tier ? (
               <Image src={tier.icon_url} alt="" aria-hidden width={44} height={44} className="size-11 shrink-0 object-contain" />
             ) : (
               <div aria-hidden className="size-11 shrink-0 rounded-full border border-dashed border-[color:var(--aqt-border-2)]" />
             )}
             <div className="min-w-0">
-              <dt className="flex items-center gap-1.5 text-caption text-[color:var(--aqt-fg-dim)]">
+              <p className="flex items-center gap-1.5 text-caption text-[color:var(--aqt-fg-dim)]">
                 {heroClass.icon(role.code, 14)}
                 {heroClass.label(role.code)}
-              </dt>
-              <dd className="truncate text-sm font-semibold text-[color:var(--aqt-fg)]">
+              </p>
+              <p className="text-sm font-semibold wrap-break-word text-[color:var(--aqt-fg)]">
                 {tier?.name ?? rank.division ?? t("rank.unranked")}
-              </dd>
+              </p>
               {rank.season != null ? (
-                <dd className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">{t("season", { season: rank.season })}</dd>
+                <p className="aqt-tnum text-label text-[color:var(--aqt-fg-dim)]">{t("season", { season: rank.season })}</p>
               ) : null}
             </div>
-          </div>
+          </li>
         );
       })}
-    </dl>
+    </ul>
   );
   return framed ? <CardSurface title={t("rank.title")}>{list}</CardSurface> : list;
 }

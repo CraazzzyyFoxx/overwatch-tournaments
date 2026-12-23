@@ -180,14 +180,17 @@ describe("FloatStack recap card", () => {
     expect(document.cookie).toContain("owt-recap-seen=2026");
   });
 
-  it("keeps the release visible as a row under the recap card", async () => {
+  it("shows one piece of news at a time: the release only once the recap is closed", async () => {
     catalog = { ...catalog, years: [season()] };
     const container = await render("en", RELEASE);
 
-    expect(section(container, en.notifications.recapCard.label)).not.toBeNull();
-    expect(section(container, en.notifications.release.label)).toBeNull();
-    const rows = [...(section(container, en.notifications.floatStack.label)?.querySelectorAll("li") ?? [])];
-    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("Version 2.0 is out")]);
+    const recap = section(container, en.notifications.recapCard.label);
+    expect(recap).not.toBeNull();
+    expect(container.textContent).not.toContain("Version 2.0 is out");
+
+    await act(async () => recap?.querySelector("button")?.click());
+    expect(section(container, en.notifications.recapCard.label)).toBeNull();
+    expect(section(container, en.notifications.release.label)?.textContent).toContain("Version 2.0 is out");
   });
 
   it("puts urgent rows first, then the recap and the release as rows", async () => {

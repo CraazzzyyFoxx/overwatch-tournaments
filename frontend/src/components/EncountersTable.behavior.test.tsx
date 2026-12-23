@@ -120,9 +120,9 @@ describe("the encounters table's rows", () => {
       expect(row.hasAttribute("tabindex")).toBe(false);
       expect(row.className).toContain("relative");
     }
-    // CSS picks the layout: the cards below `md`, the table from it.
-    expect(container.querySelector("ul")?.className).toContain("md:hidden");
-    expect(container.querySelector("table")?.closest('[data-slot="card"]')?.className).toMatch(/\bhidden\b.*\bmd:block\b/);
+    // CSS picks the layout: the cards below `lg`, the table from it.
+    expect(container.querySelector("ul")?.className).toContain("lg:hidden");
+    expect(container.querySelector("table")?.closest('[data-slot="card"]')?.className).toMatch(/\bhidden\b.*\blg:block\b/);
   });
 
   it("show one pip per decided map, named by its winner", async () => {

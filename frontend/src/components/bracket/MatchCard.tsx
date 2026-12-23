@@ -46,7 +46,7 @@ export function MatchGutter({
       style={{ width: GUTTER_WIDTH }}
       {...props}
     >
-      <span className="text-label font-semibold leading-none tracking-label opacity-70">M</span>
+      <span className="text-label font-semibold leading-none tracking-label opacity-80">M</span>
       <span className="text-caption font-bold tabular-nums">{number}</span>
       {children}
     </div>

@@ -35,15 +35,12 @@ export function TeamSeriesRow({
   seat,
   round
 }: Readonly<{ encounter: Encounter; seat: TeamSeries; round: string }>) {
-  const t = useTranslations("tournamentDetail");
   return (
     <HoverPrefetchLink
       href={`/encounters/${encounter.id}`}
       className="grid grid-cols-[auto_minmax(0,4.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-[color:var(--aqt-overlay-2)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[color:var(--aqt-teal)] sm:grid-cols-[auto_minmax(0,7.5rem)_minmax(0,1fr)_auto]"
     >
-      <ResTag kind={seat.result} aria-label={t(`result.word.${seat.result}`)}>
-        {t(`result.letter.${seat.result}`)}
-      </ResTag>
+      <ResTag kind={seat.result} />
       <span className="truncate text-label text-[color:var(--aqt-fg-dim)]">{round}</span>
       <TeamName
         team={{ name: seat.theirs.name, image_url: seat.theirs.team?.image_url }}

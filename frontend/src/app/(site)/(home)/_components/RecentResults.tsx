@@ -6,6 +6,7 @@ import { bracketRoundLabel } from "@/lib/bracket/round-name";
 import { bracketRoundShape } from "@/lib/bracket/view";
 import { duelSeats, isLobby } from "@/lib/encounter/seats";
 import { getEncounterWinner } from "@/lib/encounter/status";
+import { groupDisplayName } from "@/lib/tournament/group";
 import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import encounterService from "@/services/encounter.service";
@@ -52,8 +53,9 @@ export async function RecentResults() {
       bracketRoundShape(encounter.stage?.stage_type, rounds)
     );
     const round = n === undefined ? t(`bracket.${key}`) : t(`bracket.${key}`, { n: String(n) });
-    return key === "round"
-      ? [encounter.stage_item?.name ?? encounter.stage?.name, round].filter(Boolean).join(", ")
+    const stage = encounter.stage_item?.name ?? encounter.stage?.name;
+    return key === "round" && stage
+      ? `${groupDisplayName(stage, t("common.group"))}, ${round}`
       : round;
   };
 
@@ -111,7 +113,7 @@ function SeriesLine({
   const winner = getEncounterWinner(encounter);
   const name = (won: boolean) =>
     cn(
-      "truncate",
+      "line-clamp-2 leading-tight wrap-anywhere",
       won ? "font-semibold text-[color:var(--aqt-fg)]" : "text-[color:var(--aqt-fg-muted)]"
     );
   const score = (won: boolean) =>
@@ -129,7 +131,7 @@ function SeriesLine({
     >
       <span
         className={cn(
-          "col-span-3 truncate text-center font-sans text-label sm:col-span-1 sm:text-left sm:text-caption",
+          "col-span-3 text-center font-sans text-label leading-tight wrap-anywhere sm:col-span-1 sm:text-left sm:text-caption",
           lead
             ? "font-semibold text-[color:var(--aqt-medal-gold)]"
             : "text-[color:var(--aqt-fg-dim)]"

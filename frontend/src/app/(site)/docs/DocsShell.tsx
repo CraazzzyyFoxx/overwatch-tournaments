@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@craazzzyyfoxx/admin-kit/ui/select";
+import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { cn } from "@/lib/utils";
 
@@ -112,9 +113,9 @@ export function DocsShell({
           ) : (
             groups.map((group) => (
               <div key={group.label} className="mb-4 last:mb-0">
-                <p className="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                <Eyebrow as="p" className="mb-1.5 px-2">
                   {group.label}
-                </p>
+                </Eyebrow>
                 <ul className="space-y-0.5">
                   {group.items.map((item) => {
                     const active = !item.bypassNext && item.href === pathname;

@@ -1,3 +1,4 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentMapsPage from "../_views/TournamentMapsPage";
 import { catalogListQueryOptions } from "@/lib/catalog/query-options";
@@ -6,6 +7,8 @@ import { mapPoolStagesQueryOptions } from "@/lib/tournament/map-pool-query";
 type TournamentMapsRoutePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("maps");
 
 /**
  * All three reads of the pool, because the pool is their intersection: the veto

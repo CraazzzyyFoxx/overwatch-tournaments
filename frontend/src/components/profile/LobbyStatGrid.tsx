@@ -20,12 +20,12 @@ export interface LobbyStatTile {
 export const isRankedEntry = (entry: { rank: number; total: number } | undefined): entry is { rank: number; total: number } =>
   entry !== undefined && Number.isFinite(entry.rank) && entry.total > 0;
 
-/** Lobby rank → "Top X%" label + a horizontal, fuller-is-better bar width.
+/** Lobby rank → "Top X%" label (a fraction, never under 1%) + a horizontal, fuller-is-better bar width.
  * (design-book §6 percentile language; rank 1 = best → full bar.) */
 const percentile = (tile: LobbyStatTile) => {
-  const topPct = Math.max(1, Math.round((tile.rank / tile.total) * 100));
+  const top = Math.max(0.01, tile.rank / tile.total);
   const barPct = tile.total > 1 ? Math.round(((tile.total - tile.rank) / (tile.total - 1)) * 100) : 100;
-  return { topPct, barPct };
+  return { top, barPct };
 };
 
 /**
@@ -54,7 +54,7 @@ export function LobbyStatGrid({
               size="md"
               label={tile.label}
               value={tile.value}
-              sub={t("users.overview.lastTournament.rankTop", { pct: p.topPct })}
+              sub={t("users.overview.lastTournament.rankTop", { pct: p.top })}
               color={
                 tile.highlight === "good" ? "var(--aqt-emerald)" : tile.highlight === "bad" ? "var(--aqt-rose)" : undefined
               }

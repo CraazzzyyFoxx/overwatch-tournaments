@@ -176,9 +176,9 @@ const TournamentRankingView = ({ tournament }: { tournament: Tournament }) => {
       cell: (row) => (
         <span className="inline-flex items-baseline gap-1 text-body font-semibold">
           <span className="text-[color:var(--aqt-emerald)]">{row.wins}</span>
-          <span className="text-[color:var(--aqt-fg-faint)]">·</span>
+          <span className="text-[color:var(--aqt-fg-dim)]">·</span>
           <span className="text-[color:var(--aqt-amber)]">{row.draws}</span>
-          <span className="text-[color:var(--aqt-fg-faint)]">·</span>
+          <span className="text-[color:var(--aqt-fg-dim)]">·</span>
           <span className="text-[color:var(--aqt-fg-dim)]">{row.losses}</span>
         </span>
       )
@@ -230,7 +230,7 @@ const TournamentRankingView = ({ tournament }: { tournament: Tournament }) => {
                 onValueChange={setQuery}
                 label={t("tournamentDetail.ranking.search")}
                 placeholder={t("tournamentDetail.ranking.searchPlaceholder")}
-                containerClassName="w-[11rem]"
+                containerClassName="w-full sm:w-[11rem]"
                 className="py-1"
               />
             }

@@ -9,6 +9,7 @@ import { CARD_TITLE_CLASS } from "@/app/balancer/mix/pickup-chrome";
 import { PersonLabel } from "@/components/PlayerName";
 import { formatRelative } from "@/components/kit/format-time";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
+import type { ResTagKind } from "@/components/match/cells";
 import { FormStreak } from "@/components/profile/atoms";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { DataPagination } from "@craazzzyyfoxx/admin-kit/ui/data-pagination";
@@ -35,7 +36,7 @@ import {
 
 const RAIL_LIMIT = 10;
 const TABLE_PAGE_SIZE = 50;
-const LETTER: Record<MixOutcome, "W" | "L" | "D"> = { win: "W", loss: "L", draw: "D" };
+const RESULT: Record<MixOutcome, ResTagKind> = { win: "w", loss: "l", draw: "d" };
 
 type BoardProps = {
   /** Eligible players (at least `LEADERBOARD_MIN_GAMES`), best first. */
@@ -140,12 +141,13 @@ function WinRate({ player }: Readonly<{ player: RatedPlayer }>) {
 
 function Form({ player, count }: Readonly<{ player: RatedPlayer; count: number }>) {
   if (player.form.length === 0) return null;
-  return <FormStreak results={player.form.slice(0, count).map((outcome) => LETTER[outcome])} />;
+  return <FormStreak results={player.form.slice(0, count).map((outcome) => RESULT[outcome])} />;
 }
 
 function Streak({ player }: Readonly<{ player: RatedPlayer }>) {
   const t = useTranslations("mixes.leaderboard");
-  const label = formatStreak(player.streak, player.streakOpen);
+  const letter = useTranslations("tournamentDetail.result.letter");
+  const label = formatStreak(player.streak, letter, player.streakOpen);
   if (!label) return null;
   const count = Math.abs(player.streak);
   return (
@@ -488,7 +490,7 @@ export function PickupRatingTable({
   return (
     <Card asChild>
       <section aria-labelledby={`${id}-title`} className="w-full min-w-0">
-      <div className="flex flex-col gap-3 border-b border-[color:var(--aqt-border)] px-4 py-3.5 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3 border-b border-[color:var(--aqt-border)] px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0">
           <h2 id={`${id}-title`} className={CARD_TITLE_CLASS}>
             {t("title")}

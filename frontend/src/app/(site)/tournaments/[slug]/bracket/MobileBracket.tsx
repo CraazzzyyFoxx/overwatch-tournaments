@@ -106,7 +106,7 @@ export function MobileBracket({
 
   return (
     <div className="space-y-3">
-      <FilterChipGroup label={t("tournamentDetail.bracketRegion")} className="overflow-x-auto">
+      <FilterChipGroup label={t("tournamentDetail.bracketRegion")} className="scroll-more overflow-x-auto">
         {rounds.map((g) => (
           <FilterChip
             key={g.round}

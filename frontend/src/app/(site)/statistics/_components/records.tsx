@@ -3,8 +3,8 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 
 import PlayerName from "@/components/PlayerName";
-import { formatCloseness } from "@/lib/encounter/detail";
 import type { Formatter } from "@/lib/datetime";
+import { formatPercent } from "@/lib/format";
 import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import type { StatRecord } from "@/types/statistics.types";
@@ -34,7 +34,7 @@ function useRecordFigure(record: StatRecord, format: Formatter): { figure: strin
     case "underdog_champion":
       return { figure: t("ofTotal", { value, total: record.of_total ?? value }), unit: t("unit.underdog") };
     case "closest_final":
-      return { figure: formatCloseness(value) ?? figure, unit: t("unit.closeness") };
+      return { figure: formatPercent(format, value), unit: t("unit.closeness") };
     case "most_mvps":
       return { figure, unit: t("unit.mvps", { count: value }) };
     case "longest_map":

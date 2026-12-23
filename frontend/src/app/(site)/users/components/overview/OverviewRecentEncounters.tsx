@@ -7,6 +7,7 @@ import MatchLogIndicator from "@/components/match/MatchLogIndicator";
 import { CatalogEntityStrip } from "@/components/catalog/CatalogEntityImage";
 import { EncounterWithUserStats, UserTournament } from "@/types/user.types";
 import { getPlayerSlug } from "@/lib/player";
+import { groupDisplayName } from "@/lib/tournament/group";
 import {
   encounterPerspective,
   uniqueViewerCharacters
@@ -40,12 +41,14 @@ const OverviewRecentEncounters = async ({ encounters, userId, userName, tourname
         const userTeamId = enc.tournament ? teamIdByTournament.get(enc.tournament.id) : undefined;
         const perspective = encounterPerspective(enc, userId, userTeamId);
         const opponent = perspective.opponent?.name ?? t("common.tbd");
-        const stage = enc.stage_item?.name ?? enc.stage?.name ?? "";
+        const stage = enc.stage_item?.name ?? enc.stage?.name;
         const scoreKind = perspective.kind;
         const mapCount = enc.matches?.length ?? 0;
         // Stage is the honest label when the bracket recorded one; the series
         // length is the only thing left to say when it did not.
-        const stageLabel = stage || `BO${enc.best_of || "?"}`;
+        const stageLabel = stage
+          ? groupDisplayName(stage, t("common.group"))
+          : t("encounters.bestOfShort", { count: enc.best_of });
         const context = [
           enc.tournament?.name,
           stageLabel,
@@ -77,7 +80,7 @@ const OverviewRecentEncounters = async ({ encounters, userId, userName, tourname
             </span>
             <ScoreCell
               kind={scoreKind}
-              value={`${perspective.userScore} - ${perspective.oppScore}`}
+              value={`${perspective.userScore}–${perspective.oppScore}`}
               className="min-w-[42px] text-right"
             />
             <MatchLogIndicator hasLogs={enc.has_logs} size={13} className="h-6 w-6" />

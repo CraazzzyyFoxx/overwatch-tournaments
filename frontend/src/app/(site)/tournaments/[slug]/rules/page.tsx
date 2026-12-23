@@ -1,9 +1,12 @@
+import { sectionMetadata } from "../_metadata";
 import TournamentTabBoundary from "../_prefetch";
 import TournamentRulesPage from "../_views/TournamentRulesPage";
 
 type TournamentRulesRoutePageProps = {
   params: Promise<{ slug: string }>;
 };
+
+export const generateMetadata = sectionMetadata("rules");
 
 /**
  * No prefetch of its own: `rules` rides in the overview payload this boundary

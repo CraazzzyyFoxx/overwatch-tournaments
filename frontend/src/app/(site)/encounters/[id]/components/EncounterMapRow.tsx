@@ -21,8 +21,10 @@ import {
   MAP_TIME
 } from "@/components/match/EncounterAtoms";
 import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
-import { formatSeriesClock, type SeriesSlot } from "@/lib/encounter/detail";
+import { useFormatter } from "@/lib/datetime/client";
+import type { SeriesSlot } from "@/lib/encounter/detail";
 import type { Duel } from "@/lib/encounter/seats";
+import { formatLength } from "@/lib/format";
 import type { Encounter } from "@/types/encounter.types";
 import { Badge } from "@/components/ui/badge";
 
@@ -34,6 +36,8 @@ const MAP_NAME = "font-display text-ui font-semibold wrap-anywhere text-[color:v
 const MAP_MODE = cn(CARD_SUB, "inline-flex flex-wrap items-center gap-1.5");
 const META_WARN = "text-[color:var(--aqt-amber)]";
 const SCORE_SEP = "text-label text-[color:var(--aqt-fg-faint)]";
+/** `MAP_ROW` without the number's column, for a map whose position nobody recorded. */
+const UNNUMBERED_ROW = "md:grid-cols-[5rem_minmax(0,1fr)_4.5rem_4.5rem_10rem]";
 
 interface EncounterMapRowProps {
   slot: SeriesSlot;
@@ -41,8 +45,6 @@ interface EncounterMapRowProps {
   teams: Encounter["teams"];
   /** Every played map of the encounter, in order: the scoreboard dialog's map switcher. */
   series: MatchStatsSeriesEntry[];
-  /** Localized duration unit suffixes for the playtime. */
-  clockUnits: { h: string; m: string; s: string };
 }
 
 /**
@@ -58,10 +60,10 @@ export default function EncounterMapRow({
   slot,
   names,
   teams,
-  series,
-  clockUnits
+  series
 }: Readonly<EncounterMapRowProps>) {
   const t = useTranslations();
+  const format = useFormatter();
   const match = slot.match;
   const game = slot.game;
   // Two contracts for one position: the game carries the result the encounter
@@ -96,7 +98,7 @@ export default function EncounterMapRow({
   const mapName = map?.name ?? t("encounters.match.mapAlt");
   // The match's own mode: a map several modes share (Deadlock's Midtown) has no parent to name it.
   const mode = match?.mode ?? game?.mode ?? map?.parent ?? null;
-  const duration = match != null ? formatSeriesClock(match.duration_s, clockUnits) : null;
+  const duration = formatLength(format, match?.duration_s);
   const shown = accepted ?? (game == null ? parsed : null);
   // The log's own score is news only when it is not the score above: a map no
   // one confirmed yet, or a log that disagrees with the confirmed result.
@@ -117,8 +119,15 @@ export default function EncounterMapRow({
     shown == null || shown.one === shown.two ? "draw" : shown.one > shown.two ? "win" : "loss";
 
   return (
-    <div className={cn(MAP_ROW, "transition-colors", slot.isLive ? LIVE_ROW : ROW_HOVER)}>
-      <span className={MAP_INDEX}>{slot.index}</span>
+    <div
+      className={cn(
+        MAP_ROW,
+        slot.index == null && UNNUMBERED_ROW,
+        "transition-colors",
+        slot.isLive ? LIVE_ROW : ROW_HOVER
+      )}
+    >
+      {slot.index == null ? null : <span className={MAP_INDEX}>{slot.index}</span>}
 
       <span className={cn(MAP_THUMB, !map?.image_path && THUMB_PLACEHOLDER)}>
         {map?.image_path ? (

@@ -137,13 +137,14 @@ export function PickupPlayerSheet({
   const tSheet = useTranslations("mixes.sheet");
   const tLineup = useTranslations("mixes.lineup");
   const tCommon = useTranslations("common");
+  const letter = useTranslations("tournamentDetail.result.letter");
   const layerLabel = (source: RankSource) => tSheet(`source.${source}`);
   // The record across every mix, not this one: a caption, because it is
   // context for the settings below it and nothing here edits it.
-  const mixStreak = mixStats ? formatStreak(mixStats.streak) : null;
+  const mixStreak = mixStats ? formatStreak(mixStats.streak, letter) : null;
   const mixRecord =
     mixStats != null && mixStats.games > 0
-      ? `${tSheet("record", { record: formatRecord(mixStats), rate: Math.round(mixStats.win_rate * 100) })}${mixStreak ? ` · ${mixStreak}` : ""}`
+      ? `${tSheet("record", { record: formatRecord(mixStats), rate: mixStats.win_rate })}${mixStreak ? ` · ${mixStreak}` : ""}`
       : null;
   const [draft, setDraft] = useState<RoleDraft>(() => buildDraft(row, owner.roles));
   // Keyed on the member id rather than the whole row: a background refetch of

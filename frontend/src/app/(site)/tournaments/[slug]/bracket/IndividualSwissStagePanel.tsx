@@ -13,6 +13,7 @@ import { StreamWatchContext } from "@/components/stream/stream-watch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
@@ -245,12 +246,12 @@ function LobbyCard({
         <Button
           variant="ghost"
           size="icon-sm"
-          className="ml-auto"
+          className="group/trigger ml-auto"
           aria-expanded={open}
           aria-label={t(open ? "collapseMatch" : "expandMatch", { number: lobby.number })}
           onClick={onToggle}
         >
-          <ChevronDown aria-hidden className={cn("transition-transform", open && "rotate-180")} />
+          <ChevronDown aria-hidden className={triggerChevronClass} />
         </Button>
       </div>
       {/* Score between the cards; on a phone the cards stack and the score sits between them. */}

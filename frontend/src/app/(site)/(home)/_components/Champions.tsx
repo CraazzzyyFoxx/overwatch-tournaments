@@ -19,8 +19,10 @@ import { homeFeed } from "./home-feed";
 const TITLE_ID = "home-champions-title";
 const CHAMPIONS_GRID = "grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4";
 
-/** The cards' grid: four in a row, or three across the same width where there are only three. */
-export const championsGrid = (count: number) => cn(CHAMPIONS_GRID, count === 3 && "lg:grid-cols-3");
+/** The cards' grid: four in a row, or three across the same width where there are only three. In a phone's pairs the
+    third would stand beside a hole, so it waits for the wider screen. */
+export const championsGrid = (count: number) =>
+  cn(CHAMPIONS_GRID, count === 3 && "max-lg:[&>:last-child]:hidden lg:grid-cols-3");
 
 /** The last finished tournaments by who won them: the news of a finished tournament is its champion, not its dates. */
 export async function Champions() {
@@ -78,18 +80,18 @@ export async function ChampionCard({
         ) : null}
         <span
           aria-hidden
-          className="absolute inset-0 -z-10 bg-gradient-to-t from-[color:var(--aqt-bg)] via-[color:color-mix(in_srgb,var(--aqt-bg)_45%,transparent)] via-45% to-transparent"
+          className="absolute inset-0 -z-10 bg-gradient-to-t from-[color:var(--aqt-bg)] via-[color:color-mix(in_srgb,var(--aqt-bg)_66%,transparent)] via-55% to-transparent"
         />
         {winner ? (
           <span className="flex min-w-0 items-center gap-2">
             <Trophy aria-hidden className="size-5 shrink-0 text-[color:var(--aqt-medal-gold)]" />
-            <b className="truncate font-display text-heading font-extrabold leading-none text-[color:var(--aqt-fg)] sm:text-title">
+            <b className="line-clamp-2 font-display text-heading font-extrabold leading-tight wrap-anywhere text-[color:var(--aqt-fg)] sm:text-title">
               {winner.team}
             </b>
           </span>
         ) : null}
       </span>
-      <span className="mt-3 block truncate text-ui font-semibold text-[color:var(--aqt-fg)]">
+      <span className="mt-3 line-clamp-2 text-ui font-semibold wrap-anywhere text-[color:var(--aqt-fg)]">
         {tournament.name}
       </span>
       {winner ? (

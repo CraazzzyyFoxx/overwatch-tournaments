@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { PersonLabel } from "@/components/PlayerName";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { useFormatter } from "@/lib/datetime/client";
 import { cn } from "@/lib/utils";
 
 import { shareOfBest, type RankedEntry } from "./board";
@@ -24,6 +25,7 @@ export default function TopChart({
   isLoading
 }: Readonly<{ def: StatColumnDef; ranked: readonly RankedEntry[]; minGames: number; isLoading: boolean }>) {
   const t = useTranslations();
+  const format = useFormatter();
   const top = ranked.slice(0, TOP);
   const best = top[0] ? def.getValue(top[0].entry) : 0;
 
@@ -72,7 +74,7 @@ export default function TopChart({
                     style={{ width: `${shareOfBest(best, value, def.ascending) * 100}%` }}
                   />
                 </span>
-                <span className="text-right font-bold tabular-nums text-[color:var(--aqt-fg)]">{def.formatValue(value)}</span>
+                <span className="text-right font-bold tabular-nums text-[color:var(--aqt-fg)]">{def.formatValue(format, value)}</span>
                 <span className="text-right text-label tabular-nums text-[color:var(--aqt-fg-faint)] max-md:hidden">
                   {t("users.heroesCompare.top.games", { count: entry.games_played })}
                 </span>

@@ -37,6 +37,20 @@ const FACT_ICON: Record<FactKind, LucideIcon> = {
 const DAY = { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" } as const;
 const LONG_DAY = { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" } as const;
 
+/** Who plays: the players, then the teams. A zero is a roster nobody entered, not a count, so it is left out. */
+export const tournamentSize = (
+  tournament: Pick<Tournament, "participants_count" | "teams_count">,
+  t: Translate
+): string[] =>
+  [
+    tournament.participants_count
+      ? t("tournamentsList.card.playersCount", { count: tournament.participants_count })
+      : null,
+    tournament.teams_count
+      ? t("tournamentsList.card.teamsCount", { count: tournament.teams_count })
+      : null
+  ].filter((text) => text !== null);
+
 /**
  * What a tournament is besides its name, fact by fact. Before play: its start
  * date, how far off that is, and its applications. From play on: its dates,

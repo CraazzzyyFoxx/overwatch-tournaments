@@ -110,7 +110,6 @@ export function PastBroadcasts({ vods, pick, onPick }: Readonly<PastBroadcastsPr
   const t = useTranslations();
   const format = useFormatter();
   const place = useChapterPlace();
-  const units = { h: t("common.duration.h"), m: t("common.duration.m") };
 
   return (
     <section aria-labelledby="past-broadcasts-heading">
@@ -123,7 +122,7 @@ export function PastBroadcasts({ vods, pick, onPick }: Readonly<PastBroadcastsPr
       {/* Columns, not rows: broadcasts run from one moment to a dozen, and paired rows left holes beside the short ones. */}
       <div className="mt-3 gap-3 *:break-inside-avoid *:pb-3 lg:columns-2">
         {vods.map((vod) => {
-          const duration = formatStreamUptime(vod.started_at, units, Date.parse(vod.ended_at));
+          const duration = formatStreamUptime(vod.started_at, format, Date.parse(vod.ended_at));
           return (
             // The gap is the wrapper's padding: a card's own margin would push down the top of the next column.
             <div key={vod.vod_id}>
