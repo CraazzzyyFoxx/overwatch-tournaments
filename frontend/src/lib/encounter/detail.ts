@@ -62,8 +62,8 @@ export function encounterSeatScore(
  * and may disagree with one. Neither is derived from the other.
  */
 export interface SeriesSlot {
-  /** 1-based position in the series. */
-  index: number;
+  /** 1-based position in the series; `null` for a log nobody could place in it (`looseSlots`). */
+  index: number | null;
   /** The encounter's own result for this position, when present. */
   game: EncounterGameWithMap | null;
   match: Match | null;
@@ -107,6 +107,24 @@ export function buildSeriesSlots(encounter: Encounter): SeriesSlot[] {
       isLive: live != null && live === index
     };
   });
+}
+
+/**
+ * The logs no game of the series is bound to, one slot each, in the order they were played: the game client names a
+ * log by its start time. They are maps like any other, only without a number and an accepted score.
+ */
+export function looseSlots(encounter: Encounter): SeriesSlot[] {
+  return (encounter.matches ?? [])
+    .filter((match) => match.map_index == null)
+    .sort((a, b) => (a.log_name ?? "").localeCompare(b.log_name ?? "", "en", { numeric: true }) || a.id - b.id)
+    .map((match) => ({
+      index: null,
+      game: null,
+      match,
+      parsedScore: encounterSeatScore(match, encounter),
+      winner: null,
+      isLive: false
+    }));
 }
 
 type SeriesOutcome = "win" | "draw" | "unplayed";
