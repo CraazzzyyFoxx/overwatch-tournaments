@@ -160,13 +160,14 @@ policy proves these changes bit-for-bit from the frozen operands.
 not ration a burst of cold 20–30 s compare reads against the admin/ingest RPC handlers: all of them draw on the
 process's one pool of `RPC_PREFETCH_COUNT` handler permits (`shared.rpc.deadline.configure_rpc_concurrency`).
 
-**Read caches.** The `/users/*`, map and achievement-rarity reads are cashews caches declared with
+**Read caches.** The `/users/*`, map, all-time-record and achievement-rarity reads are cashews caches declared with
 `shared.services.cache_generations.versioned` on Redis `/4` (prefix `backend:`; `lock:`, `LOCK` and `PING` are
 registered there too for stampede protection, `src/core/caching.py`). Their keys carry the
 `shared.services.user_cache` generations: `TOURNAMENT_DATA` (every tournament write `emit`s it), the subject user's
-generation (bumped by app-service profile/identity edits) and, for the compare reads, any user's. Nothing is
-invalidated by pattern; the TTLs (`USERS_CACHE_TTL`, `USER_PROFILE_CACHE_TTL`, `ACHIEVEMENTS_CACHE_TTL`) are the
-safety net. The RPC process FLUSHDBs `/4` at startup, so a redeploy never serves entries written by the previous
+generation (bumped by app-service profile/identity edits) and, for the compare reads, any user's. The records
+(`RECORDS_GENERATIONS`) add `tournament.encounters` and live until the data changes; app-service bumps the tournament
+generations when a workspace is hidden, shown or deleted. Nothing is invalidated by pattern; the TTLs
+(`USERS_CACHE_TTL`, `USER_PROFILE_CACHE_TTL`, `ACHIEVEMENTS_CACHE_TTL`, `RECORDS_CACHE_TTL`) are the safety net. The RPC process FLUSHDBs `/4` at startup, so a redeploy never serves entries written by the previous
 image's serializers (app-svc's startup flushes the same database).
 
 **Invalidation consumer (worker).** `cache_invalidation_stats_service` (`CACHE_INVALIDATION_STATS_QUEUE`), bound to
@@ -576,8 +577,9 @@ to a matching discipline and kind and closes the miss in one request.
 [`stats.env.example`](../env/stats.env.example)); both processes read it. Settings that actually change behaviour:
 
 - **Public read caches** — `USERS_CACHE_TTL` (300 s, the tournament-derived `/users/*` caches),
-  `USER_PROFILE_CACHE_TTL` (60 s) and `ACHIEVEMENTS_CACHE_TTL` (300 s, the per-workspace rarity
-  aggregate). The profile TTL is short on purpose: identity-service avatar/name edits have no
+  `USER_PROFILE_CACHE_TTL` (60 s), `ACHIEVEMENTS_CACHE_TTL` (300 s, the per-workspace rarity
+  aggregate) and `RECORDS_CACHE_TTL` (24 h, `/statistics/records`: it bounds only what no write announces, such as
+  catalog names and pictures or an operator's backfill). The profile TTL is short on purpose: identity-service avatar/name edits have no
   cross-service invalidation hook, so that TTL is the only bound on their staleness.
 - **Disciplines** — `STATS_DISCIPLINES` (see above).
 - **Ingestion caps** — `MAX_MATCH_LOG_BYTES` (25 MiB); `MAX_MATCH_LOG_LINES` (500k) is read by the Overwatch decoder (`shared/disciplines/overwatch/ingest.py`).

@@ -1,4 +1,4 @@
-"""Single source of truth for what invalidates the workspace-scoped ``/users/*`` read caches.
+"""Single source of truth for what invalidates stats-service's read caches: ``/users/*``, maps, records.
 
 The contract between the reader and the writers: stats-service keys every ``@versioned`` read of its
 ``services.user.service`` / ``services.map.service`` / ``services.achievement_reads`` by these generations
@@ -13,7 +13,9 @@ tournament writer bumps the tournament-resource generations through ``emit``:
   socials, merge); cross-user cosmetic staleness (this user's name or avatar embedded in *other* users' cached
   teammate/opponent lists) is left to the TTL;
 * or, for the compare caches (:data:`COMPARE_GENERATIONS`), which depend on *other* users too (target-user / cohort
-  baselines), any user's edit.
+  baselines), any user's edit;
+* the all-time records (:data:`RECORDS_GENERATIONS`) depend on all of the above plus ``tournament.encounters``: an
+  edited match emits that one alone, and nothing but their day-long TTL would bring the new result in.
 
 A read about ONE tournament (:func:`tournament_generations`) depends on that tournament's generations instead of ``*``:
 a write elsewhere cannot move it. It also lists ``tournament.encounters``, which :data:`TOURNAMENT_DATA` leaves out: a
@@ -29,7 +31,9 @@ from shared.services.realtime import Resource, resource_generation
 
 __all__ = (
     "COMPARE_GENERATIONS",
+    "RECORDS_GENERATIONS",
     "TOURNAMENT_DATA",
+    "invalidate_after_commit",
     "invalidate_user_caches",
     "tournament_generations",
     "user_generations",
@@ -46,6 +50,7 @@ _TOURNAMENT_RESOURCES = (
 TOURNAMENT_DATA: tuple[str, ...] = tuple(resource_generation(resource) for resource in _TOURNAMENT_RESOURCES)
 _ANY_USER = "app.user:*"
 COMPARE_GENERATIONS: tuple[str, ...] = (*TOURNAMENT_DATA, _ANY_USER)
+RECORDS_GENERATIONS: tuple[str, ...] = (*COMPARE_GENERATIONS, resource_generation(Resource.TOURNAMENT_ENCOUNTERS))
 
 
 def _user(user_id: int | str) -> str:
@@ -76,12 +81,17 @@ def user_tournament_generations(user_id: str, tournament_id: str) -> tuple[str, 
     return (*tournament_generations(tournament_id), _user(user_id))
 
 
-async def invalidate_user_caches(*user_ids: int) -> None:
-    """Miss every read cache scoped to ``user_ids``, and every compare cache, after a profile/identity edit.
+async def invalidate_after_commit(*generations: str) -> None:
+    """Move ``generations`` for a write that has no ``emit`` to do it.
 
     Runs after the write committed, so a failure is logged rather than raised: the caller's write stands either way.
     """
     try:
-        await bump(*(_user(user_id) for user_id in user_ids), _ANY_USER)
+        await bump(*generations)
     except Exception:
-        logger.exception("User cache invalidation failed", user_ids=user_ids)
+        logger.exception("Read cache invalidation failed", generations=generations)
+
+
+async def invalidate_user_caches(*user_ids: int) -> None:
+    """Miss every read cache scoped to ``user_ids``, and every compare cache, after a profile/identity edit."""
+    await invalidate_after_commit(*(_user(user_id) for user_id in user_ids), _ANY_USER)
