@@ -86,13 +86,11 @@ export interface CharacterCompareProps {
 export interface AnalyticsHeroParts {
   /** The loaded result's team and player counts, for the hero's meta line; absent until it has loaded. */
   counts?: { teams: number; players: number } | null;
-  /** The board's one-paragraph reading of the result: the hero's lede. */
+  /** The board's one-paragraph reading of the result and the link to its guide: the hero's lede. */
   lede?: ReactNode;
-  /** The board's headline figures, the hero's right column. */
+  /** The board's headline figures, under the hero's text. */
   stats?: ReactNode;
-  /** The board's hero actions (its "how to read this" guide). */
-  actions?: ReactNode;
-  /** The board's own controls (its ranking picker), rendered beside the host's tournament picker. */
+  /** The board's own controls (its ranking picker), on the hero's line of facts. */
   controls?: ReactNode;
 }
 

@@ -20,7 +20,7 @@ import type { Tournament } from "@/types/tournament.types";
 interface TournamentHeroProps {
   /** Null before a tournament is picked — the hero still renders the prompt and the pickers. */
   tournament?: Tournament | null;
-  /** What the game's board contributes: the lede, its figures, its actions and its own controls. */
+  /** What the game's board contributes: the lede, its figures and its own controls. */
   parts: AnalyticsHeroParts;
   /** The tournament select, before one is resolved. */
   picker: React.ReactNode;
@@ -30,7 +30,8 @@ interface TournamentHeroProps {
 
 /**
  * The analytics page's header, shaped like the tournament's own and over the same picture: the name (which switches
- * the tournament) with its status, one line of facts, the board's reading of the result, its figures under it all.
+ * the tournament) with its status, one line of facts ending in the board's controls, the board's reading of the
+ * result, its figures under it all.
  */
 export default function TournamentHero({ tournament, parts, picker, switcher }: Readonly<TournamentHeroProps>) {
   const t = useTranslations();
@@ -65,32 +66,29 @@ export default function TournamentHero({ tournament, parts, picker, switcher }: 
   return (
     <div className="grid gap-5 md:pt-5">
       <ObjectBackdrop src={picture} />
-      <header data-over-art="" className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4">
-        <div className="min-w-0 flex-1 basis-96">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <h1 className={OBJECT_TITLE_CLASS}>{switcher}</h1>
-            {/* Together, so a long name never sends the arrow to a line of its own. */}
-            <span className="inline-flex items-center gap-1.5">
-              <TournamentStatusPill status={getTournamentStatusMeta(displayStatus(tournament)).variant} className="shrink-0">
-                {stage?.label ? `${statusLabel} · ${stage.label}` : statusLabel}
-              </TournamentStatusPill>
-              <HoverPrefetchLink
-                href={`/tournaments/${tournament.slug}`}
-                aria-label={t("users.overview.lastTournament.openTournament")}
-                title={t("users.overview.lastTournament.openTournament")}
-                className="inline-flex size-8 items-center justify-center rounded-lg text-[color:var(--aqt-fg-muted)] transition-colors hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-[color:var(--aqt-teal)]"
-              >
-                <ArrowUpRight aria-hidden className="size-4" />
-              </HoverPrefetchLink>
-            </span>
-          </div>
-          <p className="aqt-tnum mt-2 text-ui text-[color:var(--aqt-fg-muted)]">{facts.join(" · ")}</p>
-          {parts.lede ? <div className="mt-2 max-w-[46rem] text-ui text-[color:var(--aqt-fg-muted)]">{parts.lede}</div> : null}
+      <header data-over-art="" className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <h1 className={OBJECT_TITLE_CLASS}>{switcher}</h1>
+          {/* Together, so a long name never sends the arrow to a line of its own. */}
+          <span className="inline-flex items-center gap-1.5">
+            <TournamentStatusPill status={getTournamentStatusMeta(displayStatus(tournament)).variant} className="shrink-0">
+              {stage?.label ? `${statusLabel} · ${stage.label}` : statusLabel}
+            </TournamentStatusPill>
+            <HoverPrefetchLink
+              href={`/tournaments/${tournament.slug}`}
+              aria-label={t("users.overview.lastTournament.openTournament")}
+              title={t("users.overview.lastTournament.openTournament")}
+              className="inline-flex size-8 items-center justify-center rounded-lg text-[color:var(--aqt-fg-muted)] transition-colors hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-[color:var(--aqt-teal)]"
+            >
+              <ArrowUpRight aria-hidden className="size-4" />
+            </HoverPrefetchLink>
+          </span>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 empty:hidden">
-          {parts.actions}
+        <div className="mt-2 flex flex-wrap items-center gap-x-5 gap-y-1 text-ui text-[color:var(--aqt-fg-muted)]">
+          <p className="aqt-tnum">{facts.join(" · ")}</p>
           {parts.controls}
         </div>
+        {parts.lede ? <div className="mt-2 max-w-[46rem] text-ui text-[color:var(--aqt-fg-muted)]">{parts.lede}</div> : null}
       </header>
       {parts.stats}
     </div>

@@ -10,7 +10,6 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { PerformanceV2, StandingsDistribution } from "@/types/analytics.types";
-import type { GlossaryTerm } from "@/disciplines/overwatch/analytics/analytics-glossary";
 import type { TeamVM } from "@/disciplines/overwatch/analytics/useAnalyticsViewModel";
 import { useMasterDetailSelection } from "@/disciplines/overwatch/analytics/useMasterDetailSelection";
 
@@ -34,7 +33,6 @@ interface MasterDetailProps {
   distributionByTeam?: Map<number, StandingsDistribution>;
   /** The tournament's own role dictionary (its game's metadata), for player role names and glyphs. */
   ontology: RoleOntology;
-  onExplain: (term: GlossaryTerm) => void;
 }
 
 type StandingsView = "list" | "table";
@@ -60,8 +58,7 @@ export default function MasterDetail({
   onModeChange,
   performanceByPlayer,
   distributionByTeam,
-  ontology,
-  onExplain
+  ontology
 }: Readonly<MasterDetailProps>) {
   const t = useTranslations();
   // Desktop-first: the server render and the first client render agree on the common case.
@@ -101,11 +98,10 @@ export default function MasterDetail({
           ontology={ontology}
           canReadV2={canReadV2}
           ended={ended}
-          onExplain={onExplain}
           headerEnd={viewToggle}
         />
         {canReadV2 ? (
-          <MatchQualityCard tournamentId={tournamentId} onExplain={onExplain} playerNames={playerNames} />
+          <MatchQualityCard tournamentId={tournamentId} playerNames={playerNames} />
         ) : null}
       </div>
     );
@@ -132,7 +128,6 @@ export default function MasterDetail({
       ontology={ontology}
       showGroup={showGroups}
       onSelectPlayer={(playerId) => selection.selectPlayer(team.id, playerId)}
-      onExplain={onExplain}
     />
   );
 
@@ -147,7 +142,6 @@ export default function MasterDetail({
         tournamentGrid={team.tournament?.division_grid_version}
         ontology={ontology}
         canReadV2={canReadV2}
-        onExplain={onExplain}
       />
     );
   };
