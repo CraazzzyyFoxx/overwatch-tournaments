@@ -15,11 +15,14 @@ and the result of most of them can be proven:
 
 Everything else is reported and left alone. Official series results, standings and brackets are never written.
 
+``--decided`` adds what the organizer settled by hand on 2026-12-23 (``DECIDED``, ``COPIES``): which logs belong to a
+series the rule cannot read, and which are second uploads to delete. The ids are production's, so it is off by default.
+
 Run from the release, with nobody importing logs::
 
     docker compose -f docker-compose.production.yml run --rm --no-deps -T stats-svc \\
         sh -c "cd /app && python -m scripts.bind_match_history plan" > plan.txt
-    ... python -m scripts.bind_match_history apply
+    ... python -m scripts.bind_match_history apply [--decided]
     ... python -m scripts.bind_match_history rollback --run <id printed by apply>
 
 ``apply`` is one transaction and keeps the previous rows in ``audit_log`` (``match_history.bind``); ``rollback`` puts
@@ -36,7 +39,7 @@ import re
 import uuid
 from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -54,6 +57,45 @@ from shared.services.realtime import Resource, resource_generation
 from shared.services.user_cache import RECORDS_GENERATIONS, invalidate_after_commit
 
 ACTION = "match_history.bind"
+#: encounter id -> the logs of its maps, where the organizer read the evidence. Positions entered by hand that say
+#: otherwise are rewritten; a log of these series that is not named here was played in a meeting the site does not have.
+DECIDED: Mapping[int, tuple[int, ...]] = {
+    # The other meeting of the pair.
+    1552: (568, 557, 570),
+    1628: (688, 689),
+    1676: (682, 683),
+    5247: (6579,),
+    5259: (6609, 6612),
+    5268: (6571, 6628),
+    5653: (6884, 6906),
+    5660: (6897, 6896, 6895),
+    5892: (7105, 7106),
+    5937: (7166, 7168, 7170),
+    5939: (7163, 7164),
+    5945: (7167, 7169, 7171),
+    5946: (7176, 7177, 7178),
+    6297: (7559, 7560),
+    6345: (7515,),
+    # Another map was entered than the one played, or a position was opened and never reported.
+    5944: (7173, 7174, 7175),
+    6139: (7284, 7297),
+    6140: (7279, 7290),
+    6285: (7512, 7483),
+    6296: (7495, 7496),
+    6299: (7491, 7490),
+    6402: (7534, 7554, 7553),
+    # Its second upload is in ``COPIES``.
+    2959: (2548, 2562),
+    # The rest of its logs is of a later meeting that was never entered.
+    5224: (6595, 6599),
+    6149: (7363, 7364),
+    6162: (7346, 7347),
+    6171: (7395, 7396),
+    6241: (7445, 7446),
+    6248: (7440, 7439),
+}
+#: Logs uploaded a second time, to a series they were not played in.
+COPIES = frozenset({4520, 4521, 5911, 5912})
 #: One evening's maps follow each other within the hour; two meetings of a pair are a day apart.
 SAME_EVENING = timedelta(hours=3)
 _CLOCK = re.compile(r"Log-(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})")
@@ -86,6 +128,8 @@ class Log:
     scores: Mapping[int, int]
     #: Uploaded a second time, to another meeting of the pair (``load``).
     copied: bool = False
+    #: The ``encounter.game`` it is bound to.
+    game_id: int | None = None
 
     @property
     def started(self) -> datetime | None:
@@ -111,6 +155,8 @@ class Series:
     logs: tuple[Log, ...] = ()
     #: Why this encounter is not ours to number, nor a place to move logs to.
     blocked: str | None = None
+    #: The logs that have their position already.
+    numbered: tuple[Log, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -211,6 +257,10 @@ class Plan:
     moves: dict[int, int]
     #: encounter id -> (reason, the logs left where they are)
     left: dict[int, tuple[str, tuple[Log, ...]]]
+    #: match id -> the encounter it is deleted from
+    dropped: dict[int, int] = field(default_factory=dict)
+    #: encounters whose entered positions may be rewritten
+    decided: set[int] = field(default_factory=set)
 
 
 def _one_evening(logs: Sequence[Log]) -> bool:
@@ -265,12 +315,47 @@ def make_plan(all_series: Sequence[Series]) -> Plan:
     return plan
 
 
+def make_decided_plan(
+    all_series: Sequence[Series], decided: Mapping[int, tuple[int, ...]], copies: Iterable[int]
+) -> Plan:
+    """``make_plan`` with the organizer's decisions; refuses a decision that the logs or the score contradict."""
+    by_id = {series.encounter_id: series for series in all_series}
+    home = {log.match_id: (log, series) for series in all_series for log in (*series.logs, *series.numbered)}
+    named = {match_id for match_ids in decided.values() for match_id in match_ids}
+    if missing := sorted(named - set(home)) or sorted(set(decided) - set(by_id)):
+        raise SystemExit(f"decided logs or series are not here: {missing}")
+    # A copy that is gone was deleted by an earlier run.
+    dropped = {match_id: home[match_id] for match_id in copies if match_id in home}
+    if wrong := sorted(match_id for match_id, (log, _) in dropped.items() if not log.copied or log.game_id):
+        raise SystemExit(f"not a second upload: {wrong}")
+    taken = {*decided, *(home[match_id][1].encounter_id for match_id in {*named, *dropped})}
+    plan = make_plan([series for series in all_series if series.encounter_id not in taken])
+    plan.dropped.update({match_id: series.encounter_id for match_id, (_, series) in dropped.items()})
+    for encounter_id, match_ids in decided.items():
+        series, logs = by_id[encounter_id], [home[match_id][0] for match_id in match_ids]
+        verdict = settle(series.score, logs)
+        if any(home[match_id][1].pair != series.pair for match_id in match_ids) or verdict.kind != "bound":
+            raise SystemExit(f"the decision about encounter {encounter_id} does not fit its teams or its score")
+        if all(home[match_id][1] is series and home[match_id][0].game_id for match_id in match_ids):
+            continue  # an earlier run
+        plan.decided.add(encounter_id)
+        plan.bound[encounter_id] = verdict.positions
+        plan.moves.update(
+            {match_id: encounter_id for match_id in match_ids if home[match_id][1].encounter_id != encounter_id}
+        )
+    for encounter_id in sorted(taken):
+        if loose := tuple(log for log in by_id[encounter_id].logs if log.match_id not in {*named, *dropped}):
+            plan.left[encounter_id] = ("decided_to_leave", loose)
+    return plan
+
+
 # -- the database ------------------------------------------------------------------------------------------------------
 
 _SERIES = """
 WITH scope AS (
     SELECT DISTINCT e.tournament_id FROM stats.match m JOIN encounter.encounter e ON e.id = m.encounter_id
-    WHERE m.discipline = 'overwatch' AND m.encounter_game_id IS NULL AND e.tournament_id IS NOT NULL
+    WHERE m.discipline = 'overwatch' AND e.tournament_id IS NOT NULL
+      AND (m.encounter_game_id IS NULL OR e.id = ANY(:decided))  -- a second run finds its decisions carried out
 )
 SELECT e.id, e.tournament_id, coalesce(st."order", 0) AS stage_order, coalesce(be.round, 0) AS round,
        array_agg(t.team_id ORDER BY t.slot) AS teams, array_agg(t.score::int ORDER BY t.slot) AS scores,
@@ -297,7 +382,7 @@ ORDER BY e.id
 
 #: The bound logs too: a copy of one is still a copy.
 _LOGS = """
-SELECT m.id, m.encounter_id, e.tournament_id, m.encounter_game_id IS NOT NULL AS bound,
+SELECT m.id, m.encounter_id, e.tournament_id, m.encounter_game_id AS game_id,
        m.map_entity_id, m.mode_entity_id, coalesce(mode.slug, '') AS mode,
        coalesce(j.filename, '') AS filename, array_agg(t.team_id) AS teams, array_agg(mt.values[d.slot]) AS scores
 FROM stats.match m
@@ -316,6 +401,7 @@ ORDER BY m.id
 
 async def load(conn: AsyncConnection) -> list[Series]:
     logs: dict[int, list[Log]] = defaultdict(list)
+    numbered: dict[int, list[Log]] = defaultdict(list)
     # A pair cannot start one map twice at the same second. Two lobbies of a tournament can, hence the teams.
     first: dict[tuple[int, frozenset[int], int, datetime], int] = {}
     for row in await conn.execute(sa.text(_LOGS)):
@@ -326,15 +412,15 @@ async def load(conn: AsyncConnection) -> list[Series]:
             blind=row.mode in OBJECTIVELESS_GAMEMODES,
             filename=row.filename,
             scores={team: int(score) for team, score in zip(row.teams, row.scores, strict=True)},
+            game_id=row.game_id,
         )
         if log.started is not None:
             start = (row.tournament_id, frozenset(row.teams), log.map_id, log.started)
             if first.setdefault(start, row.encounter_id) != row.encounter_id:
                 log = replace(log, copied=True)
-        if not row.bound:
-            logs[row.encounter_id].append(log)
+        (numbered if row.game_id else logs)[row.encounter_id].append(log)
     series = []
-    for row in await conn.execute(sa.text(_SERIES)):
+    for row in await conn.execute(sa.text(_SERIES).bindparams(decided=list(DECIDED))):
         own = tuple(log for log in logs.pop(row.id, ()) if set(log.scores) == set(row.teams))
         # A log without a score, or of teams that no longer hold the seats, still belongs to the series.
         blocked = "maps_already_entered" if row.occupied else "unreadable_log" if len(own) != row.loose else None
@@ -346,6 +432,7 @@ async def load(conn: AsyncConnection) -> list[Series]:
                 score=dict(zip(row.teams, row.scores, strict=True)),
                 logs=own,
                 blocked=blocked,
+                numbered=tuple(numbered.pop(row.id, ())),
             )
         )
     return series
@@ -362,8 +449,39 @@ _SEAT_COLUMNS = (
 )
 
 
+#: What a deleted match owns, parents first. ``stats.fact`` is not kept: it is the frozen way back of ``statline01``.
+_OWNED = (
+    ("stats.match", "id"),
+    ("stats.match_team", "match_id"),
+    ("stats.match_player", "match_id"),
+    ("stats.segment", "match_id"),
+    ("stats.match_line", "match_id"),
+    ("stats.round_line", "match_id"),
+    ("stats.event", "match_id"),
+    ("achievements.evaluation_result", "match_id"),
+    ("achievements.override", "match_id"),
+)
+
+
+async def _drop(conn: AsyncConnection, match_ids: Sequence[int]) -> dict[str, list[dict[str, Any]]]:
+    """Delete the matches with everything observed in them and return the rows. Their uploads and files stay."""
+    rows = {}
+    for table, key in _OWNED:
+        rows[table] = [
+            row["data"]
+            for row in await _rows(
+                conn,
+                # ``stats.event`` has a column ``t``: under that alias this would keep one number instead of the row.
+                f"SELECT to_jsonb(whole_row) AS data FROM {table} whole_row WHERE {key} = ANY(:ids)",  # noqa: S608
+                ids=list(match_ids),
+            )
+        ]
+    await conn.execute(sa.text("DELETE FROM stats.match WHERE id = ANY(:ids)"), {"ids": list(match_ids)})
+    return rows
+
+
 async def _thaw(conn: AsyncConnection) -> bool:
-    """Let the moved matches change in ``stats.fact`` too, while that table is there.
+    """Let the moved and deleted matches change in ``stats.fact`` too, while that table is there.
 
     ``statline01`` keeps it frozen as the way back from the packed statistics, and its rows still name the seats.
     """
@@ -451,7 +569,7 @@ async def _states(conn: AsyncConnection, encounter_ids: Sequence[int]) -> dict[i
 async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> str:
     """Write ``plan`` in the caller's transaction and return the run id ``rollback`` takes."""
     run = uuid.uuid4().hex
-    touched = sorted({*plan.bound, *plan.moves.values()})
+    touched = sorted({*plan.bound, *plan.moves.values(), *plan.dropped.values()})
     owner = {
         row["id"]: row
         for row in await _rows(
@@ -473,14 +591,16 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
             """SELECT g.encounter_id, g.id, g.position, to_jsonb(g) AS game,
                   (SELECT coalesce(jsonb_agg(to_jsonb(gt) ORDER BY gt.encounter_team_id), '[]') FROM encounter.game_team gt
                    WHERE gt.game_id = g.id) AS lines
-           FROM encounter.game g WHERE g.state = 'planned' AND g.encounter_id = ANY(:ids)""",
+           FROM encounter.game g WHERE g.encounter_id = ANY(:ids)
+             AND (g.state = 'planned' OR (g.state <> 'cancelled' AND g.encounter_id = ANY(:decided)))""",
             ids=touched,
+            decided=list(plan.decided),
         )
     }
     score_slot = await conn.scalar(
         sa.text("SELECT slot FROM stats.stat_def WHERE discipline = 'overwatch' AND code = 'score'")
     )
-    source = {log.match_id: item.encounter_id for item in series for log in item.logs}
+    source = {log.match_id: item.encounter_id for item in series for log in (*item.logs, *item.numbered)}
     logs = {encounter_id: [p.log for p in positions if p.log] for encounter_id, positions in plan.bound.items()}
     for match_id, encounter_id in plan.moves.items():
         if encounter_id not in plan.bound:
@@ -488,13 +608,15 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
                 next(log for item in series for log in item.logs if log.match_id == match_id)
             )
 
-    thawed = bool(plan.moves) and await _thaw(conn)
+    thawed = bool(plan.moves or plan.dropped) and await _thaw(conn)
     entries: list[dict[str, Any]] = []
     for encounter_id in touched:
         before: dict[str, Any] = {"games": [], "game_teams": [], "scores": []}
         after: dict[str, Any] = {"run": run, "games": [], "matches": []}
         reseated: dict[int, dict[int, int]] = {}
-        for log in logs[encounter_id]:
+        if copies := [match_id for match_id, source_id in plan.dropped.items() if source_id == encounter_id]:
+            before["dropped"] = await _drop(conn, copies)
+        for log in logs.get(encounter_id, ()):
             if source[log.match_id] != encounter_id:
                 old, new = seats[source[log.match_id]], seats[encounter_id]
                 reseated[log.match_id] = {old[team]: new[team] for team in old}
@@ -513,6 +635,8 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
             }
             if reuse := planned.get((encounter_id, number)):
                 game_id = reuse["id"]
+                if log and _is_right(reuse, log, position, seats[encounter_id]):
+                    continue
                 before["games"].append(reuse["game"])
                 before["game_teams"] += reuse["lines"]
                 await conn.execute(
@@ -565,21 +689,23 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
                         {"slot": score_slot, "score": float(score), "match": log.match_id, "seat": seat},
                     )
         before["matches"] = [
-            {"id": log.match_id, "encounter_id": source[log.match_id], "encounter_game_id": None}
-            for log in logs[encounter_id]
+            {"id": log.match_id, "encounter_id": source[log.match_id], "encounter_game_id": log.game_id}
+            for log in logs.get(encounter_id, ())
         ]
         after["matches"] = [
             {
                 "id": log.match_id,
                 "encounter_id": encounter_id,
-                "encounter_game_id": game_of.get(log.match_id),
+                "encounter_game_id": game_of.get(log.match_id, log.game_id),
                 "seats": sorted(reseated.get(log.match_id, {}).items()),
             }
-            for log in logs[encounter_id]
+            for log in logs.get(encounter_id, ())
         ]
         entries.append({"encounter": encounter_id, "before": before, "after": after})
     await _settle_constraints(conn, thawed=thawed)
-    await _check(conn, sorted(plan.bound))
+    await _check(
+        conn, sorted(plan.bound), loose=[encounter_id for encounter_id in plan.left if encounter_id in plan.bound]
+    )
     states = await _states(conn, touched)
     await conn.execute(
         sa.text(
@@ -601,6 +727,18 @@ async def bind(conn: AsyncConnection, series: Sequence[Series], plan: Plan) -> s
     return run
 
 
+def _is_right(entered: Mapping[str, Any], log: Log, position: Position, seats: Mapping[int, int]) -> bool:
+    """Whether a position entered by hand says already what the log does: then it keeps its author and its version."""
+    game = entered["game"]
+    scores = {line["encounter_team_id"]: line["score"] for line in entered["lines"]}
+    return (
+        game["state"] == "confirmed"
+        and game["map_id"] == log.map_id
+        and log.game_id == game["id"]
+        and scores == {seats[team]: score for team, score in position.scores.items()}
+    )
+
+
 #: What must hold for every bound series, whatever the plan said.
 _BROKEN = """
 WITH won AS (
@@ -620,13 +758,13 @@ FROM stats.match m JOIN encounter.game g ON g.id = m.encounter_game_id
 WHERE m.encounter_id = ANY(:ids) AND (g.encounter_id <> m.encounter_id OR g.map_id IS DISTINCT FROM m.map_entity_id)
 UNION ALL
 SELECT m.encounter_id, 'a log is still loose' FROM stats.match m
-WHERE m.encounter_id = ANY(:ids) AND m.encounter_game_id IS NULL
+WHERE m.encounter_id = ANY(:ids) AND m.encounter_id <> ALL(:loose) AND m.encounter_game_id IS NULL
 LIMIT 20
 """
 
 
-async def _check(conn: AsyncConnection, encounter_ids: Sequence[int]) -> None:
-    broken = await _rows(conn, _BROKEN, ids=list(encounter_ids))
+async def _check(conn: AsyncConnection, encounter_ids: Sequence[int], *, loose: Sequence[int]) -> None:
+    broken = await _rows(conn, _BROKEN, ids=list(encounter_ids), loose=list(loose))
     if broken:
         raise SystemExit(f"nothing was written, the result does not add up: {broken}")
 
@@ -653,6 +791,7 @@ async def unbind(conn: AsyncConnection, run: str) -> list[int]:
     )
     moved = any(match["seats"] for entry in entries for match in entry["after_json"]["matches"])
     thawed = moved and await _thaw(conn)
+    had_game = []
     for entry in entries:
         before, after = entry["before_json"], entry["after_json"]
         for match_id, seat, score in before["scores"]:
@@ -667,6 +806,7 @@ async def unbind(conn: AsyncConnection, run: str) -> list[int]:
             sa.text("UPDATE stats.match SET encounter_game_id = NULL WHERE id = ANY(:ids)"),
             {"ids": [match["id"] for match in after["matches"]]},
         )
+        had_game += [match for match in before["matches"] if match["encounter_game_id"]]
         was_in = {match["id"]: match["encounter_id"] for match in before["matches"]}
         for match in after["matches"]:
             if match["seats"]:
@@ -696,12 +836,25 @@ async def unbind(conn: AsyncConnection, run: str) -> list[int]:
             ),
             {"rows": json.dumps(before["game_teams"])},
         )
+        for table, rows in before.get("dropped", {}).items():
+            await conn.execute(
+                sa.text(
+                    f"INSERT INTO {table} "  # noqa: S608
+                    f"SELECT * FROM jsonb_populate_recordset(NULL::{table}, CAST(:rows AS jsonb))"
+                ),
+                {"rows": json.dumps(rows)},
+            )
         await conn.execute(
             sa.text(
                 """INSERT INTO audit_log (source, action, entity_type, entity_id, after_json)
                    VALUES ('system', 'match_history.unbind', 'encounter', :encounter, CAST(:after AS jsonb))"""
             ),
             {"encounter": entry["entity_id"], "after": json.dumps({"run": run})},
+        )
+    for match in had_game:
+        await conn.execute(
+            sa.text("UPDATE stats.match SET encounter_game_id = :game WHERE id = :match"),
+            {"game": match["encounter_game_id"], "match": match["id"]},
         )
     await _settle_constraints(conn, thawed=thawed)
     return [entry["entity_id"] for entry in entries]
@@ -719,12 +872,25 @@ def describe(series: Sequence[Series], plan: Plan) -> str:
         f"{sum(len(p) for p in plan.bound.values()) - len(logged)} maps without a log",
         f"moved to the pair's other meeting: {len(plan.moves)} logs",
     ]
+    if plan.decided or plan.dropped:
+        lines.append(
+            f"decided by hand: {len(plan.decided)} of the series bound, {len(plan.dropped)} copied logs deleted"
+        )
     reasons = Counter(reason for reason, _ in plan.left.values())
     for reason, count in reasons.most_common():
         logs = sum(len(logs) for why, logs in plan.left.values() if why == reason)
         lines.append(f"left alone, {reason}: {count} series, {logs} logs")
     for match_id, target in sorted(plan.moves.items()):
         lines.append(f"move match {match_id} -> encounter {target}")
+    for match_id, encounter_id in sorted(plan.dropped.items()):
+        lines.append(f"delete match {match_id} of encounter {encounter_id}")
+    for encounter_id in sorted(plan.decided):
+        official = score[encounter_id]
+        maps = ", ".join(
+            (f"#{p.log.match_id} " if p.log else "no log ") + "-".join(str(p.scores[team]) for team in official)
+            for p in plan.bound[encounter_id]
+        )
+        lines.append(f"decided encounter {encounter_id}: official {dict(official)}, maps {maps}")
     for encounter_id, (reason, logs) in sorted(plan.left.items()):
         official = score[encounter_id]
         maps = ", ".join(
@@ -749,26 +915,26 @@ def _engine() -> AsyncEngine:
     return create_database_from_settings(_ScriptSettings(), name="bind-match-history").async_engine
 
 
-async def _plan(engine: AsyncEngine) -> None:
+async def _plan(engine: AsyncEngine, *, decided: bool) -> None:
     async with engine.connect() as conn:
         await conn.execute(sa.text("SET TRANSACTION READ ONLY"))
         series = await load(conn)
-    print(describe(series, make_plan(series)))
+    print(describe(series, make_decided_plan(series, DECIDED, COPIES) if decided else make_plan(series)))
 
 
-async def _apply(engine: AsyncEngine) -> None:
+async def _apply(engine: AsyncEngine, *, decided: bool) -> None:
     async with engine.begin() as conn:
         await _lock(conn)
         series = await load(conn)
-        made = make_plan(series)
-        run = await bind(conn, series, made) if made.bound or made.moves else None
+        made = make_decided_plan(series, DECIDED, COPIES) if decided else make_plan(series)
+        run = await bind(conn, series, made) if made.bound or made.moves or made.dropped else None
     # Committed: say so before anything else can fail.
     print("nothing to bind" if run is None else f"run {run}", flush=True)
     print(describe(series, made))
     if run is None:
         return
     async with engine.connect() as conn:
-        await _invalidate(conn, [*made.bound, *made.moves.values()])
+        await _invalidate(conn, [*made.bound, *made.moves.values(), *made.dropped.values()])
 
 
 async def _rollback(engine: AsyncEngine, run: str) -> None:
@@ -784,9 +950,9 @@ async def main(args: argparse.Namespace) -> None:
     engine = _engine()
     try:
         if args.command == "plan":
-            await _plan(engine)
+            await _plan(engine, decided=args.decided)
         elif args.command == "apply":
-            await _apply(engine)
+            await _apply(engine, decided=args.decided)
         else:
             await _rollback(engine, args.run)
     finally:
@@ -797,7 +963,12 @@ if __name__ == "__main__":
     # argparse: the release images carry no click.
     parser = argparse.ArgumentParser(description="Bind the historical Overwatch logs.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("plan", help="print what `apply` would do, read-only")
-    commands.add_parser("apply", help="bind everything `plan` lists, in one transaction")
+    for name, about in (
+        ("plan", "print what `apply` would do, read-only"),
+        ("apply", "bind everything `plan` lists, in one transaction"),
+    ):
+        commands.add_parser(name, help=about).add_argument(
+            "--decided", action="store_true", help="with the organizer's decisions about production's disputed series"
+        )
     commands.add_parser("rollback", help="undo one `apply`").add_argument("--run", required=True)
     asyncio.run(main(parser.parse_args()))
