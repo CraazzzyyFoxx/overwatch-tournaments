@@ -15,7 +15,7 @@ const DEFAULT_ACCEPT = "image/png,image/jpeg,image/webp,image/gif";
 export interface EditableAvatarProps {
   /** Current image URL — or a local object-URL preview in deferred (form) flows. */
   src?: string | null;
-  /** Used to derive the initials fallback when there is no image. */
+  /** Used to derive the initials fallback when there is no image. Without a name the empty frame invites an upload. */
   name?: string | null;
   /** Pixel size of the square/circle — the height when `width` is given. Default 80. */
   size?: number;
@@ -100,6 +100,7 @@ export function EditableAvatar({
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const imageSrc = src && src !== failedSrc ? src : null;
   const interactive = editable && !disabled && !busy;
+  const inviting = interactive && !imageSrc && name == null;
   const radius = shape === "circle" ? "rounded-full" : "rounded-md";
 
   const accepts = (type: string) =>
@@ -148,7 +149,7 @@ export function EditableAvatar({
           )}
           onError={() => setFailedSrc(imageSrc)}
         />
-      ) : (
+      ) : inviting ? null : (
         <span
           className={cn(
             "flex h-full w-full items-center justify-center font-medium text-[color:var(--aqt-fg-muted)]",
@@ -159,12 +160,12 @@ export function EditableAvatar({
         </span>
       )}
 
-      {/* Edit affordance — on hover/focus, or while dragging a file over the frame */}
+      {/* Edit affordance — on hover/focus, while dragging a file over the frame, or when the frame has nothing else */}
       {interactive && (
         <span
           className={cn(
             "absolute inset-0 flex flex-col items-center justify-center gap-1 bg-[color:color-mix(in_srgb,var(--aqt-bg)_70%,transparent)] text-[color:var(--aqt-fg)] transition-opacity",
-            dragging
+            dragging || inviting
               ? "opacity-100"
               : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           )}
