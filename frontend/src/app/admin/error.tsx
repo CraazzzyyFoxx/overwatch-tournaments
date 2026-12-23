@@ -10,10 +10,10 @@ import { RouteErrorCard } from "@/components/RouteErrorCard";
  */
 export default function AdminError({
   error,
-  reset
+  retry
 }: Readonly<{
   error: Error & { digest?: string };
-  reset: () => void;
+  retry: () => void;
 }>) {
-  return <RouteErrorCard error={error} reset={reset} homeHref="/admin" />;
+  return <RouteErrorCard error={error} retry={retry} homeHref="/admin" />;
 }
