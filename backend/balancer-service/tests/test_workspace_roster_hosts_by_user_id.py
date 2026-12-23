@@ -85,8 +85,9 @@ class HostsByUserIdTests(IsolatedAsyncioTestCase):
             await session.flush()
 
             signed_in_player = User(name=f"signed-in-{suffix}", auth_user_id=signed_in_auth.id)
-            # Added by BattleTag only, never authenticated: no linked account.
-            ghost_player = User(name=f"ghost-{suffix}")
+            # Added by BattleTag only, never authenticated: no linked account. Players and accounts number their rows
+            # apart, so a drawn id could equal somebody's account id; this one is far beyond that sequence.
+            ghost_player = User(id=1_000_000_000 + unrostered_auth.id, name=f"ghost-{suffix}")
             session.add_all([signed_in_player, ghost_player])
             await session.flush()
 
