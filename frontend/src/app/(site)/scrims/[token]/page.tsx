@@ -17,6 +17,7 @@ import scrimService from "@/services/scrim.service";
 import type { ScrimRoom } from "@/types/scrim.types";
 
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
+import { usePermissions } from "@/hooks/usePermissions";
 import { PregameRoom } from "@/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/PregameRoom";
 import { RoomSkeleton } from "@/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/RoomSkeleton";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
@@ -88,10 +89,12 @@ export default function ScrimRoomPage() {
   const [watching, setWatching] = useState(false);
 
   const roomQueryKey = scrimQueryKeys.room(token);
+  // A guest is told there is no such room, and so would a captain back from a break be before their token is renewed.
+  const { isLoaded: isSignInKnown } = usePermissions();
   const roomQuery = useQuery({
     queryKey: roomQueryKey,
     queryFn: () => scrimService.getRoom(token),
-    enabled: Boolean(token)
+    enabled: Boolean(token) && isSignInKnown
   });
   useEntityWorkspace(roomQuery.data?.workspace_id ?? null, roomQuery.data?.discipline);
 

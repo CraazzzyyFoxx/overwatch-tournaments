@@ -1,12 +1,12 @@
 import { cache } from "react";
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import encounterService from "@/services/encounter.service";
 import { isNotFoundError } from "@/lib/api/error";
 import { cn } from "@/lib/utils";
 import { Metadata } from "next";
 import Image from "@/components/ui/image";
 import MatchStatistics from "@/components/match/MatchStatistics";
+import { MissingPage } from "@/components/site/MissingPage";
 import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
 import { OBJECT_TITLE_CLASS } from "@/components/site/PageHero";
 import { getFormatter } from "@/lib/datetime/server";
@@ -19,6 +19,7 @@ import { getTranslations } from "next-intl/server";
 import { SITE_NAME, SITE_URL } from "@/config/site";
 import { seatsBySlot } from "@/lib/encounter/seats";
 import { groupDisplayName } from "@/lib/tournament/group";
+import Loading from "./loading";
 
 const CRUMB_LINK = "font-semibold text-[color:var(--aqt-fg)] transition-colors hover:text-[color:var(--aqt-teal)]";
 
@@ -30,12 +31,12 @@ const ACCENT_CLASSES = [
   "text-[color:var(--aqt-violet)]"
 ];
 
-// One read for the metadata and the page; an unknown id is the not-found page, not a 500.
+// One read for the metadata and the page: `null` for an unknown id, or a map hidden from this visitor.
 const loadMatch = cache(async (id: number) => {
   try {
     return await encounterService.getMatch(id);
   } catch (error) {
-    if (isNotFoundError(error)) notFound();
+    if (isNotFoundError(error)) return null;
     throw error;
   }
 });
@@ -45,6 +46,7 @@ export async function generateMetadata(props: {
 }): Promise<Metadata> {
   const params = await props.params;
   const [match, t] = await Promise.all([loadMatch(params.id), getTranslations()]);
+  if (!match) return {};
 
   const [home, away] = seatsBySlot(match.participants);
   const matchTitle = t("matches.meta.matchTitle", { home: home?.name ?? "—", away: away?.name ?? "—" });
@@ -74,6 +76,7 @@ export async function generateMetadata(props: {
 const EncounterPage = async (props: { params: Promise<{ id: number }> }) => {
   const params = await props.params;
   const [match, t, format] = await Promise.all([loadMatch(params.id), getTranslations(), getFormatter()]);
+  if (!match) return <MissingPage skeleton={<Loading />} />;
 
   const length = formatLength(format, match.duration_s);
   const participants = seatsBySlot(match.participants);

@@ -1,7 +1,8 @@
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
-import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
+import { MissingPage } from "@/components/site/MissingPage";
+import { TournamentShellSkeleton } from "./_components/TournamentSkeletons";
 import { getTournamentOverviewState } from "./_data";
 import {
   tournamentStreamsQueryOptions,
@@ -54,7 +55,7 @@ export default async function TournamentOverviewBoundary({
   if (overviewState.kind === "not-found") {
     // Intentional streamed soft-404: shell-first TTFB wins for valid refs
     // whose remote lookup misses.
-    notFound();
+    return <MissingPage skeleton={<TournamentShellSkeleton />} />;
   }
 
   if (overviewState.kind === "error") {
