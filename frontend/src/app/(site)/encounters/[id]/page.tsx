@@ -1,5 +1,7 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { notFound } from "next/navigation";
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
 import { getTranslations } from "next-intl/server";
 import { getFormatter } from "@/lib/datetime/server";
@@ -14,6 +16,7 @@ import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import MatchLogIndicator from "@/components/match/MatchLogIndicator";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
 import { SITE_NAME, SITE_URL } from "@/config/site";
+import { isNotFoundError } from "@/lib/api/error";
 import { cn } from "@/lib/utils";
 import encounterService from "@/services/encounter.service";
 import ffaService from "@/services/ffa.service";
@@ -48,11 +51,23 @@ import { SURFACE, SectionHead } from "@/components/match/EncounterAtoms";
 const CRUMB_LINK = "transition-colors hover:text-[color:var(--aqt-teal)]";
 const CRUMB_SEP = "opacity-45";
 
+// One read for the metadata and the page. No such match, or one hidden from this visitor, is the not-found page;
+// any other failure stays an error, so an outage never tells a crawler that the match is gone.
+const loadEncounter = cache(async (id: string) => {
+  if (!/^\d+$/.test(id)) notFound();
+  try {
+    return await encounterService.getEncounter(Number(id));
+  } catch (error) {
+    if (isNotFoundError(error)) notFound();
+    throw error;
+  }
+});
+
 export async function generateMetadata(props: {
-  params: Promise<{ id: number }>;
+  params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const params = await props.params;
-  const [encounter, t] = await Promise.all([encounterService.getEncounter(params.id), getTranslations()]);
+  const [encounter, t] = await Promise.all([loadEncounter(params.id), getTranslations()]);
 
   // Both seats are empty until the bracket resolves them, so never reach
   // straight into `.name` here — this route is crawled. A lobby has no two
@@ -119,7 +134,7 @@ async function prefetchPregame(queryClient: QueryClient, encounterId: number) {
 }
 
 const EncounterPage = async (props: {
-  params: Promise<{ id: number }>;
+  params: Promise<{ id: string }>;
   searchParams: Promise<{ tab?: string | string[] }>;
 }) => {
   const [params, searchParams] = await Promise.all([props.params, props.searchParams]);
@@ -127,7 +142,7 @@ const EncounterPage = async (props: {
   // The pre-game prefetch needs only the id, so it runs alongside the
   // encounter read rather than after it; a lobby page discards it.
   const [encounter, t, format, hasPregame] = await Promise.all([
-    encounterService.getEncounter(params.id),
+    loadEncounter(params.id),
     getTranslations(),
     getFormatter(),
     prefetchPregame(queryClient, Number(params.id))
