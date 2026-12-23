@@ -290,6 +290,9 @@ export function OverviewCompletedView({
   const grandFinal = stageId === null ? null : findGrandFinal(encounters, stageId);
   const prizePool = tournament.prize_pool;
   const prizeText = usePrizeText(prizePool);
+  const mvpId = insights.ranked.find((id) => roster.byUser.has(id));
+  const mvpEntry = mvpId === undefined ? undefined : roster.byUser.get(mvpId);
+  const mvpStats = mvpId === undefined ? undefined : insights.players[mvpId];
 
   return (
     <div className="grid min-w-0 gap-4">
@@ -322,6 +325,16 @@ export function OverviewCompletedView({
                   place: prizeText.place(row),
                   prize: prizeText.prize(row)
                 }))}
+                mvp={
+                  mvpId !== undefined && mvpEntry && mvpStats?.impact_rank
+                    ? {
+                        ...mvpEntry,
+                        place: mvpStats.impact_rank.value,
+                        maps: insights.maps[mvpId],
+                        kda: mvpStats.kda?.value
+                      }
+                    : null
+                }
               />
             ) : null}
             <RoleLeadersCard
@@ -396,13 +409,11 @@ function MyTournamentCard({
   const { player, team } = entry;
   const stats = insights.players[viewerId] ?? {};
   const role = baseRole(player.role?.role);
-  // The viewer's place among players of their own role, by the same MVP measure.
-  const sameRole = [...roster.byUser.values()]
-    .filter(({ player: other }) => baseRole(other.role?.role) === role)
-    .map(({ player: other }) => insights.players[other.user_id]?.impact_rank?.value)
-    .filter((value): value is number => value != null)
-    .sort((a, b) => a - b);
-  const roleRank = stats.impact_rank ? sameRole.indexOf(stats.impact_rank.value) + 1 : null;
+  // The viewer's place in the ranking the role leaders head; `null` with too few maps to be in it.
+  const sameRole = insights.ranked.filter(
+    (id) => baseRole(roster.byUser.get(id)?.player.role?.role) === role
+  );
+  const roleRank = sameRole.indexOf(viewerId) + 1 || null;
 
   const series = encounters
     .map((encounter) => ({ encounter, seat: seriesFor(encounter, team.id) }))
@@ -530,16 +541,10 @@ function RoleLeadersCard({
   const t = useTranslations("tournamentDetail");
   const format = useFormatter();
   const columns = ROLE_ORDER.map((role) => {
-    const rows = [...roster.byUser.values()]
-      .filter(
-        ({ player }) =>
-          baseRole(player.role?.role) === role && insights.players[player.user_id]?.impact_rank
-      )
-      .sort(
-        (a, b) =>
-          (insights.players[a.player.user_id]?.impact_rank?.value ?? 0) -
-          (insights.players[b.player.user_id]?.impact_rank?.value ?? 0)
-      )
+    const rows = insights.ranked
+      .map((id) => roster.byUser.get(id))
+      .filter((entry) => entry !== undefined)
+      .filter(({ player }) => baseRole(player.role?.role) === role)
       .slice(0, 3);
     return { role, rows };
   }).filter((column) => column.rows.length > 0);
@@ -588,7 +593,9 @@ function RoleLeadersCard({
           </section>
         ))}
       </div>
-      <p className="mt-4 text-label text-[color:var(--aqt-fg-dim)]">{t("stats.performanceHint")}</p>
+      <p className="mt-4 text-label text-[color:var(--aqt-fg-dim)]">
+        {t("overview.leaders.hint", { maps: insights.rankedFrom })}
+      </p>
     </OverviewSection>
   );
 }
@@ -613,16 +620,11 @@ function DraftCard({
     championId === null ? 0 : bySr.findIndex((team) => team.id === championId) + 1;
   // A late pick is one of the last two rounds; the best of them by the MVP measure.
   const lateFrom = Math.max(2, draft.rounds - 1);
-  const steal = draft.picks
-    .filter(
-      (pick) =>
-        pick.round >= lateFrom && pick.userId != null && insights.players[pick.userId]?.impact_rank
-    )
-    .sort(
-      (a, b) =>
-        (insights.players[a.userId as number]?.impact_rank?.value ?? 99) -
-        (insights.players[b.userId as number]?.impact_rank?.value ?? 99)
-    )[0];
+  const latePicks = new Map(
+    draft.picks.filter((pick) => pick.round >= lateFrom).map((pick) => [pick.userId, pick])
+  );
+  const stealIndex = insights.ranked.findIndex((id) => latePicks.has(id));
+  const steal = latePicks.get(insights.ranked[stealIndex]);
   const stealTeam = steal?.teamId != null ? roster.byTeam.get(steal.teamId) : undefined;
   const stealStat = steal?.userId != null ? insights.players[steal.userId]?.impact_rank : undefined;
 
@@ -672,7 +674,7 @@ function DraftCard({
                     })}
                   </span>
                   <span className="aqt-tnum block text-label text-[color:var(--aqt-fg-dim)]">
-                    {t("common.rankInTournament", { rank: stealStat.rank })}
+                    {t("common.rankInTournament", { rank: stealIndex + 1 })}
                   </span>
                 </span>
               </div>

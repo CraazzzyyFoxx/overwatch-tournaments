@@ -18449,6 +18449,8 @@ export interface components {
         };
         /** TournamentPlayerStatsRow */
         "stats.TournamentPlayerStatsRow": {
+            /** Maps */
+            maps: number;
             /** Player Id */
             player_id: number;
             /** Stats */
@@ -22643,6 +22645,13 @@ export interface components {
             points: number;
             /** Position */
             position: number;
+            /**
+             * Progressive Rounds
+             * @default null
+             */
+            progressive_rounds: {
+                [key: string]: number;
+            } | null;
             /**
              * Ranking Context
              * @default null

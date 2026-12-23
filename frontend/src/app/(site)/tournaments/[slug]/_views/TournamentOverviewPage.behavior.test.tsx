@@ -1103,6 +1103,36 @@ describe("once it is over", () => {
     expect(card(COPY.bans.title)).toBeNull();
   });
 
+  it("names the MVP among those who played enough maps, not the winner of one map", async () => {
+    // Kenny (1001) won his only map; yaLucky (1000) played the tournament.
+    getPlayerStats.mockResolvedValue({
+      total_players: 3,
+      players: [
+        { player_id: 1001, maps: 1, stats: { impact_rank: { value: 1, rank: 1 } } },
+        {
+          player_id: 1000,
+          maps: 12,
+          stats: { impact_rank: { value: 3.42, rank: 2 }, kda: { value: 4.06, rank: 1 } }
+        },
+        { player_id: 77, maps: 12, stats: { impact_rank: { value: 2, rank: 3 } } }
+      ]
+    });
+    await mount();
+
+    const mvp = card(COPY.result.mvp)?.querySelector("h3")?.parentElement;
+    expect(mvp?.querySelector('a[href^="/users/"]')?.textContent).toContain("yaLucky");
+    expect(mvp?.textContent).toContain("average place3.42");
+    expect(mvp?.textContent).toContain("maps12");
+    expect(mvp?.textContent).toContain("KDA4.06");
+  });
+
+  it("draws no MVP without match logs", async () => {
+    await mount();
+
+    expect(podium()).not.toBeNull();
+    expect(headings()).not.toContain(COPY.result.mvp);
+  });
+
   it("still draws the result when every insights read fails", async () => {
     getPlayerStats.mockRejectedValue(new Error("stats down"));
     getPickBanOutcomes.mockRejectedValue(new Error("bans down"));

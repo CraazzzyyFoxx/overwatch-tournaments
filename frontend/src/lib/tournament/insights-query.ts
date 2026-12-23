@@ -81,6 +81,12 @@ export type TournamentInsights = {
   /** user id -> stat -> value and rank among the tournament's players. */
   players: Record<number, Partial<Record<TournamentPlayerStatKey, PlayerStat>>>;
   playersTotal: number;
+  /** user id -> logged maps the average place is taken over. */
+  maps: Record<number, number>;
+  /** User ids by average place, best first: the MVP, then the rest. Only players with `rankedFrom` maps or more. */
+  ranked: number[];
+  /** The median of maps played: below it one lucky map would lead the tournament. */
+  rankedFrom: number;
   heroBans: HeroBan[];
   mapBans: MapBan[];
   draft: TournamentDraft | null;
@@ -88,10 +94,23 @@ export type TournamentInsights = {
 
 export function mapPlayerStats(
   response: TournamentPlayerStatsResponse
-): Pick<TournamentInsights, "players" | "playersTotal"> {
+): Pick<TournamentInsights, "players" | "playersTotal" | "maps" | "ranked" | "rankedFrom"> {
   const players: TournamentInsights["players"] = {};
-  for (const row of response.players) players[row.player_id] = row.stats;
-  return { players, playersTotal: response.total_players };
+  const maps: TournamentInsights["maps"] = {};
+  const placed: { id: number; place: number; maps: number }[] = [];
+  for (const row of response.players) {
+    players[row.player_id] = row.stats;
+    maps[row.player_id] = row.maps;
+    const place = row.stats.impact_rank?.value;
+    if (place != null) placed.push({ id: row.player_id, place, maps: row.maps });
+  }
+  const counts = placed.map((player) => player.maps).sort((a, b) => a - b);
+  const rankedFrom = counts[Math.floor(counts.length / 2)] ?? 0;
+  const ranked = placed
+    .filter((player) => player.maps >= rankedFrom)
+    .sort((a, b) => a.place - b.place || b.maps - a.maps || a.id - b.id)
+    .map((player) => player.id);
+  return { players, playersTotal: response.total_players, maps, ranked, rankedFrom };
 }
 
 export function mapPickBanOutcomes(

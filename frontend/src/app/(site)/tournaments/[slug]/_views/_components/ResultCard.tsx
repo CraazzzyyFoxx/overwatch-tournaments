@@ -13,7 +13,7 @@ import { useFormatter } from "@/lib/datetime/client";
 import { sortTeamPlayers } from "@/lib/player";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { Encounter } from "@/types/encounter.types";
-import type { Team } from "@/types/team.types";
+import type { Player, Team } from "@/types/team.types";
 import type { Tournament } from "@/types/tournament.types";
 
 export type PodiumTeam = TeamNameInput & {
@@ -22,9 +22,18 @@ export type PodiumTeam = TeamNameInput & {
   note?: string | null;
 };
 
+/** The tournament's best player by average place on a map (`TournamentInsights.ranked`). */
+export type TournamentMvp = {
+  player: Player;
+  team: Team;
+  place: number;
+  maps: number;
+  kda: number | undefined;
+};
+
 /**
- * The finished tournament's answer: the champion and the roster that won it, the final they won, and who stood beside
- * them. The one gold surface of the page.
+ * The finished tournament's answer: the champion and the roster that won it, the final they won, who stood beside
+ * them, and the MVP. The one gold surface of the page.
  */
 export function ResultCard({
   first,
@@ -35,7 +44,8 @@ export function ResultCard({
   tournament,
   ontology,
   prizes,
-  rest
+  rest,
+  mvp
 }: Readonly<{
   first: PodiumTeam;
   second: PodiumTeam;
@@ -50,6 +60,8 @@ export function ResultCard({
   prizes: readonly string[];
   /** The prizes of the places below the podium. */
   rest: readonly { place: string; prize: string }[];
+  /** `null` without match logs to rank players by. */
+  mvp: TournamentMvp | null;
 }>) {
   const t = useTranslations("tournamentDetail");
   const format = useFormatter();
@@ -59,6 +71,8 @@ export function ResultCard({
   );
   const mine = final?.teams.find((seat) => (seat.team_id ?? seat.id) === first.id);
   const theirs = final?.teams.find((seat) => seat !== mine);
+  const decimal = (value: number) =>
+    format.number(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   return (
     <section
@@ -187,6 +201,37 @@ export function ResultCard({
             </div>
           ))}
         </dl>
+      ) : null}
+      {mvp ? (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-[color:var(--aqt-border)] px-5 py-3.5">
+          <h3 className="text-ui font-bold text-[color:var(--aqt-teal)]">{t("overview.result.mvp")}</h3>
+          <div className="min-w-0 flex-1 basis-40">
+            <PlayerName display={mvp.player.display} className="text-ui" />
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
+              <PlayerRoleIcon role={mvp.player.role} ontology={ontology} size={12} decorative />
+              <span className="truncate" title={mvp.team.name}>
+                {mvp.team.name}
+              </span>
+            </p>
+          </div>
+          <dl className="flex shrink-0 gap-x-6">
+            {[
+              { label: t("overview.result.mvpPlace"), value: decimal(mvp.place) },
+              {
+                label: t("overview.result.mvpMaps", { maps: mvp.maps }),
+                value: format.number(mvp.maps)
+              },
+              ...(mvp.kda === undefined
+                ? []
+                : [{ label: t("overview.result.mvpKda"), value: decimal(mvp.kda) }])
+            ].map(({ label, value }) => (
+              <div key={label} className="flex flex-col-reverse">
+                <dt className="text-label text-[color:var(--aqt-fg-muted)]">{label}</dt>
+                <dd className="aqt-tnum text-ui font-bold">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
       ) : null}
     </section>
   );

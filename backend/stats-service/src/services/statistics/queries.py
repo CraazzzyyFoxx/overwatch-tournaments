@@ -986,6 +986,22 @@ class StatisticsQueries(DisciplineQueries):
         result = await session.execute(self._ranked_leaderboard_query(stats_query, limit))
         return result.all()  # type: ignore
 
+    async def get_tournament_placed_map_counts(self, session: AsyncSession, tournament_id: int) -> dict[int, int]:
+        """How many maps each player's MVP placement averages over: those with an ``ImpactRank`` fact."""
+        tournament_matches = self._tournament_match_ids_cte(tournament_id, cte_name="placed_maps_matches")
+        result = await session.execute(
+            sa.select(self._facts.c.player_id, sa.func.count(self._facts.c.match_id.distinct()))
+            .select_from(self._facts)
+            .join(tournament_matches, tournament_matches.c.match_id == self._facts.c.match_id)
+            .where(
+                self._facts.c.stat_code == enums.LogStatsName.ImpactRank,
+                self._facts.c.entity_id.is_(None),
+                self._facts.c.segment == 0,
+            )
+            .group_by(self._facts.c.player_id)
+        )
+        return dict(result.tuples().all())
+
     async def get_tournament_stat_leaderboard(
         self,
         session: AsyncSession,

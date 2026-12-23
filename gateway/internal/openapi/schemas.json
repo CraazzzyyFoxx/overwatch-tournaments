@@ -37923,6 +37923,10 @@
     },
     "stats.TournamentPlayerStatsRow": {
       "properties": {
+        "maps": {
+          "title": "Maps",
+          "type": "integer"
+        },
         "player_id": {
           "title": "Player Id",
           "type": "integer"
@@ -37937,6 +37941,7 @@
       },
       "required": [
         "player_id",
+        "maps",
         "stats"
       ],
       "title": "TournamentPlayerStatsRow",
