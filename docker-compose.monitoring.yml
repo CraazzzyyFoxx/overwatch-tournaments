@@ -55,7 +55,7 @@ services:
   # Discord notifications go through it. ./proxy/xray.json is gitignored: copy
   # the working one from the dev site (~/owt-dev/proxy/xray.json).
   proxy:
-    image: dockerhub.timeweb.cloud/teddysun/xray:latest
+    image: dockerhub.timeweb.cloud/teddysun/xray:26.11.9
     logging: *log-rotate
     restart: unless-stopped
     command: ["xray", "run", "-c", "/etc/xray/config.json"]

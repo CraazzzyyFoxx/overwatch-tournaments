@@ -219,7 +219,8 @@ services:
       - app-network
 
   proxy:
-    image: dockerhub.timeweb.cloud/teddysun/xray:latest
+    # Pinned: 26.12 dropped the config shape of ./proxy/xray.json, and services wait for this one to be healthy.
+    image: dockerhub.timeweb.cloud/teddysun/xray:26.11.9
     logging: *log-rotate
     deploy:
       resources:
