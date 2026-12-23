@@ -379,7 +379,7 @@ the last-resort `global-error`) are listed in the script with their reason.
 | Eyebrow / uppercase label | `Eyebrow` (`as` also `th` / `legend`) / `eyebrowClass(tone, className?)` (`ui/eyebrow.tsx`), tone `faint` (default) · `dim` · `muted` |
 | W/L/D square       | `ResTag` (`components/match/cells.tsx`)                                    |
 | MVP placement      | `MvpOrdinal` (`disciplines/overwatch/match/MvpOrdinal.tsx`): gold for 1st only |
-| Platform totals    | `StatBand` on a community's own pages (`HallOfFame`, and `OverallFigures` on its host's `/statistics`); the platform's `/statistics` draws the bento `PlatformNumbers`. The home states none |
+| Platform totals    | `StatBand` on a community's own pages (`HallOfFame`, and `OverallFigures` on its host's `/statistics`); the home and the platform's `/statistics` draw the bento `PlatformNumbers` |
 | Tournament facts   | `tournamentFacts` + `FactsRow` / `IconFact` (`components/tournaments/TournamentFacts.tsx`): dates, players and teams, or before the start the date, a countdown and the applications, each after its icon; `StageBar` for a running tournament's stage |
 | Tournament spotlight | `TournamentSpotlight` (`components/tournaments/TournamentSpotlight.tsx`): one tournament on a large stage, thumbnails switch it, autoplay every 7 s with a pause button. Built, not mounted yet |
 | Platform record    | `RecordFigure`, `RecordHolder`, `RecordContext` (`statistics/_components/records.tsx`): one record's figure, holder and where it happened, on `/statistics` |
@@ -639,10 +639,10 @@ system.
 ## 13. The home and the marketing pages
 
 **`/` is the app's first screen, not a landing**: what goes on now and what the
-reader can do about it. What the platform is, its figures and its tools live on
-`/get-workspace`, `/statistics` and in the docs. The page has no visible `h1`
-(an `sr-only` one names it) and answers to the scope in the sidebar: a picked
-community or game narrows every block (`home-scope.ts`). In order:
+reader can do about it. What the platform is and its tools live on
+`/get-workspace` and in the docs. The page has no visible `h1` (an `sr-only`
+one names it) and answers to the scope in the sidebar: a picked community or
+game narrows every block but the last (`home-scope.ts`). In order:
 
 1. **Now** (`NowOnPlatform`): the one tournament that matters, across the full
    width over its own picture: its status, name, community, the facts, one
@@ -657,6 +657,9 @@ community or game narrows every block (`home-scope.ts`). In order:
    top, then the way to it, ordered by the bracket. Beside it **the most
    titles** (`PlatformLeaders`): the top three on a podium in medal colours
    with their main character and career, the fourth and fifth as rows.
+5. **The platform in numbers** (`PlatformNumbers`): what all of it adds up to,
+   every community and all time whatever is picked. `/statistics` opens with
+   the same block.
 
 Every block reads behind its own Suspense boundary and fails on its own.
 

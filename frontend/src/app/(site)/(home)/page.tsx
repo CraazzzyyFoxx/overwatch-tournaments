@@ -13,6 +13,7 @@ import { Champions, ChampionsSkeleton } from "./_components/Champions";
 import { MyPanel } from "./_components/MyPanel";
 import { NowOnPlatform, NowSkeleton } from "./_components/NowOnPlatform";
 import { PlatformLeaders, PlatformLeadersSkeleton } from "./_components/PlatformLeaders";
+import { PlatformNumbers, PlatformNumbersSkeleton } from "./_components/PlatformNumbers";
 import { RecentResults, RecentResultsSkeleton } from "./_components/RecentResults";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -63,7 +64,8 @@ async function tenantWorkspace() {
  * `/` is two pages. On a community host it IS that community's page — the
  * visitor came to the community, not to the platform. On the apex it is the
  * app's first screen: what runs now, the reader's own next step, who won last
- * and how, who leads. What the platform is lives on `/get-workspace`.
+ * and how, who leads, what it all adds up to. What the platform is lives on
+ * `/get-workspace`.
  * Every section that reads the API sits behind its own Suspense boundary, so a
  * slow statistics read holds back one block, never the page.
  */
@@ -95,6 +97,9 @@ export default async function Home({
           <PlatformLeaders discipline={discipline} />
         </Suspense>
       </div>
+      <Suspense fallback={<PlatformNumbersSkeleton />}>
+        <PlatformNumbers />
+      </Suspense>
     </SectionStack>
   );
 }
