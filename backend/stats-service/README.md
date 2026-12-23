@@ -61,9 +61,9 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
   per-account collection state, snapshot series and fetch log.
 - **Overwatch profile and career collection** — the same OverFast poll also keeps the account's current
   profile (`rank.account_profile`: name, avatar, namecard, title, endorsement level, Blizzard career id)
-  and its career statistics per platform, queue and hero as a series of changes (`rank.career_snapshot`,
-  a row only when a series moved; competitive rows carry their season, since Blizzard shows only the last
-  season played). Written after the poll's ranks commit, in a transaction of its own: a failure is logged
+  and its current career statistics per platform, queue and hero (`rank.career_snapshot`, one row per
+  season, updated only when the series moved; competitive rows carry their season, since Blizzard shows only
+  the last season played). Written after the poll's ranks commit, in a transaction of its own: a failure is logged
   and costs no ranks. A BattleTag that stops resolving is read by its stored Blizzard id (a renamed
   account); the id is resolved through Blizzard's player search, at most once a week per account. A daily
   snapshot of Blizzard's hero pick, win and ban rates goes to `rank.character_rate` (PC, Europe:

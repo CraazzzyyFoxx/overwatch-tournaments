@@ -346,7 +346,7 @@ async def _accounts(
 
 
 async def _latest_rows(session: AsyncSession, account_ids: Sequence[int]) -> dict[int, list[SeriesRow]]:
-    """The newest row of every career series of the accounts: one ``DISTINCT ON`` over the series index."""
+    """The newest row of every career series of the accounts; a series has a row per season."""
     snap = models.CareerSnapshot
     result = await session.execute(
         sa.select(
