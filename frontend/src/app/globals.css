@@ -72,10 +72,12 @@
    a phone the edge often falls between two columns, and nothing said there were more. It is a state, not a motion, so
    reduced motion keeps it. A focused box drops it: the fade would eat its outline. */
 @utility scroll-more {
-  &:not(:focus-visible) {
-    animation: scroll-more linear both;
-    animation-timeline: scroll(self inline);
-  }
+  animation: scroll-more linear both;
+  animation-timeline: scroll(self inline);
+}
+
+.scroll-more:focus-visible {
+  animation: none;
 }
 
 @keyframes scroll-more {
@@ -731,7 +733,7 @@
 
 /* Every table of the site: its own box, or the focusable region around it that owns the scroll. */
 :root:has([data-site-shell])
-  :is([data-slot="table-container"], [tabindex="0"]:has(> [data-slot="table-container"])) {
+  :is([data-slot="table-container"], [tabindex="0"]:has(> [data-slot="table-container"])):not(:focus-visible) {
   @apply scroll-more;
 }
 
