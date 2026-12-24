@@ -1,4 +1,4 @@
-"""``sync_commands`` publishes ``/mix`` from a login that starts nothing of the running worker."""
+"""Both slash commands are published from a login that starts nothing of the running worker."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ _USER = {"id": "1", "username": "owt", "discriminator": "0", "avatar": None, "bo
 
 
 class SyncCommandsTests(IsolatedAsyncioTestCase):
-    async def test_the_mix_commands_are_published_without_a_second_listener(self) -> None:
+    async def test_both_commands_are_published_without_a_second_listener(self) -> None:
         async def published(tree: app_commands.CommandTree, *, guild: discord.Object | None = None) -> list:
             return tree.get_commands(guild=guild)
 
@@ -33,6 +33,6 @@ class SyncCommandsTests(IsolatedAsyncioTestCase):
             patch.object(app_commands.CommandTree, "sync", published),
             patch.object(DiscordRabbitGateway, "start", AsyncMock()) as listener,
         ):
-            self.assertEqual(["mix"], await sync(None))
-            self.assertEqual(["mix"], await sync(42))
+            self.assertCountEqual(["mix", "session"], await sync(None))
+            self.assertCountEqual(["mix", "session"], await sync(42))
         listener.assert_not_awaited()

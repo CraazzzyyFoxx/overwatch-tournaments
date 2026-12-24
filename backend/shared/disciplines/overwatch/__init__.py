@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from shared.core.social import SocialProvider
 from shared.disciplines.overwatch.ladder import NATIVE_LADDER
+from shared.disciplines.overwatch.play_words import PLAY_WORDS
 from shared.disciplines.overwatch.stats import EVENT_TYPES, STAT_DEFS
 from shared.disciplines.spec import (
     DimensionSpec,
@@ -251,6 +252,7 @@ SPEC = DisciplineSpec(
     analytics=_analytics,
     pick_ban_presets=_pick_ban_presets,
     balancer_role_settings=BALANCER_ROLE_SETTINGS,
+    play_words=PLAY_WORDS,
     short_name="OW",
     #: Blizzard's Forge design-system mark (forge.akamaized.net/icons/overwatch.svg), the dark-background variant.
     icon="assets/overwatch/icon.svg",

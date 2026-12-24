@@ -1,4 +1,4 @@
-"""Publish the bot's slash commands to Discord. A deploy step, never a startup one.
+"""Publish /mix and /session to Discord. A deploy step, never a startup one.
 
 ``python -m src.tools.sync_commands`` registers them globally (Discord rolls a
 global command out over roughly an hour); ``--guild <id>`` registers them in
