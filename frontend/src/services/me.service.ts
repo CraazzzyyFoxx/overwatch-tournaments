@@ -38,6 +38,11 @@ const meService = {
     return res.json();
   },
 
+  async setSessionsVisibility(visible: boolean): Promise<User> {
+    const res = await apiFetch("/api/v1/me/sessions-visibility", { method: "POST", body: { visible } });
+    return res.json();
+  },
+
   /** Self-service unlink of an OAuth connection (Discord/Twitch/Battle.net).
    *  Removes the OAuth link and un-verifies the matching social account (the row
    *  itself is kept — re-verify by re-linking). The provider key matches the

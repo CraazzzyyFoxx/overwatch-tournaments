@@ -18,18 +18,24 @@ confirm button on that private prompt is what moves people.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from datetime import date
 from typing import Any, Literal
+from urllib.parse import quote
+from zoneinfo import ZoneInfo
 
 import discord
 from cachetools import TTLCache
 from discord import app_commands
 from loguru import logger
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared.messaging.rpc import request_rpc
 from shared.repository import CustomGameRepository, TournamentRepository, WorkspaceRepository
+from shared.schemas.rank_collection import PlayDaysResponse, PlayRefreshResponse
 from src.core.broker import optional_broker
 from src.discipline_look import DisciplineLook
 from src.interactions import copy
@@ -42,7 +48,9 @@ from src.interactions.actions import (
     voice_target,
 )
 from src.interactions.cards import card_view, seat_modal, settle
+from src.render import draw_picture
 from src.render.card import DiscordActionButton, DiscordButton, DiscordCard, DiscordLinkButton
+from src.render.session import day_label, day_picture
 from src.ui import AMBER, BLUE, GREEN, RED, emoji
 
 __all__ = (
@@ -62,6 +70,8 @@ MIX_SEAT_SUBJECT = "rpc.balancer.custom.self_get"
 #: The autocompletes: every open mix of the workspace (``seat``), or the ones the caller may run (``move|return``).
 MIX_OPEN_SUBJECT = "rpc.balancer.custom.open_active"
 MIX_HOSTED_SUBJECT = "rpc.balancer.custom.hosted_active"
+_PLAY_DAYS = "rpc.stats.rank.play_days"
+_PLAY_REFRESH = "rpc.stats.rank.play_refresh"
 
 #: Envelope codes that say "the platform is having a bad moment", not "no".
 _TRANSIENT = frozenset({"unavailable", "internal", "rate_limited"})
@@ -278,7 +288,10 @@ class ActionDispatcher:
             if action_name in _VOICE_ACTIONS and code in copy.VOICE_REFUSALS:
                 # The mix or the workspace is missing a voice: a setting to fix, not a failure.
                 return self._card(AMBER, _say("lock", copy.error_text(locale, code, "")))
-            blocker = copy.mix_blocker_text(locale, code) if action_name.startswith(_MIX_PREFIX) else None
+            uses_profile = action_name == "session" and code == "player_not_linked"
+            blocker = (
+                copy.mix_blocker_text(locale, code) if uses_profile or action_name.startswith(_MIX_PREFIX) else None
+            )
             if blocker is not None:
                 fix = (
                     [
@@ -447,6 +460,126 @@ class ActionDispatcher:
         await interaction.followup.send(view=view, ephemeral=True, allowed_mentions=discord.AllowedMentions.none())
         if outcome.status == "ok":
             await self._settle_dm(interaction, action_name, locale)
+
+    async def _session_query(self, guild_id: int | None, day: str | None = None) -> dict[str, list[str]]:
+        query = {"day": [day]} if day is not None else {}
+        if guild_id is not None and self._session_maker is not None:
+            async with self._session_maker() as session:
+                ids = await self._workspaces.list_ids_by_discord_guild(session, str(guild_id))
+                workspace = await self._workspaces.get(session, ids[0]) if ids else None
+                if workspace and workspace.timezone:
+                    query["tz"] = [workspace.timezone]
+        return query
+
+    async def session_choices(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        locale = copy.locale_of(interaction.locale)
+        needle = current.strip().casefold()
+        choices = []
+        try:
+            # One deadline for the DB, uncached identity, and all calendar reads together.
+            async with asyncio.timeout(_AUTOCOMPLETE_TIMEOUT):
+                query = await self._session_query(interaction.guild_id)
+                while True:
+                    outcome = await self._call(interaction.user.id, _PLAY_DAYS, {"query": query})
+                    if outcome.status != "ok":
+                        return []
+                    for mark in reversed(outcome.data["days"]):
+                        value = mark["day"]
+                        score = (
+                            f"{mark['won']}–{mark['lost']}"
+                            if any(mark[k] for k in ("won", "lost", "tied"))
+                            else copy.text(locale, "session_rank_only")
+                        )
+                        label = f"{day_label(date.fromisoformat(value), locale)} · {score}"
+                        if mark["spread"]:
+                            label += f" · {copy.text(locale, 'session_spread')}"
+                        if needle in value or needle in label.casefold():
+                            choices.append(app_commands.Choice(name=label, value=value))
+                            if len(choices) == 25:
+                                return choices
+                    earlier = outcome.data.get("earlier")
+                    if choices or not earlier or (query.get("day") and earlier >= query["day"][0]):
+                        return choices
+                    query = {**query, "day": [earlier]}
+        except TimeoutError:
+            return []
+        except Exception:
+            logger.exception("Discord /session autocomplete could not read the calendar")
+            return []
+
+    async def _refreshed_session(self, user_id: int, request: dict, first: PlayDaysResponse) -> PlayDaysResponse:
+        """The day once every account being read again has been, or as far as that got in ten seconds. A failed refresh
+        never costs the player their original read."""
+        refresh = await self._call(user_id, _PLAY_REFRESH, request)
+        enqueued = PlayRefreshResponse.model_validate(refresh.data).enqueued if refresh.status == "ok" else 0
+        read_at = {account.social_account_id: account.fetched_at for account in first.accounts}
+        latest = first
+        for _ in range(5 if enqueued else 0):
+            await asyncio.sleep(2)
+            reply = await self._call(user_id, _PLAY_DAYS, request)
+            if reply.status != "ok":
+                break
+            fresh = PlayDaysResponse.model_validate(reply.data)
+            arrived = sum(account.fetched_at != read_at.get(account.social_account_id) for account in fresh.accounts)
+            if arrived:
+                latest = fresh
+            if arrived >= enqueued:
+                break
+        return latest
+
+    async def show_session(self, interaction: discord.Interaction, day: str | None, share: bool) -> None:
+        await interaction.response.defer(ephemeral=not share, thinking=True)
+        locale = copy.locale_of(interaction.locale)
+        if day is not None:
+            try:
+                day = date.fromisoformat(day.strip()).isoformat()
+            except ValueError:  # typed past the suggestions
+                view = self._card(AMBER, _say("info", copy.text(locale, "session_bad_day")))
+                await interaction.followup.send(view=view, ephemeral=True)
+                return
+        file = None
+        try:
+            request = {"query": await self._session_query(interaction.guild_id, day)}
+            outcome = await self._call(interaction.user.id, _PLAY_DAYS, request)
+            if outcome.status != "ok":
+                view = self.reply(outcome, "session", locale)
+            else:
+                answer = PlayDaysResponse.model_validate(outcome.data)
+                if day is None or day == answer.today.isoformat():
+                    try:
+                        answer = await self._refreshed_session(interaction.user.id, request, answer)
+                    except ValidationError:
+                        logger.exception(
+                            "Discord /session refresh returned an invalid answer; keeping the initial read"
+                        )
+                selected = day or (answer.day.isoformat() if answer.day else None)
+                picture = day_picture(answer, locale, self._site) if selected == str(answer.day) else None
+                # frontend/src/lib/player.ts:getPlayerSlug replaces only the first '#'.
+                slug = quote(answer.user_name.replace("#", "-", 1), safe="")
+                url = f"{self._site}/users/{slug}?tab=sessions" + (f"&day={quote(selected)}" if selected else "")
+                link = DiscordLinkButton(label=copy.text(locale, "session_open"), url=url)
+                if picture:
+                    file = await draw_picture(picture)
+                    card = DiscordCard(text=picture.alt, image_url=f"attachment://{file.filename}", rows=[[link]])
+                    view = card_view(card)
+                else:
+                    last = max((a.fetched_at for a in answer.accounts if a.fetched_at), default=None)
+                    read = copy.text(locale, "session_unread")
+                    if last:
+                        local = last.astimezone(ZoneInfo(answer.timezone))
+                        when = f"{day_label(local.date(), locale, year=True)}, {local:%H:%M}"
+                        read = copy.text(locale, "session_read", when=when)
+                    label = f"{day_label(date.fromisoformat(selected), locale)} · " if selected else ""
+                    view = self._card(BLUE, f"{label}{copy.text(locale, 'session_empty')} {read}", link)
+        except Exception:
+            logger.exception("Discord /session could not read or draw the day")
+            view = self.reply(Outcome("unavailable"), "session", locale)
+        await interaction.followup.send(
+            view=view,
+            ephemeral=not share,
+            allowed_mentions=discord.AllowedMentions.none(),
+            **({"file": file} if file else {}),
+        )
 
     async def show_mix_seat(self, interaction: discord.Interaction, custom_game_id: int | None = None) -> None:
         """``/mix seat``: the caller's seat in the mix they named, or in the one they mean, for the caller alone."""

@@ -305,6 +305,9 @@ class DisciplineSpec:
     balancer_role_settings: Mapping[str, Mapping[str, Mapping[str, float]]] = field(
         default_factory=dict, compare=False, hash=False
     )
+    #: What the game's play days (``rank.play_days``) call their queues and figures in text, by key:
+    #: ``{"ru": …, "en": …}``. Not projected: the site words them in its own messages.
+    play_words: Mapping[str, Mapping[str, str]] = field(default_factory=dict, hash=False)
     #: The game's short mark ("OW"): the monogram a ``GameMark`` draws when there is no icon. Empty falls back to
     #: ``name`` on the wire.
     short_name: str = ""

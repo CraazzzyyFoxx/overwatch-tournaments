@@ -69,6 +69,19 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
   snapshot of Blizzard's hero pick, win and ban rates goes to `rank.character_rate` (PC, Europe:
   competitive overall, per division and per map; quick play overall). `account_profile.is_public` records
   whether the poll saw the career: the `private` status only means "no competitive rank".
+- **Overwatch play sessions** — a poll that finds the career moved also keeps the difference as a session
+  (`rank.play_session`: games won and lost, time and per-hero counters of one account and queue between two
+  changes of its profile). Blizzard publishes totals, never matches, and often only once the game is closed, so
+  a session is dated by the profile's own "last changed" moment. A first read, a profile just reopened, counters
+  that fell and a growth no time since the last change could hold (another person behind the BattleTag) are
+  starting points, not play.
+- **Play days** — `rank.play_days` (`GET /users/{id}/play-days`): the sessions added up per gaming day (06:00 to
+  06:00 on the reader's clock), one day in full with its heroes against the player's own usual and up to three
+  things that went well and badly (`shared/disciplines/overwatch/collector/sessions.py`). The player always reads
+  their own; others only once the player shows them (`players.user.sessions_visible`, off by default), and then
+  only public accounts. A day whose rank moved in games Blizzard hides is listed with `ranked_hidden`.
+  `rank.play_refresh` (the player only) reads their accounts again ahead of the sweep when the last read is older
+  than ten minutes. discord-service's `/session` draws the same answer.
 - **Career reads** — `rank.user_career` (public, `GET /users/{id}/career`): each account on the player's
   public profile with its profile and, per platform and queue, the career as the game shows it now (time,
   games, winrate, per-10-minute rates, roles with pool size and mains, heroes; competitive covers the
@@ -105,7 +118,7 @@ RPC namespace: `rpc.stats.*` (single namespace, registered in `src/rpc/`).
 | --- | --- |
 | `rpc.stats.logs.*` | Match-log admin: queue depths, processing history and stats (with each job's structured error, observation revision, current-provenance flag and, while awaiting link, its document teams), upload, retry (`reparse` + `expected_revision` for a done log), whole-tournament reprocess |
 | `rpc.stats.ingest.*` | Canonical ingest: `submit`/`get` (workspace API key with `stats.ingest`) and the admin `bind` of an awaiting-link job to a game with the operator's team map |
-| `rpc.stats.rank.*` | Public rank reads (user and game-account history, current ranks, the game career) plus collection admin: health stats, fetch log, career signals, trigger collection, re-enable auto-disabled accounts. `?discipline=` (default `overwatch`) picks the game's collector; a game without one answers 404 `rank_collection_unsupported` |
+| `rpc.stats.rank.*` | Public rank reads (user and game-account history, current ranks, the game career), a player's play days and their refresh, plus collection admin: health stats, fetch log, career signals, trigger collection, re-enable auto-disabled accounts. `?discipline=` (default `overwatch`) picks the game's collector; a game without one answers 404 `rank_collection_unsupported` |
 | `rpc.stats.ach.*` | Achievement rules CRUD, condition-type catalog and tree validation, seed/reset, export/import and cross-workspace library import, evaluation trigger and runs, rule test/dry-run, qualifying-user list, manual overrides |
 | `rpc.stats.subscription.*` | Subscription collection admin: health stats, check log, per-user entitlement, trigger a re-check or a sweep |
 | `rpc.stats.impact.*` | Superuser recompute of the impact-scoring baselines |
@@ -506,7 +519,7 @@ Writes:
 - `stats` — `ingest_job`, `match_fetch`, `match_search`, `match`, `match_team`, `match_player`, `segment`, `fact`, `event` and
   `stat_baseline`. `stats.discord_channel` sits in this schema but discord-service writes it.
 - `rank` — `account_state`, `rank_snapshot`, `fetch_log` (every game; `discipline` names it); `account_profile`,
-  `career_snapshot`, `character_rate` (Overwatch so far).
+  `career_snapshot`, `play_session`, `character_rate` (Overwatch so far).
 - `achievements` — `rule`, `evaluation_result`, `evaluation_run`, `override`.
 - `catalog` — `alias_miss` for unresolved Overwatch log names, plus `entity` aliases and rows
   written by each discipline module's sync; app-service owns the public catalog reads and generic admin CRUD.

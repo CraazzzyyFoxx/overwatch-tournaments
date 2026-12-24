@@ -29,7 +29,9 @@ their own player's identities, but is **hide-only**: they can set-primary
 superuser-only, so the verified identity is never destroyed by its owner. The same
 capability covers ``me_set_stream_visibility``, the veto on surfacing the owner's
 live stream on tournament pages — a separate switch from account visibility on
-purpose, so staying off a tournament page does not cost you your public handle.
+purpose, so staying off a tournament page does not cost you your public handle —
+and ``me_set_sessions_visibility``, which shows the owner's play sessions on their
+public profile; they are private until the owner turns it on.
 
 The same ``_account_gate`` also covers ``me_favorites_*`` (list/add/remove a
 favorite player), but those never resolve the caller's player id -- a favorite
@@ -49,7 +51,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.pagination import paginated_dump
 from shared.core.social import PROVIDERS, SOCIAL_PROVIDERS, matches_handle_pattern
 from shared.messaging.rpc import request_rpc
-from shared.rpc.identity import ensure_workspace_permission
+from shared.rpc.identity import credential_type, ensure_workspace_permission
 from shared.rpc.query import build_query_model
 from shared.schemas.user_merge_auth import AuthMergeFinalizationRequest, AuthMergeResult
 from shared.services import user_cache
@@ -522,6 +524,20 @@ def register(broker: Any, logger: Any) -> None:
             return await _refresh_user(session, player_id)
 
         return await c.envelope(logger, "users.me_set_stream_visibility", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.app.users.me_set_sessions_visibility")
+    async def _me_set_sessions_visibility(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = _account_gate(data)
+            if credential_type(user) == "api_key":
+                raise HTTPException(status_code=403, detail="Only the player themselves shows their sessions")
+            player_id = await admin_users.resolve_my_player_id(session, user.id)
+            payload = schemas.SessionsVisibilityUpdate.model_validate(c.payload(data))
+            await admin_users.set_sessions_visible(session, player_id, visible=payload.visible)
+            await user_cache.invalidate_user_caches(player_id)
+            return await _refresh_user(session, player_id)
+
+        return await c.envelope(logger, "users.me_set_sessions_visibility", op, session_factory=_SF)
 
     @broker.subscriber("rpc.app.users.me_favorites_list")
     async def _me_favorites_list(data: dict, msg: RabbitMessage) -> dict:

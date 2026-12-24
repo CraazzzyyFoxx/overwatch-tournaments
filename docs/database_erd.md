@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`careercur01`** (208 revisions in `backend/migrations/versions/`).
+Alembic head: **`playsess01`** (209 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -346,6 +346,7 @@ erDiagram
         varchar name UK
         varchar(500) avatar_url "nullable"
         boolean stream_visible
+        boolean sessions_visible
         bigint auth_user_id FK,UK "nullable"
     }
     PLAYERS_USER_MERGE_AUDIT {
@@ -951,6 +952,7 @@ erDiagram
         timestamptz canonical_checked_at "nullable"
         timestamptz upstream_updated_at "nullable"
         timestamptz fetched_at
+        timestamptz career_read_at "nullable"
         boolean is_public
     }
     RANK_ACCOUNT_STATE {
@@ -1008,6 +1010,23 @@ erDiagram
         text error "nullable"
         int snapshots_written
     }
+    RANK_PLAY_SESSION {
+        bigint id PK
+        varchar(32) discipline
+        bigint social_account_id FK
+        varchar(16) platform "nullable"
+        varchar(16) queue "nullable"
+        int season "nullable"
+        timestamptz previous_at "nullable"
+        timestamptz ended_at
+        timestamptz captured_at
+        int games
+        int won
+        int lost
+        int seconds
+        jsonb characters
+        jsonb records
+    }
     RANK_RANK_SNAPSHOT {
         bigint id PK
         varchar(32) discipline
@@ -1032,6 +1051,7 @@ erDiagram
 
     PLAYERS_SOCIAL_ACCOUNT |o--o{ RANK_FETCH_LOG : "social_account_id"
     PLAYERS_SOCIAL_ACCOUNT ||--o{ RANK_CAREER_SNAPSHOT : "social_account_id"
+    PLAYERS_SOCIAL_ACCOUNT ||--o{ RANK_PLAY_SESSION : "social_account_id"
     PLAYERS_SOCIAL_ACCOUNT ||--o{ RANK_RANK_SNAPSHOT : "social_account_id"
     PLAYERS_SOCIAL_ACCOUNT ||--o| RANK_ACCOUNT_PROFILE : "social_account_id"
     PLAYERS_SOCIAL_ACCOUNT ||--o| RANK_ACCOUNT_STATE : "social_account_id"
@@ -1042,6 +1062,7 @@ Composite unique keys:
 
 - `RANK_CAREER_SNAPSHOT` unique on (`social_account_id`, `platform`, `queue`, `character`, `season`)
 - `RANK_CHARACTER_RATE` unique on (`discipline`, `captured_on`, `platform`, `queue`, `region`, `division`, `map`, `character`)
+- `RANK_PLAY_SESSION` unique on (`social_account_id`, `ended_at`, `platform`, `queue`, `season`)
 <!-- /ERD:auto -->
 
 ## tournament — `tournament`

@@ -46,7 +46,7 @@ import type { UserProfile } from "@/types/user.types";
 // profile reads are tagged + revalidated in the Data Cache (see user.service),
 // which cuts repeat TTFB and gives crawlers fast SSR HTML.
 
-const USER_TABS = ["overview", "tournaments", "matches", "heroes", "maps", "ladder", "achievements"] as const;
+const USER_TABS = ["overview", "tournaments", "matches", "heroes", "maps", "ladder", "sessions", "achievements"] as const;
 type UserTab = (typeof USER_TABS)[number];
 
 type UserPageSearchParams = {
@@ -351,17 +351,32 @@ const UserHeroesTab = async ({
   );
 };
 
+// A player can have a linked game account before entering a tournament. With no
+// game of theirs to pick from, only an unambiguous collector will do.
+const soleCareerGame = (view: ProfileView) => {
+  const games = view.init.disciplines?.filter((entry) => entry.capabilities.native_rank_collection);
+  return games?.length === 1 ? games[0].code : null;
+};
+
 const UserLadderTab = async ({
   userAndProfile,
-  view
+  view,
+  slot = "careerTab"
 }: {
+  slot?: "careerTab" | "sessionsTab";
   userAndProfile: Promise<UserAndProfile>;
   view: ProfileView;
 }) => {
-  const { user } = await userAndProfile;
+  const { user, profile, game } = await userAndProfile;
+  if (game === null && !profile.games.length) {
+    const discipline = soleCareerGame(view);
+    if (discipline) {
+      return <UserLadderPage slot={slot} user={user} scope={view.scope} discipline={discipline} axis={view.axis} />;
+    }
+  }
   return (
     <PerGameTab userAndProfile={userAndProfile} view={view}>
-      {(game) => <UserLadderPage user={user} scope={view.scope} discipline={game} axis={view.axis} />}
+      {(game) => <UserLadderPage slot={slot} user={user} scope={view.scope} discipline={game} axis={view.axis} />}
     </PerGameTab>
   );
 };
@@ -372,7 +387,7 @@ const UserLadderTab = async ({
  */
 const hasLadder = async (userAndProfile: Promise<UserAndProfile>, view: ProfileView) => {
   const { user, profile, game: own } = await userAndProfile;
-  const game = own ?? blockGameOf(profile.games, view.init);
+  const game = own ?? (profile.games.length ? blockGameOf(profile.games, view.init) : soleCareerGame(view));
   const collects = view.init.disciplines?.find((entry) => entry.code === game)?.capabilities.native_rank_collection;
   if (game === null || !collects) return false;
   const career = await userService.getUserCareer(user.id, game).catch(() => null);
@@ -457,6 +472,12 @@ const resolveTabContent = ({
         fallback: <Skeleton className="min-h-150 w-full rounded-xl" />,
         content: <UserLadderTab userAndProfile={userAndProfile} view={view} />
       };
+    case "sessions":
+      return {
+        value: "sessions",
+        fallback: <Skeleton className="min-h-150 w-full rounded-xl" />,
+        content: <UserLadderTab userAndProfile={userAndProfile} view={view} slot="sessionsTab" />
+      };
     case "achievements":
       return {
         value: "achievements",
@@ -489,20 +510,25 @@ const ProfileBody = async ({
 }) => {
   const { user, profile, game } = await userAndProfile;
 
+  const showLadder = await hasLadder(userAndProfile, view);
   // Any tournament at all — including a league or one still in progress, whose
-  // final placement (and therefore `tournaments_count`) does not exist yet.
-  if (profile.tournaments.length === 0) {
-    return view.game === null ? (
+  // final placement (and therefore `tournaments_count`) does not exist yet. The
+  // tabs about the game itself need none.
+  const needsTournaments = activeTab !== "sessions" && activeTab !== "ladder";
+  const empty =
+    profile.tournaments.length > 0 || !needsTournaments ? null : view.game === null ? (
       <UserProfileEmpty name={user.name} />
     ) : (
       <ProfileNotPlayed player={user.name} game={gameNameOf(view, view.game)} />
     );
-  }
+  if (empty && !showLadder) return empty;
 
   return (
     <UserTabsClient
       activeTab={activeTab}
-      showLadder={await hasLadder(userAndProfile, view)}
+      showLadder={showLadder}
+      playerId={user.id}
+      sessionsVisible={user.sessions_visible === true}
       badges={{
         tournaments: profile.tournaments_count ?? null,
         // Characters are one game's: no count across games.
@@ -510,7 +536,13 @@ const ProfileBody = async ({
         maps: profile.maps_total ?? null
       }}
     >
-      {children}
+      {empty ? (
+        <TabsContent value={activeTab} className="mt-0">
+          {empty}
+        </TabsContent>
+      ) : (
+        children
+      )}
     </UserTabsClient>
   );
 };
@@ -616,7 +648,7 @@ export default async function UserPage({
             <UserTabsClient activeTab={activeTab}>
               <Suspense fallback={tabContent.fallback}>
                 <TabsContent value={tabContent.value} className="mt-0">
-                  {tabContent.content}
+                  {activeTab === "sessions" ? tabContent.fallback : tabContent.content}
                 </TabsContent>
               </Suspense>
             </UserTabsClient>

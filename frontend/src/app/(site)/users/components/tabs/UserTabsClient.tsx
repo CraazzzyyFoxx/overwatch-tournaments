@@ -7,6 +7,7 @@ import UserProfileTabList, { type TabBadges } from "@/app/(site)/users/component
 import { PROFILE_GAME_BOUND_PARAMS } from "@/app/(site)/users/components/shared/profile-games";
 import { useGameBoundParams } from "@/components/workspace/scope-pill-store";
 import { useStuck } from "@/hooks/useStuck";
+import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { cn } from "@/lib/utils";
 
 interface UserTabsClientProps {
@@ -15,9 +16,20 @@ interface UserTabsClientProps {
   badges?: TabBadges;
   /** The player has a ladder tab; one opened by link shows even without. */
   showLadder?: boolean;
+  playerId?: number;
+  sessionsVisible?: boolean;
 }
 
-const UserTabsClient = ({ activeTab, children, badges, showLadder = false }: UserTabsClientProps) => {
+const UserTabsClient = ({
+  activeTab,
+  children,
+  badges,
+  showLadder = false,
+  playerId,
+  sessionsVisible
+}: UserTabsClientProps) => {
+  const { status, user } = useAuthProfile();
+  const own = playerId != null && status === "authenticated" && user?.primaryLinkedPlayer?.playerId === playerId;
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -39,6 +51,7 @@ const UserTabsClient = ({ activeTab, children, badges, showLadder = false }: Use
 
     const nextSearchParams = new URLSearchParams(searchParams || undefined);
     nextSearchParams.set("tab", tab);
+    if (tab !== "sessions") nextSearchParams.delete("day");
 
     startTransition(() => {
       router.push(`${pathname}?${nextSearchParams.toString()}`);
@@ -57,7 +70,11 @@ const UserTabsClient = ({ activeTab, children, badges, showLadder = false }: Use
           stuck && "bg-[color:var(--aqt-bg)]"
         )}
       >
-        <UserProfileTabList badges={badges} showLadder={showLadder || value === "ladder"} />
+        <UserProfileTabList
+          badges={badges}
+          showLadder={showLadder || value === "ladder"}
+          showSessions={showLadder && (own || sessionsVisible === true)}
+        />
       </div>
       {/* A tab's sticky rails stop under this bar, not under the site header alone: the bar ends 3rem (`pt-3` and the
           36px tab row) below the header, and the rails keep the cards' 14px gap from it. */}

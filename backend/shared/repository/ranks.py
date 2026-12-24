@@ -170,9 +170,10 @@ class GameAccountProfileRepository(BaseRepository[models.GameAccountProfile]):
         super().__init__(models.GameAccountProfile)
 
     async def get_by_social_account_id(
-        self, session: AsyncSession, social_account_id: int
+        self, session: AsyncSession, social_account_id: int, *, for_update: bool = False
     ) -> models.GameAccountProfile | None:
-        return await session.scalar(self.select().where(self.model.social_account_id == social_account_id))
+        query = self.select().where(self.model.social_account_id == social_account_id)
+        return await session.scalar(query.with_for_update() if for_update else query)
 
 
 class CareerSnapshotRepository(BaseRepository[models.CareerSnapshot]):
@@ -197,6 +198,23 @@ class CareerSnapshotRepository(BaseRepository[models.CareerSnapshot]):
         )
         # ``rowcount`` is -1 for a multi-row VALUES under the async driver; the returned ids are the count.
         return len(result.all())
+
+
+class PlaySessionRepository(BaseRepository[models.PlaySession]):
+    """``rank.play_session`` — what an account played between two changes of its profile."""
+
+    def __init__(self) -> None:
+        super().__init__(models.PlaySession)
+
+    async def add_new(self, session: AsyncSession, rows: Sequence[Mapping[str, Any]]) -> list[int]:
+        """Insert the rows whose session is not stored yet. Returns the ids of those inserted."""
+        inserted = await session.scalars(
+            pg_insert(self.model)
+            .values([dict(row) for row in rows])
+            .on_conflict_do_nothing(constraint="uq_play_session")
+            .returning(self.model.id)
+        )
+        return list(inserted)
 
 
 class CharacterRateRepository(BaseRepository[models.CharacterRate]):

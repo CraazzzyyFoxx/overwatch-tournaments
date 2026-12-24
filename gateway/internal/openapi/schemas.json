@@ -1634,6 +1634,18 @@
       },
       "summary": "List my favorite players"
     },
+    "rpc.app.users.me_set_sessions_visibility": {
+      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. Off until the player turns it on; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).",
+      "request": {
+        "array": false,
+        "ref": "app.SessionsVisibilityUpdate"
+      },
+      "response": {
+        "array": false,
+        "ref": "app.UserRead"
+      },
+      "summary": "Set my play sessions visibility"
+    },
     "rpc.app.users.me_set_stream_visibility": {
       "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Sets whether the caller's own live stream may be surfaced on tournament pages and returns their updated player. A false value is a veto: it outranks the per-tournament stream-POV opt-in and the Twitch account's public visibility, and takes effect immediately rather than at the next poll tick. Independent of social-account visibility, so the handle stays on the public profile. Requires a linked player (404 otherwise).",
       "request": {
@@ -5528,6 +5540,54 @@
         "ref": "stats.RankHistoryResponse"
       },
       "summary": "Game account rank history"
+    },
+    "rpc.stats.rank.play_days": {
+      "description": "Permission: optional authentication; the player always reads their own days, anybody else gets 403 `sessions_private` until the player shows them (`sessions_visible`), and then only the game accounts of the public profile. What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.",
+      "query_params": [
+        {
+          "name": "day",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "tz",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "discipline",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "stats.PlayDaysResponse"
+      },
+      "summary": "User play days"
+    },
+    "rpc.stats.rank.play_refresh": {
+      "description": "Permission: authenticated (active) user, for their own player only (403 otherwise; 404 `player_not_linked` without a linked player). Reads the player's game accounts again ahead of the background sweep; an account read within the last ten minutes, or already queued, is left alone. Returns how many reads were enqueued: the new figures arrive in the play days a few seconds later, when `accounts[].fetched_at` moves. `discipline` query parameter names the game.",
+      "query_params": [
+        {
+          "name": "discipline",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "stats.PlayRefreshResponse"
+      },
+      "summary": "Refresh my play days"
     },
     "rpc.stats.rank.reenable_disabled": {
       "description": "Permission: workspace `rank.update` when `workspace_id` is given (only that workspace's players' accounts are requeued), otherwise global `rank.update`. Requeues game accounts that were auto-disabled by a transient upstream outage (status disabled -> pending, failure counter reset), spreading them across the collection interval; optionally limited to accounts that previously succeeded. Returns the re-enabled count. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects no ranks.",
@@ -18114,6 +18174,20 @@
       "title": "RosterShapeRead",
       "type": "object"
     },
+    "app.SessionsVisibilityUpdate": {
+      "description": "Self-service switch showing the owner's play sessions (days, hours, results) on their public profile.",
+      "properties": {
+        "visible": {
+          "title": "Visible",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "visible"
+      ],
+      "title": "SessionsVisibilityUpdate",
+      "type": "object"
+    },
     "app.SocialAccountCreate": {
       "description": "Add a social identity to a user. ``username`` is the full handle\n(battletag ``Name#1234``, discord name, twitch login, etc.).",
       "properties": {
@@ -18981,6 +19055,11 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "sessions_visible": {
+          "default": false,
+          "title": "Sessions Visible",
+          "type": "boolean"
         },
         "social_accounts": {
           "default": [],
@@ -31879,6 +31958,18 @@
           "title": "Roles",
           "type": "array"
         },
+        "ruleset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ruleset"
+        },
         "season": {
           "anyOf": [
             {
@@ -36443,6 +36534,728 @@
       "title": "PersonDisplayRead",
       "type": "object"
     },
+    "stats.PlayAccount": {
+      "description": "A game account the sessions come from, and how fresh its last read is.",
+      "properties": {
+        "fetched_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Fetched At"
+        },
+        "handle": {
+          "title": "Handle",
+          "type": "string"
+        },
+        "is_public": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Is Public"
+        },
+        "social_account_id": {
+          "title": "Social Account Id",
+          "type": "integer"
+        },
+        "status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Status"
+        }
+      },
+      "required": [
+        "social_account_id",
+        "handle",
+        "status",
+        "is_public",
+        "fetched_at"
+      ],
+      "title": "PlayAccount",
+      "type": "object"
+    },
+    "stats.PlayCharacter": {
+      "properties": {
+        "character": {
+          "title": "Character",
+          "type": "string"
+        },
+        "image_path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Path"
+        },
+        "lost": {
+          "title": "Lost",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "queue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Queue"
+        },
+        "rates": {
+          "additionalProperties": {
+            "$ref": "#/components/schemas/stats.PlayRate"
+          },
+          "title": "Rates",
+          "type": "object"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Role"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "integer"
+        },
+        "won": {
+          "title": "Won",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "character",
+        "name",
+        "image_path",
+        "role",
+        "queue",
+        "won",
+        "lost",
+        "seconds",
+        "rates"
+      ],
+      "title": "PlayCharacter",
+      "type": "object"
+    },
+    "stats.PlayDay": {
+      "description": "One gaming day of a player: the sum of its sessions. With ``games`` 0 the rank moved and no game is visible.",
+      "properties": {
+        "bad": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlayHighlight"
+          },
+          "title": "Bad",
+          "type": "array"
+        },
+        "characters": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlayCharacter"
+          },
+          "title": "Characters",
+          "type": "array"
+        },
+        "day": {
+          "format": "date",
+          "title": "Day",
+          "type": "string"
+        },
+        "games": {
+          "title": "Games",
+          "type": "integer"
+        },
+        "good": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlayHighlight"
+          },
+          "title": "Good",
+          "type": "array"
+        },
+        "lost": {
+          "title": "Lost",
+          "type": "integer"
+        },
+        "queues": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlayQueue"
+          },
+          "title": "Queues",
+          "type": "array"
+        },
+        "ranked_hidden": {
+          "title": "Ranked Hidden",
+          "type": "boolean"
+        },
+        "ruleset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ruleset"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "integer"
+        },
+        "sessions": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlaySession"
+          },
+          "title": "Sessions",
+          "type": "array"
+        },
+        "spread": {
+          "title": "Spread",
+          "type": "boolean"
+        },
+        "tied": {
+          "title": "Tied",
+          "type": "integer"
+        },
+        "won": {
+          "title": "Won",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "won",
+        "lost",
+        "tied",
+        "day",
+        "games",
+        "seconds",
+        "spread",
+        "queues",
+        "good",
+        "bad",
+        "sessions",
+        "characters",
+        "ranked_hidden"
+      ],
+      "title": "PlayDay",
+      "type": "object"
+    },
+    "stats.PlayDayMark": {
+      "description": "One day with play, for the calendar. A day that is not listed had no games the collector saw, which is not the\nsame as no games.",
+      "properties": {
+        "day": {
+          "format": "date",
+          "title": "Day",
+          "type": "string"
+        },
+        "lost": {
+          "title": "Lost",
+          "type": "integer"
+        },
+        "ranked_hidden": {
+          "title": "Ranked Hidden",
+          "type": "boolean"
+        },
+        "spread": {
+          "title": "Spread",
+          "type": "boolean"
+        },
+        "tied": {
+          "title": "Tied",
+          "type": "integer"
+        },
+        "won": {
+          "title": "Won",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "won",
+        "lost",
+        "tied",
+        "day",
+        "spread",
+        "ranked_hidden"
+      ],
+      "title": "PlayDayMark",
+      "type": "object"
+    },
+    "stats.PlayDaysResponse": {
+      "description": "A player's play by gaming day. A day starts at ``day_starts_at`` o'clock in ``timezone``.",
+      "properties": {
+        "accounts": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlayAccount"
+          },
+          "title": "Accounts",
+          "type": "array"
+        },
+        "date_from": {
+          "format": "date",
+          "title": "Date From",
+          "type": "string"
+        },
+        "date_to": {
+          "format": "date",
+          "title": "Date To",
+          "type": "string"
+        },
+        "day": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Day"
+        },
+        "day_starts_at": {
+          "title": "Day Starts At",
+          "type": "integer"
+        },
+        "days": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlayDayMark"
+          },
+          "title": "Days",
+          "type": "array"
+        },
+        "discipline": {
+          "title": "Discipline",
+          "type": "string"
+        },
+        "earlier": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Earlier"
+        },
+        "generated_at": {
+          "format": "date-time",
+          "title": "Generated At",
+          "type": "string"
+        },
+        "is_visible": {
+          "title": "Is Visible",
+          "type": "boolean"
+        },
+        "later": {
+          "anyOf": [
+            {
+              "format": "date",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Later"
+        },
+        "selected": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.PlayDay"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timezone": {
+          "title": "Timezone",
+          "type": "string"
+        },
+        "today": {
+          "format": "date",
+          "title": "Today",
+          "type": "string"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        },
+        "user_name": {
+          "title": "User Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "discipline",
+        "user_id",
+        "user_name",
+        "is_visible",
+        "timezone",
+        "day_starts_at",
+        "today",
+        "date_from",
+        "date_to",
+        "earlier",
+        "later",
+        "days",
+        "day",
+        "selected",
+        "accounts",
+        "generated_at"
+      ],
+      "title": "PlayDaysResponse",
+      "type": "object"
+    },
+    "stats.PlayHighlight": {
+      "description": "One thing that stood out in a day; ``kind`` says which fields are set.\n\n- ``rank``: ``role``, ``rank_from``, ``rank_to``;\n- ``record``: ``queue``, ``records`` (best-in-one-game figures beaten, by stat key, the most telling first);\n- ``balance``: ``queue``, ``won``, ``lost``;\n- ``character``: ``character``, ``queue``, ``won``, ``lost``;\n- ``rate``: ``character``, ``queue``, ``stat`` (a key of the character's ``rates``).",
+      "properties": {
+        "character": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Character"
+        },
+        "kind": {
+          "enum": [
+            "rank",
+            "record",
+            "balance",
+            "character",
+            "rate"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "lost": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Lost"
+        },
+        "queue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Queue"
+        },
+        "rank_from": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.PlayTier"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rank_to": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.PlayTier"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "records": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "default": {},
+          "title": "Records",
+          "type": "object"
+        },
+        "role": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Role"
+        },
+        "stat": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stat"
+        },
+        "won": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Won"
+        }
+      },
+      "required": [
+        "kind"
+      ],
+      "title": "PlayHighlight",
+      "type": "object"
+    },
+    "stats.PlayQueue": {
+      "properties": {
+        "games": {
+          "title": "Games",
+          "type": "integer"
+        },
+        "lost": {
+          "title": "Lost",
+          "type": "integer"
+        },
+        "queue": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Queue"
+        },
+        "ruleset": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ruleset"
+        },
+        "season": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Season"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "integer"
+        },
+        "tied": {
+          "title": "Tied",
+          "type": "integer"
+        },
+        "won": {
+          "title": "Won",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "won",
+        "lost",
+        "tied",
+        "queue",
+        "games",
+        "seconds"
+      ],
+      "title": "PlayQueue",
+      "type": "object"
+    },
+    "stats.PlayRate": {
+      "description": "A character's figure per 10 minutes on this day against the player's own.",
+      "properties": {
+        "change": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Change"
+        },
+        "usual": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Usual"
+        },
+        "value": {
+          "title": "Value",
+          "type": "number"
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "title": "PlayRate",
+      "type": "object"
+    },
+    "stats.PlayRefreshResponse": {
+      "properties": {
+        "enqueued": {
+          "title": "Enqueued",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "enqueued"
+      ],
+      "title": "PlayRefreshResponse",
+      "type": "object"
+    },
+    "stats.PlaySession": {
+      "description": "What one account played between two changes of its profile. The upstream tells no single match apart.",
+      "properties": {
+        "ended_at": {
+          "format": "date-time",
+          "title": "Ended At",
+          "type": "string"
+        },
+        "handle": {
+          "title": "Handle",
+          "type": "string"
+        },
+        "queues": {
+          "items": {
+            "$ref": "#/components/schemas/stats.PlayQueue"
+          },
+          "title": "Queues",
+          "type": "array"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "integer"
+        },
+        "since": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Since"
+        },
+        "spread": {
+          "title": "Spread",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "ended_at",
+        "seconds",
+        "handle",
+        "queues",
+        "spread"
+      ],
+      "title": "PlaySession",
+      "type": "object"
+    },
+    "stats.PlayTier": {
+      "description": "A rank on the game's own ladder.",
+      "properties": {
+        "icon_url": {
+          "title": "Icon Url",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "rank_value": {
+          "title": "Rank Value",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "name",
+        "icon_url",
+        "rank_value"
+      ],
+      "title": "PlayTier",
+      "type": "object"
+    },
     "stats.PlayerLeaderboardQueryParams": {
       "properties": {
         "order": {
@@ -40494,6 +41307,11 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "sessions_visible": {
+          "default": false,
+          "title": "Sessions Visible",
+          "type": "boolean"
         },
         "social_accounts": {
           "default": [],

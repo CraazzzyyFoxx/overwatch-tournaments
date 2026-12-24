@@ -21,7 +21,15 @@ from shared.clients.http_client import ResilientHttpClient
 from shared.core import enums
 from shared.core.social import PROVIDERS, SocialProvider, compile_handle_pattern
 
-from .domain import CareerSeries, ParsedRank, RankFetchResult, is_canonical_id, parse_career, parse_profile
+from .domain import (
+    CareerSeries,
+    ParsedRank,
+    RankFetchResult,
+    is_canonical_id,
+    parse_career,
+    parse_profile,
+    season_label,
+)
 
 #: Results asked of one player search; a display name shared by more players than this is left unresolved.
 SEARCH_LIMIT = 100
@@ -84,7 +92,7 @@ def parse_competitive(competitive: dict[str, Any] | None) -> list[ParsedRank]:
         platform_data = competitive.get(platform.value)
         if not platform_data:
             continue
-        season = platform_data.get("season")
+        season, _ = season_label(platform_data.get("season"))
         for role in enums.HERO_TYPE_CLASSES:
             role_data = platform_data.get(role.name)
             if not role_data:

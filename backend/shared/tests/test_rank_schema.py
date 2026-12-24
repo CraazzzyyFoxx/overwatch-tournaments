@@ -13,6 +13,7 @@ from shared.models.ranks.rank import (
     CareerSnapshot,
     CharacterRate,
     GameAccountProfile,
+    PlaySession,
     RankAccountState,
     RankFetchLog,
     UserRankSnapshot,
@@ -26,6 +27,7 @@ TABLES = (
     GameAccountProfile.__table__,
     CareerSnapshot.__table__,
     CharacterRate.__table__,
+    PlaySession.__table__,
 )
 
 
@@ -42,6 +44,7 @@ def test_the_rank_tables_live_in_one_rank_schema() -> None:
         "rank.account_profile",
         "rank.career_snapshot",
         "rank.character_rate",
+        "rank.play_session",
     }
 
 

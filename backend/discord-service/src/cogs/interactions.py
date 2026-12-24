@@ -1,4 +1,4 @@
-"""Answers the action buttons on notification cards, the seat form, and the ``/mix`` command group.
+"""Answers card buttons, the seat form, and the ``/mix`` and ``/session`` commands.
 
 One listener for every button the bot ever sent, keyed by ``custom_id``
 rather than by a per-message view: cards outlive restarts and deploys, and a
@@ -37,7 +37,7 @@ def _slash(key: str, **values: str) -> app_commands.locale_str:
 
 
 class SlashTranslator(app_commands.Translator):
-    """The ``/mix`` group's copy in each client language, as ``copy.locale_of`` picks it.
+    """Slash command copy in each client language, as ``copy.locale_of`` picks it.
 
     Only a sync reads it (``src.tools.sync_commands``): Discord stores the
     localisations with the command, the running bot never translates.
@@ -92,6 +92,15 @@ class InteractionsCog(commands.Cog):
             # Typically a click that reached us after Discord's 3-second window:
             # nothing ran, and the clicker can press again.
             logger.warning(f"Could not answer Discord interaction {value}: {exc!r}")
+
+    @app_commands.command(name="session", description=_slash("slash_session"))
+    @app_commands.describe(day=_slash("slash_session_day"), share=_slash("slash_session_share"))
+    async def session(self, interaction: discord.Interaction, day: str | None = None, share: bool = False) -> None:
+        await self._dispatcher.show_session(interaction, day, share)
+
+    @session.autocomplete("day")
+    async def _session_days(self, interaction: discord.Interaction, current: str) -> list[app_commands.Choice[str]]:
+        return await self._dispatcher.session_choices(interaction, current)
 
     @mix.command(name="seat", description=_slash("slash_seat"))
     @app_commands.describe(mix=_slash("slash_seat_option"))

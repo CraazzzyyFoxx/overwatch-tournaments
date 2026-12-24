@@ -12,6 +12,17 @@ export type CareerAccount = Schema<"stats.CareerAccount">;
 export type CareerQueue = Schema<"stats.CareerQueue">;
 export type CareerCharacter = Schema<"stats.CareerCharacter">;
 export type CareerProfile = Schema<"stats.CareerProfile">;
+export type PlayDaysResponse = Schema<"stats.PlayDaysResponse">;
+export type PlayDay = Schema<"stats.PlayDay">;
+export type PlayDayMark = Schema<"stats.PlayDayMark">;
+export type PlayQueue = Schema<"stats.PlayQueue">;
+export type PlaySession = Schema<"stats.PlaySession">;
+export type PlayCharacter = Schema<"stats.PlayCharacter">;
+export type PlayRate = Schema<"stats.PlayRate">;
+export type PlayHighlight = Schema<"stats.PlayHighlight">;
+export type PlayAccount = Schema<"stats.PlayAccount">;
+export type PlayRefreshResponse = Schema<"stats.PlayRefreshResponse">;
+export type PlayTier = Schema<"stats.PlayTier">;
 
 /** One character's share (0..1) of the observed playtime of the returned set — a fraction, not a duration. */
 export interface CharacterPlaytime {
@@ -80,6 +91,7 @@ export interface User {
    *  because responses cached before the field existed simply omit it —
    *  `undefined` means the backend default, which is "allowed". */
   stream_visible?: boolean;
+  sessions_visible?: boolean;
 }
 
 /**

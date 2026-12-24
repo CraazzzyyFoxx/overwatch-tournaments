@@ -9,11 +9,14 @@ fleet of workers can't overrun the self-hosted OverFast instance.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import sqlalchemy as sa
 from loguru import logger
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from shared import models
 from shared.clients.circuit_breaker import CircuitBreakerOpen
 from shared.core import enums
 from shared.core.social import SocialProvider
@@ -31,6 +34,8 @@ from .settings import settings
 PENDING_TTL_SECONDS = 15 * 60
 INFLIGHT_TTL_SECONDS = 180
 COOLDOWN_KEY = "ow_rank:cooldown"
+#: A player looking at their sessions has their accounts read again at most this often.
+PLAYER_REFRESH_AFTER = timedelta(minutes=10)
 
 rank_client = OverFastRankClient(
     base_url=settings().overfast_base_url,
@@ -156,8 +161,45 @@ async def handle_player_refresh(
     return enqueued
 
 
+async def refresh_player(
+    session: AsyncSession, user_id: int, *, now: datetime, broker: Any | None = None, redis: Any | None = None
+) -> int:
+    """Read a player's accounts again ahead of the sweep, because they are looking at their sessions.
+
+    An account read within ``PLAYER_REFRESH_AFTER``, or already queued, is left alone, and nothing is read while the
+    collection is off. Returns how many reads were enqueued.
+    """
+    if not (await settings_provider.get_rank_collection_config(session)).enabled:
+        return 0
+    account, state = models.SocialAccount, models.RankAccountState
+    due = (
+        await session.execute(
+            sa.select(account.id, account.username)
+            .outerjoin(state, sa.and_(state.social_account_id == account.id, state.discipline == service.DISCIPLINE))
+            .where(
+                account.user_id == user_id,
+                account.provider == SocialProvider.BATTLENET,
+                account.username.like("%#%"),
+                sa.or_(state.last_checked_at.is_(None), state.last_checked_at <= now - PLAYER_REFRESH_AFTER),
+            )
+        )
+    ).all()
+    enqueued = 0
+    for account_id, handle in due:
+        event = FetchRankEvent(social_account_id=account_id, battle_tag=handle, source="manual")
+        if await enqueue_fetch(event, priority=True, broker=broker, redis=redis):
+            enqueued += 1
+    return enqueued
+
+
 async def _record_profile(
-    event: FetchRankEvent, result: RankFetchResult, *, client: OverFastRankClient, session_factory: Any, redis: Any
+    event: FetchRankEvent,
+    result: RankFetchResult,
+    *,
+    asked_at: datetime,
+    client: OverFastRankClient,
+    session_factory: Any,
+    redis: Any,
 ) -> None:
     """The profile half of a poll, after its ranks are committed: profile, changed career series, Blizzard id.
 
@@ -171,7 +213,11 @@ async def _record_profile(
     try:
         async with session_factory() as session:
             _, resolve = await career.record(
-                session, social_account_id=event.social_account_id, profile=profile, career=result.career
+                session,
+                social_account_id=event.social_account_id,
+                profile=profile,
+                career=result.career,
+                now=asked_at,
             )
             await session.commit()
         if resolve and profile.display_name:
@@ -245,6 +291,7 @@ async def process_fetch_rank(
         # idle_in_transaction_session_timeout=30s, which kills the connection
         # server-side, and the session's close()/rollback then hits an
         # already-closed connection.
+        asked_at = datetime.now(UTC)
         try:
             result = await client.fetch_profile(event.battle_tag)
             if result.status == enums.RankCollectionStatus.not_found:
@@ -296,7 +343,14 @@ async def process_fetch_rank(
             )
             await session.commit()
         if result.profile is not None:
-            await _record_profile(event, result, client=client, session_factory=session_factory, redis=redis_client)
+            await _record_profile(
+                event,
+                result,
+                asked_at=asked_at,
+                client=client,
+                session_factory=session_factory,
+                redis=redis_client,
+            )
     except (OverFastError, CircuitBreakerOpen) as exc:
         # Transient upstream failure (OverFast 5xx / timeout, or the breaker
         # holding the door shut while it is down). It is fully handled here:
