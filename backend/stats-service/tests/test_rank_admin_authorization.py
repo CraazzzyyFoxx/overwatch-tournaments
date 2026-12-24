@@ -246,6 +246,8 @@ class RpcDispatchTests(IsolatedAsyncioTestCase):
             "game_account_history",
             "user_current",
             "user_career",
+            "play_days",
+            "play_refresh",
             "fetch_log",
             "stats",
             "user_collection",
@@ -315,6 +317,27 @@ class RpcDispatchTests(IsolatedAsyncioTestCase):
                 {"id": 5, "identity": {"roles": []}, "query": {"platform": ["pc"]}}, msg=None
             )
         self.assertTrue(envelope["ok"], envelope)
+
+    async def test_play_days_need_no_login_and_learn_who_asks(self) -> None:
+        from unittest.mock import AsyncMock, patch
+
+        from shared.disciplines.overwatch.collector import handlers
+
+        own_player = AsyncMock(return_value=None)
+        with (
+            patch.object(handlers, "_own_player", own_player),
+            patch.object(handlers.sessions, "play_days", AsyncMock(return_value={"days": []})),
+        ):
+            for identity in (None, OWNER):
+                envelope = await self.broker.handlers["rpc.stats.rank.play_days"](
+                    {"id": 5, "identity": identity}, msg=None
+                )
+                self.assertTrue(envelope["ok"], envelope)
+        askers = [call.args[1] for call in own_player.await_args_list]
+        self.assertEqual([asker and asker.id for asker in askers], [None, 42])
+
+        envelope = await self.broker.handlers["rpc.stats.rank.play_refresh"]({"id": 5}, msg=None)
+        self.assertEqual(envelope["error"]["code"], "unauthorized")
 
     async def test_an_admin_subject_rejects_a_malformed_identity(self) -> None:
         envelope = await self.broker.handlers["rpc.stats.rank.stats"]({"identity": {"roles": []}}, msg=None)

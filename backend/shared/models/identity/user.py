@@ -43,6 +43,10 @@ class User(db.TimeStampIntegerMixin):
     # vanish from a page they were already on; hiding is an explicit act.
     stream_visible: Mapped[bool] = mapped_column(Boolean(), nullable=False, server_default="true", default=True)
 
+    # Whether other people see this player's play sessions (``rank.play_session``). Off until the owner turns it on: a
+    # session says when somebody plays. A game account hidden from the profile stays hidden either way.
+    sessions_visible: Mapped[bool] = mapped_column(Boolean(), nullable=False, server_default="false", default=False)
+
     # 1:0..1 link to the auth identity (auth.user). Nullable + unique so a
     # player may exist without an auth account, and an auth account links to
     # at most one player.

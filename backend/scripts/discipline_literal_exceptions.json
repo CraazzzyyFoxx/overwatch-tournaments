@@ -1596,7 +1596,7 @@
       "rule": "discipline-code",
       "token": "overwatch",
       "context": "`discipline` query parameter names the game (default `overwatch`)",
-      "count": 8,
+      "count": 9,
       "reason": "persisted/wire identifier (column default, table/schema name, stored parser/mode id, URL value, include token)",
       "owner": "P9",
       "remove_when": "identifier is migrated with its data/URL"

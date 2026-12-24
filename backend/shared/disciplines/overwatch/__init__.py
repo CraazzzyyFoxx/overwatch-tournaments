@@ -55,6 +55,8 @@ _COLLECTION_HANDLERS = (
     "rank.game_account_history",
     "rank.user_current",
     "rank.user_career",
+    "rank.play_days",
+    "rank.play_refresh",
     "rank.fetch_log",
     "rank.stats",
     "rank.user_collection",
