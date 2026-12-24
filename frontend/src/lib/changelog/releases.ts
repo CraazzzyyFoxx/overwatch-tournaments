@@ -23,14 +23,6 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
-    version: "2.18.0",
-    date: "2026-12-24",
-    title: {
-      ru: "OWT теперь Kacheli",
-      en: "OWT is now Kacheli"
-    }
-  },
-  {
     version: "2.17.0",
     date: "2026-12-24",
     title: {
