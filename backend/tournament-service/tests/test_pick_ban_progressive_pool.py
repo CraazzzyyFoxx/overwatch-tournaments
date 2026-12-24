@@ -144,6 +144,59 @@ class LoserPicksANewModeTests(ProgressivePoolCase):
         self.assertEqual({push}, await self.offered(3))
 
 
+class OpenStepOfTwoTests(ProgressivePoolCase):
+    async def test_a_captain_bans_two_maps_one_after_the_other(self) -> None:
+        rules = pbr.parse_ruleset(MAP_BY_MAP).to_json()
+        first, later = rules["phases"][:2]
+        ban, pick = first["steps"][0], first["steps"][-1]
+        first["steps"] = [ban | {"count": 2}, pick | {"actors": "second"}]
+        await self.open_map_room(ruleset=rules | {"phases": [first, later]})
+        await self.map_act(self.slot1, BAN_A, "ban")
+        # Off the board at once, and the turn is not over.
+        state = await self.map_state()
+        self.assertEqual([self.slot1], state["acting_team_ids"])
+        self.assertNotIn(BAN_A, await self.offered(1))
+        await self.map_act(self.slot1, BAN_B, "ban")
+        self.assertEqual([self.slot2], (await self.map_state())["acting_team_ids"])
+
+
+class UnfinishedPoolTests(ProgressivePoolCase):
+    async def test_a_pool_short_of_the_series_keeps_the_room_shut_until_it_is_finished(self) -> None:
+        # Bo3 with two series bans needs five maps; a room opened on four would stop at map 3 for good.
+        async with self.Session() as s:
+            config = PickBanConfig(
+                tournament_id=self.tournament_id,
+                kind=enums.PickBanKind.MAP,
+                mode=enums.MapVetoMode.PROGRESSIVE,
+                first_ban_rotation=enums.FirstBanRotation.FIXED,
+                ruleset_json=MAP_BY_MAP,
+            )
+            config.items = [
+                PickBanConfigItem(item_id=map_id, sort_order=index) for index, map_id in enumerate(MAPS[:4])
+            ]
+            s.add(config)
+            await s.commit()
+            config_id = config.id
+        async with self.Session() as s:
+            encounter = await s.get_one(Encounter, self.encounter_id)
+            for seat in self.seats:
+                await pick_ban_session_service.mark_ready(s, encounter, seat, None)
+            self.assertIsNone(
+                await pick_ban_session_service.ensure_pick_ban_session(s, encounter, enums.PickBanKind.MAP)
+            )
+            self.assertEqual(
+                "slot_count_mismatch",
+                await pick_ban_session_service.unavailable_reason(s, encounter, enums.PickBanKind.MAP),
+            )
+            s.add(PickBanConfigItem(pick_ban_config_id=config_id, item_id=MAPS[4], sort_order=4))
+            await s.commit()
+        async with self.Session() as s:
+            encounter = await s.get_one(Encounter, self.encounter_id)
+            self.assertIsNotNone(
+                await pick_ban_session_service.ensure_pick_ban_session(s, encounter, enums.PickBanKind.MAP)
+            )
+
+
 class PoolSizeGateTests(ProgressivePoolCase):
     async def validate(self, maps: tuple[int, ...]) -> None:
         async with self.Session() as s:
