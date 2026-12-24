@@ -44,6 +44,7 @@ from shared.disciplines import rated_role_codes
 from shared.division_grid import DivisionGrid
 from shared.domain import pick_ban_engine as engine
 from shared.domain import pick_ban_rules as pbr
+from shared.domain.encounter_scoring import EncounterOutcome
 from shared.models.catalog.role import CatalogRole, RoleDimension
 from shared.models.encounter.encounter import Encounter
 from shared.models.encounter.game import EncounterGame, EncounterGameTeam
@@ -193,6 +194,17 @@ class RosterlessTarget:
     is_substitution: bool
     role: str | None
     role_ref: RoleRef | None
+
+
+def serialize_series(standing: EncounterOutcome) -> dict[str, Any]:
+    """What the confirmed games add up to, per participation."""
+    return {
+        "ended": standing.ended,
+        "games": standing.games,
+        "totals": {str(team_id): value for team_id, value in standing.totals.items()},
+        "wins": {str(team_id): value for team_id, value in standing.wins.items()},
+        "placements": {str(team_id): value for team_id, value in standing.placements.items()},
+    }
 
 
 def build_unavailable_state(reason: str, *, readiness: dict[str, bool]) -> dict[str, Any]:
@@ -381,15 +393,22 @@ class PickBanActionService:
 
         return {team_id: sorted(players, key=key) for team_id, players in rosters.items()}
 
-    def _ctx(self, rt: _Runtime, step: pbr.ResolvedStep) -> pbr.RuntimeCtx:
+    def _ctx(
+        self, rt: _Runtime, step: pbr.ResolvedStep, actor: int | None = None, member: int | None = None
+    ) -> pbr.RuntimeCtx:
         """The rules' view of the room for ONE step. ``available_item_ids`` is
         the step's own round, carried bans excluded (they are already spent);
         ``targets`` is flipped, because a participation names its OPPONENTS'
-        players."""
+        players. With ``actor`` it is that actor's view: an open step's draft is
+        off the board for everyone else, and still theirs to complete."""
+        own = pbr.actor_submission(rt.submissions, step.index, actor, member) if actor is not None else None
+        drafted = {int(item["item_id"]) for item in own.items_json or ()} if own is not None else set()
         available = tuple(
             entry.item_id
             for entry in rt.entries
-            if entry.carried_from_round is None and entry.round == step.round and str(entry.status) == pbr.AVAILABLE
+            if entry.carried_from_round is None
+            and entry.round == step.round
+            and (str(entry.status) == pbr.AVAILABLE or entry.item_id in drafted)
         )
         targets: dict[int, list[pbr.TargetPlayer]] = {}
         if step.target is not None and rt.rosters:
@@ -746,7 +765,7 @@ class PickBanActionService:
                         items = joint[(actor, member)]
                     elif step.on_timeout == "random_fill":
                         # A team's draft topped up at random; an assignment, a random matching (R4-9).
-                        items = pbr.random_fill(step, actor, items, self._ctx(rt, step))
+                        items = pbr.random_fill(step, actor, items, self._ctx(rt, step, actor))
                     # Force-lock ignores `min`: standing in for a captain who
                     # never answered must not be blocked by what they owed.
                     self._write(session, rt, step, actor, items, state=pbr.LOCKED, member=member)
@@ -944,6 +963,63 @@ class PickBanActionService:
         return step
 
     @staticmethod
+    def _require_open(step: pbr.ResolvedStep) -> None:
+        """An ``act`` answers an open step, one item at a time."""
+        if step.blind:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This step is blind -- submit the whole draft instead",
+            )
+        if step.action == "assign":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This step assigns the team's heroes -- submit the whole assignment instead",
+            )
+
+    @staticmethod
+    def _require_drafted(step: pbr.ResolvedStep) -> None:
+        """A ``submit`` answers a blind step or an assignment, whole."""
+        if not step.blind and step.action != "assign":
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="This step is open -- take it one item at a time",
+            )
+
+    def _with_item(
+        self,
+        rt: _Runtime,
+        step: pbr.ResolvedStep,
+        actor: int,
+        *,
+        item_id: int,
+        target_player_id: int | None,
+        member: int | None = None,
+    ) -> list[dict[str, Any]]:
+        """``actor``'s items on an open step once this one joins them, or why it may not."""
+        row = pbr.actor_submission(rt.submissions, step.index, actor, member)
+        items = [dict(item) for item in (row.items_json or [])] if row is not None else []
+        items.append({"item_id": item_id, "target_player_id": target_player_id})
+        if step.action == "side_pick":
+            self._assert_side_choice(rt, item_id)
+        else:
+            self._assert_valid(rt, step, actor, items, final=False, member=member)
+        return items
+
+    def _assert_valid(
+        self,
+        rt: _Runtime,
+        step: pbr.ResolvedStep,
+        actor: int,
+        items: list[dict[str, Any]],
+        *,
+        final: bool,
+        member: int | None = None,
+    ) -> None:
+        issues = pbr.validate_items(step, actor, items, self._ctx(rt, step, actor, member), final=final, member=member)
+        if issues:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=", ".join(issues))
+
+    @staticmethod
     def _require_mix_members(encounter: Encounter, members: Iterable[int | None]) -> None:
         """Only a mix match seats members (spec §11.6 R4-6): a ``member_id`` on a tournament room is a 422, for its
         captain and its organizer alike -- act and submit both ask here, before any turn is read."""
@@ -1051,16 +1127,7 @@ class PickBanActionService:
         rt = await self._load(session, pick_ban, encounter, refresh=True)
         await self._settle(session, rt)
         step = self._require_step(rt)
-        if step.blind:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This step is blind -- submit the whole draft instead",
-            )
-        if step.action == "assign":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This step assigns the team's heroes -- submit the whole assignment instead",
-            )
+        self._require_open(step)
         if action != step.action:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST, detail=f"Expected action '{step.action}', got '{action}'"
@@ -1069,18 +1136,9 @@ class PickBanActionService:
         self._require_turn(rt, step, encounter_team_id, member_id)
         self._require_picker(rt, step, encounter_team_id, member_id, viewer=viewer, viewer_member=viewer_member)
 
-        row = pbr.actor_submission(rt.submissions, step.index, encounter_team_id, member_id)
-        items = [dict(item) for item in (row.items_json or [])] if row is not None else []
-        items.append({"item_id": item_id, "target_player_id": target_player_id})
-        if step.action == "side_pick":
-            self._assert_side_choice(rt, item_id)
-        else:
-            issues = pbr.validate_items(
-                step, encounter_team_id, items, self._ctx(rt, step), final=False, member=member_id
-            )
-            if issues:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=", ".join(issues))
-
+        items = self._with_item(
+            rt, step, encounter_team_id, item_id=item_id, target_player_id=target_player_id, member=member_id
+        )
         self._write(
             session,
             rt,
@@ -1162,18 +1220,11 @@ class PickBanActionService:
         rt = await self._load(session, pick_ban, encounter, refresh=True)
         await self._settle(session, rt)
         step = self._require_step(rt)
-        if not step.blind and step.action != "assign":
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="This step is open -- take it one item at a time",
-            )
+        self._require_drafted(step)
         self._require_turn(rt, step, encounter_team_id)
 
         draft = [_item(item) for item in items]
-        issues = pbr.validate_items(step, encounter_team_id, draft, self._ctx(rt, step), final=lock)
-        if issues:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=", ".join(issues))
-
+        self._assert_valid(rt, step, encounter_team_id, draft, final=lock)
         self._write(session, rt, step, encounter_team_id, draft, state=pbr.LOCKED if lock else pbr.DRAFT)
         source = _source_of(viewer)
         # A captain's unlocked draft is an autosave -- it changes nothing anyone
@@ -1542,15 +1593,8 @@ class PickBanActionService:
         )
 
     async def _series(self, session: AsyncSession, encounter: Encounter, teams: list[EncounterTeam]) -> dict[str, Any]:
-        """What the confirmed games add up to, per participation (``teams``: the live seats)."""
-        standing = await self.games.standing(session, encounter, seats=teams)
-        return {
-            "ended": standing.ended,
-            "games": standing.games,
-            "totals": {str(team_id): value for team_id, value in standing.totals.items()},
-            "wins": {str(team_id): value for team_id, value in standing.wins.items()},
-            "placements": {str(team_id): value for team_id, value in standing.placements.items()},
-        }
+        """:func:`serialize_series` of the confirmed games (``teams``: the live seats)."""
+        return serialize_series(await self.games.standing(session, encounter, seats=teams))
 
     async def _build_state(
         self,
@@ -1562,13 +1606,60 @@ class PickBanActionService:
         viewer: int | None,
         viewer_member: int | None = None,
     ) -> dict[str, Any]:
-        """Render ``rt``. Pure: the room is rendered as it is, never as it ought
-        to be -- drift is :meth:`reconcile_room`'s to fix."""
+        """The reads behind :meth:`render_state`, plus the map room's games. The room is rendered as it is, never as
+        it ought to be -- drift is :meth:`reconcile_room`'s to fix."""
         games, claims = await self._game_snapshot(session, rt.encounter)
         lines = await self.games.lines_by_game(session, games)
-        blocked_rounds = frozenset(
-            game.position for game in games if game.state == EncounterGameState.CONFIRMED or claims.get(game.id)
+        targets: dict[str, list[dict[str, Any]]] | None = None
+        if any(candidate.target is not None for candidate in rt.steps):
+            grid = await get_division_grid(session, None, tournament_id=rt.encounter.tournament_id)
+            displays = await player_displays(
+                session, [player for players in rt.rosters.values() for player in players if isinstance(player, Player)]
+            )
+            targets = {
+                str(team_id): [
+                    serialize_target(
+                        player,
+                        grid,
+                        PersonDisplayRead.build(canonical=None, snapshot=player.name)
+                        if isinstance(player, RosterlessTarget)
+                        else displays[player.id],
+                    )
+                    for player in players
+                ]
+                for team_id, players in rt.rosters.items()
+            }
+        state = self.render_state(
+            rt,
+            readiness=readiness,
+            viewer=viewer,
+            viewer_member=viewer_member,
+            targets=targets,
+            starting_sides=self._sides_state(rt, games, lines),
+            blocked_rounds=frozenset(
+                game.position for game in games if game.state == EncounterGameState.CONFIRMED or claims.get(game.id)
+            ),
         )
+        if kind == PickBanKind.MAP:
+            payloads = await self.games.claim_payloads(session, games, claims=claims)
+            state["games"] = [self.games.serialize(game, lines.get(game.id, []), payloads[game.id]) for game in games]
+            state["series"] = await self._series(session, rt.encounter, rt.teams)
+        return state
+
+    def render_state(
+        self,
+        rt: _Runtime,
+        *,
+        readiness: dict[str, bool],
+        viewer: int | None,
+        viewer_member: int | None = None,
+        targets: dict[str, list[dict[str, Any]]] | None,
+        starting_sides: list[dict[str, Any]],
+        blocked_rounds: frozenset[int] = frozenset(),
+        live: bool = True,
+    ) -> dict[str, Any]:
+        """``rt`` as ``viewer``'s screen reads it, out of what :meth:`_build_state` read. Pure. ``live=False`` is a
+        trial match: no clock, no dispute, no undo."""
         step = pbr.current_step(rt.steps, rt.submissions)
         acting: list[int] = []
         acting_members: list[int] = []
@@ -1617,12 +1708,10 @@ class PickBanActionService:
             and step.action != "side_pick"
             and step.member is None
         ):
-            ctx = self._ctx(rt, step)
-            eligible = pbr.eligible_items(step, viewer, ctx).to_json()
+            eligible = pbr.eligible_items(step, viewer, self._ctx(rt, step)).to_json()
             row = pbr.actor_submission(rt.submissions, step.index, viewer)
-            draft_issues = pbr.validate_items(
-                step, viewer, list(row.items_json or []) if row is not None else [], ctx, final=True
-            )
+            drafted = list(row.items_json or []) if row is not None else []
+            draft_issues = pbr.validate_items(step, viewer, drafted, self._ctx(rt, step, viewer), final=True)
         member_eligible: dict[str, list[int]] | None = None
         if step is not None and (step.member is not None or step.action == "assign"):
             ctx = self._ctx(rt, step)
@@ -1633,27 +1722,7 @@ class PickBanActionService:
                 str(member): list(pbr.eligible_items(step, team_of[member], ctx, member).item_ids) for member in owing
             }
 
-        targets: dict[str, list[dict[str, Any]]] | None = None
-        if any(candidate.target is not None for candidate in rt.steps):
-            grid = await get_division_grid(session, None, tournament_id=rt.encounter.tournament_id)
-            displays = await player_displays(
-                session, [player for players in rt.rosters.values() for player in players if isinstance(player, Player)]
-            )
-            targets = {
-                str(team_id): [
-                    serialize_target(
-                        player,
-                        grid,
-                        PersonDisplayRead.build(canonical=None, snapshot=player.name)
-                        if isinstance(player, RosterlessTarget)
-                        else displays[player.id],
-                    )
-                    for player in players
-                ]
-                for team_id, players in rt.rosters.items()
-            }
-
-        state: dict[str, Any] = {
+        return {
             "session": serialize_pick_ban_session(rt.pick_ban),
             "readiness": readiness,
             "sequence": [candidate.to_json() for candidate in rt.steps],
@@ -1694,7 +1763,7 @@ class PickBanActionService:
             ),
             "step_deadline": (
                 deadline.isoformat()
-                if step is not None and (deadline := self.step_deadline(rt.pick_ban, step)) is not None
+                if live and step is not None and (deadline := self.step_deadline(rt.pick_ban, step)) is not None
                 else None
             ),
             "current_round": step.round if step is not None else engine.current_round(rt.entries),
@@ -1705,21 +1774,19 @@ class PickBanActionService:
             #: The discipline's side codes, in the order a ``side_pick`` indexes
             #: them; empty when the game has no sides.
             "sides": list(side_codes(rt.encounter)),
-            "dispute": pbr.dispute_target(
-                rt.steps,
-                rt.submissions,
-                actor=viewer,
-                blocked_rounds=blocked_rounds,
+            "dispute": (
+                pbr.dispute_target(rt.steps, rt.submissions, actor=viewer, blocked_rounds=blocked_rounds)
+                if live
+                else pbr.DisputeState(False, None, 0, 0)
             ).to_json(),
-            "undo": pick_ban_undo.undo_state(rt.pick_ban, rt.steps, rt.submissions),
+            "undo": (
+                pick_ban_undo.undo_state(rt.pick_ban, rt.steps, rt.submissions)
+                if live
+                else pick_ban_undo.undo_state(None, [], [])
+            ),
             #: Every kind: a hero-only room (a game with no map veto) picks sides too.
-            "starting_sides": self._sides_state(rt, games, lines),
+            "starting_sides": starting_sides,
         }
-        if kind == PickBanKind.MAP:
-            payloads = await self.games.claim_payloads(session, games, claims=claims)
-            state["games"] = [self.games.serialize(game, lines.get(game.id, []), payloads[game.id]) for game in games]
-            state["series"] = await self._series(session, rt.encounter, rt.teams)
-        return state
 
 
 pick_ban_action_service = PickBanActionService()

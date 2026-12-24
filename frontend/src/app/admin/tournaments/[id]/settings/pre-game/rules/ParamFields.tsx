@@ -16,7 +16,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import type { PickBanKind, PickBanParamSpec } from "@/types/tournament.types";
 
-import { CatalogueChips, CataloguePicker, type CatalogueItem } from "../CataloguePicker";
+import type { CatalogueItem } from "../ItemToggles";
+import { ItemsDialog } from "../ItemsDialog";
 
 /** Radix rejects an empty `<SelectItem>` value, and `null` is a real choice. */
 const ANY_VALUE = "__any__";
@@ -67,11 +68,11 @@ export function ParamFields({
   };
 
   if (specs.length === 0) {
-    return <p className="text-xs text-muted-foreground">{t("noParams")}</p>;
+    return <p className="text-caption text-muted-foreground">{t("noParams")}</p>;
   }
 
   return (
-    <div className="space-y-1.5 text-xs">
+    <div className="space-y-1.5 text-caption">
       {specs.map((spec) => {
         const label = paramLabel(spec.name);
         const name = controlName(label);
@@ -166,35 +167,21 @@ export function ParamFields({
         return (
           <div key={spec.name} className="flex flex-col gap-1.5">
             <span className="text-muted-foreground">{label}</span>
-            <CataloguePicker
-              mode="multi"
-              kind={kind}
-              options={catalogue}
-              disabled={disabled}
-              selectedIds={itemIds}
-              onToggle={(itemId) =>
-                setParam(
-                  spec.name,
-                  itemIds.includes(itemId)
-                    ? itemIds.filter((existing) => existing !== itemId)
-                    : [...itemIds, itemId]
-                )
-              }
-              onSelectVisible={(visible) =>
-                setParam(spec.name, [...new Set([...itemIds, ...visible])])
-              }
-              onClearVisible={(visible) =>
-                setParam(spec.name, itemIds.filter((existing) => !visible.includes(existing)))
-              }
-            />
-            <CatalogueChips
-              itemIds={itemIds}
-              catalogue={catalogueById}
-              disabled={disabled}
-              onRemove={(itemId) =>
-                setParam(spec.name, itemIds.filter((existing) => existing !== itemId))
-              }
-            />
+            {itemIds.length > 0 ? (
+              <span>{itemIds.map((id) => catalogueById.get(id)?.name ?? `#${id}`).join(", ")}</span>
+            ) : null}
+            <div>
+              <ItemsDialog
+                kind={kind}
+                items={catalogue}
+                chosen={itemIds}
+                label={t("items.choose")}
+                title={label}
+                description={t("items.hint")}
+                disabled={disabled}
+                onApply={(next) => setParam(spec.name, next)}
+              />
+            </div>
           </div>
         );
       })}

@@ -329,7 +329,7 @@ type VetoSeedSource = "bracket_slot" | "standings" | "fallback_first_slot" | "ad
 /**
  * Reason the room has no session yet (state responses with `session: null`).
  *
- * `slot_count_mismatch` (the bracket wants more maps than the config has slots)
+ * `slot_count_mismatch` (the bracket wants more maps than the pool can give)
  * and `slot_underfilled` (a slot in play has fewer than two candidates) both
  * describe a config that exists but disagrees with the bracket, so they must
  * not share the `not_configured` copy.
@@ -932,6 +932,8 @@ export interface PickBanPreset {
   first_ban_rotation: PickBanFirstBanRotation | null;
   /** A pickup mix may play it: a hero preset that bans no player on map 1 of a Bo1 (server-computed, spec §8.1). */
   mix_eligible: boolean;
+  /** Its players pick heroes themselves, which only a pickup mix can run: a tournament refuses these rules. */
+  mix_only: boolean;
 }
 
 /** One discipline's constructor vocabulary: groups and presets are that game's, never another's. */
@@ -955,20 +957,111 @@ export interface PickBanRulesValidation {
   issues: PickBanRulesIssue[];
 }
 
-interface PickBanPreviewMap {
-  map_index: number;
-  /** null when no phase matches this map. */
-  phase_id: string | null;
-  steps: PickBanResolvedStep[];
-  max_new_bans: number;
-  max_active_bans: number;
-  /** Hero kind: per role, the fewest heroes that can be left; null for maps. */
-  worst_case_remaining: Record<string, number> | null;
+/** Another tournament of the same workspace and game whose rules may be copied, newest first. */
+export interface PickBanRulesSource {
+  tournament_id: number;
+  name: string;
+  start_date: string | null;
+}
+
+/** All of a tournament's pre-game rules, read and saved as one document. */
+export interface PickBanRulesDocument {
+  configs: PickBanConfig[];
+  /** Fingerprint of `configs`: a save names the one it was read with and is refused (409) once it moved. */
+  revision: string;
+  sources: PickBanRulesSource[];
+}
+
+/** One round the tournament plays: the scope a pre-game room opens at, and for how many maps. */
+export interface PickBanRound {
+  stage_id: number;
+  round: number;
+  third_place: boolean;
+  best_of: number;
+}
+
+/** A side of an example or trial match by its slot: 1 is the higher seed. Also its `encounter_team_id` in the states. */
+export type PickBanTrialTeam = 1 | 2;
+
+/** One answer in a trial match. The server keeps none: it replays the whole list every time. */
+export type PickBanTrialMove =
+  | {
+      type: "act";
+      kind: PickBanKind;
+      team: PickBanTrialTeam;
+      item_id: number;
+      target_player_id?: number | null;
+    }
+  | {
+      type: "submit";
+      kind: PickBanKind;
+      team: PickBanTrialTeam;
+      items: PickBanSubmissionItem[];
+      lock: boolean;
+    }
+  | { type: "elect_opener"; kind: PickBanKind; first_team: PickBanTrialTeam }
+  | { type: "result"; winner: PickBanTrialTeam };
+
+interface PickBanTrialInput {
+  round: PickBanRound;
+  /** Who wins each map of a played-out match; past the list the sides alternate, slot 1 first. */
+  winners: PickBanTrialTeam[];
+  /** The same seed and rules give the same example match. */
+  seed: number;
+  /** `null` plays the match out; a list stops at the first answer a captain owes. */
+  moves: PickBanTrialMove[] | null;
+}
+
+export interface PickBanRulesPreviewInput {
+  /** The whole draft, exactly as a save would send it. */
+  configs: PickBanConfigUpsertInput[];
+  /** The rounds to look for problems in. */
+  rounds: PickBanRound[];
+  trial: PickBanTrialInput | null;
+}
+
+/**
+ * Why a round's room would not open, or would stop midway.
+ *
+ * - `not_configured`: no map rules reach the round;
+ * - `maps_missing`: a map of the series has fewer than two maps to ban from (`have`);
+ * - `maps_short`: the pool has fewer maps than the series plays (`have`);
+ * - `modes_short`: a mode may not repeat and the pool has fewer modes than the series has maps (`have`);
+ * - `maps_banned_out`: bans of earlier maps can leave nothing to ban from;
+ * - `no_maps_left`: hand-built rules run out of maps;
+ * - `ruleset_invalid`: the engine refuses the rules.
+ */
+type PickBanProblemCode =
+  | "not_configured"
+  | "maps_missing"
+  | "maps_short"
+  | "modes_short"
+  | "maps_banned_out"
+  | "no_maps_left"
+  | "ruleset_invalid";
+
+export interface PickBanProblem {
+  code: PickBanProblemCode;
+  kind: PickBanKind;
+  stage_id: number | null;
+  round: number | null;
+  third_place: boolean;
+  /** The map of the series it happens on, 1-based; null when it is the whole round's. */
+  map: number | null;
+  have: number | null;
+}
+
+export interface PickBanTrial {
+  /** Both rooms as a captain's screen reads them; the participations are the slots 1 and 2. */
+  map: PickBanState;
+  hero: PickBanState;
+  /** Where the match cannot go on. */
+  dead_end: PickBanProblem | null;
 }
 
 export interface PickBanRulesPreview {
-  maps: PickBanPreviewMap[];
-  issues: PickBanRulesIssue[];
+  problems: PickBanProblem[];
+  trial: PickBanTrial | null;
 }
 
 // ─── Predictions ────────────────────────────────────────────────────────────

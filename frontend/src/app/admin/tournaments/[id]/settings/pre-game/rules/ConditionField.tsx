@@ -24,8 +24,9 @@ import type {
   PickBanRulesCatalog,
 } from "@/types/tournament.types";
 
-import type { CatalogueItem } from "../CataloguePicker";
+import type { CatalogueItem } from "../ItemToggles";
 import { ParamFields } from "./ParamFields";
+import { describeCondition } from "./describeCondition";
 
 // @xyflow/react and its stylesheet only matter once the editor dialog opens,
 // so the canvas is a client-only chunk (same split as the public achievement page).
@@ -34,13 +35,6 @@ const RuleBuilder = dynamic(
   { ssr: false, loading: () => <GraphCanvasSkeleton heightClass="h-125" /> }
 );
 
-/**
- * One condition tree of the ruleset, edited in the shared rule builder.
- *
- * Shown collapsed as a chip — "anything", or the leaves it names — because a
- * phase board with three React Flow canvases per column would be unreadable and
- * would mount a canvas for every condition nobody is editing.
- */
 export function ConditionField({
   label,
   description,
@@ -52,6 +46,7 @@ export function ConditionField({
   /** Only a step with a target may use `target_role_match`. */
   hasTarget,
   disabled,
+  onClose,
   onChange,
 }: Readonly<{
   label: string;
@@ -63,6 +58,7 @@ export function ConditionField({
   catalogue: CatalogueItem[];
   hasTarget?: boolean;
   disabled?: boolean;
+  onClose?: () => void;
   onChange: (next: PickBanCondition) => void;
 }>) {
   const t = useTranslations("pickBan.rules");
@@ -90,14 +86,9 @@ export function ConditionField({
   );
 
   const summarize = useCallback(
-    (_type: string, params: Record<string, unknown>) =>
-      Object.entries(params)
-        .filter(([, paramValue]) => paramValue != null && paramValue !== "")
-        .map(([key, paramValue]) =>
-          `${key}: ${Array.isArray(paramValue) ? paramValue.join(", ") : String(paramValue)}`
-        )
-        .join(", "),
-    []
+    (type: string, params: Record<string, unknown>) =>
+      describeCondition({ type, params }, t, context, kind, catalogue),
+    [t, context, kind, catalogue]
   );
 
   const specByType = useMemo(() => {
@@ -164,23 +155,24 @@ export function ConditionField({
     [t]
   );
 
-  const summary = conditionSummary(value, leafLabel, t("anything"));
+  const summary = describeCondition(value, t, context, kind, catalogue);
 
   return (
     <>
-      <Button
+      {!onClose && <Button
         type="button"
         variant="dashed"
         size="sm"
         className="max-w-full gap-1.5"
+        disabled={disabled}
         onClick={() => setOpen(true)}
       >
         <Filter aria-hidden className="size-3.5 shrink-0" />
         <span className="text-muted-foreground">{label}</span>
         <span className="truncate">{summary}</span>
-      </Button>
+      </Button>}
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={onClose ? true : open} onOpenChange={(next) => onClose ? !next && onClose() : setOpen(next)}>
         <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-5xl">
           <DialogHeader>
             <DialogTitle>{label}</DialogTitle>
@@ -189,7 +181,7 @@ export function ConditionField({
 
           <div className="flex flex-wrap items-center gap-2">
             {leaves.length === 0 ? (
-              <span className="text-xs text-muted-foreground">{t("builder.noLeaves")}</span>
+              <span className="text-caption text-muted-foreground">{t("builder.noLeaves")}</span>
             ) : null}
             <div className="flex-1" />
             <Button
@@ -221,23 +213,4 @@ export function ConditionField({
       </Dialog>
     </>
   );
-}
-
-/** "anything", one leaf's name, or "N conditions" — enough for a chip. */
-function conditionSummary(
-  condition: PickBanCondition,
-  leafLabel: (type: string | undefined) => string,
-  anything: string
-): string {
-  const names: string[] = [];
-  const walk = (node: PickBanCondition, negated: boolean) => {
-    if (node == null || Object.keys(node).length === 0) return;
-    if ("AND" in node) return (node.AND as PickBanCondition[]).forEach((child) => walk(child, negated));
-    if ("OR" in node) return (node.OR as PickBanCondition[]).forEach((child) => walk(child, negated));
-    if ("NOT" in node) return walk(node.NOT as PickBanCondition, !negated);
-    const label = leafLabel((node as { type: string }).type);
-    names.push(negated ? `¬${label}` : label);
-  };
-  walk(condition, false);
-  return names.length === 0 ? anything : names.join(" · ");
 }

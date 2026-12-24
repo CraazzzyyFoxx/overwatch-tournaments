@@ -41,7 +41,7 @@ import { PregameAdminPanel } from "./PregameAdminPanel";
 import { PregameFinalReport } from "./PregameFinalReport";
 import { PregameMapResult } from "./PregameMapResult";
 import { PregameReadiness } from "./PregameReadiness";
-import { PregameStage } from "./PregameStage";
+import { PregameStage } from "@/components/pick-ban/PregameStage";
 import { RoomSkeleton } from "./RoomSkeleton";
 import { EmptyRoomCard, UNAVAILABLE_ICON } from "./EmptyRoomCard";
 import { PickBanPanel } from "@/components/pick-ban/PickBanPanel";
@@ -53,7 +53,7 @@ import {
   buildSeriesMaps,
   derivePregameLoop,
   heroBoardForRound
-} from "./pregameRoom.model";
+} from "@/components/pick-ban/pregameRoom.model";
 
 interface PregameRoomProps {
   encounterId: number;

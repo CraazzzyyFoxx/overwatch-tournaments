@@ -204,6 +204,7 @@ export const ROUTES: Route[] = [
   {"method":"POST","pattern":"/api/v1/admin/tournaments/{tournament_id}/images/{slot}","auth":"required","success":200,"table":"tournament.BinaryDocRoutes"},
   {"method":"GET","pattern":"/api/v1/admin/tournaments/{tournament_id}/pick-ban-configs","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"PUT","pattern":"/api/v1/admin/tournaments/{tournament_id}/pick-ban-configs","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
+  {"method":"PUT","pattern":"/api/v1/admin/tournaments/{tournament_id}/pick-ban-rules","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/tournaments/{tournament_id}/pick-ban-rules/preview","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/tournaments/{tournament_id}/pick-ban-rules/validate","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"GET","pattern":"/api/v1/admin/tournaments/{tournament_id}/pregame-rooms","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},

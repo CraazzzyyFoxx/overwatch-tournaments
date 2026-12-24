@@ -394,6 +394,36 @@ def test_pool_filter_drops_every_map_of_a_mode_the_series_already_played():
     assert pbr.filter_pool(pool_filter, [2, 3, 5, 6], context) == [3, 6]
 
 
+@pytest.mark.parametrize(
+    ("by", "scope", "round_number", "open_groups"),
+    [
+        ("self", "round", 1, {"damage", "support"}),
+        ("opponent", "round", 1, {"tank", "support"}),
+        ("any", "round", 1, {"support"}),
+        ("any", "round", 2, {"tank", "damage", "support"}),
+        ("any", "series", 2, {"support"}),
+    ],
+)
+def test_group_banned_by_closes_the_roles_already_banned(by, scope, round_number, open_groups):
+    """HOME banned a tank and AWAY a damage hero on map 1; HOME is asked what it may still ban."""
+    params = {"by": by, "scope": scope}
+    steps = open_steps(("ban", [HOME], 1), ("ban", [AWAY], 1))
+    rows = [submission(0, HOME, [TANKS[0]]), submission(1, AWAY, [DAMAGE[0]])]
+    (step,) = open_steps(("ban", [HOME], 1), round=round_number)
+    step = step.model_copy(update={"index": 2, "eligible": {"NOT": {"type": "group_banned_by", "params": params}}})
+    context = ctx(round=round_number, steps=[*steps, step], submissions=rows)
+    assert {GROUPS[item] for item in pbr.eligible_items(step, HOME, context).item_ids} == open_groups
+
+
+def test_group_banned_by_ignores_picks_and_the_steps_own_bans():
+    not_banned = {"NOT": {"type": "group_banned_by", "params": {"by": "any", "scope": "series"}}}
+    pick, ban = open_steps(("pick", [HOME], 1), ("ban", [HOME, AWAY], 1))
+    ban = ban.model_copy(update={"eligible": not_banned})
+    rows = [submission(0, HOME, [TANKS[0]]), submission(1, HOME, [DAMAGE[0]], state="locked")]
+    eligible = pbr.eligible_items(ban, AWAY, ctx(steps=[pick, ban], submissions=rows)).item_ids
+    assert {GROUPS[item] for item in eligible} == {"tank", "damage", "support"}
+
+
 def test_a_step_never_sees_its_own_submissions():
     """Otherwise a blind step's two sides would leak into each other's
     eligibility the moment one of them locked."""

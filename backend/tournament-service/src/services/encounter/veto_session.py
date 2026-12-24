@@ -43,7 +43,7 @@ REASON_SLOT_COUNT_MISMATCH = "slot_count_mismatch"
 REASON_SLOT_UNDERFILLED = "slot_underfilled"
 REASON_BRACKET_PREVIEW = "bracket_preview"
 
-SLOT_CANDIDATE_FLOOR = 2
+SLOT_CANDIDATE_FLOOR = pbr.SLOT_CANDIDATE_FLOOR
 
 #: A pick-ban room is a contest between two seats; a lobby has nobody to veto
 #: against. Lives here rather than on ``pick_ban_session`` so ``room_reconcile``

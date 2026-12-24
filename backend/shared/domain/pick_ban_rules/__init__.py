@@ -7,7 +7,8 @@ No DB, no service imports: every service may import this.
 - :mod:`.validate` — what may be saved
 - :mod:`.compile` — phase selection, round resolution, v1 conversion
 - :mod:`.runtime` — submissions, cursor, eligibility, projection
-- :mod:`.presets` / :mod:`.preview` — starting points and the series preview
+- :mod:`.rounds` — what one round of a series opens with
+- :mod:`.presets` — starting points
 """
 
 from .compile import (
@@ -26,7 +27,6 @@ from .compile import (
     steps_from_v1_tokens,
 )
 from .presets import GENERIC_PRESETS, GENERIC_PRESETS_BY_ID, Preset, UnknownDiscipline, mix_ban_preset, presets_for
-from .preview import POOL_EXHAUSTED, preview_series
 from .registry import (
     CONSTRAINTS,
     LEAVES,
@@ -42,6 +42,7 @@ from .registry import (
     leaf,
     normalize_group,
 )
+from .rounds import SLOT_CANDIDATE_FLOOR, OpenedRound, first_unserved_map, open_round, shortage
 from .runtime import (
     AVAILABLE,
     BANNED,
@@ -95,7 +96,7 @@ from .schema import (
     parse_ruleset,
     resolved_steps_from_json,
 )
-from .validate import validate_ruleset
+from .validate import rules_load, validate_ruleset
 
 __all__ = (
     "CONSTRAINTS",
@@ -107,9 +108,9 @@ __all__ = (
     "DRAFT",
     "LOCKED",
     "PICKED",
-    "POOL_EXHAUSTED",
     "PROTECTED",
     "REVEALED",
+    "SLOT_CANDIDATE_FLOOR",
     "DECIDER_KIND",
     "TEAM_KIND",
     "VOIDED",
@@ -128,6 +129,7 @@ __all__ = (
     "Issue",
     "ItemCtx",
     "LeafSpec",
+    "OpenedRound",
     "ParamSpec",
     "Phase",
     "Preset",
@@ -153,6 +155,7 @@ __all__ = (
     "effective_min",
     "fill_member_answers",
     "filter_pool",
+    "first_unserved_map",
     "free_pick_choices",
     "eligible_items",
     "evaluate",
@@ -160,10 +163,10 @@ __all__ = (
     "leaf",
     "mix_ban_preset",
     "normalize_group",
+    "open_round",
     "parse_ruleset",
     "phase_matches",
     "presets_for",
-    "preview_series",
     "project_entries",
     "random_fill",
     "ready_to_reveal",
@@ -172,8 +175,10 @@ __all__ = (
     "resolve_actors",
     "resolve_system_step",
     "resolved_steps_from_json",
+    "rules_load",
     "ruleset_from_v1",
     "select_phase",
+    "shortage",
     "actor_columns",
     "actor_submission",
     "step_progress",

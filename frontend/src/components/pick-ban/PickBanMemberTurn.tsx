@@ -10,7 +10,7 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { notify } from "@/lib/notify";
 import adminService from "@/services/admin.service";
-import pickBanService from "@/services/pickBan.service";
+import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind, PickBanState, PickBanSubmissionItem } from "@/types/tournament.types";
 
 import { DRAFT_SAVE_DELAY_MS, memberName, stepSubmissions } from "./pick-ban-model";
@@ -75,6 +75,7 @@ export function PickBanAssignBoard({
 }>) {
   const t = useTranslations("pickBan.room");
   const queryClient = useQueryClient();
+  const pickBanService = usePickBanApi();
   const own = state.viewer_can_act && state.viewer_team_id != null ? [state.viewer_team_id] : [];
   const teams = isAdmin ? [...new Set([...own, ...state.acting_team_ids])] : own;
   const stepIndex = state.current_step_index ?? -1;

@@ -28,7 +28,7 @@ A created tournament opens in its own admin section with the tabs **Overview**, 
 | **Roster shape** | How many players of each role a team fields, and how deep its bench may go. |
 | **Registration** | Whether entries are accepted automatically, whether check-in is required, and how much of the field the public page shows. |
 | **Admission** | Every rule that can refuse an entry: profile, subscription, and the team checks run before a team enters the tournament. |
-| **Pre-game phase** | Map veto and hero pick/ban per scope; nested scopes inherit until overridden. |
+| **Maps and bans** | How teams pick maps and ban heroes. The rules are common to the whole tournament, and a stage or a round can have its own. |
 | **Match report form** | What captains are asked to submit when they report a match. |
 | **Links** | Discord, broadcasts, VODs, bracket and rules shown on the tournament page. Also the delay participants' POV streams run with: the match timestamps in their recordings shift by it. |
 | **Challonge** | The Challonge bracket this tournament imports from and exports to. |
@@ -58,11 +58,11 @@ Every checklist row carries a state: **Done**, **To do**, **Attention**, **Skipp
 | **Setup** | **Phase schedule**, **Division grid**, **Registration form**, **Registration open** |
 | **Registration** | **Approved registrations**, **Ranks covered**, **Check-in** |
 | **Team formation** | **Player pool ready**, **Balance saved**, **Balance exported** — or **Draft completed** when teams are drafted |
-| **Bracket** | **Stages configured**, **Stage slots filled**, **Bracket generated**, **Tournament live** |
+| **Bracket** | **Stages configured**, **Maps and bans**, **Stage slots filled**, **Bracket generated**, **Tournament live** |
 | **Live** | **Logs cover matches** |
 | **Finish** | **Completed**, **Archived** |
 
-The registration-form rows are omitted when the bracket comes from Challonge: such a tournament does not run its own questionnaire. **Check-in** is marked **Skipped** when no check-in phase is scheduled. **Approved registrations** is informational and never asks for a minimum.
+The registration-form rows are omitted when the bracket comes from Challonge: such a tournament does not run its own questionnaire. **Check-in** is marked **Skipped** when no check-in phase is scheduled. **Approved registrations** is informational and never asks for a minimum. **Maps and bans** asks for attention when the room will not open in some rounds. What to do about it is described in [Running matches](/docs/organizers/matches).
 
 ## Step 4. Publishing
 

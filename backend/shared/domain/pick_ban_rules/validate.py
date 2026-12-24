@@ -17,15 +17,18 @@ from .registry import (
     CONSTRAINTS,
     LEAVES,
     MAX_TREE_DEPTH,
-    MAX_TREE_NODES,
     ParamSpec,
     normalize_group,
 )
 from .schema import LEGACY_ACTOR_SLOTS, Issue, Phase, Ruleset, RulesetError, Step, parse_ruleset
 
-__all__ = ["Issue", "validate_ruleset"]
+__all__ = ["Issue", "rules_load", "validate_ruleset"]
 
 MAX_COUNT = 20
+#: What one map, and one ruleset, may ask of the engine in :func:`rules_load` units. The largest preset asks 22 of a
+#: map, the largest rules a tournament has saved 21.
+MAX_PHASE_LOAD = 60
+MAX_RULESET_LOAD = 1000
 MAX_DISPUTE = 5
 MIN_TIMER_SECONDS = 5
 #: Rounds the "no phase covers this map" warning checks.
@@ -40,6 +43,61 @@ def _error(path: str, code: str, message: str) -> Issue:
 
 def _warning(path: str, code: str, message: str) -> Issue:
     return Issue(path, code, "warning", message)
+
+
+def rules_load(phase: Any) -> int:
+    """How much one phase of a raw ruleset document asks of the engine: its steps, constraints and condition nodes, and
+    the item lists those name (50 ids to a unit). Equal for a document and its stored, defaulted form."""
+    if not isinstance(phase, Mapping):
+        return 1
+    steps = [step for step in _listed(phase.get("steps")) if isinstance(step, Mapping)]
+    return (
+        1
+        + _condition_load(phase.get("when"))
+        + _condition_load(phase.get("pool_filter"))
+        + sum(1 + _condition_load(step.get("eligible")) + len(_listed(step.get("constraints"))) for step in steps)
+    )
+
+
+def _listed(value: Any) -> list[Any]:
+    return value if isinstance(value, list) else []
+
+
+def _condition_load(tree: Any) -> int:
+    load = 0
+    nodes = [tree]
+    while nodes:
+        node = nodes.pop()
+        if not isinstance(node, Mapping) or not node:
+            continue
+        params = node.get("params")
+        items = _listed(params.get("item_ids")) if isinstance(params, Mapping) else []
+        load += 1 + len(items) // 50
+        nodes += [*_listed(node.get("AND")), *_listed(node.get("OR")), node.get("NOT")]
+    return load
+
+
+def _load_issues(document: Any) -> list[Issue]:
+    phases = _listed(document.get("phases")) if isinstance(document, Mapping) else []
+    loads = [rules_load(phase) for phase in phases]
+    issues = [
+        _error(
+            f"phases[{index}]",
+            "phase_too_large",
+            f"a phase holds at most {MAX_PHASE_LOAD} steps, conditions and constraints together",
+        )
+        for index, load in enumerate(loads)
+        if load > MAX_PHASE_LOAD
+    ]
+    if sum(loads) > MAX_RULESET_LOAD:
+        issues.append(
+            _error(
+                "phases",
+                "ruleset_too_large",
+                f"a ruleset holds at most {MAX_RULESET_LOAD} steps, conditions and constraints together",
+            )
+        )
+    return issues
 
 
 def validate_ruleset(
@@ -68,6 +126,9 @@ def validate_ruleset(
     ``owner`` is who will play it: member picks and assignments are a pickup mix's only (spec §11.6 R4-6), and a hero
     pick at all needs a game that fields a hero once per match (§11.2).
     """
+    # First of all: everything below, and the room itself, does work for every one of them.
+    if oversized := _load_issues(ruleset_json):
+        return oversized
     try:
         ruleset = parse_ruleset(ruleset_json)
     except RulesetError as exc:
@@ -386,18 +447,10 @@ def _validate_condition(
     known_groups: set[str] | None,
     has_target: bool = False,
     depth: int = 1,
-    budget: list[int] | None = None,
 ) -> None:
-    if budget is None:
-        budget = [MAX_TREE_NODES]
     if depth > MAX_TREE_DEPTH:
         issues.append(_error(path, "condition_too_deep", f"a condition tree is at most {MAX_TREE_DEPTH} levels deep"))
         return
-    budget[0] -= 1
-    if budget[0] < 0:
-        issues.append(_error(path, "condition_too_large", f"a condition tree is at most {MAX_TREE_NODES} nodes"))
-        return
-
     if not isinstance(node, dict):
         issues.append(_error(path, "condition_invalid", "a condition is an object"))
         return
@@ -421,7 +474,6 @@ def _validate_condition(
                 known_groups=known_groups,
                 has_target=has_target,
                 depth=depth + 1,
-                budget=budget,
             )
             return
         if not isinstance(children, list) or not children:
@@ -437,7 +489,6 @@ def _validate_condition(
                 known_groups=known_groups,
                 has_target=has_target,
                 depth=depth + 1,
-                budget=budget,
             )
         return
 

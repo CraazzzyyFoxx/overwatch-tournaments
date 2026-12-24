@@ -167,16 +167,11 @@ export const tournamentQueryKeys = {
    *  previous one must not stand in for it. */
   pickBanRulesValidation: (tournamentId: KeyPart, kind: KeyPart, mode: KeyPart, ruleset: unknown) =>
     ["pick-ban-rules", "validate", tournamentId, kind, mode, ruleset] as const,
-  /** What one ruleset does to a whole series. Keyed by the pool too, since the
-   *  worst-case counts are computed against it. */
-  pickBanRulesPreview: (
-    tournamentId: KeyPart,
-    kind: KeyPart,
-    mode: KeyPart,
-    bestOf: KeyPart,
-    ruleset: unknown,
-    pool: unknown
-  ) => ["pick-ban-rules", "preview", tournamentId, kind, mode, bestOf, ruleset, pool] as const,
+  /** All of a tournament's pre-game rules as the admin edits them. */
+  pickBanRules: (tournamentId: KeyPart) => ["pick-ban-rules", "document", tournamentId] as const,
+  /** The problems and the example match of one draft of the rules: the draft, as text, is the question. */
+  pickBanRulesPreview: (tournamentId: KeyPart, draft: string) =>
+    ["pick-ban-rules", "preview", tournamentId, draft] as const,
   /** The public tournament list, and the bare prefix every admin write drops. */
   list: () => ["tournaments"] as const,
   /**

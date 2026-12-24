@@ -17,6 +17,7 @@ import { PickBanItemThumb } from "./PickBanItemThumb";
 
 interface PickBanCommandBarProps {
   state: PickBanState;
+  placement?: "page" | "inline";
   teamName: (teamId: number) => string;
   /**
    * The viewer's own pending action on an OPEN step, or null — on a blind step
@@ -54,6 +55,7 @@ interface PickBanCommandBarProps {
 export function PickBanCommandBar({
   state,
   teamName,
+  placement,
   captainAction,
   draft,
   draftOpen = false,
@@ -123,7 +125,7 @@ export function PickBanCommandBar({
     (forMember != null ? turnBanner : t(sidePick ? "captain.chooseSideHint" : "captain.selectHint"));
 
   return (
-    <OverlayBar tone={yourTurn ? "accent" : "neutral"} ariaLabel={t("commandBar")} className="max-w-5xl">
+    <OverlayBar placement={placement} tone={yourTurn ? "accent" : "neutral"} ariaLabel={t("commandBar")} className="max-w-5xl">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <div className="flex min-w-0 flex-1 basis-60 items-center gap-3.5">
           {deadline != null && step?.timer_seconds != null ? (

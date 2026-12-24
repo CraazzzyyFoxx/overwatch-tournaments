@@ -9,7 +9,9 @@ import type {
   PickBanKind,
   PickBanRuleset,
   PickBanRulesCatalog,
+  PickBanRulesDocument,
   PickBanRulesPreview,
+  PickBanRulesPreviewInput,
   PickBanRulesValidation,
   PickBanState,
   PickBanSubmissionItem,
@@ -31,15 +33,6 @@ export interface PickBanSubmitInput {
   items: PickBanSubmissionItem[];
   /** true = final; the step reveals once every acting participation locked. */
   lock: boolean;
-}
-
-interface PickBanRulesPreviewInput {
-  kind: PickBanKind;
-  mode: MapVetoMode;
-  ruleset: PickBanRuleset;
-  best_of: number;
-  item_ids: number[];
-  slots: { candidates: number[]; reserve_item_id?: number | null }[];
 }
 
 interface ElectOpenerInput {
@@ -238,22 +231,22 @@ class PickBanService {
     return response.json();
   }
 
-  async listConfigs(tournamentId: number): Promise<{ configs: PickBanConfig[] }> {
+  async getRules(tournamentId: number): Promise<PickBanRulesDocument> {
     const response = await apiFetch(`/api/v1/admin/tournaments/${tournamentId}/pick-ban-configs`);
     return response.json();
   }
 
-  async upsertConfig(tournamentId: number, data: PickBanConfigUpsertInput): Promise<PickBanConfig> {
-    const response = await apiFetch(`/api/v1/admin/tournaments/${tournamentId}/pick-ban-configs`, {
+  /**
+   * Replaces every pre-game rule of the tournament in one write: a config missing from `configs` is deleted.
+   * 409 `pick_ban_rules_changed` when somebody saved since `revision` was read.
+   */
+  async saveRules(
+    tournamentId: number,
+    data: { configs: PickBanConfigUpsertInput[]; revision: string }
+  ): Promise<PickBanRulesDocument> {
+    const response = await apiFetch(`/api/v1/admin/tournaments/${tournamentId}/pick-ban-rules`, {
       method: "PUT",
       body: data
-    });
-    return response.json();
-  }
-
-  async deleteConfig(configId: number): Promise<{ deleted: boolean }> {
-    const response = await apiFetch(`/api/v1/admin/pick-ban-configs/${configId}`, {
-      method: "DELETE"
     });
     return response.json();
   }
@@ -279,10 +272,15 @@ class PickBanService {
     return response.json();
   }
 
-  async previewRuleset(tournamentId: number, data: PickBanRulesPreviewInput): Promise<PickBanRulesPreview> {
+  /** What a draft would do: the rounds whose room would not open, and a match played by the draft. Writes nothing. */
+  async previewRules(
+    tournamentId: number,
+    data: PickBanRulesPreviewInput,
+    signal?: AbortSignal
+  ): Promise<PickBanRulesPreview> {
     const response = await apiFetch(
       `/api/v1/admin/tournaments/${tournamentId}/pick-ban-rules/preview`,
-      { method: "POST", body: data }
+      { method: "POST", body: data, signal }
     );
     return response.json();
   }

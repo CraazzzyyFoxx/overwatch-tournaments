@@ -445,17 +445,21 @@ A **scrim** uses per-map reports to run the series engine; standings are not rec
 
 ### Pick-ban
 
-Kinds: `map` | `hero`. Config cascade: tournament → stage → round. An empty pool is a rules **template** and does not open a session.
+Kinds: `map` | `hero`. Config cascade: tournament → stage → round. An empty pool is a rules **template**: it opens no session, and the cascade passes it for a wider row with a pool. A row with no phases and no pool is **closed**: nothing is picked there on purpose, the cascade stops at it, the room reads `not_configured` and logs are not restricted (`shared/domain/pick_ban_config.py`: `closes`, `ends_cascade`, `pick_config`).
 
-Modes: `pool` | `slots` (each slot ≥ 2 candidates; `preset=custom` is forbidden in slots).
+Modes: `pool` | `slots` (each slot ≥ 2 candidates before its room opens) | `progressive` (map kind only, one shared pool played a map at a time).
+
+The organizer's page saves a tournament's whole rule set at once (`PUT /api/v1/admin/tournaments/{id}/pick-ban-rules`): rows not in the body are deleted, an unfinished pool is accepted, a `revision` that is no longer current is a 409 `pick_ban_rules_changed`. An open session keeps the rules and the pool it was opened with. The map and the hero session open separately, so a hero session opened after a save takes the new rules.
+
+Whether a round's room would open, and whether its series can run out of maps, is decided by playing the rules in memory (`pick_ban_trial.plan_problems`). The page's preview and the readiness checklist (`pregame_configured`, `pregame_rounds_blocked`) share it; the checklist looks only at generated duel rounds with an unfinished match.
 
 A map pool of a game that declares the `mode` kind may also name catalog modes, in the shared pool only (never slots or reserves): an ingested match of another mode is refused (`mode_not_in_pool`), maps are checked against the map items alone, and the room vetoes the map items only. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the pool check on ingest: a log there only adds statistics.
 
-Steps: `ban|pick|protect` × `first|second` plus `decider`. Hero sequences are always custom. Map + bracket preset → `buildSequenceForBestOf(bestOf, poolSize)`.
+Steps: `ban|pick|protect` × `first|second` plus `decider`. The `bracket` generator builds a flat map veto from the series length and the pool size (`build_sequence_for_best_of`); hero rules always list their steps. Presets marked `mix_only` are refused in a tournament.
 
 A session opens only when both sides are ready, the encounter is live, and (for hero round N) map N is settled. Progressive rounds: round 2 cannot ban before map 1 is played.
 
-Cross-round memory is a rules condition, not a ledger table: a phase's `pool_filter` and a step's `eligible` read `banned_by` / `picked_by` leaves over `series`, `round` or `previous_round`. The legacy `no_repeat_scope` (`none` / `encounter` / `encounter_same_side`) compiles to a `banned_by` filter.
+Cross-round memory is a rules condition, not a ledger table: a phase's `pool_filter` and a step's `eligible` read `banned_by` / `picked_by` leaves over `series`, `round` or `previous_round`. `group_banned_by` / `group_picked_by` ask the same about the item's group: a hero's class, a map's mode. The legacy `no_repeat_scope` (`none` / `encounter` / `encounter_same_side`) compiles to a `banned_by` filter.
 
 Role uniqueness for heroes (the legacy `unique_attribute_per_side_per_round = "role"`) compiles to a `max_per_group` constraint.
 
@@ -588,10 +592,11 @@ Duplicates only what the UI needs instantly; comments cite the server symbol:
 | Module | Rule |
 | --- | --- |
 | `frontend/src/lib/draft/logic.ts` | Event reducer; confirm only from server `safe` options + `pick_version` |
-| `…/pickBanConfig.helpers.ts` | Cascade / template / `SLOT_CANDIDATE_FLOOR=2`; does **not** guess elimination round numbers |
+| `frontend/src/lib/tournament/pre-game-rules.ts` | Ready-made formats ↔ rulesets; a ruleset no format reproduces stays an own order, untouched |
+| `frontend/src/lib/tournament/pre-game-plan.ts` | Cascade / template / closed row, saved rows ↔ the page's plan, `MIN_CELL_MAPS=2` |
 | `…/roster-shape-editor.model.ts` | Only 2–12 to preempt a 422; `inherit` sends `null` |
 | `frontend/src/hooks/usePermissions.ts` | RBAC mirror including deny and host ≠ admin panel |
-| `…/tournament-checklist.ts` | Challonge slug skips registration-form checklist items; `null` readiness fields mean no-access, not zero |
+| `…/tournament-checklist.ts` | Challonge slug skips registration-form checklist items; `null` readiness fields mean no-access, not zero. `pregame_*` are also `null` on the dashboard's cards, which then leave the item out |
 | `frontend/src/proxy.ts` | Tenant host; client-supplied workspace headers are always stripped |
 
 ---
@@ -611,7 +616,9 @@ Duplicates only what the UI needs instantly; comments cite the server symbol:
 | Individual Swiss rules / services | `tournament-service/src/domain/individual_swiss/`, `tournament-service/src/services/individual_swiss/` |
 | Result writer, scoring | `backend/shared/services/encounter/result.py`, `backend/shared/domain/encounter_scoring.py` |
 | Log evidence acceptance | `tournament-service/src/services/encounter/log_evidence.py`, `…/log_evidence_events.py` |
-| Pick-ban engine | `backend/shared/domain/pick_ban_engine.py`, `tournament-service/src/services/encounter/pick_ban_*` |
+| Pick-ban engine | `backend/shared/domain/pick_ban_engine.py`, `backend/shared/domain/pick_ban_rules/`, `tournament-service/src/services/encounter/pick_ban_*` |
+| Pick-ban config cascade | `backend/shared/domain/pick_ban_config.py` |
+| Pre-game check and trial match | `tournament-service/src/services/encounter/pick_ban_trial.py` |
 | Draft rules / clock | `balancer-service/src/domain/draft/`, `…/services/draft/clock.py` |
 | Balancer objectives | `balancer-service/native/balancer_native/src/moo/objectives.rs`, mix: `…/src/mix.rs` |
 | Mix rotation | `balancer-service/src/domain/mix_rotation.py` |

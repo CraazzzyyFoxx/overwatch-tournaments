@@ -7,7 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import pickBanService from "@/services/pickBan.service";
+import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind, PickBanUndo } from "@/types/tournament.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 
@@ -61,6 +61,7 @@ export function PickBanUndoControl({
 }: Readonly<PickBanUndoControlProps>) {
   const t = useTranslations("pickBan.room");
   const queryClient = useQueryClient();
+  const pickBanService = usePickBanApi();
 
   const mutation = useMutation({
     mutationFn: (consent: boolean) => pickBanService.undoLastAction(kind, encounterId, consent),
