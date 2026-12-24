@@ -16,10 +16,16 @@ groups:
 
       # -----------------------------------------------------------------------
       # Dead Letter Queue accumulation
+      #
+      # The rank fetch queues of every game are left out: when a rank source is
+      # slow, fetches outlive the queue's 10-minute TTL, and the collector's next
+      # sweep reads those accounts again, so there is nothing to investigate. A
+      # source that is down fires CircuitBreakerOpen, a failing handler fires
+      # WorkerFailureRateHigh.
       # -----------------------------------------------------------------------
       - alert: RabbitMQDLQMessagesGrowing
         expr: |
-          rabbitmq_queue_messages{queue=~".*\\.dlq"} > 0
+          rabbitmq_queue_messages{queue=~".*\\.dlq", queue!~".*rank_fetch(_priority)?\\.dlq"} > 0
           and
           increase(rabbitmq_queue_messages{queue=~".*\\.dlq"}[5m]) > 0
         for: 5m
@@ -30,7 +36,7 @@ groups:
           description: "Dead letter queue {{ $labels.queue }} has {{ $value }} messages and is growing. Investigate failed message processing."
 
       - alert: RabbitMQDLQMessagesHigh
-        expr: rabbitmq_queue_messages{queue=~".*\\.dlq"} > 50
+        expr: rabbitmq_queue_messages{queue=~".*\\.dlq", queue!~".*rank_fetch(_priority)?\\.dlq"} > 50
         for: 2m
         labels:
           severity: critical
