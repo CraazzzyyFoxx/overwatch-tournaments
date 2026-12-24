@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -175,16 +175,15 @@ export function usePickBanController({
    */
   const [adminDraft, setAdminDraft] = useState<PickBanSubmissionItem[]>([]);
   const [adminTargetId, setAdminTargetId] = useState<number | null>(null);
+  const stepKey = `${session.id}:${state.current_step_index ?? -1}`;
   /**
-   * The viewer's own edits since the last server read, keyed by the step and
-   * attempt they were made on — so a reveal, a new round or a dispute
-   * (attempt + 1, prefilled by the server) drops them without an effect and
-   * without ever showing one step's draft on another.
+   * The viewer's own edits until the server has them, and the step they were made on. The submission's attempt does
+   * not tell the step apart: there is none until the first save is answered, and a hero chosen meanwhile would go.
    */
-  const stepKey = `${state.current_step_index ?? -1}:${submission?.attempt ?? 0}`;
   const [localDraft, setLocalDraft] = useState<{
     key: string;
     items: PickBanSubmissionItem[];
+    sent: boolean;
   } | null>(null);
   const draftItems = localDraft?.key === stepKey ? localDraft.items : serverDraft;
   // The Lock trusts `draft_issues`, and those judge the SAVED draft — so it
@@ -205,7 +204,7 @@ export function usePickBanController({
   // the pool. It belongs to one turn — this step as it was (re)opened — and is DISCARDED the moment the turn
   // changes, so an undo back to the same step index starts with no side chosen instead of resurrecting one.
   const isSideStep = step?.action === "side_pick";
-  const sideKey = `${session.id}:${stepKey}:${session.current_step_started_at ?? ""}`;
+  const sideKey = `${stepKey}:${submission?.attempt ?? 0}:${session.current_step_started_at ?? ""}`;
   const [pickedSide, setPickedSide] = useState<{ key: string; index: number | null }>({
     key: sideKey,
     index: null
@@ -242,13 +241,23 @@ export function usePickBanController({
     mutationFn: (input: PickBanSubmitInput) => pickBanService.submitDraft(kind, encounterId, input),
     onSuccess: (next) => queryClient.setQueryData(queryKey, next),
     onError: (error) => {
-      // The optimistic tray is wrong now; the server's answer is the truth.
-      savedRef.current = null;
-      setLocalDraft(null);
+      // The optimistic tray is wrong now; the server's answer is the truth. What was chosen since is still to be sent.
+      setLocalDraft((current) => (current?.sent ? null : current));
       notify.apiError(error, { title: t("draft.saveFailed") });
-    }
+    },
+    // This also drops a refetch that set off before the save and would bring the older draft back.
+    onSettled: () => void queryClient.invalidateQueries({ queryKey })
   });
   const submitDraft = submitMutation.mutate;
+  const saving = submitMutation.isPending;
+  // The local edits go with their step, with the lock, and once the server has them: from then on its draft is shown
+  // as it stands, an organizer's change included. Only what was sent counts as saved: `state` may be a snapshot behind.
+  if (
+    localDraft != null &&
+    (localDraft.key !== stepKey || draftLocked || (localDraft.sent && !saving && !draftDirty))
+  ) {
+    setLocalDraft(null);
+  }
 
   const disputeMutation = useMutation({
     mutationFn: () => pickBanService.disputeStep(kind, encounterId),
@@ -260,17 +269,16 @@ export function usePickBanController({
   // Debounced autosave: a blind draft is built by clicking five tiles in a row,
   // and each click is not worth a round trip. The lock is sent separately and
   // immediately — it is the only write that has a deadline behind it.
-  const savedRef = useRef<string | null>(null);
+  // One save at a time: the server writes a draft to whichever step is open, so what is chosen during a save waits
+  // here, where it goes with its step, and not on the wire.
   useEffect(() => {
-    if (localDraft == null || localDraft.key !== stepKey) return;
-    const payload = JSON.stringify(localDraft.items);
-    if (savedRef.current === `${stepKey}|${payload}`) return;
+    if (localDraft == null || localDraft.sent || saving) return;
     const timer = setTimeout(() => {
-      savedRef.current = `${stepKey}|${payload}`;
+      setLocalDraft({ ...localDraft, sent: true });
       submitDraft({ items: localDraft.items, lock: false });
     }, DRAFT_SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [localDraft, stepKey, submitDraft]);
+  }, [localDraft, saving, submitDraft]);
 
   const teamName = (teamId: number) => seatName(seats, teamId);
 
@@ -356,7 +364,7 @@ export function usePickBanController({
       notify.info(t("target.selectFirst"));
       return;
     }
-    setLocalDraft({ key: stepKey, items: next });
+    setLocalDraft({ key: stepKey, items: next, sent: false });
   };
 
   /** The same click, for the side an organizer is standing in for. */
@@ -411,7 +419,7 @@ export function usePickBanController({
   const chooseSide = (index: number | null) => setPickedSide({ key: sideKey, index });
 
   const removeDraftAt = (index: number) =>
-    setLocalDraft({ key: stepKey, items: draftItems.filter((_, position) => position !== index) });
+    setLocalDraft({ key: stepKey, items: draftItems.filter((_, position) => position !== index), sent: false });
 
   const lockDraft = () => submitDraft({ items: draftItems, lock: true });
 
