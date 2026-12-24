@@ -916,6 +916,28 @@ func TestResultsAreReportedPerRoute(t *testing.T) {
 	}
 }
 
+// A viewer whose anonymous answer is a 404 costs two calls but is one request.
+func TestRetryWithOwnIdentityIsReportedOnce(t *testing.T) {
+	var calls atomic.Int64
+	var got []string
+	c := testCache(t).OnResult(func(_, result string) { got = append(got, result) })
+	h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}), Rule{Extract: FromPathValue("id"), AuthedRead: true})
+
+	rec := doGet(h, "/api/v1/tournaments/72", "Bearer tok")
+
+	if rec.Code != http.StatusOK || calls.Load() != 2 {
+		t.Fatalf("status %d after %d calls, want 200 after 2", rec.Code, calls.Load())
+	}
+	if len(got) != 1 || got[0] != "miss" {
+		t.Fatalf("results = %v, want one miss", got)
+	}
+}
+
 // Herd collapse: N concurrent misses for one key -> exactly one upstream call.
 func TestSingleflightCollapsesConcurrentMisses(t *testing.T) {
 	var calls, misses, saved atomic.Int64

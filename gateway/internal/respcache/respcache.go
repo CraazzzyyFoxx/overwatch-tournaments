@@ -320,11 +320,11 @@ func newCache(ttl time.Duration, max int, maxBytes int64, log *slog.Logger) *Cac
 	}
 }
 
-// OnResult registers a hook invoked with the mux pattern and how a request to a
-// cached route was answered: "hit", "coalesced" (joined another request's
-// call), "miss" or "bypass". Only the last two reach the service. main wires it
-// to a Prometheus counter. Set once at startup, before the cache serves
-// traffic; it returns c so it chains onto New.
+// OnResult registers a hook invoked once per request to a cached route, with
+// the mux pattern and how it was answered: "hit", "coalesced" (joined another
+// request's call), "miss" or "bypass". Only the last two reach the service.
+// main wires it to a Prometheus counter. Set once at startup, before the cache
+// serves traffic; it returns c so it chains onto New.
 func (c *Cache) OnResult(hook func(pattern, result string)) *Cache {
 	if c != nil {
 		c.onResult = hook
@@ -529,7 +529,11 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 				// The anonymous answer under-represents an allowlisted
 				// viewer (hidden tournament preview): retry with their own
 				// identity rather than serving them an anonymous 404/error.
-				bypass(w, r)
+				if leader {
+					next.ServeHTTP(w, r) // already reported as a miss
+				} else {
+					bypass(w, r)
+				}
 				return
 			}
 			label := "MISS"
