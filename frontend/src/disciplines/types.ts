@@ -163,6 +163,7 @@ export type SlotProps = {
    * player and the stats scope of the tournament side; the module reads and draws the rest.
    */
   careerTab: { userId: number; scope: StatsScope; metadata: DisciplineMetadata };
+  sessionsTab: { userId: number; metadata: DisciplineMetadata };
   /** A compact career card on the overview; draws nothing without career data. */
   careerOverview: { userId: number; userSlug: string; metadata: DisciplineMetadata };
   matchStats: { match: MatchWithStats; metadata: DisciplineMetadata };
@@ -237,6 +238,7 @@ export type ProfileSlot =
   | "lobbyRankTiles"
   | "characterCompare"
   | "careerTab"
+  | "sessionsTab"
   | "careerOverview";
 export type MatchSlot = "matchStats" | "seriesStats" | "matchRowBadge" | "matchCharacters";
 export type PregameSlot = "pregameCharacterBans";

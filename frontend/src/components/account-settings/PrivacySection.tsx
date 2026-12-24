@@ -20,7 +20,7 @@ export default function PrivacySection() {
   const socialQuery = useQuery({
     queryKey: userQueryKeys.mySocial(),
     queryFn: () => meService.getSocialAccounts(),
-    enabled: canUseCapability("account.social"),
+    enabled: canUseCapability("account.social")
   });
   // Only an explicit `false` is a veto: responses cached before the flag
   // existed omit it entirely, and the backend default is "allowed" — the same
@@ -30,28 +30,48 @@ export default function PrivacySection() {
   // The endpoint answers with the refreshed user, so the switch state comes
   // straight from the server; revalidating busts the Next Data Cache so the
   // public pages follow at once. Failures surface via the global mutation toast.
-  const setStreamVisibility = useMutation({
-    mutationFn: (visible: boolean) => meService.setStreamVisibility(visible),
-    onSuccess: (user) => {
+  const setVisibility = useMutation({
+    mutationFn: ({ kind, visible }: { kind: "stream" | "sessions"; visible: boolean }) =>
+      kind === "sessions" ? meService.setSessionsVisibility(visible) : meService.setStreamVisibility(visible),
+    onSuccess: (user, { kind }) => {
       void revalidateUser(user.id);
       queryClient.setQueryData(userQueryKeys.mySocial(), user);
-    },
+      if (kind === "sessions") void queryClient.invalidateQueries({ queryKey: userQueryKeys.statsAll(user.id) });
+    }
   });
+  const disabled = !socialQuery.data || setVisibility.isPending;
 
   return (
-    <SettingGroup id="privacy-stream" level={4} title={t("stream.title")} description={t("stream.footnote")}>
-      <SettingRow htmlFor="stream-visibility" label={t("stream.toggleLabel")} hint={t("stream.toggleDesc")}>
-        <Switch
-          id="stream-visibility"
-          aria-describedby={settingHintId("stream-visibility")}
-          checked={streamVisible}
-          // Never let the switch act on a guess: without a loaded response
-          // there is no current value to invert, and a wrong payload here
-          // silently re-publishes a stream the user meant to hide.
-          disabled={!socialQuery.data || setStreamVisibility.isPending}
-          onCheckedChange={(next) => setStreamVisibility.mutate(next)}
-        />
-      </SettingRow>
-    </SettingGroup>
+    <>
+      <SettingGroup id="privacy-stream" level={4} title={t("stream.title")} description={t("stream.footnote")}>
+        <SettingRow htmlFor="stream-visibility" label={t("stream.toggleLabel")} hint={t("stream.toggleDesc")}>
+          <Switch
+            id="stream-visibility"
+            aria-describedby={settingHintId("stream-visibility")}
+            checked={streamVisible}
+            // Never let the switch act on a guess: without a loaded response
+            // there is no current value to invert, and a wrong payload here
+            // silently re-publishes a stream the user meant to hide.
+            disabled={disabled}
+            onCheckedChange={(visible) => setVisibility.mutate({ kind: "stream", visible })}
+          />
+        </SettingRow>
+      </SettingGroup>
+      <SettingGroup id="privacy-sessions" level={4} title={t("sessionsVisibility.title")}>
+        <SettingRow
+          htmlFor="sessions-visibility"
+          label={t("sessionsVisibility.toggleLabel")}
+          hint={t("sessionsVisibility.toggleDesc")}
+        >
+          <Switch
+            id="sessions-visibility"
+            aria-describedby={settingHintId("sessions-visibility")}
+            checked={socialQuery.data?.sessions_visible === true}
+            disabled={disabled}
+            onCheckedChange={(visible) => setVisibility.mutate({ kind: "sessions", visible })}
+          />
+        </SettingRow>
+      </SettingGroup>
+    </>
   );
 }

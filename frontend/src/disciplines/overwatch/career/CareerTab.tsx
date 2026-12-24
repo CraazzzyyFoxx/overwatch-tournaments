@@ -25,7 +25,8 @@ import {
   hasCareerData,
   platformsOf,
   primaryFirst,
-  queueOf
+  queueOf,
+  seasonWithRuleset
 } from "./career-model";
 import { useCareer } from "./use-career";
 
@@ -220,7 +221,10 @@ export default function CareerTab({ userId, scope, metadata }: Readonly<SlotProp
                     <ToggleGroupItem value="competitive">
                       {competitive.season == null
                         ? t("queue.competitive")
-                        : t("queue.competitiveSeason", { season: competitive.season })}
+                        : seasonWithRuleset(
+                            t("queue.competitiveSeason", { season: competitive.season }),
+                            competitive.ruleset
+                          )}
                     </ToggleGroupItem>
                     <ToggleGroupItem value="quickplay">{t("queue.quickplay")}</ToggleGroupItem>
                   </ToggleGroup>
@@ -229,7 +233,10 @@ export default function CareerTab({ userId, scope, metadata }: Readonly<SlotProp
                     {queue.queue === "competitive"
                       ? queue.season == null
                         ? t("queue.competitive")
-                        : t("queue.competitiveSeason", { season: queue.season })
+                        : seasonWithRuleset(
+                            t("queue.competitiveSeason", { season: queue.season }),
+                            queue.ruleset
+                          )
                       : t("queue.quickplay")}
                   </span>
                 )}
