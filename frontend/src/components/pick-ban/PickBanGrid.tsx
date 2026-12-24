@@ -324,8 +324,9 @@ export function PickBanGrid({
           className={cn(
             // A touch wider than the tile: "Widowmaker" stays one word.
             "-mx-1 line-clamp-2 self-stretch text-balance text-center text-label leading-tight wrap-anywhere",
+            // Not bold: a wider name wraps ("Junker Queen") and moves every row under it.
             selected
-              ? "font-semibold text-[color:var(--aqt-teal)]"
+              ? "text-[color:var(--aqt-teal)]"
               : taken
                 ? "text-[color:var(--aqt-fg-dim)] line-through"
                 : "text-[color:var(--aqt-fg-muted)]"

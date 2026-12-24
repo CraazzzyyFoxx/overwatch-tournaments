@@ -1,6 +1,7 @@
 "use client";
 
 import { type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Ban, EyeOff, PauseCircle, Shield } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -17,7 +18,8 @@ import { PickBanItemThumb } from "./PickBanItemThumb";
 
 interface PickBanCommandBarProps {
   state: PickBanState;
-  placement?: "page" | "inline";
+  /** A dialog's footer: it takes the commit control alone, and no bar floats over the page. Null until it mounts. */
+  footer?: HTMLElement | null;
   teamName: (teamId: number) => string;
   /**
    * The viewer's own pending action on an OPEN step, or null — on a blind step
@@ -54,8 +56,8 @@ interface PickBanCommandBarProps {
  */
 export function PickBanCommandBar({
   state,
+  footer,
   teamName,
-  placement,
   captainAction,
   draft,
   draftOpen = false,
@@ -124,8 +126,50 @@ export function PickBanCommandBar({
     selectedItemName ??
     (forMember != null ? turnBanner : t(sidePick ? "captain.chooseSideHint" : "captain.selectHint"));
 
+  const commit =
+    captainAction != null ? (
+      // A phone's bar gives the height back until there is something to confirm; a dialog's footer never changes its.
+      <div
+        className={cn(
+          "flex min-w-0 grow items-center gap-2 sm:grow-0",
+          footer === undefined && selectedItemId == null && "max-sm:hidden"
+        )}
+      >
+        {selectedItemId != null ? (
+          <Button variant="ghost" disabled={pending} onClick={onCancel}>
+            {t("captain.cancel")}
+          </Button>
+        ) : null}
+        <Button
+          size="lg"
+          className="min-w-0 flex-1"
+          variant={captainAction === "ban" ? "destructive" : "default"}
+          disabled={selectedItemId == null || pending}
+          onClick={() => {
+            if (selectedItemId != null) onConfirm(selectedItemId);
+          }}
+        >
+          {pending ? (
+            <Spinner />
+          ) : captainAction === "ban" ? (
+            <Ban aria-hidden />
+          ) : captainAction === "protect" ? (
+            <Shield aria-hidden />
+          ) : null}
+          {/* Truncated, not overflowing the phone's bar: a hero and a player name can be long. */}
+          <span className="min-w-0 truncate">{pending ? t("captain.sending") : confirmLabel}</span>
+        </Button>
+      </div>
+    ) : draft != null ? (
+      draft
+    ) : hint != null ? (
+      <p className="text-caption text-[color:var(--aqt-fg-muted)]">{hint}</p>
+    ) : null;
+
+  if (footer !== undefined) return footer && createPortal(commit, footer);
+
   return (
-    <OverlayBar placement={placement} tone={yourTurn ? "accent" : "neutral"} ariaLabel={t("commandBar")} className="max-w-5xl">
+    <OverlayBar tone={yourTurn ? "accent" : "neutral"} ariaLabel={t("commandBar")} className="max-w-5xl">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <div className="flex min-w-0 flex-1 basis-60 items-center gap-3.5">
           {deadline != null && step?.timer_seconds != null ? (
@@ -151,44 +195,7 @@ export function PickBanCommandBar({
             </p>
           </div>
         </div>
-        {captainAction != null ? (
-          // A phone's bar gives the height back until there is something to confirm.
-          <div
-            className={cn(
-              "flex min-w-0 grow items-center gap-2 sm:grow-0",
-              selectedItemId == null && "max-sm:hidden"
-            )}
-          >
-            {selectedItemId != null ? (
-              <Button variant="ghost" disabled={pending} onClick={onCancel}>
-                {t("captain.cancel")}
-              </Button>
-            ) : null}
-            <Button
-              size="lg"
-              className="min-w-0 flex-1"
-              variant={captainAction === "ban" ? "destructive" : "default"}
-              disabled={selectedItemId == null || pending}
-              onClick={() => {
-                if (selectedItemId != null) onConfirm(selectedItemId);
-              }}
-            >
-              {pending ? (
-                <Spinner />
-              ) : captainAction === "ban" ? (
-                <Ban aria-hidden />
-              ) : captainAction === "protect" ? (
-                <Shield aria-hidden />
-              ) : null}
-              {/* Truncated, not overflowing the phone's bar: a hero and a player name can be long. */}
-              <span className="min-w-0 truncate">{pending ? t("captain.sending") : confirmLabel}</span>
-            </Button>
-          </div>
-        ) : draft != null ? (
-          draft
-        ) : hint != null ? (
-          <p className="text-caption text-[color:var(--aqt-fg-muted)]">{hint}</p>
-        ) : null}
+        {commit}
       </div>
     </OverlayBar>
   );

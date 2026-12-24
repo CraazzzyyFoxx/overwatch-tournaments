@@ -73,7 +73,8 @@ export function PickBanDraftTray({
   opponentProgress,
   opponentName,
   onRemove,
-  onLock
+  onLock,
+  className
 }: Readonly<{
   kind: PickBanKind;
   step: PickBanResolvedStep;
@@ -101,6 +102,7 @@ export function PickBanDraftTray({
   opponentName: string;
   onRemove: (index: number) => void;
   onLock: () => void;
+  className?: string;
 }>) {
   const t = useTranslations("pickBan.room");
   const lockable = !locked && !dirty && issues.length === 0;
@@ -109,7 +111,10 @@ export function PickBanDraftTray({
   const slotShape = kind === CHARACTER_PICK_BAN_KIND ? "size-8.5 rounded-full" : "h-8.5 w-11 rounded-md";
 
   return (
-    <div data-pick-ban-draft className="flex min-w-0 grow flex-col gap-1.5 sm:grow-0 sm:items-end">
+    <div
+      data-pick-ban-draft
+      className={cn("flex min-w-0 grow flex-col gap-1.5 sm:grow-0 sm:items-end", className)}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:flex-nowrap sm:gap-3.5">
         {opponentTeamId != null ? (
           <span

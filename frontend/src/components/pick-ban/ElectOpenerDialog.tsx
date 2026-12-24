@@ -52,7 +52,11 @@ export function ElectOpenerDialog({ kind, encounterId, open, seats, queryKey, tr
 
   return (
     <AlertDialog open={open}>
-      <AlertDialogContent onEscapeKeyDown={trialControls ? (event) => event.preventDefault() : undefined}>
+      <AlertDialogContent
+        // The trial adds two buttons to the row.
+        className={trialControls ? "max-w-xl" : undefined}
+        onEscapeKeyDown={trialControls ? (event) => event.preventDefault() : undefined}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
             <Shuffle className="h-5 w-5" aria-hidden />
