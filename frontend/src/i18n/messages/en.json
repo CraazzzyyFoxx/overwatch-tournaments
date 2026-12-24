@@ -4604,6 +4604,34 @@
     "title": "Workspace not configured",
     "description": "This address is not linked to a workspace yet."
   },
+  "og": {
+    "home": {
+      "title": "Community tournaments",
+      "lede": "Brackets, matches and a player's whole history in one profile"
+    },
+    "getWorkspace": {
+      "title": "Run your own tournaments",
+      "lede": "Registration, balancer, draft and brackets on your community's page"
+    },
+    "champion": "Champion",
+    "champions": "Champions",
+    "finished": "Match finished",
+    "live": "Live now",
+    "noTime": "Time not set",
+    "noTeam": "Opponent not set",
+    "moscowTime": "MSK",
+    "mapsWon": "maps won",
+    "bestPlace": "best place",
+    "percent": "{value}%",
+    "rank": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+    "place": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} place",
+    "tournaments": "{count, plural, one {# tournament} other {# tournaments}}",
+    "more": "and {count} more",
+    "favorites": {
+      "playing": "{count, plural, =1 {plays at {tournament}} other {play at {tournament}}}",
+      "placed": "on the podium of {tournament}"
+    }
+  },
   "standings": {
     "colTeam": "Team",
     "colWDL": "W·D·L",

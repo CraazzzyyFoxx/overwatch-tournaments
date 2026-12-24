@@ -52,7 +52,7 @@ const nextConfig = {
   // (`src/lib/og/base.ts`), not imported, so nothing traces it on its own and
   // the standalone image would ship without it.
   outputFileTracingIncludes: {
-    "/**": ["./src/app/fonts/onest-400.ttf", "./src/app/fonts/onest-700.ttf"]
+    "/**": ["./src/app/fonts/onest-*.ttf"]
   },
   // Enable polling only inside Docker (native fs watcher doesn't work with bind mounts)
   ...(process.env.DOCKER === "1" && { watchOptions: { pollIntervalMs: 1000 } }),

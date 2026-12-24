@@ -4604,6 +4604,34 @@
     "title": "Воркспейс не настроен",
     "description": "Этот адрес пока не привязан к воркспейсу."
   },
+  "og": {
+    "home": {
+      "title": "Турниры сообществ",
+      "lede": "Сетки, матчи и вся история игрока в одном профиле"
+    },
+    "getWorkspace": {
+      "title": "Проводите свои турниры",
+      "lede": "Регистрация, балансировщик, драфт и сетки на странице вашего сообщества"
+    },
+    "champion": "Чемпион",
+    "champions": "Чемпионы",
+    "finished": "Матч окончен",
+    "live": "Идёт матч",
+    "noTime": "Время не назначено",
+    "noTeam": "Соперник не определён",
+    "moscowTime": "МСК",
+    "mapsWon": "карт выиграно",
+    "bestPlace": "лучшее место",
+    "percent": "{value} %",
+    "rank": "{place}-е",
+    "place": "{place}-е место",
+    "tournaments": "{count, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}",
+    "more": "и ещё {count}",
+    "favorites": {
+      "playing": "{count, plural, =1 {играет на {tournament}} other {играют на {tournament}}}",
+      "placed": "в призёрах {tournament}"
+    }
+  },
   "standings": {
     "colTeam": "Команда",
     "colWDL": "В·Н·П",
