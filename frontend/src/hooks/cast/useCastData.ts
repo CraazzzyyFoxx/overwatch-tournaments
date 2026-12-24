@@ -265,7 +265,7 @@ function encounterQuery(encounterId: number | null) {
 function heroCardQuery(workspaceId: number, discipline: string, userId: number) {
   return {
     ...ON_AIR,
-    queryKey: castQueryKeys.heroes(workspaceId, discipline, userId),
+    queryKey: castQueryKeys.characters(workspaceId, discipline, userId),
     queryFn: inTime(async () => ({ userId, card: await userService.getDraftCard(userId, discipline, workspaceId) })),
     staleTime: 30 * MINUTE
   };
@@ -730,11 +730,12 @@ export function useCastData(
 export function useSampleCastData(workspace: Workspace | null = null): { data: CastData | null } {
   const t = useTranslations("cast.render");
   const roundLabel = useBracketRoundLabel({ bareUpper: true });
-  const discipline = workspace?.disciplines_enabled[0] ?? "overwatch";
-  const maps = useQuery({ ...catalogListQueryOptions(discipline, "map"), ...ON_AIR }).data;
-  const heroes = useQuery({ ...catalogListQueryOptions(discipline, "character"), ...ON_AIR }).data;
+  const discipline = workspace?.disciplines_enabled[0] ?? "";
+  const read = { ...ON_AIR, enabled: discipline !== "" };
+  const maps = useQuery({ ...catalogListQueryOptions(discipline, "map"), ...read }).data;
+  const heroes = useQuery({ ...catalogListQueryOptions(discipline, "character"), ...read }).data;
   const metadata = useQuery({
-    ...ON_AIR,
+    ...read,
     queryKey: disciplineQueryKeys.metadata(workspace?.id ?? "all", discipline),
     queryFn: inTime(() => disciplineService.metadata(workspace?.id ?? "all", discipline)),
     staleTime: 5 * MINUTE

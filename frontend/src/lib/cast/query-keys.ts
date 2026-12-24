@@ -11,9 +11,9 @@ export const castQueryKeys = {
   pinnedStyle: (workspaceId: KeyPart, tournamentId: KeyPart) =>
     ["cast", workspaceId, "pinned-style", tournamentId] as const,
   obs: (workspaceId: KeyPart) => ["cast", workspaceId, "obs"] as const,
-  /** One player's most played heroes in the community. */
-  heroes: (workspaceId: KeyPart, discipline: KeyPart, userId: KeyPart) =>
-    ["cast", workspaceId, "heroes", discipline, userId] as const,
+  /** One player's most played characters in the community. */
+  characters: (workspaceId: KeyPart, discipline: KeyPart, userId: KeyPart) =>
+    ["cast", workspaceId, "characters", discipline, userId] as const,
   /** The tournament's matches without their teams: enough to tell a final from a round. */
   rounds: (workspaceId: KeyPart, tournamentId: KeyPart) => ["cast", workspaceId, "rounds", tournamentId] as const,
   styles: (workspaceId: KeyPart) => ["cast", workspaceId, "styles"] as const,
