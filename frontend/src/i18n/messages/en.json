@@ -5064,6 +5064,30 @@
     }
   },
   "pickBan": {
+    "trial": {
+      "titleWith": "Trial match: {round}",
+      "note": "There’s no clock, and nothing is saved.",
+      "exit": "Leave trial match",
+      "team": "Team {side}",
+      "turn": "You’re playing for Team {side}",
+      "undo": "Undo move",
+      "restart": "Start over",
+      "winner": "Who won {map}?",
+      "map": "map {number}",
+      "finished": "Series finished",
+      "failed": "Couldn’t load the trial match",
+      "moveFailed": "Couldn’t apply that move",
+      "stopped": "The match can’t continue",
+      "problem": {
+        "not_configured": "No map or hero choices are set for this round.",
+        "maps_missing": "Add at least two maps to each map slot.",
+        "maps_short": "There aren’t enough maps for this series.",
+        "modes_short": "There aren’t enough different map modes for this series.",
+        "maps_banned_out": "Earlier bans left too few maps to choose from.",
+        "no_maps_left": "There are no maps left to choose from.",
+        "ruleset_invalid": "These rules can’t be played. Check the order of choices."
+      }
+    },
     "mixBans": {
       "none": "No bans",
       "label": "Hero bans",
@@ -5129,7 +5153,7 @@
       "teamsUnknownTitle": "Teams are not decided yet",
       "teamsUnknownHint": "This room opens once both teams of this match are known.",
       "slotCountMismatchTitle": "The pool does not cover this series",
-      "slotCountMismatchHint": "This match plays more rounds than the configured pool has slots. The organizer has to add the missing slots — waiting will not fix it.",
+      "slotCountMismatchHint": "This match plays more rounds than the configured pool can serve. The organizer has to extend it — waiting will not fix it.",
       "slotUnderfilledTitle": "A slot has too few candidates",
       "slotUnderfilledHint": "One of this match's slots has fewer than two candidates, so there is nothing to ban there. The organizer has to fill it before this room can open.",
       "notReadyTitle": "Waiting for both captains",
@@ -5628,284 +5652,432 @@
       }
     },
     "admin": {
-      "readOnly": "You do not have permission to change these rule sets.",
-      "loadFailed": "Unable to load the rule sets.",
-      "kindMap": "Map veto",
-      "kindHero": "Hero bans",
-      "tournamentLevel": "Whole tournament",
-      "scopeStage": "{stage} · all rounds",
-      "scopeStageRound": "{stage} · {round}",
-      "unknownStage": "Stage #{id}",
-      "catalogueEmpty": "Nothing matches that name.",
-      "pickerSearchLabel": "Name",
-      "roundHintLoading": "Checking the stage's planned bracket…",
-      "roundHintUnknown": "Rounds appear once the bracket is built or teams are wired into the stage.",
-      "inheritedPrefill": "Prefilled from {scope}. Saving stores these values as this scope's own.",
-      "sameAsScope": "Same as {scope}",
-      "inheritedValue": "{scope}: {value}",
-      "useInheritedValue": "Use that",
-      "poolSection": "What captains choose from",
-      "poolSectionHint": "The candidates a match draws on, and how they are grouped.",
-      "poolModesHint": "Modes can join the pool beside maps. Once it names a mode, a match's log is accepted only from one of the modes it names.",
-      "modeLabel": "Pool shape",
-      "modePool": "One shared pool",
-      "modeSlots": "One group per match",
-      "modeProgressive": "One shared pool, map by map",
-      "modePoolHint": "One pool and one run of steps for the whole series: captains ban and pick out of the same list.",
-      "modeSlotsHint": "A separate group of candidates for each match of the series, each banned down to one survivor on its own.",
-      "modeProgressiveHint": "One pool for the whole series, decided one match at a time: bans and the first map before match 1, then each next map after the previous match, out of what is left. Played maps drop out.",
-      "poolMapLabel": "Map pool",
-      "poolHeroLabel": "Hero pool",
-      "poolHint": "Order matters: it is the order the room lists candidates in.",
-      "poolAddMaps": "Add maps",
-      "poolAddHeroes": "Add heroes",
-      "searchMaps": "Search maps…",
-      "searchHeroes": "Search heroes…",
-      "poolRemove": "Remove {item}",
-      "poolSelectAllVisible": "Select all",
-      "poolClearVisible": "Clear",
-      "groupFilterLabel": "Filter by group",
-      "groupFilterAll": "All",
-      "groupFilterUngrouped": "Ungrouped",
-      "slotCountFromBracket": "One group per match of the series. The bracket has this scope playing up to {maps, plural, one {# match} other {# matches}}, so it has that many groups; a shorter series uses the first ones.",
-      "roundGroupsHint": "Every round of this stage with its own groups, straight from the bracket. Saving stores one rule set per round, so Round 1 can play different maps from Round 2.",
-      "roundsUnknownStageWide": "These groups apply to every round of the stage until the bracket names its rounds.",
-      "slotTitle": "Match {n}",
-      "slotReserve": "Reserve:",
-      "slotReserveAria": "Reserve for match {n}",
-      "slotReserveNone": "None",
-      "slotReserveHint": "Stands in if this match's candidates are all used up. It cannot be one of them.",
-      "rulesSection": "Sides",
-      "rulesSectionHint": "Who opens the pick-ban, and how that alternates down the series.",
-      "firstPickRule": "Round 1 opener",
-      "firstPickRuleHint": "How the opening side of round 1 is decided, before any result exists to react to. Later rounds follow the rotation below.",
-      "firstPickRuleValue": {
-        "higher_seed": "The higher seed opens"
-      },
-      "firstBanRotation": "Later rounds open with",
-      "firstBanRotationHint": {
-        "fixed": "The side that opened round 1 opens every round.",
-        "alternate": "The opening side flips every round, whatever the results.",
-        "result_winner_first": "The side that won the previous round opens the next one.",
-        "result_loser_first": "The side that lost the previous round opens the next one.",
-        "result_loser_choice": "The side that lost the previous round chooses who opens next; the room pauses until it answers."
-      },
-      "firstBanRotationValue": {
-        "fixed": "The same side every round",
-        "alternate": "Alternating sides",
-        "result_winner_first": "The previous winner",
-        "result_loser_first": "The previous loser",
-        "result_loser_choice": "The previous loser's choice"
-      },
-      "rulesTemplate": "The pool is empty, so this is a rules template: it saves, and narrower scopes open prefilled from it, but no room opens here until candidates are added.",
-      "validationTitle": "Fix these before saving",
-      "validation": {
-        "slotTooFewCandidates": "Match {slot} needs at least two candidates.",
-        "roundSlotTooFewCandidates": "Round {round}, match {slot} needs at least two candidates.",
-        "noPhases": "These rules have no phases, so no map would run anything.",
-        "phaseWithoutSteps": "Phase “{phase}” has no steps, so no map it covers would run anything."
-      },
-      "save": "Save rules",
-      "saved": "Rules saved",
+      "loadFailed": "Unable to load the map and ban rules.",
+      "saved": "Rules saved.",
       "saveFailed": "Unable to save the rules",
-      "deleted": "Rule set deleted",
-      "deleteFailed": "Unable to delete the rule set",
-      "scopeTreeLabel": "Scope",
-      "scopeState": {
-        "own": "overridden",
-        "template": "rules only",
-        "redundant": "same as above",
-        "inherited": "inherited",
-        "none": "no rules"
+      "emptyList": "The map list is empty: {scopes}. Choose maps or go back to the common rules.",
+      "unsaved": "Picks and bans already under way will not change.",
+      "conflict": "Someone else has changed the rules. Discard your changes to see theirs.",
+      "ready": {
+        "start": "Choose how teams pick maps and ban heroes, or take the rules of a past tournament.",
+        "noRounds": "Rounds appear together with the bracket. You can set the rules up beforehand.",
+        "checking": "Checking the rules…",
+        "nothingToPlay": "Teams play without map picks and without bans.",
+        "allReady": "All set: rooms will open in {count, plural, =1 {the only round} other {all # rounds}}.",
+        "someReady": "All set: rooms will open in {count} of {total} rounds.",
+        "andMore": "{rounds} and {count} more",
+        "everyRound": "every round",
+        "show": "Show",
+        "problem": {
+          "not_configured": "No rules chosen: {rounds}.",
+          "maps_missing": "Not enough maps: {rounds}.",
+          "maps_short": "The list has fewer maps than the match needs: {rounds}.",
+          "modes_short": "The list has fewer modes than the match has maps, and a mode may not repeat: {rounds}.",
+          "maps_banned_out": "Teams can ban every map too early: {rounds}. Add maps or let them come back.",
+          "no_maps_left": "Maps run out mid-match: {rounds}.",
+          "ruleset_invalid": "{kind, select, map {The map order} other {The ban order}} has an error: {rounds}."
+        }
       },
-      "step": {
-        "pool": "Pool",
-        "rules": "Rules",
-        "sides": "Sides"
+      "scope": {
+        "label": "Rules for",
+        "tournament": "the whole tournament",
+        "everyoneElse": "everyone else",
+        "add": "Separate rules",
+        "wholeStage": "Whole stage",
+        "remove": "Remove, play by the common rules",
+        "asCommon": "Same as everyone else. Change something to make them separate.",
+        "useCommon": "Back to the common ones"
       },
-      "stepsLabel": "Configuration steps",
-      "kindLabel": "Rules for",
-      "editingScope": "Editing scope: {scope}",
-      "overridesInherited": "Inherits from {scope} unless overridden here.",
-      "resetToInherited": "Reset to inherited",
-      "resetConfirmAction": "Remove the override",
-      "resetConfirmTitle": "Reset this scope to inherited rules?",
-      "resetConfirmDescription": "The rules saved for “{scope}” are removed, and its matches fall back to {source}.",
-      "pickScopeTitle": "Pick a scope",
-      "pickScopeHint": "Choose the tournament, a stage or a round on the left to see and edit the rules its matches play by.",
-      "rulesetInvalid": "The rules have {count, plural, one {# problem} other {# problems}} the engine refuses. Open the Rules step to see them."
+      "copy": {
+        "action": "Take from a past tournament",
+        "search": "Tournament name",
+        "nothing": "No such tournament.",
+        "done": "Took the rules of {name}. Check and save them.",
+        "failed": "Unable to take the rules"
+      },
+      "timer": {
+        "label": "Time per turn",
+        "seconds": "{count, plural, one {# second} other {# seconds}}",
+        "minutes": "{count, plural, one {# minute} other {# minutes}}",
+        "none": "No limit"
+      },
+      "opener": {
+        "hint": "The higher seed starts map 1.",
+        "value": {
+          "result_loser_first": "Who lost the last one",
+          "result_winner_first": "Who won the last one",
+          "alternate": "Teams take turns",
+          "fixed": "Always the higher seed",
+          "result_loser_choice": "The loser decides"
+        }
+      },
+      "maps": {
+        "title": "How maps are picked",
+        "presetText": "Ready-made rules you can adjust.",
+        "format": {
+          "rounds": {
+            "title": "Maps by round",
+            "text": "You set the maps of every round. Teams ban one at a time, the last one is played."
+          },
+          "loser": {
+            "title": "Loser picks",
+            "text": "The loser of a map picks the next one from a shared list."
+          },
+          "list": {
+            "title": "Bans from a shared list",
+            "text": "Before the match teams take turns banning and picking maps."
+          },
+          "own": {
+            "title": "Your own order",
+            "text": "Lay out the bans and picks yourself, turn by turn."
+          },
+          "none": {
+            "title": "No map picks",
+            "text": "Teams do not pick maps."
+          }
+        },
+        "opener": "Who bans first from map 2 on",
+        "noReturn": "A banned map does not come back",
+        "noReturnHint": "It is not offered again until the match ends.",
+        "start": {
+          "label": "First map",
+          "hint": "{start, select, veto {Teams take turns banning, the last map is played.} other {The higher seed picks it.}}",
+          "pick": "A pick right away",
+          "bans": "A ban each, then a pick",
+          "veto": "Bans down to the last"
+        },
+        "newMode": "No repeated modes",
+        "newModeHint": "Every next map is in a new mode."
+      },
+      "heroes": {
+        "title": "How heroes are banned",
+        "presetText": "Ready-made rules you can adjust.",
+        "format": {
+          "turns": {
+            "title": "Taking turns",
+            "text": "Teams take turns banning heroes before every map."
+          },
+          "blind": {
+            "title": "Blind",
+            "text": "Both teams ban at once and do not see each other's choice."
+          },
+          "anti": {
+            "title": "Against one-tricks",
+            "text": "From map 2 on teams ban a hero for every opposing player."
+          },
+          "protect": {
+            "title": "With protection",
+            "text": "A team first protects a hero from bans, then the bans start."
+          },
+          "own": {
+            "title": "Your own order",
+            "text": "Lay out the bans and protects yourself, turn by turn."
+          },
+          "none": {
+            "title": "No bans",
+            "text": "Teams play any hero."
+          }
+        },
+        "bans": "Bans per team",
+        "bansHint": "On every map.",
+        "otherRole": "Teams ban different roles",
+        "otherRoleHint": "If the first team banned a tank, the second bans damage or support.",
+        "oneOfRole": "No more than one hero per role",
+        "noRepeat": "A team cannot repeat its ban",
+        "noRepeatHint": "A team bans the same hero only once per match.",
+        "freshBans": "Bans of the previous map cannot be repeated",
+        "freshBansHint": "Otherwise one hero can stay banned the whole match.",
+        "opener": "Who bans first from map 2 on",
+        "antiTimerHint": "A team chooses {count, plural, one {# hero} other {# heroes}} in one turn, so give at least two minutes.",
+        "pool": {
+          "label": "Heroes",
+          "all": "All take part: {count}.",
+          "some": "{count} of {total} take part.",
+          "edit": "Change",
+          "title": "Heroes that can be banned",
+          "description": "Heroes you leave out cannot be banned."
+        }
+      },
+      "items": {
+        "all": "All",
+        "ungrouped": "Other",
+        "cancel": "Cancel",
+        "apply": "Choose {count}"
+      },
+      "pool": {
+        "title": "Map list",
+        "count": "{count} chosen",
+        "hint": "Teams ban and pick from these maps.",
+        "hintLoser": "The loser picks the next map from these.",
+        "hintModes": "Modes are for logs: mark a mode, and only logs of such games count."
+      },
+      "rounds": {
+        "title": "Maps by round",
+        "description": "Every map of the match needs at least two: teams ban one at a time, the last one is played.",
+        "autofill": "Fill in automatically",
+        "paste": "Paste a list",
+        "bestOf": "Best of {count}",
+        "map": "Map {number}",
+        "cell": "{round}, map {number}",
+        "empty": "Choose maps",
+        "oneMore": "Add one more",
+        "unknownMap": "Map #{id}",
+        "next": "Next map",
+        "done": "Done",
+        "pasteDialog": {
+          "title": "Paste maps as a list",
+          "description": "One line per map of the match, options separated by a comma or “/”. The first line goes to {round}. A line “Round 3” jumps to that round.",
+          "placeholder": "Round 1\nIlios / Nepal / Oasis\nKing's Row / Eichenwalde / Hollywood",
+          "found": "Found {count, plural, one {# map} other {# maps}}: {rounds}.",
+          "nothing": "No maps found.",
+          "unknown": "Not recognised: {names}. You can choose them in the table.",
+          "cancel": "Cancel",
+          "apply": "Paste",
+          "pasted": "{count, plural, one {# map} other {# maps}} pasted."
+        }
+      },
+      "example": {
+        "title": "How a match goes",
+        "round": "Example round",
+        "roundOption": "{round}, Bo{count}",
+        "another": "Another example",
+        "teamA": "<a></a>: the higher seed.",
+        "beforeMatch": "Before the match",
+        "map": "Map {number}",
+        "winner": "Won by",
+        "plays": "They play {map}",
+        "notNeeded": "Map {number} is not needed: the match is decided.",
+        "carried": "Still banned from the previous map:",
+        "left": "{banned} banned. Left: {roles}.",
+        "duration": "Picks and bans take up to {count, plural, one {# minute} other {# minutes}} per match.",
+        "noLimit": "Turns have no time limit.",
+        "try": "Trial match",
+        "noRules": "Choose how to play, and an example match appears here.",
+        "noRounds": "The example appears together with the bracket's rounds.",
+        "failed": "Unable to check the rules",
+        "broken": "A match cannot be played by these rules. Fix the error first.",
+        "otherRules": "This round plays by other rules.",
+        "openThem": "Open them",
+        "deadEnd": "The match stops here: {reason, select, maps_missing {this map needs at least two to choose from} other {{kind, select, map {the maps ran out} other {the heroes ran out}}}}.",
+        "turn": {
+          "ban": "bans",
+          "pick": "picks",
+          "protect": "protects",
+          "decider": "Left",
+          "side_pick": "picks the side",
+          "assign": "gets"
+        }
+      },
+      "words": {
+        "common": "Common rules",
+        "title": "Rules in words",
+        "copy": "Copy for Discord",
+        "copied": "Rules copied.",
+        "copyFailed": "Unable to copy. Select the text and copy it yourself.",
+        "pool": "Map list",
+        "timer": "Per turn: {time}.",
+        "noTimer": "Turns have no time limit.",
+        "opener": "The higher seed starts map 1, then {opener, select, result_loser_first {the loser of the previous map starts} result_winner_first {the winner of the previous map starts} alternate {teams take turns starting} result_loser_choice {the loser decides who starts} other {it keeps starting}}.",
+        "turn": "{actor, select, first {first team} second {second team} both {both teams} slot_1 {higher seed} slot_2 {lower seed} winner_prev {winner of the previous map} loser_prev {loser of the previous map} system {random draw} other {team}}: {action}{count, plural, =1 {} other { ×#}}",
+        "maps": {
+          "title": "Maps",
+          "none": "Teams do not pick maps.",
+          "rounds": "Every map of the match has its own options. Teams take turns banning one, the last one is played.",
+          "noReturn": "A banned map does not come back in this match.",
+          "loser": "{start, select, pick {The higher seed picks the first map.} bans {Each team bans a map, then the higher seed picks the first one.} other {Before the first map teams take turns banning, the last one is played.}} The loser of a map picks the next one.",
+          "newMode": "A mode does not repeat within a match.",
+          "list": "Before the match teams take turns banning and picking maps from a shared list."
+        },
+        "heroes": {
+          "title": "Hero bans",
+          "none": "Heroes are not banned.",
+          "turns": "Before every map teams take turns banning {count, plural, =1 {one hero} one {# hero} other {# heroes}} each.",
+          "blind": "Before every map teams ban {count, plural, =1 {one hero} one {# hero} other {# heroes}} each, at once and blind.",
+          "protect": "Before every map a team protects one hero from bans, then teams ban {count, plural, =1 {one hero} one {# hero} other {# heroes}} each.",
+          "anti": "On map 1 each team bans two heroes blind. From map 2 on a team bans a hero for every opposing player, and such a ban lasts two maps.",
+          "oneOfRole": "A team bans no more than one hero per role.",
+          "otherRole": "Teams ban heroes of different roles.",
+          "noRepeat": "A team bans the same hero only once per match.",
+          "freshBans": "Heroes banned on the previous map cannot be banned."
+        }
+      },
+      "validation": {
+        "noPhases": "The rules have no turns.",
+        "phaseWithoutSteps": "The rules “{phase}” have no turns."
+      }
     },
     "rules": {
-      "title": "Rules",
-      "hint": "Phases decide which steps run on which map; the first phase that matches wins.",
-      "presets": "Templates",
-      "validating": "Checking the rules…",
-      "inspector": "{phase} · {action}",
-      "closeInspector": "Close",
-      "anything": "anything",
-      "anyValue": "any",
-      "noParams": "No settings.",
-      "clearCondition": "Clear",
-      "leafUnknown": "condition",
-      "sameAsScope": "Same rules as {scope}",
-      "overridesScope": "Overrides the rules of {scope}",
-      "useInherited": "Use the inherited rules",
-      "timer": "Step timer",
-      "timerOff": "no limit",
-      "timerHint": "Seconds a step allows before the timeout policy fires. Empty means no limit. A step may override it.",
-      "onTimeoutLabel": "On timeout",
-      "onTimeout": {
-        "random_fill": "Fill at random",
-        "lock_draft": "Lock what is chosen",
-        "wait": "Wait for an admin"
+      "anything": "Any available map or hero",
+      "anyValue": "Any group",
+      "noParams": "No settings needed.",
+      "clearCondition": "Clear condition",
+      "leafUnknown": "Unknown condition",
+      "lane": {
+        "editorMenu": "Move order menu",
+        "split": "Different order from map 2",
+        "merge": "Same order on every map",
+        "add": "Add an order for other maps",
+        "menu": "Settings: {title}",
+        "when": "When to use this order",
+        "whenHint": "The first matching order is used. Without a condition, it matches every map.",
+        "pool": "Which maps or heroes are available",
+        "poolHint": "Only maps or heroes that match the condition are offered.",
+        "up": "Move up",
+        "down": "Move down",
+        "duplicate": "Duplicate order",
+        "remove": "Remove order",
+        "generator": {
+          "slot_veto": "The teams take turns banning maps from the group until one remains.",
+          "bracket": "Teams ban and pick maps from the list. The order depends on the series length and the number of maps."
+        }
       },
-      "onTimeoutHint": {
-        "random_fill": "Fills the missing choices at random and locks the step.",
-        "lock_draft": "Locks whatever the side already chose, even if it is nothing.",
-        "wait": "Nothing happens automatically; an admin unblocks the room."
+      "condition": {
+        "everyMap": "Every map",
+        "lastMap": "Last map",
+        "always": "Always",
+        "never": "Never",
+        "incomplete": "Condition not filled in yet",
+        "inSeries": "{maps} in a Bo{n} series",
+        "and": "and",
+        "or": "or",
+        "not": "Exclude: {value}",
+        "groups": "From groups: {values}",
+        "list": {
+          "map": "Maps: {values}",
+          "hero": "Heroes: {values}"
+        },
+        "map_index": {
+          "eq": "Map {n}",
+          "ne": "Any map except map {n}",
+          "ge": "Map {n} onwards",
+          "gt": "After map {n}",
+          "le": "Through map {n}",
+          "lt": "Before map {n}"
+        },
+        "best_of": {
+          "eq": "Bo{n} series",
+          "ne": "Any series except Bo{n}",
+          "ge": "Bo{n} or longer",
+          "gt": "Longer than Bo{n}",
+          "le": "Bo{n} or shorter",
+          "lt": "Shorter than Bo{n}"
+        },
+        "by": {
+          "any": "either team",
+          "self": "this team",
+          "opponent": "the opposing team"
+        },
+        "scope": {
+          "round": "on this map",
+          "series": "in this series",
+          "previous_round": "{n, plural, one {on the previous map} other {in the previous # maps}}"
+        },
+        "banned_by": {
+          "map": "Maps banned by {who} {when}",
+          "hero": "Heroes banned by {who} {when}"
+        },
+        "picked_by": {
+          "map": "Maps picked by {who} {when}",
+          "hero": "Heroes picked by {who} {when}"
+        },
+        "group_picked_by": {
+          "map": "Maps in a mode picked by {who} {when}",
+          "hero": "Heroes in a role picked by {who} {when}"
+        },
+        "group_banned_by": {
+          "map": "Maps in a mode banned by {who} {when}",
+          "hero": "Heroes in a role banned by {who} {when}"
+        }
+      },
+      "actors": {
+        "first": "Starts",
+        "second": "Goes second",
+        "both": "Both teams",
+        "slot_1": "Match team 1",
+        "slot_2": "Match team 2",
+        "other": "Assigned side",
+        "winner_prev": "Previous winner",
+        "loser_prev": "Previous loser",
+        "system": "Draw"
       },
       "action": {
         "ban": "Ban",
         "pick": "Pick",
         "protect": "Protect",
-        "decider": "Decider",
         "side_pick": "Side pick",
-        "assign": "Hero assignment"
-      },
-      "actors": {
-        "first": "Opener",
-        "second": "Second side",
-        "both": "Both sides",
-        "slot_1": "First team",
-        "slot_2": "Second team",
-        "other": "Chosen by an earlier step",
-        "winner_prev": "Winner of the previous map",
-        "loser_prev": "Loser of the previous map",
-        "system": "Engine"
-      },
-      "actorsHint": {
-        "first": "The side that opens this map, per the rotation on the Sides step.",
-        "second": "The other side of this map.",
-        "both": "Both sides act on the same step.",
-        "slot_1": "Always the team in slot 1 of the match, whatever the rotation says.",
-        "slot_2": "Always the team in slot 2 of the match, whatever the rotation says.",
-        "other": "The participation an earlier step of the round handed this role to.",
-        "winner_prev": "The winner of the previous map; the opener on the first map.",
-        "loser_prev": "The loser of the previous map; the opener on the first map.",
-        "system": "Nobody acts: the engine rolls this step itself."
+        "decider": "Deciding map",
+        "assign": "Assign heroes"
       },
       "summary": {
-        "open": "{count, plural, one {# item} other {# items}}",
-        "blind": "{count, plural, one {# blind} other {# blind}}",
-        "perTarget": "{count, plural, one {# per player} other {# per player}}",
-        "lifetimeMaps": "holds {count, plural, one {# map} other {# maps}}",
-        "lifetimeSeries": "holds all series"
-      },
-      "template": {
-        "ban_sequential": {
-          "label": "Sequential ban",
-          "hint": "One side bans one item, in turn."
-        },
-        "ban_blind": {
-          "label": "Simultaneous blind ban",
-          "hint": "Both sides ban at once; the choices stay private until everyone locks."
-        },
-        "ban_per_player": {
-          "label": "Ban per opponent player",
-          "hint": "Each ban names an opponent player and matches their role. The anti-one-trick shape."
-        },
-        "pick": {
-          "label": "Pick",
-          "hint": "One side picks the map this position plays."
-        },
-        "protect": {
-          "label": "Protect",
-          "hint": "One side makes an item unbannable."
-        },
-        "decider": {
-          "label": "Decider",
-          "hint": "The engine settles the last map from what is left."
-        },
-        "roulette": {
-          "label": "Roulette",
-          "hint": "The engine bans at random; nobody chooses."
-        }
-      },
-      "phase": {
-        "add": "Add phase",
-        "name": "Name of phase {n}",
-        "when": "Runs when",
-        "whenHint": "Which maps of the series this phase covers. Empty means every map.",
-        "poolFilter": "Pool",
-        "poolFilterHint": "Items that fail this never enter the map at all.",
-        "generator": "Generated order",
-        "generatorValue": {
-          "none": "Own steps",
-          "bracket": "Map veto from the pool",
-          "slot_veto": "Veto per map group"
-        },
-        "generatedHint": "The server builds this phase's steps from the pool and the series length.",
-        "noSteps": "No steps yet. Add one below.",
-        "reorder": "Reorder phase {n}",
-        "moveUp": "Move phase {n} up",
-        "moveDown": "Move phase {n} down",
-        "duplicate": "Duplicate phase {n}",
-        "actions": "Actions for phase {n}"
+        "blind": "blind",
+        "perTarget": "per player",
+        "lifetimeMaps": "{count, plural, one {for # map} other {for # maps}}",
+        "lifetimeSeries": "for the series"
       },
       "step": {
-        "action": "Action",
-        "actors": "Who acts",
-        "count": "Items per side",
-        "countHint": "How many items each acting side takes on this step.",
-        "min": "Required to lock",
-        "minAuto": "all of them",
-        "minHint": "Fewest items a side must choose before it can lock. Empty means all of them.",
+        "add": "Move",
+        "actors": "Who",
+        "firstStarts": "The team that opens this map.",
+        "action": "What",
+        "count": "How many",
+        "countHint": "How many maps or heroes a team chooses in this move.",
+        "more": "More settings",
+        "remove": "Remove move",
+        "left": "Move left",
+        "right": "Move right",
+        "reorder": "Drag move {n}",
+        "mixOnly": "This move can only run in a pickup mix.",
+        "captainsOnly": "Captains only",
+        "min": "Minimum to confirm",
+        "minAuto": "All",
+        "minHint": "Leave empty to require all choices.",
         "blind": "Blind",
-        "blindHint": "Drafts stay private until every acting side locks, then reveal together.",
-        "target": "Ban per opponent player",
-        "targetHint": "Each item names an opponent roster player it is banned for.",
-        "lifetime": "Ban lifetime, maps",
-        "lifetimeSeries": "rest of the series",
-        "lifetimeHint": "How many maps the ban stays active. 1 is this map only; empty is the rest of the series.",
-        "timer": "Timer override, s",
-        "timerInherit": "Inherited",
-        "timerHint": "Overrides the ruleset's step timer for this step alone.",
-        "onTimeout": "On timeout",
-        "onTimeoutInherit": "Inherited",
-        "disputeMax": "Disputes allowed",
-        "disputeHint": "Lets the other captain reopen this step once it is revealed, up to this many times.",
-        "eligible": "May be chosen",
-        "eligibleHint": "Which items this step may take. Empty means anything still available.",
-        "constraints": "Constraints",
-        "addConstraint": "Add constraint",
-        "noConstraints": "No constraints.",
-        "removeConstraint": "Remove the {constraint} constraint",
-        "reorder": "Reorder step {n}",
-        "moveUp": "Move step {n} up",
-        "moveDown": "Move step {n} down",
-        "duplicate": "Duplicate step {n}",
-        "actions": "Actions for step {n}"
+        "blindHint": "Choices stay hidden until both teams confirm.",
+        "target": "Per opposing player",
+        "targetHint": "Each choice names the opposing player it applies to.",
+        "lifetime": "How many maps the ban lasts",
+        "lifetimeSeries": "Rest of series",
+        "lifetimeHint": "One means this map only. Leave empty for the rest of the series.",
+        "timer": "Time for this move, s",
+        "timerInherit": "Use default",
+        "timerHint": "Leave empty to use the usual time limit.",
+        "onTimeout": "When time runs out",
+        "onTimeoutInherit": "Use default",
+        "disputeMax": "Allowed disputes",
+        "disputeHint": "After choices are revealed, the opponent can request another attempt.",
+        "eligible": "Allowed choices",
+        "eligibleHint": "Only a map or hero that matches the condition can be chosen.",
+        "constraints": "Choice limits",
+        "addConstraint": "Add limit",
+        "noConstraints": "No limits.",
+        "removeConstraint": "Remove limit: {constraint}"
       },
-      "constraint": {
-        "one_per_target": "One ban per player",
-        "max_per_group": "At most N per group",
-        "min_per_group": "At least N of a group"
+      "member": {
+        "next": "Next player in order",
+        "each": "Every player at once",
+        "any": "Any player without a hero"
+      },
+      "onTimeout": {
+        "random_fill": "Fill at random",
+        "lock_draft": "Confirm current choices",
+        "wait": "Wait for the organizer"
       },
       "leaf": {
         "map_index": "Map number",
         "best_of": "Series length",
         "is_last_map": "Last map of the series",
-        "item_in": "One of these items",
-        "item_group": "Item group",
+        "item_in": "One of the named maps or heroes",
+        "item_group": "Hero role or map mode",
         "target_role_match": "Matches the player's role",
         "banned_by": "Already banned",
         "picked_by": "Already picked",
-        "group_picked_by": "Its mode was already played"
+        "group_picked_by": "Role or mode already picked",
+        "group_banned_by": "Role or mode already banned"
       },
       "param": {
         "op": "Comparison",
         "value": "Value",
-        "item_ids": "Items",
+        "item_ids": "Maps or heroes",
         "groups": "Groups",
         "group": "Group",
         "by": "By whom",
@@ -5924,88 +6096,8 @@
           "series": "the whole series",
           "round": "this map",
           "previous_round": "the previous maps",
-          "step": "this step"
+          "step": "on this move"
         }
-      },
-      "issue": {
-        "blind_system": "The engine cannot act blind.",
-        "condition_invalid": "This condition is not valid.",
-        "condition_too_deep": "This condition nests too deeply.",
-        "condition_too_large": "This condition has too many nodes.",
-        "constraint_requires_target": "This constraint only works on a step that bans per opponent player.",
-        "count_range": "Items per side must be between 1 and 20.",
-        "decider_actors": "A decider is always resolved by the engine.",
-        "decider_count": "A decider settles exactly one map.",
-        "decider_duplicate": "Only one decider is allowed.",
-        "decider_map_only": "A decider only exists in a map veto.",
-        "decider_not_last": "The decider has to be the last step.",
-        "dispute_range": "Disputes allowed must be between 0 and 5.",
-        "duplicate_phase_id": "Two phases share an id.",
-        "duplicate_step_id": "Two steps share an id.",
-        "generator_map_only": "A generated order only exists in a map veto.",
-        "generator_requires_pool_mode": "The map veto generator needs one shared pool.",
-        "generator_requires_slots_mode": "The group veto generator needs map groups or a map-by-map pool.",
-        "generator_with_steps": "A generated phase cannot carry its own steps.",
-        "invalid_id": "Ids may use a-z, 0-9, - and _, up to 32 characters.",
-        "invalid_param": "This setting's value is not allowed.",
-        "leaf_context": "This condition cannot be used here.",
-        "leaf_kind": "This condition does not apply to this kind of pick-ban.",
-        "leaf_relative_in_pool": "A pool filter cannot depend on which side is acting.",
-        "leaf_requires_target": "This condition needs a step that bans per opponent player.",
-        "lifetime_ban_only": "Only a ban has a lifetime.",
-        "lifetime_range": "A ban lifetime is at least one map.",
-        "map_phase_without_pick": "This phase never settles a map: add a pick or a decider.",
-        "min_range": "The lock minimum must be between 0 and the items per side.",
-        "missing_param": "This setting is required.",
-        "name_too_long": "A phase name is at most 64 characters.",
-        "param_range": "This value is outside the allowed range.",
-        "phase_without_steps": "This phase has no steps.",
-        "phases_empty": "The rules need at least one phase.",
-        "target_action": "Only a ban can be made per opponent player.",
-        "target_hero_only": "Only hero bans can target a player.",
-        "target_system": "The engine cannot ban per opponent player.",
-        "timer_range": "A timer must be at least 5 seconds.",
-        "unknown_constraint": "Unknown constraint.",
-        "unknown_group": "Unknown group.",
-        "unknown_leaf": "Unknown condition.",
-        "unknown_param": "Unknown setting.",
-        "map_not_covered": "No phase covers this map of the series.",
-        "previous_round_on_first_map": "There is no previous map on map 1, so this falls back to the opener.",
-        "group_nearly_exhausted": "This group can be banned down to almost nothing.",
-        "progressive_map_only": "A map-by-map pool exists for maps only: heroes are banned per map anyway.",
-        "progressive_phase_one_map": "In a map-by-map pool every phase settles exactly one map: one pick or one decider.",
-        "phase_needs_map_by_map": "This phase only plays from map 2 on, but «One shared pool» settles the whole series in one run of the map-1 steps, so the room closes after the first pick. Choose «One shared pool, map by map».",
-        "pool_exhausted": "The pool runs out before the series ends: add maps or ban fewer."
-      },
-      "preset": {
-        "hero_classic": "Classic: one ban each",
-        "hero_protect_ban": "Protect, then bans",
-        "hero_blind_2": "Two blind bans each",
-        "hero_role_bans": "Three blind bans, one per role",
-        "hero_anti_one_trick": "Anti-one-trick (tournament)",
-        "map_bracket": "Standard map veto",
-        "map_slot_veto": "Veto per map group",
-        "map_by_map": "Map by map: one ban each, then the loser picks",
-        "map_veto_loser_new_mode": "Ban down to one map, then the loser picks a map of a new mode",
-        "lol_side_selection": "Side selection: higher seed, then previous loser",
-        "deadlock_hero_bans": "Two bans each, A-B-A-B",
-        "marvel_rivals_mrc_ban_lock": "MRC: six bans, four locks, winner bans first",
-        "valorant_vct_bo1": "VCT Bo1: six bans, side, decider",
-        "lol_draft": "Draft: bans and picks by position",
-        "lol_captains": "Draft: captains pick, then assign",
-        "deadlock_bans_pick": "Two bans each, then everyone picks at once",
-        "deadlock_bans_pick_turns": "Two bans each, then picks in turn",
-        "deadlock_two_phase_draft": "Ban, three picks, ban, three picks"
-      },
-      "preview": {
-        "title": "Over the series",
-        "bestOf": "Bo{bestOf}",
-        "map": "Map {n}",
-        "noPhase": "No phase covers this map.",
-        "bans": "{added} new bans, {active} active · {steps, plural, one {# step} other {# steps}}",
-        "remaining": "{group}: {count} left",
-        "failed": "The preview is unavailable right now.",
-        "phase": "Phase {n}"
       },
       "json": {
         "export": "Copy JSON",
@@ -6013,10 +6105,81 @@
         "import": "Paste JSON",
         "importTitle": "Paste rules",
         "importHint": "Replaces the whole rule set with the pasted one.",
-        "importFailed": "That is not a rule set. Expected JSON with \"version\": 2 and a list of phases.",
+        "importFailed": "Could not read the rules. Paste JSON copied from the move order menu.",
         "cancel": "Cancel",
-        "apply": "Replace"
+        "apply": "Replace",
+        "copyManual": "Copy the text from the field below."
       },
+      "issue": {
+        "blind_system": "A random draw cannot be blind.",
+        "condition_invalid": "Fix the condition or clear it.",
+        "condition_too_deep": "Too many groups are nested inside this condition. Combine some groups.",
+        "constraint_requires_target": "This limit needs a ban per opposing player.",
+        "count_range": "Choose between 1 and 20 maps or heroes per move.",
+        "decider_actors": "The draw decides the last map, not a team.",
+        "decider_count": "The draw must settle exactly one map.",
+        "decider_duplicate": "Keep just one deciding-map move in this order.",
+        "decider_map_only": "A deciding map is only available in map selection.",
+        "decider_not_last": "Put the deciding map last in the order.",
+        "dispute_range": "Allow between 0 and 5 disputes per move.",
+        "duplicate_phase_id": "Two orders share an ID. Give them different IDs in the JSON.",
+        "duplicate_step_id": "Two moves share an ID. Give them different IDs in the JSON.",
+        "generator_map_only": "Automatic veto orders are for maps only.",
+        "generator_requires_pool_mode": "This veto needs one shared map list.",
+        "generator_requires_slots_mode": "This veto needs a separate choice for each map in the series.",
+        "generator_with_steps": "Choose either an automatic order or individual moves, not both.",
+        "invalid_id": "Use 1–32 lowercase letters, digits, hyphens or underscores for the move or order ID.",
+        "invalid_param": "Choose a valid value for this condition or limit.",
+        "leaf_context": "This condition does not apply here. Choose another.",
+        "leaf_kind": "This condition does not apply to this kind of map or hero choice.",
+        "leaf_relative_in_pool": "A shared list cannot depend on whose turn it is.",
+        "leaf_requires_target": "This condition needs a ban per opposing player.",
+        "lifetime_ban_only": "Only bans have a duration.",
+        "lifetime_range": "A ban lasts at least one map. Leave its duration empty for the rest of the series.",
+        "map_phase_without_pick": "Add a pick or a draw to settle a map.",
+        "min_range": "The minimum to confirm must be between zero and the number of choices in the move.",
+        "missing_param": "Fill in the required field for this condition or limit.",
+        "name_too_long": "Shorten the order name to 64 characters.",
+        "param_range": "The value is outside the range allowed for this condition or limit.",
+        "phase_too_large": "Too many moves, conditions and limits for one map. Keep at most 60 in all.",
+        "phase_without_steps": "Add at least one move to this order.",
+        "phases_empty": "Add a move order.",
+        "target_action": "Only a hero ban, pick or protection can name an opposing player.",
+        "target_hero_only": "Only a hero ban can name an opposing player.",
+        "target_system": "A team must make the ban that names an opposing player.",
+        "timer_range": "Allow at least 5 seconds for a move or leave the time limit empty.",
+        "unknown_constraint": "This limit is not recognized. Choose another.",
+        "unknown_group": "This game has no such role or mode.",
+        "unknown_leaf": "This condition is not recognized. Choose another.",
+        "unknown_param": "Remove the unrecognized setting from this condition or limit.",
+        "map_not_covered": "Some maps have no matching move order.",
+        "previous_round_on_first_map": "There is no previous winner or loser on map 1. The opening team acts instead.",
+        "progressive_map_only": "Choosing one map at a time does not apply to heroes.",
+        "progressive_phase_one_map": "Settle exactly one map at a time with a single pick or draw.",
+        "phase_needs_map_by_map": "This order starts after map 1. Select maps one at a time instead of deciding the entire series at once.",
+        "mix_only": "Individual player picks and hero assignments are only available in pickup mixes.",
+        "member_pick_only": "An individual player can only pick a hero.",
+        "member_count": "Each player picks exactly one hero per move.",
+        "member_system": "A player pick cannot be made by a draw.",
+        "captains_only_member": "Only a pick on behalf of a player can be restricted to captains.",
+        "assign_hero_only": "Captains can assign heroes only.",
+        "assign_actors": "Both captains assign heroes to their own team.",
+        "assign_open": "Hero assignments are open and cannot name an opposing player.",
+        "pick_blind": "Hero picks cannot be blind.",
+        "pick_uniqueness_unsupported": "This game allows the same hero on both teams, so hero picks are unavailable.",
+        "actors_unknown_side": "This game does not have that side.",
+        "actors_slot_unseated": "There is no team in this seat in the match.",
+        "actors_side_unassigned": "Add a side pick before this side takes a turn.",
+        "side_pick_unsupported": "Side selection is not available for this match.",
+        "side_pick_count": "Choose exactly one side per move.",
+        "side_pick_actors": "A team must pick its side.",
+        "side_pick_blind": "A side pick must be open.",
+        "side_pick_target": "A side pick cannot name an opposing player.",
+        "ruleset_too_large": "These rules are too long. Keep fewer orders.",
+        "schema_invalid": "Could not read the rules. Check the fields and values in the JSON."
+      },
+      "issueAt": "Order {lane}, move {move}",
+      "issueLane": "Order {lane}",
       "builder": {
         "logicGroup": "Logic",
         "leafGroup": "Conditions",
@@ -6034,9 +6197,34 @@
         "leafTypeLabel": "Condition type for condition {path}",
         "leafFieldLabel": "{field} for {leaf} condition {path}"
       },
-      "rowMenu": {
-        "lastPhase": "A ruleset needs at least one phase.",
-        "remove": "Delete"
+      "constraint": {
+        "one_per_target": "One ban per player",
+        "max_per_group": "At most N per group",
+        "min_per_group": "At least N of a group"
+      },
+      "preset": {
+        "hero_classic": "Classic: one ban each",
+        "hero_protect_ban": "Protect, then bans",
+        "hero_blind_2": "Two blind bans each",
+        "hero_role_bans": "Three blind bans, one per role",
+        "hero_anti_one_trick": "Anti-one-trick (tournament)",
+        "map_bracket": "Standard map veto",
+        "map_slot_veto": "Veto per map group",
+        "map_by_map": "Map by map: one ban each, then the loser picks",
+        "map_loser_new_mode": "The loser picks a map of a new mode",
+        "lol_side_selection": "Side selection: higher seed, then previous loser",
+        "deadlock_hero_bans": "Two bans each, A-B-A-B",
+        "marvel_rivals_mrc_ban_lock": "MRC: six bans, four locks, winner bans first",
+        "valorant_vct_bo1": "VCT Bo1: six bans, side, decider",
+        "lol_draft": "Draft: bans and picks by position",
+        "lol_captains": "Draft: captains pick, then assign",
+        "deadlock_bans_pick": "Two bans each, then everyone picks at once",
+        "deadlock_bans_pick_turns": "Two bans each, then picks in turn",
+        "deadlock_two_phase_draft": "Ban, three picks, ban, three picks"
+      },
+      "items": {
+        "choose": "Choose",
+        "hint": "Mark the maps or heroes the condition is about."
       }
     }
   },
@@ -10996,7 +11184,7 @@
         "roster": "Roster shape",
         "registration": "Registration",
         "admission": "Admission",
-        "preGame": "Pre-game phase",
+        "preGame": "Maps and bans",
         "reportForm": "Match report form",
         "links": "Links",
         "challonge": "Challonge",
@@ -11460,7 +11648,7 @@
       }
     },
     "screenDescriptions": {
-      "preGame": "Map veto and hero pick/ban per scope. Child scopes inherit until overridden."
+      "preGame": "How teams pick maps and ban heroes before every map."
     },
     "logsExtra": {
       "titleHint": "{filename}\\n{source} by {uploader}{attempts, plural, =0 {} other {\\n# processing attempts}}",
@@ -11912,7 +12100,9 @@
       "achievementsEvaluated": "Achievements evaluated",
       "achievementsDetail": "{status, select, not_configured {No enabled rules} none {Not evaluated yet} queued {Evaluation queued} running {Evaluating} partial {Some rules failed} failed {Last run failed} other {Not evaluated yet}}",
       "standingsRecalculated": "Standings recalculated",
-      "standingsQueued": "Recalculation queued"
+      "standingsQueued": "Recalculation queued",
+      "mapsAndBans": "Maps and bans",
+      "roundsBlocked": "{count, plural, one {# round will not open} other {# rounds will not open}}"
     }
   },
   "adminAccess": {
@@ -14527,8 +14717,8 @@
     },
     "pregame": {
       "noRooms": "No pre-game rooms",
-      "setup": "Set up the pre-game phase",
-      "setupText": "No pre-game rooms. Add a map-veto or hero-ban rule in Settings › Pre-game.",
+      "setup": "Set up maps and bans",
+      "setupText": "No pre-game rooms. Choose how teams pick maps and ban heroes in Settings › Maps and bans.",
       "search": "Search match or team",
       "empty": "No room matches this filter.",
       "match": "Match",
@@ -14633,7 +14823,7 @@
       "breadcrumbRules": "Rules & scoring",
       "breadcrumbPrizes": "Prizes and sponsors",
       "breadcrumbSchedule": "Schedule",
-      "breadcrumbPreGame": "Pre-game phase",
+      "breadcrumbPreGame": "Maps and bans",
       "breadcrumbReportForm": "Match report form",
       "breadcrumbLinks": "Links",
       "breadcrumbChallonge": "Challonge",
@@ -15009,6 +15199,7 @@
         "pick_ban_config_delete": "Pick/ban config deleted",
         "pick_ban_config_upsert": "Pick/ban config saved",
         "pick_ban_elect_opener": "Pick/ban opener overridden",
+        "pick_ban_rules_save": "Tournament pick/ban rules saved",
         "pick_ban_session_reset": "Pick/ban session reset",
         "player_sub_role_delete": "Sub-role deactivated",
         "registration_approve": "Registration approved",

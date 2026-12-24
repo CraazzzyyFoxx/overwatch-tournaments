@@ -6,10 +6,8 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { notify } from "@/lib/notify";
 import adminService from "@/services/admin.service";
-import pickBanService, {
-  type PickBanActionInput,
-  type PickBanSubmitInput
-} from "@/services/pickBan.service";
+import type { PickBanActionInput, PickBanSubmitInput } from "@/services/pickBan.service";
+import { usePickBanApi } from "./pick-ban-api";
 import type {
   PickBanAction,
   PickBanKind,
@@ -152,6 +150,7 @@ export function usePickBanController({
 }>): PickBanController {
   const t = useTranslations("pickBan.room");
   const queryClient = useQueryClient();
+  const pickBanService = usePickBanApi();
 
   const step = state.current_step;
   const viewerTeamId = state.viewer_team_id;
@@ -244,6 +243,7 @@ export function usePickBanController({
     onSuccess: (next) => queryClient.setQueryData(queryKey, next),
     onError: (error) => {
       // The optimistic tray is wrong now; the server's answer is the truth.
+      savedRef.current = null;
       setLocalDraft(null);
       notify.apiError(error, { title: t("draft.saveFailed") });
     }

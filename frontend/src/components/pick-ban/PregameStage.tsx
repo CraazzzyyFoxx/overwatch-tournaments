@@ -32,7 +32,7 @@ import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import type { PregameLoopState, PregamePhase, PregameSeriesMap } from "./pregameRoom.model";
 
 interface PregameStageProps {
-  encounter: Encounter;
+  encounter: Encounter | Pick<Encounter, "teams" | "best_of" | "name" | "result_status">;
   loop: PregameLoopState;
   /** The kind in play: its state carries the step on the clock. */
   kind: PickBanKind;
@@ -61,7 +61,8 @@ interface PregameStageProps {
   /** A scrim belongs to no tournament a reader could open. */
   scrim: boolean;
   /** The page the room was opened from. */
-  returnTo: string;
+  returnTo?: string;
+  backdrop?: boolean;
 }
 
 interface PregameStageItem {
@@ -83,33 +84,40 @@ export function PregameStage(props: Readonly<PregameStageProps>) {
   const picture =
     playing?.picture ??
     [...series].reverse().find((map) => map.item?.image_path)?.item?.image_path ??
-    encounter.tournament?.cover_image_url;
+    ("tournament" in encounter ? encounter.tournament?.cover_image_url : null);
 
   return (
     <>
-      <ObjectBackdrop src={picture} kind="field" />
-      <header data-over-art="" className="grid grid-cols-[minmax(0,1fr)] gap-4">
-        <div className={cn(HEADER_TOP, "flex-nowrap")}>
-          <div className="flex min-w-0 items-center gap-x-2 gap-y-1 text-ui md:flex-wrap text-[color:var(--aqt-fg-muted)]">
-            <BackLink href={returnTo} className="me-2">
-              {t("back")}
-            </BackLink>
-            {scrim ? (
-              <>
-                <span className="min-w-0 truncate font-semibold text-[color:var(--aqt-fg)]">
-                  {encounter.name}
-                </span>
-                <span aria-hidden className="opacity-45">
-                  ·
-                </span>
-                {tMatch("bestOfShort", { count: encounter.best_of })}
-              </>
-            ) : (
-              <EncounterCrumbs encounter={encounter} compact />
-            )}
+      {props.backdrop !== false && <ObjectBackdrop src={picture} kind="field" />}
+      <header
+        data-over-art={props.backdrop !== false ? "" : undefined}
+        className="grid grid-cols-[minmax(0,1fr)] gap-4"
+      >
+        {(returnTo || actions || scrim || "tournament" in encounter) && (
+          <div className={cn(HEADER_TOP, "flex-nowrap")}>
+            <div className="flex min-w-0 items-center gap-x-2 gap-y-1 text-ui md:flex-wrap text-[color:var(--aqt-fg-muted)]">
+              {returnTo && (
+                <BackLink href={returnTo} className="me-2">
+                  {t("back")}
+                </BackLink>
+              )}
+              {scrim ? (
+                <>
+                  <span className="min-w-0 truncate font-semibold text-[color:var(--aqt-fg)]">
+                    {encounter.name}
+                  </span>
+                  <span aria-hidden className="opacity-45">
+                    ·
+                  </span>
+                  {tMatch("bestOfShort", { count: encounter.best_of })}
+                </>
+              ) : (
+                "tournament" in encounter && <EncounterCrumbs encounter={encounter} compact />
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">{actions}</div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">{actions}</div>
-        </div>
+        )}
         <h1 className="sr-only">
           {`${t("title")}: ${tMatch("detail.heroTitle", { first: one?.name ?? t("tbd"), second: two?.name ?? t("tbd") })}`}
         </h1>
@@ -123,7 +131,7 @@ export function PregameStage(props: Readonly<PregameStageProps>) {
         >
           {official || loop.phase === "done" ? (
             <p className="text-center text-caption text-[color:var(--aqt-fg-muted)] md:text-body">
-              {t("stage.over")}
+              {(loop.phase === "done" ? props.notice?.title : null) ?? t("stage.over")}
             </p>
           ) : null}
         </SeriesBoard>

@@ -41,8 +41,10 @@ export function PickBanPanel({
   itemsById,
   isAdmin,
   adminPanel,
-  previousMatchId
+  previousMatchId,
+  trialControls
 }: Readonly<{
+  trialControls?: React.ReactNode;
   kind: PickBanKind;
   encounterId: number;
   encounter: PickBanBoardEncounter;
@@ -274,8 +276,9 @@ export function PickBanPanel({
       </div>
 
       {isSessionActive(session) ? (
-        <div className={commits ? undefined : "lg:hidden"}>
+        <div className={cn(!commits && "lg:hidden", trialControls && "sticky bottom-0 z-30")}>
           <PickBanCommandBar
+            placement={trialControls ? "inline" : "page"}
             state={state}
             teamName={teamName}
             captainAction={state.is_complete ? null : captainAction}
@@ -326,6 +329,7 @@ export function PickBanPanel({
         kind={kind}
         encounterId={encounterId}
         open={showElectOpener}
+        trialControls={trialControls}
         seats={seats}
         queryKey={queryKey}
       />

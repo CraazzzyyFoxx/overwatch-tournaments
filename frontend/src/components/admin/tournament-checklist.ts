@@ -224,6 +224,19 @@ export function buildChecklist(
       state: !setupAccess ? "no-access" : (readiness.stages_total ?? 0) > 0 ? "done" : "todo",
       href: stagesHref
     });
+    // The dashboard's cards do not carry the verdict, and stay silent about it.
+    if (!matchAccess || readiness.pregame_configured != null) {
+      const blocked = readiness.pregame_rounds_blocked ?? 0;
+      const warn = readiness.pregame_configured === true && blocked > 0;
+      items.push({
+        key: "pregame",
+        phase: "bracket",
+        label: t("mapsAndBans"),
+        state: !matchAccess ? "no-access" : !readiness.pregame_configured ? "todo" : warn ? "warn" : "done",
+        detail: matchAccess && warn ? t("roundsBlocked", { count: blocked }) : undefined,
+        href: `${ctx.basePath}/settings/pre-game`
+      });
+    }
   }
   if (during("live", "live")) {
     items.push({

@@ -31,7 +31,7 @@ import type {
 import { pickedItemsInOrder } from "@/components/pick-ban/pick-ban-model";
 
 import { PregameRoom } from "./PregameRoom";
-import { derivePregameLoop } from "./pregameRoom.model";
+import { derivePregameLoop } from "@/components/pick-ban/pregameRoom.model";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -682,6 +682,19 @@ describe("closed-door copy", () => {
 });
 
 describe("phase selection", () => {
+  it.each(["map", "hero"] as const)("keeps %s open for an opener election after a confirmed game", (kind) => {
+    const waiting = readyState({
+      session: session({ kind, status: "completed", awaiting_choice: true, pending_chooser_team_id: AWAY }),
+      is_complete: true,
+      pool: [entry({ round: 1, status: kind === "hero" ? "banned" : "picked" })],
+      games: [confirmed(1, 21, 1, 0)]
+    });
+    const off = unavailableState("not_configured", { [HOME]: true, [AWAY]: true });
+    const map = kind === "map" ? waiting : { ...off, games: waiting.games };
+    const hero = kind === "hero" ? waiting : off;
+    expect(derivePregameLoop({ ...encounter(), teams: seats(1, 0) }, map, hero).phase).toBe(kind);
+  });
+
   it.each([
     { bestOf: 2, home: 1, away: 0, phase: "report" },
     { bestOf: 2, home: 1, away: 1, phase: "done" },
