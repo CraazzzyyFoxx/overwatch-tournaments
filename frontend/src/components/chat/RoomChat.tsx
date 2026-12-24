@@ -3,10 +3,11 @@
 import { ArrowUp, MessageCircle, MessageCircleDashed, ShieldOff, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, type KeyboardEvent } from "react";
 
 import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { CountBadge } from "@/components/ui/count-badge";
 import { Dock } from "@/components/ui/dock";
 import {
   ContextMenu,
@@ -19,6 +20,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ApiError } from "@/lib/api/error";
 import type { ChatRoomDescriptor } from "@/lib/realtime/chat-rooms";
 import { notify } from "@/lib/notify";
@@ -32,6 +34,7 @@ import {
   ConversationScrollButton
 } from "./conversation";
 import { Message, MessageAvatar, MessageContent, MessageGroup, MessageHeader } from "./message";
+import { markMessagesSeen, useSeenMessageId } from "./seen-messages";
 import { MAX_CHAT_LENGTH, useRoomChat } from "./useRoomChat";
 
 /** Show the counter only once the cap is in sight. */
@@ -42,6 +45,9 @@ const COUNTER_AT = 50;
  * an hour of conversation.
  */
 const STREAK_GAP_MS = 5 * 60 * 1000;
+
+/** In a shorter window (a laptop, Full HD, a phone) the open panel lies over what the captain picks from. */
+const TALL_WINDOW_QUERY = "(min-height: 1300px)";
 
 /**
  * Consecutive messages from one author, in order, as the rows a `MessageGroup`
@@ -88,7 +94,7 @@ export function RoomChat({
   defaultOpen = true
 }: Readonly<{
   room: ChatRoomDescriptor;
-  /** Open on arrival. A room whose own layout fills the viewport passes `false`. */
+  /** Open on arrival in a tall window. A room whose own layout fills the viewport passes `false`. */
   defaultOpen?: boolean;
 }>) {
   const t = useTranslations("chat");
@@ -97,12 +103,27 @@ export function RoomChat({
   const { messages, settings, viewer, mutes, visible, send, remove, setVisibility, mute, unmute } =
     useRoomChat(room);
   const [draft, setDraft] = useState("");
+  const isTallWindow = useMediaQuery(TALL_WINDOW_QUERY);
+  /** `null` until the reader opens or folds the panel themselves. */
+  const [chosenOpen, setChosenOpen] = useState<boolean | null>(null);
+  const open = chosenOpen ?? (defaultOpen && isTallWindow);
+  const seenId = useSeenMessageId(room.topic);
+  const newestId = messages.at(-1)?.id ?? 0;
   const inputId = useId();
   const hintId = useId();
   const counterId = useId();
   const switchId = useId();
 
+  useEffect(() => {
+    if (open) markMessagesSeen(room.topic, newestId);
+  }, [open, newestId, room.topic]);
+
   if (!visible || viewer == null || settings == null) return null;
+
+  const unread = open
+    ? 0
+    : messages.filter((message) => message.id > seenId && message.auth_user_id !== user?.id).length;
+  const unreadText = unread > 0 ? t("unread", { count: unread }) : null;
 
   const trimmed = draft.trim();
   const remaining = MAX_CHAT_LENGTH - draft.length;
@@ -142,16 +163,21 @@ export function RoomChat({
   const applyMute = (authUserId: number, minutes: number | null) =>
     mute.mutate({ authUserId, minutes }, { onError: () => notify.error(t("muteFailed")) });
 
-  return (
+  const panel = (
     <Dock
       title={t("title")}
       icon={<MessageCircle className="size-4" aria-hidden />}
       hideLabel={t("hide")}
-      // Open on arrival by default, unlike the broadcast dock: everyone this
-      // room lets read is IN the room, and a captain who has to find the chat
-      // before the opponent's "ready?" reaches them is worse off than before
-      // it floated.
-      defaultOpen={defaultOpen}
+      open={open}
+      onOpenChange={setChosenOpen}
+      // Everyone this room lets read is IN the room: folded, the pill still has
+      // to tell a captain that the opponent wrote "ready?".
+      badge={
+        <>
+          <span className="sr-only">{unreadText}</span>
+          <CountBadge count={unread} />
+        </>
+      }
       // Only an organizer sees the switch, and only they can act on it: the
       // server re-authorizes every live subscriber when it flips.
       actions={
@@ -403,5 +429,15 @@ export function RoomChat({
         )}
       </div>
     </Dock>
+  );
+
+  return (
+    <>
+      {/* The open transcript announces itself (`role="log"`); folded, this does. */}
+      <p role="status" className="sr-only">
+        {unreadText}
+      </p>
+      {panel}
+    </>
   );
 }

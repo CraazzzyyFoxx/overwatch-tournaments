@@ -15,6 +15,8 @@ import {
 
 const bar = (page: Page) => page.getByRole("region", { name: "Pick-ban command bar" });
 const chat = (page: Page) => page.getByRole("complementary", { name: "Room chat" });
+/** Folded on arrival in every project's window; its name goes on with the count of new messages. */
+const chatPill = (page: Page) => page.getByRole("button", { name: "Room chat" });
 /** What a side owes the room, under its name on the scoreboard. */
 const seatState = (page: Page, seat: Seat) => page.locator(`[data-seat-state="${seat.slot}"]`);
 const seriesMaps = (page: Page) => page.getByRole("list", { name: "Maps of this series" }).locator("[data-series-map]");
@@ -67,8 +69,6 @@ test("two captains: readiness and the map veto stay in sync over the WebSocket",
   const second = first === room.a ? room.b : room.a;
   const [pFirst, pSecond] = first === room.a ? [pa, pb] : [pb, pa];
   const topicsSecond = first === room.a ? topicsB : topicsA;
-  // Hide the chat so it can't sit over the map pool; the dock test covers the controls with it open.
-  for (const page of [pa, pb]) await chat(page).getByRole("button", { name: "Hide the chat" }).click();
 
   await expect(now(pFirst)).toContainText("Your turn");
   await expect(pFirst.getByRole("heading", { name: "Which map do you ban?" })).toBeVisible();
@@ -121,7 +121,7 @@ test("a spectator watches the room read-only", async ({ adminApi, makeUser, brow
     await expect(now(anon)).not.toContainText("Your turn");
     await expect(anon.getByRole("button", { name: "I'm ready" })).toHaveCount(0);
     await expect(anon.getByRole("button", { name: "Organizer panel" })).toHaveCount(0);
-    await expect(chat(anon), "a pre-game chat is closed to spectators by default").toHaveCount(0);
+    await expect(chatPill(anon), "a pre-game chat is closed to spectators by default").toHaveCount(0);
 
     // The spectator's board follows the captains live.
     await act(first === room.a ? room.b.captain : room.a.captain, room.encounterId, "map", m2.id, "ban");
@@ -130,7 +130,7 @@ test("a spectator watches the room read-only", async ({ adminApi, makeUser, brow
     // Opened by staff, the chat reads but never writes.
     await adminApi.patch(`/api/v1/encounters/${room.encounterId}/chat/settings`, { spectators_can_read: true });
     await waitForRoom(anon, room);
-    await expect(chat(anon)).toBeVisible();
+    await chatPill(anon).click();
     await expect(chat(anon)).toContainText("Read-only — only captains and organizers write here.");
     await expect(chat(anon).getByRole("textbox", { name: "Message to the room" })).toHaveCount(0);
   } finally {
@@ -183,10 +183,13 @@ test("room chat: send, receive, delete and mute across the room", async ({ admin
   const messages = (p: Page) => chat(p).getByRole("log", { name: "Room chat messages" });
 
   const code = `lobby code ${room.encounterId}-E2E`;
+  await chatPill(pa).click();
   await chat(pa).getByRole("textbox", { name: "Message to the room" }).fill(code);
   await chat(pa).getByRole("button", { name: "Send message" }).click();
   await expect(messages(pa)).toContainText(code);
-  await expect(messages(pb), "B receives the message without a reload").toContainText(code);
+  await expect(chatPill(pb), "B's folded chat counts the message without a reload").toContainText("New chat messages: 1");
+  await chatPill(pb).click();
+  await expect(messages(pb)).toContainText(code);
   expect(topicsB).toContain(`encounter:${room.encounterId}:chat`);
 
   await messages(pa).getByText(code).click({ button: "right" });
@@ -200,6 +203,7 @@ test("room chat: send, receive, delete and mute across the room", async ({ admin
 
   // The organizer moderates from the same room.
   await waitForRoom(page, room);
+  await chatPill(page).click();
   await expect(messages(page)).toContainText("ready when you are");
   await messages(page).getByText("ready when you are").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Mute for 5 minutes" }).click();
@@ -212,7 +216,8 @@ test("the docked room chat leaves the room's own controls clickable @mobile", as
   const room = await seedRoom(adminApi, a, b);
   const page = await pageAs(a);
   await waitForRoom(page, room);
-  await expect(chat(page), "the chat opens with the room").toBeVisible();
+  await chatPill(page).click();
+  await expect(chat(page)).toBeVisible();
   // Whether a real tap at the control's centre lands on it, not on something drawn over it.
   const reachable = (target: Locator) =>
     target.evaluate((el) => {
@@ -239,8 +244,6 @@ test("captain room on a phone @mobile", async ({ adminApi, makeUser, pageAs }) =
   const room = await seedRoom(adminApi, a, b);
   const pa = await pageAs(a);
   await waitForRoom(pa, room);
-  // Hide the chat so it can't sit over the map pool; the dock test covers the controls with it open.
-  await chat(pa).getByRole("button", { name: "Hide the chat" }).click();
   await pa.getByRole("button", { name: "I'm ready" }).click();
   await b.api.post(`/api/v1/encounters/${room.encounterId}/ready`);
   await expect(tile(pa, room.maps[0])).toBeVisible({ timeout: 30_000 });
