@@ -48,8 +48,11 @@ var resourcePatterns = map[string][]string{
 	// rule as tournament-service's own cache (cache_resources.py).
 	"tournament.registration_form": {"/registration/list"},
 	"tournament.streams":           {"/api/v1/streams/tournament/"},
-	// Workspace- and user-scoped resources: this cache only ever stores
-	// anonymous public reads, so there is nothing of theirs to drop.
+	// Every entry of a workspace scope renders from its public row or its
+	// ontology (see ScopeWorkspace), a visibility flip included.
+	"workspace.detail": nil,
+	// The other workspace- and user-scoped resources: this cache only ever
+	// stores anonymous public reads, so there is nothing of theirs to drop.
 	"workspace.logs":           {},
 	"workspace.pickup_mix":     {},
 	"workspace.subscriptions":  {},

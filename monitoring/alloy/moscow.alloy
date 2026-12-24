@@ -79,13 +79,10 @@ otelcol.exporter.otlphttp "sentry" {
 // app-network, job = instance = service name.
 prometheus.scrape "services" {
 	targets = [
-		{__address__ = "stats-svc:9100", job = "stats-svc", instance = "stats-svc"},
 		{__address__ = "stats-worker:9100", job = "stats-worker", instance = "stats-worker"},
-		{__address__ = "tournament-svc:9103", job = "tournament-svc", instance = "tournament-svc"},
 		{__address__ = "balancer-svc:9100", job = "balancer-svc", instance = "balancer-svc"},
 		{__address__ = "discord-worker:9100", job = "discord-worker", instance = "discord-worker"},
 		{__address__ = "app-svc:9109", job = "app-svc", instance = "app-svc"},
-		{__address__ = "identity-svc:9107", job = "identity-svc", instance = "identity-svc"},
 		{__address__ = "identity-auth-svc:9112", job = "identity-auth-svc", instance = "identity-auth-svc"},
 		{__address__ = "analytics-svc:9108", job = "analytics-svc", instance = "analytics-svc"},
 		{__address__ = "analytics-worker:9106", job = "analytics-worker", instance = "analytics-worker"},
@@ -96,6 +93,69 @@ prometheus.scrape "services" {
 		// loki.process "nginx" derives from the access log (rules/nginx.yml).
 		{__address__ = "127.0.0.1:12345", job = "alloy", instance = "moscow"},
 	]
+	scrape_interval = "30s"
+	forward_to      = [prometheus.remote_write.home.receiver]
+}
+
+// The services a PROD_SIZE runs in several replicas (Makefile): one target per
+// container. Behind their shared DNS name every scrape hit a random replica
+// under one instance, and rate() read the jumps between counters as resets. A
+// stopped container leaves no target, so `up` disappears instead of turning 0:
+// the ReplicatedServiceAbsent alert covers that.
+discovery.docker "compose" {
+	host             = "unix:///var/run/docker.sock"
+	refresh_interval = "30s"
+
+	filter {
+		name   = "label"
+		values = ["com.docker.compose.oneoff=False"]
+	}
+}
+
+discovery.relabel "replicas" {
+	targets = discovery.docker.compose.targets
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		regex         = "stats-svc|tournament-svc|identity-svc"
+		action        = "keep"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+		target_label  = "job"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_service", "__meta_docker_container_label_com_docker_compose_container_number"]
+		separator     = "-"
+		target_label  = "instance"
+	}
+
+	rule {
+		source_labels = ["job", "__meta_docker_network_ip"]
+		regex         = "stats-svc;(.+)"
+		target_label  = "__address__"
+		replacement   = "$1:9100"
+	}
+
+	rule {
+		source_labels = ["job", "__meta_docker_network_ip"]
+		regex         = "tournament-svc;(.+)"
+		target_label  = "__address__"
+		replacement   = "$1:9103"
+	}
+
+	rule {
+		source_labels = ["job", "__meta_docker_network_ip"]
+		regex         = "identity-svc;(.+)"
+		target_label  = "__address__"
+		replacement   = "$1:9107"
+	}
+}
+
+prometheus.scrape "replicas" {
+	targets         = discovery.relabel.replicas.output
 	scrape_interval = "30s"
 	forward_to      = [prometheus.remote_write.home.receiver]
 }

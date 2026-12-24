@@ -17,6 +17,7 @@ from shared.disciplines import DISCIPLINES
 from shared.domain.player_sub_roles import build_subrole_catalog, normalize_role, workspace_sub_role_code
 from shared.domain.roles import UnknownRole, validate_presentation
 from shared.repository import CatalogRoleRepository
+from shared.services.realtime import Resource, Scope, emit
 
 __all__ = ("PlayerSubRoleService", "SubroleCatalog", "player_sub_role_service")
 
@@ -167,6 +168,7 @@ class PlayerSubRoleService:
                 attrs=presentation,
             ),
         )
+        await _announce(session, sub_role)
         await session.commit()
         await session.refresh(sub_role)
         return sub_role
@@ -194,6 +196,7 @@ class PlayerSubRoleService:
                 setattr(sub_role, column, update_data[field])
         if presentation:
             sub_role.attrs = {**sub_role.attrs, **presentation}  # reassigned: JSONB does not track in-place changes
+        await _announce(session, sub_role)
         await session.commit()
         await session.refresh(sub_role)
         return sub_role
@@ -201,7 +204,13 @@ class PlayerSubRoleService:
     async def deactivate_sub_role(self, session: AsyncSession, sub_role_id: int) -> None:
         sub_role = await self.get_sub_role(session, sub_role_id)
         sub_role.active = False
+        await _announce(session, sub_role)
         await session.commit()
+
+
+async def _announce(session: AsyncSession, sub_role: models.CatalogRole) -> None:
+    """The game metadata cached per workspace lists its sub-roles."""
+    await emit(session, scope=Scope.workspace(sub_role.workspace_id), invalidates=[Resource.WORKSPACE_DETAIL])
 
 
 player_sub_role_service = PlayerSubRoleService()

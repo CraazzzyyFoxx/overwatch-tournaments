@@ -142,6 +142,9 @@ const (
 	ScopeDraftBoard
 	// ScopeDraftChat entries drop on any frame on draft:{session_id}:chat.
 	ScopeDraftChat
+	// ScopeWorkspace entries drop on workspace:{id}:invalidation frames that
+	// stale workspace.detail (see resources.go).
+	ScopeWorkspace
 )
 
 // scopeKey is an entry's invalidation handle. A session id and a tournament
@@ -199,6 +202,19 @@ func ExtractSessionIDFromJSONBody() func(body []byte) (int64, bool) {
 func FromQuery(name string) Extractor {
 	return func(r *http.Request) (int64, bool) {
 		return parseID(r.URL.Query().Get(name))
+	}
+}
+
+// FromWorkspaceQuery extracts the workspace id from ?workspace_id. The global
+// view — the parameter absent or "all" — has no owning workspace and lives by
+// TTL alone, like TTLOnly. Anything else malformed is not cached.
+func FromWorkspaceQuery() Extractor {
+	return func(r *http.Request) (int64, bool) {
+		raw := r.URL.Query().Get("workspace_id")
+		if raw == "" || raw == "all" {
+			return 0, true
+		}
+		return parseID(raw)
 	}
 }
 
@@ -654,9 +670,10 @@ func patternsFor(resources []string) []string {
 // Broadcast implements the events.Broadcaster shape so the cache rides the
 // existing realtime subscription (events.Fanout(hub, cache)).
 //
-// Three topic shapes are consumed, each reaching only its own scope:
+// Four topic shapes are consumed, each reaching only its own scope:
 //   - tournament:{id}:invalidation drops that tournament's entries for the
 //     frame's stale resources (see resources.go);
+//   - workspace:{id}:invalidation does the same for that workspace's entries;
 //   - draft:{session_id}:board drops that session's board entries;
 //   - draft:{session_id}:chat drops that session's chat entries.
 //
@@ -665,8 +682,8 @@ func patternsFor(resources []string) []string {
 // previous rail let a reason-less draft frame drop the whole tournament,
 // twice per pick, at peak spectating. Every other domain topic (:bracket,
 // :balancer, :streams, :map-veto, ...) carries data for the UI and is
-// ignored; workspace/user invalidations are ignored too, as this cache
-// stores nothing of theirs.
+// ignored; user invalidations are ignored too, as this cache stores nothing
+// of theirs.
 func (c *Cache) Broadcast(topic string, payload []byte) {
 	if c == nil {
 		return
@@ -680,6 +697,8 @@ func (c *Cache) Broadcast(topic string, payload []byte) {
 	switch family + ":" + sub {
 	case "tournament:invalidation":
 		s.kind = ScopeTournament
+	case "workspace:invalidation":
+		s.kind = ScopeWorkspace
 	case "draft:board":
 		s.kind = ScopeDraftBoard
 	case "draft:chat":
@@ -691,8 +710,11 @@ func (c *Cache) Broadcast(topic string, payload []byte) {
 		return
 	}
 	var patterns []string
-	if s.kind == ScopeTournament {
+	if s.kind == ScopeTournament || s.kind == ScopeWorkspace {
 		patterns = patternsFor(eventResources(payload))
+		if patterns != nil && len(patterns) == 0 {
+			return // nothing here depends on it (workspace.logs, ...): do not fence fills in flight either
+		}
 	}
 	if n := c.invalidate(s, patterns); n > 0 {
 		c.log.Debug("response cache invalidated", "topic", topic, "entries", n)

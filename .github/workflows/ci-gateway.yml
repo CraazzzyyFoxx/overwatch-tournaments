@@ -9,6 +9,8 @@ on:
       - master
     paths:
       - "gateway/**"
+      - "frontend/scripts/gen-api.mjs"
+      - "frontend/src/types/api.generated.ts"
       - ".github/workflows/ci-gateway.yml"
   pull_request:
     types:
@@ -16,6 +18,8 @@ on:
       - synchronize
     paths:
       - "gateway/**"
+      - "frontend/scripts/gen-api.mjs"
+      - "frontend/src/types/api.generated.ts"
       - ".github/workflows/ci-gateway.yml"
   # See ci-frontend.yml: called by the release deploy, unfiltered.
   workflow_call:
@@ -38,6 +42,19 @@ jobs:
           # module does not build with.
           go-version-file: gateway/go.mod
           cache-dependency-path: gateway/go.sum
+      # The frontend's API types are generated from this gateway's OpenAPI
+      # documents and committed by hand, like the manifest lint-backend checks.
+      - name: Install bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - name: Frontend API types are up to date
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile --ignore-scripts
+          bun run gen:api
+          git diff --exit-code -- src/types/api.generated.ts || {
+            echo "::error::api.generated.ts is stale. Fix: cd frontend && bun run gen:api"
+            exit 1
+          }
       # Fails when go.mod/go.sum disagree with the imports — the Go analogue of
       # the backend's OpenAPI manifest drift gate.
       - name: Dependencies are tidy

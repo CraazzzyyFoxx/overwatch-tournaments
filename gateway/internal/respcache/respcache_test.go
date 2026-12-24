@@ -422,7 +422,7 @@ func TestBroadcastTopicRouting(t *testing.T) {
 		"tournament:72:streams",
 		"encounter:72:map-veto",
 		"workspace:1:logs",
-		"workspace:1:invalidation", // parses, but nothing of a workspace is cached here
+		"workspace:72:invalidation", // the same number, another scope
 		"tournament:xx:invalidation",
 	}
 	for _, topic := range ignored {
@@ -444,6 +444,39 @@ func TestBroadcastTopicRouting(t *testing.T) {
 // invalidationFrame builds the literal frame published to Redis for a
 // cache.invalidated event (shared/services/realtime/emit.py): the stale
 // resources sit at .event.data.resources.
+// A community's public row and its games are cached until workspace.detail;
+// the workspace's other signals (a parsed log, a mix roster) leave them alone,
+// and the global view has no workspace that could drop it.
+func TestWorkspaceScopeDropsOnItsDetailOnly(t *testing.T) {
+	c := testCache(t)
+	var calls atomic.Int64
+	row := c.Wrap(upstream(&calls), Rule{Extract: FromPathValue("id"), Scope: ScopeWorkspace})
+	games := c.Wrap(upstream(&calls), Rule{Extract: FromWorkspaceQuery(), Scope: ScopeWorkspace})
+	state := func() [3]string {
+		return [3]string{
+			doGet(row, "/api/v1/workspaces/72", "").Header().Get("X-Cache"),
+			doGet(games, "/api/v1/disciplines?workspace_id=72", "").Header().Get("X-Cache"),
+			doGet(games, "/api/v1/disciplines?workspace_id=all", "").Header().Get("X-Cache"),
+		}
+	}
+	state()
+
+	hits := [3]string{"HIT", "HIT", "HIT"}
+	c.Broadcast("workspace:72:invalidation", invalidationFrame("workspace.logs", "workspace.pickup_mix"))
+	c.Broadcast("workspace:7:invalidation", invalidationFrame("workspace.detail"))
+	c.Broadcast("tournament:72:invalidation", invalidationFrame("tournament.structure"))
+	if got := state(); got != hits {
+		t.Fatalf("unrelated signals dropped entries: %v", got)
+	}
+	c.Broadcast("workspace:72:invalidation", invalidationFrame("workspace.logs", "workspace.detail"))
+	if got, want := state(), [3]string{"MISS", "MISS", "HIT"}; got != want {
+		t.Fatalf("after workspace.detail: %v, want %v", got, want)
+	}
+	if rec := doGet(games, "/api/v1/disciplines?workspace_id=x", ""); rec.Header().Get("X-Cache") != "" {
+		t.Fatal("a malformed workspace_id must not be cached")
+	}
+}
+
 func invalidationFrame(resources ...string) []byte {
 	quoted := make([]string, 0, len(resources))
 	for _, resource := range resources {
