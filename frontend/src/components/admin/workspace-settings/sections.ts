@@ -20,6 +20,7 @@ export const WORKSPACE_SETTINGS_SECTIONS = [
   "visibility",
   "domain",
   "discord",
+  "cast",
   "divisions",
   "sub-roles",
   "statuses",
@@ -41,6 +42,7 @@ const SECTION_MESSAGE_KEYS = {
   visibility: "visibility",
   domain: "domain",
   discord: "discord",
+  cast: "cast",
   divisions: "divisions",
   statuses: "statuses",
   "sub-roles": "subRoles",
@@ -98,6 +100,7 @@ interface WorkspaceSettingsPage {
     | "profile"
     | "domain"
     | "discord"
+    | "cast"
     | "divisions"
     | "roles"
     | "registrationForms"
@@ -121,7 +124,8 @@ const RAIL: ReadonlyArray<{
         sections: ["general", "branding", "visibility"]
       },
       { key: "domain", descriptionKey: "domain", sections: ["domain"] },
-      { key: "discord", descriptionKey: "discord", sections: ["discord"] }
+      { key: "discord", descriptionKey: "discord", sections: ["discord"] },
+      { key: "cast", descriptionKey: "cast", sections: ["cast"], wide: true }
     ]
   },
   {

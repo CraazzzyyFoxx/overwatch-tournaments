@@ -406,6 +406,11 @@ func run() error {
 	streamEdge := edge.NewRaw(rpcClient, logger, resolver.Identity)
 	respcache.RegisterCached(mux, streamEdge, stream.PublicRoutes, stream.PublicCacheableReads, respCache)
 	streamEdge.Register(mux, stream.AdminRoutes)
+	// OBS broadcast: scene pages (public, never cached), caster panel, style editor.
+	streamEdge.Register(mux, stream.CastPublicRoutes)
+	streamEdge.Register(mux, stream.CastAdminRoutes)
+	streamBinary := stream.NewBinary(rpcClient, resolver.Resolve, logger)
+	mux.HandleFunc("POST /api/v1/streams/cast/{workspace_id}/assets", streamBinary.CastAssetUpload)
 	// Catch-all: anything no typed route above claims is a JSON 404. The
 	// gateway serves only its route table — nginx sends the frontend's paths
 	// straight to Next — so there is nothing to fall through to.

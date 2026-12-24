@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import en from "@/i18n/messages/en.json";
 import type { StreamEntry, TournamentStreams } from "@/types/stream.types";
 
+import type { BroadcastMatch } from "../_hooks/useBroadcastMatch";
 import { TournamentBroadcastDock } from "./TournamentBroadcastDock";
 
 declare global {
@@ -63,12 +64,12 @@ function participant(channel: string, viewerCount: number | null, name = channel
   });
 }
 
-function render(streams: TournamentStreams) {
+function render(streams: TournamentStreams, match: BroadcastMatch | null = null) {
   const root = createRoot(container);
   act(() =>
     root.render(
       <NextIntlClientProvider locale="en" messages={en}>
-        <TournamentBroadcastDock streams={streams} />
+        <TournamentBroadcastDock streams={streams} match={match} />
       </NextIntlClientProvider>
     )
   );
@@ -115,7 +116,8 @@ describe("TournamentBroadcastDock featured pick", () => {
     expect(
       playingChannel({
         official: [streamEntry({ channel: "owtcast", viewer_count: 40 })],
-        participants: [participant("bigstreamer", 9000)]
+        participants: [participant("bigstreamer", 9000)],
+        cast: null
       })
     ).toBe("owtcast");
   });
@@ -124,7 +126,8 @@ describe("TournamentBroadcastDock featured pick", () => {
     expect(
       playingChannel({
         official: [streamEntry({ channel: "owtcast", live: false })],
-        participants: [participant("quietone", 3), participant("bigstreamer", 900)]
+        participants: [participant("quietone", 3), participant("bigstreamer", 900)],
+        cast: null
       })
     ).toBeNull();
   });
@@ -139,7 +142,8 @@ describe("TournamentBroadcastDock featured pick", () => {
           live: null
         })
       ],
-      participants: [participant("bigstreamer", 900)]
+      participants: [participant("bigstreamer", 900)],
+      cast: null
     });
     reveal();
 
@@ -166,7 +170,8 @@ describe("TournamentBroadcastDock naming", () => {
         viewer_count: 42,
         player: { id: 5, name: "someplayer", avatar_url: null, team: { id: 3, name: "Alpha" } }
       })
-    ]
+    ],
+    cast: null
   };
 
   it("is the official broadcast even when the cast is off air", () => {
@@ -205,7 +210,8 @@ describe("TournamentBroadcastDock panel body", () => {
           title: "[DROPS] day two, watch the finals"
         })
       ],
-      participants: []
+      participants: [],
+      cast: null
     });
     reveal();
 
@@ -217,7 +223,8 @@ describe("TournamentBroadcastDock panel body", () => {
       official: [
         streamEntry({ channel: "owtcast", url: "https://twitch.tv/owtcast", title: "a title" })
       ],
-      participants: []
+      participants: [],
+      cast: null
     });
     reveal();
 
@@ -232,7 +239,8 @@ describe("TournamentBroadcastDock panel body", () => {
         streamEntry({ channel: "owtcast", url: "https://twitch.tv/owtcast" }),
         streamEntry({ channel: "owtcast2", url: "https://twitch.tv/owtcast2" })
       ],
-      participants: []
+      participants: [],
+      cast: null
     });
     reveal();
 
@@ -249,7 +257,8 @@ describe("TournamentBroadcastDock panel body", () => {
 describe("TournamentBroadcastDock hide and restore", () => {
   const streams: TournamentStreams = {
     official: [streamEntry({ channel: "owtcast", url: "https://twitch.tv/owtcast" })],
-    participants: []
+    participants: [],
+    cast: null
   };
 
   it("starts collapsed, with the restore control and no frame", () => {
@@ -327,5 +336,37 @@ describe("TournamentBroadcastDock hide and restore", () => {
 
     expect(panel?.getAttribute("aria-label")).toBe(en.stream.broadcast.heading);
     expect(panel?.getAttribute("aria-modal")).toBeNull();
+  });
+});
+
+describe("TournamentBroadcastDock caption", () => {
+  const streams: TournamentStreams = {
+    official: [streamEntry({ channel: "owtcast", url: "https://twitch.tv/owtcast" })],
+    participants: [],
+    cast: null
+  };
+  const match: BroadcastMatch = { encounterId: 14, onAir: true, first: "Nova", second: "Void", map: 3 };
+  const caption = () => document.body.querySelector("aside p");
+
+  it("names the match on air with its map, and links to it", () => {
+    render(streams, match);
+    reveal();
+
+    expect(caption()?.textContent).toBe("Now: Nova vs Void, map 3");
+    expect(caption()?.querySelector("a")?.getAttribute("href")).toBe("/encounters/14");
+  });
+
+  it("leaves the map out when it is not known", () => {
+    render(streams, { ...match, map: null });
+    reveal();
+
+    expect(caption()?.textContent).toBe("Now: Nova vs Void");
+  });
+
+  it("names the next match when nothing is on air", () => {
+    render(streams, { ...match, onAir: false, map: null });
+    reveal();
+
+    expect(caption()?.textContent).toBe("Next match: Nova vs Void");
   });
 });

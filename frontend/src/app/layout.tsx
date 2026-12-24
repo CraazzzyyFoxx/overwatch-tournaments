@@ -51,7 +51,7 @@ import ZoneIntlProvider from "@/i18n/ZoneIntlProvider";
 import { DateTimeProvider } from "@/lib/datetime/client";
 import { getFormatLocale } from "@/lib/datetime/server";
 import { getLocale } from "next-intl/server";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 export async function generateMetadata(): Promise<Metadata> {
   const [{ name, description, origin, icon }, locale] = await Promise.all([
@@ -87,12 +87,18 @@ export default async function RootLayout({
   // cookie-based, so no segment needs a `force-dynamic` export. Link prefetch
   // is opt-in (`prefetch={false}` / HoverPrefetchLink)
   // because each prefetch is a full server render.
-  const [locale, formatLocale, tenantWorkspace, cookieStore] = await Promise.all([
+  const [locale, formatLocale, tenantWorkspace, cookieStore, headerStore] = await Promise.all([
     getLocale(),
     getFormatLocale(),
     resolveTenantWorkspace(),
-    cookies()
+    cookies(),
+    headers()
   ]);
+  // A broadcast (`/cast/{community}`) is not the site: no notice and no analytics on the caster's panel, and on a
+  // scene (`/cast/{community}/{scene}`) nothing at all, a transparent page that OBS lays over the game.
+  const path = headerStore.get("x-owt-pathname") ?? "";
+  const isCast = path.startsWith("/cast/");
+  const isCastScene = /^\/cast\/[^/?]+\/[^/?]+/.test(path);
   // Analytics only loads for a visitor who accepted it; anything other than an
   // explicit decision leaves the notice to ask.
   const rawConsent = cookieStore.get(COOKIE_CONSENT_COOKIE)?.value;
@@ -105,20 +111,31 @@ export default async function RootLayout({
     // substituted where they are *declared*, so a `:root` alias cannot read a
     // variable defined one level down on <body> — it resolves to nothing and
     // every display surface silently falls back to Inter.
-    <html lang={locale} className={cn(inter.variable, onest.variable)}>
-      <body className={cn(inter.className, "dark")}>
+    <html
+      lang={locale}
+      className={cn(inter.variable, onest.variable)}
+      style={isCastScene ? { background: "transparent", colorScheme: "normal" } : undefined}
+    >
+      <body
+        className={cn(inter.className, "dark")}
+        style={isCastScene ? { background: "transparent", overflow: "hidden" } : undefined}
+      >
         <ZoneIntlProvider zone="root">
           <DateTimeProvider formatLocale={formatLocale}>
             <Providers>
-              <Suspense fallback={null}>
-                <LoginModalTrigger />
-              </Suspense>
-              <AuthModal tenantWorkspace={tenantWorkspace ?? undefined} />
-              <Suspense fallback={null}>
-                <AccountSettingsModal />
-              </Suspense>
-              <CookieConsent initial={cookieConsent} gaId={GA_ID} ymId={YM_ID} />
-              <Toaster />
+              {isCastScene ? null : (
+                <>
+                  <Suspense fallback={null}>
+                    <LoginModalTrigger />
+                  </Suspense>
+                  <AuthModal tenantWorkspace={tenantWorkspace ?? undefined} />
+                  <Suspense fallback={null}>
+                    <AccountSettingsModal />
+                  </Suspense>
+                  {isCast ? null : <CookieConsent initial={cookieConsent} gaId={GA_ID} ymId={YM_ID} />}
+                  <Toaster />
+                </>
+              )}
               {children}
             </Providers>
           </DateTimeProvider>

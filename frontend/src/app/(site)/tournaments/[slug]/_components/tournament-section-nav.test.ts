@@ -305,9 +305,9 @@ describe("buildTournamentSectionNav", () => {
     const vod = {} as StreamVod;
 
     expect(hasStreamSection(undefined, undefined)).toBe(false);
-    expect(hasStreamSection({ official: [], participants: [] }, { vods: [] })).toBe(false);
-    expect(hasStreamSection({ official: [entry], participants: [] }, undefined)).toBe(true);
-    expect(hasStreamSection({ official: [], participants: [entry] }, { vods: [] })).toBe(true);
+    expect(hasStreamSection({ official: [], participants: [], cast: null }, { vods: [] })).toBe(false);
+    expect(hasStreamSection({ official: [entry], participants: [], cast: null }, undefined)).toBe(true);
+    expect(hasStreamSection({ official: [], participants: [entry], cast: null }, { vods: [] })).toBe(true);
     expect(hasStreamSection(undefined, { vods: [vod] })).toBe(true);
   });
 

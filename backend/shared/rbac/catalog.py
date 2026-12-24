@@ -11,7 +11,7 @@ class PermissionSpec:
     description: str
 
 
-WORKSPACE_SYSTEM_ROLE_NAMES = ("owner", "admin", "referee", "host", "player")
+WORKSPACE_SYSTEM_ROLE_NAMES = ("owner", "admin", "referee", "host", "caster", "player")
 
 CRUD = ("read", "create", "update", "delete")
 
@@ -81,6 +81,8 @@ PERMISSION_CATALOG: tuple[PermissionSpec, ...] = (
     _permission("subscription", "update", "Trigger a subscription re-check"),
     _permission("stream", "read", "Read stream live-status and polling health"),
     _permission("stream", "update", "Trigger a stream live-status re-poll"),
+    _permission("cast", "control", "Run the community's broadcast"),
+    _permission("cast", "style", "Edit broadcast styles"),
     # Canonical match ingestion through a workspace API key. A key's scope still
     # intersects its owner's real permission; there is no separate grant system.
     _permission("stats", "ingest", "Submit canonical match observations"),
@@ -192,6 +194,11 @@ def _referee_permission_names() -> tuple[str, ...]:
     return tuple(dict.fromkeys((*_player_permission_names(), *extra)))
 
 
+def _caster_permission_names() -> tuple[str, ...]:
+    """Everything a ``player`` reads, plus the broadcast's controls. Not staff: see ``has_admin_panel_access``."""
+    return (*_player_permission_names(), "cast.control")
+
+
 def permission_names_for_workspace_role(role_name: str) -> tuple[str, ...]:
     if role_name == "owner":
         return ("admin.*",)
@@ -201,6 +208,8 @@ def permission_names_for_workspace_role(role_name: str) -> tuple[str, ...]:
         return _referee_permission_names()
     if role_name == "host":
         return _host_permission_names()
+    if role_name == "caster":
+        return _caster_permission_names()
     if role_name == "player":
         return _player_permission_names()
     raise ValueError(f"Unknown workspace system role: {role_name}")

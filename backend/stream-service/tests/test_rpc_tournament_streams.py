@@ -91,11 +91,12 @@ class _FakeRedis:
 
 
 class _FakeSession:
-    """Answers the two statement shapes this read issues.
+    """Answers the statement shapes this read issues.
 
     The first ``execute`` is the visibility gate's column row (the gate always
     runs first — that is the contract under test); every later one is the
-    batched player lookup. ``executed`` records only the latter: the N+1 tripwire.
+    batched player lookup, but for the one broadcast lookup (no broadcast here; ``test_cast_db`` covers it).
+    ``executed`` records only the player lookups: the N+1 tripwire.
     """
 
     def __init__(self, tournament: Tournament | None, player_rows: list[Any] | None = None) -> None:
@@ -116,6 +117,8 @@ class _FakeSession:
                 )
             )
             return SimpleNamespace(one_or_none=lambda: row)
+        if "stream.cast_state" in str(statement):
+            return SimpleNamespace(one_or_none=lambda: None)
         self.executed.append(statement)
         return SimpleNamespace(all=lambda: list(self._player_rows))
 

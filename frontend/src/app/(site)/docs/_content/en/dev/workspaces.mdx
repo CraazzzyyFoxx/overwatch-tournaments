@@ -66,7 +66,7 @@ Two practical consequences follow. First, a registration, a roster slot and a ra
 
 ## Roles and permissions
 
-Permissions are a flat catalogue of `resource.action` grants (`tournament.update`, `registration.approve`) plus the single wildcard `admin.*`. The catalogue is the allowlist: a permission that is not in it cannot be granted. On top of it sit six workspace system roles:
+Permissions are a flat catalogue of `resource.action` grants (`tournament.update`, `registration.approve`) plus the single wildcard `admin.*`. The catalogue is the allowlist: a permission that is not in it cannot be granted. On top of it sit seven workspace system roles:
 
 | Role | What it grants |
 | --- | --- |
@@ -74,6 +74,7 @@ Permissions are a flat catalogue of `resource.action` grants (`tournament.update
 | `admin` | Everything except managing roles and permissions, and except deleting the workspace or its members |
 | `referee` | `member`-level reads plus `match.result` and `registration.update` / `.approve` / `.reject` / `.check_in` — results and admission, nothing structural |
 | `host` | `member`-level reads plus the full `custom_game` lifecycle — this **is** the right to run mixes |
+| `caster` | `player`-level reads plus `cast.control` — the broadcast panel. No admin panel access; scene styles sit behind their own `cast.style` |
 | `member` | `*.read` on the community's domain resources only |
 | `player` | Nothing |
 
@@ -119,6 +120,8 @@ These names are exactly what the endpoint checks, and exactly what you list in a
 | `log.create`, `log.read` | Uploading and reading match-log processing |
 | `analytics.read` | Community analytics |
 | `stream.update`, `rank.update`, `subscription.update` | Manually re-polling stream statuses, ranks and subscriptions |
+| `cast.control` | Running the community's broadcast: the match on air, the next one, scenes, the break |
+| `cast.style` | Broadcast styles, their files and the style a tournament uses |
 | `admin.*` | Everything at once; grant it only when listing what you need is genuinely impossible |
 
 ## Key scopes are the same permissions

@@ -1,6 +1,6 @@
 """Read model for a tournament's "who is on air" block.
 
-Two sources, joined here and nowhere else:
+Two sources of channels, joined here and nowhere else:
 
 * **official** — ``tournament.tournament_link`` rows with ``kind='stream'``, read
   through ``StreamTargetsService.official_stream_links`` so the poll tick and
@@ -10,6 +10,9 @@ Two sources, joined here and nowhere else:
 * **participants** — the Redis live set the poller rebuilds each tick
   (``src.services.state.StreamStateStore``). Only live channels exist there by
   construction, so this list is inherently "currently on air".
+
+``cast`` is separate from both: the matches picked in the community's own
+broadcast (``stream.cast_state``), whatever channel carries it.
 
 URL parsing also comes from ``src.services.targets``: the same function decides
 what the poller asks Helix about and what this read calls a Twitch channel,
@@ -32,12 +35,13 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.models.tournament.link import TournamentLink
-from shared.repository import StreamRosterRow, StreamTargetRepository
+from shared.repository import CastRepository, StreamRosterRow, StreamTargetRepository
 from src.schemas.stream import (
     StreamEntryRead,
     StreamPlatform,
     StreamPlayerRead,
     StreamTeamRead,
+    TournamentCastRead,
     TournamentStreamsRead,
 )
 from src.services import targets
@@ -203,9 +207,11 @@ class TournamentStreamsReader:
         *,
         targets: StreamTargetsService = StreamTargetsService(),
         rosters: StreamTargetRepository = StreamTargetRepository(),
+        casts: CastRepository = CastRepository(),
     ) -> None:
         self._targets = targets
         self._rosters = rosters
+        self._casts = casts
 
     async def _load_players(
         self,
@@ -252,7 +258,12 @@ class TournamentStreamsReader:
         # Redis hash order is arbitrary; sort so the response is stable across
         # calls (it is served from a TTL cache) and the biggest audience leads.
         participants.sort(key=lambda entry: (-(entry.viewer_count or 0), entry.channel))
-        return TournamentStreamsRead(official=official, participants=participants)
+        picks = await self._casts.public_picks(session, tournament_id)
+        return TournamentStreamsRead(
+            official=official,
+            participants=participants,
+            cast=None if picks is None else TournamentCastRead(**picks._asdict()),
+        )
 
 
 tournament_streams_reader = TournamentStreamsReader()

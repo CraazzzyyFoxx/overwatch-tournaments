@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Stage, StageItem, Tournament } from "@/types/tournament.types";
 
-import { buildBracketTabs, buildGroupStagePanels, selectBracketStages } from "./bracketStages.model";
+import { buildBracketTabs, buildGroupStagePanels, embeddablePanelKey, selectBracketStages } from "./bracketStages.model";
 
 const tournament = { id: 117, slug: "txao-5" } as Tournament;
 
@@ -142,5 +142,25 @@ describe("a flow with several group-scope phases", () => {
       ["Playoff", false]
     ]);
     expect(selectBracketStages([a, b], "groups", 402).activeGroupStages).toEqual([a, b]);
+  });
+});
+
+describe("embeddablePanelKey", () => {
+  const keyFor = (...types: Stage["stage_type"][]) => {
+    const panels = buildGroupStagePanels(
+      types.map((type, index) => stage(index + 1, type, [])),
+      [],
+      []
+    );
+    const key = embeddablePanelKey(panels);
+    return panels.find((panel) => panel.key === key)?.stage.id;
+  };
+
+  it("is the first stage the broadcast draws, even behind lobbies and individual rounds", () => {
+    expect(keyFor("ffa_league", "individual_swiss", "round_robin", "swiss")).toBe(3);
+  });
+
+  it("is none when the broadcast draws none of them", () => {
+    expect(keyFor("ffa_league", "individual_swiss")).toBeUndefined();
   });
 });

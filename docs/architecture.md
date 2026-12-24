@@ -62,13 +62,13 @@ flowchart TB
     GW -- "realtime bus + cache invalidation + active users" --> RD
     Workers --> PG
     Workers --> RD
-    STREAM -. "read-only" .-> PG
     Workers --> MQ
     APP --> S3
     ID --> S3
     TOUR --> S3
     PARSE --> S3
     STATSW --> S3
+    STREAM --> S3
     MQ --> ANAW
     MQ --> DISC
 ```
@@ -104,7 +104,7 @@ process as its Discord gateway session.
      `rpc.identity.validate_token`;
    - dispatches typed REST routes to workers as **RabbitMQ request/reply RPC**
      (`rpc.app.*`, `rpc.identity.*`, `rpc.tournament.*`, `rpc.stats.*`, `rpc.balancer.*`,
-     `rpc.analytics.*`, `rpc.discord.*`), carrying an `x-deadline-ms` budget;
+     `rpc.analytics.*`, `rpc.stream.*`, `rpc.discord.*`), carrying an `x-deadline-ms` budget;
    - serves `/api/v1/realtime/ws` (and the legacy `/ws`, `/api/realtime/ws`) from an in-process
      **Redis → WebSocket hub**, replaying missed events from `realtime.workspace_event`;
    - caches anonymous public reads in-process (30 s TTL), invalidated by the workers' Redis
@@ -127,10 +127,11 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
   cancels a handler still running at the deadline (its transaction rolls back); failures route
   to per-queue DLX/DLQ.
 - **Domain events + transactional outbox.** State changes write an `event_outbox` row in the
-  same DB transaction; every service that writes rows drains them every second
-  (`FOR UPDATE SKIP LOCKED`, retry with backoff; a row that fails 20 publishes is parked as
-  `dead`), so no service's events depend on another
-  service being up. The event map (`backend/shared/messaging/config.py`,
+  same DB transaction; every service that writes rows, except `stream-svc`, drains them every
+  second (`FOR UPDATE SKIP LOCKED`, retry with backoff; a row that fails 20 publishes is parked
+  as `dead`). A drain takes every service's rows, so those of `stream-svc` (the notifications
+  that tell two teams their match is next on air) go out with any other's. The event map
+  (`backend/shared/messaging/config.py`,
   `backend/shared/schemas/events.py`): `tournament.events` carries `encounter.completed`,
   `state.changed` (consumed by
   analytics-worker to create the completed tournament's compute job, and by the discord bot to
@@ -160,6 +161,12 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
   rule as the bracket: `stream-svc` emits one thin `stream.updated` per tournament whose
   set of live channels actually changed — never one per channel, and never for a hidden
   tournament.
+  `workspace:{id}:cast`, a community's OBS broadcast, is non-durable and the one `workspace` topic open to everybody
+  (`allowCast`, ahead of the member-only `workspace:*:*`): the scene pages run in OBS, where nobody is signed in.
+  `cast.updated` carries the whole public state with a `revision`, and a client keeps the highest one; `cast.obs`
+  carries what the caster's OBS reports. `stream-svc` leaves a hidden tournament out of the state, so the gateway has
+  no viewer to check. A scene page also draws one layer (`?layer=`), pinned to a tournament with `?tournament=`, and
+  other sites frame it: `/cast/` must stay free of `X-Frame-Options`.
   `user:{id}:notifications` is non-durable in the same way — one thin `notification.created`
   per row `notify()` writes, with no event row and no replay, because a client that missed the
   signal refetches the inbox it is about to read anyway. Its ACL rule is self-only: the id in
@@ -207,7 +214,7 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
 | [`stats-service`](../backend/stats-service/README.md) | RPC process (`stats-svc`) + worker (`stats-worker`), one image | Canonical match ingest and match-log parsing (`stats.ingest.<discipline>`), match import by external id (`stats.match_fetch`), native rank fetch (OverFast, Riot API, deadlock-api, marvelrivalsapi.com), achievement evaluation, MVP-impact backfill; the public statistics, `/users/*` player-statistics and achievement reads (`rpc.stats.{statistics,users,achievements}.*`), their read caches, the `cache.invalidated` consumer and the `stats.mv_entity_global_stats` refresh |
 | [`balancer-service`](../backend/balancer-service/README.md) | RPC worker | Genetic team balancing (native Rust `tournament_balancer`) + live draft + draft clock |
 | [`analytics-service`](../backend/analytics-service/README.md) | 2 workers | `analytics-svc` (RPC reads/mutations/job-control) + `analytics-worker` (heavy ML: v1 OpenSkill shifts, v2 ML pipeline) |
-| [`stream-service`](../backend/stream-service/README.md) | RPC worker + scheduler | Tournament stream live-status: Twitch Helix poll tick (app token), public `rpc.stream.*` reads, POV recordings with match timestamps (`rpc.stream.{tournament,encounter}_vods`). Live state is Redis-only; owns the `stream` schema — the participants' observed broadcasts and their Twitch VOD ids |
+| [`stream-service`](../backend/stream-service/README.md) | RPC worker + scheduler | Tournament stream live-status: Twitch Helix poll tick (app token), public `rpc.stream.*` reads, POV recordings with match timestamps (`rpc.stream.{tournament,encounter}_vods`). The communities' OBS broadcasts (`rpc.stream.cast_*`): what is on air, the caster's controls, scene styles and their files in S3 (`cast/{workspace_id}/`). Live status is Redis-only; owns the `stream` schema — the participants' observed broadcasts with their Twitch VOD ids, and the broadcasts' state, on-air log, styles and files (`stream.cast_*`) |
 | [`discord-service`](../backend/discord-service/README.md) | bot, single replica | The only Discord client (OAuth aside): renders and sends every card, `rpc.discord.*` pickers + match-log channel binding, match-log upload, slash commands, voice moves |
 | [`shared`](../backend/shared/README.md) | library | Single-source ORM + cross-service kernel (models, repository, services, rpc, messaging, tenancy, rbac, observability, clients) |
 | [`frontend`](../frontend/README.md) | Next.js | User-facing app + white-label multidomain |
@@ -226,7 +233,7 @@ Details: [P6 release note](./releases/2026-10-18-multi-game-p6-achievements-anal
 All services share **one PostgreSQL database** with **one SQLAlchemy metadata** defined in
 `backend/shared/core/db.py`. Domain boundaries are **Postgres schemas**: `auth`, `players`,
 `public`, `tournament`, `encounter`, `catalog`, `roster`, `stats`, `rank`,
-`balancer`, `registration`, `mix`, `draft`, `achievements`, `analytics`, `realtime`. The migration-only
+`balancer`, `registration`, `mix`, `draft`, `achievements`, `analytics`, `stream`, `realtime`. The migration-only
 schemas the cutovers kept for their reconciles (`matches`, `log_processing`, `overwatch`, `casual`) and every other
 legacy table and column were dropped by `legacy01`.
 Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
@@ -429,7 +436,7 @@ and [`monitoring/README.md`](../monitoring/README.md)):
 
 Shared substrate: **PostgreSQL** (optionally behind pgBouncer), **Redis** (cache + realtime
 bus + active-user counters), **RabbitMQ** (all RPC/events/jobs), **S3/MinIO** (avatars,
-icons, match-log files). Workers that call external APIs (Discord, Twitch, Challonge, S3)
+icons, match-log files, broadcast scene files). Workers that call external APIs (Discord, Twitch, Challonge, S3)
 egress through the outbound `proxy` container (xray); the self-hosted OverFast runs on the
 production host and is called directly, and so are the Riot API (the LoL rank collector), deadlock-api (the
 Deadlock catalog, rank collector and match fetcher), valorant-api.com (the VALORANT catalog) and

@@ -50,7 +50,7 @@ func TestRoutesRegisterWithoutConflict(t *testing.T) {
 	mux := http.NewServeMux()
 	dummy := func(http.ResponseWriter, *http.Request) {}
 
-	for _, set := range [][]edge.RouteSpec{PublicRoutes, AdminRoutes} {
+	for _, set := range [][]edge.RouteSpec{PublicRoutes, AdminRoutes, CastPublicRoutes, CastAdminRoutes, BinaryDocRoutes} {
 		for _, s := range set {
 			mux.HandleFunc(s.Method+" "+s.Pattern, dummy)
 		}

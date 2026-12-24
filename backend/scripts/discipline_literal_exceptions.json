@@ -2092,6 +2092,26 @@
       "remove_when": "identifier is migrated with its data/URL"
     },
     {
+      "path": "frontend/src/components/cast/layers/BoardLayer.tsx",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "data?.match?.turn?.kind === \"hero\"",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
+      "path": "frontend/src/components/cast/panel/model.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "if (room.phase === \"hero\")",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
       "path": "frontend/src/components/pick-ban/PregameAdminControls.tsx",
       "rule": "catalog-label",
       "token": "hero",
@@ -2652,6 +2672,36 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
+      "path": "frontend/src/hooks/cast/useCastData.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "roomQuery(\"hero\", encounterId, needSeries)",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
+      "path": "frontend/src/hooks/cast/useCastData.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "for (const kind of [\"map\", \"hero\"] as const) void readAfresh",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
+      "path": "frontend/src/hooks/cast/useCastData.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "encounterQueryKeys.pregameState(encounterId, \"hero\")",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
       "path": "frontend/src/lib/auth/oauth-callback.ts",
       "rule": "identity",
       "token": "battlenet",
@@ -2680,6 +2730,36 @@
       "reason": "authentic provider registry: Battle.net/Riot OAuth and social providers, OW collector wire",
       "owner": "module",
       "remove_when": "provider is removed"
+    },
+    {
+      "path": "frontend/src/lib/cast/sample.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "kind: \"hero\",",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
+      "path": "frontend/src/lib/cast/turn.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "for (const kind of [\"map\", \"hero\"] as const) {",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
+      "path": "frontend/src/lib/cast/turn.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "for (const kind of [\"hero\", \"map\"] as const) {",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
       "path": "frontend/src/lib/encounters/query-keys.ts",

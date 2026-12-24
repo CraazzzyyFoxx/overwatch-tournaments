@@ -49,6 +49,8 @@ export const KIND_VISUAL: Record<string, readonly [LucideIcon, string]> = {
   "tournament.tomorrow": [CalendarDays, "var(--aqt-teal)"],
   "encounter.scheduled": [CalendarClock, "var(--aqt-blue)"],
   "encounter.soon": [AlarmClock, "var(--aqt-amber)"],
+  // The teams have to hold their match for the caster, so the alert tone.
+  "encounter.on_air": [Radio, "var(--aqt-amber)"],
   // A mix captain's room just opened: their turn is coming, so the alert tone.
   "mix.ban_room_opened": [Ban, "var(--aqt-amber)"],
   "mix.draft_started": [Swords, "var(--aqt-amber)"],

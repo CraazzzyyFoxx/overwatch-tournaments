@@ -381,7 +381,7 @@ class WorkspaceMemberRead(BaseRead):
 
 # The workspace system roles (``shared.rbac.catalog.WORKSPACE_SYSTEM_ROLE_NAMES``);
 # a name outside them has no role to resolve to.
-_SYSTEM_ROLE = r"^(owner|admin|referee|host|player)$"
+_SYSTEM_ROLE = r"^(owner|admin|referee|host|caster|player)$"
 
 
 class WorkspaceMemberCreate(BaseModel):

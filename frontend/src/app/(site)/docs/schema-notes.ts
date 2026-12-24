@@ -107,6 +107,13 @@ export const PACKAGE_NOTES: Record<string, Note> = {
       en: "The upload and parse pipeline: a record per processed log file, and the Discord channels logs arrive from.",
     },
   },
+  stream: {
+    title: { ru: "Трансляции", en: "Streams" },
+    description: {
+      ru: "Замеченные трансляции участников с их записями на Twitch и эфир сообщества в OBS: что сейчас показывают, журнал матчей в эфире, стили сцен, выбор стиля для турнира и файлы стилей.",
+      en: "Participants' observed broadcasts with their Twitch recordings, and the community's own OBS broadcast: what is on air, the log of matches shown, scene styles, the style each tournament chose and the files styles use.",
+    },
+  },
   achievements: {
     title: { ru: "Достижения", en: "Achievements" },
     description: {

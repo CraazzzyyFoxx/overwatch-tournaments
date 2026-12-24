@@ -30,6 +30,7 @@ import type {
 } from "@/types/tournament.types";
 import { pickedItemsInOrder } from "@/components/pick-ban/pick-ban-model";
 
+import { OnAirContext, type OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { PregameRoom } from "./PregameRoom";
 import { derivePregameLoop } from "@/components/pick-ban/pregameRoom.model";
 
@@ -516,14 +517,17 @@ async function debounce() {
   await settle();
 }
 
-async function render(props: { seriesReport?: boolean } = {}) {
+async function render(props: { seriesReport?: boolean; air?: OnAirMatches } = {}) {
+  const { air = { encounterId: null, nextEncounterId: null }, ...room } = props;
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   roomClient = client;
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en}>
-          <PregameRoom encounterId={4242} {...props} />
+          <OnAirContext.Provider value={air}>
+            <PregameRoom encounterId={4242} {...room} />
+          </OnAirContext.Provider>
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
@@ -3613,5 +3617,66 @@ describe("room history", () => {
     await act(async () => toggle!.click());
     await settle();
     expect(document.body.textContent).toContain(ROOM.history.empty);
+  });
+});
+
+describe("the broadcast's notice", () => {
+  const NEXT = { encounterId: null, nextEncounterId: 4242 };
+  const gate = () => mockStates(unavailableState("not_ready"), unavailableState("not_ready"));
+  const roomText = () => document.body.textContent ?? "";
+
+  afterEach(() => useAuthProfileStore.setState({ user: undefined }));
+
+  it("asks a captain of the next match to wait for the caster", async () => {
+    gate();
+    getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
+    await render({ air: NEXT });
+
+    expect(roomText()).toContain(ROOM.air.yours);
+    expect(roomText()).toContain(ROOM.air.wait);
+  });
+
+  it("asks the same of a player who is on the roster but not its captain", async () => {
+    gate();
+    const [home, away] = seats();
+    const players = [{ id: 1, user_id: 501, name: "Aria", display: canonicalDisplay("Aria"), role: null, rank: null }];
+    getEncounter.mockResolvedValue({ ...encounter(), teams: [{ ...home, team: { ...home.team, players } }, away] });
+    useAuthProfileStore.setState({ user: { linkedPlayers: [{ playerId: 501 }] } as never });
+    await render({ air: NEXT });
+
+    expect(roomText()).toContain(ROOM.air.wait);
+  });
+
+  it("tells a spectator about the match without asking anything of them", async () => {
+    gate();
+    await render({ air: NEXT });
+
+    expect(roomText()).toContain(ROOM.air.next);
+    expect(roomText()).not.toContain(ROOM.air.wait);
+  });
+
+  it("says that the match is on air", async () => {
+    gate();
+    await render({ air: { encounterId: 4242, nextEncounterId: null } });
+
+    expect(roomText()).toContain(ROOM.air.onAir);
+  });
+
+  // The notification leads here whether or not the tournament has a pick-ban.
+  it("speaks up in a room without a pick-ban too", async () => {
+    mockStates(unavailableState("not_configured"), unavailableState("not_configured"));
+    getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
+    await render({ air: NEXT });
+
+    expect(roomText()).toContain(ROOM.notConfiguredTitle);
+    expect(roomText()).toContain(ROOM.air.wait);
+  });
+
+  it("stays silent while another match is on air", async () => {
+    gate();
+    await render({ air: { encounterId: 1, nextEncounterId: 2 } });
+
+    expect(roomText()).not.toContain(ROOM.air.onAir);
+    expect(roomText()).not.toContain(ROOM.air.next);
   });
 });

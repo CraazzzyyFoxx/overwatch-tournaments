@@ -4,7 +4,9 @@ import "strings"
 
 // Event types and limits ported from the Python realtime-service.
 const (
-	// BalancerDrag is the only event type clients may publish over the socket.
+	// BalancerDrag is the only event type clients may publish over the socket, and
+	// only to a balancer topic: any signed-in viewer can subscribe to a public one,
+	// so a frame accepted there would reach every spectator and OBS scene.
 	BalancerDrag = "balancer.drag"
 	// BalancerPresence carries the live subscriber list for a balancer topic.
 	BalancerPresence = "balancer.presence"

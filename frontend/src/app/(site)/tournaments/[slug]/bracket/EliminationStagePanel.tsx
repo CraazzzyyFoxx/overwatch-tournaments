@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
@@ -9,6 +9,7 @@ import { BracketView, type BracketSlotRef } from "@/components/bracket/BracketVi
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { previewToBracketMatches } from "@/lib/bracket/view";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
@@ -33,6 +34,8 @@ type EliminationStagePanelProps = {
   standings: Standings[];
   stages: Stage[];
   bracketTabs: BracketTabs;
+  /** Beside the view switch, on the page's first panel only. */
+  action?: ReactNode;
   /** `?view=standings` opens the table first; anything else opens the bracket. */
   defaultView: "bracket" | "standings";
   /** The champion gets a crown only once the tournament is over. */
@@ -46,6 +49,7 @@ type EliminationStagePanelProps = {
     target: BracketSlotRef<Encounter>
   ) => Promise<unknown>;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
+  air?: OnAirMatches;
   highlightMatchId: number | null;
 };
 
@@ -100,6 +104,7 @@ export function EliminationStagePanel({
   standings,
   stages,
   bracketTabs,
+  action,
   defaultView,
   crownTop,
   onEdit,
@@ -108,6 +113,7 @@ export function EliminationStagePanel({
   canReport,
   onSwapSlots,
   liveTeamStreams,
+  air,
   highlightMatchId
 }: Readonly<EliminationStagePanelProps>) {
   const t = useTranslations();
@@ -126,6 +132,7 @@ export function EliminationStagePanel({
         subtitle={formatName(stage.stage_type)}
         isPreview={isPreview}
         railSuffix={isPreview && <Badge variant="outline">{t("common.bracketPreview")}</Badge>}
+        action={action}
         viewTabs={<ViewTabs hasStandings={hasStandings} bracketValue="bracket" />}
       />
 
@@ -162,6 +169,7 @@ export function EliminationStagePanel({
               canReport={canReport}
               onSwapSlots={onSwapSlots}
               liveTeamStreams={liveTeamStreams}
+              air={air}
               interactive={!isPreview}
               highlightMatchId={highlightMatchId}
             />

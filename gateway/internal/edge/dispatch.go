@@ -26,7 +26,7 @@ const (
 	// server has no write timeout for the same reason (long WS + long balancer
 	// requests). Cheap reads override this per route via RouteSpec.Timeout.
 	defaultRPCTimeout = 120 * time.Second
-	maxBody           = 12 << 20 // 12 MiB request-body cap before buffering into the RPC message
+	maxBody           = 12 << 20 // default request-body cap (12 MiB) before buffering into the RPC message; RouteSpec.MaxBody overrides it
 )
 
 // RPCCaller is the subset of rpc.Client the dispatcher needs (eases testing).
@@ -179,7 +179,7 @@ func (d *Dispatcher) serve(w http.ResponseWriter, r *http.Request, spec RouteSpe
 		}
 	}
 	if spec.Body {
-		payload, ok := readPayload(w, r)
+		payload, ok := readPayload(w, r, spec.bodyLimit())
 		if !ok {
 			return
 		}
@@ -215,11 +215,11 @@ func (d *Dispatcher) serve(w http.ResponseWriter, r *http.Request, spec RouteSpe
 // re-marshaled: that round trip rounded every integer past 2^53 through
 // float64. The accepted shapes are unchanged — an object, a literal null, or
 // an empty body (sent as {}) — but nothing may follow the value: a lone Decode
-// accepted `{"name":"X"} garbage` and ran the mutation. Over maxBody is a 413;
+// accepted `{"name":"X"} garbage` and ran the mutation. Over limit is a 413;
 // the old LimitReader truncated silently, so an oversized object failed as
 // malformed (400) and an oversized tail after a small object was never read.
-func readPayload(w http.ResponseWriter, r *http.Request) (json.RawMessage, bool) {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+func readPayload(w http.ResponseWriter, r *http.Request, limit int64) (json.RawMessage, bool) {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	var body json.RawMessage
 	err := dec.Decode(&body)
 	switch {

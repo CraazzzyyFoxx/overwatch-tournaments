@@ -8,6 +8,8 @@
  * `tournament.tournament_link`.
  */
 
+import type { TournamentCast } from "@/types/cast.types";
+
 export type StreamPlatform = "twitch" | "youtube" | "other";
 
 /**
@@ -67,6 +69,8 @@ export interface TournamentStreams {
   official: StreamEntry[];
   /** Participant streams — only the ones currently live. */
   participants: StreamEntry[];
+  /** What the community's broadcast shows of this tournament; `null` when it shows none of it. */
+  cast: TournamentCast | null;
 }
 
 /** A logged map, or — when no map of the encounter has a usable log — the series start. */

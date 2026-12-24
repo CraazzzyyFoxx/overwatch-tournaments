@@ -3,9 +3,11 @@
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { useTranslations } from "next-intl";
 
+import { AirMark } from "@/components/bracket/AirMark";
 import TeamName from "@/components/TeamName";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import type { AirState } from "@/hooks/cast/useTournamentCast";
 import { mapWithModeName } from "@/lib/catalog/mode";
 import { encounterSeatScore } from "@/lib/encounter/detail";
 import { getEncounterWinner, isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
@@ -21,6 +23,8 @@ export type MatchCardProps = {
   href?: string;
   /** Number of participant streams on air for this match, when known. */
   streamsCount?: number;
+  /** The broadcast shows this match now, or next; stands in the live pill's place. */
+  air?: AirState | null;
   /** `sm` — the overview's mini-bracket tile: no maps row, tighter rows. */
   size?: "md" | "sm";
   className?: string;
@@ -42,6 +46,7 @@ export function MatchCard({
   eyebrow,
   href,
   streamsCount,
+  air = null,
   size = "md",
   className
 }: Readonly<MatchCardProps>) {
@@ -89,15 +94,17 @@ export function MatchCard({
     "block overflow-hidden rounded-[10px] border bg-[color:var(--aqt-card)]",
     href &&
       "transition-colors hover:border-[color:var(--aqt-border-3)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[color:var(--aqt-teal)]",
-    live
-      ? "border-[color:color-mix(in_srgb,var(--aqt-rose)_45%,transparent)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--aqt-rose)_30%,transparent)]"
-      : "border-[color:var(--aqt-border)]",
+    air === "onAir"
+      ? "border-[color:var(--aqt-status-live)]"
+      : live
+        ? "border-[color:color-mix(in_srgb,var(--aqt-rose)_45%,transparent)] shadow-[0_0_0_1px_color-mix(in_srgb,var(--aqt-rose)_30%,transparent)]"
+        : "border-[color:var(--aqt-border)]",
     className
   );
   const body = (
     <>
       {/* The compact card's column names the round, but not a third-place match sharing it. */}
-      {size === "md" || live || encounter.is_third_place ? (
+      {size === "md" || live || air || encounter.is_third_place ? (
         <div
           className={cn(
             eyebrowClass(),
@@ -107,7 +114,9 @@ export function MatchCard({
           <span className="truncate">
             {size === "md" ? eyebrow : encounter.is_third_place ? t("bracket.thirdPlace") : null}
           </span>
-          {live ? (
+          {air ? (
+            <AirMark state={air} className="shrink-0 normal-case tracking-normal" />
+          ) : live ? (
             <TournamentStatusPill status="live" className="shrink-0 px-1.5 py-0">
               {t("common.live")}
               {streamsCount ? ` · ${streamsCount}` : null}

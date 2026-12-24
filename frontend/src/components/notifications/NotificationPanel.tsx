@@ -496,7 +496,7 @@ function Row({
         players: players && playersNode(players, locale, tPlayers),
         teams: teamNamesNode(
           item.payload.team_names,
-          item.kind === "encounter.scheduled" || item.kind === "encounter.soon"
+          item.kind === "encounter.scheduled" || item.kind === "encounter.soon" || item.kind === "encounter.on_air"
             ? t("notifications.teamsSeparator.scheduled")
             : t("notifications.teamsSeparator.dispute")
         ),

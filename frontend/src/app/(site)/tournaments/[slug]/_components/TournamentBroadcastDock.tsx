@@ -3,6 +3,7 @@
 import { ExternalLink, Radio } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { SocialIcon } from "@/components/social/SocialIcon";
 import { TwitchEmbed } from "@/components/stream/TwitchEmbed";
 import { Dock } from "@/components/ui/dock";
@@ -14,9 +15,13 @@ import {
 } from "@/lib/social/stream-platform";
 import type { TournamentStreams } from "@/types/stream.types";
 
+import type { BroadcastMatch } from "../_hooks/useBroadcastMatch";
+
 type TournamentBroadcastDockProps = {
   /** The tournament's streams, or `undefined` while the read is in flight. */
   streams: TournamentStreams | undefined;
+  /** What the broadcast shows, captioned under the player; `null` when that is not known. */
+  match?: BroadcastMatch | null;
   /** Controlled open state (see `TournamentStreamDocks`); omitted, the dock keeps its own. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -58,6 +63,7 @@ type TournamentBroadcastDockProps = {
  */
 export function TournamentBroadcastDock({
   streams,
+  match = null,
   open,
   onOpenChange,
   className
@@ -118,10 +124,28 @@ export function TournamentBroadcastDock({
           used to sit here and was dropped: the dock is a corner the viewer
           watches, not reads, and a channel's self-written blurb repeated the
           heading, the pill and the frame's own overlay for two more lines of
-          panel. What survives is what the frame cannot say by itself — a way
-          out to a platform we cannot embed, and the other official channels. */}
-      {!featuredChannel || secondary.length > 0 ? (
+          panel. What survives is what the frame cannot say by itself — which
+          match this is, a way out to a platform we cannot embed, and the other
+          official channels. */}
+      {match || !featuredChannel || secondary.length > 0 ? (
         <div className="flex flex-col gap-2.5 p-3">
+          {match ? (
+            <p className="text-caption text-[color:var(--aqt-fg-muted)]">
+              {t.rich(match.onAir ? "stream.broadcast.now" : "stream.broadcast.next", {
+                first: match.first,
+                second: match.second,
+                map: match.map === null ? "none" : String(match.map),
+                match: (chunks) => (
+                  <HoverPrefetchLink
+                    href={`/encounters/${match.encounterId}`}
+                    className="font-semibold text-[color:var(--aqt-fg)] wrap-anywhere transition-colors hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]"
+                  >
+                    {chunks}
+                  </HoverPrefetchLink>
+                )
+              })}
+            </p>
+          ) : null}
           {featuredChannel ? null : (
             <a
               href={featured.url}

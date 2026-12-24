@@ -1,4 +1,4 @@
-"""Configure MinIO bucket policies for public read access on avatar/asset prefixes.
+"""Configure MinIO bucket policies for public read access on the avatar, asset and broadcast file prefixes.
 
 Usage:
     python -m scripts.configure_s3_policies
@@ -22,13 +22,14 @@ BUCKET_POLICY = {
     "Version": "2012-10-17",
     "Statement": [
         {
-            "Sid": "PublicReadAvatarsAndAssets",
+            "Sid": "PublicReadImagesAndCastFiles",
             "Effect": "Allow",
             "Principal": {"AWS": ["*"]},
             "Action": ["s3:GetObject"],
             "Resource": [
                 f"arn:aws:s3:::{settings.s3_bucket_name}/avatars/*",
                 f"arn:aws:s3:::{settings.s3_bucket_name}/assets/*",
+                f"arn:aws:s3:::{settings.s3_bucket_name}/cast/*",
             ],
         }
     ],
@@ -49,7 +50,7 @@ async def main() -> None:
             Bucket=settings.s3_bucket_name,
             Policy=policy_json,
         )
-        logger.info(f"Bucket policy applied to '{settings.s3_bucket_name}': public read on avatars/* and assets/*")
+        logger.info(f"Bucket policy applied to '{settings.s3_bucket_name}': public read on avatars/*, assets/*, cast/*")
 
         # Verify
         response = await client.get_bucket_policy(Bucket=settings.s3_bucket_name)

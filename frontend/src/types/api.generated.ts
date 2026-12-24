@@ -3556,6 +3556,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streams/cast/{workspace_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a community's broadcast
+         * @description Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster scored and the style. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.
+         *
+         *     RPC subject: `rpc.stream.cast_state`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id_"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/obs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report what OBS shows
+         * @description Permission: public. A scene page reports the OBS it runs in: the current scene, which of the five scenes exist, whether it is streaming and the page's permission level. The report is kept for 60 seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a community that has no broadcast or is switched off; none of these is an error.
+         *
+         *     RPC subject: `rpc.stream.cast_obs`
+         */
+        post: operations["post__api_v1_streams_cast__workspace_id__obs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the broadcast style on air
+         * @description Permission: public; no authentication required. Returns the style document the community's OBS scenes draw right now, with the uploaded files it uses: the style of the tournament its broadcast is set to, or of `tournament_id` when it is given. Null means the platform's own template: no tournament is chosen, it or the community is hidden, or neither it nor an earlier tournament of the community chose a style. An unknown or inactive workspace answers 404, as does a `tournament_id` that is hidden, unknown or of another community.
+         *
+         *     RPC subject: `rpc.stream.cast_current_style`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id__style"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streams/encounter/{encounter_id}/vods": {
         parameters: {
             query?: never;
@@ -3587,7 +3653,7 @@ export interface paths {
         };
         /**
          * Get tournament streams
-         * @description Permission: public; no authentication required (identity is optional and only used for visibility). Returns the tournament's stream block: official broadcast links from its typed links (included whether or not they are on air) and the participant channels that are live right now. A hidden tournament answers 404 for an ineligible viewer. Twitch channels report live true/false; YouTube and other hosts report live null, meaning there is no live detection for them rather than offline. A participant entry carries the player behind the channel together with the team they play for in this tournament; that team is null until rosters are drafted, and the player itself is null on an official broadcast, which belongs to the organizer rather than to any participant.
+         * @description Permission: public; no authentication required (identity is optional and only used for visibility). Returns the tournament's stream block: official broadcast links from its typed links (included whether or not they are on air) and the participant channels that are live right now. A hidden tournament answers 404 for an ineligible viewer. Twitch channels report live true/false; YouTube and other hosts report live null, meaning there is no live detection for them rather than offline. A participant entry carries the player behind the channel together with the team they play for in this tournament; that team is null until rosters are drafted, and the player itself is null on an official broadcast, which belongs to the organizer rather than to any participant. `cast` names the matches the community's own broadcast has on air and up next, and is null when it shows none of this tournament's.
          *
          *     Accepts arbitrary query parameters (pagination/filtering); see the service for the full list.
          *
@@ -12634,6 +12700,174 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streams/cast/{workspace_id}/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List broadcast files
+         * @description Permission: workspace `cast.style`. The pictures, loops and fonts the community uploaded for its styles, newest first, with their public URLs.
+         *
+         *     RPC subject: `rpc.stream.cast_assets`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id__assets"];
+        put?: never;
+        /**
+         * Upload a broadcast file
+         * @description Permission: workspace `cast.style`. Uploads a PNG, JPEG, GIF, WebP, WebM, WOFF2, TTF or OTF file. The type is read from the file's contents, not from what the client declares; anything else, SVG included, is 422 `cast_file_type`. A file over 10 MB is 422 `cast_file_too_large`; one that would take the community past 500 MB is 409 `cast_storage_full`. Uploading the same file again returns the one already stored. Without file storage the answer is 503.
+         *
+         *     RPC subject: `rpc.stream.cast_asset_upload`
+         */
+        post: operations["post__api_v1_streams_cast__workspace_id__assets"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a broadcast file
+         * @description Permission: workspace `cast.style`. Deletes an uploaded file. While any of the community's styles uses it the answer is 409 `cast_asset_in_use`, one detail per style with the style's name in `field`.
+         *
+         *     RPC subject: `rpc.stream.cast_asset_delete`
+         */
+        delete: operations["delete__api_v1_streams_cast__workspace_id__assets__asset_id_"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the caster's panel
+         * @description Permission: workspace `cast.control`. The public broadcast state plus the last OBS report; `obs` is null when no scene page has reported for 60 seconds.
+         *
+         *     RPC subject: `rpc.stream.cast_control`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id__control"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Control the broadcast
+         * @description Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result.
+         *
+         *     RPC subject: `rpc.stream.cast_update`
+         */
+        patch: operations["patch__api_v1_streams_cast__workspace_id__control"];
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/styles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List broadcast styles
+         * @description Permission: workspace `cast.style`. The community's styles, last changed first, without their documents: the tournaments each was chosen for (newest first) and whether the tournament on air renders it, chosen or inherited.
+         *
+         *     RPC subject: `rpc.stream.cast_styles`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id__styles"];
+        put?: never;
+        /**
+         * Create a broadcast style
+         * @description Permission: workspace `cast.style`. Stores a new style document. Every uploaded file it names must be a file of this community of the right kind (a picture or a loop for a media layer, a picture for a match card, a font for text), else 422 `cast_style_file`; a document over 256 KB is 422 `cast_style_too_large`.
+         *
+         *     RPC subject: `rpc.stream.cast_style_create`
+         */
+        post: operations["post__api_v1_streams_cast__workspace_id__styles"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/styles/{style_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a broadcast style
+         * @description Permission: workspace `cast.style`. One style with its document and the uploaded files it uses. A style of another community answers 404.
+         *
+         *     RPC subject: `rpc.stream.cast_style`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id__styles__style_id_"];
+        /**
+         * Update a broadcast style
+         * @description Permission: workspace `cast.style`. Replaces the name, the document or both; every save is a new revision. `revision` is the one the edit started from: if the stored style has moved on, the answer is 409 `cast_style_changed` and nothing is saved. The document is checked as on creation. When the tournament on air renders this style, open scenes are told to redraw.
+         *
+         *     RPC subject: `rpc.stream.cast_style_update`
+         */
+        put: operations["put__api_v1_streams_cast__workspace_id__styles__style_id_"];
+        post?: never;
+        /**
+         * Delete a broadcast style
+         * @description Permission: workspace `cast.style`. Deletes the style. Tournaments it was chosen for inherit the style of the community's previous tournament again.
+         *
+         *     RPC subject: `rpc.stream.cast_style_delete`
+         */
+        delete: operations["delete__api_v1_streams_cast__workspace_id__styles__style_id_"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/tournaments/{tournament_id}/style": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a tournament's broadcast style
+         * @description Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template` or `style`) and the style its scenes render as a result; a null effective style is the platform's template.
+         *
+         *     RPC subject: `rpc.stream.cast_tournament_style`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id__tournaments__tournament_id__style"];
+        /**
+         * Choose a tournament's broadcast style
+         * @description Permission: workspace `cast.style`. `style` picks one of the community's styles, `template` the platform's own look, and `inherit` drops the choice, so the tournament follows the nearest previous one that has a choice. Later tournaments that inherit change with it; when the one on air does, open scenes are told to redraw.
+         *
+         *     RPC subject: `rpc.stream.cast_tournament_style_set`
+         */
+        put: operations["put__api_v1_streams_cast__workspace_id__tournaments__tournament_id__style"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streams/health": {
         parameters: {
             query?: never;
@@ -19826,6 +20060,882 @@ export interface components {
             /** Workspace Id */
             workspace_id: number;
         };
+        /** CastAssetRead */
+        "stream.CastAssetRead": {
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: StreamCastAssetReadKind;
+            /** Name */
+            name: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Url */
+            url: string;
+        };
+        /**
+         * CastBansLayer
+         * @description Heroes one side banned on the current map.
+         */
+        "stream.CastBansLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Color
+             * @default a
+             */
+            color: string;
+            /**
+             * Gap
+             * @default 6
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lean
+             * @default false
+             */
+            lean: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: StreamCastBansLayerSide;
+            /**
+             * Type
+             * @constant
+             */
+            type: "bans";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBoardLayer
+         * @description Every map of the series with its score and both sides' bans.
+         */
+        "stream.CastBoardLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Gap
+             * @default 10
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lean
+             * @default false
+             */
+            lean: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "board";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBox
+         * @description What is behind a layer's content, and the outline the content is cut to.
+         */
+        "stream.CastBox": {
+            /**
+             * Angle
+             * @default 90
+             */
+            angle: number;
+            /**
+             * Fade
+             * @default none
+             * @enum {string}
+             */
+            fade: StreamCastBoxFade;
+            /**
+             * Fade Size
+             * @default 45
+             */
+            fade_size: number;
+            /**
+             * Fill
+             * @default null
+             */
+            fill: string | null;
+            /**
+             * Fill To
+             * @default null
+             */
+            fill_to: string | null;
+            /**
+             * Lean
+             * @default none
+             * @enum {string}
+             */
+            lean: StreamCastBoxLean;
+            /**
+             * Radius
+             * @default 0
+             */
+            radius: number;
+        };
+        /**
+         * CastBracketLayer
+         * @description The stage of the match on air: the site's own bracket, or its table when the stage has no bracket.
+         *
+         *     A table row takes its look from the same fields.
+         */
+        "stream.CastBracketLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Card
+             * @default #14161e
+             */
+            card: string;
+            /**
+             * Card Asset Id
+             * @default null
+             */
+            card_asset_id: number | null;
+            /**
+             * Footer
+             * @default true
+             */
+            footer: boolean;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lines
+             * @default #ffffff5c
+             */
+            lines: string;
+            /**
+             * Live Asset Id
+             * @default null
+             */
+            live_asset_id: number | null;
+            /**
+             * Live Color
+             * @default #ffffff
+             */
+            live_color: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Loser Opacity
+             * @default 0.42
+             */
+            loser_opacity: number;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Paths
+             * @default true
+             */
+            paths: boolean;
+            /**
+             * Rounds
+             * @default transparent
+             */
+            rounds: string | null;
+            /**
+             * Rounds Color
+             * @default #ffffff
+             */
+            rounds_color: string;
+            /**
+             * Score
+             * @default transparent
+             */
+            score: string;
+            /**
+             * Strip
+             * @default event-soft
+             */
+            strip: string | null;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "bracket";
+            /** W */
+            w: number;
+            /**
+             * Winner
+             * @default event
+             */
+            winner: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastColors
+         * @description The three colours the shades are made of. ``None`` picks one from the match: a side takes the colour of its
+         *     captain's hero, the event the community's brand colour.
+         */
+        "stream.CastColors": {
+            /**
+             * A
+             * @default null
+             */
+            a: string | null;
+            /**
+             * B
+             * @default null
+             */
+            b: string | null;
+            /**
+             * Event
+             * @default null
+             */
+            event: string | null;
+        };
+        /**
+         * CastMark
+         * @description A map the caster scored before its official result exists.
+         */
+        "stream.CastMark": {
+            /** Position */
+            position: number;
+            /** Team Id */
+            team_id: number;
+        };
+        /**
+         * CastMediaLayer
+         * @description An uploaded picture or loop.
+         */
+        "stream.CastMediaLayer": {
+            /** Asset Id */
+            asset_id: number;
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Fit
+             * @default cover
+             * @enum {string}
+             */
+            fit: StreamCastMediaLayerFit;
+            /**
+             * Flip
+             * @default false
+             */
+            flip: boolean;
+            /**
+             * Focus X
+             * @default 50
+             */
+            focus_x: number;
+            /**
+             * Focus Y
+             * @default 50
+             */
+            focus_y: number;
+            /**
+             * Gray
+             * @default false
+             */
+            gray: boolean;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "media";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastObsReport
+         * @description What a scene page sees in the OBS it runs in.
+         */
+        "stream.CastObsReport": {
+            /** Level */
+            level: number;
+            /** Scene */
+            scene: StreamCastObsReportSceneAnyOf0 | null;
+            /** Scenes */
+            scenes: StreamCastObsReportScenes[];
+            /** Streaming */
+            streaming: boolean;
+        };
+        /**
+         * CastPictureLayer
+         * @description A picture the platform already has. ``hero_*`` is the captain's most played hero.
+         */
+        "stream.CastPictureLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Fit
+             * @default cover
+             * @enum {string}
+             */
+            fit: StreamCastPictureLayerFit;
+            /**
+             * Flip
+             * @default false
+             */
+            flip: boolean;
+            /**
+             * Focus X
+             * @default 50
+             */
+            focus_x: number;
+            /**
+             * Focus Y
+             * @default 50
+             */
+            focus_y: number;
+            /**
+             * Gray
+             * @default false
+             */
+            gray: boolean;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: StreamCastPictureLayerSource;
+            /**
+             * Type
+             * @constant
+             */
+            type: "picture";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** CastRosterLayer */
+        "stream.CastRosterLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Captain Color
+             * @default a
+             */
+            captain_color: string;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Show Heroes
+             * @default true
+             */
+            show_heroes: boolean;
+            /**
+             * Show Rank
+             * @default true
+             */
+            show_rank: boolean;
+            /**
+             * Show Role
+             * @default true
+             */
+            show_role: boolean;
+            /**
+             * Side
+             * @enum {string}
+             */
+            side: StreamCastRosterLayerSide;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "roster";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** CastScene */
+        "stream.CastScene": {
+            /**
+             * Background
+             * @default null
+             */
+            background: string | null;
+            /** Layers */
+            layers: (components["schemas"]["stream.CastTextLayer"] | components["schemas"]["stream.CastShapeLayer"] | components["schemas"]["stream.CastMediaLayer"] | components["schemas"]["stream.CastPictureLayer"] | components["schemas"]["stream.CastBansLayer"] | components["schemas"]["stream.CastSeriesLayer"] | components["schemas"]["stream.CastRosterLayer"] | components["schemas"]["stream.CastBoardLayer"] | components["schemas"]["stream.CastBracketLayer"] | components["schemas"]["stream.CastSponsorsLayer"])[];
+        };
+        /** CastScenes */
+        "stream.CastScenes": {
+            bans: components["schemas"]["stream.CastScene"];
+            bracket: components["schemas"]["stream.CastScene"];
+            match: components["schemas"]["stream.CastScene"];
+            pause: components["schemas"]["stream.CastScene"];
+            rosters: components["schemas"]["stream.CastScene"];
+        };
+        /**
+         * CastSeriesLayer
+         * @description The series as a strip of maps, each coloured by its winner.
+         */
+        "stream.CastSeriesLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Gap
+             * @default 4
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Lean
+             * @default false
+             */
+            lean: boolean;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "series";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** CastShapeLayer */
+        "stream.CastShapeLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "shape";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** CastSponsorsLayer */
+        "stream.CastSponsorsLayer": {
+            /**
+             * Align
+             * @default center
+             * @enum {string}
+             */
+            align: StreamCastSponsorsLayerAlign;
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Gap
+             * @default 40
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Type
+             * @constant
+             */
+            type: "sponsors";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastStateRead
+         * @description What the scenes show. Public, and the payload of ``cast.updated`` on ``workspace:{id}:cast``.
+         *
+         *     A client keeps the state with the highest ``revision``: a read that started
+         *     before a change may land after the event that announced it.
+         */
+        "stream.CastStateRead": {
+            /** Encounter Id */
+            encounter_id: number | null;
+            /** Marks */
+            marks: components["schemas"]["stream.CastMark"][];
+            /** Next Encounter Id */
+            next_encounter_id: number | null;
+            /** Pause Until */
+            pause_until: string | null;
+            /** Revision */
+            revision: number;
+            /** Scene */
+            scene: StreamCastStateReadSceneAnyOf0 | null;
+            /** Scene At */
+            scene_at: string | null;
+            /** Scene Command */
+            scene_command: number;
+            /**
+             * Server Time
+             * Format: date-time
+             */
+            server_time: string;
+            /** Style Id */
+            style_id: number | null;
+            /** Style Revision */
+            style_revision: number | null;
+            /** Swapped */
+            swapped: boolean;
+            /** Tournament Id */
+            tournament_id: number | null;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /** CastStyleDocument */
+        "stream.CastStyleDocument": {
+            colors?: components["schemas"]["stream.CastColors"];
+            scenes: components["schemas"]["stream.CastScenes"];
+            /**
+             * Version
+             * @default 1
+             * @constant
+             */
+            version: 1;
+        };
+        /** CastStyleRead */
+        "stream.CastStyleRead": {
+            /** Assets */
+            assets: components["schemas"]["stream.CastAssetRead"][];
+            document: components["schemas"]["stream.CastStyleDocument"];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Revision */
+            revision: number;
+            /** Workspace Id */
+            workspace_id: number;
+        };
+        /**
+         * CastTextLayer
+         * @description A caption. ``{placeholders}`` are filled from the match on air; the list lives in the frontend.
+         */
+        "stream.CastTextLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /** Text */
+            text: string;
+            /**
+             * Type
+             * @constant
+             */
+            type: "text";
+            /** W */
+            w: number;
+            /**
+             * Wrap
+             * @default false
+             */
+            wrap: boolean;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** CastTextStyle */
+        "stream.CastTextStyle": {
+            /**
+             * Align
+             * @default left
+             * @enum {string}
+             */
+            align: StreamCastTextStyleAlign;
+            /**
+             * Color
+             * @default #ffffff
+             */
+            color: string;
+            /**
+             * Fit
+             * @default shrink
+             * @enum {string}
+             */
+            fit: StreamCastTextStyleFit;
+            /**
+             * Font
+             * @default onest
+             */
+            font: string;
+            /**
+             * Lean
+             * @default false
+             */
+            lean: boolean;
+            /**
+             * Shadow
+             * @default false
+             */
+            shadow: boolean;
+            /**
+             * Size
+             * @default 40
+             */
+            size: number;
+            /**
+             * Spacing
+             * @default 0
+             */
+            spacing: number;
+            /**
+             * Uppercase
+             * @default false
+             */
+            uppercase: boolean;
+            /**
+             * Weight
+             * @default 700
+             * @enum {integer}
+             */
+            weight: StreamCastTextStyleWeight;
+        };
         /**
          * StreamChapterRead
          * @description One match inside a POV VOD, and where it starts.
@@ -19958,10 +21068,21 @@ export interface components {
             vods: components["schemas"]["stream.StreamVodRead"][];
         };
         /**
+         * TournamentCastRead
+         * @description What the community's own broadcast shows of this tournament.
+         */
+        "stream.TournamentCastRead": {
+            /** Encounter Id */
+            encounter_id: number | null;
+            /** Next Encounter Id */
+            next_encounter_id: number | null;
+        };
+        /**
          * TournamentStreamsRead
          * @description The whole stream block for one tournament.
          */
         "stream.TournamentStreamsRead": {
+            cast: components["schemas"]["stream.TournamentCastRead"] | null;
             /** Official */
             official: components["schemas"]["stream.StreamEntryRead"][];
             /** Participants */
@@ -28541,6 +29662,148 @@ export interface components {
              * @default null
              */
             workspace_name: string | null;
+        };
+        /**
+         * CastControlRead
+         * @description The caster's panel: the public state plus what OBS last reported.
+         */
+        "stream.CastControlRead": {
+            obs: components["schemas"]["stream.CastObsRead"] | null;
+            state: components["schemas"]["stream.CastStateRead"];
+        };
+        /** CastMarkWrite */
+        "stream.CastMarkWrite": {
+            /** Encounter Id */
+            encounter_id: number;
+            /** Position */
+            position: number;
+            /** Team Id */
+            team_id: number | null;
+        };
+        /**
+         * CastObsRead
+         * @description The last report. Absent when no scene page has reported for a minute.
+         */
+        "stream.CastObsRead": {
+            /** Level */
+            level: number;
+            /** Scene */
+            scene: StreamCastObsReadSceneAnyOf0 | null;
+            /** Scenes */
+            scenes: StreamCastObsReadScenes[];
+            /**
+             * Seen At
+             * Format: date-time
+             */
+            seen_at: string;
+            /** Streaming */
+            streaming: boolean;
+        };
+        /** CastStyleCreate */
+        "stream.CastStyleCreate": {
+            document: components["schemas"]["stream.CastStyleDocument"];
+            /** Name */
+            name: string;
+        };
+        /** CastStyleSummaryRead */
+        "stream.CastStyleSummaryRead": {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** On Air */
+            on_air: boolean;
+            /** Revision */
+            revision: number;
+            /** Tournaments */
+            tournaments: components["schemas"]["stream.LookupItem"][];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** CastStyleUpdate */
+        "stream.CastStyleUpdate": {
+            /** @default null */
+            document: components["schemas"]["stream.CastStyleDocument"] | null;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /** Revision */
+            revision: number;
+        };
+        /** CastTournamentStyleRead */
+        "stream.CastTournamentStyleRead": {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: StreamCastTournamentStyleReadChoice;
+            /** Effective Style Id */
+            effective_style_id: number | null;
+            /** Style Id */
+            style_id: number | null;
+        };
+        /** CastTournamentStyleWrite */
+        "stream.CastTournamentStyleWrite": {
+            /**
+             * Choice
+             * @enum {string}
+             */
+            choice: StreamCastTournamentStyleWriteChoice;
+            /**
+             * Style Id
+             * @default null
+             */
+            style_id: number | null;
+        };
+        /**
+         * CastUpdate
+         * @description One press of a panel button. Only the fields that are sent change; ``null`` clears.
+         */
+        "stream.CastUpdate": {
+            /**
+             * Encounter Id
+             * @default null
+             */
+            encounter_id: number | null;
+            /** @default null */
+            mark: components["schemas"]["stream.CastMarkWrite"] | null;
+            /**
+             * Next Encounter Id
+             * @default null
+             */
+            next_encounter_id: number | null;
+            /**
+             * Pause Minutes
+             * @default null
+             */
+            pause_minutes: number | null;
+            /**
+             * Scene
+             * @default null
+             */
+            scene: StreamCastUpdateSceneAnyOf0 | null;
+            /**
+             * Swapped
+             * @default null
+             */
+            swapped: boolean | null;
+            /**
+             * Tournament Id
+             * @default null
+             */
+            tournament_id: number | null;
+        };
+        /** LookupItem */
+        "stream.LookupItem": {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
         };
         /**
          * StreamPollHealthRead
@@ -47888,6 +49151,190 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_cast__workspace_id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastStateRead"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_streams_cast__workspace_id__obs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["stream.CastObsReport"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_cast__workspace_id__style: {
+        parameters: {
+            query?: {
+                tournament_id?: number;
+            };
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastStyleRead"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
@@ -85255,6 +86702,967 @@ export interface operations {
             };
         };
     };
+    get__api_v1_streams_cast__workspace_id__assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastAssetRead"][];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_streams_cast__workspace_id__assets: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Format: binary */
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastAssetRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete__api_v1_streams_cast__workspace_id__assets__asset_id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_cast__workspace_id__control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastControlRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    patch__api_v1_streams_cast__workspace_id__control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["stream.CastUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastStateRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_cast__workspace_id__styles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastStyleSummaryRead"][];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_streams_cast__workspace_id__styles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["stream.CastStyleCreate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastStyleRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_cast__workspace_id__styles__style_id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                style_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastStyleRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put__api_v1_streams_cast__workspace_id__styles__style_id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                style_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["stream.CastStyleUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastStyleRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete__api_v1_streams_cast__workspace_id__styles__style_id_: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                style_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_streams_cast__workspace_id__tournaments__tournament_id__style: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                tournament_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastTournamentStyleRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    put__api_v1_streams_cast__workspace_id__tournaments__tournament_id__style: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                tournament_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["stream.CastTournamentStyleWrite"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastTournamentStyleRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_streams_health: {
         parameters: {
             query?: never;
@@ -88335,6 +90743,91 @@ export enum StatsUserCompareMetricBetter_worseAnyOf0 {
     worse = "worse",
     equal = "equal"
 }
+export enum StreamCastAssetReadKind {
+    image = "image",
+    video = "video",
+    font = "font"
+}
+export enum StreamCastBansLayerSide {
+    a = "a",
+    b = "b"
+}
+export enum StreamCastBoxFade {
+    none = "none",
+    left = "left",
+    right = "right",
+    top = "top",
+    bottom = "bottom"
+}
+export enum StreamCastBoxLean {
+    none = "none",
+    left = "left",
+    right = "right",
+    both = "both"
+}
+export enum StreamCastMediaLayerFit {
+    cover = "cover",
+    contain = "contain"
+}
+export enum StreamCastObsReportSceneAnyOf0 {
+    match = "match",
+    rosters = "rosters",
+    bans = "bans",
+    bracket = "bracket",
+    pause = "pause"
+}
+export enum StreamCastObsReportScenes {
+    match = "match",
+    rosters = "rosters",
+    bans = "bans",
+    bracket = "bracket",
+    pause = "pause"
+}
+export enum StreamCastPictureLayerFit {
+    cover = "cover",
+    contain = "contain"
+}
+export enum StreamCastPictureLayerSource {
+    cover = "cover",
+    tournament_logo = "tournament_logo",
+    community_logo = "community_logo",
+    map = "map",
+    hero_a = "hero_a",
+    hero_b = "hero_b",
+    team_a = "team_a",
+    team_b = "team_b"
+}
+export enum StreamCastRosterLayerSide {
+    a = "a",
+    b = "b"
+}
+export enum StreamCastSponsorsLayerAlign {
+    left = "left",
+    center = "center",
+    right = "right"
+}
+export enum StreamCastStateReadSceneAnyOf0 {
+    match = "match",
+    rosters = "rosters",
+    bans = "bans",
+    bracket = "bracket",
+    pause = "pause"
+}
+export enum StreamCastTextStyleAlign {
+    left = "left",
+    center = "center",
+    right = "right"
+}
+export enum StreamCastTextStyleFit {
+    shrink = "shrink",
+    cut = "cut"
+}
+export enum StreamCastTextStyleWeight {
+    Value400 = 400,
+    Value600 = 600,
+    Value700 = 700,
+    Value900 = 900
+}
 export enum StreamStreamChapterReadKind {
     map = "map",
     series = "series"
@@ -88766,6 +91259,37 @@ export enum StatsMatchImportWarningReadCode {
     fetch_failed = "fetch_failed",
     participants_dropped = "participants_dropped",
     banned_character_played = "banned_character_played"
+}
+export enum StreamCastObsReadSceneAnyOf0 {
+    match = "match",
+    rosters = "rosters",
+    bans = "bans",
+    bracket = "bracket",
+    pause = "pause"
+}
+export enum StreamCastObsReadScenes {
+    match = "match",
+    rosters = "rosters",
+    bans = "bans",
+    bracket = "bracket",
+    pause = "pause"
+}
+export enum StreamCastTournamentStyleReadChoice {
+    inherit = "inherit",
+    template = "template",
+    style = "style"
+}
+export enum StreamCastTournamentStyleWriteChoice {
+    inherit = "inherit",
+    template = "template",
+    style = "style"
+}
+export enum StreamCastUpdateSceneAnyOf0 {
+    match = "match",
+    rosters = "rosters",
+    bans = "bans",
+    bracket = "bracket",
+    pause = "pause"
 }
 export enum StreamStreamPollHealthReadStatusAnyOf0 {
     ok = "ok",

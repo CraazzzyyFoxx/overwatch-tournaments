@@ -92,7 +92,8 @@ beforeEach(() => {
   vi.spyOn(pickBanService, "listPublicConfigs").mockResolvedValue({ configs: [] });
   vi.spyOn(streamService, "getTournamentStreams").mockResolvedValue({
     official: [],
-    participants: []
+    participants: [],
+    cast: null
   });
 });
 

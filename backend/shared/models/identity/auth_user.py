@@ -22,10 +22,12 @@ ADMIN_PANEL_ROLE_NAMES = {"admin", "moderator"}
 # for administrative resources. A mix is a member-level capability -- hosting
 # one must not confer admin-panel entry -- so its grants are excluded here.
 _NON_ADMIN_PANEL_RESOURCES = frozenset(("custom_game",))
+# Running the broadcast is not organizing either; ``cast.style`` is, its editor lives in the admin.
+_NON_ADMIN_PANEL_PERMISSIONS = frozenset((("cast", "control"),))
 
 
 def _permission_grants_admin_panel_access(resource: str, action: str) -> bool:
-    if resource in _NON_ADMIN_PANEL_RESOURCES:
+    if resource in _NON_ADMIN_PANEL_RESOURCES or (resource, action) in _NON_ADMIN_PANEL_PERMISSIONS:
         return False
     return (resource == "*" and action == "*") or action != "read"
 

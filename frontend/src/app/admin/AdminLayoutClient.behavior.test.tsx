@@ -18,8 +18,9 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
+const route = vi.hoisted(() => ({ pathname: "/admin/teams" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/admin/teams",
+  usePathname: () => route.pathname,
   useRouter: () => ({ push: vi.fn() })
 }));
 // Default: an operator allowed everywhere. The stray-workspace test narrows it.
@@ -89,6 +90,20 @@ describe("AdminLayoutClient", () => {
     expect(container.querySelector(`nav[aria-label="${en.kit.ui.breadcrumb}"]`)).not.toBeNull();
 
     unmount();
+  });
+
+  it("gives the scene editor the whole window, and only the editor", async () => {
+    route.pathname = "/admin/settings/cast/3";
+    const editor = await mount();
+    expect(editor.container.querySelectorAll("nav")).toHaveLength(0);
+    expect(editor.container.querySelector("main#admin-content [data-testid=page]")).not.toBeNull();
+    editor.unmount();
+
+    route.pathname = "/admin/settings/cast";
+    const list = await mount();
+    expect(list.container.querySelector('nav[aria-label="Admin"]')).not.toBeNull();
+    list.unmount();
+    route.pathname = "/admin/teams";
   });
 
   it("leaves Ctrl+B to a focused field and toggles the sidebar everywhere else", async () => {

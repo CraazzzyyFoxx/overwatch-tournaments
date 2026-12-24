@@ -702,7 +702,7 @@ func (h *Handler) handlePublish(conn *Conn, op *protocol.ClientOp) {
 		_ = conn.send(protocol.ErrorFrame("not_subscribed", "Subscribe to the topic before publishing", topicPtr))
 		return
 	}
-	if op.EventType != BalancerDrag {
+	if op.EventType != BalancerDrag || !strings.HasSuffix(op.Topic, ":balancer") {
 		_ = conn.send(protocol.ErrorFrame("forbidden_event", "This event type cannot be published by clients", topicPtr))
 		return
 	}

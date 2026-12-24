@@ -54,6 +54,7 @@ const ROUTE_ZONES = {
   "(site)": "web",
   admin: "admin",
   balancer: "tools",
+  "cast/[community]": "cast",
 };
 
 /**
@@ -164,10 +165,13 @@ const MENTION = NAMESPACES.map((ns) => [ns, new RegExp(`["'\`]${ns}[."'\`]`)]);
  * subtrees -- the whole namespace only when one of them names it bare. The mix
  * header and account settings render in the tools and root zones and need two
  * labels and the preset names, not the ~33 kB constructor and room copy; the
- * shared rank controls need `balancerTool.playerEdit.rank`, not the whole tool.
+ * shared rank controls need `balancerTool.playerEdit.rank`, not the whole tool. `cast` is the editor for the admin and
+ * the scenes for OBS.
+ *
+ * A dotted literal with no message under it is another vocabulary (`"cast.control"` is a permission) and ships nothing.
  */
 const SPLIT = new Map(
-  ["pickBan", "balancerTool"].map((ns) => [ns, new RegExp(`["'\`](${ns}(?:\\.[A-Za-z0-9_]+)*)(?=[."'\`])`, "g")]),
+  ["pickBan", "balancerTool", "cast"].map((ns) => [ns, new RegExp(`["'\`](${ns}(?:\\.[A-Za-z0-9_]+)*)(?=[."'\`])`, "g")]),
 );
 
 /** The deepest message node a dotted literal names: a full key ships itself, a literal past the tree its parent. */
@@ -201,7 +205,12 @@ for (const file of ALL) {
       if (!re.test(source)) continue;
       const split = SPLIT.get(ns);
       if (split === undefined) found.add(ns);
-      else for (const [, path] of source.matchAll(split)) found.add(messageNode(path));
+      else {
+        for (const [, path] of source.matchAll(split)) {
+          const node = messageNode(path);
+          if (node !== ns || path === ns) found.add(node);
+        }
+      }
     }
     if (found.size > 0) mentions.set(from, found);
   }
@@ -255,7 +264,7 @@ for (const file of ALL) {
 // recomputes it and fails on drift. `--write-i18n` regenerates it.
 
 const ZONE_FILE = join(SRC, "i18n/zone-namespaces.json");
-const ZONES = ["root", "web", "admin", "tools"];
+const ZONES = ["root", "web", "admin", "tools", "cast"];
 
 function reachableFrom(seeds) {
   const seen = new Set();
@@ -269,7 +278,7 @@ function reachableFrom(seeds) {
   return seen;
 }
 
-const seeds = { web: [], admin: [], tools: [], root: [] };
+const seeds = { web: [], admin: [], tools: [], cast: [], root: [] };
 for (const id of edges.keys()) {
   if (isTest(id) || !id.startsWith("app/")) continue;
   if (SHARED_APP_DIRS.some((d) => id.startsWith(d))) continue;

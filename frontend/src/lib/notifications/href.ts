@@ -30,6 +30,7 @@ export function notificationHref(item: NotificationItem): string | null {
     case "encounter.dispute_review":
     case "encounter.scheduled":
     case "encounter.soon":
+    case "encounter.on_air":
       return isId(payload.tournament_id) && isId(payload.encounter_id)
         ? tournamentHref(payload.tournament_id, `/pregame/${payload.encounter_id}`)
         : null;

@@ -1239,7 +1239,7 @@
         },
         "matches": {
           "label": "Matches",
-          "desc": "Your match being scheduled or moved, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain."
+          "desc": "Your match being scheduled or moved, your match going on air, disputed reports, and your mix lobby's pick-ban room or draft starting while you are its captain."
         },
         "team": {
           "label": "Teams",
@@ -4337,7 +4337,7 @@
         },
         "roles": {
           "title": "Roles and access",
-          "text": "Owner, administrators, referees and mix hosts, each with their own rights.",
+          "text": "Owner, administrators, referees, casters and mix hosts, each with their own rights.",
           "alt": "Access → Roles in the admin panel: the Anakq community's system roles and the referee role's rights, 27 of 130 selected"
         },
         "api": {
@@ -4449,7 +4449,7 @@
         },
         "roles": {
           "q": "How do I give my organizer team access?",
-          "a": "Roles are handed out in <b>Members</b>: Admin runs tournaments and settings, Referee enters match results and handles entries but does not change the bracket, Host runs mixes and does not open the admin panel. Only the owner manages roles and permissions."
+          "a": "Roles are handed out in <b>Members</b>: Admin runs tournaments and settings, Referee enters match results and handles entries but does not change the bracket, Host runs mixes, Caster runs the broadcast and picks its match and scenes. Host and Caster do not open the admin panel. Only the owner manages roles and permissions."
         },
         "mixes": {
           "q": "What are mixes and who runs them?",
@@ -4707,6 +4707,8 @@
     "rearrangeFailed": "Could not swap teams",
     "dragTeam": "Drag {team}",
     "matchAria": "{label}: {first} vs {second}",
+    "onAir": "on air",
+    "nextOnAir": "next on air",
     "floatRecord": "Record coming into this round: {record}",
     "dnd": {
       "instructions": "Press Space or Enter to pick up a team, move it with the arrow keys onto another slot, then press Space or Enter to swap. Escape cancels.",
@@ -4715,6 +4717,20 @@
       "overNothing": "{team} is not over a slot",
       "dropped": "Swapped {team} with {slot}",
       "cancelled": "Cancelled moving {team}"
+    },
+    "embed": {
+      "button": "Embed",
+      "title": "The bracket on another site or in OBS",
+      "description": "This tournament's bracket without a background. It updates by itself.",
+      "address": "Address",
+      "addressHint": "For OBS: paste it into a Browser source.",
+      "code": "Code for a site",
+      "codeHint": "Paste it into the page's HTML where the bracket should be. You can change the height.",
+      "hidden": "The tournament is hidden. This address shows nothing until you make the tournament public.",
+      "hiddenCommunity": "The community is hidden. This address shows nothing until you make the community public.",
+      "copyAddress": "Copy the address",
+      "copyCode": "Copy the code",
+      "frameTitle": "Bracket of {name}"
     }
   },
   "rankHistory": {
@@ -5309,6 +5325,13 @@
       "commandBar": "Pick-ban command bar",
       "pausedBanner": "Paused by the organizer",
       "cancelledNotice": "{phase} — cancelled by the organizer.",
+      "air": {
+        "onAir": "This match is on air",
+        "yours": "Your match will be on air",
+        "wait": "Wait for the caster in the lobby, then start the map",
+        "next": "This match goes on air next",
+        "community": "{name} broadcast"
+      },
       "captain": {
         "yourTurn": "Your turn",
         "selectHint": "Select an item from the pool",
@@ -8891,6 +8914,9 @@
       "heading": "Official broadcast",
       "playerLabel": "Twitch player · {channel}",
       "participantPlayerLabel": "Participant stream · {channel}",
+      "now": "Now: <match>{first} vs {second}</match>{map, select, none {} other {, map {map}}}",
+      "next": "Next match: <match>{first} vs {second}</match>",
+      "panel": "Broadcast panel",
       "watchOn": "Watch on {platform}",
       "moreLinks": "Other broadcast links",
       "hide": "Hide the broadcast",
@@ -9059,7 +9085,8 @@
         "report_disputed": "{map_index, plural, =0 {A report in your match is disputed} other {The report for map # of your match is disputed}}",
         "dispute_review": "{position, plural, =0 {{teams} disagree on the final series score — an organizer has to decide} other {{teams} disagree on the score of map # — an organizer has to decide}}",
         "scheduled": "{teams} in {tournament_name} {scheduled_at, select, none {is ready to play — the time is still to be announced} other {is scheduled for {scheduled_at}}}",
-        "soon": "{delayed, select, true {Your next match, {teams} in {tournament_name}, was scheduled for {scheduled_at}} other {{teams} in {tournament_name} starts soon: {scheduled_at}}}"
+        "soon": "{delayed, select, true {Your next match, {teams} in {tournament_name}, was scheduled for {scheduled_at}} other {{teams} in {tournament_name} starts soon: {scheduled_at}}}",
+        "on_air": "Your match {teams} in <b>{tournament_name}</b> will be on air. Wait for the caster in the lobby, then start the map"
       },
       "mix": {
         "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the pick-ban room is open",
@@ -9180,7 +9207,8 @@
           "report_disputed": "Report disputed",
           "dispute_review": "Organizer decision needed",
           "scheduled": "Match scheduled",
-          "soon": "Match starts soon"
+          "soon": "Match starts soon",
+          "on_air": "Match going on air"
         },
         "mix": {
           "ban_room_opened": "Mix pick-ban room opened",
@@ -12455,13 +12483,14 @@
     },
     "notifications": {
       "checkInOpening": "Check-in opening, registration decisions",
-      "matchMoved": "Match scheduled or moved, disputed reports, a mix room opening for its captain",
+      "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain",
       "teamInvites": "Invites, answers, removals",
       "disputes": "Disputes awaiting a decision; ignores the tournament DM mute",
       "checkInOpened": "Check-in opened",
       "registrationApproved": "Registration approved",
       "registrationRejected": "Registration rejected",
       "matchScheduled": "Match scheduled",
+      "matchOnAir": "Match going on air",
       "reportDisputed": "Report disputed",
       "disputeDecision": "Dispute needs a decision",
       "teamInvite": "Team invite",
@@ -12552,6 +12581,7 @@
       "adminRole": "Admin",
       "refereeRole": "Referee",
       "hostRole": "Host",
+      "casterRole": "Caster",
       "playerRole": "Player"
     },
     "owner": {
@@ -13829,6 +13859,7 @@
         "visibility": "Visibility",
         "domain": "Domain",
         "discord": "Discord",
+        "cast": "Broadcast styles",
         "divisions": "Divisions",
         "statuses": "Player statuses",
         "subRoles": "Sub-roles",
@@ -14105,6 +14136,7 @@
         "profile": "Name, community page, colours and who can find the workspace.",
         "domain": "Where the workspace is served and how search engines show it.",
         "discord": "The server this workspace runs in, its announcements and mixes.",
+        "cast": "How the broadcast scenes look in OBS. Make as many styles as you like, a tournament picks one.",
         "divisions": "The rank ladder players are grouped into.",
         "roles": "Sub-roles within each role, and the statuses shown on players.",
         "registrationForms": "Question sets tournaments start their registration form from.",
@@ -14914,6 +14946,7 @@
       "breadcrumbBranding": "Branding",
       "breadcrumbVisibility": "Visibility",
       "breadcrumbDomain": "Domain",
+      "breadcrumbCast": "Broadcast styles",
       "breadcrumbDivisions": "Divisions",
       "breadcrumbVersion": "Version",
       "breadcrumbStatuses": "Player statuses",
@@ -14962,6 +14995,7 @@
         "owner": "Owner",
         "referee": "Referee",
         "host": "Host",
+        "caster": "Caster",
         "player": "Player",
         "operator": "Operator"
       }
@@ -15004,6 +15038,7 @@
       "visibilitySeo": "Visibility & SEO",
       "domain": "Domain",
       "discord": "Discord",
+      "cast": "Broadcast styles",
       "divisions": "Divisions",
       "balancerStatuses": "Balancer statuses",
       "subRoles": "Sub-roles",
@@ -16411,5 +16446,583 @@
     "title": "Communities",
     "lede": "Who runs tournaments on {siteName}, and what each has on now.",
     "none": "No tournaments yet"
+  },
+  "cast": {
+    "scenes": {
+      "match": "Match",
+      "rosters": "Rosters",
+      "bans": "Maps and bans",
+      "bracket": "Bracket",
+      "pause": "Break"
+    },
+    "render": {
+      "map": "Map {number}",
+      "wins": "first to {count, plural, one {# win} other {# wins}}",
+      "maps": "{count, plural, one {# map} other {# maps}}",
+      "backIn": "Back in",
+      "backSoon": "Back soon",
+      "nextUp": "Next: {round}, {format}",
+      "upNext": "Next: {round}",
+      "turn": "{action, select, hero_ban {{team} is banning a hero} hero_pick {{team} is picking a hero} hero_protect {{team} is protecting a hero} map_ban {{team} is banning a map} map_pick {{team} is picking a map} side {{team} is picking a side} other {{team} is choosing}}",
+      "turnBoth": "{action, select, hero_ban {Both teams are banning heroes} hero_pick {Both teams are picking heroes} hero_protect {Both teams are protecting heroes} map_ban {Both teams are banning maps} map_pick {Both teams are picking maps} other {Both teams are choosing}}",
+      "last": "{action, select, ban {{team}: banned {item}} pick {{team}: picked {item}} other {{team}: protected {item}}}",
+      "table": {
+        "team": "Team",
+        "record": "W–D–L",
+        "points": "Points"
+      },
+      "sample": {
+        "tournament": "Sample tournament",
+        "stage": "Playoffs"
+      },
+      "placeholders": {
+        "tournament": "Tournament name",
+        "stage": "Stage",
+        "round": "Round",
+        "format": "Wins needed",
+        "map": "Map",
+        "map_number": "Map number",
+        "mode": "Map mode",
+        "team_a": "Left team",
+        "team_b": "Right team",
+        "score_a": "Left score",
+        "score_b": "Right score",
+        "turn": "Who is choosing now",
+        "turn_time": "Time to choose",
+        "turn_a": "Left team is choosing",
+        "turn_b": "Right team is choosing",
+        "turn_time_a": "Left team's time to choose",
+        "turn_time_b": "Right team's time to choose",
+        "last_a": "Left team's last choice",
+        "last_b": "Right team's last choice",
+        "back_in": "\"Back in\" or \"Back soon\"",
+        "timer": "Break timer",
+        "next_up": "What is next: round and format",
+        "next_team_a": "Next match: left team",
+        "next_team_b": "Next match: right team",
+        "next_round": "Next match: round"
+      }
+    },
+    "panel": {
+      "title": "{name} broadcast",
+      "obsOn": "OBS is connected",
+      "obsOff": "OBS is not connected",
+      "pair": "{a} vs {b}",
+      "cancel": "Cancel",
+      "retry": "Try again",
+      "access": {
+        "signIn": "Sign in to run the broadcast",
+        "signInHint": "You will come back to this page.",
+        "signInAction": "Sign in",
+        "forbidden": "You can't run this broadcast",
+        "forbiddenHint": "Ask the owner or an admin of {name} to give you the Caster role.",
+        "failed": "The broadcast did not load",
+        "failedHint": "Check your connection and try again."
+      },
+      "errors": {
+        "failed": "That did not work. Try again",
+        "cast_no_tournament": "Choose a tournament first.",
+        "cast_match_not_ready": "Both teams of this match are not known yet. Choose another one.",
+        "cast_match_changed": "Another match is on air now. Check the score and press again.",
+        "cast_tournament_hidden": "This tournament is hidden, so it can't go on air. Make it public or choose another one."
+      },
+      "picker": {
+        "tournament": "Tournament",
+        "chooseTournament": "Choose a tournament",
+        "noTournaments": "The community has no public tournaments yet.",
+        "noMatches": "This tournament has no matches to show yet.",
+        "allFinished": "All matches of this tournament are over.",
+        "failed": "The matches did not load.",
+        "finished": "Finished matches: {count}",
+        "noOpponent": "{team}, no opponent yet"
+      },
+      "stage": {
+        "upcoming": "not started",
+        "waitingBoth": "waiting for both teams",
+        "waiting": "waiting for {team}",
+        "ready": "both ready",
+        "maps": "picking maps",
+        "bans": "bans, map {map}",
+        "playing": "playing map {map}",
+        "disputed": "score in dispute",
+        "score": "in play, {score}",
+        "done": "finished, {score}"
+      },
+      "next": {
+        "title": "Next match on air",
+        "fold": "Next match",
+        "onAir": "Put on air",
+        "stage": {
+          "upcoming": "The teams have been told. The match has not started",
+          "waitingBoth": "The teams have been told but are not ready yet",
+          "waiting": "The teams have been told. Waiting for {team} to get ready",
+          "ready": "Both teams have been told and are waiting for you in the lobby",
+          "maps": "Both teams are ready and picking maps",
+          "bans": "Both teams are ready, bans for map {map} are on",
+          "playing": "The match is on, map {map} is being played",
+          "disputed": "The match is on, the teams dispute a map score",
+          "score": "The match is on, the score is {score}",
+          "done": "The match is already over, {score}"
+        }
+      },
+      "onAir": {
+        "map": "map {map}",
+        "over": "the series is over",
+        "score": "Score: {a} {scoreA}, {b} {scoreB}",
+        "mark": "+1 map",
+        "markFor": "+1 map: {team}",
+        "marked": "You scored map {map}, the captains have not confirmed it yet",
+        "swap": "Swap sides",
+        "end": "End the match",
+        "undo": "Undo"
+      },
+      "scene": {
+        "title": "Scene in OBS",
+        "offline": "OBS is not connected, so scenes can't be switched from here. Start OBS and choose the collection with the broadcast scenes.",
+        "access": "OBS does not let this panel switch scenes. Open the properties of the Browser source with our scene and choose “Advanced access to OBS”.",
+        "missing": "Your OBS does not have {count, plural, one {this scene} other {these scenes}}: {scenes}. Import the scene file, it is in “OBS setup”.",
+        "minutesLabel": "Break length",
+        "minutes": "{count, plural, one {# minute} other {# minutes}}",
+        "pauseLeft": "Break ends in {time}",
+        "endPause": "End the break",
+        "startTimer": "Start the timer"
+      },
+      "setup": {
+        "title": "OBS setup",
+        "back": "Back to the broadcast",
+        "copy": "Copy",
+        "copyFor": "Copy: {what}",
+        "copied": "Copied",
+        "copyFailed": "Could not copy. Select the text and copy it by hand.",
+        "file": {
+          "title": "Download the scene file",
+          "text": "It holds the five broadcast scenes. If this panel is open inside OBS, download the file in a regular browser.",
+          "action": "Download the scene file"
+        },
+        "import": {
+          "title": "Import it into OBS",
+          "text": "In the OBS menu open “Scene Collection → Import Scene Collection” and choose the downloaded file. Then pick the new collection in the same menu. Your own scenes stay as they are: OBS makes a separate collection."
+        },
+        "game": {
+          "title": "Overwatch only: move the game interface down",
+          "text": "Move the Overwatch interface down so it does not end up under our graphics. Close the game, open the file {file} and add this line to the {section} section:",
+          "path": "Documents\\Overwatch\\Settings\\Settings_v0.ini",
+          "line": "line for Overwatch"
+        },
+        "dock": {
+          "title": "Add this panel to OBS",
+          "text": "In the OBS menu open “Docks → Custom Browser Docks...”, type any name and paste the address:",
+          "address": "panel address"
+        },
+        "own": {
+          "title": "Add your webcam and commentator names",
+          "text": "These are your own sources: put them over our scenes in OBS."
+        },
+        "custom": {
+          "title": "If you build your own scenes",
+          "text": "Add a Browser source with the address you need, size 1920x1080. To switch scenes from the panel, choose “Advanced access to OBS” in its properties and name your OBS scenes as written below."
+        },
+        "single": {
+          "title": "If you need one part of a scene",
+          "text": "Every text, picture and table has its own address: it opens alone, without a background. Paste it into a Browser source and set the size written next to its name. What is inside changes with the broadcast.",
+          "empty": "This style has no texts, pictures or tables with tournament data."
+        }
+      }
+    },
+    "styles": {
+      "title": "Broadcast styles",
+      "new": "New style",
+      "panel": "Caster panel",
+      "open": "Open",
+      "rename": "Rename",
+      "copy": "Make a copy",
+      "delete": "Delete",
+      "actions": "Actions for style “{name}”",
+      "onAir": "on air",
+      "usedBy": "{count, plural, one {Tournament} other {Tournaments}}: {names}",
+      "unused": "No tournament has chosen it",
+      "empty": "Until you make a style of your own, tournaments go on air with the platform’s scenes.",
+      "noWorkspace": "Pick a community",
+      "noAccess": "Broadcast styles are changed by the owner, admins and whoever was given this permission.",
+      "missing": {
+        "title": "No such style",
+        "description": "It may have been deleted. The other styles are in the community settings."
+      },
+      "deleteTitle": "Delete style “{name}”?",
+      "deleteTournaments": "{count, plural, one {Tournament {names} goes} other {Tournaments {names} go}} back to the style of the tournament before.",
+      "deleteForever": "The style cannot be restored. Its files stay.",
+      "deleteOnAir": "This style is on air, viewers will see another one at once. It cannot be restored.",
+      "deleteFailed": "Could not delete it",
+      "form": {
+        "createTitle": "New style",
+        "renameTitle": "Rename style",
+        "create": "Create",
+        "rename": "Save",
+        "name": "Name",
+        "source": "Start from",
+        "fromTemplate": "The platform’s sample",
+        "fromBlank": "Empty scenes",
+        "fromStyle": "A copy of “{name}”",
+        "copyName": "{name}, copy",
+        "changed": "Someone else saved the style while you were typing. Close this window and try again."
+      },
+      "files": {
+        "title": "Files",
+        "description": "PNG, WebP, JPG, GIF, WebM, and WOFF2, TTF, OTF fonts, up to 10 MB each.",
+        "upload": "Upload",
+        "empty": "Pictures, videos and fonts for your scenes will be here.",
+        "kind": {
+          "image": "picture",
+          "video": "video",
+          "font": "font"
+        },
+        "kilobytes": "{value, number} KB",
+        "megabytes": "{value, number, ::.0} MB",
+        "delete": "Delete file {name}",
+        "deleteTitle": "Delete file {name}?",
+        "deleteDescription": "It cannot be restored.",
+        "inUse": "File {name} is in use",
+        "inUseBy": "These styles use it: {styles}. Take it out of them first.",
+        "tooBig": "{name} is larger than 10 MB",
+        "storageFull": "The file will not fit: a community has 500 MB for all its files. Delete the ones you do not need and try again.",
+        "uploadFailed": "The file was not uploaded",
+        "wrongKind": {
+          "image": "A picture is needed here: PNG, WebP, JPG or GIF.",
+          "video": "A WebM video is needed here.",
+          "font": "A font is needed here: WOFF2, TTF or OTF.",
+          "any": "This file will not do. PNG, WebP, JPG, GIF, WebM, WOFF2, TTF and OTF are fine."
+        }
+      },
+      "tournament": {
+        "title": "Broadcast in OBS",
+        "label": "Scene style",
+        "hint": "How the tournament looks on stream.",
+        "inherit": "Same as the previous tournament",
+        "inheritNamed": "Same as the previous tournament ({name})",
+        "template": "The platform’s sample",
+        "manage": "Broadcast styles"
+      }
+    },
+    "layers": {
+      "data": {
+        "name_a": "Left team name",
+        "name_b": "Right team name",
+        "logo_a": "Left team logo",
+        "logo_b": "Right team logo",
+        "hero_a": "Left captain’s hero",
+        "hero_b": "Right captain’s hero",
+        "roster_a": "Left roster",
+        "roster_b": "Right roster",
+        "score_a": "Left score",
+        "score_b": "Right score",
+        "bans_a": "Left bans",
+        "bans_b": "Right bans",
+        "series": "Series maps",
+        "board": "Maps and bans",
+        "map_name": "Map name",
+        "map_picture": "Map picture",
+        "turn": "Whose turn and time",
+        "stage": "Stage and format",
+        "tournament_name": "Tournament name",
+        "bracket": "Bracket or table",
+        "cover": "Tournament cover",
+        "tournament_logo": "Tournament logo",
+        "community_logo": "Community logo",
+        "sponsors": "Sponsors",
+        "timer": "Break timer",
+        "next_match": "Next match",
+        "shape": "Plate"
+      },
+      "parts": {
+        "tournament": "Tournament name",
+        "stage": "Stage",
+        "round": "Round",
+        "format": "Wins needed",
+        "map": "Map name",
+        "map_number": "Map number",
+        "mode": "Map mode",
+        "team_a": "Left team name",
+        "team_b": "Right team name",
+        "score_a": "Left score",
+        "score_b": "Right score",
+        "turn": "Whose turn",
+        "turn_time": "Turn time",
+        "turn_a": "Left turn",
+        "turn_b": "Right turn",
+        "turn_time_a": "Left turn time",
+        "turn_time_b": "Right turn time",
+        "last_a": "Left last turn",
+        "last_b": "Right last turn",
+        "back_in": "Break heading",
+        "timer": "Break timer",
+        "next_up": "Next: round",
+        "next_team_a": "Next: left",
+        "next_team_b": "Next: right",
+        "next_round": "Following round"
+      },
+      "text": "Text",
+      "file": "File"
+    },
+    "editor": {
+      "save": "Save",
+      "saved": "Style saved",
+      "saveFailed": "Could not save",
+      "back": "Back to styles",
+      "scenes": "Scenes",
+      "dirty": "Unsaved changes",
+      "undo": "Undo",
+      "redo": "Redo",
+      "needsComputer": "The scene editor opens on a computer: it needs a window wider than 1100 pixels.",
+      "onAir": {
+        "title": "This style is on air",
+        "description": "Viewers will see the changes as soon as you save.",
+        "confirm": "Save on air",
+        "unknownTitle": "This style may be on air",
+        "unknownDescription": "It is not known yet what is on air. If it is this style, viewers will see the changes as soon as you save."
+      },
+      "leave": {
+        "title": "Leave without saving?",
+        "description": "Your changes to the scenes will be lost.",
+        "confirm": "Leave"
+      },
+      "add": {
+        "title": "Add",
+        "image": "Picture",
+        "video": "Video",
+        "text": "Text",
+        "data": "Data",
+        "file": "File",
+        "newText": "New text",
+        "full": "A scene holds at most {max} layers."
+      },
+      "picker": {
+        "image": "Pictures",
+        "video": "Videos",
+        "upload": "Upload",
+        "empty": {
+          "image": "No pictures yet. Upload a PNG, WebP, JPG or GIF up to 10 MB.",
+          "video": "No videos yet. Upload a WebM up to 10 MB, it will play in a loop."
+        }
+      },
+      "dataGroups": {
+        "teams": "Teams",
+        "match": "Match",
+        "tournament": "Tournament",
+        "other": "Break and backdrop"
+      },
+      "layers": {
+        "title": "Layers",
+        "empty": "The scene is empty. Add a picture, text or data.",
+        "name": "Layer name",
+        "move": "Move layer “{name}”",
+        "lock": "Lock layer “{name}”",
+        "unlock": "Unlock layer “{name}”",
+        "show": "Show layer “{name}”",
+        "hide": "Hide layer “{name}”"
+      },
+      "canvas": {
+        "label": "Scene. Arrows move the selected layer, with Shift by 10 pixels",
+        "hudNote": "Grey blocks show where the game draws player cards",
+        "size": "{width}×{height}, scale {scale}%"
+      },
+      "preview": {
+        "title": "Match to check with",
+        "picked": "Match: {match}",
+        "match": "{a} and {b}",
+        "search": "Find a match",
+        "nothing": "No such match",
+        "sample": "The platform’s example",
+        "onAir": "Match on air",
+        "onAirMeta": "on air",
+        "longNames": "Long names",
+        "longA": "Relentless Golden Dragons",
+        "longB": "Unstoppable Night Raiders",
+        "hud": "Game interface",
+        "failed": "This match did not load, the platform’s example is shown instead.",
+        "retry": "Try again",
+        "phase": {
+          "title": "What the match is doing",
+          "onAir": "On air",
+          "next": "Next match",
+          "none": "No match"
+        }
+      },
+      "scene": {
+        "title": "Scene “{name}”",
+        "background": "Scene background",
+        "backgroundKind": "What is under the layers",
+        "none": "See-through, the game shows",
+        "color": "Colour",
+        "colors": "Style colours",
+        "colorsHint": "Every shade is made of these, on all five scenes at once.",
+        "autoSide": "From the captain’s hero",
+        "autoEvent": "From the community’s colour",
+        "own": "Own"
+      },
+      "color": {
+        "owner": {
+          "a": "Left side",
+          "b": "Right side",
+          "event": "Event"
+        },
+        "shade": {
+          "main": "bright",
+          "body": "light",
+          "soft": "muted",
+          "fill": "rich",
+          "dark": "dark",
+          "plate": "near black"
+        },
+        "own": "Own colour",
+        "pick": "Pick a colour",
+        "hex": "Colour code",
+        "opacity": "Opacity, %",
+        "transparent": "Transparent"
+      },
+      "font": {
+        "title": "Font",
+        "upload": "Upload a font",
+        "noCyrillic": "This font has no Russian letters, Onest will draw them",
+        "broken": "The font did not open, Onest will be used instead"
+      },
+      "props": {
+        "title": "Properties",
+        "duplicate": "Make a copy",
+        "delete": "Delete layer",
+        "place": "Position and size",
+        "width": "Width",
+        "height": "Height",
+        "opacity": "Opacity, %",
+        "text": "Text",
+        "insert": "Insert data",
+        "file": "File",
+        "replace": "Replace the file",
+        "source": "What to show",
+        "picture": "Picture",
+        "imageFit": "How it fits",
+        "focusX": "Across, %",
+        "focusY": "Down, %",
+        "gray": "Greyscale",
+        "flip": "Mirror",
+        "side": "Side",
+        "gap": "Gap",
+        "leanItems": "Slanted",
+        "strike": "Strike colour",
+        "captain": "Captain colour",
+        "showRole": "Roles",
+        "showRank": "Ranks",
+        "showHeroes": "Heroes",
+        "align": "Alignment",
+        "size": "Size",
+        "color": "Colour",
+        "fit": "If it does not fit",
+        "moreText": "More about the text",
+        "weight": "Weight",
+        "spacing": "Letter spacing",
+        "uppercase": "Capitals",
+        "lean": "Slant",
+        "shadow": "Shadow",
+        "wrap": "Wrap lines",
+        "box": "Background and shape",
+        "fill": "Background",
+        "fillFrom": "Background colour",
+        "fillTo": "Second colour",
+        "angle": "Angle",
+        "radius": "Rounding",
+        "leanSides": "Slanted sides",
+        "fade": "Soft edge",
+        "fadeSize": "How far, %",
+        "tooLong": "It will not fit: a text holds at most {max} characters."
+      },
+      "imageFit": {
+        "cover": "Fill the frame",
+        "contain": "Show all of it"
+      },
+      "side": {
+        "a": "Left",
+        "b": "Right"
+      },
+      "align": {
+        "left": "Left",
+        "center": "Centre",
+        "right": "Right"
+      },
+      "fit": {
+        "shrink": "Make the text smaller",
+        "cut": "Cut it off"
+      },
+      "weight": {
+        "400": "Regular",
+        "600": "Semibold",
+        "700": "Bold",
+        "900": "Heaviest"
+      },
+      "fill": {
+        "none": "None",
+        "color": "Colour",
+        "gradient": "Two colours"
+      },
+      "lean": {
+        "none": "None",
+        "left": "Left",
+        "right": "Right",
+        "both": "Both"
+      },
+      "fade": {
+        "none": "None",
+        "left": "Left",
+        "right": "Right",
+        "top": "Top",
+        "bottom": "Bottom"
+      },
+      "recovery": {
+        "conflict": {
+          "title": "The style was changed in another tab",
+          "description": "Your changes are still here. Save them as a new style, or load the new version and lose them."
+        },
+        "deleted": {
+          "title": "This style was deleted",
+          "description": "Your changes are still here. Save them as a new style to keep them."
+        },
+        "newName": "Name of the new style",
+        "copyName": "{name}, my changes",
+        "load": "Load the new version",
+        "loadFailed": "Could not load the new version",
+        "saveAsNew": "Save as new"
+      },
+      "bracket": {
+        "card": "Match card",
+        "fill": "Colour",
+        "picture": "Own picture",
+        "livePicture": "Picture on air",
+        "liveColor": "Text on it",
+        "roundsColor": "Text of the names",
+        "pictureHint": "Pictures are best made {width}×{height}. The second one is for the match on air, and between matches for the next one.",
+        "strip": "Number strip",
+        "score": "Score background",
+        "winner": "Winner’s score",
+        "loser": "Loser’s opacity, %",
+        "footer": "Bo3 line",
+        "around": "Around the matches",
+        "lines": "Lines",
+        "paths": "Way of the teams on air",
+        "rounds": "Names of rounds",
+        "colorOf": "{part}, colour",
+        "choose": "Choose",
+        "replace": "Replace",
+        "choosePicture": "{part}: choose a picture",
+        "replacePicture": "{part}: replace the picture",
+        "removePicture": "{part}: remove the picture"
+      },
+      "address": {
+        "title": "Address of this layer alone, without the background",
+        "size": "Source size in OBS: {width}×{height}",
+        "copy": "Copy",
+        "pick": "Pick a layer to get an address of that layer alone: for a scene of your own in OBS or for another site.",
+        "unsaved": "The address shows what is saved. The latest changes appear there after you save.",
+        "newer": "The address shows a newer version: this style was saved somewhere else meanwhile. Open the style again to see it here.",
+        "style": "The address shows the style of the tournament on air. Another style is chosen there, not this one."
+      }
+    }
   }
 }

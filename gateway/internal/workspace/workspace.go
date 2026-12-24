@@ -35,7 +35,9 @@ const (
 	// of AuthUser.has_admin_panel_access(workspace_id) on the REST side: a role
 	// scoped to this workspace (or a global one) carrying at least one non-read
 	// grant. The `custom_game` exclusion mirrors _NON_ADMIN_PANEL_RESOURCES —
-	// hosting a mix is a member-level capability, not organizing. Membership
+	// hosting a mix is a member-level capability, not organizing. cast.control is
+	// excluded there too: a caster runs the broadcast and is not staff, while
+	// cast.style is edited in the admin and counts. Membership
 	// itself is NOT this: workspace_member rows (and the baseline `member` role
 	// they autofill) are created for every tournament registrant.
 	isOrganizerSQL = `SELECT EXISTS(
@@ -48,6 +50,7 @@ const (
 		  AND (r.workspace_id = $2 OR r.workspace_id IS NULL)
 		  AND p.resource <> 'custom_game'
 		  AND p.action <> 'read'
+		  AND NOT (p.resource = 'cast' AND p.action = 'control')
 	)`
 	// Only a workspace whose custom domain has completed DNS TXT verification
 	// matches; a domain that is merely set (custom_domain_verified_at IS NULL,

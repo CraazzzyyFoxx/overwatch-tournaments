@@ -4,29 +4,51 @@ import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "r
 import { useTranslations } from "next-intl";
 
 import { isSlotRearrangeable, type BracketMatch } from "@/lib/bracket/view";
+import { airStateOf, type OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { tint } from "@/lib/colors";
 import { cn } from "@/lib/utils";
+import type { CastSide } from "@/types/cast.types";
 import type { StreamEntry } from "@/types/stream.types";
 
 import { MatchCard } from "./MatchCard";
 import { CARD_HEIGHT, CARD_WIDTH, PADDING_Y, type BracketLayout, type LayoutHeader } from "./layout";
 import type { BracketViewport } from "./useBracketViewport";
 
-interface BracketCanvasProps extends Pick<BracketViewport, "scale" | "isGrabbing" | "attachScroller" | "scrollerHandlers"> {
-  layout: BracketLayout;
+/** What a person looking at the tree can do with it. */
+interface Interaction extends Pick<BracketViewport, "isGrabbing" | "attachScroller" | "scrollerHandlers"> {
   fullscreen: boolean;
   hoveredTeamId: number | null;
   onHoverTeam: (teamId: number | null) => void;
-  returnTo: string;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
-  interactive: boolean;
   highlightMatchId: number | null;
   rearranging: boolean;
+  /** Links of one card; absent on a projected bracket. */
+  renderLinks?: (encounter: BracketMatch) => ReactNode;
   /** Footer controls for one card (edit, report); `null` for none. */
   renderActions: (encounter: BracketMatch) => ReactNode;
   /** A control beside a round's chip (the admin bracket's best-of menu); absent everywhere else. */
   renderHeaderAction?: (header: LayoutHeader) => ReactNode;
 }
+
+type BracketCanvasProps = {
+  layout: BracketLayout;
+  scale: number;
+  air?: OnAirMatches;
+  /** Tournament team ids by side of the broadcast: their rows and lines carry `data-side`. */
+  sides?: Readonly<Record<CastSide, number | null>>;
+} & (
+  | (Interaction & { still?: false })
+  /** A picture of the tree, as large as the tree is: nothing scrolls, nothing takes the focus. */
+  | ({ still: true } & { [K in keyof Interaction]?: undefined })
+);
+
+const noTeam = () => undefined;
+const noActions = () => null;
+
+const CANVAS_DOTS = {
+  backgroundImage: "radial-gradient(circle at 1px 1px, hsl(0 0% 100% / 0.05) 1px, transparent 0)",
+  backgroundSize: "22px 22px"
+};
 
 /** A round header's chip; a Swiss pool's record wears the same one. */
 export const HEADER_CHIP =
@@ -48,7 +70,7 @@ function RoundHeader({
           : { left: header.x, top: header.y, width: CARD_WIDTH }
       }
     >
-      <div className={HEADER_CHIP}>{header.label}</div>
+      <div data-part="round" className={HEADER_CHIP}>{header.label}</div>
       {/* The sticky row is click-through so the canvas under it still pans. */}
       {action ? <div className="pointer-events-auto">{action}</div> : null}
     </div>
@@ -62,22 +84,29 @@ function RoundHeader({
  * One instance at a time — inline or in the fullscreen dialog — so the deep-link
  * scroll and the opening-round focus each fire once, and a 63-card tree is not
  * mounted twice while a viewer looks at one copy.
+ *
+ * `data-part` names what a broadcast may restyle, from a style's settings and
+ * from an organizer's own CSS in OBS: `card` (with `data-air`), `strip`, `row`
+ * (with `data-result` and `data-side`), `name`, `score`, `footer`, `round` and
+ * `line` (with `data-side`). They are a public contract: add, never rename.
  */
 export function BracketCanvas({
   layout,
   scale,
-  isGrabbing,
+  still = false,
+  sides,
+  isGrabbing = false,
   attachScroller,
   scrollerHandlers,
-  fullscreen,
-  hoveredTeamId,
-  onHoverTeam,
-  returnTo,
+  fullscreen = false,
+  hoveredTeamId = null,
+  onHoverTeam = noTeam,
   liveTeamStreams,
-  interactive,
-  highlightMatchId,
-  rearranging,
-  renderActions,
+  air,
+  highlightMatchId = null,
+  rearranging = false,
+  renderLinks,
+  renderActions = noActions,
   renderHeaderAction
 }: Readonly<BracketCanvasProps>) {
   const t = useTranslations();
@@ -139,8 +168,125 @@ export function BracketCanvas({
 
   // The upper row of headers pins to the top while the tree scrolls under it;
   // the lower bracket's headers label a section mid-canvas and stay put.
-  const stickyHeaders = layout.headers.filter((header) => header.y === PADDING_Y);
-  const canvasHeaders = layout.headers.filter((header) => header.y !== PADDING_Y);
+  // A still tree does not scroll: every header is part of the drawing.
+  const isSticky = (header: LayoutHeader) => !still && header.y === PADDING_Y;
+  const stickyHeaders = layout.headers.filter(isSticky);
+  const canvasHeaders = layout.headers.filter((header) => !isSticky(header));
+
+  const sideOf = (teamId: number | null): CastSide | undefined =>
+    teamId === null || !sides ? undefined : teamId === sides.a ? "a" : teamId === sides.b ? "b" : undefined;
+  // The two teams' way lies over everybody else's lines.
+  const edges = sides
+    ? [...layout.edges].sort((left, right) => Number(!!sideOf(left.teamId)) - Number(!!sideOf(right.teamId)))
+    : layout.edges;
+
+  const tree = (
+    <div
+      className={cn("relative", !still && "min-w-full")}
+      style={{ width: layout.width * scale, height: layout.height * scale }}
+    >
+      <div
+        ref={rootRef}
+        className="relative origin-top-left"
+        style={{
+          width: layout.width,
+          height: layout.height,
+          transform: scale === 1 ? undefined : `scale(${scale})`,
+          ...(still ? null : CANVAS_DOTS)
+        }}
+      >
+        <svg
+          className="pointer-events-none absolute inset-0"
+          width={layout.width}
+          height={layout.height}
+          viewBox={`0 0 ${layout.width} ${layout.height}`}
+          fill="none"
+          aria-hidden
+        >
+          {edges.map((edge) => {
+            const onPath = hoveredTeamId !== null && edge.teamId === hoveredTeamId;
+            return (
+              <path
+                key={edge.id}
+                data-part="line"
+                data-side={sideOf(edge.teamId)}
+                data-edge={edge.id}
+                data-edge-team={edge.teamId ?? undefined}
+                d={edge.path}
+                stroke={
+                  onPath
+                    ? "var(--aqt-teal)"
+                    : edge.isCompleted
+                      ? tint("var(--aqt-teal)", 55)
+                      : "hsl(0 0% 100% / 0.12)"
+                }
+                strokeWidth={onPath ? 3 : 2}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            );
+          })}
+        </svg>
+
+        {canvasHeaders.map((header) => (
+          <RoundHeader
+            key={header.id}
+            header={header}
+            scale={scale}
+            sticky={false}
+            action={renderHeaderAction?.(header)}
+          />
+        ))}
+
+        {layout.nodes.map((node) => {
+          const match = node.encounter;
+          const highlighted = highlightMatchId !== null && match.id === highlightMatchId;
+          const airState = airStateOf(air, match.id);
+          const name = t("bracket.matchAria", {
+            label: node.data.matchLabel,
+            first: node.data.seats.one.name === "TBD" ? t("common.tbd") : node.data.seats.one.name,
+            second: node.data.seats.two.name === "TBD" ? t("common.tbd") : node.data.seats.two.name
+          });
+          return (
+            <div
+              key={node.id}
+              ref={highlighted ? highlightedRef : undefined}
+              data-match-id={match.id}
+              role="group"
+              aria-label={airState ? `${name}, ${t(`bracket.${airState}`)}` : name}
+              tabIndex={still ? undefined : match.id === focusedId ? 0 : -1}
+              onFocus={() => setFocusedId(match.id)}
+              onKeyDown={(event) => onCardKeyDown(event, match.id)}
+              className={cn(
+                "absolute rounded-[10px] outline-hidden focus-visible:ring-2 focus-visible:ring-[color:var(--aqt-blue)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--aqt-bg-2)]",
+                highlighted &&
+                  "ring-2 ring-[color:var(--aqt-teal)] ring-offset-2 ring-offset-[color:var(--aqt-card)]"
+              )}
+              style={{ left: node.x, top: node.y, width: CARD_WIDTH, height: CARD_HEIGHT }}
+            >
+              <MatchCard
+                node={node}
+                highlighted={{
+                  one: node.data.seats.one.teamId !== null && node.data.seats.one.teamId === hoveredTeamId,
+                  two: node.data.seats.two.teamId !== null && node.data.seats.two.teamId === hoveredTeamId
+                }}
+                sideOne={sideOf(node.data.seats.one.teamId)}
+                sideTwo={sideOf(node.data.seats.two.teamId)}
+                onHoverTeam={onHoverTeam}
+                liveTeamStreams={liveTeamStreams}
+                air={airState}
+                rearranging={rearranging}
+                draggable={rearranging && isSlotRearrangeable(match)}
+                renderLinks={renderLinks}
+                renderActions={renderActions}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+  if (still) return tree;
 
   return (
     <div
@@ -162,105 +308,7 @@ export function BracketCanvas({
           <RoundHeader key={header.id} header={header} scale={scale} sticky action={renderHeaderAction?.(header)} />
         ))}
       </div>
-      <div
-        className="relative min-w-full"
-        style={{ width: layout.width * scale, height: layout.height * scale }}
-      >
-        <div
-          ref={rootRef}
-          className="relative origin-top-left"
-          style={{
-            width: layout.width,
-            height: layout.height,
-            transform: scale === 1 ? undefined : `scale(${scale})`,
-            backgroundImage: "radial-gradient(circle at 1px 1px, hsl(0 0% 100% / 0.05) 1px, transparent 0)",
-            backgroundSize: "22px 22px"
-          }}
-        >
-          <svg
-            className="pointer-events-none absolute inset-0"
-            width={layout.width}
-            height={layout.height}
-            viewBox={`0 0 ${layout.width} ${layout.height}`}
-            fill="none"
-            aria-hidden
-          >
-            {layout.edges.map((edge) => {
-              const onPath = hoveredTeamId !== null && edge.teamId === hoveredTeamId;
-              return (
-                <path
-                  key={edge.id}
-                  data-edge={edge.id}
-                  data-edge-team={edge.teamId ?? undefined}
-                  d={edge.path}
-                  stroke={
-                    onPath
-                      ? "var(--aqt-teal)"
-                      : edge.isCompleted
-                        ? tint("var(--aqt-teal)", 55)
-                        : "hsl(0 0% 100% / 0.12)"
-                  }
-                  strokeWidth={onPath ? 3 : 2}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              );
-            })}
-          </svg>
-
-          {canvasHeaders.map((header) => (
-            <RoundHeader
-              key={header.id}
-              header={header}
-              scale={scale}
-              sticky={false}
-              action={renderHeaderAction?.(header)}
-            />
-          ))}
-
-          {layout.nodes.map((node) => {
-            const match = node.encounter;
-            const highlighted = highlightMatchId !== null && match.id === highlightMatchId;
-            return (
-              <div
-                key={node.id}
-                ref={highlighted ? highlightedRef : undefined}
-                data-match-id={match.id}
-                role="group"
-                aria-label={t("bracket.matchAria", {
-                  label: node.data.matchLabel,
-                  first: node.data.seats.one.name === "TBD" ? t("common.tbd") : node.data.seats.one.name,
-                  second: node.data.seats.two.name === "TBD" ? t("common.tbd") : node.data.seats.two.name
-                })}
-                tabIndex={match.id === focusedId ? 0 : -1}
-                onFocus={() => setFocusedId(match.id)}
-                onKeyDown={(event) => onCardKeyDown(event, match.id)}
-                className={cn(
-                  "absolute rounded-[10px] outline-hidden focus-visible:ring-2 focus-visible:ring-[color:var(--aqt-blue)] focus-visible:ring-offset-2 focus-visible:ring-offset-[color:var(--aqt-bg-2)]",
-                  highlighted &&
-                    "ring-2 ring-[color:var(--aqt-teal)] ring-offset-2 ring-offset-[color:var(--aqt-card)]"
-                )}
-                style={{ left: node.x, top: node.y, width: CARD_WIDTH, height: CARD_HEIGHT }}
-              >
-                <MatchCard
-                  node={node}
-                  highlighted={{
-                    one: node.data.seats.one.teamId !== null && node.data.seats.one.teamId === hoveredTeamId,
-                    two: node.data.seats.two.teamId !== null && node.data.seats.two.teamId === hoveredTeamId
-                  }}
-                  onHoverTeam={onHoverTeam}
-                  returnTo={returnTo}
-                  liveTeamStreams={liveTeamStreams}
-                  interactive={interactive}
-                  rearranging={rearranging}
-                  draggable={rearranging && isSlotRearrangeable(match)}
-                  renderActions={renderActions}
-                />
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      {tree}
     </div>
   );
 }

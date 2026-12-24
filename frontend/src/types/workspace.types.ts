@@ -346,7 +346,7 @@ export interface WorkspaceBranding {
   brand_destructive?: string | null;
 }
 
-export type WorkspaceSystemRole = "owner" | "admin" | "referee" | "host" | "player";
+export type WorkspaceSystemRole = "owner" | "admin" | "referee" | "host" | "caster" | "player";
 
 /** The roles the public "Кто ведёт" list shows, highest first. */
 export type WorkspaceStaffRole = "owner" | "admin" | "referee";
