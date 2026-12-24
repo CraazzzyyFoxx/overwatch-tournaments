@@ -75,7 +75,7 @@ export default function DayDetails({
   const since = day.sessions
     .filter((s) => s.spread && s.since)
     .map((s) => s.since!)
-    .sort()[0];
+    .sort((a, b) => a.localeCompare(b))[0];
   const decided = day.won + day.lost;
   const queues = byQueue(day.queues);
   const rankOnly = day.ranked_hidden && !day.games;
