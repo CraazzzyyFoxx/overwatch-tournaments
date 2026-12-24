@@ -5,7 +5,8 @@ charges no quota either): the same verified-workspace and owner gates, then ``cr
 ``AnalyticsJobRequested`` outbox event commit together. A refusal is an answer, not an error -- an unverified
 workspace, a tournament outside its workspace, or an active job (``OneActive``) is logged and acked. That last one is
 also what makes a redelivery a no-op while the first job is pending or running. Anything else (a database failure)
-propagates and the message dead-letters to ``tournament_state_changed.dlq``; "recalculate" is the manual retry.
+propagates and the message dead-letters to ``tournament_state_changed.dlq``. Either way ``late_changes`` starts the
+missed run minutes later: the final result is newer than the tournament's last job.
 """
 
 from __future__ import annotations

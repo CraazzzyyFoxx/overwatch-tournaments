@@ -1,11 +1,13 @@
 """APScheduler jobs for the analytics worker.
 
-Registers one job:
+Registers two jobs:
 
 - ``nightly_drift_check`` — runs at 03:30 UTC, builds each analytics-enabled discipline's latest training
   frame, computes per-feature Wasserstein drift against the recent 3-tournament
   window, and emits a Sentry breadcrumb when any feature exceeds the
   threshold.
+- ``analytics_late_changes`` — every 5 minutes, starts a compute job for each finished tournament whose logs or
+  results changed after its last one (:mod:`src.worker.late_changes`).
 
 Wired into :mod:`serve` via ``register_jobs(broker)``; the FastStream worker
 keeps the scheduler alive for its lifetime.
@@ -28,6 +30,7 @@ from shared.core.chrono import tournament_chrono_key
 from shared.disciplines import DISCIPLINES
 from shared.observability import observe_scheduled_job
 from src.core import db
+from src.worker.late_changes import recompute_late_changes
 
 from .services.ml.features.aggregations import build_match_features_with_strength
 from .services.ml.training.drift import compute_drift_report
@@ -87,5 +90,8 @@ def register_jobs() -> AsyncIOScheduler:
         CronTrigger(hour=3, minute=30),
         id="nightly_drift_check",
         replace_existing=True,
+    )
+    scheduler.add_job(
+        recompute_late_changes, "interval", minutes=5, id="analytics_late_changes", max_instances=1, coalesce=True
     )
     return scheduler
