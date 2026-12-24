@@ -42,7 +42,7 @@ from src.schemas.prediction import (
     WorkspacePredictionRow,
 )
 
-__all__ = ("PredictionService", "Settled", "prediction_service")
+__all__ = ("PredictionService", "Settled", "predicted_team", "prediction_service")
 
 _EXACT_POINTS = {1: 5, 2: 3, 3: 2}
 _MISPLACED_POINTS = 1
@@ -64,7 +64,7 @@ class _Standing(NamedTuple):
         return min(len(_EXACT_POINTS), len(self.team_ids))
 
 
-def _predicted_team() -> sa.ColumnElement[bool]:
+def predicted_team() -> sa.ColumnElement[bool]:
     """``Team`` is one of its tournament's predicted teams: the output of the formation completed last. Without
     formations every team is tournament-wide, which the same output includes."""
     node = models.FlowNode
@@ -109,7 +109,7 @@ def _final_places(scope: sa.ColumnElement[bool]) -> sa.Subquery:
         )
         .join(models.Tournament, models.Tournament.id == result.tournament_id)
         .join(models.Team, models.Team.id == result.final_team_id)
-        .where(scope, models.Tournament.is_finished.is_(True), result.placement.is_not(None), _predicted_team())
+        .where(scope, models.Tournament.is_finished.is_(True), result.placement.is_not(None), predicted_team())
         .group_by(result.tournament_id, result.final_team_id)
         .subquery("final_places")
     )
@@ -123,7 +123,7 @@ def _picks(scope: sa.ColumnElement[bool], *, scored: bool) -> sa.CTE:
         sa.select(pick.tournament_id, pick.auth_user_id, pick.place, pick.team_id)
         .join(models.Tournament, models.Tournament.id == pick.tournament_id)
         .join(models.Team, models.Team.id == pick.team_id)
-        .where(scope, _predicted_team())
+        .where(scope, predicted_team())
     )
     if not scored:
         return query.add_columns(sa.cast(sa.null(), sa.Integer).label("points")).cte("picks")
@@ -344,7 +344,7 @@ class PredictionService:
     async def _standing(self, session: AsyncSession, tournament_id: int) -> _Standing:
         tournament, team, node = models.Tournament, models.Team, models.FlowNode
         this = tournament.id == tournament_id
-        teams = sa.select(team.id).where(team.tournament_id == tournament_id, _predicted_team())
+        teams = sa.select(team.id).where(team.tournament_id == tournament_id, predicted_team())
         seat = models.EncounterTeam
         started = (
             sa.exists()

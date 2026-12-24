@@ -255,6 +255,13 @@ class UserMergeService:
                 .order_by(models.WorkspaceMember.id)
                 .with_for_update()
             )
+            # Before the auth merge locks ``notification``: the reminders tick holds these rows while it writes there.
+            await session.execute(
+                select(models.FavoriteEvent.id)
+                .where(models.FavoriteEvent.player_id.in_((request.source_user_id, request.target_user_id)))
+                .order_by(models.FavoriteEvent.id)
+                .with_for_update()
+            )
             preview = await self.preview_merge(
                 session,
                 schemas.UserMergePreviewRequest(
@@ -330,6 +337,9 @@ class UserMergeService:
             # Move unshared member ids before generic repoint helpers can fabricate
             # target memberships. Existing target members remain a disjoint merge.
             await self._move_source_members(session, source_user_id=context.source.id, target_user_id=context.target.id)
+            await self._move_favorite_events(
+                session, source_user_id=context.source.id, target_user_id=context.target.id
+            )
             await session.flush()
             affected_counts[PLAYER_WORKSPACE_MEMBER_REFERENCE_KEY] = await self._repoint_player_workspace_members(
                 session, source_user_id=context.source.id, target_user_id=context.target.id
@@ -1020,6 +1030,39 @@ class UserMergeService:
                     .values(workspace_member_id=target_member_id)
                     .execution_options(synchronize_session=False)
                 )
+
+    async def _move_favorite_events(self, session: AsyncSession, *, source_user_id: int, target_user_id: int) -> None:
+        """Hand over what the source player's fans were or will be told (``players.favorite_event``).
+
+        Lost with the source row, the reminders tick would tell it again about the survivor. An event the survivor has
+        too is the same one: the survivor's row stays, and counts as told if either was.
+        """
+        event = models.FavoriteEvent
+        kept = sa.orm.aliased(event)
+        same = sa.and_(
+            event.player_id == source_user_id,
+            kept.player_id == target_user_id,
+            kept.tournament_id == event.tournament_id,
+            kept.kind == event.kind,
+            kept.day == event.day,
+        )
+        await session.execute(
+            sa.update(kept)
+            .where(same, kept.announced_at.is_(None), event.announced_at.is_not(None))
+            .values(announced_at=event.announced_at)
+            .execution_options(synchronize_session=False)
+        )
+        await session.execute(
+            sa.delete(event)
+            .where(sa.exists(sa.select(kept.id).where(same).correlate(event)))
+            .execution_options(synchronize_session=False)
+        )
+        await session.execute(
+            sa.update(event)
+            .where(event.player_id == source_user_id)
+            .values(player_id=target_user_id)
+            .execution_options(synchronize_session=False)
+        )
 
     async def _delete_source_user_row(self, session: AsyncSession, source_user_id: int) -> None:
         # A set-based DELETE rather than an ORM instance delete: the row's dependents

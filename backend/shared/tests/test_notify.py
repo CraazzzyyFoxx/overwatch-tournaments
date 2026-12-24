@@ -11,14 +11,16 @@ The session is a spy rather than a real engine on purpose: the invariant under
 test is *that the caller's transaction still owns the commit*, which a real
 session cannot show -- committing would look identical to not committing once
 the fixture tears down. It does answer ``flush`` (assigning ids, as the
-database would) and ``scalar`` (the dedupe lookup), because a personal row now
-needs its id for the delivery event.
+database would), ``scalar`` (the dedupe lookup) and ``scalars`` (the keyed
+insert), because a personal row needs its id for the delivery event. What the
+unique index makes of two racing writers is ``test_notify_once_db``'s.
 """
 
 from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 
 from pydantic import ValidationError
@@ -85,6 +87,11 @@ class _Session:
     async def scalar(self, statement: object) -> Notification | None:
         self.lookups += 1
         return self.existing
+
+    async def scalars(self, statement: object, rows: list[dict]) -> SimpleNamespace:
+        written = [Notification(id=100 + index, **values) for index, values in enumerate(rows, start=1)]
+        self.added.extend(written)
+        return SimpleNamespace(all=lambda: written)
 
     def notifications(self) -> list[Notification]:
         return [row for row in self.added if isinstance(row, Notification)]
@@ -467,7 +474,10 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
         self.assertTrue(BROADCASTABLE_KINDS <= set(NOTIFICATION_KINDS))
 
     def test_groups_default_on_and_honour_an_opt_out(self) -> None:
-        self.assertEqual({"tournament": True, "matches": True, "team": True, "staff": True}, effective_discord_dm({}))
+        self.assertEqual(
+            {"tournament": True, "matches": True, "team": True, "staff": True, "favorites": False},
+            effective_discord_dm({}),
+        )
         self.assertTrue(wants_discord_dm({}, "encounter.scheduled", workspace_id=1))
         self.assertFalse(wants_discord_dm({"matches": False}, "encounter.scheduled", workspace_id=1))
         self.assertTrue(wants_discord_dm({"matches": False}, "check_in.opened", workspace_id=1))
@@ -477,6 +487,14 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
         self.assertFalse(wants_discord_dm({}, "recap.ready", workspace_id=None))
         # Garbage in the JSONB is not an opt-out.
         self.assertTrue(wants_discord_dm({"team": "no"}, "team.kicked", workspace_id=1))
+
+    def test_favourites_reach_discord_only_after_an_opt_in(self) -> None:
+        kinds = [kind for kind, group in NOTIFICATION_KIND_GROUPS.items() if group == "favorites"]
+        self.assertEqual(4, len(kinds))
+        for kind in kinds:
+            self.assertFalse(wants_discord_dm({}, kind, workspace_id=1))
+            self.assertFalse(wants_discord_dm({"favorites": "yes"}, kind, workspace_id=1))
+            self.assertTrue(wants_discord_dm({"favorites": True}, kind, workspace_id=1))
 
     def test_a_staff_dm_needs_the_group_and_its_workspace(self) -> None:
         muted_one = {"staff_workspaces": {"1": False}}

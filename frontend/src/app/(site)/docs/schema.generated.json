@@ -1,6 +1,6 @@
 {
   "_generated_by": "backend/scripts/export_erd.py -- do not edit by hand",
-  "alembic_head": "sessvis01",
+  "alembic_head": "remind02",
   "packages": [
     {
       "key": "achievements",
@@ -587,16 +587,26 @@
     },
     {
       "key": "preferences",
-      "mermaid": "erDiagram\n    PLAYERS_FAVORITE_PLAYER {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint auth_user_id FK\n        bigint player_id FK\n    }\n    TOURNAMENT_ENCOUNTER_SAVED_VIEW {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint workspace_id FK\n        bigint auth_user_id FK\n        varchar(80) name\n        json filters_json\n        int sort_order\n    }\n\n    AUTH_USER ||--o{ PLAYERS_FAVORITE_PLAYER : \"auth_user_id\"\n    AUTH_USER ||--o{ TOURNAMENT_ENCOUNTER_SAVED_VIEW : \"auth_user_id\"\n    PLAYERS_USER ||--o{ PLAYERS_FAVORITE_PLAYER : \"player_id\"\n    PUBLIC_WORKSPACE ||--o{ TOURNAMENT_ENCOUNTER_SAVED_VIEW : \"workspace_id\"",
+      "mermaid": "erDiagram\n    PLAYERS_FAVORITE_EVENT {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        varchar(64) kind\n        bigint tournament_id FK\n        bigint player_id FK\n        date day\n        timestamptz occurred_at\n        timestamptz announced_at \"nullable\"\n    }\n    PLAYERS_FAVORITE_PLAYER {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint auth_user_id FK\n        bigint player_id FK\n    }\n    TOURNAMENT_ENCOUNTER_SAVED_VIEW {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint workspace_id FK\n        bigint auth_user_id FK\n        varchar(80) name\n        json filters_json\n        int sort_order\n    }\n\n    AUTH_USER ||--o{ PLAYERS_FAVORITE_PLAYER : \"auth_user_id\"\n    AUTH_USER ||--o{ TOURNAMENT_ENCOUNTER_SAVED_VIEW : \"auth_user_id\"\n    PLAYERS_USER ||--o{ PLAYERS_FAVORITE_EVENT : \"player_id\"\n    PLAYERS_USER ||--o{ PLAYERS_FAVORITE_PLAYER : \"player_id\"\n    PUBLIC_WORKSPACE ||--o{ TOURNAMENT_ENCOUNTER_SAVED_VIEW : \"workspace_id\"\n    TOURNAMENT_TOURNAMENT ||--o{ PLAYERS_FAVORITE_EVENT : \"tournament_id\"",
       "schemas": [
         "players",
         "tournament"
       ],
       "tables": [
+        "players.favorite_event",
         "players.favorite_player",
         "tournament.encounter_saved_view"
       ],
       "unique_keys": [
+        {
+          "columns": [
+            "tournament_id",
+            "player_id",
+            "kind",
+            "day"
+          ],
+          "table": "PLAYERS_FAVORITE_EVENT"
+        },
         {
           "columns": [
             "auth_user_id",

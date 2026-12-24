@@ -12,7 +12,12 @@ import {
   type ResolvedAction
 } from "@/components/notifications/NotificationActions";
 import { useBellSignal } from "@/components/notifications/bell-signal";
-import { ACTIONABLE_RANK, KIND_FALLBACK, KIND_VISUAL } from "@/components/notifications/notification-kinds";
+import {
+  ACTIONABLE_RANK,
+  isCheckInKind,
+  KIND_FALLBACK,
+  KIND_VISUAL
+} from "@/components/notifications/notification-kinds";
 import { useRecapEvent } from "@/components/recap/RecapEntryEvent";
 import { RecapPortrait, RecapSnow } from "@/components/recap/RecapEntryMenuCard";
 import { personalHref } from "@/components/recap/RecapEntryModel";
@@ -342,11 +347,13 @@ function useUrgentItems(
       if (!ACTIONABLE_RANK[item.kind] || item.is_read) return false;
       if (hidden.includes(item.id) || item.id === resolved?.id) return false;
       if (scopeWorkspaceId != null && item.workspace_id !== scopeWorkspaceId) return false;
+      // The reminder takes over the row of the check-in it is about, answered or hidden included.
+      if (item.kind === "check_in.opened" && items.some((other) => remindsOf(other, item))) return false;
       // A check-in whose window has closed is no longer an action, only history.
       // The minute clock, not `Date.now()`: reading the clock in render is impure,
       // and this way a lapsed row leaves on its own.
       const closesAt = item.payload.closes_at;
-      if (item.kind === "check_in.opened" && typeof closesAt === "string" && minute != null) {
+      if (isCheckInKind(item.kind) && typeof closesAt === "string" && minute != null) {
         return new Date(closesAt).getTime() > minute;
       }
       return true;
@@ -377,6 +384,15 @@ function useUrgentItems(
       markOneRead(item.id);
     }
   };
+}
+
+/** Whether `other` is the closing reminder of the same check-in `opened` announced. */
+function remindsOf(other: NotificationItem, opened: NotificationItem): boolean {
+  return (
+    other.kind === "check_in.closing" &&
+    other.payload.tournament_id === opened.payload.tournament_id &&
+    other.payload.registration_node_id === opened.payload.registration_node_id
+  );
 }
 
 /** `sessionStorage`, not a cookie: "this visit" is exactly a tab session. */
@@ -427,7 +443,7 @@ function UrgentRow({
   const meta: ReactNode[] = [];
   if (workspaceName) meta.push(workspaceName);
   let bar: ReactNode = null;
-  if (item.kind === "check_in.opened" && typeof closesAt === "string" && minute != null) {
+  if (isCheckInKind(item.kind) && typeof closesAt === "string" && minute != null) {
     // Time left first: it is what decides whether to act now.
     const closes = new Date(closesAt);
     const left = closes.getTime() - minute;
@@ -476,7 +492,7 @@ function UrgentRow({
       </Tile>
       <RowText
         title={
-          item.kind === "check_in.opened"
+          isCheckInKind(item.kind)
             ? t("urgent.checkIn", { tournament })
             : t("urgent.invite", { team: String(item.payload.team_name ?? ""), tournament })
         }

@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`sessvis01`** (210 revisions in `backend/migrations/versions/`).
+Alembic head: **`remind02`** (212 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3579,9 +3579,14 @@ Composite unique keys:
 
 ## preferences — `players`, `tournament`
 
-Per-account preferences: favourite players, and saved encounter views.
+Per-account preferences: favourite players, and saved encounter views; and what the favourite
+players did.
 
-Both tables key on `auth_user_id`, not on `workspace_member`: a preference belongs to the logged-in
+`favorite_event` is not a preference: it is about the player and names no fan. The reminders tick of
+tournament-service writes one row per player, tournament, kind and day, and stamps `announced_at`
+when it tells whoever stars them; the row stays, so nothing is told twice.
+
+The other two tables key on `auth_user_id`, not on `workspace_member`: a preference belongs to the logged-in
 account and follows it everywhere. `favorite_player` therefore points straight at `players.user` —
 the one place where the tenant-scoped anchor is deliberately not used — while a saved encounter
 view is workspace-scoped and unique per `(workspace, user, name)`.
@@ -3589,6 +3594,17 @@ view is workspace-scoped and unique per `(workspace, user, name)`.
 <!-- ERD:auto preferences -->
 ```mermaid
 erDiagram
+    PLAYERS_FAVORITE_EVENT {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        varchar(64) kind
+        bigint tournament_id FK
+        bigint player_id FK
+        date day
+        timestamptz occurred_at
+        timestamptz announced_at "nullable"
+    }
     PLAYERS_FAVORITE_PLAYER {
         bigint id PK
         timestamptz created_at
@@ -3609,12 +3625,15 @@ erDiagram
 
     AUTH_USER ||--o{ PLAYERS_FAVORITE_PLAYER : "auth_user_id"
     AUTH_USER ||--o{ TOURNAMENT_ENCOUNTER_SAVED_VIEW : "auth_user_id"
+    PLAYERS_USER ||--o{ PLAYERS_FAVORITE_EVENT : "player_id"
     PLAYERS_USER ||--o{ PLAYERS_FAVORITE_PLAYER : "player_id"
     PUBLIC_WORKSPACE ||--o{ TOURNAMENT_ENCOUNTER_SAVED_VIEW : "workspace_id"
+    TOURNAMENT_TOURNAMENT ||--o{ PLAYERS_FAVORITE_EVENT : "tournament_id"
 ```
 
 Composite unique keys:
 
+- `PLAYERS_FAVORITE_EVENT` unique on (`tournament_id`, `player_id`, `kind`, `day`)
 - `PLAYERS_FAVORITE_PLAYER` unique on (`auth_user_id`, `player_id`)
 - `TOURNAMENT_ENCOUNTER_SAVED_VIEW` unique on (`workspace_id`, `auth_user_id`, `name`)
 <!-- /ERD:auto -->

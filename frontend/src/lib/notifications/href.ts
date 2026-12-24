@@ -1,6 +1,8 @@
 import { SITE_URL_OBJ } from "@/config/site";
 import { announcementHref } from "@/lib/notifications/announcement-text";
+import { favoritePlayers } from "@/lib/notifications/favorite-players";
 import { recapReady } from "@/lib/notifications/recap-ready";
+import { getPlayerSlug } from "@/lib/player";
 import { tournamentHref } from "@/lib/tournament/url";
 import type { NotificationItem } from "@/types/notification.types";
 
@@ -27,6 +29,7 @@ export function notificationHref(item: NotificationItem): string | null {
     case "encounter.report_disputed":
     case "encounter.dispute_review":
     case "encounter.scheduled":
+    case "encounter.soon":
       return isId(payload.tournament_id) && isId(payload.encounter_id)
         ? tournamentHref(payload.tournament_id, `/pregame/${payload.encounter_id}`)
         : null;
@@ -34,6 +37,8 @@ export function notificationHref(item: NotificationItem): string | null {
     // register and the check-in button live.
     case "registration.opened":
     case "check_in.opened":
+    case "check_in.closing":
+    case "tournament.tomorrow":
       return isId(payload.tournament_id) ? tournamentHref(payload.tournament_id) : null;
     case "predictions.settled":
       return isId(payload.tournament_id)
@@ -56,6 +61,17 @@ export function notificationHref(item: NotificationItem): string | null {
     case "recap.ready": {
       const recap = recapReady(payload);
       return recap ? `/recap/${recap.year}` : null;
+    }
+    // The match they all play in, else the one player the news is about, else the tournament they share.
+    case "favorite.registered":
+    case "favorite.playing":
+    case "favorite.live":
+    case "favorite.placed": {
+      if (isId(payload.encounter_id)) return `/encounters/${payload.encounter_id}`;
+      const players = favoritePlayers(payload);
+      if (kind !== "favorite.playing" && players?.count === 1)
+        return `/users/${encodeURIComponent(getPlayerSlug(players.names[0]))}`;
+      return isId(payload.tournament_id) ? tournamentHref(payload.tournament_id) : null;
     }
     // An answered invite has only a pre-formation team ID, not a tournament
     // reference. It cannot link to the unrelated post-balancer team routes.

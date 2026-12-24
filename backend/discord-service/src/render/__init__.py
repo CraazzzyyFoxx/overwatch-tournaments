@@ -34,12 +34,12 @@ from src.core.config import settings
 from src.discipline_look import DisciplineLook
 from src.render.card import DiscordCard
 from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card
-from src.render.mix_lineup_image import LineupPicture, render_png
+from src.render.mix_lineup_image import LineupPicture, render_jpeg
 from src.render.notifications import DELIVERABLE_KINDS, render_discord
 from src.render.recap import KIND as RECAP_KIND
 from src.render.recap import render_recap
 from src.render.session import SessionPicture
-from src.render.session_image import render_png as render_session_png
+from src.render.session_image import render_jpeg as render_session_jpeg
 
 __all__ = ("KEEP", "Rendered", "draw_picture", "lineup_key", "render")
 
@@ -67,7 +67,7 @@ class Rendered:
     """One message as Discord takes it."""
 
     card: DiscordCard
-    #: The PNG the card shows (``card.attachment_name``); ``None`` when it shows
+    #: The JPEG the card shows (``card.attachment_name``); ``None`` when it shows
     #: none or the message already carries this very picture.
     file: discord.File | None = None
     allowed_mentions: discord.AllowedMentions = field(default_factory=discord.AllowedMentions.none)
@@ -123,6 +123,7 @@ async def _notification(session: AsyncSession, row: models.DiscordMessage) -> Re
             name_game=context.name_game,
             image_url=context.image_url,
             personal=row.channel == "discord_dm",
+            public=context.public,
         )
     except (KeyError, ValueError) as exc:
         # The publisher stored a payload this kind's template cannot be filled
@@ -143,12 +144,15 @@ class _Context:
     look: DisciplineLook | None
     #: Whether readers need telling which game it is: the workspace runs more than this one.
     name_game: bool
+    #: Whether anybody may open the tournament: neither it nor its community is hidden.
+    public: bool
 
 
 async def _context(session: AsyncSession, workspace_id: int | None, payload: Mapping[str, Any]) -> _Context:
     """Read when the card is rendered rather than snapshotted into the payload, so the card shows the organizer's
     current branding; a row deleted since just leaves it plain."""
     name = icon = logo = code = None
+    public = False
     games: Iterable[str] = ()
     if workspace_id is not None:
         found = (
@@ -164,13 +168,17 @@ async def _context(session: AsyncSession, workspace_id: int | None, payload: Map
     if isinstance(tournament_id, int):
         found = (
             await session.execute(
-                sa.select(models.Tournament.logo_url, models.Tournament.discipline).where(
-                    models.Tournament.id == tournament_id
+                sa.select(
+                    models.Tournament.logo_url,
+                    models.Tournament.discipline,
+                    sa.and_(models.Tournament.is_hidden.is_(False), models.Workspace.is_hidden.is_(False)),
                 )
+                .join(models.Workspace, models.Workspace.id == models.Tournament.workspace_id)
+                .where(models.Tournament.id == tournament_id)
             )
         ).first()
         if found is not None:
-            logo, code = found
+            logo, code, public = found
     elif isinstance(custom_game_id, int):
         code = (
             await session.execute(sa.select(models.CustomGame.discipline).where(models.CustomGame.id == custom_game_id))
@@ -180,6 +188,7 @@ async def _context(session: AsyncSession, workspace_id: int | None, payload: Map
         image_url=logo or icon,
         look=DisciplineLook.of(code) if code else None,
         name_game=code is not None and any(game != code for game in games or ()),
+        public=bool(public),
     )
 
 
@@ -337,6 +346,6 @@ async def _load_images(urls: Iterable[str]) -> dict[str, bytes]:
 async def draw_picture(picture: LineupPicture | SessionPicture) -> discord.File:
     """``picture`` as an upload: its pictures fetched first, the draw off the event loop."""
     images = await _load_images(picture.image_urls)
-    renderer = render_session_png if isinstance(picture, SessionPicture) else render_png
-    png = await asyncio.to_thread(renderer, picture, images)
-    return discord.File(io.BytesIO(png), filename=picture.filename)
+    renderer = render_session_jpeg if isinstance(picture, SessionPicture) else render_jpeg
+    jpeg = await asyncio.to_thread(renderer, picture, images)
+    return discord.File(io.BytesIO(jpeg), filename=picture.filename)

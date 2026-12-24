@@ -79,6 +79,7 @@ from src.services.computation.jobs import purge_finished_jobs
 from src.services.computation.standings_worker import process_standings_job
 from src.services.division_grid.import_jobs import process_import_job, recover_stale_import_jobs
 from src.services.encounter import challonge_push_events, log_evidence_events, room_open_events, room_reconcile
+from src.services.notifications import reminders
 from src.services.registration import sheet_sync
 from src.services.tournament import auto_transitions, recalculation_events
 
@@ -216,6 +217,11 @@ async def auto_transition_tournaments() -> None:
             logger.info("Tournament auto-transitions applied", results=results)
 
 
+async def send_reminders() -> None:
+    async with observe_scheduled_job("reminders"):
+        await reminders.run_reminders(db.async_session_maker)
+
+
 async def purge_stale_realtime_events(
     session_factory: async_sessionmaker[AsyncSession] = db.async_session_maker,
 ) -> None:
@@ -339,6 +345,8 @@ async def start_worker() -> None:
         seconds=30,
         id="auto_transition_tournaments",
     )
+    # Safe on every replica: the unique keys and row locks decide who writes, not this scheduler.
+    scheduler.add_job(send_reminders, "interval", minutes=1, id="reminders")
     # Retention runs at a wall-clock hour, not every 24 h of uptime: a worker
     # redeployed more often than daily would never reach an interval job's first
     # run. The grace keeps a busy loop at 04:00 from skipping the day.

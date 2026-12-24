@@ -587,6 +587,14 @@
       "exportConfirmTitle": "Export needs {count, plural, one {# step} other {# steps}} first",
       "exportConfirmLabel": "Do them and export",
       "waitStage": "Next comes after “{name}” ends: the stage completes on its own once every match is played."
+    },
+    "calendar": {
+      "add": "Add to calendar",
+      "subscribe": "Subscribe",
+      "google": "Google Calendar",
+      "copy": "Copy link",
+      "copied": "Calendar link copied",
+      "copyError": "Could not copy the link"
     }
   },
   "registration": {
@@ -1240,6 +1248,10 @@
         "staff": {
           "label": "For organizers",
           "desc": "Disputed results waiting for your decision. Delivered even in tournaments with direct messages turned off."
+        },
+        "favorites": {
+          "label": "Favourite players",
+          "desc": "When they enter a tournament, start playing, stream or finish on the podium. Off by default."
         }
       },
       "footnote": "A closed Discord inbox (or no server in common with the bot) stops delivery on its own — nothing is queued and nothing is retried."
@@ -4603,6 +4615,34 @@
   "notConfigured": {
     "title": "Workspace not configured",
     "description": "This address is not linked to a workspace yet."
+  },
+  "og": {
+    "home": {
+      "title": "Community tournaments",
+      "lede": "Brackets, matches and a player's whole history in one profile"
+    },
+    "getWorkspace": {
+      "title": "Run your own tournaments",
+      "lede": "Registration, balancer, draft and brackets on your community's page"
+    },
+    "champion": "Champion",
+    "champions": "Champions",
+    "finished": "Match finished",
+    "live": "Live now",
+    "noTime": "Time not set",
+    "noTeam": "Opponent not set",
+    "moscowTime": "MSK",
+    "mapsWon": "maps won",
+    "bestPlace": "best place",
+    "percent": "{value}%",
+    "rank": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+    "place": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} place",
+    "tournaments": "{count, plural, one {# tournament} other {# tournaments}}",
+    "more": "and {count} more",
+    "favorites": {
+      "playing": "{count, plural, =1 {plays at {tournament}} other {play at {tournament}}}",
+      "placed": "on the podium of {tournament}"
+    }
   },
   "standings": {
     "colTeam": "Team",
@@ -9012,12 +9052,14 @@
         "opened": "Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}}"
       },
       "check_in": {
-        "opened": "Check-in for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}} — confirm you are playing"
+        "opened": "Check-in for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}} — confirm you are playing",
+        "closing": "Check-in for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} closes soon{closes_at, select, none {} other { ({closes_at})}} — confirm you are playing"
       },
       "encounter": {
         "report_disputed": "{map_index, plural, =0 {A report in your match is disputed} other {The report for map # of your match is disputed}}",
         "dispute_review": "{position, plural, =0 {{teams} disagree on the final series score — an organizer has to decide} other {{teams} disagree on the score of map # — an organizer has to decide}}",
-        "scheduled": "{teams} in {tournament_name} {scheduled_at, select, none {is ready to play — the time is still to be announced} other {is scheduled for {scheduled_at}}}"
+        "scheduled": "{teams} in {tournament_name} {scheduled_at, select, none {is ready to play — the time is still to be announced} other {is scheduled for {scheduled_at}}}",
+        "soon": "{delayed, select, true {Your next match, {teams} in {tournament_name}, was scheduled for {scheduled_at}} other {{teams} in {tournament_name} starts soon: {scheduled_at}}}"
       },
       "mix": {
         "ban_room_opened": "You captain lobby {lobby} of <b>{mix_name}</b>: the pick-ban room is open",
@@ -9033,6 +9075,15 @@
       },
       "predictions": {
         "settled": "<b>{tournament_name}</b>: your prediction scored {points, plural, one {# point} other {# points}}, {rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {total}"
+      },
+      "tournament": {
+        "tomorrow": "<b>{tournament_name}</b> starts tomorrow"
+      },
+      "favorite": {
+        "registered": "{players} {count, plural, one {is} other {are}} playing in <b>{tournament_name}</b>",
+        "playing": "{players} {count, plural, one {is} other {are}} about to play in <b>{tournament_name}</b>",
+        "live": "{players} {count, plural, one {is} other {are}} streaming from <b>{tournament_name}</b>",
+        "placed": "<b>{tournament_name}</b> results: {players}"
       }
     },
     "admin": {
@@ -9122,12 +9173,14 @@
           "opened": "Registration opened"
         },
         "check_in": {
-          "opened": "Check-in opened"
+          "opened": "Check-in opened",
+          "closing": "Check-in closes soon"
         },
         "encounter": {
           "report_disputed": "Report disputed",
           "dispute_review": "Organizer decision needed",
-          "scheduled": "Match scheduled"
+          "scheduled": "Match scheduled",
+          "soon": "Match starts soon"
         },
         "mix": {
           "ban_room_opened": "Mix pick-ban room opened",
@@ -9140,6 +9193,15 @@
         },
         "predictions": {
           "settled": "Prediction settled"
+        },
+        "tournament": {
+          "tomorrow": "Tournament starts tomorrow"
+        },
+        "favorite": {
+          "registered": "Favourite player entered",
+          "playing": "Favourite player about to play",
+          "live": "Favourite player streaming",
+          "placed": "Favourite player placed"
         }
       },
       "columns": {
@@ -9164,6 +9226,16 @@
     "teamsSeparator": {
       "scheduled": " vs ",
       "dispute": " and "
+    },
+    "favoritePlayers": {
+      "more": "{count} more",
+      "place": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} place"
+    },
+    "favoritesPrompt": {
+      "title": "Get Discord messages about favourite players?",
+      "description": "We will tell you when they enter, play, stream or finish on the podium.",
+      "action": "Turn on",
+      "enabled": "Messages about favourite players are on"
     }
   },
   "mixes": {
@@ -12378,7 +12450,8 @@
       "accountFallback": "Account #{id}",
       "sessionRowLabel": "Session of {account}",
       "id": "ID",
-      "oauthRowLabel": "{provider} connection for {account}"
+      "oauthRowLabel": "{provider} connection for {account}",
+      "favoritePlayers": "Favourite players"
     },
     "notifications": {
       "checkInOpening": "Check-in opening, registration decisions",
@@ -12404,7 +12477,15 @@
       "discordDms": "Discord DMs",
       "recentDms": "Recent DMs",
       "noDms": "No DMs sent to this account yet.",
-      "unreadCount": "{count} unread"
+      "unreadCount": "{count} unread",
+      "favoriteEvents": "Entries, first match, streams, podiums; off by default",
+      "tournamentTomorrow": "Tournament starts tomorrow",
+      "checkInClosing": "Check-in closes soon",
+      "matchSoon": "Match starts soon",
+      "favoriteRegistered": "Favourite player entered",
+      "favoritePlaying": "Favourite player about to play",
+      "favoriteLive": "Favourite player streaming",
+      "favoritePlaced": "Favourite player placed"
     },
     "accounts": {
       "noAuthMatches": "No auth accounts match. Clear the filters to see every account.",

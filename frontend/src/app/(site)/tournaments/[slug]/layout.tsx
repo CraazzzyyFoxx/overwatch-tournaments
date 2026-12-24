@@ -6,6 +6,7 @@ import TournamentClientLayout from "./_components/TournamentClientLayout";
 import { TournamentShellSkeleton } from "./_components/TournamentSkeletons";
 import { getTournamentOverviewState } from "./_data";
 import TournamentOverviewBoundary from "./TournamentOverviewBoundary";
+import { OG_SIZE } from "@/lib/og/size";
 import { resolveSiteMetadata } from "@/lib/site/metadata";
 
 export async function generateMetadata(props: {
@@ -34,8 +35,10 @@ export async function generateMetadata(props: {
         url: `${origin}/tournaments/${tournament.slug}`,
         type: "website",
         siteName: name,
-        locale: "en_US"
-      }
+        locale: "en_US",
+        images: [{ url: `/tournaments/${tournament.slug}/og`, ...OG_SIZE, alt: tournament.name }]
+      },
+      twitter: { card: "summary_large_image", title, description }
     };
   }
 

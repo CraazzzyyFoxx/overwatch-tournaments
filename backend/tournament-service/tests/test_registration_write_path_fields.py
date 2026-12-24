@@ -634,6 +634,8 @@ class TestAdminProfileUpdateAutoManagedBalancerStatus(IsolatedAsyncioTestCase):
 
         assert registration.entries[0].status == "approved"
         assert registration.entries[0].balancer_status == "ready"
+        # What fans are told of an approval by (``favorite.registered``).
+        assert registration.entries[0].reviewed_at is not None
 
     async def test_admin_managed_values_are_still_rejected_by_the_helper(self) -> None:
         """The dedicated pin action (`set_balancer_status`) must keep rejecting

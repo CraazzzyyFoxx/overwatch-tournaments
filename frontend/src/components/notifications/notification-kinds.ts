@@ -1,17 +1,22 @@
 import {
+  AlarmClock,
   Ban,
   Bell,
   CalendarClock,
+  CalendarDays,
   CalendarPlus,
   CircleCheck,
   CircleX,
   ClipboardCheck,
   Gavel,
   Megaphone,
+  Radio,
   Snowflake,
+  Star,
   Swords,
   Target,
   TriangleAlert,
+  Trophy,
   UserPlus,
   type LucideIcon
 } from "lucide-react";
@@ -39,24 +44,39 @@ export const KIND_VISUAL: Record<string, readonly [LucideIcon, string]> = {
   // Time-boxed and the reader has to act, so it wears the alert tone rather
   // than the neutral one of "registration is open".
   "check_in.opened": [ClipboardCheck, "var(--aqt-amber)"],
+  // The last call: the same act, with the window about to shut.
+  "check_in.closing": [ClipboardCheck, "var(--aqt-rose)"],
+  "tournament.tomorrow": [CalendarDays, "var(--aqt-teal)"],
   "encounter.scheduled": [CalendarClock, "var(--aqt-blue)"],
+  "encounter.soon": [AlarmClock, "var(--aqt-amber)"],
   // A mix captain's room just opened: their turn is coming, so the alert tone.
   "mix.ban_room_opened": [Ban, "var(--aqt-amber)"],
   "mix.draft_started": [Swords, "var(--aqt-amber)"],
   "predictions.settled": [Target, "var(--aqt-teal)"],
   "announcement.published": [Megaphone, "var(--aqt-teal)"],
   // The winter year-in-review: the season's own snowflake, in the calm info tone.
-  "recap.ready": [Snowflake, "var(--aqt-blue)"]
+  "recap.ready": [Snowflake, "var(--aqt-blue)"],
+  // News about starred players, in the star's own colour unless the event has one.
+  "favorite.registered": [Star, "var(--aqt-amber)"],
+  "favorite.playing": [Swords, "var(--aqt-amber)"],
+  "favorite.live": [Radio, "var(--aqt-rose)"],
+  "favorite.placed": [Trophy, "var(--aqt-amber)"]
 };
 
 /** Anything the backend adds before the table does. */
 export const KIND_FALLBACK: readonly [LucideIcon, string] = [Bell, "var(--aqt-fg-dim)"];
 
 /**
- * Kinds a single click resolves — the same two the Discord bot puts buttons on.
+ * Kinds a single click resolves: a check-in or an invite.
  * The value is the urgency rank: the floating stack shows the lowest first.
  */
 export const ACTIONABLE_RANK: Record<string, number> = {
   "check_in.opened": 1,
+  "check_in.closing": 1,
   "team_invite.received": 2
 };
+
+/** Both ask for the same thing: the window opened, or it is about to close. */
+export function isCheckInKind(kind: string): boolean {
+  return kind === "check_in.opened" || kind === "check_in.closing";
+}

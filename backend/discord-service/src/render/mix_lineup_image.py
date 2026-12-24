@@ -1,70 +1,77 @@
-"""The matchup picture a lineup card shows: a 1200x630 PNG drawn here, from the stored lineup.
+"""The matchup picture a lineup card shows: a 1200x630 JPEG drawn here, from the stored lineup.
 
 :func:`src.render.mix.lineup_picture` decides what the picture says; this module lays
-it out in the site's own look -- the mix board's matchup card (one panel, two
-team columns around a VS seam, a tile per seat with role, rank badge, name,
-the captain's crown and rating) over the next map's art.
+it out in the look of the site's match picture: the next map's art cut by one
+diagonal, each half washed in its team's colour and dissolving into a dark plate
+where the text lies. The map is named in the top left corner, the game in the top
+right one, the rosters stand along the bottom with the captain in bold.
 
 Pictures come by URL: the map's art as the database holds it (``image_path``),
 the game's role icons and its ladder's rank emblems, served by the site
 (:mod:`src.render.mix`). The caller fetches them (``LineupPicture.image_urls``)
-and hands the bytes to :func:`render_png`; the post goes whatever failed to
-load: a missing role icon leaves the role's name in its place, any other
-picture is simply left out. Fonts (Onest for headings, Inter for the rest --
-the site's two faces) and the captain's crown (Lucide's ``Crown``, as the board
-draws it) are local copies in ``assets/lineup``, and Full flex wears the bot's
-own emoji.
+and hands the bytes to :func:`render_jpeg`; the post goes whatever failed to
+load: without the map's art the halves are plain colour, a missing role icon
+leaves the role's name in its place, a missing emblem is simply left out. The
+font (Onest, the site's own) is a local copy in ``assets/lineup``, and Full flex
+wears the shape of the bot's own emoji.
 
-``LineupPicture.filename`` hashes everything drawn: a card whose picture would
-come out the same names the same file, so the projector can tell an unchanged
-card from a changed one without drawing anything.
+``LineupPicture.filename`` hashes everything the picture says: a card whose
+picture would come out the same names the same file, so the projector can tell an
+unchanged card from a changed one without drawing anything.
 """
 
 from __future__ import annotations
 
 import hashlib
-import io
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import cache
 
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image, ImageChops, ImageDraw
 
 from src.render.image_style import (
-    _AMBER,
     _ASSETS,
-    _BG,
-    _BG_2,
-    _BORDER,
-    _BORDER_2,
-    _CARD,
-    _FG,
-    _FG_FAINT,
-    _FG_MUTED,
+    _LEAN,
+    _between,
+    _Color,
     _decode,
-    _fit,
     _font,
     _hsl,
+    _jpeg,
+    _line,
+    _Palette,
+    _palette,
+    _rows,
+    _slant,
 )
 from src.role_art import tinted
 
-__all__ = ("LineupPicture", "LineupRole", "LineupSeat", "LineupTeam", "render_png")
+__all__ = ("LineupPicture", "LineupRole", "LineupSeat", "LineupTeam", "render_jpeg")
 
 _FLEX = _ASSETS.parent / "emoji" / "flex.png"
 
 WIDTH, HEIGHT = 1200, 630
-_MARGIN = 40
+_MARGIN = 48
+#: The line along the cut, a neutral between the two plates.
+_INK = (12, 13, 18)
+#: The site's two sides: teal, then amber.
+_HUES = (186, 24)
+#: How far a diagonal travels over the picture's height, and the width of the line along it.
+_DX, _CUT = round(HEIGHT * _LEAN), 10
 
-
-#: Team accents, in the board's order (``pickup-chrome.ts``): teal, then amber.
-_SIDES = (_hsl(172, 70, 49), _AMBER)
-#: ``--tracking-label``: the eyebrow's 0.08em.
-_LABEL_TRACKING = 0.08
-#: A role icon its game gives no colour.
-_ROLE_TINT = "#cdd6e2"
-_ROLE_SIZE = 24
+#: The plate covers the art this far down, for the two corners to lie on.
+_HEADER = 215
+#: The rosters end here, whatever their size; from six seats on they grow upwards, to ``_TEAMS_TOP`` at most.
+_TEAMS_BOTTOM, _TEAMS_TOP = 596, 190
+#: A team's name over its roster, and one seat.
+_NAME_HEIGHT, _SEAT_HEIGHT = 88, 38
 #: What a role written by name may take of its row; the rest is the player's.
 _ROLE_NAME_WIDTH = 120
+#: A role icon is opened at this size: the shape may be small within its margins.
+_ROLE_ART = 256
+#: The air between a cut and the rosters along it, when there are more than two.
+_CUT_PAD = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,8 +79,9 @@ class LineupRole:
     """What marks a seat's role: its icon, or its name while there is no icon to draw."""
 
     name: str
-    #: The icon's URL, a shape to fill with ``color`` (``#rrggbb``); ``None`` when the game draws none.
+    #: The icon's URL, a shape filled with the team's colour; ``None`` when the game draws none.
     icon: str | None = None
+    #: The game's own colour for the role (``#rrggbb``). The picture keeps to the team's.
     color: str | None = None
     #: A Full flex seat, whose icon is the bot's own.
     flex: bool = False
@@ -103,7 +111,7 @@ class LineupTeam:
 class LineupPicture:
     kicker: str
     title: str
-    #: The metric pills over the teams (``Разрыв по рангу 9``, ``Победа +25``).
+    #: The metrics under the title (``Разрыв по рангу 9``, ``Победа +25``).
     pills: tuple[str, ...]
     teams: tuple[LineupTeam, ...]
     #: ``None`` before anyone rolled a map.
@@ -113,13 +121,13 @@ class LineupPicture:
 
     @property
     def filename(self) -> str:
-        """``lineup-<digest>.png``: the same picture, the same name."""
+        """``lineup-<digest>.jpg``: the same picture, the same name."""
         digest = hashlib.sha1(repr(self).encode(), usedforsecurity=False).hexdigest()[:12]
-        return f"lineup-{digest}.png"
+        return f"lineup-{digest}.jpg"
 
     @property
     def image_urls(self) -> set[str]:
-        """Every picture this one is drawn with, by URL: what the caller fetches for :func:`render_png`."""
+        """Every picture this one is drawn with, by URL: what the caller fetches for :func:`render_jpeg`."""
         seats = [seat for team in self.teams for seat in team.seats]
         urls = {
             self.map_image,
@@ -129,239 +137,219 @@ class LineupPicture:
         return {url for url in urls if url}
 
 
+@dataclass(frozen=True, slots=True)
+class _Column:
+    """Where one roster stands."""
+
+    #: Its left edge at ``_TEAMS_BOTTOM``.
+    x: int
+    width: int
+    #: One of three or more: its rows follow the cuts, and a role without an icon is down to three letters.
+    narrow: bool
+
+    def left(self, y: int) -> int:
+        return self.x + (round((_TEAMS_BOTTOM - y) * _LEAN) if self.narrow else 0)
+
+    def role(self, role: LineupRole) -> str:
+        return role.name[:3] if self.narrow else role.name
+
+
+def _columns(count: int, top: int) -> tuple[list[int], list[_Column]]:
+    """The cuts between ``count`` teams, by their middles, and the rosters' columns."""
+    if count == 1:
+        return [], [_Column(_MARGIN, WIDTH - 2 * _MARGIN, False)]
+    if count == 2:
+        cut = WIDTH // 2
+        return [cut], [_Column(_MARGIN, cut - 160, False), _Column(cut + 76, WIDTH - _MARGIN - cut - 76, False)]
+    # Upright columns would lose the whole lean of the cuts; leaning ones share all the width there is.
+    gap = _CUT + 2 * _CUT_PAD
+    lean = round((_TEAMS_BOTTOM - top) * _LEAN)
+    width = (WIDTH - 2 * _MARGIN - lean - gap * (count - 1)) // count
+    columns = [_Column(_MARGIN + index * (width + gap), width, True) for index in range(count)]
+    rise = round((_TEAMS_BOTTOM - HEIGHT / 2) * _LEAN)
+    return [column.x - gap // 2 + rise for column in columns[1:]], columns
+
+
 @cache
-def _flex_glyph() -> Image.Image:
+def _flex_shape() -> Image.Image:
     with Image.open(_FLEX) as source:
-        return source.convert("RGBA").resize((_ROLE_SIZE, _ROLE_SIZE), Image.Resampling.LANCZOS)
+        return source.convert("RGBA")
 
 
-def _role_glyph(role: LineupRole, images: Mapping[str, bytes]) -> Image.Image | None:
-    if role.flex:
-        return _flex_glyph()
-    shape = _decode(images, role.icon)
-    return tinted(shape, role.color or _ROLE_TINT, _ROLE_SIZE) if shape is not None else None
+def _soft_light(base: float, tint: float) -> float:
+    """W3C compositing's ``soft-light``, both channels 0 to 1."""
+    if tint <= 0.5:
+        return base - (1 - 2 * tint) * base * (1 - base)
+    lifted = ((16 * base - 12) * base + 4) * base if base <= 0.25 else math.sqrt(base)
+    return base + (2 * tint - 1) * (lifted - base)
 
 
 @cache
-def _crown(size: int) -> Image.Image:
-    """The captain's crown as a mask, drawn in ``_AMBER`` the way text is."""
-    with Image.open(_ASSETS / "crown.png") as source:
-        return source.convert("RGBA").getchannel("A").resize((size, size), Image.Resampling.LANCZOS)
+def _wash(color: _Color) -> list[int]:
+    """The lookup table that washes art with ``color``: soft light, then a 28% coat."""
+    return [
+        round(255 * (0.72 * _soft_light(value / 255, channel / 255) + 0.28 * channel / 255))
+        for channel in color
+        for value in range(256)
+    ]
 
 
-def _tracked_width(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.FreeTypeFont) -> float:
-    gap = font.size * _LABEL_TRACKING
-    return sum(draw.textlength(char, font=font) for char in text) + gap * max(len(text) - 1, 0)
+def _veil(width: int, lift: int) -> Image.Image:
+    """Where the plate covers the art: under the header, and from the middle down to the rosters."""
+
+    def covered(y: int) -> float:
+        top = (
+            0.96 - 0.16 * _between(y, 0, _HEADER / 2)
+            if y < _HEADER / 2
+            else 0.8 * (1 - _between(y, _HEADER / 2, _HEADER))
+        )
+        return 1 - (1 - top) * (1 - 0.96 * _between(y, 120 - lift, 430 - lift))
+
+    return _rows((width, HEIGHT), covered)
 
 
-def _label(
-    draw: ImageDraw.ImageDraw,
-    xy: tuple[float, float],
-    text: str,
-    font: ImageFont.FreeTypeFont,
-    fill: tuple[int, ...],
-    *,
-    align: str = "left",
-) -> None:
-    """The site's eyebrow: uppercase, wide-tracked (Pillow has no letter-spacing, so per glyph)."""
-    text = text.upper()
-    x, y = xy
-    if align == "right":
-        x -= _tracked_width(draw, text, font)
-    elif align == "center":
-        x -= _tracked_width(draw, text, font) / 2
-    gap = font.size * _LABEL_TRACKING
-    for char in text:
-        draw.text((x, y), char, font=font, fill=fill, anchor="lm")
-        x += draw.textlength(char, font=font) + gap
-
-
-def _panel(
-    image: Image.Image,
-    box: tuple[int, int, int, int],
-    *,
-    radius: int,
-    fill: tuple[int, ...] | None = None,
-    outline: tuple[int, ...] | None = None,
-) -> None:
-    """A rounded box blended onto ``image``, drawn 3x and scaled down so its corners are smooth."""
-    left, top, right, bottom = box
-    scale = 3
-    width, height = (right - left) * scale, (bottom - top) * scale
-    layer = Image.new("RGBA", (width, height), (0, 0, 0, 0))
-    ImageDraw.Draw(layer).rounded_rectangle(
-        (0, 0, width - 1, height - 1), radius=radius * scale, fill=fill, outline=outline, width=scale
-    )
-    image.alpha_composite(layer.resize((right - left, bottom - top), Image.Resampling.LANCZOS), (left, top))
-
-
-def _background(art: Image.Image | None) -> Image.Image:
-    """The next map's art, cropped to the card, softened and dimmed under the theme's background."""
-    base = Image.new("RGBA", (WIDTH, HEIGHT), (*_BG, 255))
+def _side(art: Image.Image | None, width: int, focus: float, p: _Palette, lift: int) -> Image.Image:
+    """One team's part of the picture: its piece of the art (``focus``: 0 left, 1 right) in its colour."""
     if art is None:
-        return base
-    scale = max(WIDTH / art.width, HEIGHT / art.height)
-    size = (round(art.width * scale), round(art.height * scale))
-    art = art.resize(size, Image.Resampling.LANCZOS)
-    left, top = (size[0] - WIDTH) // 2, (size[1] - HEIGHT) // 2
-    art = art.crop((left, top, left + WIDTH, top + HEIGHT)).filter(ImageFilter.GaussianBlur(3))
-    base.alpha_composite(art)
-    # Darker toward the bottom, where the rosters are; the header keeps more of the map.
-    shade = Image.linear_gradient("L").resize((WIDTH, HEIGHT)).point(lambda value: 115 + value * 125 // 255)
-    veil = Image.new("RGBA", (WIDTH, HEIGHT), (*_BG, 0))
-    veil.putalpha(shade)
-    base.alpha_composite(veil)
-    return base
+        side = Image.new("RGB", (width, HEIGHT), _hsl(p.hue, 70, 32))
+    else:
+        left = round((art.width - width) * focus)
+        top = (art.height - HEIGHT) // 2
+        side = art.crop((left, top, left + width, top + HEIGHT)).point(_wash(_hsl(p.hue, 90, 50)))
+    side.paste(p.plate, (0, 0, width, HEIGHT), _veil(width, lift))
+    return side
 
 
-def _pill(image: Image.Image, draw: ImageDraw.ImageDraw, x: float, middle: int, text: str) -> float:
-    """``METRIC_PILL_CLASS``: hairline border, faint fill, tracked label. Returns its width."""
-    font = _font("inter-600", 13)
-    width = round(_tracked_width(draw, text.upper(), font)) + 28
-    _panel(
-        image,
-        (round(x), middle - 15, round(x) + width, middle + 15),
-        radius=15,
-        fill=(255, 255, 255, 8),
-        outline=(*_BORDER_2, 255),
-    )
-    _label(draw, (x + 14, middle), text, font, (*_FG_MUTED, 255))
-    return width
+def _scaled(art: Image.Image | None, width: int) -> Image.Image | None:
+    """The art at the smallest size that covers one side."""
+    if art is None:
+        return None
+    scale = max(width / art.width, HEIGHT / art.height)
+    size = (max(width, round(art.width * scale)), max(HEIGHT, round(art.height * scale)))
+    return art.convert("RGB").resize(size, Image.Resampling.LANCZOS, reducing_gap=2.0)
+
+
+def _corner(
+    draw: ImageDraw.ImageDraw,
+    lines: tuple[str | None, ...],
+    heading: int,
+    x: int,
+    anchor: str,
+    room: int,
+    p: _Palette,
+) -> None:
+    """A heading and the smaller lines under it, in one of the top corners."""
+    y = 30.0
+    for i, text in enumerate(filter(None, lines)):
+        size, height, face, color = (
+            (24, 24 * 1.3, "onest-600", p.body) if i else (heading, heading * 1.05, "onest-900", p.title)
+        )
+        _line(draw, (x, y + height / 2), text, size, color, room=room, face=face, anchor=anchor)
+        y += height
 
 
 def _team(
     image: Image.Image,
     draw: ImageDraw.ImageDraw,
     team: LineupTeam,
-    box: tuple[int, int, int, int],
-    accent: tuple[int, int, int],
-    rows: int,
+    column: _Column,
+    top: int,
+    step: int,
+    p: _Palette,
     images: Mapping[str, bytes],
-    glyphs: Mapping[LineupRole, Image.Image | None],
-    role_width: int,
+    shapes: Mapping[LineupRole, Image.Image | None],
 ) -> None:
-    left, top, right, bottom = box
-    head_y = top + 22
-    _panel(image, (left, head_y - 9, left + 3, head_y + 9), radius=1, fill=(*accent, 255))
-    average_font = _font("inter-700", 24)
-    average = str(team.average) if team.average is not None else "—"
-    draw.text((right, head_y), average, font=average_font, fill=_FG, anchor="rm")
-    eyebrow = _font("inter-600", 12)
-    avg_x = right - draw.textlength(average, font=average_font) - 8
-    _label(draw, (avg_x, head_y + 1), "средний", eyebrow, (*_FG_FAINT, 255), align="right")
-    name_room = avg_x - _tracked_width(draw, "СРЕДНИЙ", eyebrow) - 16 - (left + 14)
-    name_font = _font("onest-700", 24)
-    draw.text((left + 14, head_y), _fit(draw, team.name, name_font, name_room), font=name_font, fill=_FG, anchor="lm")
-    rule_y = top + 46
-    draw.line((left, rule_y, right, rule_y), fill=_BORDER, width=1)
-
-    step = min(62, (bottom - rule_y - 10) // max(rows, 1))
-    seat_font, rating_font = _font("inter-600", 20), _font("inter-700", 21)
+    middle = top + 42
+    _line(draw, (column.left(middle), middle), team.name, 66, p.title, room=column.width, face="onest-900")
+    size = min(25, step - 8, column.width // 12)
+    icon_size, badge_size = min(24, step - 8, size), min(32, step - 4, size + 7)
+    role_size, gap = min(17, size - 4), min(12, size // 2)
+    soft = "#{:02x}{:02x}{:02x}".format(*p.soft)
+    glyphs = {
+        role: tinted(shape, soft, icon_size) if shape is not None else None
+        for role, shape in shapes.items()
+        if any(seat.role == role for seat in team.seats)
+    }
+    role_width = _role_column(glyphs, icon_size, role_size, gap, column)
     for index, seat in enumerate(team.seats):
-        tile_top = rule_y + 10 + step * index
+        row = top + _NAME_HEIGHT + step * index
+        middle = row + step // 2
+        left = column.left(middle)
+        right = left + column.width
         if index and team.seats[index - 1].lane != seat.lane:
-            draw.line((left + 8, tile_top - 3, right - 8, tile_top - 3), fill=(*accent, 255), width=2)
-        tile_bottom = tile_top + step - 6
-        middle = (tile_top + tile_bottom) // 2
-        _panel(image, (left, tile_top, right, tile_bottom), radius=10, fill=(255, 255, 255, 6), outline=(*_BORDER, 255))
+            draw.line((left, row, right, row), fill=p.soft, width=2)
         if seat.role is not None:
             glyph = glyphs[seat.role]
             if glyph is not None:
-                image.alpha_composite(glyph, (left + 14, middle - _ROLE_SIZE // 2))
+                image.paste(glyph, (left, middle - icon_size // 2), glyph)
             else:
-                role = _fit(draw, seat.role.name, _role_font(), _ROLE_NAME_WIDTH)
-                draw.text((left + 14, middle), role, font=_role_font(), fill=_FG_MUTED, anchor="lm")
-        badge_x = left + 14 + role_width
-        badge = _decode(images, seat.division_icon)
+                _line(draw, (left, middle), column.role(seat.role), role_size, p.soft, room=_ROLE_NAME_WIDTH)
+        badge_x = left + role_width
+        badge = _decode(images, seat.division_icon, badge_size, badge_size)
         if badge is not None:
-            badge.thumbnail((34, 34), Image.Resampling.LANCZOS)
-            image.alpha_composite(badge, (badge_x + (34 - badge.width) // 2, middle - badge.height // 2))
-        rating = str(seat.rating)
-        draw.text((right - 16, middle), rating, font=rating_font, fill=_FG, anchor="rm")
-        name_x = badge_x + 46
-        name_end = right - 16 - draw.textlength(rating, font=rating_font) - 16
-        if seat.captain:
-            # ``SeatRow``: the crown sits between the name and the rating.
-            name_end -= 18
-            draw.bitmap((round(name_end), middle - 9), _crown(18), fill=(*_AMBER, 255))
-            name_end -= 12
-        name = _fit(draw, seat.name, seat_font, name_end - name_x)
-        draw.text((name_x, middle), name, font=seat_font, fill=_FG, anchor="lm")
+            badge.thumbnail((badge_size, badge_size), Image.Resampling.LANCZOS)
+            image.paste(badge, (badge_x + (badge_size - badge.width) // 2, middle - badge.height // 2), badge)
+        rating = _line(draw, (right, middle), str(seat.rating), size - 3, p.soft, room=120, anchor="rm")
+        name_x = badge_x + badge_size + gap
+        face = "onest-700" if seat.captain else "onest-400"
+        _line(draw, (name_x, middle), seat.name, size, p.body, room=right - rating - size * 2 // 3 - name_x, face=face)
 
 
-def _role_font() -> ImageFont.FreeTypeFont:
-    return _font("inter-600", 15)
-
-
-def _role_column(draw: ImageDraw.ImageDraw, glyphs: Mapping[LineupRole, Image.Image | None]) -> int:
+def _role_column(
+    glyphs: Mapping[LineupRole, Image.Image | None], icon_size: int, role_size: int, gap: int, column: _Column
+) -> int:
     """How wide the role column is, its gap included: the widest mark drawn in it, nothing in a one-role game."""
+    font = _font("onest-600", role_size)
     widths = [
-        _ROLE_SIZE if glyph is not None else min(_ROLE_NAME_WIDTH, round(draw.textlength(role.name, font=_role_font())))
+        icon_size if glyph is not None else min(_ROLE_NAME_WIDTH, round(font.getlength(column.role(role))))
         for role, glyph in glyphs.items()
     ]
-    return max(widths) + 12 if widths else 0
+    return max(widths) + gap if widths else 0
 
 
-def render_png(picture: LineupPicture, images: Mapping[str, bytes]) -> bytes:
-    """``picture`` drawn as a PNG; ``images`` are its ``image_urls`` as the caller fetched them, by URL."""
-    image = _background(_decode(images, picture.map_image))
-    draw = ImageDraw.Draw(image)
-
-    _label(draw, (_MARGIN, 52), picture.kicker, _font("inter-600", 14), (*_FG_MUTED, 255))
-    title_font = _font("onest-700", 42)
-    map_room = 0
-    if picture.map_name:
-        map_font = _font("onest-700", 26)
-        _label(draw, (WIDTH - _MARGIN, 52), "Карта", _font("inter-600", 14), (*_FG_MUTED, 255), align="right")
-        draw.text((WIDTH - _MARGIN, 94), picture.map_name, font=map_font, fill=_FG, anchor="rm")
-        map_room = round(draw.textlength(picture.map_name, font=map_font))
-        if picture.gamemode:
-            draw.text(
-                (WIDTH - _MARGIN, 124), picture.gamemode, font=_font("inter-500", 15), fill=_FG_MUTED, anchor="rm"
-            )
-    title = _fit(draw, picture.title, title_font, WIDTH - 2 * _MARGIN - map_room - (40 if map_room else 0))
-    draw.text((_MARGIN, 96), title, font=title_font, fill=_FG, anchor="lm")
-
-    card = (_MARGIN, 152, WIDTH - _MARGIN, HEIGHT - _MARGIN)
-    _panel(image, card, radius=18, fill=(*_CARD, 215), outline=(*_BORDER, 255))
-    strip_bottom = card[1] + 50
-    if picture.pills:
-        widths = [round(_tracked_width(draw, pill.upper(), _font("inter-600", 13))) + 28 for pill in picture.pills]
-        x = (WIDTH - sum(widths) - 8 * (len(widths) - 1)) / 2
-        for pill in picture.pills:
-            x += _pill(image, draw, x, card[1] + 25, pill) + 8
-    draw.line((card[0] + 1, strip_bottom, card[2] - 1, strip_bottom), fill=_BORDER, width=1)
-
+def render_jpeg(picture: LineupPicture, images: Mapping[str, bytes]) -> bytes:
+    """``picture`` drawn as a JPEG; ``images`` are its ``image_urls`` as the caller fetched them, by URL."""
     teams = picture.teams or (LineupTeam(name="—", average=None, seats=()),)
-    rows = max(len(team.seats) for team in teams)
-    glyphs = {role: _role_glyph(role, images) for role in {seat.role for team in teams for seat in team.seats} if role}
-    role_width = _role_column(draw, glyphs)
-    seam = 64 if len(teams) == 2 else 0
-    inner_left, inner_right = card[0] + 18, card[2] - 18
-    column = (inner_right - inner_left - seam - 36 * (len(teams) - 1)) // len(teams)
-    x = inner_left
-    for index, team in enumerate(teams):
-        box = (x, strip_bottom + 6, x + column, card[3] - 12)
-        _team(image, draw, team, box, _SIDES[index % 2], rows, images, glyphs, role_width)
-        x += column + 18
-        if seam and index == 0:
-            image.alpha_composite(
-                Image.new("RGBA", (seam, card[3] - strip_bottom - 1), (*_BG_2, 200)), (x, strip_bottom + 1)
-            )
-            draw.line((x, strip_bottom, x, card[3] - 1), fill=_BORDER, width=1)
-            draw.line((x + seam, strip_bottom, x + seam, card[3] - 1), fill=_BORDER, width=1)
-            _label(
-                draw,
-                (x + seam / 2, (strip_bottom + card[3]) // 2),
-                "vs",
-                _font("onest-700", 15),
-                (*_FG_FAINT, 255),
-                align="center",
-            )
-            x += seam + 18
-    # The seam's fill went over the card's own border; redraw the outline on top.
-    _panel(image, card, radius=18, outline=(*_BORDER, 255))
+    count = len(teams)
+    # Both rosters share a grid; one of five seats or fewer starts where a roster of five does.
+    rows = max(5, *(len(team.seats) for team in teams))
+    step = min(_SEAT_HEIGHT, (_TEAMS_BOTTOM - _TEAMS_TOP - _NAME_HEIGHT) // rows)
+    top = _TEAMS_BOTTOM - rows * step - _NAME_HEIGHT
+    lift = _TEAMS_BOTTOM - 5 * _SEAT_HEIGHT - _NAME_HEIGHT - top
 
-    buffer = io.BytesIO()
-    image.convert("RGB").save(buffer, "PNG", optimize=True)
-    return buffer.getvalue()
+    if picture.map_name:
+        metrics = ", ".join(pill if i == 0 else pill[:1].lower() + pill[1:] for i, pill in enumerate(picture.pills))
+        first, second = (picture.map_name, picture.gamemode), (picture.title, picture.kicker, metrics)
+    else:
+        # Nobody rolled a map yet: the game takes its corner, the metrics the other.
+        first, second = (picture.title, picture.kicker), picture.pills
+
+    palettes = [_palette(_HUES[index % 2]) for index in range(count)]
+    cuts, columns = _columns(count, top)
+    edges = [-_DX, *cuts, WIDTH + _DX]
+    spans = [(max(0, edges[i] - _DX // 2), min(WIDTH, edges[i + 1] + _DX // 2)) for i in range(count)]
+    image = Image.new("RGB", (WIDTH, HEIGHT))
+    widest = max(end - start for start, end in spans)
+    art = _scaled(_decode(images, picture.map_image, widest, HEIGHT), widest)
+    for index, ((start, end), p) in enumerate(zip(spans, palettes, strict=True)):
+        side = _side(art, end - start, index / (count - 1) if count > 1 else 0.5, p, lift)
+        image.paste(side, (start, 0), _slant(end - start, HEIGHT, right=False) if index else None)
+    line = _slant(_CUT + _DX, HEIGHT)
+    if count > 2:
+        # The two corners reach over the outer cuts: the lines begin under them.
+        line = ImageChops.multiply(line, _rows(line.size, lambda y: _between(y, 130, 200)))
+    for cut in cuts:
+        image.paste(_INK, (cut - (_DX + _CUT) // 2, 0), line)
+
+    draw = ImageDraw.Draw(image)
+    _corner(draw, first, 58, _MARGIN, "lm", 520, palettes[0])
+    _corner(draw, second, 36, WIDTH - _MARGIN, "rm", 452, palettes[-1])
+    shapes = {
+        role: _flex_shape() if role.flex else _decode(images, role.icon, _ROLE_ART, _ROLE_ART)
+        for role in {seat.role for team in teams for seat in team.seats}
+        if role
+    }
+    for team, column, p in zip(teams, columns, palettes, strict=True):
+        _team(image, draw, team, column, top, step, p, images, shapes)
+
+    return _jpeg(image)

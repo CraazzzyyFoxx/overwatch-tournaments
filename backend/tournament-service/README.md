@@ -350,6 +350,7 @@ lands. Paused steps still never expire.
 | `pick_ban_room_due` | 1 s | Settles pick-ban rooms whose step timer ran out (`SKIP LOCKED`) |
 | `pick_ban_room_sweep` | 5 min | Backstop: reconciles rooms still owing a heal (see above) |
 | `auto_transition_tournaments` | 30 s | Applies due phase transitions |
+| `reminders` | 1 min | Writes the notifications time brings about (`services/notifications/reminders.py`): `tournament.tomorrow` (19:00 to midnight, community time, the evening before `start_date`), `check_in.closing` (30 minutes before the end, or half of a window shorter than an hour), `encounter.soon` (15 minutes before the match; a team still in its previous match hears right after it) and the `favorite.*` kinds. Each step has its own transaction. Safe on every replica: `uq_notification_dedupe`, `uq_favorite_event` and the row locks on `favorite_event` decide who writes |
 | `registration_google_sheet_sync` | 5 min | Pulls due Google Sheets registration feeds |
 | `challonge_active_sync` | `CHALLONGE_AUTO_SYNC_INTERVAL_MINUTES` (default 5); off unless `CHALLONGE_AUTO_SYNC_ENABLED=true` | Pulls Challonge → local for active tournaments |
 | `division_grid_import_recovery` | 5 min (plus once at startup) | Requeues import jobs still `running` 15 minutes after they started (their worker was lost to a restart) |

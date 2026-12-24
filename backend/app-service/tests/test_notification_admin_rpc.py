@@ -239,6 +239,20 @@ class NotificationAdminRpcTests(IsolatedAsyncioTestCase):
         self.assertEqual(retired["data"]["retired"], 0)
         self.assertIsNone(self.expires_at(announcement))
 
+    async def test_who_stars_whom_is_not_shown_to_the_community(self) -> None:
+        """A favourites row names its recipient and the players they star, neither of which is the staff's business."""
+        self.recipient()
+        system_row = self.produced()
+        starred = self.produced(kind="favorite.playing")
+
+        result = await self.listed(OWNER)
+        by_kind = await self.listed(OWNER, kind="favorite.playing")
+        retired = await self.retire(OWNER, ids=[starred])
+
+        self.assertEqual([item["id"] for item in result["data"]["results"]], [system_row])
+        self.assertFalse(by_kind["ok"])
+        self.assertEqual(retired["data"]["retired"], 0)
+
     # -- retire ------------------------------------------------------------
 
     async def test_retiring_a_kind_expires_exactly_that_kind_and_audits_it(self) -> None:

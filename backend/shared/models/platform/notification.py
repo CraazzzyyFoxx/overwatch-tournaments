@@ -88,14 +88,17 @@ class Notification(db.Base):
             text("published_at DESC"),
             postgresql_where=text("source_workspace_id IS NOT NULL"),
         ),
-        # ``notify(dedupe_key=...)``'s existence check. Deliberately NOT unique:
-        # a unique index would turn two racing status transitions into an
-        # ``IntegrityError`` inside a node transition; a rare duplicate row
-        # is the cheaper failure.
+        # One row per event and recipient, whoever writes it and however many of them race: ``notify()`` inserts with
+        # ``ON CONFLICT DO NOTHING``. NULLS NOT DISTINCT because a personal row has no ``workspace_id`` and a
+        # workspace row no recipient. ``(kind, dedupe_key)`` leads: it is also the lookup of an event's rows.
         Index(
-            "ix_notification_dedupe",
+            "uq_notification_dedupe",
             "kind",
             "dedupe_key",
+            "recipient_auth_user_id",
+            "workspace_id",
+            unique=True,
+            postgresql_nulls_not_distinct=True,
             postgresql_where=text("dedupe_key IS NOT NULL"),
         ),
     )
@@ -191,11 +194,12 @@ class NotificationRead(db.Base):
 
 
 class NotificationPreference(db.Base):
-    """A user's opt-outs from Discord DMs, per kind group.
+    """A user's Discord DM switches, per kind group.
 
     ``discord_dm`` holds only what the user changed: ``{"matches": false}``,
     plus ``{"staff_workspaces": {"<id>": false}}`` for per-workspace staff
-    opt-outs. A missing key is the default (on), so a new group needs no backfill.
+    opt-outs. A missing key is the group's default (on, except ``favorites``),
+    so a new group needs no backfill.
     """
 
     __tablename__ = "notification_preference"

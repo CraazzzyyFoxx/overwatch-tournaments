@@ -6,6 +6,7 @@ import io
 import sys
 from dataclasses import replace
 from datetime import UTC, datetime
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 from unittest import IsolatedAsyncioTestCase
@@ -16,7 +17,8 @@ from unittest.mock import AsyncMock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import discord  # noqa: E402
-from PIL import Image  # noqa: E402
+import pytest  # noqa: E402
+from PIL import Image, ImageChops  # noqa: E402
 
 from shared import models  # noqa: E402
 from shared.schemas.rpc import RpcReply  # noqa: E402
@@ -24,7 +26,7 @@ from shared.services import discord_messages  # noqa: E402
 from src.discipline_look import DisciplineLook  # noqa: E402
 from src.render import KEEP, render  # noqa: E402
 from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card  # noqa: E402
-from src.render.mix_lineup_image import LineupRole, render_png  # noqa: E402
+from src.render.mix_lineup_image import LineupRole, render_jpeg  # noqa: E402
 from src.ui import SHORTCODE  # noqa: E402
 
 BOARD_URL = "https://owt.example/balancer/mix/42"
@@ -50,7 +52,7 @@ def _lineup(**overrides):
         "next_map": None,
         "points_per_win": None,
         "board_url": BOARD_URL,
-        "image_filename": "lineup-abc.png",
+        "image_filename": "lineup-abc.jpg",
     }
     kwargs.update(overrides)
     return lineup_card(**kwargs)
@@ -404,7 +406,7 @@ def test_a_lane_matchup_seats_each_team_lane_by_lane_with_unlisted_seats_last() 
     document["variants"][0]["annotations"] = {"lane_matchup": {"teams": [[["B", "A"], ["E", "ghost"], ["C"]], [["G"]]]}}
     picture = _picture(document, discipline="deadlock")
     first, second = picture.teams
-    assert render_png(picture, {}).startswith(b"\x89PNG")
+    assert render_jpeg(picture, {}).startswith(b"\xff\xd8")
 
     assert [(seat.name, seat.lane) for seat in first.seats] == [
         ("B", 1),
@@ -468,8 +470,8 @@ def test_the_picture_names_the_same_lineup_the_same_file_and_a_swap_a_new_one() 
     assert _picture(document).filename != _picture(document, next_map=("Busan", None)).filename
 
 
-def test_the_picture_draws_as_a_card_sized_png_whatever_the_names_and_whatever_failed_to_load() -> None:
-    """Guards the asset paths too: a missing font or crown fails here, not in the projector.
+def test_the_picture_draws_as_a_card_sized_jpeg_whatever_the_names_and_whatever_failed_to_load() -> None:
+    """Guards the asset paths too: a missing font fails here, not in the projector.
     A picture that did not load, or loaded as garbage, is left out, not fatal."""
     document = _document({"Goalie": [("Ana" * 40, 3000)]}, {"Tank": [("Сережа Спардович", 900)]})
     document["players"]["Ana" * 40]["is_captain"] = True
@@ -482,8 +484,38 @@ def test_the_picture_draws_as_a_card_sized_png_whatever_the_names_and_whatever_f
     )
 
     for images in ({}, dict.fromkeys(picture.image_urls, b"not an image")):
-        with Image.open(io.BytesIO(render_png(picture, images))) as image:
-            assert (image.format, image.size) == ("PNG", (1200, 630))
+        with Image.open(io.BytesIO(render_jpeg(picture, images))) as image:
+            assert (image.format, image.size) == ("JPEG", (1200, 630))
+
+
+def test_long_names_stay_on_their_own_side_of_the_cut() -> None:
+    def drawn(team: str, player: str) -> Image.Image:
+        document = _document({"Tank": [(player, 3000)]}, {"Tank": [("Bob", 2900)]})
+        with Image.open(io.BytesIO(render_jpeg(_picture(document, team_names={0: team}), {}))) as image:
+            return image.copy()
+
+    changed = ImageChops.difference(drawn("А", "Б"), drawn("Непобедимые " * 5, "Щукин" * 20)).getbbox()
+    # The left roster ends at 488 px; the cut leans no further left than 532.
+    assert changed is not None and changed[2] <= 488
+
+
+@pytest.mark.parametrize("count", [3, 4])
+def test_every_roster_of_a_wider_match_keeps_its_names_readable(count: int) -> None:
+    """Told apart by the eighth letter, with the roles written out: the tightest a row gets."""
+
+    def drawn(changed: int | None) -> Image.Image:
+        rosters = [{"Tank": [(f"{index}ассель{'ш' if index == changed else 'б'}акен", 3000)]} for index in range(count)]
+        with Image.open(io.BytesIO(render_jpeg(_picture(_document(*rosters)), {}))) as image:
+            return image.convert("L")
+
+    plain = drawn(None)
+    boxes = [
+        ImageChops.difference(plain, drawn(index)).point(lambda value: 255 * (value > 40)).getbbox()
+        for index in range(count)
+    ]
+    assert all(boxes)
+    # Each in its own column, in the order of the teams.
+    assert all(left[2] < right[0] for left, right in pairwise(boxes))
 
 
 def test_a_long_role_name_leaves_the_player_theirs() -> None:
@@ -495,7 +527,7 @@ def test_a_long_role_name_leaves_the_player_theirs() -> None:
         teams = tuple(
             replace(team, seats=tuple(replace(seat, role=role) for seat in team.seats)) for team in picture.teams
         )
-        return render_png(replace(picture, teams=teams), {})
+        return render_jpeg(replace(picture, teams=teams), {})
 
     assert drawn("Ana") != drawn("Cid")
 
@@ -503,8 +535,8 @@ def test_a_long_role_name_leaves_the_player_theirs() -> None:
 def test_the_card_shows_its_picture_and_pings_the_seated_players_it_was_given_ids_for() -> None:
     card = _lineup()
 
-    assert card.image_url == "attachment://lineup-abc.png"
-    assert card.attachment_name == "lineup-abc.png"
+    assert card.image_url == "attachment://lineup-abc.jpg"
+    assert card.attachment_name == "lineup-abc.jpg"
     assert card.details is None
     assert _lineup(mentions=["111", "222"]).details == "-# :owt_players: <@111> <@222>"
 
@@ -585,7 +617,7 @@ class RenderMixRowTests(IsolatedAsyncioTestCase):
     ) -> tuple[Any, AsyncMock, AsyncMock]:
         """``render`` of ``row`` with the view answering ``reply`` and ``live`` the subject's live rows."""
         request = AsyncMock(return_value=reply)
-        draw = AsyncMock(side_effect=lambda picture: discord.File(io.BytesIO(b"png"), filename=picture.filename))
+        draw = AsyncMock(side_effect=lambda picture: discord.File(io.BytesIO(b"jpeg"), filename=picture.filename))
         with (
             patch("src.render.request_rpc", request),
             patch("src.render.draw_picture", draw),
@@ -668,6 +700,23 @@ class RenderMixRowTests(IsolatedAsyncioTestCase):
         draw.assert_not_awaited()
         self.assertIsNone(again.file)
         self.assertEqual(again.card, first.card)
+
+    async def test_a_live_card_posted_under_another_name_gets_the_picture_of_today(self) -> None:
+        """Pictures used to be PNGs: such a card is redrawn at its next change, a played one is left alone."""
+        first, _, _ = await self._render(_message(5, "lineup:0:3"), RpcReply(ok=True, data=_view()))
+        posted = first.card.model_dump(mode="json")
+        posted["image_url"] = posted["image_url"].removesuffix(".jpg") + ".png"
+        shown = _message(5, "lineup:0:3", card_json=posted)
+
+        redrawn, _, _ = await self._render(shown, RpcReply(ok=True, data=_view()))
+        played, _, _ = await self._render(
+            shown, RpcReply(ok=True, data=_view(current=False)), [shown, _message(6, "lineup:0:4")]
+        )
+
+        self.assertEqual(redrawn.file.filename, redrawn.card.attachment_name)
+        self.assertEqual(redrawn.card.image_url, first.card.image_url)
+        self.assertIsNone(played.file)
+        self.assertEqual(played.card.image_url, posted["image_url"])
 
     async def test_a_played_lineup_stays_as_it_was_posted_but_gives_up_its_voice_buttons(self) -> None:
         """A recorded match is history -- unless a newer card of the lobby now owns the buttons."""

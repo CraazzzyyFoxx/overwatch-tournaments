@@ -236,6 +236,7 @@ TOURNAMENT_FKS: dict[str, Rule] = {
     "draft.session.tournament_id": _rule("move"),
     "encounter.encounter.tournament_id": _rule("move"),
     "encounter.team.tournament_id": _rule("move"),
+    "players.favorite_event.tournament_id": _rule("leave"),  # news of a day goes with the day
     "registration.form.tournament_id": _rule("special"),
     "registration.google_sheet_feed.tournament_id": _rule("keep_latest"),
     "registration.note.tournament_id": _rule("move"),

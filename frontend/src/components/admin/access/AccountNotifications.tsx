@@ -20,10 +20,11 @@ import type {
   NotificationPreferencesUpdate
 } from "@/types/notification.types";
 
-const GROUPS: readonly { key: NotificationGroup; labelKey: "tournaments" | "matches" | "teams"; hintKey: "checkInOpening" | "matchMoved" | "teamInvites" }[] = [
+const GROUPS: readonly { key: NotificationGroup; labelKey: "tournaments" | "matches" | "teams" | "favoritePlayers"; hintKey: "checkInOpening" | "matchMoved" | "teamInvites" | "favoriteEvents" }[] = [
   { key: "tournament", labelKey: "tournaments", hintKey: "checkInOpening" },
   { key: "matches", labelKey: "matches", hintKey: "matchMoved" },
-  { key: "team", labelKey: "teams", hintKey: "teamInvites" }
+  { key: "team", labelKey: "teams", hintKey: "teamInvites" },
+  { key: "favorites", labelKey: "favoritePlayers", hintKey: "favoriteEvents" }
 ];
 
 /** Shown only for an account that is staff somewhere, like on the self-service screen. */
@@ -47,7 +48,14 @@ type NotificationMessageKey =
   | "teamDisbanded"
   | "teamRejected"
   | "mixBanRoom"
-  | "mixDraft";
+  | "mixDraft"
+  | "tournamentTomorrow"
+  | "checkInClosing"
+  | "matchSoon"
+  | "favoriteRegistered"
+  | "favoritePlaying"
+  | "favoriteLive"
+  | "favoritePlaced";
 
 const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "check_in.opened": "checkInOpened",
@@ -62,7 +70,14 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "team.disbanded": "teamDisbanded",
   "team.rejected": "teamRejected",
   "mix.ban_room_opened": "mixBanRoom",
-  "mix.draft_started": "mixDraft"
+  "mix.draft_started": "mixDraft",
+  "tournament.tomorrow": "tournamentTomorrow",
+  "check_in.closing": "checkInClosing",
+  "encounter.soon": "matchSoon",
+  "favorite.registered": "favoriteRegistered",
+  "favorite.playing": "favoritePlaying",
+  "favorite.live": "favoriteLive",
+  "favorite.placed": "favoritePlaced"
 };
 
 /**

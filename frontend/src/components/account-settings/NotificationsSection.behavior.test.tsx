@@ -46,10 +46,13 @@ vi.mock("@/stores/account-settings-modal.store", () => ({
 }));
 
 const LINKED: NotificationPreferences = {
-  discord_dm: { tournament: true, matches: true, team: true, staff: true },
+  discord_dm: { tournament: true, matches: true, team: true, favorites: false, staff: true },
   discord_linked: true,
   staff_workspaces: []
 };
+
+/** The row the server holds; a write merges into it. */
+let stored = LINKED;
 
 function tick(ms = 0) {
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -92,13 +95,12 @@ async function click(element: Element) {
 beforeEach(() => {
   document.body.innerHTML = "";
   setActiveTab.mockReset();
-  preferences.mockReset().mockResolvedValue(LINKED);
-  updatePreferences.mockReset().mockImplementation((body: { discord_dm?: Record<string, boolean> }) =>
-    Promise.resolve({
-      ...LINKED,
-      discord_dm: { ...LINKED.discord_dm, ...body.discord_dm }
-    })
-  );
+  stored = LINKED;
+  preferences.mockReset().mockImplementation(async () => stored);
+  updatePreferences.mockReset().mockImplementation(async (body: { discord_dm?: Record<string, boolean> }) => {
+    stored = { ...stored, discord_dm: { ...stored.discord_dm, ...body.discord_dm } };
+    return stored;
+  });
 });
 
 describe("NotificationsSection", () => {
@@ -114,6 +116,31 @@ describe("NotificationsSection", () => {
     // The groups nobody touched are untouched, on the wire and on screen.
     expect(switchFor(container, "tournament").getAttribute("aria-checked")).toBe("true");
     expect(switchFor(container, "team").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows favourite players off until the reader turns them on", async () => {
+    const container = await mount();
+    expect(switchFor(container, "favorites").getAttribute("aria-checked")).toBe("false");
+
+    await click(switchFor(container, "favorites"));
+
+    expect(updatePreferences).toHaveBeenCalledWith({ discord_dm: { favorites: true } });
+    expect(switchFor(container, "favorites").getAttribute("aria-checked")).toBe("true");
+  });
+
+  it("shows the server's row, not a write's answer another write has overtaken", async () => {
+    const container = await mount();
+    // The offer after a star turns favourites on while this write is on its way.
+    updatePreferences.mockImplementation(async () => {
+      const answer = { ...LINKED, discord_dm: { ...LINKED.discord_dm, matches: false } };
+      stored = { ...answer, discord_dm: { ...answer.discord_dm, favorites: true } };
+      return answer;
+    });
+
+    await click(switchFor(container, "matches"));
+
+    expect(switchFor(container, "matches").getAttribute("aria-checked")).toBe("false");
+    expect(switchFor(container, "favorites").getAttribute("aria-checked")).toBe("true");
   });
 
   it("keeps the stored value when the write fails instead of showing the guess", async () => {
@@ -148,17 +175,13 @@ describe("NotificationsSection", () => {
     expect(plain.querySelector("#dm-staff")).toBeNull();
 
     document.body.innerHTML = "";
-    const staff: NotificationPreferences = {
+    stored = {
       ...LINKED,
       staff_workspaces: [
         { workspace_id: 1, name: "Alpha", enabled: true },
         { workspace_id: 2, name: "Beta", enabled: true }
       ]
     };
-    preferences.mockResolvedValue(staff);
-    updatePreferences.mockImplementation((body: { discord_dm?: Record<string, boolean> }) =>
-      Promise.resolve({ ...staff, discord_dm: { ...staff.discord_dm, ...body.discord_dm } })
-    );
     const container = await mount();
 
     await click(switchFor(container, "staff-2"));

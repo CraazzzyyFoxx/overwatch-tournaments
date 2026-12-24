@@ -1,14 +1,18 @@
 """The image describes the API's observed day, not the sum of its hero rows."""
 
 import io
+import struct
+import zlib
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
 from PIL import Image
 
 from shared.schemas.rank_collection import PlayDaysResponse
+from src.render.image_style import _decode, _luminance, _palette
 from src.render.session import day_picture, number
-from src.render.session_image import render_png
+from src.render.session_image import render_jpeg
 
 FIXTURES = Path(__file__).parent / "fixtures" / "play_days"
 SITE = "https://owt.craazzzyyfoxx.me"
@@ -78,16 +82,109 @@ def test_a_missing_day_never_has_a_picture():
 @pytest.mark.parametrize("fixture", sorted(FIXTURES.glob("*.json")), ids=lambda path: path.stem)
 def test_every_observed_day_renders_at_discord_scale(fixture):
     picture = day_picture(PlayDaysResponse.model_validate_json(fixture.read_bytes()), "ru", SITE)
-    png = render_png(picture, {})
-    with Image.open(io.BytesIO(png)) as image:
+    jpeg = render_jpeg(picture, {})
+    with Image.open(io.BytesIO(jpeg)) as image:
         heights = {
-            "2026-11-20": 1123,
-            "2026-12-04": 1154,
-            "2026-12-06": 742,
-            "2026-12-19": 1223,
-            "2026-12-20": 939,
-            "latest": 904,
-            "rank-only": 567,
+            "2026-11-20": 1066,
+            "2026-12-04": 1110,
+            "2026-12-06": 650,
+            "2026-12-19": 1040,
+            "2026-12-20": 790,
+            "latest": 862,
+            "rank-only": 437,
         }
-        assert (image.format, image.size) == ("PNG", (1200, heights[fixture.stem.split(".")[-1]]))
+        assert (image.format, image.size) == ("JPEG", (1200, heights[fixture.stem.split(".")[-1]]))
         image.verify()
+
+
+def test_the_plate_takes_the_hue_of_the_most_played_heros_portrait():
+    picture = day_picture(answer("2026-12-20"), "ru", SITE)
+    portrait = io.BytesIO()
+    Image.new("RGBA", (64, 64), (20, 60, 220, 255)).save(portrait, "PNG")
+
+    def plate(first: bytes):
+        # The second hero's portrait is the blue one: it counts only when the first has none to show.
+        images = {picture.heroes[0].image: first, picture.heroes[1].image: portrait.getvalue()}
+        with Image.open(io.BytesIO(render_jpeg(picture, images))) as image:
+            return image.getpixel((5, 5))
+
+    red = io.BytesIO()
+    Image.new("RGBA", (64, 64), (220, 30, 20, 255)).save(red, "PNG")
+    r, _, b = plate(red.getvalue())
+    assert r > b
+    r, _, b = plate(b"not an image")
+    assert b > r
+
+
+def test_a_hero_of_two_queues_gets_one_strip_and_keeps_the_lead():
+    picture = day_picture(answer("2026-12-20"), "ru", SITE)
+    first, second = picture.heroes[:2]
+    red, blue = io.BytesIO(), io.BytesIO()
+    Image.new("RGBA", (64, 64), (220, 30, 20, 255)).save(red, "PNG")
+    Image.new("RGBA", (64, 64), (20, 60, 220, 255)).save(blue, "PNG")
+    images = {first.image: red.getvalue(), second.image: blue.getvalue()}
+    with Image.open(io.BytesIO(render_jpeg(replace(picture, heroes=(first, second, first)), images))) as image:
+        # Two strips: the first hero's on the left, the second's up to the right edge.
+        left, right = image.getpixel((800, 200)), image.getpixel((1150, 200))
+    assert left[0] > left[2] and right[2] > right[0]
+
+
+def test_text_reads_on_a_plate_of_any_hue():
+    for hue in range(360):
+        colors = _palette(hue)
+        for text in (colors.title, colors.body, colors.soft):
+            assert (_luminance(text) + 0.05) / (_luminance(colors.plate) + 0.05) >= 4.5, hue
+
+
+def test_the_picture_grows_with_the_heroes():
+    picture = day_picture(answer("2026-12-20"), "en", SITE)
+
+    def height(count: int) -> int:
+        heroes = tuple(replace(picture.heroes[0], name=f"Hero {i}") for i in range(count))
+        with Image.open(io.BytesIO(render_jpeg(replace(picture, heroes=heroes), {}))) as image:
+            return image.height
+
+    assert height(1) == height(3) < height(4) < height(12)
+
+
+def _png(width: int, height: int) -> bytes:
+    """A PNG whose header claims ``width`` by ``height``: refusing it takes no more than the header."""
+    header = b"IHDR" + struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    body = b"\x89PNG\r\n\x1a\n" + struct.pack(">I", 13) + header + struct.pack(">I", zlib.crc32(header))
+    data = b"IDAT" + zlib.compress(b"\0")
+    return body + struct.pack(">I", len(data) - 4) + data + struct.pack(">I", zlib.crc32(data))
+
+
+def _webp(width: int, height: int) -> bytes:
+    """The same for a WebP: an extended header alone."""
+    sizes = (width - 1).to_bytes(3, "little") + (height - 1).to_bytes(3, "little")
+    return b"RIFF" + struct.pack("<I", 22) + b"WEBPVP8X" + struct.pack("<I", 10) + b"\0" * 4 + sizes
+
+
+@pytest.mark.parametrize("source", [_png(6000, 6000), _png(30000, 30000), _webp(3500, 3500), _webp(16000, 16000)])
+def test_a_portrait_too_large_to_open_is_left_out(source, monkeypatch):
+    """The bot has 256 MiB: one careless upload must cost its portrait, not the process."""
+    picture = day_picture(answer("2026-12-20"), "ru", SITE)
+    monkeypatch.setattr(Image.Image, "load", lambda _: pytest.fail("decoded"))
+    monkeypatch.setattr("PIL.WebPImagePlugin.WebPImageFile._open", lambda _: pytest.fail("opened"))
+    assert _decode({"u": source}, "u", 76, 76) is None
+    monkeypatch.undo()
+    assert render_jpeg(picture, dict.fromkeys(picture.image_urls, source)) == render_jpeg(picture, {})
+
+
+@pytest.mark.parametrize("format", ["PNG", "WEBP", "JPEG"])
+@pytest.mark.parametrize("size", [(1500, 1000), (90, 200), (40, 30)])
+def test_a_portrait_is_kept_no_larger_than_it_is_drawn(size, format):
+    source = Image.new("RGB", size, (200, 40, 30))
+    source.paste((30, 60, 210), (0, size[1] // 2, *size))
+    data = io.BytesIO()
+    source.save(data, format)
+
+    art = _decode({"u": data.getvalue()}, "u", 76, 76)
+
+    # Covers the square it is for, and is never blown up.
+    assert art.mode == "RGBA" and min(art.size) == min(76, *size)
+    assert abs(art.width / art.height - size[0] / size[1]) < 0.03
+    # The whole picture, upright, whichever way it was scaled.
+    top, bottom = art.getpixel((art.width // 2, 1)), art.getpixel((art.width // 2, art.height - 2))
+    assert top[0] > 180 > 80 > top[2] and bottom[2] > 180 > 80 > bottom[0]

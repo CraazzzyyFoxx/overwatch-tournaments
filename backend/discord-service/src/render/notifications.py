@@ -1,7 +1,7 @@
 """One notification -> the Discord card that carries it. No session.
 
 Pure text assembly, kept apart from the lookups :mod:`src.render` does
-(workspace locale, branding) so the wording of eleven kinds in two languages
+(workspace locale, branding) so the wording of every kind in two languages
 can be pinned by a test that needs neither a database nor a broker.
 :mod:`src.interactions.cards` owns the layout; this module decides what the
 card says, its colour, its picture and its buttons -- links, and the one-click
@@ -39,6 +39,7 @@ import re
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import quote
 
 from shared.domain.mix_lobby import LOBBY_LETTERS
 from shared.services.notifications import NOTIFICATION_KINDS
@@ -70,6 +71,13 @@ _COLORS: dict[str, int] = {
     "predictions.opened": TEAL,
     "mix.ban_room_opened": AMBER,
     "mix.draft_started": AMBER,
+    "tournament.tomorrow": TEAL,
+    "check_in.closing": AMBER,
+    "encounter.soon": AMBER,
+    "favorite.registered": BLUE,
+    "favorite.playing": BLUE,
+    "favorite.live": TEAL,
+    "favorite.placed": GREEN,
 }
 _ANSWER_COLORS = {"accepted": GREEN, "declined": RED}
 
@@ -87,6 +95,8 @@ _PLACEHOLDER = re.compile(r"\{(\w+)\}")
 #: after escaping doubles every character.
 _NAME_LIMIT = 200
 _REASON_LIMIT = 1000
+#: A favourites card names up to ten players.
+_PLAYER_LIMIT = 40
 
 
 def _escape(text: str) -> str:
@@ -127,6 +137,7 @@ _SUBSTITUTE = {"ru": "замена", "en": "substitute"}
 _TEAM_SEPARATORS: dict[str, dict[str, str]] = {
     "encounter.dispute_review": {"ru": " и ", "en": " and "},
     "encounter.scheduled": {"ru": " — ", "en": " vs "},
+    "encounter.soon": {"ru": " — ", "en": " vs "},
 }
 
 #: ``encounter.dispute_review`` carries ``position=0`` for a series-level
@@ -135,8 +146,30 @@ _TEAM_SEPARATORS: dict[str, dict[str, str]] = {
 _SERIES_SCOPE = {"ru": "итоговый счёт серии", "en": "the final series score"}
 _MAP_SCOPE = {"ru": "карта {position}", "en": "map {position}"}
 
+#: What starred players did, after one name and after a number of them.
+_FAVORITE_VERBS: dict[str, dict[str, tuple[str, str]]] = {
+    "ru": {
+        "favorite.registered": ("участвует", "участвуют"),
+        "favorite.playing": ("играет", "играют"),
+        "favorite.live": ("в эфире", "в эфире"),
+        "favorite.placed": ("в призах", "в призах"),
+    },
+    "en": {
+        "favorite.registered": ("is entered", "are entered"),
+        "favorite.playing": ("is playing", "are playing"),
+        "favorite.live": ("is live", "are live"),
+        "favorite.placed": ("is on the podium", "are on the podium"),
+    },
+}
+_PLACES: dict[str, dict[int, str]] = {
+    "ru": {1: "1 место", 2: "2 место", 3: "3 место"},
+    "en": {1: "1st place", 2: "2nd place", 3: "3rd place"},
+}
+_AND_MORE = {"ru": " и ещё {count}", "en": " and {count} more"}
+
 #: ``kind -> (heading, sentence, detail lines)`` per locale. The heading is the
-#: kind's label from the workspace admin screen; every kind in
+#: kind's label from the workspace admin screen, or for a favourites kind who
+#: did what (its sentence then names the players, or their place); every kind in
 #: ``NOTIFICATION_KINDS`` except ``announcement.published`` (operator text that
 #: already carries its own copy, and never leaves the app), ``recap.ready`` and
 #: ``predictions.settled`` (bell only) appears in both locales -- the parity test is what keeps that true.
@@ -186,6 +219,21 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "{teams} на **{tournament_name}**.",
             ("**Начало:** {scheduled_at}",),
         ),
+        "tournament.tomorrow": ("Завтра турнир", "**{tournament_name}** начинается завтра.", ()),
+        "check_in.closing": (
+            "Чек-ин скоро закроется",
+            "Вы ещё не прошли чек-ин на **{tournament_name}**.",
+            ("**Набор:** {node_name}", "**Закрытие:** {closes_at}"),
+        ),
+        "encounter.soon": (
+            "Матч через 15 минут",
+            "{teams} на **{tournament_name}**.",
+            ("**Начало:** {scheduled_at}",),
+        ),
+        "favorite.registered": ("{favorites} в {tournament_name}", "{players}", ()),
+        "favorite.playing": ("{favorites} на {tournament_name}", "{players}", ()),
+        "favorite.live": ("{favorites} с {tournament_name}", "{players}", ()),
+        "favorite.placed": ("{favorites} на {tournament_name}", "{players}", ()),
         "predictions.opened": (
             "Прогнозы открыты",
             "Угадайте призёров **{tournament_name}**, пока не начался первый матч.",
@@ -255,6 +303,21 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "{teams} in **{tournament_name}**.",
             ("**Starts:** {scheduled_at}",),
         ),
+        "tournament.tomorrow": ("Tournament tomorrow", "**{tournament_name}** starts tomorrow.", ()),
+        "check_in.closing": (
+            "Check-in closes soon",
+            "You have not checked in for **{tournament_name}** yet.",
+            ("**Intake:** {node_name}", "**Closes:** {closes_at}"),
+        ),
+        "encounter.soon": (
+            "Match in 15 minutes",
+            "{teams} in **{tournament_name}**.",
+            ("**Starts:** {scheduled_at}",),
+        ),
+        "favorite.registered": ("{favorites} in {tournament_name}", "{players}", ()),
+        "favorite.playing": ("{favorites} at {tournament_name}", "{players}", ()),
+        "favorite.live": ("{favorites} from {tournament_name}", "{players}", ()),
+        "favorite.placed": ("{favorites} at {tournament_name}", "{players}", ()),
         "predictions.opened": (
             "Predictions opened",
             "Predict the top teams of **{tournament_name}** before the first match starts.",
@@ -294,6 +357,13 @@ _HEADING_EMOJI: dict[str, str] = {
     "predictions.opened": "trophy",
     "mix.ban_room_opened": "lock",
     "mix.draft_started": "players",
+    "tournament.tomorrow": "clock",
+    "check_in.closing": "clock",
+    "encounter.soon": "vs",
+    "favorite.registered": "join",
+    "favorite.playing": "vs",
+    "favorite.live": "live",
+    "favorite.placed": "trophy",
 }
 
 #: ``team_invite.answered`` is the one kind whose news is only known from the
@@ -302,8 +372,9 @@ _ANSWER_EMOJI = {"accepted": "ok", "declined": "error"}
 
 #: ``encounter.scheduled`` fires as soon as both teams are known, so the hour
 #: may still be missing: then the card announces the match itself (its detail
-#: line drops itself for want of ``scheduled_at``), not a time.
-_NO_TIME_HEADINGS = {"ru": "Следующий матч", "en": "Next match"}
+#: line drops itself for want of ``scheduled_at``), not a time. A delayed
+#: ``encounter.soon`` has no 15 minutes to promise either.
+_NEXT_MATCH_HEADINGS = {"ru": "Следующий матч", "en": "Next match"}
 
 #: Link captions, one per destination. ``encounter.scheduled`` names its own
 #: three: the room the readers play in, and the public match page.
@@ -316,6 +387,8 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "pick_ban": "Бан-пик",
         "match": "Матч",
         "mix_room": "Комната лобби",
+        "calendar": "В календарь",
+        "profile": "Профиль",
     },
     "en": {
         "participants": "View participants",
@@ -325,6 +398,8 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "pick_ban": "Pick-ban",
         "match": "Match",
         "mix_room": "Lobby room",
+        "calendar": "Add to calendar",
+        "profile": "Profile",
     },
 }
 
@@ -373,8 +448,19 @@ _PARTICIPANTS_KINDS = frozenset(
         "team.disbanded",
     }
 )
-_PREGAME_KINDS = frozenset({"encounter.report_disputed", "encounter.dispute_review", "encounter.scheduled"})
-_TOURNAMENT_KINDS = frozenset({"registration.opened", "check_in.opened", "predictions.opened"})
+_PREGAME_KINDS = frozenset(
+    {"encounter.report_disputed", "encounter.dispute_review", "encounter.scheduled", "encounter.soon"}
+)
+_FAVORITE_KINDS = frozenset({"favorite.registered", "favorite.playing", "favorite.live", "favorite.placed"})
+_TOURNAMENT_KINDS = _FAVORITE_KINDS | {
+    "registration.opened",
+    "check_in.opened",
+    "check_in.closing",
+    "predictions.opened",
+    "tournament.tomorrow",
+}
+#: The two cards about one match: its room, its page and its picture.
+_MATCH_KINDS = frozenset({"encounter.scheduled", "encounter.soon"})
 #: A mix captain's room: the lobby's own page, not a tournament's.
 _MIX_ROOM_KINDS = frozenset({"mix.ban_room_opened", "mix.draft_started"})
 
@@ -386,6 +472,8 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
     ``frontend/src/lib/notifications/href.ts`` -- the inbox and the DM must land
     on the same screen, and there is no shared route manifest to read them
     from. Upgrade path is that manifest, when a third consumer appears.
+    A favourites card is the exception: the inbox row has one link, to the match
+    or the player, and the card has a button for each (:func:`_favorite_links`).
     """
     if kind in _MIX_ROOM_KINDS:
         custom_game_id, lobby = payload.get("custom_game_id"), payload.get("lobby")
@@ -425,6 +513,32 @@ def _team_list(kind: str, names: object, locale: str) -> str:
     return separator.join(bold)
 
 
+def _shown_name(canonical: str) -> str:
+    """A canonical ``Name#1234`` without its tag, as the site shows it (``splitHandle``)."""
+    head, tag, _ = canonical.rpartition("#")
+    return _escape(_clip(head if tag and head else canonical, _PLAYER_LIMIT))
+
+
+def _favorites(kind: str, payload: Mapping[str, Any], locale: str) -> tuple[str, str]:
+    """``(who does it, the players)``: one player by name, several by their number and then by their names."""
+    names = [_shown_name(name) for name in payload["player_names"]]
+    places = [_PLACES[locale].get(place, "") for place in payload.get("places") or ()]
+    count = payload["count"]
+    one, many = _FAVORITE_VERBS[locale][kind]
+    if count == 1:
+        return f"{names[0]} {one}", places[0] if places else ""
+    if locale == "ru":
+        single = count % 10 == 1 and count % 100 != 11
+        who = f"{count} {'избранный' if single else 'избранных'} {one if single else many}"
+    else:
+        who = f"{count} favourites {many}"
+    listed = [f"**{name}**" for name in names]
+    if places:
+        listed = [f"{name} ({place})" for name, place in zip(listed, places, strict=True)]
+    rest = _AND_MORE[locale].format(count=count - len(names)) if count > len(names) else ""
+    return who, ", ".join(listed) + rest
+
+
 def _slot(payload: Mapping[str, Any], locale: str, look: DisciplineLook) -> str:
     """The roster slot of an invite in the game's own words; a one-role game names none, only that it is a
     substitute's. ``""`` drops the line."""
@@ -449,6 +563,8 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
             fields[key] = str(value)
     if kind in _TEAM_SEPARATORS:
         fields["teams"] = _team_list(kind, payload.get("team_names"), locale)
+    if kind in _FAVORITE_KINDS:
+        fields["favorites"], fields["players"] = _favorites(kind, payload, locale)
     if kind == "team_invite.answered":
         answer = str(payload.get("answer", ""))
         fields["answer_word"] = _ANSWER_WORDS[locale].get(answer, _ANSWER_FALLBACK[locale])
@@ -498,7 +614,7 @@ def _action_row(kind: str, payload: Mapping[str, Any], labels: Mapping[str, str]
         target=target,
         emoji=_ACTION_EMOJI["registration.view"],
     )
-    if kind == "check_in.opened":
+    if kind in ("check_in.opened", "check_in.closing"):
         check_in = DiscordActionButton(
             label=labels["check_in"],
             action="check_in",
@@ -515,7 +631,7 @@ def _action_row(kind: str, payload: Mapping[str, Any], labels: Mapping[str, str]
 def _scheduled_links(
     payload: Mapping[str, Any], base: str, labels: Mapping[str, str], *, personal: bool
 ) -> list[DiscordButton]:
-    """Where an ``encounter.scheduled`` card points.
+    """Where a card about one match points.
 
     A DM leads with the room its reader acts in -- the pick-ban when the match
     has one, the captains' lobby-code chat otherwise -- and offers the public
@@ -538,19 +654,38 @@ def _scheduled_links(
     return buttons
 
 
-def _og_image_url(payload: Mapping[str, Any], base: str) -> str | None:
-    """The encounter's OpenGraph card, shown inside the Discord message itself.
+def _favorite_links(payload: Mapping[str, Any], base: str, labels: Mapping[str, str]) -> list[DiscordButton]:
+    """The profile of the only player, and their broadcast. The slug is the site's own (``getPlayerSlug``)."""
+    links: list[DiscordButton] = []
+    if payload["count"] == 1:
+        slug = quote(payload["player_names"][0].replace("#", "-", 1), safe="")
+        links.append(DiscordLinkButton(label=labels["profile"], url=f"{base}/users/{slug}", emoji="link"))
+    if channel := payload.get("channel"):
+        links.append(DiscordLinkButton(label="Twitch", url=f"https://www.twitch.tv/{quote(channel)}", emoji="live"))
+    return links
 
-    ``?v=`` is the payload's own digest: Discord caches a media URL for good,
+
+def _og_image_url(kind: str, payload: Mapping[str, Any], base: str) -> str | None:
+    """The site's OpenGraph picture of what the card is about, shown inside the Discord message itself.
+
+    ``v=`` is the payload's own digest: Discord caches a media URL for good,
     so a new opponent or a new time has to arrive as a new URL. The frontend
-    route ignores the query -- it is a cache buster, not an argument.
+    routes ignore it -- it is a cache buster, not an argument.
     """
-    encounter_id = payload.get("encounter_id")
-    if not isinstance(encounter_id, int):
+    encounter_id, tournament_id = payload.get("encounter_id"), payload.get("tournament_id")
+    players = ",".join(str(player_id) for player_id in payload.get("player_ids") or ())
+    if kind in _MATCH_KINDS and isinstance(encounter_id, int):
+        url = f"{base}/encounters/{encounter_id}/og?"
+    elif kind == "favorite.playing" and isinstance(encounter_id, int):
+        url = f"{base}/encounters/{encounter_id}/og?star={players}&"
+    elif kind in _FAVORITE_KINDS:
+        url = f"{base}/tournaments/{tournament_id}/og/favorites?players={players}&event={kind.partition('.')[2]}&"
+    elif kind == "tournament.tomorrow":
+        url = f"{base}/tournaments/{tournament_id}/og?"
+    else:
         return None
     snapshot = json.dumps(dict(payload), sort_keys=True, default=str)
-    version = hashlib.sha1(snapshot.encode(), usedforsecurity=False).hexdigest()[:12]
-    return f"{base}/encounters/{encounter_id}/og?v={version}"
+    return f"{url}v={hashlib.sha1(snapshot.encode(), usedforsecurity=False).hexdigest()[:12]}"
 
 
 def render_discord(
@@ -564,6 +699,7 @@ def render_discord(
     name_game: bool = False,
     image_url: str | None = None,
     personal: bool = False,
+    public: bool = True,
 ) -> DiscordCard:
     """The card for one notification, in ``locale``.
 
@@ -572,7 +708,9 @@ def render_discord(
     that game: its words for a roster slot. ``image_url`` is the picture beside
     the heading (tournament logo, else workspace icon), and ``personal`` marks a
     DM: it adds the small button that opens its reader's way to switch Discord
-    DMs off -- a channel post has no single reader.
+    DMs off -- a channel post has no single reader. Without ``public`` (the
+    tournament or its community is hidden) there is no calendar button: a
+    calendar app has no login, so that feed answers it 404.
 
     An unknown locale falls back to ``ru`` (the platform default) rather than
     failing a delivery over a settings value; an unknown *kind* raises, because
@@ -585,8 +723,10 @@ def render_discord(
 
     heading, sentence, detail_lines = template
     badge = _HEADING_EMOJI[kind]
-    if kind == "encounter.scheduled" and not payload.get("scheduled_at"):
-        heading = _NO_TIME_HEADINGS[locale]
+    if (kind == "encounter.scheduled" and not payload.get("scheduled_at")) or (
+        kind == "encounter.soon" and payload.get("delayed")
+    ):
+        heading = _NEXT_MATCH_HEADINGS[locale]
     if kind == "team_invite.answered":
         answer = str(payload.get("answer"))
         badge = _ANSWER_EMOJI.get(answer, badge)
@@ -596,7 +736,7 @@ def render_discord(
     look = look or DisciplineLook.of("")
     fields = _fields(kind, payload, locale, look)
 
-    text = f"### {emoji(badge)} {heading}\n{sentence.format_map(fields)}"
+    text = f"### {emoji(badge)} {heading.format_map(fields)}\n{sentence.format_map(fields)}".rstrip()
     whose = [name.strip() for name in (workspace_name or "", look.name if name_game else "")]
     if any(whose):
         text = f"-# {' · '.join(_escape(_clip(name, _NAME_LIMIT)) for name in whose if name)}\n{text}"
@@ -612,13 +752,17 @@ def render_discord(
     labels = _LINK_LABELS[locale]
     actions = _ACTION_LABELS[locale]
     onward: list[DiscordButton]
-    if kind == "encounter.scheduled":
+    if kind in _MATCH_KINDS:
         onward = _scheduled_links(payload, base, labels, personal=personal)
     else:
         onward = []
         path = deep_link_path(kind, payload)
         if path is not None:
             onward.append(DiscordLinkButton(label=labels[_destination(kind)], url=f"{base}{path}", emoji="link"))
+        if kind == "tournament.tomorrow" and public:
+            onward.append(DiscordLinkButton(label=labels["calendar"], url=f"{base}{path}/calendar.ics", emoji="clock"))
+        if kind in _FAVORITE_KINDS:
+            onward += _favorite_links(payload, base, labels)
     if personal:
         onward.append(
             DiscordActionButton(
@@ -636,7 +780,7 @@ def render_discord(
         # Discord only fetches absolute http(s) media; anything else is a 400.
         thumbnail_url=image_url if image_url and image_url.startswith(("https://", "http://")) else None,
         # The branding thumbnail is beside the text; this is the card's subject.
-        image_url=_og_image_url(payload, base) if kind == "encounter.scheduled" else None,
+        image_url=_og_image_url(kind, payload, base),
         # Answers in the card; where to read more and how to stop hearing it under it.
         answers=_action_row(kind, payload, actions),
         rows=[onward] if onward else [],

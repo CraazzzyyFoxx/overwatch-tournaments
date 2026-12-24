@@ -16641,6 +16641,10 @@
     "app.NotificationDmGroups": {
       "description": "The Discord-DM group switches, defaults already filled in.\n\nSpelled out as fields rather than a free dict because this is a public\nresponse shape: the client renders one toggle per group and the generated\nOpenAPI has to name them. ``test_notification_preferences_rpc`` pins the\nfield set against ``NOTIFICATION_GROUPS``, so a new group cannot be\nadded upstream without this following.",
       "properties": {
+        "favorites": {
+          "title": "Favorites",
+          "type": "boolean"
+        },
         "matches": {
           "title": "Matches",
           "type": "boolean"
@@ -16662,7 +16666,8 @@
         "tournament",
         "matches",
         "team",
-        "staff"
+        "staff",
+        "favorites"
       ],
       "title": "NotificationDmGroups",
       "type": "object"
@@ -16671,6 +16676,18 @@
       "additionalProperties": false,
       "description": "A partial edit: an omitted group keeps whatever is stored for it.",
       "properties": {
+        "favorites": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Favorites"
+        },
         "matches": {
           "anyOf": [
             {

@@ -223,7 +223,8 @@ as Components V2 by `src/interactions/cards.py`: a notification from the payload
 stored on the row (`src/render/notifications.py`, ru/en by the workspace's notification locale,
 branded with the workspace name and the tournament logo or workspace icon as they are when the card
 is rendered; a roster slot is said in the tournament's game's words, and a workspace that runs more
-than one game has the game named on the first line, «GNC · League of Legends»), a mix card from the
+than one game has the game named on the first line, «GNC · League of Legends»; a match, a tournament
+reminder and a favourites card show the site's own OpenGraph picture of it), a mix card from the
 view balancer-service answers (`src/render/mix.py`). A
 notification never pings; a lineup pings its seated players and nobody else.
 
@@ -325,7 +326,7 @@ a newer account timestamp, polling at two-second intervals up to five times. A f
 does not discard the original read.
 
 The card links to the site's sessions tab and includes the date and score in text. Its 1200 px-wide
-PNG shows wins, losses, draws, match time, queue results, highlights and the most-played heroes.
+JPEG shows wins, losses, draws, match time, queue results, highlights and the most-played heroes.
 Hero scores are individual, not a breakdown of the total. The picture labels multi-day batches;
 a rank-only day shows the rank moves without a score. If no day was observed, the bot sends the
 last profile read in text instead of drawing a zero score.
@@ -333,7 +334,7 @@ last profile read in text instead of drawing a zero score.
 **Lineup post.** balancer-service claims a `mix.lineup` row (`slot='lineup:<lobby>:<match>'`); the
 bot renders one card from the view's lineup — mix · lobby · game, the map and the points a win
 moves, the lobby's in-game join code as inline code (when the host set one; a backtick in it reads as `'`),
-the matchup as a 1200×630 PNG it draws itself (`src/render/mix_lineup_image.py`, fonts in
+the matchup as a 1200×630 JPEG it draws itself (`src/render/mix_lineup_image.py`, fonts in
 `assets/lineup`; map art, the game's role icons and rank badges fetched over HTTP; a role with no icon,
 or whose icon did not load, is written by name, and a one-role game keeps no role column), and a line mentioning
 every seated player with a linked Discord — the one post that pings. Only a lobby's newest live
@@ -572,8 +573,8 @@ nothing outside the standard library, so it cannot report a configuration proble
   all, because `DiscordMessageRepository.claim` inserts `ON CONFLICT DO NOTHING` on the unique
   `(channel, target, dedupe_key)` in the publisher's own transaction and returns nothing the second
   time; **two notification rows for one event** are prevented a step earlier still, by
-  `notify(dedupe_key=…)` returning the existing row over `ix_notification_dedupe` instead of writing
-  a second one. A deliberate repeat — a host pressing "post" again — carries no `dedupe_key`, so it
+  `notify(dedupe_key=…)` returning the existing row instead of writing a second one, which the unique
+  `uq_notification_dedupe` holds even between racing writers. A deliberate repeat — a host pressing "post" again — carries no `dedupe_key`, so it
   is a new row and it posts, which the debounce used to swallow.
 - **Order between commands for one message is the row's doing, not the broker's.** The command
   subscriber runs up to four deliveries at once (`prefetch_count=4`, each in its own task), so two

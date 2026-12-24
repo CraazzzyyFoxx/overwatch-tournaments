@@ -166,6 +166,8 @@ class NotificationDmGroups(BaseModel):
     matches: bool
     team: bool
     staff: bool
+    #: News of the players this account starred: the one group that is off until switched on.
+    favorites: bool
 
 
 class NotificationDmGroupsUpdate(BaseModel):
@@ -177,6 +179,7 @@ class NotificationDmGroupsUpdate(BaseModel):
     matches: bool | None = None
     team: bool | None = None
     staff: bool | None = None
+    favorites: bool | None = None
 
 
 class NotificationStaffWorkspace(BaseModel):

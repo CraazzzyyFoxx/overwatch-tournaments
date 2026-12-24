@@ -5,7 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { SectionStack } from "@/components/site/open-layout";
 import { StageSkeleton } from "@/components/site/Stage";
-import { OG_SIZE } from "@/lib/og/base";
+import { OG_SIZE } from "@/lib/og/size";
 import { resolveSiteMetadata } from "@/lib/site/metadata";
 import workspaceService from "@/services/workspace.service";
 

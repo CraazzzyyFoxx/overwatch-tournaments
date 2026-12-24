@@ -36,7 +36,7 @@ from src.interactions.actions import ALL_ROLES, NO_ROLE, form_roles, parse_custo
 from src.interactions.cards import seat_modal  # noqa: E402
 from src.interactions.dispatcher import ActionDispatcher, Outcome  # noqa: E402
 from src.render.mix import SignupPlayer, lineup_picture, signup_card  # noqa: E402
-from src.render.mix_lineup_image import LineupPicture, render_png  # noqa: E402
+from src.render.mix_lineup_image import LineupPicture, render_jpeg  # noqa: E402
 from src.render.notifications import render_discord  # noqa: E402
 from src.tools.emoji_sync import _collect  # noqa: E402
 from src.ui import EMOJI, SHORTCODE  # noqa: E402
@@ -244,7 +244,7 @@ def test_the_lineup_picture_tells_the_roles_apart_whether_or_not_their_icons_arr
         """Only the role's icon is loaded, never the rank's badge: the role is all that can differ."""
         icon = picture.teams[0].seats[0].role.icon
         path = FRONTEND / "public" / urlparse(icon or "").path.lstrip("/")
-        return render_png(picture, {icon: path.read_bytes()} if icon and loaded else {})
+        return render_jpeg(picture, {icon: path.read_bytes()} if icon and loaded else {})
 
     written = {code: drawn(picture, loaded=False) for code, picture in pictures.items()}
     marked = {code: drawn(picture, loaded=True) for code, picture in pictures.items()}

@@ -10,7 +10,7 @@ import {
   NotificationActions,
   type ResolvedAction
 } from "@/components/notifications/NotificationActions";
-import { KIND_FALLBACK, KIND_VISUAL } from "@/components/notifications/notification-kinds";
+import { isCheckInKind, KIND_FALLBACK, KIND_VISUAL } from "@/components/notifications/notification-kinds";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import Image from "@/components/ui/image";
 import { SheetTitle } from "@/components/ui/sheet";
@@ -28,8 +28,10 @@ import type { UseNotificationsResult } from "@/hooks/useNotifications";
 import type { Formatter } from "@/lib/datetime";
 import { useFormatter } from "@/lib/datetime/client";
 import { announcementText } from "@/lib/notifications/announcement-text";
+import { favoritePlayers, type FavoritePlayers } from "@/lib/notifications/favorite-players";
 import { notificationHref } from "@/lib/notifications/href";
 import { recapReady } from "@/lib/notifications/recap-ready";
+import { splitHandle } from "@/lib/player";
 import { cn } from "@/lib/utils";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { NotificationItem } from "@/types/notification.types";
@@ -55,6 +57,28 @@ function teamNamesNode(names: unknown, separator: string): ReactNode {
         {index > 0 ? separator : null}
         <b>{name}</b>
       </Fragment>
+    ));
+}
+
+/** "**Ann**, **Bob** and 5 more" in the reader's language; a placed player carries the place. */
+function playersNode(
+  { names, count, places }: FavoritePlayers,
+  locale: string,
+  t: ReturnType<typeof useTranslations<"notifications.favoritePlayers">>
+): ReactNode {
+  const entries: ReactNode[] = names.map((name, index) => (
+    <Fragment key={index}>
+      <b>{splitHandle(name).name}</b>
+      {places ? ` (${t("place", { place: places[index] })})` : null}
+    </Fragment>
+  ));
+  if (count > names.length) entries.push(t("more", { count: count - names.length }));
+
+  // The formatter only sees each entry's index, so a name can hold any text.
+  return new Intl.ListFormat(locale, { type: "conjunction" })
+    .formatToParts(entries.map((_, index) => String(index)))
+    .map((part, index) => (
+      <Fragment key={index}>{part.type === "element" ? entries[Number(part.value)] : part.value}</Fragment>
     ));
 }
 
@@ -406,6 +430,7 @@ function Row({
   now
 }: Readonly<RowProps>) {
   const t = useTranslations();
+  const tPlayers = useTranslations("notifications.favoritePlayers");
   const [Icon, tone] = KIND_VISUAL[item.kind] ?? KIND_FALLBACK;
   const href = notificationHref(item);
   const published = new Date(item.published_at);
@@ -434,7 +459,9 @@ function Row({
       : t("notifications.unknownKind");
   } else {
     const key = `notifications.kinds.${item.kind}`;
-    if (!t.has(key as Parameters<typeof t.has>[0])) {
+    const favorite = item.kind.startsWith("favorite.");
+    const players = favorite ? favoritePlayers(item.payload) : null;
+    if (!t.has(key as Parameters<typeof t.has>[0]) || (favorite && !players)) {
       body = t("notifications.unknownKind");
     } else {
       const values: Record<string, string | number> = {};
@@ -454,19 +481,22 @@ function Row({
       // fixed yet carries no `scheduled_at`, and an announcement of a legacy node
       // carries no `node_name`; an ICU `select` needs its argument in
       // every case, so the message branches on this sentinel.
-      if (item.kind === "registration.opened" || item.kind === "check_in.opened") {
+      if (item.kind === "registration.opened" || isCheckInKind(item.kind)) {
         values.closes_at ??= "none";
         values.node_name ??= "none";
       }
       if (item.kind === "encounter.scheduled") values.scheduled_at ??= "none";
+      if (item.kind === "encounter.soon") values.delayed = String(item.payload.delayed === true);
+      if (players) values.count = players.count;
       // The key is only known at runtime, so the typed translator cannot
       // narrow it — every kind message takes the same `<b>` tag and scalars.
       const translate = t.rich as (key: string, values: Record<string, unknown>) => ReactNode;
       body = translate(key, {
         ...values,
+        players: players && playersNode(players, locale, tPlayers),
         teams: teamNamesNode(
           item.payload.team_names,
-          item.kind === "encounter.scheduled"
+          item.kind === "encounter.scheduled" || item.kind === "encounter.soon"
             ? t("notifications.teamsSeparator.scheduled")
             : t("notifications.teamsSeparator.dispute")
         ),

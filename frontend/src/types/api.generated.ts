@@ -14149,6 +14149,8 @@ export interface components {
          *     added upstream without this following.
          */
         "app.NotificationDmGroups": {
+            /** Favorites */
+            favorites: boolean;
             /** Matches */
             matches: boolean;
             /** Staff */
@@ -14163,6 +14165,11 @@ export interface components {
          * @description A partial edit: an omitted group keeps whatever is stored for it.
          */
         "app.NotificationDmGroupsUpdate": {
+            /**
+             * Favorites
+             * @default null
+             */
+            favorites: boolean | null;
             /**
              * Matches
              * @default null
