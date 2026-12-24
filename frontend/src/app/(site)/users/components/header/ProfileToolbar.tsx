@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { GitCompare } from "lucide-react";
 
 import SharePlayerCard, { type ShareCardData } from "@/app/(site)/users/components/header/SharePlayerCard";
+import { AddToCalendarMenu } from "@/components/AddToCalendarMenu";
 import FavoriteStarButton from "@/components/FavoriteStarButton";
 import { RecapEntryProfileLink } from "@/components/recap/RecapEntryProfileLink";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -14,6 +15,8 @@ interface ProfileToolbarProps {
   card: ShareCardData;
   /** Id of the player this toolbar belongs to, for the favorite star and the Compare subject. */
   playerId: number;
+  /** The player's profile address: their calendar feed sits under it. */
+  profilePath: string;
 }
 
 /**
@@ -22,11 +25,11 @@ interface ProfileToolbarProps {
  * the players-compare page with this player preselected as the subject; the star toggles this player in the
  * visitor's favorites (account-scoped, `FavoriteStarButton`/`useFavoritePlayers`).
  */
-const ProfileToolbar = ({ card, playerId }: ProfileToolbarProps) => {
+const ProfileToolbar = ({ card, playerId, profilePath }: ProfileToolbarProps) => {
   const t = useTranslations();
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <RecapEntryProfileLink playerId={playerId} />
       <SharePlayerCard card={card} />
       <Button asChild variant="outline" size="sm">
@@ -38,6 +41,7 @@ const ProfileToolbar = ({ card, playerId }: ProfileToolbarProps) => {
           {t("users.profile.toolbar.compare")}
         </HoverPrefetchLink>
       </Button>
+      <AddToCalendarMenu pagePath={profilePath} size="sm" />
       <FavoriteStarButton playerId={playerId} size="sm" className="h-8 w-8" />
     </div>
   );

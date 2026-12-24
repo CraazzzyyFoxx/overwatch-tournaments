@@ -587,6 +587,14 @@
       "exportConfirmTitle": "Export needs {count, plural, one {# step} other {# steps}} first",
       "exportConfirmLabel": "Do them and export",
       "waitStage": "Next comes after “{name}” ends: the stage completes on its own once every match is played."
+    },
+    "calendar": {
+      "add": "Add to calendar",
+      "subscribe": "Subscribe",
+      "google": "Google Calendar",
+      "copy": "Copy link",
+      "copied": "Calendar link copied",
+      "copyError": "Could not copy the link"
     }
   },
   "registration": {
