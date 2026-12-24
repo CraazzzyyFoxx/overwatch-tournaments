@@ -1,10 +1,10 @@
 import {
   ChartColumn,
-  Crown,
-  Flag,
-  Layers,
-  Medal,
+  ChartPie,
+  Compass,
   ListOrdered,
+  Medal,
+  Scale,
   Shuffle,
   Swords,
   Trophy,
@@ -21,15 +21,15 @@ import type { DisciplineCapabilities, DisciplineDescriptor } from "@/types/disci
  * namespace at render time, because module scope has no `t()`. `href` drives
  * current-page matching, `key` drives translation lookup.
  *
- * Three blocks of the sidebar, in order: the two `NAV_GROUPS`, then
- * `NAV_LINKS`. The phone's "More" sheet lists the same. Every entry is public —
- * the admin entry is permission-gated and lives in the account menu and,
- * on the phone, in the "More" sheet under the account row.
+ * Three blocks of the sidebar, in order: what is played, who plays, the
+ * platform as a whole. The phone's "More" sheet and the search list the same.
+ * Every entry is public — the admin entry is permission-gated and lives in the
+ * account menu and, on the phone, in the "More" sheet under the account row.
  * An entry that `requires` a game capability is offered only while some game
  * of the viewed scope declares it (`navItemAvailable`).
  */
 
-type NavGroupKey = "tournaments" | "users";
+type NavGroupKey = "tournaments" | "users" | "platform";
 
 export interface NavItem {
   key: string;
@@ -44,34 +44,40 @@ export interface NavGroup {
   items: readonly NavItem[];
 }
 
+/** The list of communities: under their own marks on the open sidebar's rail, a row wherever there is no rail. */
+export const COMMUNITIES: NavItem = { key: "communities", href: "/communities", icon: Compass };
+
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
     key: "tournaments",
     items: [
       { key: "tournaments", href: "/tournaments", icon: Trophy },
       { key: "encounters", href: "/encounters", icon: Swords },
-      { key: "analytics", href: "/tournaments/analytics", icon: ChartColumn, requires: "analytics" }
+      { key: "mixes", href: "/balancer/mix", icon: Shuffle }
     ]
   },
   {
     key: "users",
     items: [
       { key: "users", href: "/users", icon: Users },
-      { key: "compare", href: "/users/compare", icon: Layers },
+      { key: "compare", href: "/users/compare", icon: Scale },
       { key: "heroesLeaderboard", href: "/users/heroes-compare", icon: ListOrdered },
-      { key: "achievements", href: "/achievements", icon: Crown },
-      { key: "statistics", href: "/statistics", icon: Medal }
+      { key: "achievements", href: "/achievements", icon: Medal }
+    ]
+  },
+  {
+    key: "platform",
+    items: [
+      {
+        key: "analytics",
+        href: "/tournaments/analytics",
+        icon: ChartColumn,
+        requires: "analytics"
+      },
+      { key: "statistics", href: "/statistics", icon: ChartPie },
+      COMMUNITIES
     ]
   }
-];
-
-/**
- * What a player joins or hosts rather than browses. Viewing a mix is public,
- * so it hangs off no section.
- */
-export const NAV_LINKS: readonly NavItem[] = [
-  { key: "communities", href: "/communities", icon: Flag },
-  { key: "mixes", href: "/balancer/mix", icon: Shuffle }
 ];
 
 /**
@@ -104,13 +110,13 @@ export const isRoom = (pathname: string): boolean =>
  */
 export function currentNavHref(pathname: string): string | undefined {
   // A community's own page lives at its older address, outside the list it belongs to.
-  if (pathname.startsWith("/workspace/")) return "/communities";
+  if (pathname.startsWith("/workspace/")) return COMMUNITIES.href;
   // A draft room is its tournament's.
   if (pathname.startsWith("/draft/")) return "/tournaments";
   // One map of a series: its series is under the encounters.
   if (pathname.startsWith("/matches/")) return "/encounters";
   let current: string | undefined;
-  for (const { href } of [...NAV_GROUPS.flatMap((group) => group.items), ...NAV_LINKS]) {
+  for (const { href } of NAV_GROUPS.flatMap((group) => group.items)) {
     const within = pathname === href || pathname.startsWith(`${href}/`);
     if (within && href.length > (current?.length ?? 0)) current = href;
   }

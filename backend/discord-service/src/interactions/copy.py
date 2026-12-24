@@ -46,7 +46,7 @@ def locale_of(locale: discord.Locale | str | None) -> Locale:
 _TEXT: dict[Locale, dict[str, str]] = {
     "ru": {
         "not_linked": "### Discord не привязан\n1. Откройте профиль на сайте\n2. Привяжите Discord",
-        "inactive": "Ваш аккаунт OWT отключён.",
+        "inactive": "Ваш аккаунт Kacheli отключён.",
         "unavailable": "Сервис сейчас недоступен. Попробуйте ещё раз через минуту.",
         "failed": "Не получилось: {message}",
         "expired_button": "Эта кнопка больше не работает — откройте турнир на сайте.",
@@ -55,7 +55,7 @@ _TEXT: dict[Locale, dict[str, str]] = {
         "notification_settings": "Настройки уведомлений",
         "mute_prompt": (
             "### Уведомления в Discord\n"
-            "Отключить все личные сообщения OWT в Discord? Уведомления на сайте останутся, "
+            "Отключить все личные сообщения Kacheli в Discord? Уведомления на сайте останутся, "
             "а включить Discord обратно можно в настройках."
         ),
         "mute_all": "Отключить все",
@@ -91,7 +91,7 @@ _TEXT: dict[Locale, dict[str, str]] = {
     },
     "en": {
         "not_linked": "### Discord isn't linked\n1. Open your profile on the site\n2. Link Discord",
-        "inactive": "Your OWT account is deactivated.",
+        "inactive": "Your Kacheli account is deactivated.",
         "unavailable": "The service is unavailable right now. Try again in a minute.",
         "failed": "That didn't work: {message}",
         "expired_button": "This button no longer works — open the tournament on the site.",
@@ -100,7 +100,7 @@ _TEXT: dict[Locale, dict[str, str]] = {
         "notification_settings": "Notification settings",
         "mute_prompt": (
             "### Discord notifications\n"
-            "Turn off every OWT direct message in Discord? Site notifications stay, "
+            "Turn off every Kacheli direct message in Discord? Site notifications stay, "
             "and you can turn Discord back on in settings."
         ),
         "mute_all": "Turn all off",
@@ -140,7 +140,7 @@ _SUCCESS: dict[Locale, dict[str, str]] = {
         "invite.decline": "Приглашение отклонено.",
         "check_in": "Чек-ин пройден. Удачи на турнире!",
         "notifications.mute": (
-            "Готово: личные сообщения OWT в Discord отключены. Уведомления на сайте остаются, "
+            "Готово: личные сообщения Kacheli в Discord отключены. Уведомления на сайте остаются, "
             "а Discord можно включить обратно в настройках."
         ),
     },
@@ -149,7 +149,7 @@ _SUCCESS: dict[Locale, dict[str, str]] = {
         "invite.decline": "Invite declined.",
         "check_in": "You're checked in. Good luck!",
         "notifications.mute": (
-            "Done — OWT won't message you in Discord anymore. Site notifications stay, "
+            "Done — Kacheli won't message you in Discord anymore. Site notifications stay, "
             "and you can turn Discord back on in settings."
         ),
     },
@@ -324,7 +324,7 @@ _MODAL: dict[Locale, dict[str, str]] = {
 _MIX_BLOCKERS: dict[Locale, dict[str, str]] = {
     "ru": {
         "mix_closed": "Микс уже завершён или отменён.",
-        "discord_not_linked": "Этот Discord не привязан к аккаунту OWT — привяжите его в профиле.",
+        "discord_not_linked": "Этот Discord не привязан к аккаунту Kacheli — привяжите его в профиле.",
         "player_not_linked": "К аккаунту ещё не привязан профиль игрока — привяжите его в профиле на сайте.",
         "self_join_denied": "Самозапись на миксы для вас закрыта.",
         "already_joined": "Вы уже записаны на этот микс.",
@@ -336,7 +336,7 @@ _MIX_BLOCKERS: dict[Locale, dict[str, str]] = {
     },
     "en": {
         "mix_closed": "This mix is already finished or cancelled.",
-        "discord_not_linked": "This Discord account isn't linked to an OWT account — link it in your profile.",
+        "discord_not_linked": "This Discord account isn't linked to a Kacheli account — link it in your profile.",
         "player_not_linked": "Your account isn't linked to a player profile yet — link one in your profile on the site.",
         "self_join_denied": "Signing yourself up for mixes is turned off for you.",
         "already_joined": "You're already signed up for this mix.",

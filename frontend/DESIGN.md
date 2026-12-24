@@ -400,24 +400,32 @@ section menu of their own.
 
 - **Sidebar** (`SiteSidebar`): open beside the page from `2xl` (the reader's
   choice, kept in a cookie), a 92px rail with named icons below it; opened
-  there it lies over the page and never squeezes it. It holds the scope (the
-  community rail and the game), the sections, the tournament that matters now
-  (`SidebarNow`, silent where the page already shows it) and the reader's card.
-  A tenant host has no community rail. Each block wears the picture of what it
-  is about: the header the picked place's own mark, cropped large at its corner,
-  and the light of its colours (`Ambience`; the platform its brand mark), the
-  tournament its cover, the reader's card their avatar's colours. The sections
-  between them stay plain. The open panel lies over the rail as a sheet; on the
-  rail every mark but the picked one is dimmed, and one teal bar says "here" on
-  the rail and in the sections alike. The narrow rail lights the icon alone.
+  there it lies over the page and never squeezes it. It stands on the page's
+  own ground. What it shows is a sheet on that ground, 8px clear of the
+  window's edges: the picked place's name, its game (`GameSwitch`, one press),
+  the sections in three groups, the reader's favourites by name and, as the
+  sheet's foot and not a card on it, the poster of the tournament that matters
+  now (`SidebarNow`, silent where the page already shows it). Left of the sheet
+  stands the community rail: the picked mark on a tab of the sheet, a ring
+  round a community with a tournament on, all the communities after the last
+  mark. The reader is the sheet's foot, as wide as both columns, so one outline
+  runs round the tab, the sheet and the foot. A tenant host has no rail.
+  - One sign for one choice: the tab says which place, a lit row which section.
+    No accent bar and no gradient; colour comes from pictures (the marks, a
+    community's crest at the corner of the header, the poster).
+  - A window too low for everything gives up the favourites from the last one,
+    then the poster, never a section.
 - **Top bar** (`SiteTopBar`, 56px): the section, then the page's own `h1` once
   that has scrolled under the bar, search and the bell. Clear over an object's
-  picture, a surface of its own once content passes under it. It reads the
-  first `h1` of `<main>`, so a page has exactly one.
+  picture, a surface of its own once content passes under it, where the page
+  fades out: no line, which would start from nowhere beside the sheet. It reads
+  the first `h1` of `<main>`, so a page has exactly one.
 - **Phone**: `SiteBottomNav` (four places and a "More" sheet) instead of the
   sidebar.
-- **Footer** (`SiteFooter`): in the sidebar's tone, only what has no other
-  home: guides by reader, a community's links, legal.
+- **Footer** (`SiteFooter`): from `md` a sheet like the sidebar's, 8px clear of
+  it and of the window, its lower edge level with the sidebar's foot; on a phone
+  a band from edge to edge. Only what has no other home: guides by reader, a
+  community's links, legal.
 - **Rooms** (`ROOMS`: the draft, the pre-game room, a scrim): the sidebar steps
   back to its rail, there is no footer and no bottom bar, and the page takes
   the window's full width. A room opens with a stage (whose turn it is, for how

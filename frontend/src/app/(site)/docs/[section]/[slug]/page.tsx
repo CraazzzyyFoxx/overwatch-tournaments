@@ -3,6 +3,8 @@ import type { MDXContent } from "mdx/types";
 import { notFound } from "next/navigation";
 import { getLocale } from "next-intl/server";
 
+import { BRAND_NAME } from "@/config/site";
+
 import { DOC_TITLE, mdxComponents } from "../../mdx";
 import { findGuideArticle, isGuideId, toDocLocale } from "../../nav";
 
@@ -19,7 +21,7 @@ async function resolveArticle(params: Params) {
 
 export async function generateMetadata({ params }: Readonly<{ params: Params }>): Promise<Metadata> {
   const { article, locale } = await resolveArticle(params);
-  return { title: `${article.title[locale]} · OWT` };
+  return { title: `${article.title[locale]} · ${BRAND_NAME}` };
 }
 
 export default async function GuideArticlePage({ params }: Readonly<{ params: Params }>) {

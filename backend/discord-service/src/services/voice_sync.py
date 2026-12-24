@@ -53,7 +53,7 @@ MAX_FAILURES = 5
 RENAMES_PER_WINDOW = 2
 RENAME_WINDOW = 600.0
 _PLAN_TIMEOUT = 15.0
-_REASON = "OWT tournament voice"
+_REASON = "Kacheli tournament voice"
 _channels_repo = TournamentVoiceChannelRepository()
 
 

@@ -26,6 +26,9 @@ DB-touching fixtures/helpers call it) so unit tests never wait on Docker:
    ``TEST_POSTGRES_DOCKER=1``.
 4. Otherwise skip — never hang on a SYN retry.
 
+A database that answers but does not take ``alembic upgrade head`` fails the tests instead: skipped, a broken test
+database or a broken migration looks like a green run.
+
 Usage in an async test body or ``IsolatedAsyncioTestCase`` method::
 
     async def test_something():
@@ -82,6 +85,7 @@ BEFORE_LEGACY_DROP = "rank01"
 
 _ensured = False
 _skip_reason: str | None = None
+_broken_reason: str | None = None
 
 
 def _settings():
@@ -260,6 +264,8 @@ def _alembic_upgrade() -> None:
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=str(BACKEND_ROOT),
         check=True,
+        capture_output=True,
+        text=True,
         timeout=ALEMBIC_TIMEOUT,
         env=env,
     )
@@ -271,13 +277,33 @@ def _skip(reason: str) -> None:
     pytest.skip(reason)
 
 
+def _migrate_or_fail() -> None:
+    """Upgrade to head; a failure is remembered, so the run's other tests fail at once instead of retrying it."""
+    global _broken_reason
+    try:
+        _alembic_upgrade()
+    except Exception as exc:  # noqa: BLE001 -- whatever stopped it, the schema is not the code's
+        output = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else None
+        cause = "\n".join((output or str(exc)).strip().splitlines()[-5:])
+        # Only this database: the container holds others, and recreating it wipes them all (tmpfs).
+        _broken_reason = (
+            f"{EPHEMERAL_DB} does not take the migrations:\n{cause}\n"
+            "If the migrations are fine, recreate this one database: "
+            "docker compose -f docker-compose.test.yml exec postgres psql -U postgres "
+            f'-c "DROP DATABASE {EPHEMERAL_DB}" -c "CREATE DATABASE {EPHEMERAL_DB}"'
+        )
+        pytest.fail(_broken_reason, pytrace=False)
+
+
 def ensure_test_postgres() -> None:
-    """Skip, or make sure a non-production Postgres is reachable. Idempotent."""
+    """Skip without a non-production Postgres, fail when it does not take the migrations. Idempotent."""
     global _ensured
     if _ensured:
         return
     if _skip_reason is not None:
         pytest.skip(_skip_reason)
+    if _broken_reason is not None:
+        pytest.fail(_broken_reason, pytrace=False)
 
     if is_protected_db(os.environ.get("POSTGRES_DB")):
         _skip("refusing to run integration tests against production")
@@ -287,18 +313,12 @@ def ensure_test_postgres() -> None:
         if is_protected_db(probed):
             _skip("refusing to run integration tests against production")
         if is_ephemeral_test_dsn():
-            try:
-                _alembic_upgrade()
-            except Exception as exc:  # noqa: BLE001
-                _skip(f"alembic upgrade failed: {exc}")
+            _migrate_or_fail()
         _ensured = True
         return
 
     if is_ephemeral_test_dsn() and not _ci_blocks_docker() and _docker_compose_up():
-        try:
-            _alembic_upgrade()
-        except Exception as exc:  # noqa: BLE001
-            _skip(f"alembic upgrade failed: {exc}")
+        _migrate_or_fail()
         probed = _probe()
         if probed is not None:
             _ensured = True

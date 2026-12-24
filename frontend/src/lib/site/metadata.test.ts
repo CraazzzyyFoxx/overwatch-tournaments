@@ -56,7 +56,7 @@ describe("site config boundary", () => {
       NEXT_PUBLIC_SITE_ICON: blank,
       NEXT_PUBLIC_SITE_FAVICON: blank
     });
-    expect(site.SITE_NAME).toBe("OWT");
+    expect(site.SITE_NAME).toBe("Kacheli");
     expect(site.SITE_URL).toBe("https://owt.craazzzyyfoxx.me");
     expect(site.SITE_ICON).toBe("/logo.webp");
     expect(site.SITE_FAVICON).toBe("/favicon.ico");
@@ -79,11 +79,11 @@ describe("site config boundary", () => {
 });
 
 describe("platform metadata", () => {
-  it("is game-neutral and named OWT when the name input is empty", async () => {
+  it("is game-neutral and named Kacheli when the name input is empty", async () => {
     const { resolveSiteMetadata } = await load({ NEXT_PUBLIC_SITE_NAME: "" });
     const meta = await resolveSiteMetadata();
-    expect(meta.name).toBe("OWT");
-    expect(meta.description).toContain("OWT");
+    expect(meta.name).toBe("Kacheli");
+    expect(meta.description).toContain("Kacheli");
     expect(meta.description).not.toMatch(/overwatch|blizzard/i);
     expect(meta.origin).toBe("https://owt.craazzzyyfoxx.me");
   });
@@ -92,7 +92,7 @@ describe("platform metadata", () => {
     requestLocale = "ru";
     const { resolveSiteMetadata } = await load({});
     const meta = await resolveSiteMetadata();
-    expect(meta.description).toBe(ru.common.platformDescription.replace("{siteName}", "OWT"));
+    expect(meta.description).toBe(ru.common.platformDescription.replace("{siteName}", "Kacheli"));
     expect(meta.description).not.toMatch(/overwatch/i);
   });
 
@@ -146,7 +146,7 @@ describe("platform metadata", () => {
     getById.mockRejectedValue(new Error("boom"));
     const { resolveSiteMetadata } = await load({});
     const meta = await resolveSiteMetadata();
-    expect([meta.name, meta.origin]).toEqual(["OWT", "https://t.example.org"]);
+    expect([meta.name, meta.origin]).toEqual(["Kacheli", "https://t.example.org"]);
   });
 });
 
@@ -179,7 +179,7 @@ describe("route metadata", () => {
       titleKey: "statistics.navTitle",
       descriptionKey: "statistics.metaDescription"
     });
-    expect(metadata.title).toBe(`${ru.statistics.navTitle} | OWT`);
-    expect(metadata.openGraph).toMatchObject({ siteName: "OWT", locale: "ru_RU" });
+    expect(metadata.title).toBe(`${ru.statistics.navTitle} | Kacheli`);
+    expect(metadata.openGraph).toMatchObject({ siteName: "Kacheli", locale: "ru_RU" });
   });
 });
