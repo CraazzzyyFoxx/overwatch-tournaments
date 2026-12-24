@@ -377,6 +377,10 @@ export interface TournamentReadiness {
   duel_encounters_with_logs: number | null;
   logs_used: boolean | null;
   standings_recalc_pending: boolean | null;
+  /** Any pre-game rules are saved. This and the next one are null on the dashboard's cards. */
+  pregame_configured: boolean | null;
+  /** Rounds with an unfinished match whose pre-game room would not open, or would stop midway. */
+  pregame_rounds_blocked: number | null;
   // visible with team.read:
   registration_form_configured: boolean | null;
   registrations_pending: number | null;

@@ -41,8 +41,13 @@ export function PickBanPanel({
   itemsById,
   isAdmin,
   adminPanel,
-  previousMatchId
+  previousMatchId,
+  trialControls,
+  footer
 }: Readonly<{
+  trialControls?: React.ReactNode;
+  /** The trial dialog's footer, which takes the commit control instead of the room's fixed bar. */
+  footer?: HTMLElement | null;
   kind: PickBanKind;
   encounterId: number;
   encounter: PickBanBoardEncounter;
@@ -121,8 +126,8 @@ export function PickBanPanel({
   // A reveal of the round in play, or one that may still be reopened: an earlier map's is history.
   const revealed =
     revealedStep?.round === state.current_round || state.dispute.available ? revealedStep : null;
-  // Beside the stage the bar only repeats it, so there it waits until the viewer has something to commit. On a phone
-  // the stage scrolls away and the bar always stands.
+  // Beside the stage the bar only repeats it, so there it waits until the viewer has something to commit, unseen but
+  // in its place: the page must not grow under a choice. On a phone the stage scrolls away and the bar always stands.
   const chosen = isSideStep ? selectedSide : selectedItemId;
   const commits =
     !state.is_complete &&
@@ -274,58 +279,65 @@ export function PickBanPanel({
       </div>
 
       {isSessionActive(session) ? (
-        <div className={commits ? undefined : "lg:hidden"}>
-          <PickBanCommandBar
-            state={state}
-            teamName={teamName}
-            captainAction={state.is_complete ? null : captainAction}
-            draft={
-              isBlindStep && step != null && viewerTeamId != null ? (
-                <PickBanDraftTray
-                  kind={kind}
-                  step={step}
-                  items={draftItems}
-                  locked={draftLocked}
-                  dirty={draftDirty}
-                  issues={state.draft_issues}
-                  locking={locking}
-                  itemsById={itemsById}
-                  targetName={targetName}
-                  opponentTeamId={opponentTeamId}
-                  opponentProgress={
-                    opponentTeamId != null ? state.step_progress?.[opponentTeamId] : undefined
-                  }
-                  opponentName={opponentTeamId != null ? teamName(opponentTeamId) : ""}
-                  onRemove={removeDraftAt}
-                  onLock={lockDraft}
-                />
-              ) : null
-            }
-            draftOpen={isBlindStep && state.viewer_can_act && !draftLocked && !state.is_complete}
-            kind={kind}
-            selectedItemId={chosen}
-            selectedItemName={
-              isSideStep
-                ? selectedSide != null
-                  ? (sideLabels[selectedSide] ?? `#${selectedSide}`)
-                  : null
-                : selectedItemName
-            }
-            selectedItem={
-              !isSideStep && selectedItemId != null ? itemsById[selectedItemId] : undefined
-            }
-            pending={acting}
-            forMember={actingMemberName}
-            onConfirm={confirm}
-            onCancel={cancelSelection}
-          />
-        </div>
+        <PickBanCommandBar
+          footer={footer}
+          className={commits ? undefined : viewerTeamId != null ? "lg:invisible" : "lg:hidden"}
+          state={state}
+          teamName={teamName}
+          captainAction={state.is_complete ? null : captainAction}
+          draft={
+            isBlindStep && step != null && viewerTeamId != null ? (
+              <PickBanDraftTray
+                kind={kind}
+                step={step}
+                items={draftItems}
+                locked={draftLocked}
+                dirty={draftDirty}
+                issues={state.draft_issues}
+                locking={locking}
+                itemsById={itemsById}
+                targetName={targetName}
+                opponentTeamId={opponentTeamId}
+                opponentProgress={
+                  opponentTeamId != null ? state.step_progress?.[opponentTeamId] : undefined
+                }
+                opponentName={opponentTeamId != null ? teamName(opponentTeamId) : ""}
+                onRemove={removeDraftAt}
+                onLock={lockDraft}
+                // The dialog gives it a row of its own, so it fits in one line sooner than in the bar.
+                className={
+                  footer !== undefined
+                    ? "sm:flex-row-reverse sm:flex-wrap sm:items-center sm:gap-x-3.5"
+                    : undefined
+                }
+              />
+            ) : null
+          }
+          draftOpen={isBlindStep && state.viewer_can_act && !draftLocked && !state.is_complete}
+          kind={kind}
+          selectedItemId={chosen}
+          selectedItemName={
+            isSideStep
+              ? selectedSide != null
+                ? (sideLabels[selectedSide] ?? `#${selectedSide}`)
+                : null
+              : selectedItemName
+          }
+          selectedItem={
+            !isSideStep && selectedItemId != null ? itemsById[selectedItemId] : undefined
+          }
+          pending={acting}
+          forMember={actingMemberName}
+          onConfirm={confirm}
+          onCancel={cancelSelection}
+        />
       ) : null}
 
       <ElectOpenerDialog
         kind={kind}
         encounterId={encounterId}
         open={showElectOpener}
+        trialControls={trialControls}
         seats={seats}
         queryKey={queryKey}
       />

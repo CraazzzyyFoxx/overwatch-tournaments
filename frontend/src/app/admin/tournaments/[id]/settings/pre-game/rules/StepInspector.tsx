@@ -2,9 +2,13 @@
 
 import { useId } from "react";
 import { useTranslations } from "next-intl";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { CHARACTER_PICK_BAN_KIND } from "@/components/pick-ban/pick-ban-model";
+import { useSideLabel } from "@/components/pick-ban/useSideLabel";
 import { Field, FieldContent, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { NumberInput } from "@/components/ui/number-input";
 import {
@@ -17,8 +21,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   PICK_BAN_ACTORS,
+  PICK_BAN_GAME_SIDES,
   actorsMessageKey,
-  PICK_BAN_STEP_ACTIONS,
   PICK_BAN_TIMEOUTS,
 } from "@/lib/tournament/pick-ban-config";
 import type {
@@ -31,7 +35,7 @@ import type {
   PickBanTimeoutPolicy,
 } from "@/types/tournament.types";
 
-import type { CatalogueItem } from "../CataloguePicker";
+import type { CatalogueItem } from "../ItemToggles";
 import { ConditionField } from "./ConditionField";
 import { ParamFields } from "./ParamFields";
 
@@ -39,25 +43,20 @@ import { ParamFields } from "./ParamFields";
 const INHERIT = "__inherit__";
 const NONE = "__none__";
 
-/**
- * Every parameter of one step (§1), in the order an organizer reasons about
- * them: who acts, how much, how, and what they may take.
- *
- * A step is the unit the room actually runs, so this is deliberately the one
- * dense surface of the constructor rather than a wizard — an organizer tuning
- * "five bans each, blind, one per opponent player" is changing four fields of
- * the same thing.
- */
 export function StepInspector({
   step,
   kind,
+  discipline,
+  sidesAssigned,
   catalog,
   catalogue,
-  disabled,
+  disabled: locked,
   onChange,
 }: Readonly<{
   step: PickBanRulesetStep;
   kind: PickBanKind;
+  discipline: string;
+  sidesAssigned: boolean;
   catalog: PickBanRulesCatalog | undefined;
   catalogue: CatalogueItem[];
   disabled?: boolean;
@@ -66,65 +65,68 @@ export function StepInspector({
   const t = useTranslations("pickBan.rules");
   const ids = useId();
   const isBan = step.action === "ban";
+  const readOnly = step.action === "assign" || step.member != null || step.captains_only === true;
+  const disabled = locked || readOnly;
+  const sides = PICK_BAN_GAME_SIDES[discipline] ?? [];
+  const sideLabel = useSideLabel();
+  const actions: PickBanStepAction[] = ["ban", "protect"];
+  // A game drafts characters when one of its own ready rules does.
+  const drafts = catalog?.presets.some((preset) => preset.kind === kind
+    && preset.ruleset.phases.some((lane) => lane.steps.some((move) => move.action === "pick")));
+  if (kind === "map" || drafts) actions.push("pick");
+  if (kind === "map") actions.push("decider");
+  if (sides.length) actions.push("side_pick");
+  const actors = PICK_BAN_ACTORS.filter((actor) =>
+    step.action === "decider" ? actor === "system" : actor !== "system" || (!step.blind && !step.target && step.action !== "side_pick"));
+  if (sidesAssigned && step.action !== "decider") actors.push(...sides.map((code): PickBanActors => `side:${code}`));
+  const advanced = step.blind || step.target != null || (isBan ? step.lifetime !== 1 : step.lifetime != null) || step.min != null
+    || step.timer_seconds != null || step.on_timeout != null || step.dispute.enabled || step.dispute.max !== 0
+    || Object.keys(step.eligible).length > 0 || step.constraints.length > 0;
   const groups = catalog?.groups?.[kind] ?? [];
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field>
-          <FieldLabel htmlFor={`${ids}-action`}>{t("step.action")}</FieldLabel>
-          <Select
-            value={step.action}
-            disabled={disabled}
-            onValueChange={(value) =>
-              onChange({
-                action: value as PickBanStepAction,
-                // Only a ban expires; a decider is always the engine's roll.
-                lifetime: value === "ban" ? (step.lifetime ?? 1) : null,
-                actors: value === "decider" ? "system" : step.actors,
-              })
-            }
-          >
-            <SelectTrigger id={`${ids}-action`}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {/* A side step is shown as one, never offered: side steps come from a game's preset. */}
-              {(step.action === "side_pick"
-                ? [...PICK_BAN_STEP_ACTIONS, step.action]
-                : PICK_BAN_STEP_ACTIONS
-              ).map((action) => (
-                <SelectItem key={action} value={action}>
-                  {t(`action.${action}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
-
+      {readOnly && <p className="text-body text-muted-foreground">
+        {t("step.mixOnly")}{step.member && ` · ${t(`member.${step.member}`)}`}{step.captains_only && ` · ${t("step.captainsOnly")}`}
+      </p>}
+      <div className="grid gap-3 sm:grid-cols-3">
         <Field>
           <FieldLabel htmlFor={`${ids}-actors`}>{t("step.actors")}</FieldLabel>
-          <Select
-            value={step.actors}
-            disabled={disabled}
-            onValueChange={(value) => onChange({ actors: value as PickBanActors })}
-          >
-            <SelectTrigger id={`${ids}-actors`} aria-describedby={`${ids}-actors-hint`}>
-              <SelectValue />
-            </SelectTrigger>
+          <Select value={step.actors} disabled={disabled || step.action === "decider"}
+            onValueChange={(value) => onChange({ actors: value as PickBanActors })}>
+            <SelectTrigger id={`${ids}-actors`}><SelectValue /></SelectTrigger>
             <SelectContent>
-              {PICK_BAN_ACTORS.map((actors) => (
-                <SelectItem key={actors} value={actors}>
-                  {t(`actors.${actorsMessageKey(actors)}`)}
+              {Array.from(new Set([...actors, step.actors])).map((actor) => (
+                <SelectItem key={actor} value={actor} disabled={!actors.includes(actor)}>
+                  {actor.startsWith("side:") ? sideLabel(discipline, actor.slice(5)) :
+                    actorsMessageKey(actor) === "other" ? actor : t(`actors.${actorsMessageKey(actor)}`)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <FieldDescription id={`${ids}-actors-hint`}>
-            {t(`actorsHint.${actorsMessageKey(step.actors)}`)}
-          </FieldDescription>
+          {step.actors === "first" && <FieldDescription>{t("step.firstStarts")}</FieldDescription>}
         </Field>
-
+        <Field>
+          <FieldLabel htmlFor={`${ids}-action`}>{t("step.action")}</FieldLabel>
+          <Select value={step.action} disabled={disabled}
+            onValueChange={(value) => {
+              const action = value as PickBanStepAction;
+              onChange({
+                action, lifetime: action === "ban" ? 1 : null,
+                ...((action === "decider" || action === "side_pick") && { target: null }),
+                ...(action === "decider" && { actors: "system", blind: false, count: 1 }),
+                ...(action === "side_pick" && { actors: step.actors === "system" ? "first" : step.actors, blind: false, count: 1 }),
+                ...(action === "pick" && kind === CHARACTER_PICK_BAN_KIND && { blind: false }),
+              });
+            }}>
+            <SelectTrigger id={`${ids}-action`}><SelectValue /></SelectTrigger>
+            <SelectContent>
+              {Array.from(new Set([...actions, step.action])).map((action) => (
+                <SelectItem key={action} value={action} disabled={!actions.includes(action)}>{t(`action.${action}`)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </Field>
         <Field>
           <FieldLabel htmlFor={`${ids}-count`}>{t("step.count")}</FieldLabel>
           <NumberInput
@@ -133,13 +135,22 @@ export function StepInspector({
             integer
             min={1}
             max={20}
-            disabled={disabled}
+            disabled={disabled || step.action === "side_pick" || step.action === "decider"}
             value={step.count}
             onValueChange={(value) => onChange({ count: value ?? 1 })}
           />
           <FieldDescription>{t("step.countHint")}</FieldDescription>
         </Field>
 
+      </div>
+
+      <Collapsible defaultOpen={advanced}>
+        <CollapsibleTrigger asChild>
+          <Button type="button" variant="ghost" size="sm" className="group/trigger">
+            {t("step.more")}<ChevronDown aria-hidden className={triggerChevronClass} />
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4 pt-3">
         <Field>
           <FieldLabel htmlFor={`${ids}-min`}>{t("step.min")}</FieldLabel>
           <NumberInput
@@ -155,13 +166,12 @@ export function StepInspector({
           />
           <FieldDescription>{t("step.minHint")}</FieldDescription>
         </Field>
-      </div>
 
       <Field orientation="horizontal">
         <Switch
           id={`${ids}-blind`}
           checked={step.blind}
-          disabled={disabled}
+          disabled={disabled || step.actors === "system" || step.action === "side_pick" || (kind === CHARACTER_PICK_BAN_KIND && step.action === "pick")}
           onCheckedChange={(checked) => onChange({ blind: checked })}
         />
         <FieldContent>
@@ -170,7 +180,7 @@ export function StepInspector({
         </FieldContent>
       </Field>
 
-      {kind === "hero" ? (
+      {(kind === CHARACTER_PICK_BAN_KIND && ["ban", "pick", "protect"].includes(step.action) && step.actors !== "system") || step.target != null ? (
         <Field orientation="horizontal">
           <Switch
             id={`${ids}-target`}
@@ -188,7 +198,7 @@ export function StepInspector({
       ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2">
-        {isBan ? (
+        {isBan || step.lifetime != null ? (
           <Field>
             <FieldLabel htmlFor={`${ids}-lifetime`}>{t("step.lifetime")}</FieldLabel>
             <NumberInput
@@ -296,18 +306,12 @@ export function StepInspector({
         disabled={disabled}
         onChange={(next) => onChange({ constraints: next })}
       />
+        </CollapsibleContent>
+      </Collapsible>
     </div>
   );
 }
 
-/**
- * The step's constraints (§2), built from the catalog's specs.
- *
- * Constraints are checked on every submission rather than filtering the board,
- * which is why they are a list of their own and not more condition leaves: "at
- * most one hero per role" is a statement about the whole submission, and no
- * per-item predicate can express it.
- */
 function ConstraintList({
   constraints,
   kind,
@@ -340,7 +344,7 @@ function ConstraintList({
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm font-medium">{t("step.constraints")}</p>
+        <p className="text-body font-medium">{t("step.constraints")}</p>
         <Select
           value={NONE}
           disabled={disabled || specs.length === 0}
@@ -363,7 +367,7 @@ function ConstraintList({
       </div>
 
       {constraints.length === 0 ? (
-        <p className="text-xs text-muted-foreground">{t("step.noConstraints")}</p>
+        <p className="text-caption text-muted-foreground">{t("step.noConstraints")}</p>
       ) : (
         <ul className="flex flex-col divide-y divide-border">
           {constraints.map((constraint, index) => {
@@ -374,7 +378,7 @@ function ConstraintList({
                 className="py-2"
               >
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium">{constraintLabel(constraint.type)}</span>
+                  <span className="text-caption font-medium">{constraintLabel(constraint.type)}</span>
                   <div className="flex-1" />
                   <Button
                     type="button"

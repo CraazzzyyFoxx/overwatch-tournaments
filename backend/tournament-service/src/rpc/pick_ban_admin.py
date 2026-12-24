@@ -5,18 +5,18 @@ Configs cascade on ``(tournament_id, stage_id, round)``, partitioned by
 ``kind``, so one admin surface configures both map veto and hero bans.
 
 Two constructor-support ops -- ``rules_validate`` and ``rules_preview`` --
-answer "would this save?" and "what would a Bo5 look like?" without writing
-anything. They are gated exactly like the upsert they precede: an organizer
+answer "would this save?" and "how would a match go?" without writing anything. They are gated exactly like the upsert they precede: an organizer
 who may not save a config may not probe the engine with one either.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from functools import partial
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from faststream.rabbit.annotations import RabbitMessage
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
 
 from shared import models
 from shared.core import http_status as status
@@ -37,7 +37,7 @@ from src.schemas import captain as captain_schemas
 from src.services.admin.encounter import encounter_service as admin_encounter_service
 from src.services.bracket.usability import assert_encounter_live
 from src.services.encounter import pick_ban_action as pick_ban_action
-from src.services.encounter import pick_ban_config, room_control, room_journal
+from src.services.encounter import pick_ban_config, pick_ban_trial, room_control, room_journal
 from src.services.encounter import pick_ban_session as pick_ban_session
 from src.services.encounter.captain import ReportResultIn
 from src.services.encounter.game_correction import game_correction_service
@@ -211,6 +211,38 @@ class PickBanConfigUpsert(BaseModel):
     slots: list[PickBanConfigSlotUpsert] = Field(default_factory=list)
 
 
+#: What one draft of a tournament's rules may hold. The same for a save and a preview: what is saved can be previewed.
+MAX_DRAFT_CONFIGS = 500
+#: Two hundred rounds with the heaviest ready-made formats of their own ask about 8,000.
+MAX_DRAFT_LOAD = 10_000
+MAX_DRAFT_ITEMS = 40_000
+
+
+def _within_limits(configs: list[PickBanConfigUpsert]) -> list[PickBanConfigUpsert]:
+    load = sum(pbr.rules_load(phase) for config in configs for phase in _phases_of(config.ruleset))
+    if load > MAX_DRAFT_LOAD:
+        raise ValueError(f"the rulesets hold more than {MAX_DRAFT_LOAD} steps, conditions and constraints together")
+    items = sum(len(config.item_ids) + sum(1 + len(slot.candidates) for slot in config.slots) for config in configs)
+    if items > MAX_DRAFT_ITEMS:
+        raise ValueError(f"the pools hold more than {MAX_DRAFT_ITEMS} items together")
+    return configs
+
+
+def _phases_of(ruleset: dict[str, Any]) -> list[Any]:
+    phases = ruleset.get("phases")
+    return phases if isinstance(phases, list) else []
+
+
+PickBanDraft = Annotated[list[PickBanConfigUpsert], Field(max_length=MAX_DRAFT_CONFIGS), AfterValidator(_within_limits)]
+
+
+class PickBanRulesSave(BaseModel):
+    """Body for the whole-set save: every config the tournament keeps, and the ``revision`` it was edited from."""
+
+    configs: PickBanDraft
+    revision: str
+
+
 class PickBanRulesValidateInput(BaseModel):
     """Body for the constructor's live validation: a ruleset in the shape it
     would be saved at, without the pool or the cascade coordinates."""
@@ -220,30 +252,114 @@ class PickBanRulesValidateInput(BaseModel):
     ruleset: dict[str, Any]
 
 
-class PickBanRulesPreviewInput(PickBanRulesValidateInput):
-    """Body for the constructor's series preview: the rules plus the pool they
-    would be played out of, since "how many supports survive map 5" is only
-    answerable against real items."""
+class PickBanRoundInput(BaseModel):
+    """One round a preview looks at: the scope its pre-game room opens at, and for how many maps."""
 
-    best_of: int = Field(default=3, ge=1, le=9)
-    item_ids: list[int] = Field(default_factory=list)
-    slots: list[PickBanConfigSlotUpsert] = Field(default_factory=list)
+    stage_id: int
+    round: int
+    third_place: bool = False
+    best_of: int = Field(ge=1)
 
 
-def _pool_item_ids(mode: MapVetoMode, item_ids: list[int], slots: list[PickBanConfigSlotUpsert]) -> list[int]:
-    """The items a preview may draw on, whichever mode authored them.
+TrialSlot = Literal[1, 2]
 
-    Slot mode has no flat pool: its playable set is the union of every slot's
-    candidates plus the reserves, deduplicated -- an item may sit in two slots.
-    """
-    if mode != MapVetoMode.SLOTS:
-        return list(dict.fromkeys(item_ids))
-    pooled: list[int] = []
-    for slot in slots:
-        pooled.extend(slot.candidates)
-        if slot.reserve_item_id is not None:
-            pooled.append(slot.reserve_item_id)
-    return list(dict.fromkeys(pooled))
+
+class PickBanTrialAct(BaseModel):
+    """One item onto an open step (a side's index on a ``side_pick``)."""
+
+    type: Literal["act"]
+    kind: PickBanKind
+    team: TrialSlot
+    item_id: int
+    target_player_id: int | None = None
+
+
+class PickBanTrialSubmit(BaseModel):
+    """A blind step's whole draft; ``lock: false`` keeps it a draft."""
+
+    type: Literal["submit"]
+    kind: PickBanKind
+    team: TrialSlot
+    items: list[captain_schemas.PickBanSubmissionItemInput]
+    lock: bool
+
+
+class PickBanTrialElectOpener(BaseModel):
+    """Who opens the next round, named by the loser of the last one."""
+
+    type: Literal["elect_opener"]
+    kind: PickBanKind
+    first_team: TrialSlot
+
+
+class PickBanTrialResult(BaseModel):
+    """Who won the map being played."""
+
+    type: Literal["result"]
+    winner: TrialSlot
+
+
+PickBanTrialMove = Annotated[
+    PickBanTrialAct | PickBanTrialSubmit | PickBanTrialElectOpener | PickBanTrialResult, Field(discriminator="type")
+]
+
+
+class PickBanTrialInput(BaseModel):
+    """The match to play: ``moves: null`` plays it out from ``seed`` and ``winners`` (past the list the sides
+    alternate, slot 1 first), a list is replayed and stops at the next answer a captain owes."""
+
+    round: PickBanRoundInput
+    winners: list[TrialSlot] = Field(default_factory=list)
+    seed: int
+    moves: list[PickBanTrialMove] | None = Field(default=None, max_length=400)
+
+
+class PickBanRulesPreviewInput(BaseModel):
+    """Body for the constructor's preview: the whole draft as a save would send it, the rounds to look for problems
+    in, and the match to play."""
+
+    configs: PickBanDraft
+    rounds: list[PickBanRoundInput] = Field(max_length=200)
+    trial: PickBanTrialInput | None = None
+
+
+def _config_spec(body: PickBanConfigUpsert) -> pick_ban_config.ConfigSpec:
+    return pick_ban_config.ConfigSpec(
+        kind=body.kind,
+        mode=body.mode,
+        ruleset=body.ruleset,
+        stage_id=body.stage_id,
+        round=body.round,
+        third_place=body.third_place,
+        first_pick_rule=body.first_pick_rule,
+        first_ban_rotation=body.first_ban_rotation,
+        item_ids=body.item_ids,
+        slots=[
+            pick_ban_config.SlotSpec(candidates=slot.candidates, reserve_item_id=slot.reserve_item_id)
+            for slot in body.slots
+        ],
+    )
+
+
+async def _validated_spec(
+    session: Any, body: PickBanConfigUpsert, *, tournament_id: int, discipline: str, complete: bool = True
+) -> pick_ban_config.ConfigSpec:
+    """The config ``body`` describes, once it passes the save gate."""
+    await pick_ban_config.validate_config(
+        session,
+        kind=body.kind,
+        mode=body.mode,
+        ruleset=body.ruleset,
+        item_ids=body.item_ids,
+        slots=[(slot.candidates, slot.reserve_item_id) for slot in body.slots],
+        stage_id=body.stage_id,
+        round=body.round,
+        third_place=body.third_place,
+        discipline=discipline,
+        tournament_id=tournament_id,
+        complete=complete,
+    )
+    return _config_spec(body)
 
 
 def register(broker: Any, logger: Any) -> None:
@@ -254,8 +370,53 @@ def register(broker: Any, logger: Any) -> None:
             tournament_id = _require_id(data)
             ws_id = await auth.get_tournament_workspace_id(session, tournament_id)
             ensure_workspace_permission(user, ws_id, "match", "update")
-            configs = await pick_ban_config.pick_ban_config_service.list_configs(session, tournament_id=tournament_id)
-            return {"configs": [_serialize_config(config) for config in configs]}
+            return await pick_ban_config.pick_ban_config_service.rules_document(
+                session,
+                tournament_id=tournament_id,
+                workspace_id=ws_id,
+                discipline=await pick_ban_config.tournament_discipline(session, tournament_id),
+                viewer=user,
+            )
+
+        return await _run(logger, op)
+
+    @broker.subscriber("rpc.tournament.admin_pick_ban_rules_save")
+    async def _admin_pick_ban_rules_save(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = _identity(data)
+            tournament_id = _require_id(data)
+            ws_id = await auth.get_tournament_workspace_id(session, tournament_id)
+            ensure_workspace_permission(user, ws_id, "match", "update")
+            body = PickBanRulesSave.model_validate(_payload(data))
+            discipline = await pick_ban_config.tournament_discipline(session, tournament_id)
+            specs = [
+                await _validated_spec(
+                    session, config, tournament_id=tournament_id, discipline=discipline, complete=False
+                )
+                for config in body.configs
+            ]
+            service = pick_ban_config.pick_ban_config_service
+            before = await service.replace_configs(
+                session, tournament_id=tournament_id, specs=specs, revision=body.revision
+            )
+            after = Counter(spec.kind for spec in specs)
+            await record_admin_audit(
+                session,
+                action="pick_ban.rules_save",
+                actor=user,
+                data=data,
+                workspace_id=ws_id,
+                entity_type="tournament",
+                entity_id=tournament_id,
+                before={kind.value: before[kind] for kind in PickBanKind},
+                after={kind.value: after[kind] for kind in PickBanKind},
+            )
+            document = await service.rules_document(
+                session, tournament_id=tournament_id, workspace_id=ws_id, discipline=discipline, viewer=user
+            )
+            request_tournament_reconcile(session, tournament_id)
+            await session.commit()
+            return document
 
         return await _run(logger, op)
 
@@ -268,35 +429,10 @@ def register(broker: Any, logger: Any) -> None:
             ensure_workspace_permission(user, ws_id, "match", "update")
             body = PickBanConfigUpsert.model_validate(_payload(data))
             discipline = await pick_ban_config.tournament_discipline(session, tournament_id)
-            await pick_ban_config.validate_config(
-                session,
-                kind=body.kind,
-                mode=body.mode,
-                ruleset=body.ruleset,
-                item_ids=body.item_ids,
-                slots=[(slot.candidates, slot.reserve_item_id) for slot in body.slots],
-                stage_id=body.stage_id,
-                round=body.round,
-                third_place=body.third_place,
-                discipline=discipline,
-                tournament_id=tournament_id,
-            )
             config = await pick_ban_config.pick_ban_config_service.upsert_config(
                 session,
                 tournament_id=tournament_id,
-                kind=body.kind,
-                stage_id=body.stage_id,
-                round=body.round,
-                third_place=body.third_place,
-                mode=body.mode,
-                first_pick_rule=body.first_pick_rule,
-                first_ban_rotation=body.first_ban_rotation,
-                ruleset=body.ruleset,
-                item_ids=body.item_ids,
-                slots=[
-                    pick_ban_config.SlotSpec(candidates=list(slot.candidates), reserve_item_id=slot.reserve_item_id)
-                    for slot in body.slots
-                ],
+                spec=await _validated_spec(session, body, tournament_id=tournament_id, discipline=discipline),
             )
             await record_admin_audit(
                 session,
@@ -407,22 +543,47 @@ def register(broker: Any, logger: Any) -> None:
             ensure_workspace_permission(user, ws_id, "match", "update")
             body = PickBanRulesPreviewInput.model_validate(_payload(data))
             discipline = await pick_ban_config.tournament_discipline(session, tournament_id)
-            pool_groups, pool_size = await pick_ban_config.pool_composition(
-                session, body.kind, _pool_item_ids(body.mode, body.item_ids, body.slots), discipline
-            )
-            return pbr.preview_series(
-                body.ruleset,
-                kind=body.kind.value,
-                mode=body.mode.value,
-                discipline=discipline,
-                best_of=body.best_of,
-                pool_groups=pool_groups,
-                pool_size=pool_size,
-                # The tournament's own roster shape, not a workspace default:
-                # it bounds how many of a per-player ban step's bans can land
-                # on one role.
-                roster_slots=await pick_ban_config.roster_slot_counts(session, tournament_id),
-            )
+            groups: dict[PickBanKind, dict[int, str | None]] = {kind: {} for kind in PickBanKind}
+            vocabulary: dict[PickBanKind, list[str]] = {}
+            for kind in PickBanKind:
+                bodies = [config for config in body.configs if config.kind == kind]
+                if not bodies:
+                    continue
+                items = {
+                    item
+                    for config in bodies
+                    for pool in (config.item_ids, *(slot.candidates for slot in config.slots))
+                    for item in pool
+                }
+                groups[kind] = await pick_ban_session.load_item_groups(session, kind, sorted(items), discipline)
+                vocabulary[kind] = await pick_ban_config.group_vocabulary(session, kind, discipline)
+            # Plain unsaved rows: the preview writes nothing and locks nothing.
+            configs = [
+                pick_ban_config.draft_config(_config_spec(config), known=groups[config.kind]) for config in body.configs
+            ]
+            trial = body.trial
+            return {
+                "problems": pick_ban_trial.plan_problems(
+                    configs,
+                    [entry.model_dump() for entry in body.rounds],
+                    discipline=discipline,
+                    groups=groups[PickBanKind.MAP],
+                    vocabulary=vocabulary,
+                ),
+                "trial": None
+                if trial is None
+                else pick_ban_trial.play_trial(
+                    configs,
+                    trial.round.model_dump(),
+                    winners=trial.winners,
+                    seed=trial.seed,
+                    moves=None if trial.moves is None else [move.model_dump() for move in trial.moves],
+                    discipline=discipline,
+                    groups=groups[PickBanKind.MAP] | groups[PickBanKind.HERO],
+                    roster=await pick_ban_config.roster_slot_counts(session, tournament_id),
+                    vocabulary=vocabulary,
+                ),
+            }
 
         return await _run(logger, op)
 

@@ -33,6 +33,7 @@ class Resource(StrEnum):
     TOURNAMENT_REGISTRATIONS = "tournament.registrations"
     TOURNAMENT_REGISTRATION_FORM = "tournament.registration_form"
     TOURNAMENT_STREAMS = "tournament.streams"
+    WORKSPACE_DETAIL = "workspace.detail"
     WORKSPACE_LOGS = "workspace.logs"
     WORKSPACE_PICKUP_MIX = "workspace.pickup_mix"
     WORKSPACE_SUBSCRIPTIONS = "workspace.subscriptions"

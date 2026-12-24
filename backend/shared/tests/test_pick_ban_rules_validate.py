@@ -4,7 +4,9 @@ by dragging a step into the wrong place, so each has a stable code and a path.
 
 import pytest
 
+from shared.disciplines import DISCIPLINES
 from shared.domain import pick_ban_rules as pbr
+from shared.domain.pick_ban_rules.validate import MAX_PHASE_LOAD, MAX_RULESET_LOAD
 
 
 def step(**overrides):
@@ -349,14 +351,60 @@ def test_group_nodes_are_structural():
     assert codes(ruleset(step(eligible={"NOT": {"type": "item_in", "params": {"item_ids": [1]}}}))) == []
 
 
-def test_condition_depth_and_size_are_capped():
+def test_condition_depth_is_capped():
     deep = {"type": "item_in", "params": {"item_ids": [1]}}
     for _ in range(25):
         deep = {"NOT": deep}
     assert "condition_too_deep" in codes(ruleset(step(eligible=deep)))
 
-    wide = {"AND": [{"type": "item_in", "params": {"item_ids": [1]}} for _ in range(250)]}
-    assert "condition_too_large" in codes(ruleset(step(eligible=wide)))
+
+def _phases(count, *steps, **fields):
+    return {
+        "version": 2,
+        "phases": [
+            {"id": f"p{n}", "steps": [step(id=f"p{n}s{i}", **row) for i, row in enumerate(steps)], **fields}
+            for n in range(count)
+        ],
+    }
+
+
+def test_a_phase_is_capped_by_its_steps_conditions_and_constraints_together():
+    leaf = {"type": "item_in", "params": {"item_ids": [1]}}
+    limit = {"type": "max_per_group", "params": {"max": 1, "scope": "round", "group": None}}
+    # The phase itself is one unit.
+    room = MAX_PHASE_LOAD - 1
+    for fits, over in (
+        (_phases(1, *[{}] * room), _phases(1, *[{}] * (room + 1))),
+        (
+            _phases(1, {"eligible": {"AND": [leaf] * (room - 2)}}),
+            _phases(1, {"eligible": {"AND": [leaf] * (room - 1)}}),
+        ),
+        (_phases(1, {"constraints": [limit] * (room - 1)}), _phases(1, {"constraints": [limit] * room})),
+        (
+            _phases(1, {}, pool_filter={"OR": [leaf] * (room - 2)}),
+            _phases(1, {}, pool_filter={"OR": [leaf] * (room - 1)}),
+        ),
+        # A list of items weighs by its length.
+        (
+            _phases(1, {"eligible": {"type": "item_in", "params": {"item_ids": list(range(50 * room - 51))}}}),
+            _phases(1, {"eligible": {"type": "item_in", "params": {"item_ids": list(range(50 * room))}}}),
+        ),
+    ):
+        assert codes(fits) == []
+        assert codes(over) == ["phase_too_large"]
+
+
+def test_a_ruleset_is_capped_over_all_its_phases():
+    per_phase = 50
+    fits = MAX_RULESET_LOAD // per_phase
+    assert codes(_phases(fits, *[{}] * (per_phase - 1))) == []
+    assert codes(_phases(fits + 1, *[{}] * (per_phase - 1))) == ["ruleset_too_large"]
+
+
+def test_the_largest_presets_stay_far_below_the_cap():
+    rulesets = [preset.ruleset.to_json() for code in DISCIPLINES for preset in pbr.presets_for(code)]
+    heaviest = max(pbr.rules_load(phase) for ruleset in rulesets for phase in ruleset["phases"])
+    assert 2 * heaviest < MAX_PHASE_LOAD
 
 
 # ── warnings ────────────────────────────────────────────────────────────────

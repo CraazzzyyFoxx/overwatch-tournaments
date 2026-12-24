@@ -29,6 +29,10 @@ class TournamentReadiness(BaseModel):
     duel_encounters_with_logs: int | None
     logs_used: bool | None
     standings_recalc_pending: bool | None
+    #: Any pre-game rules are saved. This and the next one are the checklist's alone: ``None`` on the dashboard's cards.
+    pregame_configured: bool | None
+    #: Generated duel rounds with an unfinished match whose pre-game room would not open, or would stop midway.
+    pregame_rounds_blocked: int | None
     # visible with team.read (None -> checklist renders no-access):
     registration_form_configured: bool | None
     registrations_pending: int | None

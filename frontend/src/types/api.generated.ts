@@ -4709,7 +4709,7 @@ export interface paths {
         };
         /**
          * User play days
-         * @description Permission: optional authentication; the player always reads their own days, anybody else gets 403 `sessions_private` until the player shows them (`sessions_visible`), and then only the game accounts of the public profile. What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.
+         * @description Permission: optional authentication; the player always reads their own days; anybody else reads only the game accounts of the public profile, and gets 403 `sessions_private` once the player hides their sessions (`sessions_visible`). What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.
          *
          *     RPC subject: `rpc.stats.rank.play_days`
          */
@@ -8823,7 +8823,7 @@ export interface paths {
         };
         /**
          * List pick-ban configs
-         * @description Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns all pick-ban configs of a tournament for both kinds (map, hero), cascade levels ordered kind, stage, round.
+         * @description Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` — all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round —, `revision` — a fingerprint of their content that admin_pick_ban_rules_save takes back — and `sources` — `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.
          *
          *     RPC subject: `rpc.tournament.admin_pick_ban_config_list`
          */
@@ -8842,6 +8842,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/tournaments/{tournament_id}/pick-ban-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Save all pick-ban rules of a tournament
+         * @description Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.
+         *
+         *     RPC subject: `rpc.tournament.admin_pick_ban_rules_save`
+         */
+        put: operations["put__api_v1_admin_tournaments__tournament_id__pick_ban_rules"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tournaments/{tournament_id}/pick-ban-rules/preview": {
         parameters: {
             query?: never;
@@ -8852,8 +8874,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Preview a pick-ban series
-         * @description Permission: workspace `match.update` on the tournament's workspace (gated like the upsert it precedes). Resolves every map of a best-of series against a candidate ruleset and the pool it would be played out of, returning per map the resolved steps, the new and cumulative active ban counts, and (hero kind) the fewest items that can be left per group — the answer to "how many supports survive map 5" before a tournament runs on the rules.
+         * Preview a tournament's pick-ban rules
+         * @description Permission: workspace `match.update` on the tournament's workspace (gated like the save it precedes). Plays unsaved rules in memory with the engine of the live room and writes nothing. `configs` is the whole draft as admin_pick_ban_rules_save takes it. `problems` says why the room of any of `rounds` (at most 200) would not open or would stop midway: `code` is `not_configured`, `maps_missing` (one per empty map of a slot table, at most 50; `kind: hero` when it is the hero table), `maps_short`, `modes_short`, `maps_banned_out`, `no_maps_left` or `ruleset_invalid` (a ruleset the engine refuses is a problem here, not a 422), `map` the 1-based map of the series and `have` how many maps or modes there are. `trial` answers one match as `{map, hero, dead_end}`: the two room states of a captain's screen, whose participations are the slots 1 (the higher seed) and 2 and whose `viewer_team_id` is who has to answer now, and the problem the match stops at, if any. `trial.moves: null` plays the whole match, answers drawn from `seed` and maps won as in `winners`; a list (at most 400) is replayed from the start and stops at the next answer a captain owes. A move the room would refuse is a 422 with the reason the captain routes give, and a match longer than 1500 steps a 422 `trial_too_long`. A draft holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items, as for a save. There is no clock, dispute or undo.
          *
          *     RPC subject: `rpc.tournament.admin_pick_ban_rules_preview`
          */
@@ -12513,7 +12535,7 @@ export interface paths {
         put?: never;
         /**
          * Set my play sessions visibility
-         * @description Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service — the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. Off until the player turns it on; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).
+         * @description Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service — the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. On until the player turns it off; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).
          *
          *     RPC subject: `rpc.app.users.me_set_sessions_visibility`
          */
@@ -14488,7 +14510,7 @@ export interface components {
             name: string;
             /**
              * Sessions Visible
-             * @default false
+             * @default true
              */
             sessions_visible: boolean;
             /**
@@ -19582,7 +19604,7 @@ export interface components {
             name: string;
             /**
              * Sessions Visible
-             * @default false
+             * @default true
              */
             sessions_visible: boolean;
             /**
@@ -32136,28 +32158,44 @@ export interface components {
             third_place: boolean;
         };
         /**
+         * PickBanRoundInput
+         * @description One round a preview looks at: the scope its pre-game room opens at, and for how many maps.
+         */
+        "tournament.PickBanRoundInput": {
+            /** Best Of */
+            best_of: number;
+            /** Round */
+            round: number;
+            /** Stage Id */
+            stage_id: number;
+            /**
+             * Third Place
+             * @default false
+             */
+            third_place: boolean;
+        };
+        /**
          * PickBanRulesPreviewInput
-         * @description Body for the constructor's series preview: the rules plus the pool they
-         *     would be played out of, since "how many supports survive map 5" is only
-         *     answerable against real items.
+         * @description Body for the constructor's preview: the whole draft as a save would send it, the rounds to look for problems
+         *     in, and the match to play.
          */
         "tournament.PickBanRulesPreviewInput": {
-            /**
-             * Best Of
-             * @default 3
-             */
-            best_of: number;
-            /** Item Ids */
-            item_ids?: number[];
-            kind: components["schemas"]["tournament.PickBanKind"];
-            /** @default pool */
-            mode: components["schemas"]["tournament.MapVetoMode"];
-            /** Ruleset */
-            ruleset: {
-                [key: string]: unknown;
-            };
-            /** Slots */
-            slots?: components["schemas"]["tournament.PickBanConfigSlotUpsert"][];
+            /** Configs */
+            configs: components["schemas"]["tournament.PickBanConfigUpsert"][];
+            /** Rounds */
+            rounds: components["schemas"]["tournament.PickBanRoundInput"][];
+            /** @default null */
+            trial: components["schemas"]["tournament.PickBanTrialInput"] | null;
+        };
+        /**
+         * PickBanRulesSave
+         * @description Body for the whole-set save: every config the tournament keeps, and the ``revision`` it was edited from.
+         */
+        "tournament.PickBanRulesSave": {
+            /** Configs */
+            configs: components["schemas"]["tournament.PickBanConfigUpsert"][];
+            /** Revision */
+            revision: string;
         };
         /**
          * PickBanRulesValidateInput
@@ -32172,6 +32210,101 @@ export interface components {
             ruleset: {
                 [key: string]: unknown;
             };
+        };
+        /**
+         * PickBanTrialAct
+         * @description One item onto an open step (a side's index on a ``side_pick``).
+         */
+        "tournament.PickBanTrialAct": {
+            /** Item Id */
+            item_id: number;
+            kind: components["schemas"]["tournament.PickBanKind"];
+            /**
+             * Target Player Id
+             * @default null
+             */
+            target_player_id: number | null;
+            /**
+             * Team
+             * @enum {integer}
+             */
+            team: TournamentPickBanTrialActTeam;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: TournamentPickBanTrialActType;
+        };
+        /**
+         * PickBanTrialElectOpener
+         * @description Who opens the next round, named by the loser of the last one.
+         */
+        "tournament.PickBanTrialElectOpener": {
+            /**
+             * First Team
+             * @enum {integer}
+             */
+            first_team: TournamentPickBanTrialElectOpenerFirst_team;
+            kind: components["schemas"]["tournament.PickBanKind"];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: TournamentPickBanTrialElectOpenerType;
+        };
+        /**
+         * PickBanTrialInput
+         * @description The match to play: ``moves: null`` plays it out from ``seed`` and ``winners`` (past the list the sides
+         *     alternate, slot 1 first), a list is replayed and stops at the next answer a captain owes.
+         */
+        "tournament.PickBanTrialInput": {
+            /**
+             * Moves
+             * @default null
+             */
+            moves: (components["schemas"]["tournament.PickBanTrialAct"] | components["schemas"]["tournament.PickBanTrialSubmit"] | components["schemas"]["tournament.PickBanTrialElectOpener"] | components["schemas"]["tournament.PickBanTrialResult"])[] | null;
+            round: components["schemas"]["tournament.PickBanRoundInput"];
+            /** Seed */
+            seed: number;
+            /** Winners */
+            winners?: TournamentPickBanTrialInputWinners[];
+        };
+        /**
+         * PickBanTrialResult
+         * @description Who won the map being played.
+         */
+        "tournament.PickBanTrialResult": {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: TournamentPickBanTrialResultType;
+            /**
+             * Winner
+             * @enum {integer}
+             */
+            winner: TournamentPickBanTrialResultWinner;
+        };
+        /**
+         * PickBanTrialSubmit
+         * @description A blind step's whole draft; ``lock: false`` keeps it a draft.
+         */
+        "tournament.PickBanTrialSubmit": {
+            /** Items */
+            items: components["schemas"]["tournament.PickBanSubmissionItemInput"][];
+            kind: components["schemas"]["tournament.PickBanKind"];
+            /** Lock */
+            lock: boolean;
+            /**
+             * Team
+             * @enum {integer}
+             */
+            team: TournamentPickBanTrialSubmitTeam;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: TournamentPickBanTrialSubmitType;
         };
         /** PlayerCreate */
         "tournament.PlayerCreate": {
@@ -34115,6 +34248,10 @@ export interface components {
             pool_need_fix: number | null;
             /** Pool Ready */
             pool_ready: number | null;
+            /** Pregame Configured */
+            pregame_configured: boolean | null;
+            /** Pregame Rounds Blocked */
+            pregame_rounds_blocked: number | null;
             /** Registration Form Configured */
             registration_form_configured: boolean | null;
             /** Registrations Approved */
@@ -68866,6 +69003,88 @@ export interface operations {
             };
         };
     };
+    put__api_v1_admin_tournaments__tournament_id__pick_ban_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tournament_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["tournament.PickBanRulesSave"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post__api_v1_admin_tournaments__tournament_id__pick_ban_rules_preview: {
         parameters: {
             query?: never;
@@ -88789,6 +89008,38 @@ export enum TournamentPickBanAdminActAction {
     ban = "ban",
     protect = "protect",
     side_pick = "side_pick"
+}
+export enum TournamentPickBanTrialActTeam {
+    Value1 = 1,
+    Value2 = 2
+}
+export enum TournamentPickBanTrialActType {
+    act = "act"
+}
+export enum TournamentPickBanTrialElectOpenerFirst_team {
+    Value1 = 1,
+    Value2 = 2
+}
+export enum TournamentPickBanTrialElectOpenerType {
+    elect_opener = "elect_opener"
+}
+export enum TournamentPickBanTrialInputWinners {
+    Value1 = 1,
+    Value2 = 2
+}
+export enum TournamentPickBanTrialResultType {
+    result = "result"
+}
+export enum TournamentPickBanTrialResultWinner {
+    Value1 = 1,
+    Value2 = 2
+}
+export enum TournamentPickBanTrialSubmitTeam {
+    Value1 = 1,
+    Value2 = 2
+}
+export enum TournamentPickBanTrialSubmitType {
+    submit = "submit"
 }
 export enum TournamentPregameKindSummaryStatusAnyOf0 {
     active = "active",

@@ -1635,7 +1635,7 @@
       "summary": "List my favorite players"
     },
     "rpc.app.users.me_set_sessions_visibility": {
-      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. Off until the player turns it on; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).",
+      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. On until the player turns it off; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).",
       "request": {
         "array": false,
         "ref": "app.SessionsVisibilityUpdate"
@@ -5542,7 +5542,7 @@
       "summary": "Game account rank history"
     },
     "rpc.stats.rank.play_days": {
-      "description": "Permission: optional authentication; the player always reads their own days, anybody else gets 403 `sessions_private` until the player shows them (`sessions_visible`), and then only the game accounts of the public profile. What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.",
+      "description": "Permission: optional authentication; the player always reads their own days; anybody else reads only the game accounts of the public profile, and gets 403 `sessions_private` once the player hides their sessions (`sessions_visible`). What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.",
       "query_params": [
         {
           "name": "day",
@@ -8777,7 +8777,7 @@
       "summary": "Delete pick-ban config"
     },
     "rpc.tournament.admin_pick_ban_config_list": {
-      "description": "Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns all pick-ban configs of a tournament for both kinds (map, hero), cascade levels ordered kind, stage, round.",
+      "description": "Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` \u2014 all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round \u2014, `revision` \u2014 a fingerprint of their content that admin_pick_ban_rules_save takes back \u2014 and `sources` \u2014 `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.",
       "summary": "List pick-ban configs"
     },
     "rpc.tournament.admin_pick_ban_config_upsert": {
@@ -8821,12 +8821,20 @@
       "summary": "Reopen the last revealed step"
     },
     "rpc.tournament.admin_pick_ban_rules_preview": {
-      "description": "Permission: workspace `match.update` on the tournament's workspace (gated like the upsert it precedes). Resolves every map of a best-of series against a candidate ruleset and the pool it would be played out of, returning per map the resolved steps, the new and cumulative active ban counts, and (hero kind) the fewest items that can be left per group \u2014 the answer to \"how many supports survive map 5\" before a tournament runs on the rules.",
+      "description": "Permission: workspace `match.update` on the tournament's workspace (gated like the save it precedes). Plays unsaved rules in memory with the engine of the live room and writes nothing. `configs` is the whole draft as admin_pick_ban_rules_save takes it. `problems` says why the room of any of `rounds` (at most 200) would not open or would stop midway: `code` is `not_configured`, `maps_missing` (one per empty map of a slot table, at most 50; `kind: hero` when it is the hero table), `maps_short`, `modes_short`, `maps_banned_out`, `no_maps_left` or `ruleset_invalid` (a ruleset the engine refuses is a problem here, not a 422), `map` the 1-based map of the series and `have` how many maps or modes there are. `trial` answers one match as `{map, hero, dead_end}`: the two room states of a captain's screen, whose participations are the slots 1 (the higher seed) and 2 and whose `viewer_team_id` is who has to answer now, and the problem the match stops at, if any. `trial.moves: null` plays the whole match, answers drawn from `seed` and maps won as in `winners`; a list (at most 400) is replayed from the start and stops at the next answer a captain owes. A move the room would refuse is a 422 with the reason the captain routes give, and a match longer than 1500 steps a 422 `trial_too_long`. A draft holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items, as for a save. There is no clock, dispute or undo.",
       "request": {
         "array": false,
         "ref": "tournament.PickBanRulesPreviewInput"
       },
-      "summary": "Preview a pick-ban series"
+      "summary": "Preview a tournament's pick-ban rules"
+    },
+    "rpc.tournament.admin_pick_ban_rules_save": {
+      "description": "Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.",
+      "request": {
+        "array": false,
+        "ref": "tournament.PickBanRulesSave"
+      },
+      "summary": "Save all pick-ban rules of a tournament"
     },
     "rpc.tournament.admin_pick_ban_rules_validate": {
       "description": "Permission: workspace `match.update` on the tournament's workspace (gated like the upsert it precedes). Runs the ruleset engine over a candidate document for the given `kind`/`mode` and returns `{valid, issues}`; unlike the upsert it never errors on a bad ruleset \u2014 warnings ride along with the errors and only errors clear `valid`.",
@@ -19057,7 +19065,7 @@
           "type": "string"
         },
         "sessions_visible": {
-          "default": false,
+          "default": true,
           "title": "Sessions Visible",
           "type": "boolean"
         },
@@ -41309,7 +41317,7 @@
           "type": "string"
         },
         "sessions_visible": {
-          "default": false,
+          "default": true,
           "title": "Sessions Visible",
           "type": "boolean"
         },
@@ -55780,48 +55788,95 @@
       "title": "PickBanMapOutcome",
       "type": "object"
     },
-    "tournament.PickBanRulesPreviewInput": {
-      "description": "Body for the constructor's series preview: the rules plus the pool they\nwould be played out of, since \"how many supports survive map 5\" is only\nanswerable against real items.",
+    "tournament.PickBanRoundInput": {
+      "description": "One round a preview looks at: the scope its pre-game room opens at, and for how many maps.",
       "properties": {
         "best_of": {
-          "default": 3,
-          "maximum": 9,
           "minimum": 1,
           "title": "Best Of",
           "type": "integer"
         },
-        "item_ids": {
-          "items": {
-            "type": "integer"
-          },
-          "title": "Item Ids",
-          "type": "array"
+        "round": {
+          "title": "Round",
+          "type": "integer"
         },
-        "kind": {
-          "$ref": "#/components/schemas/tournament.PickBanKind"
+        "stage_id": {
+          "title": "Stage Id",
+          "type": "integer"
         },
-        "mode": {
-          "$ref": "#/components/schemas/tournament.MapVetoMode",
-          "default": "pool"
-        },
-        "ruleset": {
-          "additionalProperties": true,
-          "title": "Ruleset",
-          "type": "object"
-        },
-        "slots": {
-          "items": {
-            "$ref": "#/components/schemas/tournament.PickBanConfigSlotUpsert"
-          },
-          "title": "Slots",
-          "type": "array"
+        "third_place": {
+          "default": false,
+          "title": "Third Place",
+          "type": "boolean"
         }
       },
       "required": [
-        "kind",
-        "ruleset"
+        "stage_id",
+        "round",
+        "best_of"
+      ],
+      "title": "PickBanRoundInput",
+      "type": "object"
+    },
+    "tournament.PickBanRulesPreviewInput": {
+      "description": "Body for the constructor's preview: the whole draft as a save would send it, the rounds to look for problems\nin, and the match to play.",
+      "properties": {
+        "configs": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.PickBanConfigUpsert"
+          },
+          "maxItems": 500,
+          "title": "Configs",
+          "type": "array"
+        },
+        "rounds": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.PickBanRoundInput"
+          },
+          "maxItems": 200,
+          "title": "Rounds",
+          "type": "array"
+        },
+        "trial": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/tournament.PickBanTrialInput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "configs",
+        "rounds"
       ],
       "title": "PickBanRulesPreviewInput",
+      "type": "object"
+    },
+    "tournament.PickBanRulesSave": {
+      "description": "Body for the whole-set save: every config the tournament keeps, and the ``revision`` it was edited from.",
+      "properties": {
+        "configs": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.PickBanConfigUpsert"
+          },
+          "maxItems": 500,
+          "title": "Configs",
+          "type": "array"
+        },
+        "revision": {
+          "title": "Revision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "configs",
+        "revision"
+      ],
+      "title": "PickBanRulesSave",
       "type": "object"
     },
     "tournament.PickBanRulesValidateInput": {
@@ -55902,6 +55957,211 @@
         }
       },
       "title": "PickBanSubmitInput",
+      "type": "object"
+    },
+    "tournament.PickBanTrialAct": {
+      "description": "One item onto an open step (a side's index on a ``side_pick``).",
+      "properties": {
+        "item_id": {
+          "title": "Item Id",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/components/schemas/tournament.PickBanKind"
+        },
+        "target_player_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Player Id"
+        },
+        "team": {
+          "enum": [
+            1,
+            2
+          ],
+          "title": "Team",
+          "type": "integer"
+        },
+        "type": {
+          "const": "act",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "team",
+        "item_id"
+      ],
+      "title": "PickBanTrialAct",
+      "type": "object"
+    },
+    "tournament.PickBanTrialElectOpener": {
+      "description": "Who opens the next round, named by the loser of the last one.",
+      "properties": {
+        "first_team": {
+          "enum": [
+            1,
+            2
+          ],
+          "title": "First Team",
+          "type": "integer"
+        },
+        "kind": {
+          "$ref": "#/components/schemas/tournament.PickBanKind"
+        },
+        "type": {
+          "const": "elect_opener",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "first_team"
+      ],
+      "title": "PickBanTrialElectOpener",
+      "type": "object"
+    },
+    "tournament.PickBanTrialInput": {
+      "description": "The match to play: ``moves: null`` plays it out from ``seed`` and ``winners`` (past the list the sides\nalternate, slot 1 first), a list is replayed and stops at the next answer a captain owes.",
+      "properties": {
+        "moves": {
+          "anyOf": [
+            {
+              "items": {
+                "discriminator": {
+                  "mapping": {
+                    "act": "#/components/schemas/tournament.PickBanTrialAct",
+                    "elect_opener": "#/components/schemas/tournament.PickBanTrialElectOpener",
+                    "result": "#/components/schemas/tournament.PickBanTrialResult",
+                    "submit": "#/components/schemas/tournament.PickBanTrialSubmit"
+                  },
+                  "propertyName": "type"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/tournament.PickBanTrialAct"
+                  },
+                  {
+                    "$ref": "#/components/schemas/tournament.PickBanTrialSubmit"
+                  },
+                  {
+                    "$ref": "#/components/schemas/tournament.PickBanTrialElectOpener"
+                  },
+                  {
+                    "$ref": "#/components/schemas/tournament.PickBanTrialResult"
+                  }
+                ]
+              },
+              "maxItems": 400,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Moves"
+        },
+        "round": {
+          "$ref": "#/components/schemas/tournament.PickBanRoundInput"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "winners": {
+          "items": {
+            "enum": [
+              1,
+              2
+            ],
+            "type": "integer"
+          },
+          "title": "Winners",
+          "type": "array"
+        }
+      },
+      "required": [
+        "round",
+        "seed"
+      ],
+      "title": "PickBanTrialInput",
+      "type": "object"
+    },
+    "tournament.PickBanTrialResult": {
+      "description": "Who won the map being played.",
+      "properties": {
+        "type": {
+          "const": "result",
+          "title": "Type",
+          "type": "string"
+        },
+        "winner": {
+          "enum": [
+            1,
+            2
+          ],
+          "title": "Winner",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "type",
+        "winner"
+      ],
+      "title": "PickBanTrialResult",
+      "type": "object"
+    },
+    "tournament.PickBanTrialSubmit": {
+      "description": "A blind step's whole draft; ``lock: false`` keeps it a draft.",
+      "properties": {
+        "items": {
+          "items": {
+            "$ref": "#/components/schemas/tournament.PickBanSubmissionItemInput"
+          },
+          "title": "Items",
+          "type": "array"
+        },
+        "kind": {
+          "$ref": "#/components/schemas/tournament.PickBanKind"
+        },
+        "lock": {
+          "title": "Lock",
+          "type": "boolean"
+        },
+        "team": {
+          "enum": [
+            1,
+            2
+          ],
+          "title": "Team",
+          "type": "integer"
+        },
+        "type": {
+          "const": "submit",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "kind",
+        "team",
+        "items",
+        "lock"
+      ],
+      "title": "PickBanTrialSubmit",
       "type": "object"
     },
     "tournament.PickBanUndoInput": {
@@ -65033,6 +65293,28 @@
           ],
           "title": "Pool Ready"
         },
+        "pregame_configured": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pregame Configured"
+        },
+        "pregame_rounds_blocked": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Pregame Rounds Blocked"
+        },
         "registration_form_configured": {
           "anyOf": [
             {
@@ -65187,6 +65469,8 @@
         "duel_encounters_with_logs",
         "logs_used",
         "standings_recalc_pending",
+        "pregame_configured",
+        "pregame_rounds_blocked",
         "registration_form_configured",
         "registrations_pending",
         "registrations_approved",

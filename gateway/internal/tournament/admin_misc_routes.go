@@ -100,6 +100,9 @@ var AdminMiscRoutes = []edge.RouteSpec{
 	// audit, newest first. Same "match"/"read" gate as the board above, and the
 	// same reason to stay out of cacheable.go — it is read while the room runs.
 	{Method: "GET", Pattern: "/api/v1/admin/encounters/{encounter_id}/room-history", Queue: "rpc.tournament.admin_pregame_room_history", IDParam: "encounter_id", Query: []string{"limit"}, Auth: edge.AuthRequired},
+	// The constructor's save: the tournament's whole set of configs in one
+	// transaction, refused (409) when the set moved on since `revision` was read.
+	{Method: "PUT", Pattern: "/api/v1/admin/tournaments/{tournament_id}/pick-ban-rules", Queue: "rpc.tournament.admin_pick_ban_rules_save", IDParam: "tournament_id", Body: true, Auth: edge.AuthRequired},
 	// The constructor's two read-only engine probes: "would this ruleset save?"
 	// and "what would a Bo5 of it look like?". Keyed by tournament_id because
 	// they gate on the same workspace "match"/"update" as the upsert they

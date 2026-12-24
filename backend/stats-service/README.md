@@ -78,8 +78,8 @@ System overview: [`../../docs/architecture.md`](../../docs/architecture.md). Cod
 - **Play days** — `rank.play_days` (`GET /users/{id}/play-days`): the sessions added up per gaming day (06:00 to
   06:00 on the reader's clock), one day in full with its heroes against the player's own usual and up to three
   things that went well and badly (`shared/disciplines/overwatch/collector/sessions.py`). The player always reads
-  their own; others only once the player shows them (`players.user.sessions_visible`, off by default), and then
-  only public accounts. A day whose rank moved in games Blizzard hides is listed with `ranked_hidden`.
+  their own; others only public accounts, and nothing once the player hides them (`players.user.sessions_visible`,
+  on by default). A day whose rank moved in games Blizzard hides is listed with `ranked_hidden`.
   `rank.play_refresh` (the player only) reads their accounts again ahead of the sweep when the last read is older
   than ten minutes. discord-service's `/session` draws the same answer.
 - **Career reads** — `rank.user_career` (public, `GET /users/{id}/career`): each account on the player's

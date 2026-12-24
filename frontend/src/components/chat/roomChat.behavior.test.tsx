@@ -79,9 +79,20 @@ function envelope(overrides: Record<string, unknown> = {}) {
 let container: HTMLDivElement;
 let root: Root;
 
+/** A tall window opens the panel on arrival, a laptop's leaves it folded. */
+function setTallWindow(isTall: boolean) {
+  window.matchMedia = (() => ({
+    matches: isTall,
+    addEventListener() {},
+    removeEventListener() {}
+  })) as unknown as typeof window.matchMedia;
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   realtimeHandlers.clear();
+  localStorage.clear();
+  setTallWindow(true);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -271,5 +282,53 @@ describe("room chat", () => {
 
     expect(deleteMessage).toHaveBeenCalledWith(ROOM, 1);
     expect(document.body.textContent).not.toContain("ready?");
+  });
+});
+
+describe("a folded room chat", () => {
+  const button = (name: string) =>
+    [...document.querySelectorAll<HTMLElement>("button")].find((node) =>
+      (node.getAttribute("aria-label") ?? node.textContent)?.includes(name)
+    );
+  const press = (name: string) => act(async () => button(name)?.click());
+  const announced = () => document.querySelector('[role="status"]')?.textContent;
+  const newMessages = (count: number) => CHAT.unread.replace("{count}", String(count));
+
+  beforeEach(() => setTallWindow(false));
+
+  it("arrives folded on a laptop and counts what others wrote before and after", async () => {
+    getEnvelope.mockResolvedValue(
+      envelope({ messages: [message(), message({ id: 2, auth_user_id: 42, body: "mine" })] })
+    );
+    await render();
+
+    expect(document.body.querySelector("textarea")).toBeNull();
+    expect(button(CHAT.title)?.textContent).toContain(newMessages(1));
+
+    await push({ data: message({ id: 3, body: "go" }) });
+
+    expect(button(CHAT.title)?.textContent).toContain(newMessages(2));
+    expect(announced()).toBe(newMessages(2));
+  });
+
+  it("does not count what was read in the open panel, even after a reload", async () => {
+    getEnvelope.mockResolvedValue(envelope());
+    await render();
+    await press(CHAT.title);
+    await push({ data: message({ id: 2, body: "go" }) });
+    expect(document.body.textContent).toContain("go");
+    await press(CHAT.hide);
+
+    expect(button(CHAT.title)?.textContent).toBe(CHAT.title);
+    expect(announced()).toBe("");
+
+    act(() => root.unmount());
+    root = createRoot(container);
+    getEnvelope.mockResolvedValue(
+      envelope({ messages: [message(), message({ id: 2 }), message({ id: 3 })] })
+    );
+    await render();
+
+    expect(button(CHAT.title)?.textContent).toContain(newMessages(1));
   });
 });

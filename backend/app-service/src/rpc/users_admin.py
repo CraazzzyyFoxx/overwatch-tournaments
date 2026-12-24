@@ -30,8 +30,8 @@ superuser-only, so the verified identity is never destroyed by its owner. The sa
 capability covers ``me_set_stream_visibility``, the veto on surfacing the owner's
 live stream on tournament pages — a separate switch from account visibility on
 purpose, so staying off a tournament page does not cost you your public handle —
-and ``me_set_sessions_visibility``, which shows the owner's play sessions on their
-public profile; they are private until the owner turns it on.
+and ``me_set_sessions_visibility``, the veto on showing the owner's play sessions on
+their public profile.
 
 The same ``_account_gate`` also covers ``me_favorites_*`` (list/add/remove a
 favorite player), but those never resolve the caller's player id -- a favorite

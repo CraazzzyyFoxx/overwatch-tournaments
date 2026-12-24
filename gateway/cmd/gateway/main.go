@@ -285,7 +285,7 @@ func run() error {
 	// upstream RPC per unique URL per TTL/invalidation window instead of one
 	// per page view. Invalidated below by the worker's realtime
 	// tournament-changed signal; nil (disabled) when GATEWAY_RESPONSE_CACHE_TTL=0.
-	respCache := respcache.New(cfg.ResponseCacheTTL, logger)
+	respCache := respcache.New(cfg.ResponseCacheTTL, logger).OnResult(mtr.CacheResult)
 	respcache.RegisterCached(mux, tournamentEdge, tournament.PublicReadRoutes, tournament.PublicCacheableReads, respCache)
 	tournamentEdge.Register(mux, tournament.AdminCrudRoutes)
 	tournamentEdge.Register(mux, tournament.AdminMiscRoutes)

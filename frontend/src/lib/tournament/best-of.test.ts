@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  hasPerRoundBestOf,
-  maxBestOf,
   resolveBestOf,
   stageBestOfRoundSections,
   type BestOfRoundSection
@@ -34,21 +32,6 @@ describe("resolveBestOf", () => {
 
   it("ignores an unset final on a final round", () => {
     expect(resolveBestOf({ default: 3, by_round: {}, final: null, swiss_qualify: null, swiss_eliminate: null }, 9, { isFinal: true })).toBe(3);
-  });
-});
-
-describe("hasPerRoundBestOf", () => {
-  it("is true only when some round differs from the default", () => {
-    expect(hasPerRoundBestOf({ default: 3, by_round: {}, final: null, swiss_qualify: null, swiss_eliminate: null })).toBe(false);
-    expect(hasPerRoundBestOf({ default: 3, by_round: { "1": 2 }, final: null, swiss_qualify: null, swiss_eliminate: null })).toBe(true);
-    expect(hasPerRoundBestOf({ default: 3, by_round: {}, final: 5, swiss_qualify: null, swiss_eliminate: null })).toBe(true);
-    expect(hasPerRoundBestOf({ default: 3, by_round: {}, final: null, swiss_qualify: 5, swiss_eliminate: null })).toBe(true);
-  });
-});
-
-describe("maxBestOf", () => {
-  it("covers a Swiss decisive match longer than every round", () => {
-    expect(maxBestOf({ default: 1, by_round: { "2": 3 }, final: null, swiss_qualify: null, swiss_eliminate: 5 })).toBe(5);
   });
 });
 

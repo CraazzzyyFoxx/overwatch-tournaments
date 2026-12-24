@@ -4,6 +4,7 @@ import { balancerQueryKeys } from "@/lib/balancer/query-keys";
 import { getTournamentWorkspaceQueryKeys } from "@/lib/tournament/workspace-query-keys";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import { customGameKeys } from "@/services/custom-game.service";
 import { workspacePlayerKeys } from "@/services/workspace-player.service";
 
@@ -30,6 +31,7 @@ export type RealtimeResource =
   | "tournament.registrations"
   | "tournament.registration_form"
   | "tournament.streams"
+  | "workspace.detail"
   | "workspace.logs"
   | "workspace.pickup_mix"
   | "workspace.subscriptions"
@@ -142,6 +144,12 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
   "tournament.registration_form": (id, ctx) =>
     ctx.workspaceId == null ? [] : [tournamentQueryKeys.registrationForm(ctx.workspaceId, id)],
   "tournament.streams": (id) => [tournamentQueryKeys.streams(id)],
+  // The settings pages and every grid reader share the first key (useWorkspaceRead).
+  "workspace.detail": (id) => [
+    adminQueryKeys.workspace(id),
+    disciplineQueryKeys.list(id),
+    disciplineQueryKeys.metadataAll(id),
+  ],
   "workspace.logs": (id, ctx) => [
     adminQueryKeys.workspaceLogHistory(id),
     // The console is mounted per tournament but the parser's signal is

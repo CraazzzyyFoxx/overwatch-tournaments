@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 
-function useSignOut() {
+export function useSignOut() {
   const clearAuth = useAuthProfileStore((s) => s.clear);
   // Drop the cached profile first so the UI can't render a stale identity
   // while the POST is in flight; `logout` then clears the cookies server-side

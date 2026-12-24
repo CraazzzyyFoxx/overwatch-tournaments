@@ -3,7 +3,18 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, LogIn, Menu, Search, Settings, Trophy, Users, type LucideIcon } from "lucide-react";
+import {
+  Home,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  Menu,
+  Search,
+  Settings,
+  Trophy,
+  Users,
+  type LucideIcon
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import LanguageSwitcher from "@/components/LanguageSwitcher";
@@ -11,8 +22,10 @@ import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { useSitePaletteOpen } from "@/components/site/shell-store";
 import { useSignIn, useSiteNavGroups } from "@/components/site/SiteSidebar";
 import { currentNavHref } from "@/components/site/site-nav-groups";
+import { useCanAccessAdminEntry } from "@/components/site/useCanAccessAdminEntry";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useSignOut } from "@/components/UserMenu";
 import type { WorkspaceAvatarSource } from "@/components/workspace/WorkspaceAvatar";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { getAuthProfileHref } from "@/lib/auth/profile-links";
@@ -38,6 +51,9 @@ export function SiteBottomNav({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSou
   const pathname = usePathname() ?? "/";
   const current = currentNavHref(pathname);
   const openPalette = useSitePaletteOpen((state) => state.setOpen);
+  const canAccessAdmin = useCanAccessAdminEntry();
+  const { user } = useAuthProfile();
+  const signOut = useSignOut();
   const [more, setMore] = useState(false);
   const moreItems = useSiteNavGroups()
     .flat()
@@ -88,6 +104,14 @@ export function SiteBottomNav({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSou
         >
           <SheetTitle className="px-3 pb-2 pt-2 text-heading">{t("nav.app.more")}</SheetTitle>
           <MoreAccount onDone={() => setMore(false)} />
+          {canAccessAdmin ? (
+            <SheetClose asChild>
+              <Link href="/admin" prefetch={false} className={ROW_CLASS}>
+                <LayoutDashboard aria-hidden className="shrink-0 text-[color:var(--aqt-fg-dim)]" />
+                <span className="min-w-0 flex-1 truncate">{t("nav.items.admin.title")}</span>
+              </Link>
+            </SheetClose>
+          ) : null}
           <Separator className="my-1.5" />
           <div className="grid grid-cols-1 gap-0.5">
             {moreItems.map((item) => (
@@ -122,6 +146,15 @@ export function SiteBottomNav({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSou
               </Link>
             </SheetClose>
           )}
+          {user ? (
+            <RowButton
+              className={cn(ROW_CLASS, "text-[color:var(--aqt-fg-muted)]")}
+              onClick={signOut}
+            >
+              <LogOut aria-hidden className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{t("common.logout")}</span>
+            </RowButton>
+          ) : null}
         </SheetContent>
       </Sheet>
     </>

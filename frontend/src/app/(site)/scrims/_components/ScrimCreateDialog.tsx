@@ -200,16 +200,7 @@ export function ScrimCreateDialog({
           }
         : {
             source: "custom",
-            // `stage_id`/`round` are stripped: the room's own stage does not
-            // exist yet, and the server pins both.
-            configs: [pool.map, ...(pool.hero == null ? [] : [pool.hero])].map((draft) => {
-              const {
-                stage_id: _stageId,
-                round: _round,
-                ...config
-              } = pickBanDraftToInput(draft);
-              return config;
-            })
+            configs: [pool.map, ...(pool.hero == null ? [] : [pool.hero])].map(pickBanDraftToInput)
           };
 
     createMutation.mutate({

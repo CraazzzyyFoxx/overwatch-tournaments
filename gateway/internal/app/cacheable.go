@@ -16,6 +16,14 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
 var PublicCacheableReads = map[string]respcache.Rule{
 	// Home page: communities section.
 	"/api/v1/workspaces": {Extract: respcache.TTLOnly()},
+	// One community's public row: every page of the site reads it. AuthNone,
+	// so signed-in viewers share the entry.
+	"/api/v1/workspaces/{id}": {Extract: respcache.FromPathValue("id"), Scope: respcache.ScopeWorkspace},
+	// The installed games and one game's metadata, globally or as a community
+	// sees them. NO AuthedRead: a hidden community answers its members only.
+	// The global catalog's syncs announce nothing; that view lives by TTL.
+	"/api/v1/disciplines":                       {Extract: respcache.FromWorkspaceQuery(), Scope: respcache.ScopeWorkspace},
+	"/api/v1/disciplines/{discipline}/metadata": {Extract: respcache.FromWorkspaceQuery(), Scope: respcache.ScopeWorkspace},
 	// The workspace page's staff block. TTLOnly like the directory above: the
 	// resource manifest publishes nothing for workspace membership or RBAC
 	// (see respcache/resources.go), so there is no invalidation signal to key

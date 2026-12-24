@@ -52,6 +52,13 @@ class Preset:
         phase = select_phase(self.ruleset, RoundCtx(round=1, best_of=1, kind=self.kind))
         return phase is None or not any(step.target is not None for step in phase.steps)
 
+    @property
+    def mix_only(self) -> bool:
+        """Whether only a pickup mix may play it: its players pick heroes themselves (validation code ``mix_only``)."""
+        return any(
+            step.member is not None or step.action == "assign" for phase in self.ruleset.phases for step in phase.steps
+        )
+
     def to_json(self) -> dict[str, Any]:
         return {
             "id": self.id,
@@ -60,6 +67,7 @@ class Preset:
             "ruleset": self.ruleset.to_json(),
             "first_ban_rotation": self.first_ban_rotation,
             "mix_eligible": self.mix_eligible,
+            "mix_only": self.mix_only,
         }
 
 

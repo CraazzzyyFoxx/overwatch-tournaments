@@ -14,7 +14,7 @@ import type { PregameCharacterRound } from "@/disciplines/types";
 import type { Encounter } from "@/types/encounter.types";
 
 import { PregameCharacterBans } from "./PregameCharacterBans";
-import type { PregameSeriesMap } from "./pregameRoom.model";
+import type { PregameSeriesMap } from "@/components/pick-ban/pregameRoom.model";
 import type { RoomMetadata } from "./usePregameRoomData";
 
 interface PregameFinalReportProps {

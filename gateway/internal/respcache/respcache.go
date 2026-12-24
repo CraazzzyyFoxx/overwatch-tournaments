@@ -142,6 +142,9 @@ const (
 	ScopeDraftBoard
 	// ScopeDraftChat entries drop on any frame on draft:{session_id}:chat.
 	ScopeDraftChat
+	// ScopeWorkspace entries drop on workspace:{id}:invalidation frames that
+	// stale workspace.detail (see resources.go).
+	ScopeWorkspace
 )
 
 // scopeKey is an entry's invalidation handle. A session id and a tournament
@@ -202,6 +205,19 @@ func FromQuery(name string) Extractor {
 	}
 }
 
+// FromWorkspaceQuery extracts the workspace id from ?workspace_id. The global
+// view — the parameter absent or "all" — has no owning workspace and lives by
+// TTL alone, like TTLOnly. Anything else malformed is not cached.
+func FromWorkspaceQuery() Extractor {
+	return func(r *http.Request) (int64, bool) {
+		raw := r.URL.Query().Get("workspace_id")
+		if raw == "" || raw == "all" {
+			return 0, true
+		}
+		return parseID(raw)
+	}
+}
+
 func parseID(raw string) (int64, bool) {
 	id, err := strconv.ParseInt(raw, 10, 64)
 	return id, err == nil && id > 0
@@ -256,6 +272,7 @@ type Cache struct {
 	maxBytes int64
 	log      *slog.Logger
 	now      func() time.Time
+	onResult func(pattern, result string)
 	flight   singleflight.Group
 
 	mu         sync.Mutex
@@ -293,6 +310,7 @@ func newCache(ttl time.Duration, max int, maxBytes int64, log *slog.Logger) *Cac
 		maxBytes: maxBytes,
 		log:      log,
 		now:      time.Now,
+		onResult: func(string, string) {},
 		keys:     make(map[string]*list.Element),
 		lru:      list.New(),
 		byID:     make(map[scopeKey]map[string]struct{}),
@@ -300,6 +318,18 @@ func newCache(ttl time.Duration, max int, maxBytes int64, log *slog.Logger) *Cac
 		invalidated: make(map[scopeKey]invalidation),
 		fills:       make(map[uint64]int),
 	}
+}
+
+// OnResult registers a hook invoked once per request to a cached route, with
+// the mux pattern and how it was answered: "hit", "coalesced" (joined another
+// request's call), "miss" or "bypass". Only the last two reach the service.
+// main wires it to a Prometheus counter. Set once at startup, before the cache
+// serves traffic; it returns c so it chains onto New.
+func (c *Cache) OnResult(hook func(pattern, result string)) *Cache {
+	if c != nil {
+		c.onResult = hook
+	}
+	return c
 }
 
 // HandlerBuilder is the subset of edge.Dispatcher RegisterCached needs.
@@ -397,10 +427,14 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 	if rule.TTL > 0 {
 		ttl = rule.TTL
 	}
+	bypass := func(w http.ResponseWriter, r *http.Request) {
+		c.onResult(r.Pattern, "bypass")
+		next.ServeHTTP(w, r)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// v2 wraps the body; sharing the v1 cache would serve unwrapped JSON.
 		if apiver.Want(r) {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 		// Bearer present -> viewer-dependent visibility; without an
@@ -409,7 +443,7 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 		allowAuthedRead := rule.AuthedRead &&
 			(rule.AuthedReadUnless == nil || !rule.AuthedReadUnless(r))
 		if r.Method != http.MethodGet || (authed && !allowAuthedRead) {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 		var id int64
@@ -418,16 +452,17 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 			id, idOK = rule.Extract(r)
 		}
 		if !idOK && rule.ExtractFromBody == nil {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 		key := cacheKey(r)
 		if len(key) > maxKeyBytes {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 
 		if e := c.get(key); e != nil {
+			c.onResult(r.Pattern, "hit")
 			writeEntry(w, r, e, "HIT", true)
 			return
 		}
@@ -446,6 +481,7 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 		leader := false
 		ch := c.flight.DoChan(key+"\x00"+strconv.FormatUint(gen, 10), func() (any, error) {
 			leader = true // only the leader's own closure ever runs
+			c.onResult(r.Pattern, "miss")
 			start := c.beginFill()
 			defer c.endFill(start)
 			rec := &recorder{header: make(http.Header), status: http.StatusOK}
@@ -485,7 +521,7 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 		case res := <-ch:
 			if res.Err != nil {
 				// Defensive: the flight fn never returns an error today.
-				next.ServeHTTP(w, r)
+				bypass(w, r)
 				return
 			}
 			e := res.Val.(*entry)
@@ -493,12 +529,17 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 				// The anonymous answer under-represents an allowlisted
 				// viewer (hidden tournament preview): retry with their own
 				// identity rather than serving them an anonymous 404/error.
-				next.ServeHTTP(w, r)
+				if leader {
+					next.ServeHTTP(w, r) // already reported as a miss
+				} else {
+					bypass(w, r)
+				}
 				return
 			}
 			label := "MISS"
-			if res.Shared {
+			if !leader {
 				label = "COALESCED"
+				c.onResult(r.Pattern, "coalesced")
 			}
 			// The leader's own answer keeps upstream's encoding; its
 			// waiters, like hits, may take the stored gzip copy.
@@ -654,9 +695,10 @@ func patternsFor(resources []string) []string {
 // Broadcast implements the events.Broadcaster shape so the cache rides the
 // existing realtime subscription (events.Fanout(hub, cache)).
 //
-// Three topic shapes are consumed, each reaching only its own scope:
+// Four topic shapes are consumed, each reaching only its own scope:
 //   - tournament:{id}:invalidation drops that tournament's entries for the
 //     frame's stale resources (see resources.go);
+//   - workspace:{id}:invalidation does the same for that workspace's entries;
 //   - draft:{session_id}:board drops that session's board entries;
 //   - draft:{session_id}:chat drops that session's chat entries.
 //
@@ -665,8 +707,8 @@ func patternsFor(resources []string) []string {
 // previous rail let a reason-less draft frame drop the whole tournament,
 // twice per pick, at peak spectating. Every other domain topic (:bracket,
 // :balancer, :streams, :map-veto, ...) carries data for the UI and is
-// ignored; workspace/user invalidations are ignored too, as this cache
-// stores nothing of theirs.
+// ignored; user invalidations are ignored too, as this cache stores nothing
+// of theirs.
 func (c *Cache) Broadcast(topic string, payload []byte) {
 	if c == nil {
 		return
@@ -680,6 +722,8 @@ func (c *Cache) Broadcast(topic string, payload []byte) {
 	switch family + ":" + sub {
 	case "tournament:invalidation":
 		s.kind = ScopeTournament
+	case "workspace:invalidation":
+		s.kind = ScopeWorkspace
 	case "draft:board":
 		s.kind = ScopeDraftBoard
 	case "draft:chat":
@@ -691,8 +735,11 @@ func (c *Cache) Broadcast(topic string, payload []byte) {
 		return
 	}
 	var patterns []string
-	if s.kind == ScopeTournament {
+	if s.kind == ScopeTournament || s.kind == ScopeWorkspace {
 		patterns = patternsFor(eventResources(payload))
+		if patterns != nil && len(patterns) == 0 {
+			return // nothing here depends on it (workspace.logs, ...): do not fence fills in flight either
+		}
 	}
 	if n := c.invalidate(s, patterns); n > 0 {
 		c.log.Debug("response cache invalidated", "topic", topic, "entries", n)

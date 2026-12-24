@@ -31,6 +31,8 @@ function readiness(overrides: Partial<TournamentReadiness> = {}): TournamentRead
     duel_encounters_with_logs: 0,
     logs_used: false,
     standings_recalc_pending: false,
+    pregame_configured: true,
+    pregame_rounds_blocked: 0,
     registration_form_configured: true,
     registrations_pending: 1,
     registrations_approved: 3,
@@ -73,7 +75,9 @@ const SETUP_MASKED: Partial<TournamentReadiness> = {
   duel_encounters_total: null,
   duel_encounters_with_logs: null,
   logs_used: null,
-  standings_recalc_pending: null
+  standings_recalc_pending: null,
+  pregame_configured: null,
+  pregame_rounds_blocked: null
 };
 
 function ctx(overrides: Partial<ChecklistContext> = {}): ChecklistContext {
@@ -108,7 +112,7 @@ describe("buildChecklist", () => {
   });
 
   it("each status shows only the items whose window it is in", () => {
-    expect(keys(at("announcement"))).toEqual(["schedule", "grid", "registration_form", "stages"]);
+    expect(keys(at("announcement"))).toEqual(["schedule", "grid", "registration_form", "stages", "pregame"]);
     expect(keys(at("live"))).toEqual([
       "schedule",
       "grid",
@@ -120,6 +124,7 @@ describe("buildChecklist", () => {
       "balance_saved",
       "balance_exported",
       "stages",
+      "pregame",
       "slots",
       "bracket",
       "results",
@@ -186,6 +191,22 @@ describe("buildChecklist", () => {
     expect(state("running")).toBe("todo");
     expect(state("partial")).toBe("warn");
     expect(state("failed")).toBe("warn");
+  });
+
+  it("maps and bans ask for rules first, then name the rounds that would not open", () => {
+    const missing = byKey(at("live", { pregame_configured: false, pregame_rounds_blocked: 8 }), "pregame");
+    expect(missing.state).toBe("todo");
+    expect(missing.detail).toBeUndefined();
+    expect(missing.href).toBe("/admin/tournaments/7/settings/pre-game");
+
+    const blocked = byKey(at("live", { pregame_configured: true, pregame_rounds_blocked: 2 }), "pregame");
+    expect(blocked.state).toBe("warn");
+    expect(blocked.detail).toBe("2 rounds will not open");
+
+    expect(byKey(at("live"), "pregame").state).toBe("done");
+    // Asked about nowhere it cannot be answered: a dashboard card, or a viewer without access.
+    expect(keys(at("live", { pregame_configured: null, pregame_rounds_blocked: null }))).not.toContain("pregame");
+    expect(byKey(at("live", { results_disputed: null }), "pregame").state).toBe("no-access");
   });
 
   it("standings wait for a queued recalculation", () => {

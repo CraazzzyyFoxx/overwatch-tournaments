@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.17.0",
+    date: "2026-12-24",
+    title: {
+      ru: "Карты и баны на одной странице, сессии видны всем",
+      en: "Maps and bans on one page, sessions open to everyone"
+    }
+  },
+  {
     version: "2.16.0",
     date: "2026-12-24",
     title: {

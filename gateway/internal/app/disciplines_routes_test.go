@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
+	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
 )
 
 type captureCaller struct {
@@ -52,7 +53,7 @@ func workspaceQuery(t *testing.T, c *captureCaller) []any {
 	return got
 }
 
-func TestDisciplineRoutesReachTheirQueuesAndAreNeverCached(t *testing.T) {
+func TestDisciplineRoutesReachTheirQueuesAndAreCachedForGuestsOnly(t *testing.T) {
 	for target, queue := range map[string]string{
 		"/api/v1/disciplines?workspace_id=all":              "rpc.app.disciplines.list",
 		"/api/v1/disciplines/lol/metadata?workspace_id=all": "rpc.app.disciplines.metadata",
@@ -65,9 +66,10 @@ func TestDisciplineRoutesReachTheirQueuesAndAreNeverCached(t *testing.T) {
 	if c := getDiscipline(t, nil, "/api/v1/disciplines/lol/metadata?workspace_id=all"); c.body["discipline"] != "lol" {
 		t.Errorf("path discipline not forwarded: %v", c.body)
 	}
-	for pattern := range PublicCacheableReads {
-		if pattern == "/api/v1/disciplines" || pattern == "/api/v1/disciplines/{discipline}/metadata" {
-			t.Errorf("%s must not be gateway-cached", pattern)
+	// A hidden community answers its members only, and hiding one is announced as workspace.detail.
+	for _, pattern := range []string{"/api/v1/disciplines", "/api/v1/disciplines/{discipline}/metadata"} {
+		if rule := PublicCacheableReads[pattern]; rule.AuthedRead || rule.Scope != respcache.ScopeWorkspace {
+			t.Errorf("%s: AuthedRead=%v Scope=%v, want a guest-only entry of the workspace scope", pattern, rule.AuthedRead, rule.Scope)
 		}
 	}
 }

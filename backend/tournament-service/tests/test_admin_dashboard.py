@@ -643,8 +643,10 @@ def test_card_readiness_is_the_checklist_of_its_tournament(db_session) -> None:
     pairs, ids = asyncio.run(go())
 
     assert len(pairs) == 2 * len(grants)
+    # The pre-game check plays the rules of every round: a dashboard of cards leaves it out.
+    not_on_a_card = {"pregame_configured": None, "pregame_rounds_blocked": None}
     for card_readiness, checklist in pairs:
-        assert card_readiness == checklist
+        assert card_readiness == checklist.model_copy(update=not_on_a_card)
     # Not two empty checklists agreeing: every group carries data, and the two cards carry different data.
     full = {card_readiness.tournament_id: card_readiness for card_readiness, _ in pairs[:2]}
     registration, live = full[ids["registration"]], full[ids["live"]]

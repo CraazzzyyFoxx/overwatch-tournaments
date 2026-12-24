@@ -25,6 +25,7 @@ from shared.services.division_grid import cache as division_grid_cache
 from shared.services.division_grid.access import get_workspace_source_version_ids
 from shared.services.division_grid.provisioning import create_workspace_grid
 from shared.services.ontology import assert_discipline_enabled
+from shared.services.realtime import Resource, Scope, emit
 from src import schemas
 from src.domain.division_grid import automap
 
@@ -557,6 +558,11 @@ class DivisionGridService:
         session.expire(version, ["tiers"])
         updated = await self.get_version(session, version_id)
         division_grid_cache.invalidate_after_commit(session, division_grid_cache.invalidate_grid_version, version_id)
+        if updated.grid.workspace_id is not None:
+            # The public workspace row embeds its default version's tiers.
+            await emit(
+                session, scope=Scope.workspace(updated.grid.workspace_id), invalidates=[Resource.WORKSPACE_DETAIL]
+            )
         return updated
 
     async def clone_version(

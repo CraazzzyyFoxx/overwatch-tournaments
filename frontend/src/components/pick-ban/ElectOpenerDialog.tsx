@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Shuffle } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -15,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "@craazzzyyfoxx/admin-kit/ui/alert-dialog";
 import { notify } from "@/lib/notify";
-import pickBanService from "@/services/pickBan.service";
+import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind } from "@/types/tournament.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import type { PickBanSeat } from "./pick-ban-model";
@@ -27,6 +27,7 @@ interface ElectOpenerDialogProps {
   /** The participations that may open the round, in slot order. */
   seats: PickBanSeat[];
   queryKey: unknown[];
+  trialControls?: ReactNode;
 }
 
 /**
@@ -34,9 +35,10 @@ interface ElectOpenerDialogProps {
  * true (`first_ban_rotation: result_loser_choice`). The backend enforces who
  * may submit this — `open` alone gates VISIBILITY, not authorization.
  */
-export function ElectOpenerDialog({ kind, encounterId, open, seats, queryKey }: Readonly<ElectOpenerDialogProps>) {
+export function ElectOpenerDialog({ kind, encounterId, open, seats, queryKey, trialControls }: Readonly<ElectOpenerDialogProps>) {
   const t = useTranslations("pickBan.room");
   const queryClient = useQueryClient();
+  const pickBanService = usePickBanApi();
   const [choice, setChoice] = useState<number | null>(null);
 
   const mutation = useMutation({
@@ -50,7 +52,11 @@ export function ElectOpenerDialog({ kind, encounterId, open, seats, queryKey }: 
 
   return (
     <AlertDialog open={open}>
-      <AlertDialogContent>
+      <AlertDialogContent
+        // The trial adds two buttons to the row.
+        className={trialControls ? "max-w-xl" : undefined}
+        onEscapeKeyDown={trialControls ? (event) => event.preventDefault() : undefined}
+      >
         <AlertDialogHeader>
           <AlertDialogTitle className="flex items-center gap-2">
             <Shuffle className="h-5 w-5" aria-hidden />
@@ -71,6 +77,7 @@ export function ElectOpenerDialog({ kind, encounterId, open, seats, queryKey }: 
           ))}
         </div>
         <AlertDialogFooter>
+          {trialControls}
           <Button
             disabled={choice == null || mutation.isPending}
             onClick={() => {

@@ -1,5 +1,5 @@
 """``rpc.app.users.me_set_stream_visibility`` — the self-service stream veto — and its sibling
-``me_set_sessions_visibility``, which shows the caller's play sessions and is off by default.
+``me_set_sessions_visibility``, the same veto on the caller's play sessions.
 
 Three things fail silently if they drift, so each is pinned here:
 
@@ -159,10 +159,9 @@ def test_an_api_key_cannot_show_the_sessions_of_whoever_made_it():
     assert (exc.value.status_code, player.sessions_visible) == (403, False)
 
 
-def test_play_sessions_are_private_until_their_player_shows_them():
-    """The opposite direction of the stream flag: whatever fails to populate it must read as hidden."""
-    assert UserService.to_read(models.User(id=7, name="Alice"), []).sessions_visible is False
-    assert schemas.UserRead(id=0, name="").sessions_visible is False
+def test_play_sessions_are_public_until_their_player_hides_them():
+    assert UserService.to_read(models.User(id=7, name="Alice"), []).sessions_visible is True
+    assert UserService.to_read(models.User(id=7, name="Alice", sessions_visible=False), []).sessions_visible is False
     with pytest.raises(ValidationError):
         schemas.SessionsVisibilityUpdate.model_validate({})
 

@@ -185,7 +185,7 @@ async def _own_player(session: AsyncSession, user: AuthUser | None) -> int | Non
 
 
 async def play_days(session: AsyncSession, user: AuthUser | None, data: dict[str, Any]) -> object:
-    # GET /users/{user_id}/play-days: the player themselves, or anybody once the player shows their sessions. The
+    # GET /users/{user_id}/play-days: the player themselves, or anybody unless the player hid their sessions. The
     # Discord bot names no player: the caller's own.
     own_id = await _own_player(session, user)
     user_id = own_id if data.get("id") is None else c.require_id(data)

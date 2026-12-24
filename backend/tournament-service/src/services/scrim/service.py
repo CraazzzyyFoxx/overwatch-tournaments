@@ -42,7 +42,7 @@ from shared.core.enums import (
 from shared.core.errors import ApiExc
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.encounter_scoring import WINS_END_FORMULA
-from shared.domain.pick_ban_config import has_pool
+from shared.domain.pick_ban_config import closes, has_pool
 from shared.models.tournament.pick_ban import (
     PickBanConfig,
     PickBanConfigItem,
@@ -431,7 +431,7 @@ class ScrimService:
                     stage_id=pool.get("stage_id"),
                     round=pool.get("round"),
                 )
-                if resolved is not None:
+                if resolved is not None and not closes(resolved):
                     configs.append(_clone_config(resolved, tournament_id=tournament_id, stage_id=stage_id))
             if not configs:
                 raise HTTPException(
@@ -662,6 +662,11 @@ class ScrimService:
                 detail = (
                     f"That {kind.value} pool has no candidates configured — it is a rules template. "
                     "Pick a different round, or author the pool at that scope."
+                )
+            elif reason == pick_ban.slot_count_mismatch and not slots:
+                detail = (
+                    f"That pool holds too few maps for a best-of-{best_of}: a played map does not return. "
+                    "Lower best_of or copy a round with more maps."
                 )
             elif reason == pick_ban.slot_count_mismatch:
                 detail = (

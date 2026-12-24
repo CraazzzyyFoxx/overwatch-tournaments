@@ -18,7 +18,12 @@ import type {
 } from "@/disciplines/types";
 import { seatsBySlot, type Duel } from "@/lib/encounter/seats";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
-import type { PickBanEntry, PickBanGame, PickBanKind, PickBanState } from "@/types/tournament.types";
+import type {
+  PickBanEntry,
+  PickBanGame,
+  PickBanKind,
+  PickBanState
+} from "@/types/tournament.types";
 
 type ItemLookup = Record<number, PickBanItemLike | undefined>;
 
@@ -76,7 +81,7 @@ export interface PregameLoopState {
  * nobody scored.
  */
 export function derivePregameLoop(
-  encounter: Encounter,
+  encounter: Pick<Encounter, "teams" | "best_of">,
   mapState: PickBanState,
   heroState: PickBanState
 ): PregameLoopState {
@@ -99,7 +104,8 @@ export function derivePregameLoop(
   // waiting on captains, never a per-kind state.
   const teams = seatsBySlot(encounter.teams);
   const readiness = mapState.readiness;
-  const everyoneReady = teams.length > 0 && teams.every((seat) => readiness[String(seat.id)] === true);
+  const everyoneReady =
+    teams.length > 0 && teams.every((seat) => readiness[String(seat.id)] === true);
   const waitingOnReadiness =
     !everyoneReady &&
     (["map", "hero"] as PickBanKind[]).some(
@@ -119,7 +125,9 @@ export function derivePregameLoop(
   const pendingIndex = seriesMaps.findIndex((_, index) => !settledAt(index + 1));
   const pendingMap = pendingIndex === -1 ? null : seriesMaps[pendingIndex];
   const pendingRound = pendingIndex === -1 ? null : pendingIndex + 1;
-  const mapPhaseOpen = mapApplies && !(mapState.session != null && mapState.is_complete);
+  const mapPhaseOpen =
+    mapApplies &&
+    !(mapState.session != null && mapState.is_complete && !mapState.session.awaiting_choice);
   // A hero round counts as settled only when it is the round of the map now
   // awaiting its result: a stale `is_complete` from the PREVIOUS round would
   // otherwise skip this map's bans in the window between its pick and the
@@ -132,6 +140,7 @@ export function derivePregameLoop(
     !(
       heroState.session != null &&
       heroState.is_complete &&
+      !heroState.session.awaiting_choice &&
       (pendingRound == null || (heroRound ?? 0) >= pendingRound)
     );
 
@@ -302,20 +311,23 @@ export function buildHeroRounds(
   characterClasses: readonly string[] = []
 ): PregameCharacterRound[] {
   return (
-    state.pool.some((entry) => entry.round != null)
-      ? series.map((map) => ({
-          ...heroBoardForRound(state, map.round, heroesById, heroName, characterClasses),
-          mapName: map.name,
-          mapItem: map.item
-        }))
-      : [
-          {
-            ...heroBoardForRound(state, null, heroesById, heroName, characterClasses),
-            mapName: null,
-            mapItem: undefined
-          }
-        ]
-    // A map whose only bans were rolled by the engine has no team column to
-    // show and still has a lobby to set up.
-  ).filter((block) => block.actions.length > 0 || block.banned.length > 0);
+    (
+      state.pool.some((entry) => entry.round != null)
+        ? series.map((map) => ({
+            ...heroBoardForRound(state, map.round, heroesById, heroName, characterClasses),
+            mapName: map.name,
+            mapItem: map.item
+          }))
+        : [
+            {
+              ...heroBoardForRound(state, null, heroesById, heroName, characterClasses),
+              mapName: null,
+              mapItem: undefined
+            }
+          ]
+    )
+      // A map whose only bans were rolled by the engine has no team column to
+      // show and still has a lobby to set up.
+      .filter((block) => block.actions.length > 0 || block.banned.length > 0)
+  );
 }

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from typing import Any, Literal
 
 ConditionContext = Literal["round", "item", "pool"]
@@ -21,7 +22,6 @@ ParamKind = Literal["enum", "int", "bool", "item_list", "group_list", "group"]
 #: discipline's: its module's ``character_classes`` for characters, its mode slugs for maps.
 
 MAX_TREE_DEPTH = 20
-MAX_TREE_NODES = 200
 
 
 def normalize_group(value: object) -> str | None:
@@ -142,7 +142,7 @@ class AppliedItem:
     member: int | None = None
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class History:
     """Applied items the relative leaves read. ``current_step_index`` is
     excluded from every answer: a step never sees its own submissions, so a
@@ -150,6 +150,17 @@ class History:
 
     items: tuple[AppliedItem, ...] = ()
     current_step_index: int | None = None
+
+    @cached_property
+    def _by_item(self) -> dict[int, list[AppliedItem]]:
+        index: dict[int, list[AppliedItem]] = {}
+        for applied in self.items:
+            index.setdefault(applied.item_id, []).append(applied)
+        return index
+
+    @cached_property
+    def _group_answers(self) -> dict[tuple[Any, ...], bool]:
+        return {}
 
     def contains(
         self,
@@ -164,8 +175,8 @@ class History:
     ) -> bool:
         """``previous_round`` looks back ``rounds`` maps (default 1): a ban on map r with ``rounds=2`` still
         counts on maps r+1 and r+2."""
-        for applied in self.items:
-            if applied.item_id != item_id or applied.action not in actions:
+        for applied in self._by_item.get(item_id, ()):
+            if applied.action not in actions:
                 continue
             if self.current_step_index is not None and applied.step_index == self.current_step_index:
                 continue
@@ -181,6 +192,17 @@ class History:
                 continue
             return True
         return False
+
+    def contains_group(self, group: str, groups: Mapping[int, str | None], **question: Any) -> bool:
+        """:meth:`contains` for any item of ``group``. Asked once per item of a pool and answered once per group:
+        ``groups`` is the one mapping of the room this history belongs to."""
+        key = (group, *question.values())
+        if key not in self._group_answers:
+            self._group_answers[key] = any(
+                normalize_group(groups.get(item_id)) == group and self.contains(item_id=item_id, **question)
+                for item_id in self._by_item
+            )
+        return self._group_answers[key]
 
 
 @dataclass(frozen=True, slots=True)
@@ -256,7 +278,7 @@ def _is_last_map(params: Mapping[str, Any], ctx: RoundCtx) -> bool:
 
 @leaf(type="item_in", contexts=("item", "pool"), params=(ParamSpec("item_ids", "item_list"),))
 def _item_in(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
-    return ctx.item_id in set(params.get("item_ids") or ())
+    return ctx.item_id in (params.get("item_ids") or ())
 
 
 @leaf(type="item_group", contexts=("item", "pool"), params=(ParamSpec("groups", "group_list"),))
@@ -302,25 +324,32 @@ def _picked_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
     )
 
 
-@leaf(type="group_picked_by", contexts=("item", "pool"), params=(_BY, _SCOPE, _ROUNDS), relative=True)
-def _group_picked_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
-    """An item of this item's group (a map's gamemode) was already picked or decided."""
+def _group_in_history(params: Mapping[str, Any], ctx: ItemCtx, actions: tuple[str, ...]) -> bool:
     group = normalize_group(ctx.group)
     if group is None:
         return False
-    return any(
-        normalize_group(ctx.groups.get(applied.item_id)) == group
-        and ctx.history.contains(
-            item_id=applied.item_id,
-            actions=("pick", "decider"),
-            by=str(params["by"]),
-            actor=ctx.actor,
-            scope=str(params["scope"]),
-            round=ctx.round,
-            rounds=params.get("rounds"),
-        )
-        for applied in ctx.history.items
+    return ctx.history.contains_group(
+        group,
+        ctx.groups,
+        actions=actions,
+        by=str(params["by"]),
+        actor=ctx.actor,
+        scope=str(params["scope"]),
+        round=ctx.round,
+        rounds=params.get("rounds"),
     )
+
+
+@leaf(type="group_banned_by", contexts=("item", "pool"), params=(_BY, _SCOPE, _ROUNDS), relative=True)
+def _group_banned_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
+    """An item of this item's group (a character's class) was already banned."""
+    return _group_in_history(params, ctx, ("ban",))
+
+
+@leaf(type="group_picked_by", contexts=("item", "pool"), params=(_BY, _SCOPE, _ROUNDS), relative=True)
+def _group_picked_by(params: Mapping[str, Any], ctx: ItemCtx) -> bool:
+    """An item of this item's group (a map's gamemode) was already picked or decided."""
+    return _group_in_history(params, ctx, ("pick", "decider"))
 
 
 # ── constraints ─────────────────────────────────────────────────────────────

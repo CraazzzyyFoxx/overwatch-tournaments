@@ -141,9 +141,9 @@ HERO_ANTI_ONE_TRICK: dict[str, Any] = {
     ],
 }
 
-#: Map 1: the sides ban in turn until one map is left, and that map is played. Every later map: the previous game's
-#: loser picks it, never on a gamemode the series already played. Map-1 bans last that map only.
-MAP_VETO_LOSER_PICKS_NEW_MODE: dict[str, Any] = {
+#: Map 1: the opener picks it. Every later map: the previous game's loser picks it, never on a gamemode the series
+#: already played.
+MAP_LOSER_PICKS_NEW_MODE: dict[str, Any] = {
     "version": 2,
     "timer_seconds": 60,
     "on_timeout": "random_fill",
@@ -153,8 +153,8 @@ MAP_VETO_LOSER_PICKS_NEW_MODE: dict[str, Any] = {
             "name": None,
             "when": {"type": "map_index", "params": {"op": "==", "value": 1}},
             "pool_filter": {},
-            "generator": "slot_veto",
-            "steps": [],
+            "generator": None,
+            "steps": [{"id": "pick_first", "action": "pick", "actors": "first"}],
         },
         {
             "id": "next_maps",
@@ -173,7 +173,7 @@ PRESETS: tuple[Preset, ...] = (
     Preset("hero_blind_2", "hero", ("pool",), parse_ruleset(HERO_BLIND_2)),
     Preset("hero_role_bans", "hero", ("pool",), parse_ruleset(HERO_ROLE_BANS)),
     Preset("hero_anti_one_trick", "hero", ("pool",), parse_ruleset(HERO_ANTI_ONE_TRICK)),
-    Preset("map_veto_loser_new_mode", "map", ("progressive",), parse_ruleset(MAP_VETO_LOSER_PICKS_NEW_MODE)),
+    Preset("map_loser_new_mode", "map", ("progressive",), parse_ruleset(MAP_LOSER_PICKS_NEW_MODE)),
 )
 
 

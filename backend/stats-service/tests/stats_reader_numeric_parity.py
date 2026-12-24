@@ -484,13 +484,13 @@ def _accept_p6_achievement_wire(actual):
     ``hero_id``/``hero`` became ``discipline``/``entity_id``/``entity`` (the catalog entity DTO). The golden stays
     untouched on disk; the native payload is rewritten into the P3 spelling only after proving the rule is an
     Overwatch rule and rebuilding the frozen ``hero`` object field by field from the entity, so a wrong entity,
-    class or colour still fails the exact comparison. A user's switch is dropped only while it is off, as seeded.
+    class or colour still fails the exact comparison. A user's switch is dropped only while it is on, as seeded.
     """
 
     def walk(node):
         if isinstance(node, dict):
             if "sessions_visible" in node:
-                assert node.pop("sessions_visible") is False
+                assert node.pop("sessions_visible") is True
             if {"entity_id", "entity", "discipline", "rarity"} <= node.keys():
                 assert node.pop("discipline") == "overwatch"
                 node["hero_id"] = node.pop("entity_id")

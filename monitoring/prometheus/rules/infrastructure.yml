@@ -13,6 +13,20 @@ groups:
           summary: "Scrape target {{ $labels.job }} is down"
           description: "Prometheus has not been able to scrape {{ $labels.job }} ({{ $labels.instance }}) for 3 minutes."
 
+      # The replicated services are discovered from running containers
+      # (monitoring/alloy/moscow.alloy): with none running there is no `up` to
+      # be 0. ProdTelemetryAbsent speaks for the whole host being gone.
+      - alert: ReplicatedServiceAbsent
+        expr: |
+          (absent(up{job="stats-svc"}) or absent(up{job="tournament-svc"}) or absent(up{job="identity-svc"}))
+          and on() up{job="node"} == 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No running replica of {{ $labels.job }}"
+          description: "Alloy has found no {{ $labels.job }} container on the production host for 3 minutes."
+
   - name: host
     interval: 30s
     rules:

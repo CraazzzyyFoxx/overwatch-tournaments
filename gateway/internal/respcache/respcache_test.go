@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -422,7 +423,7 @@ func TestBroadcastTopicRouting(t *testing.T) {
 		"tournament:72:streams",
 		"encounter:72:map-veto",
 		"workspace:1:logs",
-		"workspace:1:invalidation", // parses, but nothing of a workspace is cached here
+		"workspace:72:invalidation", // the same number, another scope
 		"tournament:xx:invalidation",
 	}
 	for _, topic := range ignored {
@@ -444,6 +445,39 @@ func TestBroadcastTopicRouting(t *testing.T) {
 // invalidationFrame builds the literal frame published to Redis for a
 // cache.invalidated event (shared/services/realtime/emit.py): the stale
 // resources sit at .event.data.resources.
+// A community's public row and its games are cached until workspace.detail;
+// the workspace's other signals (a parsed log, a mix roster) leave them alone,
+// and the global view has no workspace that could drop it.
+func TestWorkspaceScopeDropsOnItsDetailOnly(t *testing.T) {
+	c := testCache(t)
+	var calls atomic.Int64
+	row := c.Wrap(upstream(&calls), Rule{Extract: FromPathValue("id"), Scope: ScopeWorkspace})
+	games := c.Wrap(upstream(&calls), Rule{Extract: FromWorkspaceQuery(), Scope: ScopeWorkspace})
+	state := func() [3]string {
+		return [3]string{
+			doGet(row, "/api/v1/workspaces/72", "").Header().Get("X-Cache"),
+			doGet(games, "/api/v1/disciplines?workspace_id=72", "").Header().Get("X-Cache"),
+			doGet(games, "/api/v1/disciplines?workspace_id=all", "").Header().Get("X-Cache"),
+		}
+	}
+	state()
+
+	hits := [3]string{"HIT", "HIT", "HIT"}
+	c.Broadcast("workspace:72:invalidation", invalidationFrame("workspace.logs", "workspace.pickup_mix"))
+	c.Broadcast("workspace:7:invalidation", invalidationFrame("workspace.detail"))
+	c.Broadcast("tournament:72:invalidation", invalidationFrame("tournament.structure"))
+	if got := state(); got != hits {
+		t.Fatalf("unrelated signals dropped entries: %v", got)
+	}
+	c.Broadcast("workspace:72:invalidation", invalidationFrame("workspace.logs", "workspace.detail"))
+	if got, want := state(), [3]string{"MISS", "MISS", "HIT"}; got != want {
+		t.Fatalf("after workspace.detail: %v, want %v", got, want)
+	}
+	if rec := doGet(games, "/api/v1/disciplines?workspace_id=x", ""); rec.Header().Get("X-Cache") != "" {
+		t.Fatal("a malformed workspace_id must not be cached")
+	}
+}
+
 func invalidationFrame(resources ...string) []byte {
 	quoted := make([]string, 0, len(resources))
 	for _, resource := range resources {
@@ -859,11 +893,62 @@ func TestLRUBound(t *testing.T) {
 	}
 }
 
+// Every way a cached route answers is reported once, under its mux pattern.
+func TestResultsAreReportedPerRoute(t *testing.T) {
+	var calls atomic.Int64
+	got := map[string]int{}
+	c := testCache(t).OnResult(func(pattern, result string) { got[pattern+" "+result]++ })
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/v1/tournaments/{id}", c.Wrap(upstream(&calls), Rule{Extract: FromPathValue("id")}))
+
+	doGet(mux, "/api/v1/tournaments/72", "")
+	doGet(mux, "/api/v1/tournaments/72", "")
+	doGet(mux, "/api/v1/tournaments/72", "")
+	doGet(mux, "/api/v1/tournaments/72", "Bearer tok")
+
+	const route = "GET /api/v1/tournaments/{id} "
+	want := map[string]int{route + "miss": 1, route + "hit": 2, route + "bypass": 1}
+	if !maps.Equal(got, want) {
+		t.Fatalf("results = %v, want %v", got, want)
+	}
+	if reached := got[route+"miss"] + got[route+"bypass"]; int64(reached) != calls.Load() {
+		t.Fatalf("miss+bypass = %d, upstream calls = %d", reached, calls.Load())
+	}
+}
+
+// A viewer whose anonymous answer is a 404 costs two calls but is one request.
+func TestRetryWithOwnIdentityIsReportedOnce(t *testing.T) {
+	var calls atomic.Int64
+	var got []string
+	c := testCache(t).OnResult(func(_, result string) { got = append(got, result) })
+	h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}), Rule{Extract: FromPathValue("id"), AuthedRead: true})
+
+	rec := doGet(h, "/api/v1/tournaments/72", "Bearer tok")
+
+	if rec.Code != http.StatusOK || calls.Load() != 2 {
+		t.Fatalf("status %d after %d calls, want 200 after 2", rec.Code, calls.Load())
+	}
+	if len(got) != 1 || got[0] != "miss" {
+		t.Fatalf("results = %v, want one miss", got)
+	}
+}
+
 // Herd collapse: N concurrent misses for one key -> exactly one upstream call.
 func TestSingleflightCollapsesConcurrentMisses(t *testing.T) {
-	var calls atomic.Int64
+	var calls, misses, saved atomic.Int64
 	release := make(chan struct{})
-	c := testCache(t)
+	c := testCache(t).OnResult(func(_, result string) {
+		if result == "miss" {
+			misses.Add(1)
+		} else {
+			saved.Add(1)
+		}
+	})
 	h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		<-release
@@ -896,6 +981,9 @@ func TestSingleflightCollapsesConcurrentMisses(t *testing.T) {
 
 	if calls.Load() != 1 {
 		t.Fatalf("upstream calls = %d, want 1 (herd not collapsed)", calls.Load())
+	}
+	if misses.Load() != 1 || saved.Load() != n-1 {
+		t.Fatalf("reported %d misses and %d saved calls, want 1 and %d", misses.Load(), saved.Load(), n-1)
 	}
 	for i, rec := range results {
 		if rec.Code != http.StatusOK || rec.Body.String() != `{}` {

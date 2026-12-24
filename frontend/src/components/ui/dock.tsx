@@ -71,8 +71,6 @@ export interface DockProps {
   actions?: ReactNode;
   /** Level of the panel's title heading, after the page's outline. Defaults to 2. */
   headingLevel?: 2 | 3 | 4;
-  /** Open on mount. A dock that replaced an in-flow panel wants this. Ignored when `open` is given. */
-  defaultOpen?: boolean;
   /**
    * Controlled open state, for an owner that opens or folds this dock from
    * outside (one player at a time across two docks). Omit for the dock's own.
@@ -116,13 +114,12 @@ export function Dock({
   badge,
   actions,
   headingLevel = 2,
-  defaultOpen = false,
   open,
   onOpenChange,
   className,
   children
 }: Readonly<DockProps>) {
-  const [uncontrolledOpen, setUncontrolledOpen] = useState(defaultOpen);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
   const isControlled = open !== undefined;
   const isOpen = isControlled ? open : uncontrolledOpen;
   // `useSyncExternalStore` rather than a mount effect: React reads the SERVER
@@ -187,7 +184,7 @@ export function Dock({
         onClick={() => toggle(true)}
         className={cn(
           floatingGlassClass,
-          "inline-flex h-10 items-center justify-center gap-2 px-3.5 text-sm font-medium text-[color:var(--aqt-fg)] transition-colors duration-150 hover:border-[color:var(--aqt-teal)] hover:text-[color:var(--aqt-teal)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-md:size-11 max-md:px-0 [&_svg]:size-4 [&_svg]:shrink-0"
+          "relative inline-flex h-10 items-center justify-center gap-2 px-3.5 text-sm font-medium text-[color:var(--aqt-fg)] transition-colors duration-150 hover:border-[color:var(--aqt-teal)] hover:text-[color:var(--aqt-teal)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-md:size-11 max-md:px-0 [&_svg]:size-4 [&_svg]:shrink-0"
         )}
       >
         <span className="text-[color:var(--aqt-teal)]">{icon}</span>

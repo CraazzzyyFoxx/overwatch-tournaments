@@ -10,7 +10,8 @@ from __future__ import annotations
 
 import asyncio
 import importlib
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import sqlalchemy as sa
@@ -20,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.util.concurrency import greenlet_spawn
 
 from shared.models.platform.realtime import WorkspaceEvent
+from shared.repository import WorkspaceRepository
 from shared.services.cache_generations import versioned
 from shared.services.realtime import DomainEvent, Resource, Scope, emit, resource_generation
 from shared.services.realtime.emit import INVALIDATION_EVENT_TYPE
@@ -88,6 +90,21 @@ def test_invalidations_for_one_scope_merge_into_one_event(session: Session) -> N
     assert rows[0].topic == "tournament:42:invalidation"
     assert rows[0].event_type == INVALIDATION_EVENT_TYPE
     assert rows[0].payload["resources"] == ["tournament.standings", "tournament.teams"]
+
+
+def test_every_workspace_row_write_announces_it(session: Session) -> None:
+    # The gateway serves the public row from its cache until told: a write that stays silent shows the admin who
+    # just saved it their old values.
+    async_session = SimpleNamespace(sync_session=session, flush=AsyncMock(), delete=AsyncMock())
+    repository = WorkspaceRepository()
+    asyncio.run(repository.update_fields(async_session, SimpleNamespace(id=7), {"name": "New"}))
+    asyncio.run(repository.delete(async_session, SimpleNamespace(id=8)))
+    session.commit()
+
+    assert [(row.topic, row.payload["resources"]) for row in _rows(session)] == [
+        ("workspace:7:invalidation", ["workspace.detail"]),
+        ("workspace:8:invalidation", ["workspace.detail"]),
+    ]
 
 
 def test_clean_session_still_persists(session: Session) -> None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 import sqlalchemy as sa
@@ -39,6 +39,12 @@ class PickBanConfigRepository(BaseRepository[models.PickBanConfig]):
     def __init__(self) -> None:
         super().__init__(models.PickBanConfig)
 
+    async def delete_many(self, session: AsyncSession, configs: Iterable[models.PickBanConfig]) -> None:
+        """Through the ORM, so every row's pool goes with it by the ``delete-orphan`` cascade."""
+        for config in configs:
+            await session.delete(config)
+        await session.flush()
+
     async def find_for_stage_round(
         self,
         session: AsyncSession,
@@ -49,11 +55,13 @@ class PickBanConfigRepository(BaseRepository[models.PickBanConfig]):
         round: int | None,
         third_place: bool = False,
         options: Sequence[_AbstractLoad] | None = None,
+        populate_existing: bool = False,
     ) -> models.PickBanConfig | None:
         """Exact-scope lookup: the config bound to this (stage, round, third_place) triple.
 
         ``stage_id``/``round`` are matched with ``IS NULL`` semantics rather than
         ``= NULL`` so a tournament-wide config (both columns NULL) is findable.
+        ``populate_existing`` is :meth:`BaseRepository.get`'s.
         """
         query = self._apply_options(
             self.select().where(
@@ -67,6 +75,8 @@ class PickBanConfigRepository(BaseRepository[models.PickBanConfig]):
             ),
             options,
         )
+        if populate_existing:
+            query = query.execution_options(populate_existing=True)
         result = await session.execute(query)
         return result.unique().scalars().first()
 

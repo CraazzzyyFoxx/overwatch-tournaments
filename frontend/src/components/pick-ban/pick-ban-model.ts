@@ -34,7 +34,7 @@ import type { EncounterTeam } from "@/types/encounter.types";
 export const DRAFT_SAVE_DELAY_MS = 300;
 
 /** The character catalog's pick-ban kind. Its wire value (DB enum, realtime domain `pick-ban:hero`) is still `hero`. */
-export const CHARACTER_PICK_BAN_KIND: PickBanKind = "hero";
+export const CHARACTER_PICK_BAN_KIND = "hero" as const satisfies PickBanKind;
 
 /**
  * One participation of the room as its components name it: `id` is the
