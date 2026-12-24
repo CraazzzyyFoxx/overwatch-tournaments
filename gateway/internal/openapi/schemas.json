@@ -1635,7 +1635,7 @@
       "summary": "List my favorite players"
     },
     "rpc.app.users.me_set_sessions_visibility": {
-      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. Off until the player turns it on; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).",
+      "description": "Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service \u2014 the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. On until the player turns it off; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).",
       "request": {
         "array": false,
         "ref": "app.SessionsVisibilityUpdate"
@@ -5542,7 +5542,7 @@
       "summary": "Game account rank history"
     },
     "rpc.stats.rank.play_days": {
-      "description": "Permission: optional authentication; the player always reads their own days, anybody else gets 403 `sessions_private` until the player shows them (`sessions_visible`), and then only the game accounts of the public profile. What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.",
+      "description": "Permission: optional authentication; the player always reads their own days; anybody else reads only the game accounts of the public profile, and gets 403 `sessions_private` once the player hides their sessions (`sessions_visible`). What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.",
       "query_params": [
         {
           "name": "day",
@@ -19065,7 +19065,7 @@
           "type": "string"
         },
         "sessions_visible": {
-          "default": false,
+          "default": true,
           "title": "Sessions Visible",
           "type": "boolean"
         },
@@ -41317,7 +41317,7 @@
           "type": "string"
         },
         "sessions_visible": {
-          "default": false,
+          "default": true,
           "title": "Sessions Visible",
           "type": "boolean"
         },

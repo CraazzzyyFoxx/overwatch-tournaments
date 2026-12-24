@@ -475,8 +475,8 @@ async def play_days(
 ) -> schemas.PlayDaysResponse:
     """Five weeks of a player's days and one of them in full: ``day``, else the last one with play.
 
-    ``own`` is the player reading themselves. Anybody else reads only what the player opened, and of that only the
-    accounts on their public profile whose career is open now: the same rule as the career's.
+    ``own`` is the player reading themselves. Anybody else reads nothing once the player hid their sessions, and before
+    that only the accounts on their public profile whose career is open now: the same rule as the career's.
     """
     user = await _players.get(session, user_id)
     if user is None:

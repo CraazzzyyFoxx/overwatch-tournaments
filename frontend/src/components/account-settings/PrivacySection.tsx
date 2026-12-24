@@ -26,6 +26,7 @@ export default function PrivacySection() {
   // existed omit it entirely, and the backend default is "allowed" — the same
   // rule the per-account row applies to `visible_global`.
   const streamVisible = socialQuery.data?.stream_visible !== false;
+  const sessionsVisible = socialQuery.data?.sessions_visible !== false;
 
   // The endpoint answers with the refreshed user, so the switch state comes
   // straight from the server; revalidating busts the Next Data Cache so the
@@ -66,7 +67,7 @@ export default function PrivacySection() {
           <Switch
             id="sessions-visibility"
             aria-describedby={settingHintId("sessions-visibility")}
-            checked={socialQuery.data?.sessions_visible === true}
+            checked={sessionsVisible}
             disabled={disabled}
             onCheckedChange={(visible) => setVisibility.mutate({ kind: "sessions", visible })}
           />

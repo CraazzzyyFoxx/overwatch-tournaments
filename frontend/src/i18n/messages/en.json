@@ -1360,7 +1360,7 @@
     "sessionsVisibility": {
       "title": "Play sessions",
       "toggleLabel": "Show my sessions on my profile",
-      "toggleDesc": "Others will see the days and times you played, your scores and heroes."
+      "toggleDesc": "Others see the days and times you played, your scores and heroes. Turn this off to keep them to yourself."
     },
     "stream": {
       "title": "Live stream",
@@ -8203,7 +8203,7 @@
         },
         "sharing": {
           "title": "Who can see your information",
-          "body": "Your public profile (name, avatar, tournament history, and stats) is visible to anyone who can view the workspace it belongs to. Workspace administrators can see the membership and roles within their own workspace. We share account data with OAuth providers only to the extent needed to authenticate you, and we don't otherwise share it with third parties."
+          "body": "Your public profile (name, avatar, tournament history, and stats) is visible to anyone who can view the workspace it belongs to. If your career in Overwatch is public, we also work out from it when you played and how it went: these play sessions (days and times, scores, heroes) are part of your public profile until you turn off “Show my sessions on my profile” in the account settings. Workspace administrators can see the membership and roles within their own workspace. We share account data with OAuth providers only to the extent needed to authenticate you, and we don't otherwise share it with third parties."
         },
         "retention": {
           "title": "Retention",
