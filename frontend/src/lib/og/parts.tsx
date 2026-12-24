@@ -111,9 +111,9 @@ export function Stripe({ x, w, color }: { x: number; w: number; color: string })
 
 /** The platform's mark (`public/brand-mark.svg`) in the card's own colour. */
 export const Mark = ({ size, color }: { size: number; color: string }) => (
-  <svg width={size} height={size} viewBox="8 12 48 38">
-    <path d="M 14 44 L 14 30 L 32 30 L 32 18" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" opacity="0.6" />
-    <path d="M 50 44 L 50 30 L 32 30" fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+  <svg width={size} height={size} viewBox="4 19 54 38">
+    <path d="M 32 38.4 L 46.1 53.1 L 17.9 53.1 Z" fill={color} stroke={color} strokeWidth="3.2" strokeLinejoin="round" opacity="0.6" />
+    <path d="M 8.5 38.4 L 53.1 25.6" fill="none" stroke={color} strokeWidth="8.6" strokeLinecap="round" />
   </svg>
 );
 
