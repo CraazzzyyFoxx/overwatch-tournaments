@@ -264,6 +264,8 @@ def _alembic_upgrade() -> None:
         [sys.executable, "-m", "alembic", "upgrade", "head"],
         cwd=str(BACKEND_ROOT),
         check=True,
+        capture_output=True,
+        text=True,
         timeout=ALEMBIC_TIMEOUT,
         env=env,
     )
@@ -281,10 +283,14 @@ def _migrate_or_fail() -> None:
     try:
         _alembic_upgrade()
     except Exception as exc:  # noqa: BLE001 -- whatever stopped it, the schema is not the code's
+        output = exc.stderr if isinstance(exc, subprocess.CalledProcessError) else None
+        cause = "\n".join((output or str(exc)).strip().splitlines()[-5:])
+        # Only this database: the container holds others, and recreating it wipes them all (tmpfs).
         _broken_reason = (
-            f"the test database does not take the migrations: {exc}\n"
-            "If the migrations are fine, recreate it: "
-            "docker compose -f docker-compose.test.yml up -d --force-recreate --wait"
+            f"{EPHEMERAL_DB} does not take the migrations:\n{cause}\n"
+            "If the migrations are fine, recreate this one database: "
+            "docker compose -f docker-compose.test.yml exec postgres psql -U postgres "
+            f'-c "DROP DATABASE {EPHEMERAL_DB}" -c "CREATE DATABASE {EPHEMERAL_DB}"'
         )
         pytest.fail(_broken_reason, pytrace=False)
 

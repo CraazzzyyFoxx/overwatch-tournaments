@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -97,7 +98,7 @@ def test_a_database_that_refuses_the_migrations_fails_the_tests(
 
     def broken_upgrade() -> None:
         upgrades.append(1)
-        raise RuntimeError("no such index")
+        raise subprocess.CalledProcessError(255, ["alembic"], stderr="INFO context\nERROR no such index\n")
 
     monkeypatch.setattr("shared.testing.db._alembic_upgrade", broken_upgrade)
     for _ in range(2):
