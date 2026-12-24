@@ -325,7 +325,7 @@ a newer account timestamp, polling at two-second intervals up to five times. A f
 does not discard the original read.
 
 The card links to the site's sessions tab and includes the date and score in text. Its 1200 px-wide
-PNG shows wins, losses, draws, match time, queue results, highlights and the most-played heroes.
+JPEG shows wins, losses, draws, match time, queue results, highlights and the most-played heroes.
 Hero scores are individual, not a breakdown of the total. The picture labels multi-day batches;
 a rank-only day shows the rank moves without a score. If no day was observed, the bot sends the
 last profile read in text instead of drawing a zero score.
@@ -333,7 +333,7 @@ last profile read in text instead of drawing a zero score.
 **Lineup post.** balancer-service claims a `mix.lineup` row (`slot='lineup:<lobby>:<match>'`); the
 bot renders one card from the view's lineup — mix · lobby · game, the map and the points a win
 moves, the lobby's in-game join code as inline code (when the host set one; a backtick in it reads as `'`),
-the matchup as a 1200×630 PNG it draws itself (`src/render/mix_lineup_image.py`, fonts in
+the matchup as a 1200×630 JPEG it draws itself (`src/render/mix_lineup_image.py`, fonts in
 `assets/lineup`; map art, the game's role icons and rank badges fetched over HTTP; a role with no icon,
 or whose icon did not load, is written by name, and a one-role game keeps no role column), and a line mentioning
 every seated player with a linked Discord — the one post that pings. Only a lobby's newest live

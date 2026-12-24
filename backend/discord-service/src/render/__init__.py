@@ -34,12 +34,12 @@ from src.core.config import settings
 from src.discipline_look import DisciplineLook
 from src.render.card import DiscordCard
 from src.render.mix import SignupLobby, SignupPlayer, lineup_card, lineup_picture, signup_card
-from src.render.mix_lineup_image import LineupPicture, render_png
+from src.render.mix_lineup_image import LineupPicture, render_jpeg
 from src.render.notifications import DELIVERABLE_KINDS, render_discord
 from src.render.recap import KIND as RECAP_KIND
 from src.render.recap import render_recap
 from src.render.session import SessionPicture
-from src.render.session_image import render_png as render_session_png
+from src.render.session_image import render_jpeg as render_session_jpeg
 
 __all__ = ("KEEP", "Rendered", "draw_picture", "lineup_key", "render")
 
@@ -67,7 +67,7 @@ class Rendered:
     """One message as Discord takes it."""
 
     card: DiscordCard
-    #: The PNG the card shows (``card.attachment_name``); ``None`` when it shows
+    #: The JPEG the card shows (``card.attachment_name``); ``None`` when it shows
     #: none or the message already carries this very picture.
     file: discord.File | None = None
     allowed_mentions: discord.AllowedMentions = field(default_factory=discord.AllowedMentions.none)
@@ -337,6 +337,6 @@ async def _load_images(urls: Iterable[str]) -> dict[str, bytes]:
 async def draw_picture(picture: LineupPicture | SessionPicture) -> discord.File:
     """``picture`` as an upload: its pictures fetched first, the draw off the event loop."""
     images = await _load_images(picture.image_urls)
-    renderer = render_session_png if isinstance(picture, SessionPicture) else render_png
-    png = await asyncio.to_thread(renderer, picture, images)
-    return discord.File(io.BytesIO(png), filename=picture.filename)
+    renderer = render_session_jpeg if isinstance(picture, SessionPicture) else render_jpeg
+    jpeg = await asyncio.to_thread(renderer, picture, images)
+    return discord.File(io.BytesIO(jpeg), filename=picture.filename)

@@ -244,9 +244,9 @@ class PictureTests(IsolatedAsyncioTestCase):
         return made[77].edit.await_args.kwargs
 
     async def test_a_new_picture_replaces_the_one_the_message_shows(self) -> None:
-        upload = discord.File(io.BytesIO(b"png"), filename="lineup-b.png")
-        new = card("### Lineup", image_url="attachment://lineup-b.png")
-        old = card("### Lineup", image_url="attachment://lineup-a.png").model_dump(mode="json")
+        upload = discord.File(io.BytesIO(b"jpeg"), filename="lineup-b.jpg")
+        new = card("### Lineup", image_url="attachment://lineup-b.jpg")
+        old = card("### Lineup", image_url="attachment://lineup-a.jpg").model_dump(mode="json")
 
         kwargs = await self._edit_kwargs(old, Rendered(new, upload))
 
@@ -254,15 +254,15 @@ class PictureTests(IsolatedAsyncioTestCase):
 
     async def test_the_same_picture_is_not_uploaded_again(self) -> None:
         """Seats changed, the drawing did not: re-uploading it would be a wasted megabyte."""
-        old = card("### Lineup", image_url="attachment://lineup-a.png").model_dump(mode="json")
+        old = card("### Lineup", image_url="attachment://lineup-a.jpg").model_dump(mode="json")
 
-        kwargs = await self._edit_kwargs(old, Rendered(card("### Lineup 2", image_url="attachment://lineup-a.png")))
+        kwargs = await self._edit_kwargs(old, Rendered(card("### Lineup 2", image_url="attachment://lineup-a.jpg")))
 
         self.assertNotIn("attachments", kwargs)
 
     async def test_a_card_that_became_text_drops_the_picture_it_used_to_show(self) -> None:
         """Discord keeps an attachment nobody edits away, even once the layout stops showing it."""
-        old = card("### Lineup", image_url="attachment://lineup-a.png").model_dump(mode="json")
+        old = card("### Lineup", image_url="attachment://lineup-a.jpg").model_dump(mode="json")
 
         kwargs = await self._edit_kwargs(old, Rendered(card("Mix closed")))
 

@@ -103,7 +103,7 @@ class DiscordCard(BaseModel):
     thumbnail_url: str | None = Field(default=None, max_length=2048, pattern=r"^https?://")
     #: A picture the card is *about* (an encounter's OpenGraph image), not its
     #: icon: Discord shows it full width, fetching the URL itself.
-    #: ``attachment://<filename>`` shows a PNG the renderer draws and uploads
+    #: ``attachment://<filename>`` shows a JPEG the renderer draws and uploads
     #: with the message.
     image_url: str | None = Field(default=None, max_length=2048, pattern=r"^(https?|attachment)://")
     answers: list[DiscordButton] = Field(default_factory=list, max_length=5)

@@ -36,7 +36,7 @@ from tests.gateway_fakes import (  # noqa: E402
     text_channel,
 )
 
-_PNG = b"\x89PNG\r\n\x1a\nlineup-bytes"
+_JPEG = b"\xff\xd8\xfflineup-bytes"
 
 
 def _handler(channel=None, *, rows=None, maker=None, render=None, projector=None):
@@ -99,8 +99,8 @@ class PostCommandTests(IsolatedAsyncioTestCase):
 
     async def test_the_picture_the_card_shows_is_uploaded_beside_it(self) -> None:
         channel = text_channel()
-        upload = discord.File(io.BytesIO(_PNG), filename="lineup.png")
-        shown = card("### Составы", image_url="attachment://lineup.png")
+        upload = discord.File(io.BytesIO(_JPEG), filename="lineup.jpg")
+        shown = card("### Составы", image_url="attachment://lineup.jpg")
 
         await _handler(channel, render=renderer(Rendered(shown, upload)))(_body(), message())
 
@@ -108,7 +108,7 @@ class PostCommandTests(IsolatedAsyncioTestCase):
         self.assertIs(kwargs["file"], upload)
         (container,) = kwargs["view"].to_components()
         gallery = container["components"][-1]
-        self.assertEqual(gallery["items"][0]["media"]["url"], "attachment://lineup.png")
+        self.assertEqual(gallery["items"][0]["media"]["url"], "attachment://lineup.jpg")
 
     async def test_mentions_are_what_the_renderer_allows(self) -> None:
         """Off for a notification (user-written names); users only for a lineup."""
