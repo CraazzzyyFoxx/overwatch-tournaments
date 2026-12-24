@@ -5,6 +5,7 @@ import { useAuthModalStore } from "@/stores/auth-modal.store";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { getAccessTokenCookie, refreshAccessToken } from "@/lib/auth/tokens";
 import { isExpiredOrNearExpiry } from "@/lib/auth/jwt";
+import { backgroundInterval, pageInterval, type Interval } from "@/lib/realtime/background-interval";
 import type {
   ClientRealtimeFrame,
   EventFrame,
@@ -54,9 +55,11 @@ function buildRealtimeWebSocketUrl(
 
 class RealtimeClient {
   private socket: WebSocket | null = null;
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private pongTimer: ReturnType<typeof setTimeout> | null = null;
+  private every: Interval = pageInterval;
+  // Each holds what stops the timer.
+  private reconnectTimer: (() => void) | null = null;
+  private heartbeatTimer: (() => void) | null = null;
+  private pongTimer: (() => void) | null = null;
   private reconnectAttempt = 0;
   private nextHandlerId = 1;
   private handlersByTopic = new Map<string, TopicHandlers>();
@@ -166,6 +169,18 @@ class RealtimeClient {
       return;
     }
     this.send({ op: "publish", topic, event_type: eventType, data });
+  }
+
+  /**
+   * For a page that has to stay connected while it is hidden: an OBS source of
+   * an inactive scene still has to hear the command that shows it. The gateway
+   * drops a socket after 60 quiet seconds, and a hidden page's own timers fire
+   * once a minute, so the heartbeat and the reconnect run off a worker instead.
+   */
+  keepAliveWhenHidden(): void {
+    if (this.every === backgroundInterval) return;
+    this.every = backgroundInterval;
+    if (this.heartbeatTimer) this.startHeartbeat();
   }
 
   private ensureSocket(): void {
@@ -364,23 +379,27 @@ class RealtimeClient {
     );
     const delay = backoff * (0.5 + Math.random() * 0.5);
     this.reconnectAttempt += 1;
-    this.reconnectTimer = setTimeout(() => this.ensureSocket(), delay);
+    this.reconnectTimer = this.every(delay, () => {
+      this.clearReconnectTimer();
+      this.ensureSocket();
+    });
   }
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.heartbeatTimer = setInterval(() => {
+    this.heartbeatTimer = this.every(HEARTBEAT_INTERVAL_MS, () => {
       this.send({ op: "ping" });
       this.clearPongTimer();
-      this.pongTimer = setTimeout(() => {
+      this.pongTimer = this.every(PONG_TIMEOUT_MS, () => {
+        this.clearPongTimer();
         this.socket?.close();
-      }, PONG_TIMEOUT_MS);
-    }, HEARTBEAT_INTERVAL_MS);
+      });
+    });
   }
 
   private stopHeartbeat(): void {
     if (this.heartbeatTimer) {
-      clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer();
       this.heartbeatTimer = null;
     }
     this.clearPongTimer();
@@ -388,14 +407,14 @@ class RealtimeClient {
 
   private clearPongTimer(): void {
     if (this.pongTimer) {
-      clearTimeout(this.pongTimer);
+      this.pongTimer();
       this.pongTimer = null;
     }
   }
 
   private clearReconnectTimer(): void {
     if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer();
       this.reconnectTimer = null;
     }
   }

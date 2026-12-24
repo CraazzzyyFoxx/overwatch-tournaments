@@ -15,7 +15,9 @@ import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry } from "@/types/stream.types";
 import { StreamWatchContext } from "@/components/stream/stream-watch";
 
+import { BracketCanvas } from "./BracketCanvas";
 import { BracketView } from "./BracketView";
+import { buildLayout } from "./layout";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -505,5 +507,68 @@ describe("BracketView rearrange mode", () => {
     );
     // Match 1 is played, match 3 is live, match 4 has no team to pick up.
     expect(draggable).toEqual(["2", "2"]);
+  });
+});
+
+describe("BracketView broadcast marks", () => {
+  const card = (id: number) => container.querySelector(`[data-match-id="${id}"]`);
+  const matches = [encounter({ id: 1 }), encounter({ id: 2 }), encounter({ id: 3 })];
+
+  it("says in words which match is on air and which is next, and marks no other", () => {
+    render(
+      <BracketView encounters={matches} type="single_elimination" air={{ encounterId: 1, nextEncounterId: 2 }} />
+    );
+
+    expect(card(1)?.querySelector("[data-air-mark]")?.textContent).toBe(en.bracket.onAir);
+    expect(card(2)?.querySelector("[data-air-mark]")?.textContent).toBe(en.bracket.nextOnAir);
+    expect(card(3)?.querySelector("[data-air-mark]")).toBeNull();
+  });
+
+  // Arrow keys move focus card to card, where only the card's own name is read out.
+  it("puts the mark into the card's accessible name", () => {
+    render(
+      <BracketView encounters={matches} type="single_elimination" air={{ encounterId: 1, nextEncounterId: null }} />
+    );
+
+    expect(card(1)?.getAttribute("aria-label")).toContain(en.bracket.onAir);
+    expect(card(3)?.getAttribute("aria-label")).not.toContain(en.bracket.onAir);
+  });
+});
+
+describe("BracketCanvas for a broadcast", () => {
+  it("draws all of itself, takes no focus and says whose row and whose line is whose", () => {
+    const final = encounter({ id: 3, round: 2, status: "open", teams: seatsOf(7, 5) });
+    const layout = buildLayout(
+      [encounter({ id: 1, teams: seatsOf(7, 8, 2, 1) }), encounter({ id: 2, teams: seatsOf(5, 6, 2, 0) }), final],
+      "single_elimination",
+      (round) => `Round ${round}`
+    );
+    render(
+      <BracketCanvas
+        still
+        layout={layout}
+        scale={1.5}
+        air={{ encounterId: 3, nextEncounterId: null }}
+        sides={{ a: 5, b: 7 }}
+      />
+    );
+    const tree = container.firstElementChild as HTMLElement;
+    expect([tree.style.width, tree.style.height]).toEqual([`${layout.width * 1.5}px`, `${layout.height * 1.5}px`]);
+    expect(container.querySelector("[tabindex], a, button")).toBeNull();
+    expect([...container.querySelectorAll('[data-part="round"]')].map((round) => round.textContent)).toEqual([
+      "Round 1",
+      "Round 2"
+    ]);
+    const rows = [...container.querySelectorAll<HTMLElement>('[data-part="row"]')];
+    expect(rows.map(({ dataset }) => [dataset.result, dataset.side])).toEqual([
+      ["won", "b"],
+      ["lost", undefined],
+      ["won", "a"],
+      ["lost", undefined],
+      ["open", "b"],
+      ["open", "a"]
+    ]);
+    expect(container.querySelector('[data-air="onAir"]')?.closest("[data-match-id]")?.getAttribute("data-match-id")).toBe("3");
+    expect([...container.querySelectorAll('[data-part="line"]')].map((line) => line.getAttribute("data-side"))).toEqual(["b", "a"]);
   });
 });

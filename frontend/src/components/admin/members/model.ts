@@ -3,7 +3,14 @@ import { useTranslations } from "next-intl";
 
 import type { WorkspaceMember, WorkspaceSystemRole } from "@/types/workspace.types";
 
-export const SYSTEM_ROLES: WorkspaceSystemRole[] = ["owner", "admin", "referee", "host", "player"];
+export const SYSTEM_ROLES: WorkspaceSystemRole[] = [
+  "owner",
+  "admin",
+  "referee",
+  "host",
+  "caster",
+  "player"
+];
 function isSystemRoleName(name: string): name is WorkspaceSystemRole {
   return (SYSTEM_ROLES as string[]).includes(name);
 }

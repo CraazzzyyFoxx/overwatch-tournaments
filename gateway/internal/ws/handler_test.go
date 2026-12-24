@@ -205,6 +205,16 @@ func TestWS_PublishGuards(t *testing.T) {
 			t.Fatalf("expected forbidden_event, got %v", m)
 		}
 	})
+
+	t.Run("public topic", func(t *testing.T) {
+		c := dial(t, ctx, url, mintToken(t, "1"))
+		writeJSON(t, ctx, c, map[string]any{"op": "subscribe", "topic": "workspace:1:cast"})
+		readJSON(t, ctx, c) // subscribed
+		writeJSON(t, ctx, c, map[string]any{"op": "publish", "topic": "workspace:1:cast", "event_type": "balancer.drag", "data": map[string]any{}})
+		if m := readJSON(t, ctx, c); m["code"] != "forbidden_event" {
+			t.Fatalf("expected forbidden_event, got %v", m)
+		}
+	})
 }
 
 // TestWS_FanoutAndPresence is the end-to-end check: two authenticated clients

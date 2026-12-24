@@ -14,6 +14,8 @@ from .catalog import (
     CatalogAliasMissRepository,
     CatalogEntityRepository,
 )
+from .cast import CastRepository
+from .cast_style import CastAssetRepository, CastStyleRepository, EffectiveStyle
 from .challonge import (
     TOURNAMENT_SOURCE_TYPE,
     ChallongeMatchMappingRepository,
@@ -206,6 +208,9 @@ __all__ = (
     "BalancerTournamentConfigRepository",
     "BaseRepository",
     "BracketEncounterRepository",
+    "CastAssetRepository",
+    "CastRepository",
+    "CastStyleRepository",
     "CatalogAliasMissRepository",
     "CatalogEntityRepository",
     "CatalogRoleRepository",
@@ -217,6 +222,7 @@ __all__ = (
     "ChatMessageRepository",
     "ChatMuteRepository",
     "ChatRoomSettingsRepository",
+    "EffectiveStyle",
     "EventTypeRepository",
     "StatDefRepository",
     "StatsMatchRepository",

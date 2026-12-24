@@ -28,6 +28,7 @@ __all__ = (
     "StreamTeamRead",
     "StreamVodRead",
     "StreamVodsRead",
+    "TournamentCastRead",
     "TournamentStreamsRead",
 )
 
@@ -89,6 +90,15 @@ class StreamEntryRead(BaseModel):
     player: StreamPlayerRead | None = None
 
 
+class TournamentCastRead(BaseModel):
+    """What the community's own broadcast shows of this tournament."""
+
+    #: The match on air.
+    encounter_id: int | None
+    #: The match the caster picked to show next.
+    next_encounter_id: int | None
+
+
 class TournamentStreamsRead(BaseModel):
     """The whole stream block for one tournament."""
 
@@ -98,6 +108,8 @@ class TournamentStreamsRead(BaseModel):
     #: Participant streams, and only the ones currently live: this list answers
     #: "who is on air right now", so an offline participant has nothing to say.
     participants: list[StreamEntryRead]
+    #: ``None`` unless a match of this tournament is on air or picked to be next.
+    cast: TournamentCastRead | None
 
 
 class StreamChapterRead(BaseModel):

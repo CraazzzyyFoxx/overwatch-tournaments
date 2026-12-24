@@ -21,8 +21,8 @@ from shared.services.realtime import Resource, Scope, emit
 ROLELESS_RANK = 99
 
 #: The workspace system roles published by the public staff endpoint, best
-#: first. A strict prefix of ``WORKSPACE_SYSTEM_ROLE_NAMES``: ``host`` and
-#: ``player`` are not staff, so neither puts a name on the public page.
+#: first. A strict prefix of ``WORKSPACE_SYSTEM_ROLE_NAMES``: ``host``, ``caster``
+#: and ``player`` are not staff, so none of them puts a name on the public page.
 STAFF_ROLE_NAMES: tuple[str, ...] = ("owner", "admin", "referee")
 
 
@@ -515,7 +515,7 @@ class WorkspaceMemberRepository(BaseRepository[models.WorkspaceMember]):
     @staticmethod
     def _primary_role_rank(workspace_id: int) -> sa.ScalarSelect[typing.Any]:
         """Correlated scalar: the highest system-role rank the member's
-        ``auth.user`` holds in ``workspace_id`` (owner=0 … player=4, custom or
+        ``auth.user`` holds in ``workspace_id`` (owner=0 … player=5, custom or
         none -> ``ROLELESS_RANK``)."""
         rank_case = sa.case(
             *[(models.Role.name == name, idx) for idx, name in enumerate(WORKSPACE_SYSTEM_ROLE_NAMES)],

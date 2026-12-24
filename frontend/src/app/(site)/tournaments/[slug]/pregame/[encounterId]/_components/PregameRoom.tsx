@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useContext, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, ChevronDown, FileUp, ShieldAlert, ShieldCheck, Users } from "lucide-react";
@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -17,9 +18,13 @@ import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { EncounterRostersModal } from "@/components/EncounterRostersModal";
 import { MatchImport } from "@/components/pick-ban/MatchImport";
 import { LogUploadDialog } from "@/components/logs/LogUploadDialog";
+import { airStateOf, OnAirContext } from "@/hooks/cast/useTournamentCast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { RETURN_TO_PARAM, safeReturnPath } from "@/lib/auth/return-to";
 import encounterService from "@/services/encounter.service";
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
+import { useWorkspaceStore } from "@/stores/workspace.store";
+import type { Encounter } from "@/types/encounter.types";
 import type { PickBanKind } from "@/types/tournament.types";
 
 import { RoomChat } from "@/components/chat/RoomChat";
@@ -109,6 +114,40 @@ export function PregameRoom(props: Readonly<PregameRoomProps>) {
 }
 
 /**
+ * The community's broadcast shows this match next, or now. The next one asks
+ * something of both rosters, so it speaks to anyone on them; the room knows only
+ * its captains by itself.
+ */
+function AirNotice({ encounter, captain }: Readonly<{ encounter: Encounter; captain: boolean }>) {
+  const t = useTranslations("pickBan.room.air");
+  const air = airStateOf(useContext(OnAirContext), encounter.id);
+  const user = useAuthProfileStore((state) => state.user);
+  const community = useWorkspaceStore((state) =>
+    state.workspaces.find((item) => item.id === encounter.workspace_id)
+  );
+  if (air === null) return null;
+  const asked =
+    air === "nextOnAir" &&
+    (captain ||
+      encounter.teams.some((seat) =>
+        seat.team?.players?.some((player) =>
+          user?.linkedPlayers?.some((linked) => linked.playerId === player.user_id)
+        )
+      ));
+  return (
+    <Alert className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 bg-[color:var(--aqt-card)]">
+      <div>
+        <AlertTitle className="mb-0 font-display text-heading font-bold text-[color:var(--aqt-fg)]">
+          {t(air === "onAir" ? "onAir" : asked ? "yours" : "next")}
+        </AlertTitle>
+        {asked ? <AlertDescription>{t("wait")}</AlertDescription> : null}
+      </div>
+      {community ? <p>{t("community", { name: community.name })}</p> : null}
+    </Alert>
+  );
+}
+
+/**
  * Unified pre-game room: one screen for the whole pre-game loop, which runs
  * once per map of the series —
  *
@@ -163,6 +202,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
   const isAdmin =
     isSuperuser || isWorkspaceAdmin(workspaceId) || hasWorkspacePermission(workspaceId, "match.result");
   const viewerTeamId = mapState.viewer_team_id ?? room.viewerTeamId;
+  const airNotice = <AirNotice encounter={encounter} captain={viewerTeamId != null} />;
   // A tournament game of a discipline that declares a match fetcher can be filed by its match id (a scrim room
   // publishes no result). Filing needs no pick-ban session: the positions are the encounter's own live games.
   const matchImport =
@@ -180,33 +220,39 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     if (seriesReport && room.metadata.status === "pending") return <RoomSkeleton />;
     if (matchImportGames.length > 0 && (importsAsOrganizer || viewerTeamId != null)) {
       return (
-        <Card>
-          <CardContent className="flex flex-col gap-4 p-6">
-            <div className="flex flex-col gap-1">
-              <Eyebrow>{t("matchImport.title")}</Eyebrow>
-              <h1 className="font-display text-title font-semibold">{encounter.name}</h1>
-            </div>
-            {/* An organizer files through the organizer route, whose rows carry the warnings. */}
-            <MatchImport scope={{ encounterId, games: matchImportGames, admin: importsAsOrganizer }} />
-            <div>
-              <Button variant="outline" asChild>
-                <Link href={returnTo}>
-                  <ArrowLeft aria-hidden />
-                  {t("back")}
-                </Link>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="flex flex-col gap-5">
+          {airNotice}
+          <Card>
+            <CardContent className="flex flex-col gap-4 p-6">
+              <div className="flex flex-col gap-1">
+                <Eyebrow>{t("matchImport.title")}</Eyebrow>
+                <h1 className="font-display text-title font-semibold">{encounter.name}</h1>
+              </div>
+              {/* An organizer files through the organizer route, whose rows carry the warnings. */}
+              <MatchImport scope={{ encounterId, games: matchImportGames, admin: importsAsOrganizer }} />
+              <div>
+                <Button variant="outline" asChild>
+                  <Link href={returnTo}>
+                    <ArrowLeft aria-hidden />
+                    {t("back")}
+                  </Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
       );
     }
     return (
-      <EmptyRoomCard
-        icon={UNAVAILABLE_ICON.unconfigured}
-        title={t("notConfiguredTitle")}
-        hint={t("notConfiguredHint")}
-        returnTo={returnTo}
-      />
+      <div className="flex flex-col gap-5">
+        {airNotice}
+        <EmptyRoomCard
+          icon={UNAVAILABLE_ICON.unconfigured}
+          title={t("notConfiguredTitle")}
+          hint={t("notConfiguredHint")}
+          returnTo={returnTo}
+        />
+      </div>
     );
   }
 
@@ -305,6 +351,8 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
           </>
         }
       />
+      {/* A finished series has nobody left to wait for a caster. */}
+      {loop.phase === "done" ? null : airNotice}
       {/* A cancelled kind leaves no phase behind, so without this line the
           room simply looks like one that never had a veto — and the captains
           naming their own map have no idea why. */}

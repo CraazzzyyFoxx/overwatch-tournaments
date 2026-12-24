@@ -219,3 +219,18 @@ describe("reminders and favourite players in the bell", () => {
     );
   });
 });
+
+describe("encounter.on_air in the bell", () => {
+  it("names both teams and leads to their pre-game room", async () => {
+    const item = {
+      ...recap({ year: 2026 }),
+      kind: "encounter.on_air",
+      payload: { encounter_id: 87, tournament_id: 42, tournament_name: "Зимний кубок", team_names: ["Nova", "Void"] }
+    };
+    const link = (await render("ru", item)).querySelector('a[href="/tournaments/42/pregame/87"]');
+
+    expect(link?.textContent).toContain(
+      "Ваш матч Nova — Void на Зимний кубок покажут в эфире. Дождитесь кастера в лобби, потом начинайте карту"
+    );
+  });
+});

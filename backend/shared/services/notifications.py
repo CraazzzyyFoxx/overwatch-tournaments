@@ -69,6 +69,7 @@ __all__ = (
     "Audience",
     "CheckInClosingPayload",
     "EncounterDisputeReviewPayload",
+    "EncounterOnAirPayload",
     "EncounterReportDisputedPayload",
     "EncounterScheduledPayload",
     "EncounterSoonPayload",
@@ -278,6 +279,17 @@ class FavoritePlayersPayload(_Payload):
     places: list[int] | None = None
 
 
+class EncounterOnAirPayload(_Payload):
+    """``encounter.on_air``: a caster picked this match to show next, so both rosters wait for them in the lobby.
+    Personal only; the link is the pregame room."""
+
+    encounter_id: int
+    tournament_id: int
+    tournament_name: str
+    #: Both teams' names in slot order.
+    team_names: list[str]
+
+
 class MixRoomOpenedPayload(_Payload):
     """Shared by ``mix.ban_room_opened`` and ``mix.draft_started`` -- the kind is the room (spec §12.1 R3-3). Sent to
     a mix lobby's captain; ``lobby`` is the lobby's letter, which both the sentence and the link
@@ -401,6 +413,7 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "favorite.playing": FavoritePlayersPayload,
     "favorite.live": FavoritePlayersPayload,
     "favorite.placed": FavoritePlayersPayload,
+    "encounter.on_air": EncounterOnAirPayload,
     "mix.ban_room_opened": MixRoomOpenedPayload,
     "mix.draft_started": MixRoomOpenedPayload,
     "recap.ready": RecapReadyPayload,
@@ -437,6 +450,7 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "registration.rejected": "tournament",
     "encounter.scheduled": "matches",
     "encounter.soon": "matches",
+    "encounter.on_air": "matches",
     "encounter.report_disputed": "matches",
     "mix.ban_room_opened": "matches",
     "mix.draft_started": "matches",

@@ -283,6 +283,7 @@ class RenderDiscordTests(TestCase):
             "encounter.soon": "/tournaments/3/pregame/5",
             "tournament.tomorrow": "/tournaments/3",
             "check_in.closing": "/tournaments/3",
+            "encounter.on_air": "/tournaments/3/pregame/5",
             "registration.opened": "/tournaments/3",
             "check_in.opened": "/tournaments/3",
             "predictions.opened": "/tournaments/3",
@@ -414,6 +415,12 @@ class RenderDiscordTests(TestCase):
         )
         self.assertEqual([(b.label, b.url) for b in post.rows[-1]], [("Матч", match)])
         self.assertEqual([(b.label, b.url) for b in post_pick_ban.rows[-1]], [("Match", match), ("Pick-ban", room)])
+
+    def test_an_on_air_dm_asks_the_teams_to_wait_and_links_the_room(self) -> None:
+        card = render_discord("encounter.on_air", SCHEDULED, locale="ru", site_url=SITE, personal=True)
+
+        self.assertIn("**A** — **B** на **Cup**. Дождитесь кастера в лобби, потом начинайте карту.", card.text)
+        self.assertEqual(card.rows[-1][0].url, f"{SITE}/tournaments/3/pregame/5")
 
     def test_the_match_card_carries_its_own_opengraph_image(self) -> None:
         """``?v=`` busts Discord's per-URL media cache: the same payload has to

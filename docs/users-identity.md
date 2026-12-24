@@ -436,12 +436,13 @@ One account may link **several** accounts of the same provider (two Battle.net a
 
 ### 5.3. RBAC next to identity
 
-Workspace system roles (`WORKSPACE_SYSTEM_ROLE_NAMES`): `owner`, `admin`, `referee`, `host`, `player`.
+Workspace system roles (`WORKSPACE_SYSTEM_ROLE_NAMES`): `owner`, `admin`, `referee`, `host`, `caster`, `player`.
 
 | Role | Permissions | How it appears | Blocks player unlink? |
 |---|---|---|---|
 | `player` | player read catalog | self-service registration / mix self-join (`assign_workspace_system_role(..., "player")`), `add_member` default, autofill when an auth-linked `workspace_member` is created | no |
 | `host` | player catalog + full `custom_game` CRUD | explicit assignment (mix creators: membership alone no longer opens mixes, see `_require_mix`) | yes |
+| `caster` | player catalog + `cast.control` (runs the community's broadcast; no admin panel) | explicit assignment | yes |
 | `referee` | player catalog + match results + registration queue | explicit assignment | yes |
 | `admin` / `owner` | catalog | explicit assignment | yes |
 | custom | its own | admin | yes |
@@ -839,7 +840,7 @@ request body selects a workspace or key.
 |---|---|
 | A second `/users/id` appeared after login while the old virtual player is still alive | The handle did not match (normalization, or a different tag) **or** the virtual player was already owned. This needs an admin merge, not another login attempt. |
 | The registration went through but the person is not in Members | The registration resolved no player (no battle_tag), so no `workspace_member` anchor exists. Add through `add_member`. |
-| `Cannot unlink … member of workspace(s): X` | Remove the staff role (`admin`/`owner`/`referee`/`host`/custom) or leave X first. The `player` role is not in the way. |
+| `Cannot unlink … member of workspace(s): X` | Remove the role (`admin`/`owner`/`referee`/`host`/`caster`/custom) or leave X first. The `player` role is not in the way. |
 | OAuth says "account linked" but the profile is empty | A stale verified subject sits on another player. An explicit link now calls `release_foreign_subject`; older login paths without `claim_subject` can swallow the conflict (`SocialHandleConflict` → rollback, the login itself survives). |
 | A sheet row without a `workspace_member_id` | Most likely main+smurf: two tags resolve to one player and the second live registration is in the same tournament. Check the `ensure_player_identity` warning in the log. |
 | A player with a canon rank dropped out of the tournament pool | An empty `rank_value` is supposed to inherit. Look at `MemberRankService.resolve` / `TOURNAMENT_ORDER`, not at the raw `registration_role`. |

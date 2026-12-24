@@ -644,3 +644,31 @@ func TestDispatch_OversizedBody413(t *testing.T) {
 		t.Fatalf("code=%d calls=%d, want 413 and no RPC", w.Code, m.calls)
 	}
 }
+
+// RouteSpec.MaxBody lowers the cap for one route; a route without it keeps the
+// 12 MiB default.
+func TestDispatch_PerRouteBodyLimit(t *testing.T) {
+	bodyOf := func(size int) string { return `{"a":"` + strings.Repeat("x", size-len(`{"a":""}`)) + `"}` }
+	for _, tc := range []struct {
+		name    string
+		maxBody int64
+		size    int
+		status  int
+	}{
+		{"at the route limit", 64, 64, http.StatusOK},
+		{"over the route limit", 64, 65, http.StatusRequestEntityTooLarge},
+		{"at the default", 0, maxBody, http.StatusOK},
+		{"over the default", 0, maxBody + 1, http.StatusRequestEntityTooLarge},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := &mockCaller{reply: []byte(`{"ok":true,"data":{}}`)}
+			d := New(m, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
+			w := httptest.NewRecorder()
+			d.Handler(RouteSpec{Method: "POST", Pattern: "/x", Queue: "q", Body: true, MaxBody: tc.maxBody})(
+				w, httptest.NewRequest(http.MethodPost, "/x", strings.NewReader(bodyOf(tc.size))))
+			if w.Code != tc.status || (m.calls == 1) != (tc.status == http.StatusOK) {
+				t.Fatalf("status=%d calls=%d, want %d", w.Code, m.calls, tc.status)
+			}
+		})
+	}
+}

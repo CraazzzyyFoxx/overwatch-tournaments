@@ -66,7 +66,7 @@ describe("notification destinations", () => {
   });
 
   it("opens the pregame room for a scheduled match, and the tournament for an opened phase", () => {
-    for (const kind of ["encounter.scheduled", "encounter.soon"]) {
+    for (const kind of ["encounter.scheduled", "encounter.soon", "encounter.on_air"]) {
       expect(
         notificationHref({
           ...item,

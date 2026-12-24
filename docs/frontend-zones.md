@@ -17,6 +17,7 @@ next to the linter and fails the build on any violation.
 | `web` | `src/app/(site)/**` except the draft room — home, tournaments, users/stats, docs, legal, invite, scrims | 315 files / 65k lines |
 | `admin` | `src/app/admin/**` **and** `src/components/admin/**` | 359 files / 80k lines |
 | `tools` | `src/app/balancer/**`, `src/app/(site)/draft/**` | 81 files / 21k lines |
+| `cast` | `src/app/cast/**` — a community's broadcast: the caster's panel and the scenes OBS and other sites show, without the site's shell | 5 files |
 | *shared* | everything below | 657 files / 104k lines |
 
 `src/app/api/**` (route handlers) and `src/app/actions/**` (server actions) are Next's
@@ -189,10 +190,11 @@ to a user. Only the safe direction of that error is acceptable, which is also wh
 
 Two refinements narrow it where the cost was real. Query-key factories (`*/query-keys.ts`) are
 not scanned: `["teams", id]` is a cache key, not the `teams` namespace. And a namespace listed in
-the generator's `SPLIT` (today `pickBan`, ~33 kB of constructor and room copy) ships by subtree:
+the generator's `SPLIT` (`pickBan`, ~33 kB of constructor and room copy; `balancerTool`; `cast`) ships by subtree:
 a module's dotted literal (`"pickBan.rules.preset"`, or the static head of
 `` `pickBan.room.${key}` ``) is what it needs, a zone ships the union of its modules' subtrees,
-and the whole namespace only when one of them names it bare. `pickMessages` projects a dotted
+and the whole namespace only when one of them names it bare. A dotted literal with no message under
+it is another vocabulary (`"cast.control"` is a permission) and ships nothing. `pickMessages` projects a dotted
 entry into fresh nodes under the same key path, so `useTranslations("pickBan.rules.preset")`
 reads it unchanged. That keeps the mix settings in the root chrome and the mix header in `tools`
 to the preset names and two labels.

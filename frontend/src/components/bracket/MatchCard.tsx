@@ -2,24 +2,23 @@
 
 import { memo, useContext, type HTMLAttributes, type ReactNode } from "react";
 import { useDraggable, useDroppable } from "@dnd-kit/core";
-import { ListChecks, Search } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import type { BracketMatch } from "@/lib/bracket/view";
-import { duelSeats, seatAt, type Duel, type DuelSlot } from "@/lib/encounter/seats";
-import { EncounterRostersModal } from "@/components/EncounterRostersModal";
-import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
+import { seatAt, type Duel, type DuelSlot } from "@/lib/encounter/seats";
 import TeamName from "@/components/TeamName";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
-import { withReturnTo } from "@/lib/auth/return-to";
 import { StreamWatchContext } from "@/components/stream/stream-watch";
+import type { AirState } from "@/hooks/cast/useTournamentCast";
 import { streamEntryKey } from "@/lib/social/stream-platform";
 import { cn } from "@/lib/utils";
+import type { CastSide } from "@/types/cast.types";
 import type { StreamEntry } from "@/types/stream.types";
 
+import { AirMark } from "./AirMark";
 import { CARD_HEIGHT, CARD_ROW_HEIGHT, GUTTER_WIDTH, type LayoutNode } from "./layout";
 
 /** A card's frame; the editor's wiring boxes are drawn in it too. Callers add the border colour. */
@@ -43,6 +42,7 @@ export function MatchGutter({
         "flex shrink-0 flex-col items-center justify-center gap-0.5 border-r border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] leading-none text-[color:var(--aqt-fg-muted)]",
         className
       )}
+      data-part="strip"
       style={{ width: GUTTER_WIDTH }}
       {...props}
     >
@@ -69,8 +69,11 @@ interface SlotRowProps {
   node: LayoutNode;
   slot: DuelSlot;
   highlighted: boolean;
+  /** Which side of the broadcast this seat's team plays on. */
+  side: CastSide | undefined;
   onHoverTeam: (teamId: number | null) => void;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
+  onAir: boolean;
   /** Rearrange mode is on AND this match may still have its teams moved. */
   draggable: boolean;
   /** Rearrange mode is on; a locked match still says so on its rows. */
@@ -81,8 +84,10 @@ function SlotRow({
   node,
   slot,
   highlighted,
+  side,
   onHoverTeam,
   liveTeamStreams,
+  onAir,
   draggable,
   rearranging
 }: Readonly<SlotRowProps>) {
@@ -144,7 +149,9 @@ function SlotRow({
       ? "bg-[color:color-mix(in_srgb,var(--aqt-teal)_10%,transparent)] text-[color:var(--aqt-fg)] font-semibold"
       : data.winner
         ? "text-[color:var(--aqt-fg-dim)]"
-        : "text-[color:var(--aqt-fg-muted)]";
+        : onAir
+          ? "text-[color:var(--aqt-fg)] font-semibold"
+          : "text-[color:var(--aqt-fg-muted)]";
 
   return (
     <div
@@ -163,6 +170,9 @@ function SlotRow({
         drag.isDragging && "opacity-40",
         drop.isOver && !drag.isDragging && "ring-2 ring-inset ring-[color:var(--aqt-teal)]"
       )}
+      data-part="row"
+      data-result={won ? "won" : data.winner ? "lost" : "open"}
+      data-side={side}
       data-team-id={teamId ?? undefined}
       data-team-highlighted={highlighted || undefined}
       data-slot-draggable={draggable && teamId !== null ? "" : undefined}
@@ -178,7 +188,7 @@ function SlotRow({
     >
       {/* Name and dot share one shrinking group so the score stays pinned to
           the right edge — the row is a fixed CARD_ROW_HEIGHT with nowhere to spill. */}
-      <span className="flex min-w-0 items-center gap-1.5">
+      <span data-part="name" data-hint={isTbd || undefined} className="flex min-w-0 items-center gap-1.5">
         <TeamName
           team={slotTeam}
           fallback={displayName}
@@ -227,9 +237,14 @@ function SlotRow({
         ) : null}
       </span>
       <span
+        data-part="score"
         className={cn(
           "shrink-0 text-caption font-semibold tabular-nums",
-          won ? "text-[color:var(--aqt-teal)]" : "text-[color:var(--aqt-fg-muted)]"
+          won
+            ? "text-[color:var(--aqt-teal)]"
+            : onAir && !data.winner
+              ? "text-[color:var(--aqt-fg)]"
+              : "text-[color:var(--aqt-fg-muted)]"
         )}
       >
         {hasVisibleScore ? score : "-"}
@@ -242,15 +257,21 @@ export interface MatchCardProps {
   node: LayoutNode;
   /** Which seat's team is the one hovered elsewhere in the tree. */
   highlighted: Duel<boolean>;
+  /** Which seat's team is on air, and on which side of the screen. */
+  sideOne?: CastSide;
+  sideTwo?: CastSide;
   onHoverTeam: (teamId: number | null) => void;
-  /** This bracket's own location, so the pre-game room can send viewers back to it. */
-  returnTo: string;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
-  /** `false` on a projected match: there is no encounter row to link to. */
-  interactive: boolean;
+  /** The community's broadcast shows this match now, or next. */
+  air: AirState | null;
   rearranging: boolean;
   /** `rearranging` AND this match's teams may still be moved. */
   draggable: boolean;
+  /**
+   * Where the card leads (`MatchLinks`): absent on a projected match, which has
+   * no encounter row to link to, and on a broadcast.
+   */
+  renderLinks?: (encounter: BracketMatch) => ReactNode;
   /**
    * Edit/report controls for the footer; `null` for a viewer. A function, not
    * a node: a node is rebuilt on every hover and would defeat the memo below.
@@ -265,12 +286,14 @@ export interface MatchCardProps {
 export const MatchCard = memo(function MatchCard({
   node,
   highlighted,
+  sideOne,
+  sideTwo,
   onHoverTeam,
-  returnTo,
   liveTeamStreams,
-  interactive,
+  air,
   rearranging,
   draggable,
+  renderLinks,
   renderActions
 }: Readonly<MatchCardProps>) {
   const t = useTranslations();
@@ -280,6 +303,7 @@ export const MatchCard = memo(function MatchCard({
   // match is played is the schedule's business, not the card's.
   const bestOfLabel = encounter.best_of ? `Bo${encounter.best_of}` : null;
   const footerHeight = CARD_HEIGHT - CARD_ROW_HEIGHT * 2;
+  const links = renderLinks?.(encounter);
   const actions = renderActions(encounter);
 
   // A result awaiting confirmation or under dispute tints the gutter; the text
@@ -291,17 +315,21 @@ export const MatchCard = memo(function MatchCard({
         ? t("bracket.disputed")
         : null;
 
-  const rowProps = { node, onHoverTeam, liveTeamStreams, draggable, rearranging };
+  const rowProps = { node, onHoverTeam, liveTeamStreams, onAir: air === "onAir", draggable, rearranging };
 
   return (
     <div
+      data-part="card"
+      data-air={air ?? undefined}
       className={cn(
         CARD_FRAME,
-        isLive
-          ? "border-[color:color-mix(in_srgb,var(--aqt-rose)_45%,transparent)]"
-          : data.winner
-            ? "border-[color:var(--aqt-border-2)]"
-            : "border-[color:var(--aqt-border)]"
+        air === "onAir"
+          ? "border-[color:var(--aqt-status-live)]"
+          : isLive
+            ? "border-[color:color-mix(in_srgb,var(--aqt-rose)_45%,transparent)]"
+            : data.winner
+              ? "border-[color:var(--aqt-border-2)]"
+              : "border-[color:var(--aqt-border)]"
       )}
     >
       <MatchGutter
@@ -320,52 +348,28 @@ export const MatchCard = memo(function MatchCard({
       </MatchGutter>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <SlotRow {...rowProps} slot={1} highlighted={highlighted.one} />
-        <SlotRow {...rowProps} slot={2} highlighted={highlighted.two} />
+        <SlotRow {...rowProps} slot={1} highlighted={highlighted.one} side={sideOne} />
+        <SlotRow {...rowProps} slot={2} highlighted={highlighted.two} side={sideTwo} />
 
-        <div className={cn(CARD_FOOTER, "shrink-0")} style={{ height: footerHeight }}>
+        <div data-part="footer" className={cn(CARD_FOOTER, "shrink-0")} style={{ height: footerHeight }}>
           {/* Look (view, rosters, pre-game) then act (edit, report), one hairline
               between; the series format keeps the right edge. */}
           <div className="flex shrink-0 items-center gap-0.5">
-            {interactive && (
-              <>
-                <Button asChild variant="ghost" size="icon-xs" className="text-[color:var(--aqt-fg-muted)]">
-                  <HoverPrefetchLink
-                    href={`/encounters/${encounter.id}`}
-                    aria-label={t("bracket.viewMatch")}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Search aria-hidden />
-                  </HoverPrefetchLink>
-                </Button>
-                {/* The roster peek stays on the bracket: a scroll position built up
-                    over a 32-team tree survives looking at who is playing. The
-                    pre-game link leaves, because the room is where a captain acts. */}
-                <EncounterRostersModal
-                  encounterId={encounter.id}
-                  teamNames={[
-                    duelSeats(encounter.teams)[0]?.name ?? t("common.tbd"),
-                    duelSeats(encounter.teams)[1]?.name ?? t("common.tbd")
-                  ]}
-                />
-                <Button asChild variant="ghost" size="icon-xs" className="text-[color:var(--aqt-fg-muted)]">
-                  <HoverPrefetchLink
-                    href={withReturnTo(`/tournaments/${encounter.tournament_id}/pregame/${encounter.id}`, returnTo)}
-                    aria-label={t("bracket.pregameRoom")}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <ListChecks aria-hidden />
-                  </HoverPrefetchLink>
-                </Button>
-              </>
-            )}
-            {interactive && actions && (
+            {links}
+            {links && actions && (
               <Separator orientation="vertical" className="mx-0.5 h-3 bg-[color:var(--aqt-border-2)]" />
             )}
             {actions}
           </div>
-          {(encounter.is_third_place || bestOfLabel) && (
-            <div className="flex min-w-0 items-center gap-1.5">
+          {(air || encounter.is_third_place || bestOfLabel) && (
+            <div
+              className={cn(
+                "flex min-w-0 items-center gap-1.5",
+                // One line high: what does not fit beside the mark wraps out of sight before the mark is cut.
+                air && "h-4 flex-wrap justify-end overflow-hidden"
+              )}
+            >
+              {air && <AirMark state={air} />}
               {encounter.is_third_place && (
                 <Eyebrow tone="muted" className="truncate" title={t("bracket.thirdPlace")}>
                   {t("bracket.thirdPlace")}

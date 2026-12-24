@@ -63,6 +63,8 @@ type StagePanelHeaderProps = {
    * the caller's call rather than a flag.
    */
   railSuffix?: ReactNode;
+  /** What an organizer can do with the stage as a whole; stands before the switch. */
+  action?: ReactNode;
   viewTabs: ReactNode;
 };
 
@@ -76,6 +78,7 @@ export function StagePanelHeader({
   subtitle,
   isPreview,
   railSuffix,
+  action,
   viewTabs
 }: Readonly<StagePanelHeaderProps>) {
   const t = useTranslations();
@@ -108,7 +111,10 @@ export function StagePanelHeader({
         </div>
       )}
 
-      {viewTabs}
+      <div className="flex items-center gap-3">
+        {action}
+        {viewTabs}
+      </div>
     </div>
   );
 }

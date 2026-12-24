@@ -18,7 +18,49 @@ DOCS: dict[str, dict] = {
             "there is no live detection for them rather than offline. A participant entry carries "
             "the player behind the channel together with the team they play for in this tournament; "
             "that team is null until rosters are drafted, and the player itself is null on an "
-            "official broadcast, which belongs to the organizer rather than to any participant."
+            "official broadcast, which belongs to the organizer rather than to any participant. `cast` names the "
+            "matches the community's own broadcast has on air and up next, and is null when it shows none of this "
+            "tournament's."
+        ),
+    },
+    "rpc.stream.cast_state": {
+        "summary": "Get a community's broadcast",
+        "description": (
+            "Permission: public. What the community's OBS scenes show right now: the tournament, the match on air "
+            "and the next one, the scene last asked for, the break, the sides, the maps the caster scored and the "
+            "style. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was "
+            "chosen. An unknown or switched-off community is a 404. Every change is also sent whole as "
+            "`cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision."
+        ),
+    },
+    "rpc.stream.cast_obs": {
+        "summary": "Report what OBS shows",
+        "description": (
+            "Permission: public. A scene page reports the OBS it runs in: the current scene, which of the five "
+            "scenes exist, whether it is streaming and the page's permission level. The report is kept for 60 "
+            "seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when "
+            "something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a "
+            "community that has no broadcast or is switched off; none of these is an error."
+        ),
+    },
+    "rpc.stream.cast_control": {
+        "summary": "Get the caster's panel",
+        "description": (
+            "Permission: workspace `cast.control`. The public broadcast state plus the last OBS report; `obs` is "
+            "null when no scene page has reported for 60 seconds."
+        ),
+    },
+    "rpc.stream.cast_update": {
+        "summary": "Control the broadcast",
+        "description": (
+            "Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another "
+            "tournament takes the matches, marks, sides and break off; putting a match on air resets its marks "
+            "and sides and is logged with its time. A match must belong to the chosen tournament (404) and "
+            "have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 "
+            "`cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match "
+            "notifies both teams, once per match. A map's winner must be one of the two teams on air (422 "
+            "`cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never "
+            "touch the official result."
         ),
     },
     "rpc.stream.tournament_vods": {
@@ -80,6 +122,97 @@ DOCS: dict[str, dict] = {
             "poll ticks, newest first: status, when it ran, tournaments and channels covered, live channels and "
             "Twitch's remaining rate-limit budget. Shows when polling started failing and whether it recovered, "
             "where the health read only names the latest tick. A disabled poller records no ticks."
+        ),
+    },
+    "rpc.stream.cast_current_style": {
+        "summary": "Get the broadcast style on air",
+        "description": (
+            "Permission: public; no authentication required. Returns the style document the community's OBS scenes "
+            "draw right now, with the uploaded files it uses: the style of the tournament its broadcast is set to, or of "
+            "`tournament_id` when it is given. "
+            "Null means the platform's own template: no tournament is chosen, it or the community is hidden, or neither "
+            "it nor an earlier tournament of the community chose a style. An unknown or inactive workspace "
+            "answers 404, as does a `tournament_id` that is hidden, unknown or of another community."
+        ),
+    },
+    "rpc.stream.cast_styles": {
+        "summary": "List broadcast styles",
+        "description": (
+            "Permission: workspace `cast.style`. The community's styles, last changed first, without their "
+            "documents: the tournaments each was chosen for (newest first) and whether the tournament on air "
+            "renders it, chosen or inherited."
+        ),
+    },
+    "rpc.stream.cast_style_create": {
+        "summary": "Create a broadcast style",
+        "description": (
+            "Permission: workspace `cast.style`. Stores a new style document. Every uploaded file it names must be "
+            "a file of this community of the right kind (a picture or a loop for a media layer, a picture for a match card, a font for text), "
+            "else 422 `cast_style_file`; a document over 256 KB is 422 `cast_style_too_large`."
+        ),
+    },
+    "rpc.stream.cast_style": {
+        "summary": "Get a broadcast style",
+        "description": (
+            "Permission: workspace `cast.style`. One style with its document and the uploaded files it uses. A style "
+            "of another community answers 404."
+        ),
+    },
+    "rpc.stream.cast_style_update": {
+        "summary": "Update a broadcast style",
+        "description": (
+            "Permission: workspace `cast.style`. Replaces the name, the document or both; every save is a new "
+            "revision. `revision` is the one the edit started from: if the stored style has moved on, the answer is "
+            "409 `cast_style_changed` and nothing is saved. The document is checked as on creation. When the "
+            "tournament on air renders this style, open scenes are told to redraw."
+        ),
+    },
+    "rpc.stream.cast_style_delete": {
+        "summary": "Delete a broadcast style",
+        "description": (
+            "Permission: workspace `cast.style`. Deletes the style. Tournaments it was chosen for inherit the style "
+            "of the community's previous tournament again."
+        ),
+    },
+    "rpc.stream.cast_assets": {
+        "summary": "List broadcast files",
+        "description": (
+            "Permission: workspace `cast.style`. The pictures, loops and fonts the community uploaded for its "
+            "styles, newest first, with their public URLs."
+        ),
+    },
+    "rpc.stream.cast_asset_upload": {
+        "summary": "Upload a broadcast file",
+        "description": (
+            "Permission: workspace `cast.style`. Uploads a PNG, JPEG, GIF, WebP, WebM, WOFF2, TTF or OTF file. The "
+            "type is read from the file's contents, not from what the client declares; anything else, SVG included, "
+            "is 422 `cast_file_type`. A file over 10 MB is 422 `cast_file_too_large`; one that would take the "
+            "community past 500 MB is 409 `cast_storage_full`. Uploading the same file again returns the one "
+            "already stored. Without file storage the answer is 503."
+        ),
+    },
+    "rpc.stream.cast_asset_delete": {
+        "summary": "Delete a broadcast file",
+        "description": (
+            "Permission: workspace `cast.style`. Deletes an uploaded file. While any of the community's styles uses "
+            "it the answer is 409 `cast_asset_in_use`, one detail per style with the style's name in `field`."
+        ),
+    },
+    "rpc.stream.cast_tournament_style": {
+        "summary": "Get a tournament's broadcast style",
+        "description": (
+            "Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template` or "
+            "`style`) and the style its scenes render as a result; a null effective style is the platform's "
+            "template."
+        ),
+    },
+    "rpc.stream.cast_tournament_style_set": {
+        "summary": "Choose a tournament's broadcast style",
+        "description": (
+            "Permission: workspace `cast.style`. `style` picks one of the community's styles, `template` the "
+            "platform's own look, and `inherit` drops the choice, so the tournament follows the nearest previous "
+            "one that has a choice. Later tournaments that inherit change with it; when the one on air does, open "
+            "scenes are told to redraw."
         ),
     },
 }

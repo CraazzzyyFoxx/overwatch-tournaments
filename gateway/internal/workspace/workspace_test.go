@@ -119,6 +119,65 @@ func TestIsMemberSQLIgnoresObservationOnlyAnchors(t *testing.T) {
 	}
 }
 
+// Organizer staff may read closed match chats. Running the broadcast (cast.control) must not make a caster staff,
+// while editing its scene styles in the admin (cast.style) does. Runs against the real schema in a rolled-back
+// transaction; skipped when no test database is reachable.
+func TestIsOrganizerSQLExemptsTheCaster(t *testing.T) {
+	host, port := os.Getenv("POSTGRES_HOST"), os.Getenv("POSTGRES_PORT")
+	if host == "" || port == "" {
+		t.Skip("POSTGRES_HOST/POSTGRES_PORT not set")
+	}
+	dsn := fmt.Sprintf("postgres://%s:%s@%s:%s/%s", os.Getenv("POSTGRES_USER"), os.Getenv("POSTGRES_PASSWORD"), host, port, os.Getenv("POSTGRES_DB"))
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, dsn)
+	if err != nil {
+		t.Skipf("test database unreachable: %v", err)
+	}
+	defer conn.Close(ctx)
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+
+	seed := func(sql string, args ...any) int64 {
+		var id int64
+		if err := tx.QueryRow(ctx, sql, args...).Scan(&id); err != nil {
+			t.Skipf("cannot seed (schema not the expected one): %v", err)
+		}
+		return id
+	}
+	ws := seed(`INSERT INTO workspace (slug, name, disciplines_enabled) VALUES ('gw-organizer-test', 'gw', ARRAY['overwatch']) RETURNING id`)
+	user := seed(`INSERT INTO auth."user" (email, username, is_active, is_superuser, is_verified) VALUES ('gw-caster@example.com', 'gw_caster', true, false, false) RETURNING id`)
+	role := seed(`INSERT INTO auth.roles (name, workspace_id, is_system) VALUES ('gw-caster', $1, false) RETURNING id`, ws)
+	if _, err := tx.Exec(ctx, `INSERT INTO auth.user_roles (user_id, role_id) VALUES ($1, $2)`, user, role); err != nil {
+		t.Fatal(err)
+	}
+
+	// Grants accumulate on the one role.
+	for _, tc := range []struct {
+		resource, action string
+		organizer        bool
+	}{
+		{"cast", "read", false},
+		{"cast", "control", false},
+		{"cast", "style", true},
+	} {
+		permission := seed(`INSERT INTO auth.permissions (name, resource, action) VALUES ($1 || '.' || $2, $1, $2)
+			ON CONFLICT (name) DO UPDATE SET resource = EXCLUDED.resource RETURNING id`, tc.resource, tc.action)
+		if _, err := tx.Exec(ctx, `INSERT INTO auth.role_permissions (role_id, permission_id) VALUES ($1, $2)`, role, permission); err != nil {
+			t.Fatal(err)
+		}
+		var is bool
+		if err := tx.QueryRow(ctx, isOrganizerSQL, user, ws).Scan(&is); err != nil {
+			t.Fatal(err)
+		}
+		if is != tc.organizer {
+			t.Errorf("with %s.%s: organizer=%v, want %v", tc.resource, tc.action, is, tc.organizer)
+		}
+	}
+}
+
 // Who is inside a mix match's room: a seated player (through the roster snapshot's member and its linked account)
 // or a host/co-host of its mix. Also the owner lookups the rooms' rules branch on: a mix match, a tournament
 // encounter, a missing encounter, and a draft session of either owner with its mix's hosts. Runs against the real

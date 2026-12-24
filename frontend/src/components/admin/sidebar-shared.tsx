@@ -31,7 +31,7 @@ import type { WorkspaceListItem } from "@/types/workspace.types";
 
 // Role names come from two RBAC scopes: global roles ("admin", "moderator" —
 // see AppRole in usePermissions) and
-// workspace-scoped roles ("owner", "admin", "referee", "host", "player" —
+// workspace-scoped roles ("owner", "admin", "referee", "host", "caster", "player" —
 // see WORKSPACE_SYSTEM_ROLE_NAMES). A workspace admin never holds
 // the *global* "admin" role, so checking only global roles left every
 // workspace-scoped staff member (the common case) falling through to the
@@ -51,6 +51,7 @@ function getRoleLabel({
   if (workspaceRoles.includes("owner")) return "owner";
   if (workspaceRoles.includes("referee")) return "referee";
   if (workspaceRoles.includes("host")) return "host";
+  if (workspaceRoles.includes("caster")) return "caster";
   if (workspaceRoles.includes("player")) return "player";
   return "operator";
 }

@@ -311,6 +311,14 @@ export const GUIDES: Record<GuideId, GuideGroup[]> = {
           },
         },
         {
+          slug: "broadcast",
+          title: { ru: "Эфир турнира в OBS", en: "Broadcasting a tournament in OBS" },
+          keywords: {
+            ru: "эфир трансляция obs кастер сцены панель стиль оверлей пауза",
+            en: "broadcast stream obs caster scenes panel style overlay break",
+          },
+        },
+        {
           slug: "logs",
           title: { ru: "Логи матчей", en: "Match logs" },
           keywords: {

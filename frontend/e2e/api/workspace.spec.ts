@@ -196,7 +196,7 @@ test.describe("members and RBAC", () => {
     const ws = await createWorkspace(creator.api);
     const owner = { api: await freshSession(creator) };
     const roles = await systemRoles(owner.api, ws.id);
-    expect(Object.keys(roles).sort()).toEqual(["admin", "host", "owner", "player", "referee"]);
+    expect(Object.keys(roles).sort()).toEqual(["admin", "caster", "host", "owner", "player", "referee"]);
     const member = await makeUser("mem");
 
     const added = await addMember(owner.api, ws.id, member, roles.player);
@@ -225,7 +225,7 @@ test.describe("members and RBAC", () => {
 
   test("adding a member by the role name the schema accepts is not a 500", async ({ makeUser }) => {
     // WorkspaceMemberCreate.role allows owner|admin|member, but the system roles are
-    // owner/admin/referee/host/player — "member" resolves to nothing.
+    // owner/admin/referee/host/caster/player — "member" resolves to nothing.
     const creator = await makeUser("own");
     const ws = await createWorkspace(creator.api);
     const owner = { api: await freshSession(creator) };

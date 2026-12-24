@@ -1,0 +1,230 @@
+/*
+ * The site's bracket in the look of a broadcast style. Everything it paints comes from the layer's settings
+ * (`bracketLook`, handed over as `--cast-*`), so neither the site's theme nor a community's leaks in.
+ *
+ * A layer of its own after Tailwind's: it wins over the utilities of the site's cards, and loses to any
+ * unlayered rule, which is what an organizer writes into "Custom CSS" of the OBS source.
+ */
+@layer theme, base, components, utilities, cast;
+
+@layer cast {
+  .livePicture.onAir [data-part="card"][data-air="onAir"],
+  .livePicture.upNext [data-part="card"][data-air="nextOnAir"] {
+    --cast-ink: var(--cast-live-ink);
+    --cast-faint: var(--cast-live-ink);
+  }
+
+  .tree,
+  .tree [data-part="card"] {
+    --cast-edge: color-mix(in srgb, var(--cast-ink) 14%, transparent);
+    --cast-faint: color-mix(in srgb, var(--cast-ink) 54%, transparent);
+  }
+
+  .tree {
+    --aqt-bg: transparent;
+    --aqt-bg-2: transparent;
+    --aqt-card: transparent;
+    --aqt-border: var(--cast-edge);
+    --aqt-border-2: var(--cast-edge);
+    --aqt-fg: var(--cast-ink);
+    --aqt-fg-muted: var(--cast-ink);
+    --aqt-fg-dim: var(--cast-ink);
+    --aqt-fg-faint: var(--cast-ink);
+    --aqt-teal: var(--cast-winner);
+    --aqt-blue: var(--cast-winner);
+    --aqt-amber: var(--cast-ink);
+    --aqt-rose: var(--cast-ink);
+    --aqt-status-live: var(--cast-ink);
+
+    color: var(--cast-ink);
+    user-select: none;
+  }
+
+  /* Nothing blinks on air, and one font for the whole tree. */
+  .tree * {
+    font-family: inherit;
+    animation: none;
+    transition: none;
+  }
+
+  .tree [data-part="card"] {
+    border-color: var(--cast-edge);
+    background: var(--cast-card-image) center / cover no-repeat, var(--cast-card);
+    box-shadow: none;
+    color: var(--cast-ink);
+  }
+
+  .tree [data-part="strip"] {
+    border-color: var(--cast-edge);
+    background: var(--cast-strip);
+    color: var(--cast-strip-ink);
+  }
+
+  .noStrip [data-part="strip"] {
+    display: none;
+  }
+
+  .tree [data-part="row"] {
+    padding-right: 0;
+    border-color: var(--cast-edge);
+    background: none;
+    color: inherit;
+    font-weight: inherit;
+    letter-spacing: var(--cast-spacing);
+    text-shadow: var(--cast-shadow);
+  }
+
+  .tree [data-part="row"][data-result="won"] {
+    background: rgb(255 255 255 / 0.08);
+    font-weight: var(--cast-strong);
+  }
+
+  .tree [data-part="name"] {
+    font-size: var(--cast-size);
+    transform: var(--cast-lean);
+  }
+
+  .tree [data-part="name"] * {
+    color: inherit;
+    font-size: inherit;
+    line-height: 1.3;
+  }
+
+  .tree [data-part="name"][data-hint] {
+    opacity: 0.54;
+  }
+
+  /* The last letter of an italic leans out of its box, which cuts off what overflows. */
+  .tree [data-hint] :last-child {
+    padding-right: 0.15em;
+  }
+
+  .tree [data-result="lost"] [data-part="name"] {
+    opacity: var(--cast-loser);
+  }
+
+  .tree [data-part="score"] {
+    display: grid;
+    align-self: stretch;
+    place-items: center;
+    min-width: 34px;
+    padding-inline: 6px;
+    background: var(--cast-score);
+    color: var(--cast-score-ink);
+    font-size: calc(var(--cast-size) * 1.05);
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  .tree [data-result="won"] [data-part="score"] {
+    background: var(--cast-winner);
+    color: var(--cast-winner-ink);
+  }
+
+  .tree [data-part="footer"] {
+    border-color: var(--cast-edge);
+    background: none;
+    color: var(--cast-faint);
+    font-size: calc(var(--cast-size) * 0.68);
+  }
+
+  .tree [data-part="footer"] * {
+    color: inherit;
+    font-size: inherit;
+    line-height: 1.2;
+  }
+
+  /* Without its last line a card is lower; the connectors still meet its middle. */
+  .noFooter [data-part="footer"] {
+    display: none;
+  }
+
+  .noFooter [data-part="card"] {
+    top: 12px;
+    height: calc(100% - 24px);
+  }
+
+  .tree [data-part="round"] {
+    border-color: color-mix(in srgb, var(--cast-rounds-ink) 36%, transparent);
+    background: var(--cast-rounds);
+    backdrop-filter: none;
+    color: var(--cast-rounds-ink);
+    font-size: calc(var(--cast-size) * 0.68);
+    font-weight: 700;
+    letter-spacing: var(--cast-spacing);
+    text-transform: none;
+    white-space: nowrap;
+  }
+
+  .uppercase :is([data-part="name"], [data-part="round"], [data-part="footer"] *) {
+    text-transform: uppercase;
+  }
+
+  .bareRounds [data-part="round"] {
+    padding-inline: 0;
+    border-color: transparent;
+  }
+
+  .noRounds [data-part="round"] {
+    display: none;
+  }
+
+  .tree [data-part="line"] {
+    stroke: var(--cast-lines);
+  }
+
+  /* ── the two teams on air ── */
+  .tree [data-side="a"] {
+    --cast-side: var(--cast-a);
+    --cast-side-ink: var(--cast-a-ink);
+  }
+
+  .tree [data-side="b"] {
+    --cast-side: var(--cast-b);
+    --cast-side-ink: var(--cast-b-ink);
+  }
+
+  .paths [data-part="line"][data-side] {
+    stroke: var(--cast-side);
+    stroke-width: 4.5;
+  }
+
+  .paths [data-side][data-result="won"] [data-part="name"] {
+    color: var(--cast-side);
+  }
+
+  .paths [data-side][data-result="won"] [data-part="score"] {
+    background: var(--cast-side);
+    color: var(--cast-side-ink);
+  }
+
+  .onAir [data-air="onAir"],
+  .upNext [data-air="nextOnAir"] {
+    border-color: var(--cast-ink);
+  }
+
+  .onAir [data-air="onAir"] [data-side][data-part="row"],
+  .upNext [data-air="nextOnAir"] [data-side][data-part="row"] {
+    background: var(--cast-side);
+    color: var(--cast-side-ink);
+    font-weight: var(--cast-strong);
+  }
+
+  .onAir [data-air="onAir"] [data-side][data-part="row"] :is([data-part="name"], [data-part="score"]),
+  .upNext [data-air="nextOnAir"] [data-side][data-part="row"] :is([data-part="name"], [data-part="score"]) {
+    background: none;
+    color: inherit;
+    opacity: 1;
+  }
+
+  .livePicture.onAir [data-air="onAir"] [data-side][data-part="row"],
+  .livePicture.upNext [data-air="nextOnAir"] [data-side][data-part="row"] {
+    background: none;
+    color: inherit;
+  }
+
+  .livePicture.onAir [data-part="card"][data-air="onAir"],
+  .livePicture.upNext [data-part="card"][data-air="nextOnAir"] {
+    background: var(--cast-live-image) center / cover no-repeat, var(--cast-card);
+  }
+}

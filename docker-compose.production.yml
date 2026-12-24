@@ -743,8 +743,9 @@ services:
     restart: always
 
   # Tournament stream live-status: hosts rpc.stream.* for the gateway and runs
-  # the Twitch poll tick. Owns no Postgres schema — live state is Redis-only,
-  # and polling stays off until the `stream.collection` admin setting enables it.
+  # the Twitch poll tick; also the communities' OBS broadcasts. Owns the Postgres
+  # schema `stream`; live status is Redis-only, and polling stays off until the
+  # `stream.collection` admin setting enables it.
   # Do NOT scale past one replica for polling's sake: the tick is Redis
   # leader-locked, so extras only add RPC consumer capacity.
   stream-svc:

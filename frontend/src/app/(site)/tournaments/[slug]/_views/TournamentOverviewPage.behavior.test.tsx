@@ -623,7 +623,7 @@ beforeEach(() => {
     const results = kind === "character" ? HEROES : [];
     return { results, total: results.length, page: 1, per_page: -1 };
   });
-  getTournamentStreams.mockResolvedValue({ official: [], participants: [] });
+  getTournamentStreams.mockResolvedValue({ official: [], participants: [], cast: null });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);

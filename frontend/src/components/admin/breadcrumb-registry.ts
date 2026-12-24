@@ -69,6 +69,7 @@ const SEGMENT_LABELS: Record<string, string> = {
   // on" is decided.
   visibility: "breadcrumbVisibility",
   domain: "breadcrumbDomain",
+  cast: "breadcrumbCast",
   divisions: "breadcrumbDivisions",
   // `/admin/settings/divisions/v/12` — the segment is `v` only because the
   // route is short enough to type; kebab→Title would render it as "V".

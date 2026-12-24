@@ -8,6 +8,7 @@ A role decides what a person can do inside your workspace. This article explains
 | **Admin** | The organizer's daily work: tournaments, registrations, teams, encounters, workspace settings, the audit log, integration keys. Does not manage roles and permissions, does not remove members, does not delete the workspace. |
 | **Referee** | Runs the matches of a bracket somebody else built: enters and corrects results — scores, map results, FFA games, live pick-ban overrides — and handles registrations (edit, approve, reject, check-in). Cannot change a registration's roles or ranks, cannot create or edit tournaments, cannot build or regenerate brackets and stages, and deletes nothing. |
 | **Host** | Runs mixes: creates, edits and finishes them. Plus read access to the workspace — rosters, standings, registrations. |
+| **Caster** | Runs the broadcast: picks the match and the scenes. Does not change results, registrations or rosters. The admin panel does not open for them. |
 | **Member** | Read access to the workspace: tournaments, teams, encounters, registrations, achievements, logs. Changes nothing. |
 | **Player** | Grants nothing extra. This is a tournament participant, not community staff. |
 
@@ -57,7 +58,7 @@ Some **Access** tabs are reserved for the platform team. A workspace admin norma
 
 | Problem | What to do |
 | --- | --- |
-| Someone cannot see a section in the admin menu | The menu only shows what is reachable. Check their role on **Members**: a host and a member do not open the panel at all. |
+| Someone cannot see a section in the admin menu | The menu only shows what is reachable. Check their role on **Members**: a host, a caster and a member do not open the panel at all. |
 | The role is granted but the action is still refused | Look at **Restricted actions** on that account's card under **Access → Accounts**: a restriction overrides any role. |
 | The owner role will not come off | The last owner cannot be removed. Make someone else an owner first. |
 | A member's role column is empty | Press **Fill missing roles** — everyone without a role is given **Member**. |

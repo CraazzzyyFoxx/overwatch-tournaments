@@ -1,17 +1,20 @@
-"""Headless worker for tournament stream live-status and POV VOD chronology.
+"""Headless worker for tournament stream live-status, POV VOD chronology and the communities' OBS broadcasts.
 
 Hosts every ``rpc.stream.*`` subscriber (the public tournament-streams and VOD
-chronology reads, the admin re-poll and poller health) and runs the APScheduler
+chronology reads, the admin re-poll and poller health, the broadcast's state,
+controls and styles) and runs the APScheduler
 Twitch poll tick — live poll plus VOD sync — in the same process. One process is
 enough: the tick is Redis leader-locked, so extra replicas add RPC capacity
 without multi-firing the poller.
 
 Live status lives in Redis (``stream:live:{tournament_id}``) with a TTL. The
 service owns one Postgres schema, ``stream``: the poll tick records each live
-POV broadcast in ``stream.session`` and resolves its VOD there. Everything it
-reads from ``tournament.*`` / ``players.*`` / ``balancer.*`` / ``encounter.*`` /
-``stats.*`` is read-only; the only other row it writes is an audit entry for the
-admin re-poll.
+POV broadcast in ``stream.session`` and resolves its VOD there, and the
+``stream.cast_*`` tables hold the broadcasts. Everything it reads from
+``tournament.*`` / ``players.*`` / ``balancer.*`` / ``encounter.*`` / ``stats.*``
+is read-only; outside its schema it writes an audit entry for the admin re-poll
+and the ``notification`` rows (with their outbox events) that tell two teams
+their match is next on air.
 
 Run with: ``faststream run serve:app``.
 """
@@ -27,8 +30,10 @@ from shared.observability import (
 )
 from shared.quota import configure as configure_quota
 from shared.services.realtime import configure_realtime
-from src.core import config, db
+from src.core import clients, config, db
 from src.rpc import admin as rpc_admin
+from src.rpc import cast as rpc_cast
+from src.rpc import cast_styles as rpc_cast_styles
 from src.rpc import reads as rpc_reads
 from src.services import scheduler as poll_scheduler
 
@@ -60,6 +65,8 @@ configure_quota(
 
 rpc_reads.register(broker, logger)
 rpc_admin.register(broker, logger)
+rpc_cast.register(broker, logger)
+rpc_cast_styles.register(broker, logger)
 
 
 @app.on_startup
@@ -90,6 +97,8 @@ async def start_worker() -> None:
     )
     if config.settings.worker_metrics_port is not None:
         start_worker_metrics_server(config.settings.worker_metrics_port)
+    if clients.s3_client is not None:
+        await clients.s3_client.start()
     # Periodic Twitch live-status poll (Redis leader-locked across replicas,
     # admin-settings-gated — no-ops while `stream.collection.enabled` is false).
     poll_scheduler.start_scheduler()
@@ -99,3 +108,5 @@ async def start_worker() -> None:
 @app.on_shutdown
 async def stop_worker() -> None:
     poll_scheduler.shutdown_scheduler()
+    if clients.s3_client is not None:
+        await clients.s3_client.close()

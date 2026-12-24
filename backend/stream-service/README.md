@@ -11,10 +11,12 @@ dependency to the service that owns the bracket. See
 platform.
 
 **The service owns one Postgres schema, `stream`.** Live status is Redis-only, with a TTL;
-the durable record is `stream.session`, one row per participant POV broadcast the poller
-saw live, with its resolved VOD. Everything it reads from `tournament.*`, `players.*`,
+its durable record is `stream.session`, one row per participant POV broadcast the poller
+saw live, with its resolved VOD. The `stream.cast_*` tables hold a community's own OBS
+broadcast. Everything it reads from `tournament.*`, `players.*`,
 `balancer.*`, `encounter.*`, `stats.*` and `catalog.*` belongs to other services and is
-read-only; the only other durable row it writes is an audit entry for the admin re-poll.
+read-only. Outside its schema it writes an audit entry for the admin re-poll, and
+`notification` rows with their outbox events when a caster picks the next match.
 
 It ships as one headless FastStream worker on RabbitMQ — no HTTP server, no `main.py`, no
 uvicorn port. External traffic arrives as `/api/v1/streams/*` at the Go gateway, which turns
@@ -54,7 +56,7 @@ and reads back an `{ok, data, error}` envelope.
 
 ## Interface
 
-One RPC namespace, `rpc.stream.*`, with six subjects:
+One RPC namespace, `rpc.stream.*`:
 
 | Subject | Route | Access |
 |---|---|---|
@@ -64,6 +66,14 @@ One RPC namespace, `rpc.stream.*`, with six subjects:
 | `rpc.stream.repoll` | `POST /api/v1/streams/tournament/{tournament_id}/repoll` | `stream.update` on the owning workspace |
 | `rpc.stream.health` | `GET /api/v1/streams/health` | **Global** `stream.read` — the poller is platform-wide, so a workspace-scoped grant is not enough |
 | `rpc.stream.ticks` | `GET /api/v1/streams/health/ticks` | **Global** `stream.read`, same as health — the last 200 tick outcomes, newest first |
+| `rpc.stream.cast_state` | `GET /api/v1/streams/cast/{workspace_id}` | Public; a hidden tournament reads as none chosen |
+| `rpc.stream.cast_obs` | `POST /api/v1/streams/cast/{workspace_id}/obs` | Public; the heartbeat of the scene pages. At most 30 reports per community in 10 seconds count, the rest are dropped |
+| `rpc.stream.cast_control` | `GET /api/v1/streams/cast/{workspace_id}/control` | `cast.control` on the workspace |
+| `rpc.stream.cast_update` | `PATCH /api/v1/streams/cast/{workspace_id}/control` | `cast.control` on the workspace |
+| `rpc.stream.cast_current_style` | `GET /api/v1/streams/cast/{workspace_id}/style` | Public; `null` is the platform's template. `?tournament_id=` reads the style that tournament renders; a hidden or foreign one answers 404 |
+| `rpc.stream.cast_styles`, `cast_style_create`, `cast_style`, `cast_style_update`, `cast_style_delete` | `/api/v1/streams/cast/{workspace_id}/styles[/{style_id}]` | `cast.style` on the workspace |
+| `rpc.stream.cast_assets`, `cast_asset_upload`, `cast_asset_delete` | `/api/v1/streams/cast/{workspace_id}/assets[/{asset_id}]` | `cast.style` on the workspace |
+| `rpc.stream.cast_tournament_style`, `cast_tournament_style_set` | `/api/v1/streams/cast/{workspace_id}/tournaments/{tournament_id}/style` | `cast.style` on the workspace |
 
 The full method list with request/response schemas is published at `/api/docs`, generated
 from `src/openapi_schemas.py` (`OPERATIONS`) and `src/openapi_docs.py` (`DOCS`).
@@ -72,18 +82,34 @@ from `src/openapi_schemas.py` (`OPERATIONS`) and `src/openapi_docs.py` (`DOCS`).
 Helix over the proxy, which would blow the gateway's RPC deadline. It clears the poll
 cursor so the next scheduler heartbeat is due, which is what its 202 describes.
 
-**Durable queues consumed:** none. The worker subscribes only to its own six RPC
-subjects; it consumes no domain events and reads no outbox.
+**Broadcast.** A community runs one broadcast (`stream.cast_state`): the tournament, the match on
+air, the next one, the scene, the break and the maps the caster scored. Every write locks that row
+and bumps `revision`; a client keeps the state with the highest one. Picking the next match sends
+both rosters `encounter.on_air`, once per match.
 
-**Domain events published:** none. It writes no outbox row.
+**Broadcast styles.** A style is one JSON document (at most 256 KB) that draws a community's five OBS
+scenes. A tournament renders its own choice, else that of the nearest previous tournament of the
+community that has one, else the platform's template, which lives in the frontend. The document names
+uploaded files by id: `asset_id` of a media layer is a picture or a video, `card_asset_id` and
+`live_asset_id` of the bracket layer are pictures only, a font is `asset:{id}`. A save names the
+revision it started from and answers 409 `cast_style_changed` when the stored one has moved on; a
+write that changes what the tournament on air renders re-announces the broadcast.
 
-**Realtime topics published:** `tournament:{id}:streams`, one thin `stream.updated`
+**Durable queues consumed:** none. The worker subscribes only to its own RPC
+subjects; it consumes no domain events and does not drain the outbox.
+
+**Domain events published:** `NotificationCreatedEvent`, one per `encounter.on_air` row,
+written to the shared outbox in the same transaction. Another service's drain relays it.
+
+**Realtime topics published:** `workspace:{id}:cast`, non-durable: `cast.updated` carries the
+whole public broadcast state after every change, `cast.obs` the OBS report when something in it
+besides the time changed. A switched-off community publishes neither. `tournament:{id}:streams`, one thin `stream.updated`
 carrying only `tournament_id` and `live_count`. Published **per tournament, never per
 channel** — a five-caster event on a page with hundreds of spectators would otherwise
 become five herd refetches — and only when the *set* of live channels actually changed;
 a viewer count ticking up wakes nobody. **Never published for a hidden tournament**: the
 live set is still stored, but the topic has no viewer to authorize against, so announcing
-there would disclose that a preview tournament exists. The topic is **non-durable** — no
+there would disclose that a preview tournament exists. This topic is **non-durable** too — no
 `realtime.workspace_event` row, therefore no replay on reconnect; a reconnecting client
 refetches the RPC, which is the authoritative read and the only place the visibility
 rules are applied. Spectator-visible under the same "public unless hidden" gateway ACL
@@ -103,26 +129,39 @@ poll.
 
 ## Data owned
 
-**One Postgres schema, `stream`, with one table.** All schema lives in the one shared
+**One Postgres schema, `stream`.** All schema lives in the one shared
 SQLAlchemy metadata under `backend/shared/` (`shared/models/stream/`), and the single
 Alembic project at `backend/migrations/` owns every migration on the platform.
 
 | Table | Contents |
 |---|---|
 | `stream.session` | One participant POV broadcast per tournament, unique on `(tournament_id, stream_id)`: channel, Helix broadcaster and stream ids, `started_at`, `last_seen_at` (the last tick that saw it live), and the VOD id, last check and `vod_gone_at` once Helix answers. Written only through `shared.repository.StreamSessionRepository` |
+| `stream.cast_state` | A community's broadcast, one row per workspace, created when the caster's panel is first opened or a style is first saved |
+| `stream.cast_match` | The on-air log: which match was shown and when. At most one open row per workspace |
+| `stream.cast_style` | A community's broadcast styles: name, document, revision |
+| `stream.cast_tournament_style` | The style chosen for a tournament. No row inherits, a NULL `style_id` is the platform's template |
+| `stream.cast_asset` | The pictures, loops and fonts styles use, with their S3 keys |
 
-Live state is **Redis-only**, five keys, all TTL'd:
+**S3**, prefix `cast/{workspace_id}/`: the public objects behind `stream.cast_asset`, named by the hash of
+their content plus a random suffix, and cached for a year. A file takes up to 10 MB and a community up to
+500 MB; the type comes from the file's signature (PNG, JPEG, GIF, WebP, WebM, WOFF2, TTF, OTF), never from
+the client.
+
+Live state is **Redis-only**, seven keys, all TTL'd:
 
 | Key | Contents |
 |---|---|
 | `stream:live:{tournament_id}` | The current live set, one hash field per channel, replaced wholesale each tick (TTL 3 × `interval_seconds`) |
+| `cast:obs:{workspace_id}` | The last report of a scene page about its OBS; its presence means OBS is connected (60s TTL) |
+| `cast:obs:{workspace_id}:{window}` | How many such reports the community sent in this 10-second window (10s TTL) |
 | `stream:token` | The cached Twitch app access token, shared by every replica |
 | `stream:poll:last_run` | The tick's due-date cursor (24h TTL) |
 | `stream:poll:last_status` | The last tick's outcome, for `rpc.stream.health` (7d TTL) |
 | `stream:poll:history` | The last 200 tick outcomes, newest first, for `rpc.stream.ticks` (7d TTL) |
 
-Postgres writes are `stream.session` and one more: `public.audit_log`, via
-`shared.services.audit.record_audit`, journalling the admin re-poll. Read-only tables:
+Postgres writes outside `stream` are `public.audit_log`, via
+`shared.services.audit.record_audit`, journalling the admin re-poll, and `public.notification`
+with `public.event_outbox`, via `shared.services.notifications`. Read-only tables:
 `tournament.tournament` (including `pov_stream_delay_s`), `tournament.tournament_link`,
 `tournament.team`, `tournament.player`, `registration.registration`, `players.user`,
 `players.social_account`, `players.social_account_visibility`, `public.workspace_member`,
@@ -136,11 +175,12 @@ owns — is in [`../shared/README.md`](../shared/README.md); those tables are do
 
 ## Dependencies
 
-- **PostgreSQL** — `stream.session`, plus read-only access to the tables above. One shared
-  database.
-- **Redis** — the four keys above, the scheduler leader lock, and the
-  `tournament:{id}:streams` realtime topic the gateway relays to WebSocket clients.
+- **PostgreSQL** — the tables above. One shared database.
+- **Redis** — the keys above, the scheduler leader lock, and the realtime topics the gateway
+  relays to WebSocket clients.
 - **RabbitMQ** — `rpc.stream.*` request/reply transport.
+- **S3** — the files of broadcast styles. Optional: without `S3_*` styles that use no files still work,
+  and file requests answer 503 `storage_not_configured`.
 - **Twitch Helix** — `GET /streams` and `GET /videos` under an **app** access token
   (`grant_type=client_credentials`): the poller asks who is live about channels it does
   not own, which needs no user consent, and later which archive (`GET
@@ -155,7 +195,7 @@ owns — is in [`../shared/README.md`](../shared/README.md); those tables are do
 ## Configuration
 
 `backend/env/stream.env` (template: `stream.env.example`), layered over
-`backend/env/common.env` (`POSTGRES_*`, `REDIS_URL`, `RABBITMQ_URL`, `PROXY_*`).
+`backend/env/common.env` (`POSTGRES_*`, `REDIS_URL`, `RABBITMQ_URL`, `S3_*`, `PROXY_*`).
 Settings that genuinely change behaviour:
 
 - `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET` — the app credentials, the same Twitch

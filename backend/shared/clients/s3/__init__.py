@@ -7,6 +7,8 @@ from .upload import (
     AvatarEntityType,
     avatar_prefix,
     delete_old_avatar,
+    detect_extension,
+    detect_media_type,
     upload_asset,
     upload_avatar,
 )
@@ -21,6 +23,8 @@ __all__ = [
     "AvatarEntityType",
     "avatar_prefix",
     "delete_old_avatar",
+    "detect_extension",
+    "detect_media_type",
     "upload_asset",
     "upload_avatar",
 ]

@@ -178,8 +178,8 @@ Equal table counts alone are not a losslessness proof.
   cache payloads and ID-bearing queue/DLQ messages together without deleting them.
   Keep the old project stopped, not removed; never attach its broker to the new database.
 - Give the new deployment its own S3 bucket (`owt-dev-p4-20261017` for this cutover), including
-  a public URL for that bucket. Reuse `scripts/configure_s3_policies.py`: only `avatars/*`
-  and `assets/*` are public. Verify an actual raw-object round trip and denied anonymous read.
+  a public URL for that bucket. Reuse `scripts/configure_s3_policies.py`: only `avatars/*`,
+  `assets/*` and `cast/*` are public. Verify an actual raw-object round trip and denied anonymous read.
   Parser retention can delete objects; a separate database alone does not protect shared S3.
   Historical raw references remain `unverified` until actual copied bytes are inspected.
 - Rotate the **dev-only** `JWT_SECRET_KEY` for identity and put its new `make prod-jwt-public-key`

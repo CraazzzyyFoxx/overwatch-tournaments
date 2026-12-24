@@ -397,3 +397,52 @@ describe("realtime subscribed confirmations", () => {
     expect(useAuthModalStore.getState().isOpen).toBe(false);
   });
 });
+
+describe("a page that must stay connected while hidden", () => {
+  it("keeps the heartbeat and the reconnect going when its own timers are frozen", async () => {
+    // A hidden page: timers of the page never fire, a worker's do.
+    vi.useFakeTimers();
+    const workers: { interval: number; onmessage: (() => void) | null; stopped: boolean }[] = [];
+    const tick = (ms: number) =>
+      workers.filter((worker) => worker.interval === ms && !worker.stopped).forEach((worker) => worker.onmessage?.());
+    let interval = 0;
+    vi.stubGlobal("Blob", class { constructor([source]: string[]) { interval = Number(/, ([\d.]+)\)$/.exec(source)![1]); } });
+    vi.stubGlobal("URL", Object.assign(class extends URL {}, { createObjectURL: () => "blob:x", revokeObjectURL: () => undefined }));
+    vi.stubGlobal("Worker", class {
+      onmessage: (() => void) | null = null;
+      interval = interval;
+      stopped = false;
+      constructor() { workers.push(this); }
+      terminate() { this.stopped = true; }
+    });
+    vi.stubGlobal("window", { location: { origin: "https://example.test", protocol: "https:", host: "example.test" } });
+    vi.stubGlobal("WebSocket", MockWebSocket);
+    MockWebSocket.instances = [];
+    vi.resetModules();
+    const { realtimeClient: client } = await import("@/services/realtime.service");
+
+    const unsubscribe = client.subscribe("workspace:9:cast", () => undefined);
+    currentSocket().open();
+    // Turned on over a heartbeat that is already running.
+    client.keepAliveWhenHidden();
+    const pings = () => currentSocket().sent.filter((frame) => frame.includes('"ping"')).length;
+    tick(25_000);
+    currentSocket().receive({ op: "pong" });
+    tick(25_000);
+    expect(pings()).toBe(2);
+
+    // No pong: the dead socket is closed and replaced, again without a timer of the page.
+    tick(10_000);
+    expect(currentSocket().readyState).toBe(MockWebSocket.CLOSED);
+    const reconnect = workers.at(-1)!;
+    expect(reconnect.interval).toBeLessThanOrEqual(1_000);
+    reconnect.onmessage!();
+    expect(MockWebSocket.instances).toHaveLength(2);
+    expect(reconnect.stopped).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+
+    unsubscribe();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+});
