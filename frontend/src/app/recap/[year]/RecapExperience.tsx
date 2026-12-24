@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { formatAsOf, recapMapImage } from "@/components/recap/RecapCardModel";
+import { BRAND_NAME } from "@/config/site";
 import { safeReturnPath } from "@/lib/auth/return-to";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 
@@ -110,7 +111,7 @@ export default function RecapExperience({ year: initialYear, initial }: Readonly
   const scopeName = scopes.find((scope) => scope.id === scopeId)?.name ?? "";
   const backLink = (
     <Link href="/" className={s.brand} aria-label={copy.back} prefetch={false}>
-      <Snowflake aria-hidden="true" /> OWT
+      <Snowflake aria-hidden="true" /> {BRAND_NAME}
       {season ? (
         <span>
           {year} · {copy.asOf(formatAsOf(season.asOf))}

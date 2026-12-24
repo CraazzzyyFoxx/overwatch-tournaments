@@ -4186,7 +4186,7 @@
       "live": "Tournament running",
       "cta": {
         "title": "Your community here",
-        "text": "Create a community page and run your tournaments on OWT."
+        "text": "Create a community page and run your tournaments on Kacheli."
       }
     },
     "organizer": {
@@ -4208,11 +4208,11 @@
     }
   },
   "getWorkspace": {
-    "metaTitle": "Run your tournaments on OWT — for organizers",
+    "metaTitle": "Run your tournaments on Kacheli — for organizers",
     "metaDescription": "Registration, the balancer, the draft, brackets and match stats — on your community's own page. It opens the moment you create it.",
     "hero": {
       "eyebrow": "For organizers",
-      "title": "Run your community's tournaments on <accent>OWT</accent>",
+      "title": "Run your community's tournaments on <accent>Kacheli</accent>",
       "lede": "Registration, the balancer, the draft, brackets and match stats on your community's own page. It opens the moment you create it.",
       "stepsLabel": "How to launch a community",
       "steps": {
@@ -4258,7 +4258,7 @@
       }
     },
     "proof": {
-      "title": "Already running tournaments on OWT",
+      "title": "Already running tournaments on Kacheli",
       "counts": "<b>{tournaments}</b> {tournamentsCount, plural, one {tournament} other {tournaments}} · <b>{players}</b> {playersCount, plural, one {player} other {players}}"
     },
     "features": {
@@ -4356,7 +4356,7 @@
           "text": "A TXT record proves the domain is yours."
         },
         "cname": {
-          "title": "Point the domain at OWT",
+          "title": "Point the domain at Kacheli",
           "text": "And the site opens at your own address."
         }
       },
@@ -4368,7 +4368,7 @@
         "allTournaments": "All tournaments",
         "stats": "Statistics",
         "counts": "{tournaments, plural, one {# tournament} other {# tournaments}} · {players, plural, one {# player} other {# players}}",
-        "poweredBy": "Powered by <b>OWT</b>",
+        "poweredBy": "Powered by <b>Kacheli</b>",
         "swatches": "4 core colours",
         "dnsCaption": "DNS records for {domain}",
         "dnsType": "Type",
@@ -4381,7 +4381,7 @@
       }
     },
     "facts": {
-      "auth": "<b>One sign-in across every domain.</b> A player signs in with their OWT account at any address of the community.",
+      "auth": "<b>One sign-in across every domain.</b> A player signs in with their Kacheli account at any address of the community.",
       "profile": "<b>One shared player profile.</b> Tournaments from every community are collected in one profile.",
       "api": "<b>The API does not depend on the domain.</b> Integrations work the same at any address."
     },
@@ -4455,7 +4455,7 @@
     }
   },
   "workspace": {
-    "metaTitlePlatform": "{name} — a community on OWT",
+    "metaTitlePlatform": "{name} — a community on Kacheli",
     "metaTitleOwnHost": "{name} — community tournaments",
     "unverifiedTitle": "This community is under review.",
     "unverifiedText": "The page opens by direct link; it is not in the public directory yet. After the review — the directory and the trusted-community badge.",
@@ -6230,7 +6230,7 @@
   },
   "changelog": {
     "title": "What's new",
-    "lede": "OWT changes for players and organizers. Newest first.",
+    "lede": "Kacheli changes for players and organizers. Newest first.",
     "fullLog": "Full list of changes on GitHub"
   },
   "chat": {
@@ -6430,7 +6430,7 @@
         "browsePlayers": "All players"
       },
       "share": {
-        "heading": "OWT player card",
+        "heading": "Kacheli player card",
         "rolePlayer": "Player",
         "division": "Div {division}",
         "events": "{count, plural, one {# event} other {# events}}",
@@ -7268,7 +7268,7 @@
     "viewingScope": "Viewing scope",
     "entityCommunity": "This page's community: {name}",
     "openWorkspace": "Open community page",
-    "platformCommunities": "All communities on OWT",
+    "platformCommunities": "All communities on Kacheli",
     "activeEvents": {
       "title": "Active events",
       "trigger": "Active events: {count}",
