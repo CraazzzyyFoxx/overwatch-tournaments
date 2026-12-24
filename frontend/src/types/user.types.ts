@@ -91,6 +91,7 @@ export interface User {
    *  because responses cached before the field existed simply omit it —
    *  `undefined` means the backend default, which is "allowed". */
   stream_visible?: boolean;
+  /** The same veto over the player's play sessions: `false` keeps them to the player. */
   sessions_visible?: boolean;
 }
 

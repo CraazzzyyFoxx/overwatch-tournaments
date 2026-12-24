@@ -174,11 +174,9 @@ function Sessions({ userId, own }: { userId: number; own: boolean }) {
         <div className="flex flex-wrap items-baseline gap-x-2 text-caption text-muted-foreground">
           <span>{t(data.is_visible ? "everyone" : "ownOnly")}</span>
           <span role="status">{(requesting || (baseline && !updated)) && t("refreshing")}</span>
-          {!data.is_visible && (
-            <Button variant="link" size="sm" onClick={() => openSettings("privacy")}>
-              {t("privacy")}
-            </Button>
-          )}
+          <Button variant="link" size="sm" onClick={() => openSettings("privacy")}>
+            {t("privacy")}
+          </Button>
         </div>
       )}
       {seen && (

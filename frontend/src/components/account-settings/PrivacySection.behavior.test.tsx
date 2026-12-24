@@ -84,16 +84,16 @@ beforeEach(() => {
 });
 
 describe("PrivacySection stream privacy", () => {
-  it("keeps sessions private by default and posts the new visibility", async () => {
+  it("shares sessions by default and posts the new visibility", async () => {
     getSocialAccounts.mockResolvedValue(user({}));
-    apiFetch.mockResolvedValue({ json: async () => user({ sessions_visible: true }) });
+    apiFetch.mockResolvedValue({ json: async () => user({ sessions_visible: false }) });
     const container = await mount();
     const toggle = container.querySelector<HTMLButtonElement>("#sessions-visibility")!;
-    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
     await act(async () => toggle.click());
     await tick();
-    expect(apiFetch).toHaveBeenCalledWith("/api/v1/me/sessions-visibility", { method: "POST", body: { visible: true } });
-    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(apiFetch).toHaveBeenCalledWith("/api/v1/me/sessions-visibility", { method: "POST", body: { visible: false } });
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
   });
   it("reads a missing stream_visible as allowed and hides the stream on toggle", async () => {
     getSocialAccounts.mockResolvedValue(user({}));

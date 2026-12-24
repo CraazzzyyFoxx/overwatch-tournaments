@@ -396,7 +396,7 @@ DOCS: dict[str, dict] = {
             "Permission: authenticated (active) user with the allow-by-default `account.social` capability;"
             " self-service — the caller acts on their own account only. Sets whether the caller's play sessions (the days"
             " and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their"
-            " public profile and returns their updated player. Off until the player turns it on; the accounts hidden from"
+            " public profile and returns their updated player. On until the player turns it off; the accounts hidden from"
             " the public profile stay hidden either way. Requires a linked player (404 otherwise)."
         ),
     },

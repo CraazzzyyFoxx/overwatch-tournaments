@@ -298,6 +298,11 @@ class _Database(IsolatedAsyncioTestCase):
             await s.commit()
         await self.engine.dispose()
 
+    async def _hide(self) -> None:
+        async with self.Session() as s:
+            await s.execute(sa.update(models.User).where(models.User.id == self.user_id).values(sessions_visible=False))
+            await s.commit()
+
     async def _poll(
         self,
         now: datetime,
@@ -422,11 +427,6 @@ class PlayDaysTests(_Database):
         async with self.Session() as s:
             return await sessions.play_days(s, self.user_id, own=own, day=day, zone=zone, now=now)
 
-    async def _open(self) -> None:
-        async with self.Session() as s:
-            await s.execute(sa.update(models.User).where(models.User.id == self.user_id).values(sessions_visible=True))
-            await s.commit()
-
     async def _rank(self, at: datetime, value: int, *, season: int = 25, platform: str = "pc") -> None:
         async with self.Session() as s:
             s.add(
@@ -472,16 +472,11 @@ class PlayDaysTests(_Database):
         # Without a day asked for: the last one with play.
         self.assertEqual((await self._read()).day, date(2026, 11, 21))
 
-    async def test_only_the_player_reads_their_days_until_they_show_them(self) -> None:
+    async def test_everybody_reads_a_players_days_until_the_player_hides_them(self) -> None:
         for account_id in (self.shown, self.hidden):
             await self._poll(EVENING - timedelta(hours=2), _series("all-heroes", _figures(5, 5)), account_id=account_id)
             await self._poll(EVENING, _series("all-heroes", _figures(6, 5, hours=10.2)), account_id=account_id)
         self.assertEqual((await self._read()).selected.won, 2)
-        with self.assertRaises(BaseAPIException) as refused:
-            await self._read(own=False)
-        self.assertEqual((refused.exception.status_code, refused.exception.detail), (403, "sessions_private"))
-
-        await self._open()
         shown = await self._read(own=False)
         # The account hidden from the public profile stays out of the score as well as out of the list.
         self.assertEqual([account.social_account_id for account in shown.accounts], [self.shown])
@@ -490,6 +485,11 @@ class PlayDaysTests(_Database):
         await self._poll(EVENING + timedelta(hours=2), is_public=False)
         closed = await self._read(own=False)
         self.assertEqual((closed.days, closed.accounts), ([], []))
+
+        await self._hide()
+        with self.assertRaises(BaseAPIException) as refused:
+            await self._read(own=False)
+        self.assertEqual((refused.exception.status_code, refused.exception.detail), (403, "sessions_private"))
         self.assertEqual((await self._read()).selected.won, 2)
 
     async def test_the_readers_clock_moves_a_session_to_another_day(self) -> None:
@@ -613,7 +613,10 @@ class HandlerTests(_Database):
             by_id = await handlers.play_days(s, await self._login(s), {"id": self.user_id})
             self.assertEqual((by_id.user_id, by_id.timezone), (self.user_id, "Europe/Moscow"))
 
-    async def test_nobody_else_and_nobody_unlinked(self) -> None:
+    async def test_a_guest_reads_a_player_by_id_until_the_player_hides_their_sessions(self) -> None:
+        async with self.Session() as s:
+            self.assertEqual((await handlers.play_days(s, None, {"id": self.user_id})).user_id, self.user_id)
+        await self._hide()
         async with self.Session() as s:
             for user, data, expected in (
                 (None, {"id": self.user_id}, (403, "sessions_private")),
@@ -626,6 +629,7 @@ class HandlerTests(_Database):
                 self.assertEqual((refused.exception.status_code, refused.exception.detail), expected)
 
     async def test_an_api_key_is_not_the_player_who_made_it(self) -> None:
+        await self._hide()
         async with self.Session() as s:
             key = await self._login(s)
             key._credential_type = "api_key"

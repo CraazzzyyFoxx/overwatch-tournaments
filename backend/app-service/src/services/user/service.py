@@ -72,7 +72,7 @@ class UserService:
             # reporting that as "hidden" would show the owner a switch that lies about
             # their own state. Same fail-open direction as ``_is_globally_visible``.
             stream_visible=user.stream_visible is not False,
-            sessions_visible=user.sessions_visible is True,
+            sessions_visible=user.sessions_visible is not False,
             social_accounts=social_accounts,
         )
 

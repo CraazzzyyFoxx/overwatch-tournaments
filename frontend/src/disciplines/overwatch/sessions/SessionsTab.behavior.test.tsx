@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "@/i18n/messages/ru.json";
 
 import { ApiError } from "@/lib/api/error";
+import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
 import SessionsTab from "./SessionsTab";
 import normal from "./__fixtures__/play-days.2026-11-20.json";
 import ordinary from "./__fixtures__/play-days.2026-12-06.json";
@@ -262,6 +263,19 @@ describe("sessions", () => {
     viewer = normal.user_id;
     await mount();
     expect(container.textContent).toContain("Нет привязанного аккаунта Overwatch");
+  });
+  it.each([
+    [true, "Сессии видны всем"],
+    [false, "Сессии видны только вам"]
+  ])("tells the owner who sees the sessions and opens the switch (shown: %s)", async (is_visible, note) => {
+    viewer = normal.user_id;
+    useAccountSettingsModalStore.getState().close();
+    api.getPlayDays.mockResolvedValue({ ...normal, is_visible });
+    await mount();
+    expect(container.textContent).toContain(note);
+    const link = [...container.querySelectorAll("button")].find((el) => el.textContent === "Настройки приватности")!;
+    await act(async () => link.click());
+    expect(useAccountSettingsModalStore.getState()).toMatchObject({ isOpen: true, activeTab: "privacy" });
   });
   it("explains a private direct link to a stranger", async () => {
     viewer = 9999;

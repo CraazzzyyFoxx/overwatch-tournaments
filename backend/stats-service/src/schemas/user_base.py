@@ -34,8 +34,8 @@ class UserRead(BaseRead):
     # Defaults to True for the same reason the column does: nothing that fails to
     # populate it may read as "this player asked to be hidden".
     stream_visible: bool = True
-    # Whether the player shows their play sessions to everybody; private until they do.
-    sessions_visible: bool = False
+    # Owner's veto on others seeing their play sessions; True by default for the same reason.
+    sessions_visible: bool = True
     social_accounts: list[SocialAccountRead] = []
 
 

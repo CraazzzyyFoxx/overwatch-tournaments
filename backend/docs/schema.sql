@@ -1733,7 +1733,7 @@ CREATE TABLE players."user" (
 	name VARCHAR NOT NULL,
 	avatar_url VARCHAR(500),
 	stream_visible BOOLEAN DEFAULT 'true' NOT NULL,
-	sessions_visible BOOLEAN DEFAULT 'false' NOT NULL,
+	sessions_visible BOOLEAN DEFAULT 'true' NOT NULL,
 	auth_user_id BIGINT,
 	PRIMARY KEY (id),
 	UNIQUE (name),

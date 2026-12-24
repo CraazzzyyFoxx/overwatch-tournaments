@@ -528,7 +528,7 @@ const ProfileBody = async ({
       activeTab={activeTab}
       showLadder={showLadder}
       playerId={user.id}
-      sessionsVisible={user.sessions_visible === true}
+      sessionsVisible={user.sessions_visible !== false}
       badges={{
         tournaments: profile.tournaments_count ?? null,
         // Characters are one game's: no count across games.

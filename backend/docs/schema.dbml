@@ -1593,7 +1593,7 @@ Table players.user {
   name VARCHAR [not null, unique]
   avatar_url VARCHAR(500)
   stream_visible boolean [not null, default: true]
-  sessions_visible boolean [not null, default: false]
+  sessions_visible boolean [not null, default: true]
   auth_user_id bigint [unique]
   indexes {
     (auth_user_id) [unique, name: "ix_players_user_auth_user_id"]
