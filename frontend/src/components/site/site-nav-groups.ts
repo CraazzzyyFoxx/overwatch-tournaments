@@ -23,7 +23,8 @@ import type { DisciplineCapabilities, DisciplineDescriptor } from "@/types/disci
  *
  * Three blocks of the sidebar, in order: the two `NAV_GROUPS`, then
  * `NAV_LINKS`. The phone's "More" sheet lists the same. Every entry is public —
- * the admin entry is permission-gated and lives in the account menu.
+ * the admin entry is permission-gated and lives in the account menu and,
+ * on the phone, in the "More" sheet under the account row.
  * An entry that `requires` a game capability is offered only while some game
  * of the viewed scope declares it (`navItemAvailable`).
  */
