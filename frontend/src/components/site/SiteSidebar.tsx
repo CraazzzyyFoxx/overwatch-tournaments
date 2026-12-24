@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { PlayerAvatar } from "@/components/PlayerAvatar";
-import { CommunityRail } from "@/components/site/CommunityRail";
+import { CommunityRail, HollowCorner } from "@/components/site/CommunityRail";
 import { SidebarNow, STATUS_COLOR, useActiveEvents } from "@/components/site/SidebarNow";
 import { SidebarPlayer } from "@/components/site/SidebarPlayer";
 import {
@@ -182,7 +182,7 @@ export function SiteSidebar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSourc
           className={cn(
             "relative isolate flex min-w-0 flex-1 flex-col overflow-clip",
             open &&
-              "my-2 mr-2 rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]",
+              "mr-2 mt-2 rounded-t-2xl border border-b-0 border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]",
             rail ? allPicked && "rounded-tl-none" : open && "ml-2"
           )}
         >
@@ -270,9 +270,18 @@ export function SiteSidebar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSourc
         </div>
       </div>
 
-      {/* The reader stands under both columns. */}
-      <SidebarFooter className="px-2 pb-2 pt-0 group-data-[collapsible=icon]:px-1.5 group-data-[collapsible=icon]:pb-3">
-        <SidebarAccount />
+      {/* The reader is the sheet's foot, as wide as both columns: one outline runs round the tab, the sheet and the foot. */}
+      <SidebarFooter className="relative isolate px-2 pb-2 pt-0 group-data-[collapsible=icon]:px-1.5 group-data-[collapsible=icon]:pb-3">
+        {rail ? <HollowCorner className="-top-3 left-15 -z-10" /> : null}
+        <div
+          className={cn(
+            open &&
+              "rounded-b-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]",
+            rail && "rounded-tl-2xl"
+          )}
+        >
+          <SidebarAccount rail={rail} />
+        </div>
       </SidebarFooter>
     </Sidebar>
   );
@@ -368,7 +377,7 @@ function Ambience({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource }>) {
   );
 }
 
-function SidebarAccount() {
+function SidebarAccount({ rail }: Readonly<{ rail: boolean }>) {
   const t = useTranslations();
   const { user } = useAuthProfile();
   const signIn = useSignIn();
@@ -377,7 +386,7 @@ function SidebarAccount() {
   if (!user) {
     return (
       <>
-        <div className="flex h-16 items-center gap-2 rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] px-3 group-data-[collapsible=icon]:hidden">
+        <div className="flex h-15.5 items-center gap-2 px-3 group-data-[collapsible=icon]:hidden">
           <Button type="button" className="flex-1" onClick={signIn}>
             {t("nav.login")}
           </Button>
@@ -399,7 +408,7 @@ function SidebarAccount() {
 
   return (
     <Popover>
-      <SidebarPlayer user={user} />
+      <SidebarPlayer user={user} rail={rail} />
       <AccountMenuPanel
         user={user}
         align="start"

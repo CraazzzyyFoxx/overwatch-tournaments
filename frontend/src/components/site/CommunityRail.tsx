@@ -92,20 +92,31 @@ export function CommunityRail() {
   );
 }
 
-/** The sheet's tab behind the picked mark: one hairline runs round both, through a hollow corner above and below. */
+/** Where the sheet's edge turns out under a mark or under the reader: its hairline runs on round a hollow corner. */
+export function HollowCorner({ className }: Readonly<{ className: string }>) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "absolute size-[13px] bg-[radial-gradient(circle_at_0_0,transparent_11.6px,var(--aqt-border)_12px,var(--aqt-border)_12.6px,var(--aqt-card)_13px)]",
+        className
+      )}
+    />
+  );
+}
+
+/** The sheet's tab behind the picked mark: one hairline runs round both. */
 function Tab({ index }: Readonly<{ index: number }>) {
   return (
     <span
       aria-hidden
       style={{ transform: `translateY(${index * PITCH}px)` }}
-      className={cn(
-        "absolute left-[7px] right-0 top-2 h-15 rounded-l-2xl border border-r-0 border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] transition-transform duration-[260ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none",
-        "before:absolute before:bottom-full before:right-0 before:size-[13px] before:bg-[radial-gradient(circle_at_0_0,transparent_11.6px,var(--aqt-border)_12px,var(--aqt-border)_12.6px,var(--aqt-card)_13px)]",
-        "after:absolute after:right-0 after:top-full after:size-[13px] after:bg-[radial-gradient(circle_at_0_100%,transparent_11.6px,var(--aqt-border)_12px,var(--aqt-border)_12.6px,var(--aqt-card)_13px)]",
-        // The first tab is level with the sheet's top edge: there is no corner above it.
-        index === 0 && "before:hidden"
-      )}
-    />
+      className="absolute left-[7px] right-0 top-2 h-15 rounded-l-2xl border border-r-0 border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] transition-transform duration-[260ms] ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none"
+    >
+      {/* The first tab is level with the sheet's top edge: there is no corner above it. */}
+      {index > 0 ? <HollowCorner className="bottom-full right-0" /> : null}
+      <HollowCorner className="right-0 top-full -scale-y-100" />
+    </span>
   );
 }
 

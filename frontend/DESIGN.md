@@ -408,7 +408,8 @@ section menu of their own.
   now (`SidebarNow`, silent where the page already shows it). Left of the sheet
   stands the community rail: the picked mark on a tab of the sheet, a ring
   round a community with a tournament on, all the communities after the last
-  mark. The reader's card lies under both. A tenant host has no rail.
+  mark. The reader is the sheet's foot, as wide as both columns, so one outline
+  runs round the tab, the sheet and the foot. A tenant host has no rail.
   - One sign for one choice: the tab says which place, a lit row which section.
     No accent bar and no gradient; colour comes from pictures (the marks, a
     community's crest at the corner of the header, the poster).
@@ -416,12 +417,15 @@ section menu of their own.
     then the poster, never a section.
 - **Top bar** (`SiteTopBar`, 56px): the section, then the page's own `h1` once
   that has scrolled under the bar, search and the bell. Clear over an object's
-  picture, a surface of its own once content passes under it. It reads the
-  first `h1` of `<main>`, so a page has exactly one.
+  picture, a surface of its own once content passes under it, where the page
+  fades out: no line, which would start from nowhere beside the sheet. It reads
+  the first `h1` of `<main>`, so a page has exactly one.
 - **Phone**: `SiteBottomNav` (four places and a "More" sheet) instead of the
   sidebar.
-- **Footer** (`SiteFooter`): in the sidebar's tone, only what has no other
-  home: guides by reader, a community's links, legal.
+- **Footer** (`SiteFooter`): from `md` a sheet like the sidebar's, 8px clear of
+  it and of the window, its lower edge level with the sidebar's foot; on a phone
+  a band from edge to edge. Only what has no other home: guides by reader, a
+  community's links, legal.
 - **Rooms** (`ROOMS`: the draft, the pre-game room, a scrim): the sidebar steps
   back to its rail, there is no footer and no bottom bar, and the page takes
   the window's full width. A room opens with a stage (whose turn it is, for how

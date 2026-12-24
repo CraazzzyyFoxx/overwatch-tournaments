@@ -84,7 +84,7 @@ export function SidebarNow() {
         // The focus is an outline: an inset ring would lie under the picture.
         "group/now relative isolate flex shrink-0 flex-col justify-end overflow-hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]",
         // The sections come first: a window too low for both keeps them.
-        "group-data-[state=expanded]:-mt-3 group-data-[state=expanded]:h-[126px] group-data-[state=expanded]:rounded-b-2xl group-data-[state=expanded]:px-5 group-data-[state=expanded]:pb-3.5 [@media(max-height:719px)]:group-data-[state=expanded]:hidden",
+        "group-data-[state=expanded]:-mt-3 group-data-[state=expanded]:h-[126px] group-data-[state=expanded]:px-5 group-data-[state=expanded]:pb-3.5 [@media(max-height:719px)]:group-data-[state=expanded]:hidden",
         "group-data-[collapsible=icon]:mx-2.5 group-data-[collapsible=icon]:mb-3 group-data-[collapsible=icon]:h-[60px] group-data-[collapsible=icon]:rounded-xl group-data-[collapsible=icon]:border-2 group-data-[collapsible=icon]:border-[color:color-mix(in_srgb,var(--now)_70%,transparent)] [@media(max-height:859px)]:group-data-[collapsible=icon]:hidden"
       )}
     >

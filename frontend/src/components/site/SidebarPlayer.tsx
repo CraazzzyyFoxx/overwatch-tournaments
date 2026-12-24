@@ -12,6 +12,7 @@ import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { useDisciplineMetadata, useDisciplines } from "@/hooks/useDisciplineMetadata";
 import { ALL_DISCIPLINES, resolveWorkspaceAxis } from "@/lib/site/discipline-scope";
 import { userQueryKeys } from "@/lib/users/query-keys";
+import { cn } from "@/lib/utils";
 import userService from "@/services/user.service";
 import type { AuthProfile } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
@@ -19,8 +20,15 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 /** Roles whose crest fits the card, the most played first. */
 const RANKS = 3;
 
-/** The signed-in player as the sidebar's own card: who they are and their rank by role. Opens the account menu. */
-export function SidebarPlayer({ user }: Readonly<{ user: AuthProfile }>) {
+/** The signed-in player at the sidebar's foot: who they are and their rank by role. Opens the account menu. */
+export function SidebarPlayer({
+  user,
+  rail
+}: Readonly<{
+  user: AuthProfile;
+  /** The communities' marks stand in a column of their own. */
+  rail: boolean;
+}>) {
   const t = useTranslations();
   const playerId = user.primaryLinkedPlayer?.playerId ?? null;
   const hostLockedWorkspaceId = useWorkspaceStore((state) => state.hostLockedWorkspaceId);
@@ -62,7 +70,11 @@ export function SidebarPlayer({ user }: Readonly<{ user: AuthProfile }>) {
       <RowButton
         aria-label={`${user.username}, ${t("common.openMenu")}`}
         title={user.username}
-        className="flex h-16 items-center gap-3.5 rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] pl-[5px] pr-3.5 transition-colors hover:border-[color:var(--aqt-border-3)] hover:bg-[color:var(--aqt-card)] data-[state=open]:border-[color:var(--aqt-border-3)] group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:border-transparent group-data-[collapsible=icon]:bg-transparent group-data-[collapsible=icon]:p-0"
+        className={cn(
+          "flex h-15.5 items-center rounded-[inherit] pr-3.5 hover:bg-[color:var(--aqt-overlay-3)] data-[state=open]:bg-[color:var(--aqt-overlay-3)] group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:rounded-xl group-data-[collapsible=icon]:p-0",
+          // The picture stands under the marks and the name under the sections; with no marks, both under the community's own.
+          rail ? "gap-8.75 pl-[5px]" : "gap-2.25 pl-4.25"
+        )}
       >
         <span className="relative shrink-0">
           <PlayerAvatar

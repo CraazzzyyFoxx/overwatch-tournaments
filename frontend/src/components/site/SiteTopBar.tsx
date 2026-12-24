@@ -95,10 +95,10 @@ export function SiteTopBar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource
     <header
       data-over-art={scrolled ? undefined : ""}
       className={cn(
-        "sticky top-0 z-[48] flex h-[var(--aqt-header-h)] shrink-0 items-center gap-2.5 border-b px-3 transition-colors duration-150 md:gap-3 md:px-4",
-        scrolled
-          ? "border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)]"
-          : "border-transparent"
+        "sticky top-0 z-[48] flex h-[var(--aqt-header-h)] shrink-0 items-center gap-2.5 px-3 transition-colors duration-150 md:gap-3 md:px-4",
+        // The page fades out under the bar. A line would start from nowhere, clear of the menu's sheet.
+        scrolled &&
+          "bg-[color:var(--aqt-bg)] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-2 after:bg-[linear-gradient(var(--aqt-bg),transparent)]"
       )}
     >
       <SidebarTrigger className="hidden md:inline-flex" />
