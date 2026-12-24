@@ -8,6 +8,7 @@ import { useBellSignal } from "@/components/notifications/bell-signal";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { CountBadge } from "@/components/ui/count-badge";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
@@ -60,14 +61,7 @@ function SignedInBell({ authUserId }: Readonly<{ authUserId: number }>) {
       className="relative shrink-0"
     >
       <Bell aria-hidden />
-      {unread > 0 && (
-        <span
-          aria-hidden
-          className="absolute -right-1.5 -top-[7px] inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-[color:var(--aqt-card)] bg-[color:var(--aqt-rose)] px-[5px] text-label font-bold leading-[14px] tabular-nums text-[color:var(--aqt-bg)]"
-        >
-          {unread > 99 ? "99+" : unread}
-        </span>
-      )}
+      <CountBadge count={unread} />
     </Button>
   );
 

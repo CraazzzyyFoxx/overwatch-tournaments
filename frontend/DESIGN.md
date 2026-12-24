@@ -374,6 +374,7 @@ the last-resort `global-error`) are listed in the script with their reason.
 | Lifecycle status   | `TournamentStatusPill` (public), `kit/StatusPill` (admin)                  |
 | Boolean state icon | `StatusIconBadge` (`components/status/StatusIconBadge.tsx`, colours from `TONE_TEXT`) |
 | Live / recency dot | `StatusDot` (`ui/status-dot.tsx`), always `aria-hidden`                    |
+| New items behind a control | `CountBadge` (`ui/count-badge.tsx`) on the corner of a `relative` control, which says the number in its own name |
 | Placement medal    | `PlaceBadge` (`ui/place-badge.tsx`, `--aqt-medal-*`, the tier in its `aria-label`); `size` `sm`/`md`/`lg` for the 28/36/44px squares, `null` draws "—" |
 | Tinted label chip  | `Badge` (`ui/badge.tsx`): `tone`; `hue` for a colour no Tone names (a lifecycle status, a role); `voice="label"` for the uppercase data voice, `size="sm"` for dense tables |
 | Callout            | `Alert` (`ui/alert.tsx`): `tone`; only `danger` is `role="alert"`, the rest `status` |
@@ -423,7 +424,9 @@ section menu of their own.
   long, what comes next), then the board it is about. A bar the reader commits
   with (`OverlayBar`) stands at the foot only while there is something to
   commit, except on a phone, where it also carries the clock. Its place is
-  kept from the start, so a choice never makes the page longer.
+  kept from the start, so a choice never makes the page longer. The chat
+  (`RoomChat`) waits folded, counting new messages, wherever it would lie over
+  the board; only the pre-game room in a tall window opens it on arrival.
 - **Fixed surfaces** stand on the page, not on the window: start at
   `--aqt-page-start` (the sidebar's width), sit above `--aqt-bottom-nav-h`,
   stick under `--aqt-sticky-top`.
