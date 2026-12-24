@@ -26,6 +26,7 @@ type Metrics struct {
 	rpcShed       *prometheus.CounterVec
 	rateLimited   *prometheus.CounterVec
 	quotaFallback prometheus.Counter
+	cacheResults  *prometheus.CounterVec
 }
 
 // New builds the collectors and registers them (plus Go/process runtime
@@ -69,8 +70,12 @@ func New() *Metrics {
 			Name: "gateway_rate_limit_redis_fallback_total",
 			Help: "API-key requests left unmetered because the shared Redis counter was unreachable (fail-open).",
 		}),
+		cacheResults: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Name: "gateway_response_cache_total",
+			Help: "Requests to routes with a response cache, by route template and result (hit|coalesced|miss|bypass); miss and bypass reached the service.",
+		}, []string{"route", "result"}),
 	}
-	reg.MustRegister(m.requests, m.duration, m.activeUsers, m.wsConns, m.rpcShed, m.rateLimited, m.quotaFallback)
+	reg.MustRegister(m.requests, m.duration, m.activeUsers, m.wsConns, m.rpcShed, m.rateLimited, m.quotaFallback, m.cacheResults)
 	return m
 }
 
@@ -90,6 +95,13 @@ func (m *Metrics) RateLimited(layer string) { m.rateLimited.WithLabelValues(laye
 // could not judge. A non-zero rate means the per-key limits are currently
 // advisory, which is exactly the thing an operator must be paged about.
 func (m *Metrics) RateLimitRedisFallback() { m.quotaFallback.Inc() }
+
+// CacheResult records how the response cache answered one request (respcache
+// passes hit|coalesced|miss|bypass). pattern is the matched mux pattern, so the
+// route label equals the one on gateway_http_requests_total.
+func (m *Metrics) CacheResult(pattern, result string) {
+	m.cacheResults.WithLabelValues(routeLabel(pattern), result).Inc()
+}
 
 // Serve runs a dedicated metrics HTTP server until ctx is cancelled. It blocks,
 // so run it in a goroutine.

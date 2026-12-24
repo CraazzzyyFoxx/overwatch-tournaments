@@ -272,6 +272,7 @@ type Cache struct {
 	maxBytes int64
 	log      *slog.Logger
 	now      func() time.Time
+	onResult func(pattern, result string)
 	flight   singleflight.Group
 
 	mu         sync.Mutex
@@ -309,6 +310,7 @@ func newCache(ttl time.Duration, max int, maxBytes int64, log *slog.Logger) *Cac
 		maxBytes: maxBytes,
 		log:      log,
 		now:      time.Now,
+		onResult: func(string, string) {},
 		keys:     make(map[string]*list.Element),
 		lru:      list.New(),
 		byID:     make(map[scopeKey]map[string]struct{}),
@@ -316,6 +318,18 @@ func newCache(ttl time.Duration, max int, maxBytes int64, log *slog.Logger) *Cac
 		invalidated: make(map[scopeKey]invalidation),
 		fills:       make(map[uint64]int),
 	}
+}
+
+// OnResult registers a hook invoked once per request to a cached route, with
+// the mux pattern and how it was answered: "hit", "coalesced" (joined another
+// request's call), "miss" or "bypass". Only the last two reach the service.
+// main wires it to a Prometheus counter. Set once at startup, before the cache
+// serves traffic; it returns c so it chains onto New.
+func (c *Cache) OnResult(hook func(pattern, result string)) *Cache {
+	if c != nil {
+		c.onResult = hook
+	}
+	return c
 }
 
 // HandlerBuilder is the subset of edge.Dispatcher RegisterCached needs.
@@ -413,10 +427,14 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 	if rule.TTL > 0 {
 		ttl = rule.TTL
 	}
+	bypass := func(w http.ResponseWriter, r *http.Request) {
+		c.onResult(r.Pattern, "bypass")
+		next.ServeHTTP(w, r)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// v2 wraps the body; sharing the v1 cache would serve unwrapped JSON.
 		if apiver.Want(r) {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 		// Bearer present -> viewer-dependent visibility; without an
@@ -425,7 +443,7 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 		allowAuthedRead := rule.AuthedRead &&
 			(rule.AuthedReadUnless == nil || !rule.AuthedReadUnless(r))
 		if r.Method != http.MethodGet || (authed && !allowAuthedRead) {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 		var id int64
@@ -434,16 +452,17 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 			id, idOK = rule.Extract(r)
 		}
 		if !idOK && rule.ExtractFromBody == nil {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 		key := cacheKey(r)
 		if len(key) > maxKeyBytes {
-			next.ServeHTTP(w, r)
+			bypass(w, r)
 			return
 		}
 
 		if e := c.get(key); e != nil {
+			c.onResult(r.Pattern, "hit")
 			writeEntry(w, r, e, "HIT", true)
 			return
 		}
@@ -462,6 +481,7 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 		leader := false
 		ch := c.flight.DoChan(key+"\x00"+strconv.FormatUint(gen, 10), func() (any, error) {
 			leader = true // only the leader's own closure ever runs
+			c.onResult(r.Pattern, "miss")
 			start := c.beginFill()
 			defer c.endFill(start)
 			rec := &recorder{header: make(http.Header), status: http.StatusOK}
@@ -501,7 +521,7 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 		case res := <-ch:
 			if res.Err != nil {
 				// Defensive: the flight fn never returns an error today.
-				next.ServeHTTP(w, r)
+				bypass(w, r)
 				return
 			}
 			e := res.Val.(*entry)
@@ -509,12 +529,17 @@ func (c *Cache) Wrap(next http.Handler, rule Rule) http.Handler {
 				// The anonymous answer under-represents an allowlisted
 				// viewer (hidden tournament preview): retry with their own
 				// identity rather than serving them an anonymous 404/error.
-				next.ServeHTTP(w, r)
+				if leader {
+					next.ServeHTTP(w, r) // already reported as a miss
+				} else {
+					bypass(w, r)
+				}
 				return
 			}
 			label := "MISS"
-			if res.Shared {
+			if !leader {
 				label = "COALESCED"
+				c.onResult(r.Pattern, "coalesced")
 			}
 			// The leader's own answer keeps upstream's encoding; its
 			// waiters, like hits, may take the stored gzip copy.

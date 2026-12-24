@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -892,11 +893,62 @@ func TestLRUBound(t *testing.T) {
 	}
 }
 
+// Every way a cached route answers is reported once, under its mux pattern.
+func TestResultsAreReportedPerRoute(t *testing.T) {
+	var calls atomic.Int64
+	got := map[string]int{}
+	c := testCache(t).OnResult(func(pattern, result string) { got[pattern+" "+result]++ })
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/v1/tournaments/{id}", c.Wrap(upstream(&calls), Rule{Extract: FromPathValue("id")}))
+
+	doGet(mux, "/api/v1/tournaments/72", "")
+	doGet(mux, "/api/v1/tournaments/72", "")
+	doGet(mux, "/api/v1/tournaments/72", "")
+	doGet(mux, "/api/v1/tournaments/72", "Bearer tok")
+
+	const route = "GET /api/v1/tournaments/{id} "
+	want := map[string]int{route + "miss": 1, route + "hit": 2, route + "bypass": 1}
+	if !maps.Equal(got, want) {
+		t.Fatalf("results = %v, want %v", got, want)
+	}
+	if reached := got[route+"miss"] + got[route+"bypass"]; int64(reached) != calls.Load() {
+		t.Fatalf("miss+bypass = %d, upstream calls = %d", reached, calls.Load())
+	}
+}
+
+// A viewer whose anonymous answer is a 404 costs two calls but is one request.
+func TestRetryWithOwnIdentityIsReportedOnce(t *testing.T) {
+	var calls atomic.Int64
+	var got []string
+	c := testCache(t).OnResult(func(_, result string) { got = append(got, result) })
+	h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Header.Get("Authorization") == "" {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}), Rule{Extract: FromPathValue("id"), AuthedRead: true})
+
+	rec := doGet(h, "/api/v1/tournaments/72", "Bearer tok")
+
+	if rec.Code != http.StatusOK || calls.Load() != 2 {
+		t.Fatalf("status %d after %d calls, want 200 after 2", rec.Code, calls.Load())
+	}
+	if len(got) != 1 || got[0] != "miss" {
+		t.Fatalf("results = %v, want one miss", got)
+	}
+}
+
 // Herd collapse: N concurrent misses for one key -> exactly one upstream call.
 func TestSingleflightCollapsesConcurrentMisses(t *testing.T) {
-	var calls atomic.Int64
+	var calls, misses, saved atomic.Int64
 	release := make(chan struct{})
-	c := testCache(t)
+	c := testCache(t).OnResult(func(_, result string) {
+		if result == "miss" {
+			misses.Add(1)
+		} else {
+			saved.Add(1)
+		}
+	})
 	h := c.Wrap(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
 		<-release
@@ -929,6 +981,9 @@ func TestSingleflightCollapsesConcurrentMisses(t *testing.T) {
 
 	if calls.Load() != 1 {
 		t.Fatalf("upstream calls = %d, want 1 (herd not collapsed)", calls.Load())
+	}
+	if misses.Load() != 1 || saved.Load() != n-1 {
+		t.Fatalf("reported %d misses and %d saved calls, want 1 and %d", misses.Load(), saved.Load(), n-1)
 	}
 	for i, rec := range results {
 		if rec.Code != http.StatusOK || rec.Body.String() != `{}` {
