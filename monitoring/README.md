@@ -40,7 +40,9 @@ production (app-network)                     monitoring host
 ```
 
 - **Metrics.** Alloy scrapes the same targets the old Prometheus did (docker-DNS names,
-  `job` = `instance` = service name), RabbitMQ's built-in `rabbitmq_prometheus` plugin
+  `job` = `instance` = service name; `stats-svc`, `tournament-svc` and `identity-svc` run in
+  replicas, so they are discovered per container and `instance` is `tournament-svc-1`,
+  `tournament-svc-2`), RabbitMQ's built-in `rabbitmq_prometheus` plugin
   (`rabbitmq:15692/metrics/per-object`, filtered to the four metrics rules and dashboards use,
   plus `up`), and embedded exporters with the old `job` labels: `node` (with the textfile
   collector for `owt_backup.prom`), `cadvisor`, `redis`, `postgres` (every 30 s, its per-table
