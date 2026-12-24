@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useTransition } from "react";
 import Link from "next/link";
 import { TriangleAlert, Home, RotateCw } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -8,10 +8,12 @@ import { useTranslations } from "next-intl";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 
 type RouteErrorCardProps = {
   error: Error & { digest?: string };
-  reset: () => void;
+  /** Next's `retry`, which asks the server for the page again; its `reset` only renders the failed answer once more. */
+  retry: () => void;
   /** Where "back home" lands — a zone's own root, not always `/`. */
   homeHref: string;
 };
@@ -22,8 +24,9 @@ type RouteErrorCardProps = {
  * own layout, so a failed page keeps that zone's chrome and its message
  * bundle instead of Next's unstyled white "This page couldn't load" fallback.
  */
-export function RouteErrorCard({ error, reset, homeHref }: Readonly<RouteErrorCardProps>) {
+export function RouteErrorCard({ error, retry, homeHref }: Readonly<RouteErrorCardProps>) {
   const t = useTranslations();
+  const [retrying, startRetry] = useTransition();
 
   useEffect(() => {
     // Surface for observability; the digest ties back to the server log line.
@@ -51,8 +54,8 @@ export function RouteErrorCard({ error, reset, homeHref }: Readonly<RouteErrorCa
           </Eyebrow>
         ) : null}
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-          <Button onClick={() => reset()}>
-            <RotateCw className="size-4" aria-hidden="true" />
+          <Button disabled={retrying} aria-busy={retrying} onClick={() => startRetry(retry)}>
+            {retrying ? <Spinner /> : <RotateCw className="size-4" aria-hidden="true" />}
             {t("errors.boundary.retry")}
           </Button>
           <Button asChild variant="outline">

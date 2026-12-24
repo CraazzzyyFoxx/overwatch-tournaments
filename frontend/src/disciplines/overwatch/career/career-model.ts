@@ -33,14 +33,19 @@ export const primaryFirst = (accounts: CareerAccount[]) =>
 /** The account that speaks for the player in a compact view: the primary one with data, else any with data. */
 export const mainDataAccount = (accounts: CareerAccount[]) => primaryFirst(accounts).find(hasCareerData);
 
+export const seasonWithRuleset = (label: string, ruleset: string | null) => ruleset ? `${label} · ${ruleset}` : label;
+
 export type AccountState = "primary" | "ok" | "private" | "notFound" | "pending" | "error";
 
 /** What an account's chip says. A closed profile is closed whatever the last collection status was. */
 export const accountState = (account: CareerAccount): AccountState => {
-  if (account.profile?.is_public === false || account.status === "private") return "private";
+  if (account.profile?.is_public === false) return "private";
   if (account.status === "not_found") return "notFound";
   if (account.status === "error") return "error";
-  if (account.status === "ok") return account.is_primary ? "primary" : "ok";
+  // The collector also calls an open career without a competitive rank "private".
+  if (account.status === "ok" || (account.status === "private" && account.profile?.is_public === true)) {
+    return account.is_primary ? "primary" : "ok";
+  }
   // Never collected (null, pending), or switched off.
   return "pending";
 };

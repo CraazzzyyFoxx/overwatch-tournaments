@@ -14,6 +14,7 @@ const overwatch: DisciplineUI<ProfileSlot> = {
     lobbyRankTiles: lazy(() => import("./character/LobbyRankTiles")),
     characterCompare: lazy(() => import("./character/compare/CharacterCompare")),
     careerTab: lazy(() => import("./career/CareerTab")),
+    sessionsTab: lazy(() => import("./sessions/SessionsTab")),
     careerOverview: lazy(() => import("./career/CareerOverviewCard"))
   }
 };

@@ -16,7 +16,7 @@ import { userQueryKeys } from "@/lib/users/query-keys";
 import userService from "@/services/user.service";
 
 import { formatStatValue } from "../character/utils";
-import { compareHero, sharedHeroes, type HeroComparison } from "./career-model";
+import { seasonWithRuleset, compareHero, sharedHeroes, type HeroComparison } from "./career-model";
 import { useHeroFaces } from "./use-career";
 
 const LIMIT = 4;
@@ -58,7 +58,7 @@ export default function CareerVsTournaments({
   };
 
   return (
-    <CardSurface title={t("title")} subtitle={queue.season == null ? undefined : tCareer("season", { season: queue.season })} bodyClassName="flex flex-col gap-3">
+    <CardSurface title={t("title")} subtitle={queue.season == null ? undefined : seasonWithRuleset(tCareer("season", { season: queue.season }), queue.ruleset)} bodyClassName="flex flex-col gap-3">
       <div className="grid grid-cols-1 gap-x-8 gap-y-6 lg:grid-cols-2">
         {shown.map(({ ladder, ours: ourHero }) => {
           const face = faceOf(ladder.character);

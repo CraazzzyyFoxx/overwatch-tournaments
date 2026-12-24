@@ -164,6 +164,7 @@ export function SiteTopBar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource
         <Button
           type="button"
           variant="outline"
+          data-well=""
           aria-keyshortcuts="Control+K Meta+K"
           onClick={() => openPalette(true)}
           className="hidden w-[clamp(18rem,24vw,340px)] justify-start gap-2 px-3 font-normal text-[color:var(--aqt-fg-dim)] md:inline-flex"

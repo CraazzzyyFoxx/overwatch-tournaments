@@ -9,21 +9,33 @@ const UserLadderPage = ({
   user,
   scope,
   discipline,
-  axis
+  axis,
+  slot
 }: {
+  slot: "careerTab" | "sessionsTab";
   user: User;
   scope: StatsScope;
   discipline: string;
   axis: WorkspaceAxis;
-}) => (
-  <ProfileWidget
-    key={discipline}
-    axis={axis}
-    discipline={discipline}
-    slot="careerTab"
-    props={{ userId: user.id, scope }}
-    fallback={<PageStateCard state="empty" className="aqt-player" />}
-  />
-);
+}) =>
+  slot === "sessionsTab" ? (
+    <ProfileWidget
+      key={discipline}
+      axis={axis}
+      discipline={discipline}
+      slot="sessionsTab"
+      props={{ userId: user.id }}
+      fallback={<PageStateCard state="empty" className="aqt-player" />}
+    />
+  ) : (
+    <ProfileWidget
+      key={discipline}
+      axis={axis}
+      discipline={discipline}
+      slot="careerTab"
+      props={{ userId: user.id, scope }}
+      fallback={<PageStateCard state="empty" className="aqt-player" />}
+    />
+  );
 
 export default UserLadderPage;

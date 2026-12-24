@@ -1210,7 +1210,7 @@
     },
     "privacy": {
       "title": "Privacy",
-      "desc": "What the site shows about you on tournament pages."
+      "desc": "Who can see your stream and play sessions."
     },
     "security": {
       "title": "Security",
@@ -1356,6 +1356,11 @@
       "connectableTitle": "Available to connect",
       "connect": "Connect",
       "ingestHint": "To have {game} mix matches found automatically, install the game's match uploader and keep it running while you play."
+    },
+    "sessionsVisibility": {
+      "title": "Play sessions",
+      "toggleLabel": "Show my sessions on my profile",
+      "toggleDesc": "Others will see the days and times you played, your scores and heroes."
     },
     "stream": {
       "title": "Live stream",
@@ -2130,11 +2135,9 @@
       "tournament": "Tournament",
       "algorithm": "Algorithm",
       "selectTournament": "Select a tournament",
-      "selectAlgorithm": "Select an algorithm",
       "loadingTournaments": "Loading tournaments…",
       "loadingAlgorithms": "Loading algorithms…",
-      "errorTournaments": "Failed to load tournaments",
-      "errorAlgorithms": "Failed to load algorithms"
+      "errorTournaments": "Failed to load tournaments"
     },
     "verdict": {
       "moves": "{count} likely division changes",
@@ -2469,20 +2472,25 @@
       }
     },
     "howItWorks": {
-      "kicker": "How this works",
-      "title": "Reading the analytics",
-      "intro": "When a tournament completes, or an organizer recalculates it, the model rates every player and team. This page turns that into three simple questions:",
-      "step1Title": "Who surprised us?",
-      "step1Body": "The verdict up top names the team that beat its predicted finish by the most — and the one that fell short.",
-      "step2Title": "Who's climbing or dropping?",
-      "step2Body": "Each player gets a predicted move — the model's read on whether they're playing above or below their current division.",
-      "step3Title": "How sure are we?",
-      "step3Body": "Confidence shows how much data is behind each call. Tap the ⓘ next to any figure to see what it means.",
-      "foot": "Nothing here is final — the figures are recomputed when the tournament completes or an organizer recalculates."
-    },
-    "sheet": {
-      "glossaryKicker": "Glossary",
-      "help": "How this works"
+      "open": "How this works",
+      "intro": "The model predicts where each team finishes and whether each player is in the right division. This page compares that with the result.",
+      "verdict": {
+        "term": "Verdict",
+        "text": "The team that beat its forecast by the most, and the one that fell furthest short."
+      },
+      "moves": {
+        "term": "Climb, drop",
+        "text": "Players the model would move up or down a division."
+      },
+      "confidence": {
+        "term": "Confidence",
+        "text": "How likely a forecast is to be right."
+      },
+      "algorithm": {
+        "term": "Algorithm",
+        "text": "How players are judged. It changes climbs, drops and confidence, not the team forecast."
+      },
+      "foot": "Figures update when the tournament ends or an organizer recalculates."
     },
     "job": {
       "runAnalytics": "Run analytics",
@@ -4516,17 +4524,6 @@
     "metaDescription": "View statistics on {siteName}.",
     "title": "Statistics",
     "encountersLink": "Encounter analytics",
-    "figures": {
-      "tournaments": "Tournaments",
-      "players": "Players",
-      "encounters": "Encounters",
-      "maps": "Maps",
-      "hours": "Hours played",
-      "days": "Tournament days",
-      "what": "the totals",
-      "empty": "The totals appear after the first tournament.",
-      "label": "All-time totals"
-    },
     "players": {
       "title": "Players",
       "sub": "Titles, tournaments and maps played, all time.",
@@ -6085,6 +6082,99 @@
     }
   },
   "users": {
+    "sessions": {
+      "calendar": "Gaming days",
+      "moreHeroes": "{n, plural, one {# more hero} other {# more heroes}}, {time}",
+      "fewerHeroes": "Hide heroes under 10 minutes",
+      "above": "{pct}% higher",
+      "below": "{pct}% lower",
+      "rankLegend": "Rank changed, no games visible",
+      "short": {
+        "eliminations": "Elim.",
+        "deaths": "Dth.",
+        "hero_damage_done": "Dmg.",
+        "healing_done": "Heal."
+      },
+      "rankMark": "{date}: rank changed, no games visible",
+      "noVisible": "No games visible",
+      "earlier": "Earlier weeks",
+      "later": "Later weeks",
+      "mark": "{date}: {won} wins, {lost} losses, {tied} draws",
+      "spreadMark": "Games from several days",
+      "wins": "Wins",
+      "losses": "Losses",
+      "score": "Wins and losses",
+      "rate": "{rate}% wins",
+      "draws": "{n, plural, one {# draw} other {# draws}}",
+      "games": "{n, plural, one {# game} other {# games}}",
+      "time": "In matches",
+      "hour": "{n}h",
+      "minute": "{n}m",
+      "underMinute": "<1m",
+      "competitive": "Competitive",
+      "quickplay": "Quick play",
+      "unknownQueue": "Unknown mode",
+      "good": "Went well",
+      "bad": "Could be better",
+      "ordinary": "An ordinary day: nothing stood out.",
+      "tooFew": "Too few games to judge the day.",
+      "visits": "Sessions",
+      "ended": "by {time}",
+      "heroes": "Heroes",
+      "hero": "Hero",
+      "queue": "Mode",
+      "result": "Score",
+      "duration": "Time",
+      "eliminations": "Eliminations",
+      "deaths": "Deaths",
+      "hero_damage_done": "Damage",
+      "healing_done": "Healing",
+      "usual": "usually {value}",
+      "heroHint": "Rates per 10 minutes. A game played on several heroes counts for each of them.",
+      "rank": "Rank, {role}: {from} → {to}",
+      "tank": "tank",
+      "damage": "damage",
+      "support": "support",
+      "open": "open queue",
+      "seasonRecords": "Season records",
+      "record": "Personal best",
+      "eliminations_most_in_game": "eliminations in a game",
+      "hero_damage_done_most_in_game": "damage in a game",
+      "healing_done_most_in_game": "healing in a game",
+      "multikill_best": "multikill",
+      "final_blows_most_in_game": "final blows in a game",
+      "solo_kills_most_in_game": "solo kills in a game",
+      "assists_most_in_game": "assists in a game",
+      "kill_streak_best": "kill streak",
+      "rateNames": {
+        "eliminations": "eliminations",
+        "deaths": "deaths",
+        "hero_damage_done": "damage",
+        "healing_done": "healing"
+      },
+      "more": "{hero}: {pct}% more {stat}",
+      "less": "{hero}: {pct}% {amount, select, much {less} other {fewer}} {stat}",
+      "compared": "{value} per 10 minutes, usually {usual}",
+      "spread": "These are games of several days: Blizzard published them all at once.",
+      "since": "These are games of several days, since {date}: Blizzard published them all at once.",
+      "hidden": "The rank changed, but no competitive games are visible.",
+      "hiddenRuleset": "The rank changed, but no competitive games are visible. Blizzard only shows the {ruleset} ladder on this profile.",
+      "foot": "Days are estimates: games appear when Blizzard publishes the totals.",
+      "private": "This player does not share their sessions.",
+      "closed": "The career profile is private. In Overwatch, choose Options → Social → Career Profile Visibility → Public.",
+      "notFound": "Game account not found. Check the BattleTag.",
+      "unlinked": "No linked Overwatch account.",
+      "nothingPublic": "No sessions to see right now: the game profile is private or no games have been seen yet.",
+      "empty": "No sessions seen yet. The first will appear after the next games. The profile is checked about every two hours.",
+      "noDay": "No games were seen on this day.",
+      "failed": "Could not load sessions.",
+      "retry": "Try again",
+      "refreshing": "Updating figures…",
+      "fresh": "Last checked: {date}",
+      "ownOnly": "Only you can see your sessions.",
+      "everyone": "Everyone can see your sessions.",
+      "privacy": "Privacy settings"
+    },
     "profile": {
       "meta": {
         "title": "{name} — Player Profile | {siteName}",
@@ -6116,6 +6206,7 @@
         "tournaments": "Tournaments",
         "maps": "Maps",
         "ladder": "Ladder",
+        "sessions": "Sessions",
         "achievements": "Achievements"
       },
       "toolbar": {
@@ -11221,6 +11312,7 @@
       "hint": "Logos stand in the tournament's header, under its dates. PNG, WebP, JPEG or GIF up to 5 MB; the site's background is dark, so a black logo cannot be seen on it.",
       "logo": "Logo",
       "changeLogo": "Change logo: {name}",
+      "logoHelp": "Click or drop a PNG, WebP, JPEG or GIF up to 5 MB.",
       "name": "Name",
       "label": "Caption",
       "labelPlaceholder": "For example, general partner",
@@ -11231,7 +11323,7 @@
       "delete": "Delete",
       "empty": "No sponsors yet.",
       "editTitle": "Edit sponsor",
-      "dialogDescription": "Upload the logo in the table once the sponsor is saved. Without one the name is shown.",
+      "dialogDescription": "Without a logo the tournament page shows the name.",
       "saving": "Saving…",
       "saved": "Sponsor saved",
       "deleted": "Sponsor deleted",

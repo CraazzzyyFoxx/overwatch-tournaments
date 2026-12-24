@@ -1,7 +1,7 @@
 // Anak Tournaments — PostgreSQL schema dumped from SQLAlchemy metadata.
 // Open in VS Code (DBML extension) or paste into https://dbdiagram.io
 // Runtime mappings only, not a complete physical-database dump.
-// Tables: 182
+// Tables: 183
 
 Project anak_tournaments {
   database_type: "PostgreSQL"
@@ -1593,6 +1593,7 @@ Table players.user {
   name VARCHAR [not null, unique]
   avatar_url VARCHAR(500)
   stream_visible boolean [not null, default: true]
+  sessions_visible boolean [not null, default: false]
   auth_user_id bigint [unique]
   indexes {
     (auth_user_id) [unique, name: "ix_players_user_auth_user_id"]
@@ -2089,6 +2090,7 @@ Table rank.account_profile {
   canonical_checked_at timestamptz
   upstream_updated_at timestamptz
   fetched_at timestamptz [not null]
+  career_read_at timestamptz
   is_public boolean [not null, default: false]
 }
 
@@ -2161,6 +2163,27 @@ Table rank.fetch_log {
   }
 }
 
+Table rank.play_session {
+  id bigint [pk, increment]
+  discipline VARCHAR(32) [not null]
+  social_account_id bigint [not null]
+  platform VARCHAR(16)
+  queue VARCHAR(16)
+  season int
+  previous_at timestamptz
+  ended_at timestamptz [not null]
+  captured_at timestamptz [not null]
+  games int [not null]
+  won int [not null]
+  lost int [not null]
+  seconds int [not null]
+  characters jsonb [not null]
+  records jsonb [not null]
+  indexes {
+    (social_account_id, ended_at, platform, queue, season) [unique, name: "uq_play_session"]
+  }
+}
+
 Table rank.rank_snapshot {
   id bigint [pk, increment]
   discipline VARCHAR(32) [not null]
@@ -2195,6 +2218,7 @@ TableGroup rank {
   rank.career_snapshot
   rank.character_rate
   rank.fetch_log
+  rank.play_session
   rank.rank_snapshot
 }
 
@@ -3977,6 +4001,7 @@ Ref: rank.account_profile.social_account_id > players.social_account.id [delete:
 Ref: rank.account_state.social_account_id > players.social_account.id [delete: cascade]
 Ref: rank.career_snapshot.social_account_id > players.social_account.id [delete: cascade]
 Ref: rank.fetch_log.social_account_id > players.social_account.id [delete: set null]
+Ref: rank.play_session.social_account_id > players.social_account.id [delete: cascade]
 Ref: rank.rank_snapshot.user_id > players.user.id [delete: cascade]
 Ref: rank.rank_snapshot.social_account_id > players.social_account.id [delete: cascade]
 Ref: registration.form.tournament_id > tournament.tournament.id [delete: cascade]

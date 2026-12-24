@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import type { ColumnDef } from "@tanstack/react-table";
 import { ExternalLink, Pencil, Plus, Trash2 } from "lucide-react";
@@ -27,6 +27,10 @@ interface SponsorForm {
   label: string;
   url: string;
   sort_order: number;
+  /** What the frame shows: the stored logo, or the picked file's object URL. */
+  logo_url: string | null;
+  /** A picked logo: it goes up once the sponsor is saved. */
+  logoFile: File | null;
 }
 
 const FORM_FIELDS = ["name", "label", "url", "sort_order"] as const;
@@ -39,13 +43,15 @@ function sponsorForm(sponsor: TournamentSponsor | null, sponsors: readonly Tourn
     label: sponsor?.label ?? "",
     url: sponsor?.url ?? "",
     // A new sponsor goes last.
-    sort_order: sponsor?.sort_order ?? Math.max(-1, ...sponsors.map((row) => row.sort_order)) + 1
+    sort_order: sponsor?.sort_order ?? Math.max(-1, ...sponsors.map((row) => row.sort_order)) + 1,
+    logo_url: sponsor?.logo_url ?? null,
+    logoFile: null
   };
 }
 
 /**
- * The tournament's sponsors. The logo is edited in its row and saves at once, like the tournament's own cover and
- * logo: it travels as multipart to a sponsor that already has an id.
+ * The tournament's sponsors. A logo travels as multipart to a sponsor that already has an id: picked in the row it
+ * saves at once, like the tournament's own cover and logo; picked in the dialog it follows the sponsor's own save.
  */
 export function TournamentSponsorsTable({
   tournamentId,
@@ -65,8 +71,27 @@ export function TournamentSponsorsTable({
   const refresh = () => invalidateTournamentWorkspace(queryClient, tournamentId);
   const edited = editing === "new" ? null : editing;
 
+  const preview = form.logoFile && form.logo_url;
+  useEffect(
+    () => () => {
+      if (preview) URL.revokeObjectURL(preview);
+    },
+    [preview]
+  );
+
   // Every error here has a place of its own: the dialog's fields, or a titled toast.
   const meta = { suppressErrorToast: true };
+  const {
+    mutate: changeLogo,
+    variables: logoChange,
+    isPending: logoPending
+  } = useMutation({
+    meta,
+    mutationFn: ({ id, file }: { id: number; file: File | null }) =>
+      file ? adminService.uploadSponsorLogo(id, file) : adminService.deleteSponsorLogo(id),
+    onSuccess: refresh,
+    onError: (error) => notify.apiError(error, { title: t("logoError") })
+  });
   const save = useMutation({
     meta,
     mutationFn: () => {
@@ -80,7 +105,11 @@ export function TournamentSponsorsTable({
         ? adminService.updateSponsor(edited.id, data)
         : adminService.createSponsor(tournamentId, data);
     },
-    onSuccess: () => {
+    onSuccess: ({ id }) => {
+      // On its own, not awaited by the save: a refused file must not make the form create the sponsor twice.
+      if (form.logoFile || (edited?.logo_url && !form.logo_url)) {
+        changeLogo({ id, file: form.logoFile });
+      }
       refresh();
       setEditing(null);
       notify.success(t("saved"));
@@ -95,13 +124,6 @@ export function TournamentSponsorsTable({
       notify.success(t("deleted"));
     },
     onError: (error) => notify.apiError(error, { title: t("deleteError") })
-  });
-  const { mutate: changeLogo, variables: logoChange, isPending: logoPending } = useMutation({
-    meta,
-    mutationFn: ({ id, file }: { id: number; file: File | null }) =>
-      file ? adminService.uploadSponsorLogo(id, file) : adminService.deleteSponsorLogo(id),
-    onSuccess: refresh,
-    onError: (error) => notify.apiError(error, { title: t("logoError") })
   });
 
   const { reset: resetSave } = save;
@@ -277,6 +299,24 @@ function SponsorFields({
           onChange={(event) => onChange({ ...form, name: event.target.value })}
         />
         {error("name")}
+      </div>
+      <div className="space-y-2">
+        <Label>{t("logo")}</Label>
+        <EditableAvatar
+          src={form.logo_url}
+          width={160}
+          size={64}
+          fit="contain"
+          shape="rounded"
+          maxSizeBytes={MAX_AVATAR_BYTES}
+          labels={{ change: t("logo") }}
+          onSelectFile={(file) =>
+            onChange({ ...form, logoFile: file, logo_url: URL.createObjectURL(file) })
+          }
+          onDelete={() => onChange({ ...form, logoFile: null, logo_url: null })}
+          onError={(message) => notify.error(message)}
+        />
+        <p className="text-xs text-muted-foreground">{t("logoHelp")}</p>
       </div>
       <div className="space-y-2">
         <Label htmlFor={`${formId}-label`}>{t("label")}</Label>

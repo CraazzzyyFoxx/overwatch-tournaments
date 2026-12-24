@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { dehydrate, HydrationBoundary, QueryClient } from "@tanstack/react-query";
-import { notFound } from "next/navigation";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
+import { MissingPage } from "@/components/site/MissingPage";
 import { getTournamentOverviewState } from "./_data";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
 import type { Tournament } from "@/types/tournament.types";
@@ -53,8 +54,9 @@ export default async function TournamentTabBoundary({
 
   if (overviewState.kind === "not-found") {
     // Same streamed soft-404 the layout's overview boundary raises; whichever
-    // of the two resolves first wins, and they resolve off one read.
-    notFound();
+    // of the two resolves first wins, and they resolve off one read. Alone it
+    // answers a tab opened from a page that slept past the visitor's token.
+    return <MissingPage skeleton={<Skeleton className="h-96 w-full rounded-xl" />} />;
   }
 
   if (overviewState.kind === "error") {

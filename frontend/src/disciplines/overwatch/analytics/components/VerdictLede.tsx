@@ -4,9 +4,6 @@ import React from "react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { type CommunityVerdict, formatPlace } from "@/disciplines/overwatch/analytics/analytics.helpers";
-import type { GlossaryTerm } from "@/disciplines/overwatch/analytics/analytics-glossary";
-
-import InfoDot from "./InfoDot";
 
 /** The sentence with its team's name weighted: the name is the fact, not the colour. */
 function withTeam(text: string, name: string): React.ReactNode {
@@ -21,17 +18,12 @@ function withTeam(text: string, name: string): React.ReactNode {
   );
 }
 
-interface VerdictLedeProps {
-  verdict: CommunityVerdict;
-  onExplain: (term: GlossaryTerm) => void;
-}
-
 /**
  * The hero's lede: who beat the forecast by the most and who fell furthest
  * short, as one paragraph of inline text (the hero wraps it in its `<p>`); a
  * calm single sentence while nobody has strayed.
  */
-export default function VerdictLede({ verdict, onExplain }: Readonly<VerdictLedeProps>) {
+export default function VerdictLede({ verdict }: Readonly<{ verdict: CommunityVerdict }>) {
   const t = useTranslations();
   const locale = useLocale() as "en" | "ru";
   const { story, letdown } = verdict;
@@ -60,8 +52,7 @@ export default function VerdictLede({ verdict, onExplain }: Readonly<VerdictLede
             }),
             letdown.name
           )
-        : null}{" "}
-      <InfoDot term="predicted_move" onExplain={onExplain} />
+        : null}
     </>
   );
 }

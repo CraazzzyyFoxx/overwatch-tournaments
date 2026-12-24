@@ -17,7 +17,7 @@ import {
   UserProfile,
   MinimizedUser,
   UserTournamentList,
-  UserTournamentWithStats, CareerResponse} from "@/types/user.types";
+  UserTournamentWithStats, CareerResponse, PlayDaysResponse, PlayRefreshResponse} from "@/types/user.types";
 import { PaginatedResponse, SearchPaginationParams } from "@/types/pagination.types";
 import { AchievementRarity } from "@/types/achievement.types";
 import { apiFetch } from "@/lib/api/fetch";
@@ -277,6 +277,16 @@ export default class userService {
       query: { discipline },
       skipWorkspace: true,
       next: { revalidate: USER_TTL_SECONDS, tags: [`user:${id}`] }
+    }).then((res) => res.json());
+  }
+  static async getPlayDays(id: number, discipline: string, tz: string, day: string | null, signal?: AbortSignal): Promise<PlayDaysResponse> {
+    return apiFetch(`/api/v1/users/${id}/play-days`, {
+      query: { discipline, tz, day: day ?? undefined }, signal, skipWorkspace: true, cache: "no-store"
+    }).then((res) => res.json());
+  }
+  static async refreshPlayDays(id: number, discipline: string): Promise<PlayRefreshResponse> {
+    return apiFetch(`/api/v1/users/${id}/play-days/refresh`, {
+      method: "POST", query: { discipline }, skipWorkspace: true
     }).then((res) => res.json());
   }
   static async getUserAchievements(

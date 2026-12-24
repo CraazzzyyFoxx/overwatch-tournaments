@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import achievementsService from "@/services/achievements.service";
+import { isNotFoundError } from "@/lib/api/error";
 import { cn } from "@/lib/utils";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
 import { resolveSiteMetadata } from "@/lib/site/metadata";
@@ -28,7 +29,10 @@ const AchievementPage = async (props: { params: Promise<{ id: string }> }) => {
   // slug's pooled numbers; the detail asks for the same pooling. The viewing
   // workspace axis (a tenant host's own; never `all` there): condition role names resolve in it.
   const [scope, { axis }] = await Promise.all([resolveStatsScope(), resolveServerDisciplineScope()]);
-  const data = await achievementsService.getOne(Number(params.id), scope);
+  const data = await achievementsService.getOne(Number(params.id), scope).catch((error: unknown) => {
+    if (isNotFoundError(error)) notFound();
+    throw error;
+  });
   // Nobody holds it yet: 0% would tint it mythic, so it stays neutral.
   const rarity = (data.count ?? 0) > 0 ? classifyRarity(data.rarity * 100) : "common";
 

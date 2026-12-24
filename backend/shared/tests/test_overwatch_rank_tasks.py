@@ -253,6 +253,32 @@ class ProcessFetchTests(IsolatedAsyncioTestCase):
         self.assertIs(rec.await_args.kwargs["result"], renamed)
         record.assert_awaited_once()
 
+    async def test_the_career_is_dated_by_when_it_was_asked_for(self) -> None:
+        """Not by when it is written: a slow answer must lose to a read asked for after it."""
+        answered: list[datetime] = []
+
+        async def fetch_profile(_tag: str) -> RankFetchResult:
+            answered.append(datetime.now(UTC))
+            return RankFetchResult(status=enums.RankCollectionStatus.ok, profile=_PROFILE)
+
+        with (
+            patch.object(
+                tasks.settings_provider,
+                "get_rank_collection_config",
+                AsyncMock(return_value=RankCollectionConfig()),
+            ),
+            patch.object(tasks.career, "record", AsyncMock(return_value=(0, False))) as record,
+            patch.object(tasks.service, "record_result", AsyncMock(return_value=0)),
+            patch.object(tasks.service, "log_fetch", AsyncMock()),
+        ):
+            await tasks.process_fetch_rank(
+                {"event_type": "fetch_rank", "social_account_id": 7, "battle_tag": "N#1"},
+                redis=FakeRedis(),
+                client=SimpleNamespace(fetch_profile=fetch_profile),
+                session_factory=_session_factory(SimpleNamespace(commit=AsyncMock())),
+            )
+        self.assertLessEqual(record.await_args.kwargs["now"], answered[0])
+
     async def test_a_failing_career_write_costs_the_poll_nothing(self) -> None:
         """Ranks are committed first; a career failure is logged, the fetch log is written, the keys are released."""
         redis = FakeRedis()

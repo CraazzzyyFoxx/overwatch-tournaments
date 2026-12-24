@@ -320,6 +320,12 @@ class UserAdminService:
         player_user.stream_visible = visible
         await session.commit()
 
+    async def set_sessions_visible(self, session: AsyncSession, user_id: int, *, visible: bool) -> None:
+        """Show the player's play sessions on their public profile, or keep them to the player."""
+        player_user = await self.get_user_or_404(session, user_id)
+        player_user.sessions_visible = visible
+        await session.commit()
+
     # ─── Avatar ──────────────────────────────────────────────────────────────
 
     async def set_avatar(self, session: AsyncSession, *, user_id: int, avatar_url: str | None) -> models.User:

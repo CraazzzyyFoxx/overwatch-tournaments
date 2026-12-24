@@ -12,7 +12,7 @@ import type { SlotProps } from "@/disciplines/types";
 
 import { useHeroClass } from "../character/classes";
 import CareerRanks from "./CareerRanks";
-import { defaultPlatform, mainDataAccount, queueOf } from "./career-model";
+import { seasonWithRuleset, defaultPlatform, mainDataAccount, queueOf } from "./career-model";
 import { useCareer, useHeroFaces } from "./use-career";
 
 const MAINS = 6;
@@ -68,7 +68,9 @@ export default function CareerOverviewCard({ userId, userSlug, metadata }: Reado
       <CareerRanks userId={userId} metadata={metadata} accountId={account.social_account_id} platform={platform} compact />
       <dl className="flex flex-col gap-1.5">
         {line(
-          competitive?.season == null ? t("queue.competitive") : t("queue.competitiveSeason", { season: competitive.season }),
+          competitive?.season == null
+            ? t("queue.competitive")
+            : seasonWithRuleset(t("queue.competitiveSeason", { season: competitive.season }), competitive.ruleset),
           competitive
         )}
         {line(t("queue.quickplay"), quickplay)}

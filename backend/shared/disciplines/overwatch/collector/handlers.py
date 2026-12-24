@@ -12,24 +12,31 @@ no workspace column of their own — the hop is ``social_account -> players.user
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import SocialProvider
 from shared.models.identity.auth_user import AuthUser
+from shared.repository.identity import UserRepository
 from shared.repository.ranks import workspace_account_ids
 from shared.rpc import common as c
-from shared.rpc.identity import MissingIdentityError, ensure_workspace_permission
+from shared.rpc.identity import MissingIdentityError, credential_type, ensure_workspace_permission
 from shared.schemas import rank_collection as schemas
 
-from . import admin, portrait, queries
+from . import admin, portrait, queries, sessions, tasks
 from .domain import resolve_date_range
 
 #: Players one signals read may ask for: a registration list page.
 MAX_SIGNAL_USERS = 200
+
+#: The clock of a reader who names none: the site's own default (``DEFAULT_WORKSPACE_TIMEZONE``).
+DEFAULT_TIMEZONE = ZoneInfo("Europe/Moscow")
+
+_players = UserRepository()
 
 
 def _dt(data: dict, key: str) -> datetime | None:
@@ -163,6 +170,52 @@ async def user_career(session: AsyncSession, user: AuthUser | None, data: dict[s
     return schemas.CareerResponse(user_id=user_id, accounts=accounts[user_id], generated_at=datetime.now(UTC))
 
 
+def _zone(raw: str) -> ZoneInfo:
+    try:
+        return ZoneInfo(raw)
+    except (ZoneInfoNotFoundError, OSError) as exc:
+        raise ValueError(raw) from exc
+
+
+async def _own_player(session: AsyncSession, user: AuthUser | None) -> int | None:
+    """The caller's own player. An API key is a workspace's credential, not the person who made it."""
+    if user is None or credential_type(user) == "api_key":
+        return None
+    return await _players.get_id_by_auth_user_id(session, user.id)
+
+
+async def play_days(session: AsyncSession, user: AuthUser | None, data: dict[str, Any]) -> object:
+    # GET /users/{user_id}/play-days: the player themselves, or anybody once the player shows their sessions. The
+    # Discord bot names no player: the caller's own.
+    own_id = await _own_player(session, user)
+    user_id = own_id if data.get("id") is None else c.require_id(data)
+    if user_id is None:
+        raise HTTPException(status_code=404, detail="player_not_linked")
+    return await sessions.play_days(
+        session,
+        user_id,
+        own=user_id == own_id,
+        day=c.q1(data, "day", date.fromisoformat),
+        zone=c.q1(data, "tz", _zone, DEFAULT_TIMEZONE),
+        now=datetime.now(UTC),
+    )
+
+
+async def play_refresh(session: AsyncSession, user: AuthUser | None, data: dict[str, Any]) -> object:
+    # POST /users/{user_id}/play-days/refresh: the player alone. No id, as above: the caller's own player.
+    if user is None:
+        raise MissingIdentityError("no identity payload")
+    c.require_active(user)
+    own_id = await _own_player(session, user)
+    if own_id is None:
+        raise HTTPException(status_code=404, detail="player_not_linked")
+    if data.get("id") is not None and c.require_id(data) != own_id:
+        raise HTTPException(status_code=403, detail="Only the player refreshes their own sessions")
+    return schemas.PlayRefreshResponse(
+        enqueued=await tasks.refresh_player(session, own_id, now=datetime.now(UTC)),
+    )
+
+
 async def career_signals(session: AsyncSession, user: AuthUser | None, data: dict[str, Any]) -> object:
     # GET /admin/rank/career-signals?user_id=..&user_id=.. — rank.read, scoped by workspace_id.
     workspace_id = authorize(user, data, "read")
@@ -190,6 +243,8 @@ HANDLERS = {
     "rank.game_account_history": game_account_history,
     "rank.user_current": user_current,
     "rank.user_career": user_career,
+    "rank.play_days": play_days,
+    "rank.play_refresh": play_refresh,
     "rank.fetch_log": fetch_log,
     "rank.stats": stats,
     "rank.user_collection": user_collection,

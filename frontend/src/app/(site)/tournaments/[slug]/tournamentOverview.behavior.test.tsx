@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { HydrationBoundary, type DehydratedState } from "@tanstack/react-query";
 import { isValidElement, Suspense, type ReactElement } from "react";
 
+import { MissingPage } from "@/components/site/MissingPage";
 import { ApiError } from "@/lib/api/error";
 import { ffaStageQueryOptions } from "@/lib/tournament/ffa-stage-query";
 import { mapPoolConfigsQueryOptions } from "@/lib/tournament/map-pool-query";
@@ -17,6 +18,7 @@ import type { StageSummary, Tournament } from "@/types/tournament.types";
 
 import TournamentOverviewBoundary from "./TournamentOverviewBoundary";
 import { TournamentShellSkeleton } from "./_components/TournamentSkeletons";
+import TournamentTabBoundary from "./_prefetch";
 import { tournamentStreamsQueryOptions } from "./_queries/tournamentStreams";
 import { createBracketQueryPlan } from "./bracket/bracketData";
 
@@ -162,20 +164,17 @@ describe("TournamentLayout streaming overview", () => {
     expect((hydrated.props as { children: unknown }).children).toBe(clientLayoutEl);
   });
 
-  it("uses intentional streamed notFound control flow for an API 404", async () => {
+  it("answers an API 404 with the missing page, behind the shell's skeleton and in a tab alone", async () => {
     const overviewSpy = vi
       .spyOn(tournamentService, "getPublicOverview")
       .mockRejectedValue(new ApiError(404, [{ msg: "Tournament not found", code: "not_found" }]));
 
-    let thrown: unknown;
-    try {
-      await TournamentOverviewBoundary({ slug: "missing-tournament", children: null });
-    } catch (error) {
-      thrown = error;
-    }
-
+    const shell = await TournamentOverviewBoundary({ slug: "missing-tournament", children: null });
     expect(overviewSpy).toHaveBeenCalledTimes(1);
-    expect(thrown).toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    expect(shell).toMatchObject({ type: MissingPage, props: { skeleton: { type: TournamentShellSkeleton } } });
+
+    const tab = await TournamentTabBoundary({ slug: "missing-tournament", children: () => null });
+    expect(tab).toMatchObject({ type: MissingPage });
   });
 
   it("renders the shell unseeded for a non-404 overview failure, deferring to its own retry", async () => {

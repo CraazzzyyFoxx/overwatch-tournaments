@@ -53,6 +53,7 @@ const queue = (overrides: Partial<CareerQueue> = {}): CareerQueue => ({
   platform: "pc",
   queue: "competitive",
   season: 25,
+  ruleset: null,
   seconds: 12600,
   games_played: 20,
   games_won: 11,
@@ -152,6 +153,12 @@ describe("ladder tab", () => {
     expect(container.textContent).not.toContain("Winrate");
   });
 
+  it("does not label an open unranked career closed", async () => {
+    await mount([account(1, "unranked#1", { status: "private", queues: [] })], tab);
+    expect(container.textContent).not.toContain("Profile is closed");
+    expect(container.textContent).toContain("unranked");
+  });
+
   it("says so when the player has no Overwatch account", async () => {
     await mount([], tab);
     expect(container.textContent).toContain("No Overwatch account");
@@ -189,7 +196,7 @@ describe("ladder tab", () => {
         ourHero("sigma", "Sigma", { eliminations: 20 })
       ]
     });
-    await mount([account(1, "main#1", { is_primary: true })], tab);
+    await mount([account(1, "main#1", { is_primary: true, queues: [queue({ season: 26, ruleset: "6v6" })] })], tab);
 
     const row = (label: string) =>
       [...container.querySelectorAll("section[aria-label='Ana'] tbody tr")].find((tr) => tr.textContent?.startsWith(label));
@@ -206,6 +213,7 @@ describe("ladder tab", () => {
     expect(mark("Healing")?.getAttribute("style")).toContain("--aqt-rose");
     expect(container.querySelector("section[aria-label='Ashe']")).toBeNull();
     expect(container.textContent).toContain("4 maps in our tournaments · 6 games this season");
+    expect(container.textContent).toContain("26 · 6v6");
   });
 
   it("draws the ladder meta only when the server sent it", async () => {
