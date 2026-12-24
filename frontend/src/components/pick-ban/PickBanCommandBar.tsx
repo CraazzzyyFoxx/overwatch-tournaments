@@ -20,6 +20,7 @@ interface PickBanCommandBarProps {
   state: PickBanState;
   /** A dialog's footer: it takes the commit control alone, and no bar floats over the page. Null until it mounts. */
   footer?: HTMLElement | null;
+  className?: string;
   teamName: (teamId: number) => string;
   /**
    * The viewer's own pending action on an OPEN step, or null — on a blind step
@@ -57,6 +58,7 @@ interface PickBanCommandBarProps {
 export function PickBanCommandBar({
   state,
   footer,
+  className,
   teamName,
   captainAction,
   draft,
@@ -169,8 +171,12 @@ export function PickBanCommandBar({
   if (footer !== undefined) return footer && createPortal(commit, footer);
 
   return (
-    <OverlayBar tone={yourTurn ? "accent" : "neutral"} ariaLabel={t("commandBar")} className="max-w-5xl">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
+    <OverlayBar
+      tone={yourTurn ? "accent" : "neutral"}
+      ariaLabel={t("commandBar")}
+      className={cn("max-w-5xl", className)}
+    >
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5 lg:flex-nowrap">
         <div className="flex min-w-0 flex-1 basis-60 items-center gap-3.5">
           {deadline != null && step?.timer_seconds != null ? (
             <PickBanCountdown deadline={deadline} totalSeconds={step.timer_seconds} />

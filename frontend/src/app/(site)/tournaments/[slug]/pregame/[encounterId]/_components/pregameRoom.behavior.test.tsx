@@ -1087,6 +1087,117 @@ describe("phase selection", () => {
     });
   });
 
+  describe("the blind draft and its autosave", () => {
+    const banned = (...ids: number[]) => ids.map((item_id) => ({ item_id, target_player_id: null }));
+    /** The room as the server has it: the viewer's draft (none saved while empty) and when the step's clock started. */
+    const room = (
+      ids: number[],
+      { state = "draft", clock = "10:00" }: { state?: PickBanSubmission["state"]; clock?: string } = {}
+    ) =>
+      readyState({
+        session: session({ kind: "hero", current_step_started_at: `2026-08-01T${clock}:00Z` }),
+        ...blindRound(),
+        viewer_team_id: HOME,
+        viewer_can_act: true,
+        allowed_actions: ["ban"],
+        submissions:
+          ids.length > 0 ? [submission({ step_index: 0, encounter_team_id: HOME, state, items: banned(...ids) })] : []
+      });
+    const holds = (hero: PickBanState) =>
+      mockStates(unavailableState("not_configured", { [HOME]: true, [AWAY]: true }), hero);
+    async function serverSays(hero: PickBanState) {
+      holds(hero);
+      await act(async () => roomClient.invalidateQueries());
+      await settle();
+    }
+    const choose = (name: string) =>
+      act(async () => document.body.querySelector<HTMLButtonElement>(`button[aria-label^="${name}"]`)!.click());
+    const tray = () =>
+      Array.from(document.body.querySelectorAll<HTMLElement>("[data-draft-item]"), (item) =>
+        Number(item.dataset.draftItem)
+      );
+
+    beforeEach(() => {
+      getAllHeroes.mockResolvedValue({ results: HERO_CATALOG });
+      getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
+      submitDraft.mockImplementation(async (_kind, _encounter, { items }: { items: PickBanSubmission["items"] }) => {
+        const next = room(items.map((item) => item.item_id));
+        holds(next);
+        return next;
+      });
+      holds(room([]));
+    });
+
+    it("keeps a hero chosen while the one before it is being saved", async () => {
+      const firstSave = Promise.withResolvers<PickBanState>();
+      submitDraft.mockReturnValueOnce(firstSave.promise);
+      await render();
+      await choose("Tank A");
+      await debounce();
+      await choose("Tank B");
+
+      // The answer brings the viewer's first submission, and an organizer adds time: it is still the same turn.
+      holds(room([201]));
+      await act(async () => firstSave.resolve(room([201])));
+      await serverSays(room([201], { clock: "10:01" }));
+      expect(tray()).toEqual([201, 202]);
+
+      await debounce();
+      expect(submitDraft).toHaveBeenLastCalledWith("hero", 4242, { items: banned(201, 202), lock: false });
+      expect(tray()).toEqual([201, 202]);
+    });
+
+    it("still saves a hero chosen while a save fails, and none once the step is over", async () => {
+      const failing = Promise.withResolvers<PickBanState>();
+      submitDraft.mockReturnValueOnce(failing.promise);
+      await render();
+      await choose("Tank A");
+      await debounce();
+      await choose("Tank B");
+      await act(async () => failing.reject(new Error("Offline")));
+      await debounce();
+      expect(submitDraft).toHaveBeenLastCalledWith("hero", 4242, { items: banned(201, 202), lock: false });
+
+      // The next save is slow, and the step ends before it is answered: what waits behind it goes nowhere.
+      const slow = Promise.withResolvers<PickBanState>();
+      submitDraft.mockClear();
+      submitDraft.mockReturnValueOnce(slow.promise);
+      await choose("Tank A");
+      await debounce();
+      await choose("Tank B");
+      await debounce();
+      const next = { ...room([]), ...blindRound({ index: 1 }), current_step_index: 1 };
+      await serverSays(next);
+      await act(async () => slow.resolve(next));
+      await debounce();
+      expect(submitDraft).toHaveBeenCalledTimes(1);
+      expect(tray()).toEqual([]);
+    });
+
+    it("shows the server's draft once the viewer's clicks are saved, or locked by somebody else", async () => {
+      await render();
+      await choose("Tank A");
+      await debounce();
+      expect(tray()).toEqual([201]);
+
+      // An organizer fills the draft for this side.
+      await serverSays(room([202]));
+      expect(tray()).toEqual([202]);
+
+      // And locks it under a click that is not saved yet: that click goes, and nothing is sent after the lock.
+      submitDraft.mockClear();
+      await choose("Tank A");
+      await serverSays(room([202], { state: "locked" }));
+      expect(tray()).toEqual([202]);
+      await debounce();
+      expect(submitDraft).not.toHaveBeenCalled();
+
+      // An undo opens the step again, with nothing saved.
+      await serverSays(room([], { clock: "10:05" }));
+      expect(tray()).toEqual([]);
+    });
+  });
+
   it("says why and still locks when the opponent has no roster to ban for", async () => {
     // No roster means no target and no eligible hero. The server caps `min` by
     // what is choosable (so `draft_issues` is empty) — a room that re-checked

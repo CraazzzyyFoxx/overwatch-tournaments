@@ -113,7 +113,12 @@ export function PickBanDraftTray({
   return (
     <div
       data-pick-ban-draft
-      className={cn("flex min-w-0 grow flex-col gap-1.5 sm:grow-0 sm:items-end", className)}
+      className={cn(
+        "flex min-w-0 grow flex-col gap-1.5 sm:grow-0 sm:items-end",
+        // What is still missing stands beside the row, not under it: the bar keeps one height while the draft fills.
+        "lg:flex-row-reverse lg:flex-wrap lg:items-center lg:gap-x-3.5",
+        className
+      )}
     >
       <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:flex-nowrap sm:gap-3.5">
         {opponentTeamId != null ? (

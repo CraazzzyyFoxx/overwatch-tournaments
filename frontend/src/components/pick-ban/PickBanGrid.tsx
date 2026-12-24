@@ -93,7 +93,8 @@ function mapLayout(count: number): { grid: string; tile: string; name: string } 
   if (count <= 4) {
     return {
       grid: "grid gap-3 sm:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]",
-      tile: "h-32 sm:h-[clamp(11rem,33dvh,21rem)]",
+      // 39rem is the rest of the room, the undo line and the command bar included: posters give way before it scrolls.
+      tile: "h-32 sm:h-[clamp(10rem,min(33dvh,100dvh-39rem),21rem)]",
       name: "text-title"
     };
   }
