@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, type ReactNode } from "react";
+import { useId, type ReactElement } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowUpRight, Check, ChevronsUpDown, Gamepad2, Globe, Lock, Plus, type LucideIcon } from "lucide-react";
@@ -8,9 +8,12 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
-import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
+import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import { Separator } from "@/components/ui/separator";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { GameMark } from "@/components/workspace/GameMark";
 import { useScopePillOpen } from "@/components/workspace/scope-pill-store";
 import { useScopeControl, type ScopeControl } from "@/components/workspace/useScopeControl";
@@ -141,12 +144,12 @@ export function ScopeTile() {
       <RowButton
         aria-label={`${visible} ${t("common.discipline.scopeSuffix")}`}
         title={visible}
-        className="mx-auto flex size-14 items-center justify-center rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-card-2)_80%,transparent)] transition-colors hover:border-[color:var(--aqt-border-3)] data-[state=open]:border-[color:var(--aqt-border-3)]"
+        className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)] transition-colors hover:border-[color:var(--aqt-border-3)] data-[state=open]:border-[color:var(--aqt-border-3)]"
       >
         <span className="relative">
           {workspace ? <WorkspaceAvatar workspace={workspace} size={38} /> : <CommunitiesMark workspaces={scope.workspaces} />}
           {checked ? (
-            <span className="absolute -bottom-1 -right-1 rounded-md bg-[color:var(--aqt-card-2)] p-0.5">
+            <span className="absolute -bottom-1 -right-1 rounded-md bg-[color:var(--aqt-card)] p-0.5">
               <GameMark discipline={scope.markOf(checked)} size={16} decorative />
             </span>
           ) : null}
@@ -156,78 +159,108 @@ export function ScopeTile() {
   );
 }
 
-/**
- * The border takes one of the 12px, so the mark and the name stand over the navigation's icons and names. Frosted: the
- * community's crest runs under it.
- */
-const SWITCH_CLASS =
-  "flex h-10 w-full items-center gap-3 rounded-lg border border-[color:var(--aqt-border-2)] bg-[color:color-mix(in_srgb,var(--aqt-card-2)_62%,transparent)] px-[11px] text-body font-medium text-[color:var(--aqt-fg)] backdrop-blur-md";
+/** The open sidebar's game row, level with the rows of the navigation under it. */
+const GAME_ROW_CLASS = "flex h-9 w-full items-center gap-3 px-3 text-body font-medium";
+/** Games whose marks fit one row beside "All"; with more of them the row is a list again. */
+const MARKS_IN_ROW = 6;
+/** Frosted: the community's crest runs under it. */
+const GAME_FRAME_CLASS =
+  "border-[color:var(--aqt-overlay-border)] bg-[color:color-mix(in_srgb,var(--aqt-bg)_62%,transparent)] backdrop-blur-md";
+/** The chosen game is lit like the current row under it, without the ring of the site's other segments. */
+const GAME_MARK_CLASS = "flex-1 px-0 data-[state=on]:bg-[color:var(--aqt-overlay-4)] data-[state=on]:shadow-none";
 
 /**
- * The open sidebar's game: the communities have their own rail there, so this row and its menu are the game's alone.
- * A community with one game keeps the row, without a menu: the navigation under it stays where it was.
+ * The open sidebar's game: the communities have their own rail there, so this row is the game's alone. One press picks
+ * a game; a filter hint on the page still opens the list, by name. Where there is nothing to pick (one game, or the
+ * game of what the page is about) the row states it and keeps its place, so the navigation under it does not move.
  */
 export function GameSwitch() {
+  const t = useTranslations();
+  const pathname = usePathname();
   const scope = useScopeControl();
-  const { enabledGames, checked, locked } = scope;
-  const only = enabledGames.length === 1 ? enabledGames[0] : null;
+  const { enabledGames, checked, locked, gamesDisabled } = scope;
   if (scope.tenant && enabledGames.length <= 1) return null;
-  // One game, or a page that reads none: the row states it, there is nothing to open.
-  if (!scope.showsGame) {
-    const shown = only ?? (checked ? scope.markOf(checked) : null);
+  const stated = locked && checked ? scope.markOf(checked) : enabledGames.length === 1 ? enabledGames[0] : null;
+  if (stated || !scope.showsGame) {
     return (
-      <p className={cn(SWITCH_CLASS, "border-[color:var(--aqt-overlay-border)] text-[color:var(--aqt-fg-muted)]")}>
-        {shown ? <GameMark discipline={shown} size={20} decorative /> : <Gamepad2 aria-hidden className="size-5 shrink-0" />}
-        <span className="min-w-0 truncate">{shown?.name ?? scope.gameLabel}</span>
+      <p className={cn(GAME_ROW_CLASS, "text-[color:var(--aqt-fg-muted)]")}>
+        {stated ? <GameMark discipline={stated} size={18} decorative /> : <Gamepad2 aria-hidden className="size-[18px] shrink-0" />}
+        <span className="min-w-0 flex-1 truncate">{stated?.name ?? scope.gameLabel}</span>
+        {locked && stated ? (
+          <IconTooltip
+            label={t(`common.discipline.ownerLock.${ownerKindOf(pathname)}`, { game: stated.name })}
+            className="text-[color:var(--aqt-fg-dim)]"
+          >
+            <Lock className="size-3.5" aria-hidden />
+          </IconTooltip>
+        ) : null}
       </p>
     );
   }
-  return (
-    <ScopeMenu scope={scope} communities={false}>
-      <RowButton
-        className={cn(
-          SWITCH_CLASS,
-          "transition-colors hover:border-[color:var(--aqt-border-3)] hover:bg-[color:color-mix(in_srgb,var(--aqt-card-2)_85%,transparent)] data-[state=open]:border-[color:var(--aqt-border-3)]"
-        )}
-      >
-        {checked ? (
-          <GameMark discipline={scope.markOf(checked)} size={20} decorative />
-        ) : (
-          <Gamepad2 aria-hidden className="size-5 shrink-0 text-[color:var(--aqt-fg-muted)]" />
-        )}
-        <span className={cn("min-w-0 flex-1 truncate", scope.gamesDisabled && !locked && "opacity-60")}>{scope.gameLabel}</span>
-        {/* "All games" shows which: a few of them by their own marks. */}
-        {checked ? null : (
-          <span aria-hidden className="-mx-1 flex shrink-0 -space-x-1.5">
-            {enabledGames
-              .filter((game) => game.icon)
-              .slice(0, 3)
-              .map((game) => (
-                <span
-                  key={game.code}
-                  className="flex size-5.5 items-center justify-center rounded-full border-2 border-[color:var(--aqt-card-2)] bg-[color:var(--aqt-bg)]"
-                >
-                  <GameMark discipline={game} size={14} decorative />
-                </span>
-              ))}
-          </span>
-        )}
-        {locked ? (
-          <Lock className="size-3.5 shrink-0 text-[color:var(--aqt-fg-dim)]" aria-hidden />
-        ) : (
+  if (enabledGames.length > MARKS_IN_ROW) {
+    return (
+      <ScopeMenu scope={scope} communities={false}>
+        <RowButton disabled={gamesDisabled} className={cn(GAME_ROW_CLASS, GAME_FRAME_CLASS, "rounded-lg border text-[color:var(--aqt-fg)]")}>
+          {checked ? (
+            <GameMark discipline={scope.markOf(checked)} size={18} decorative />
+          ) : (
+            <Gamepad2 aria-hidden className="size-[18px] shrink-0 text-[color:var(--aqt-fg-muted)]" />
+          )}
+          <span className="min-w-0 flex-1 truncate">{scope.gameLabel}</span>
           <ChevronsUpDown className="size-4 shrink-0 text-[color:var(--aqt-fg-dim)]" aria-hidden />
-        )}
-      </RowButton>
+        </RowButton>
+      </ScopeMenu>
+    );
+  }
+  return (
+    <ScopeMenu scope={scope} communities={false} anchored>
+      <ToggleGroup
+        value={checked ?? ALL_DISCIPLINES}
+        onValueChange={scope.pickGame}
+        aria-label={t("common.discipline.select")}
+        title={gamesDisabled ? t("common.discipline.noneNote") : undefined}
+        className={cn(GAME_FRAME_CLASS, "w-full gap-0.5")}
+      >
+        <ToggleGroupItem
+          value={ALL_DISCIPLINES}
+          disabled={gamesDisabled}
+          accent="var(--aqt-fg)"
+          aria-label={t("common.discipline.all")}
+          className={GAME_MARK_CLASS}
+        >
+          {t("common.all")}
+        </ToggleGroupItem>
+        {enabledGames.map((game) => (
+          <Tooltip key={game.code}>
+            <TooltipTrigger asChild>
+              <ToggleGroupItem
+                value={game.code}
+                disabled={gamesDisabled}
+                accent="var(--aqt-fg)"
+                aria-label={game.name}
+                className={GAME_MARK_CLASS}
+              >
+                <GameMark discipline={game} size={18} decorative />
+              </ToggleGroupItem>
+            </TooltipTrigger>
+            <TooltipContent>{game.name}</TooltipContent>
+          </Tooltip>
+        ))}
+      </ToggleGroup>
     </ScopeMenu>
   );
 }
 
-/** The menu behind each of them: the communities (where nothing else on screen lists them) and the area's games. */
+/**
+ * The menu behind each of them: the communities (where nothing else on screen lists them) and the area's games.
+ * `anchored`: the child is a control of its own, so the menu only hangs from it and a filter hint opens it.
+ */
 function ScopeMenu({
   scope,
   communities,
+  anchored = false,
   children
-}: Readonly<{ scope: ScopeControl; communities: boolean; children: ReactNode }>) {
+}: Readonly<{ scope: ScopeControl; communities: boolean; anchored?: boolean; children: ReactElement }>) {
   const t = useTranslations();
   const pathname = usePathname();
   const communitiesId = useId();
@@ -238,7 +271,7 @@ function ScopeMenu({
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{children}</PopoverTrigger>
+      {anchored ? <PopoverAnchor asChild>{children}</PopoverAnchor> : <PopoverTrigger asChild>{children}</PopoverTrigger>}
       <PopoverContent
         align="start"
         sideOffset={8}
