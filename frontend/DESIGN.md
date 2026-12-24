@@ -422,7 +422,8 @@ section menu of their own.
   the window's full width. A room opens with a stage (whose turn it is, for how
   long, what comes next), then the board it is about. A bar the reader commits
   with (`OverlayBar`) stands at the foot only while there is something to
-  commit, except on a phone, where it also carries the clock.
+  commit, except on a phone, where it also carries the clock. Its place is
+  kept from the start, so a choice never makes the page longer.
 - **Fixed surfaces** stand on the page, not on the window: start at
   `--aqt-page-start` (the sidebar's width), sit above `--aqt-bottom-nav-h`,
   stick under `--aqt-sticky-top`.

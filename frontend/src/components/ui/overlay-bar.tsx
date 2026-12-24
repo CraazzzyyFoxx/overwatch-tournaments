@@ -38,6 +38,9 @@ interface OverlayBarProps {
  *   the bar, so the docks stand on it instead of covering the controls it
  *   carries; `0px` while they sit clear of it -- a capped bar on a wide screen
  *   ends short of the corner, and docks lifted there float over nothing.
+ *
+ * An `invisible` bar still publishes its height, so the page keeps its place and
+ * does not grow when it shows, but it lifts no docks.
  */
 export function OverlayBar({
   tone = "neutral",
@@ -56,7 +59,8 @@ export function OverlayBar({
     const publish = () => {
       const bar = node.getBoundingClientRect();
       const docks = stack.getBoundingClientRect();
-      const underBar = docks.left < bar.right && docks.right > bar.left;
+      const underBar =
+        getComputedStyle(node).visibility === "visible" && docks.left < bar.right && docks.right > bar.left;
       root.style.setProperty("--overlay-bar-h", `${node.offsetHeight}px`);
       root.style.setProperty("--dock-lift", `${underBar ? node.offsetHeight : 0}px`);
     };
@@ -73,7 +77,8 @@ export function OverlayBar({
       root.style.removeProperty("--overlay-bar-h");
       root.style.removeProperty("--dock-lift");
     };
-  }, []);
+    // `className` shows and hides the bar without resizing it, so no observer would tell.
+  }, [className]);
 
   return (
     <section
