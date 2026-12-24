@@ -55,6 +55,10 @@
       "scope": "tournament",
       "doc": "Which channels are live for the tournament."
     },
+    "workspace.detail": {
+      "scope": "workspace",
+      "doc": "The public workspace row (profile, branding, visibility, enabled games, effective division grids) and the game metadata read in its scope, its sub-roles included."
+    },
     "workspace.logs": {
       "scope": "workspace",
       "doc": "Match-log processing state."

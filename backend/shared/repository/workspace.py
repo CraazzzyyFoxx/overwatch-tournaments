@@ -15,6 +15,7 @@ from shared.core.social import SocialProvider
 from shared.models.identity.rbac import role_permissions, user_lacks_roles, user_roles
 from shared.rbac.catalog import WORKSPACE_SYSTEM_ROLE_NAMES
 from shared.repository.base import BaseRepository
+from shared.services.realtime import Resource, Scope, emit
 
 # Rank assigned to a member holding only custom roles, or none: sorts last.
 ROLELESS_RANK = 99
@@ -28,6 +29,22 @@ STAFF_ROLE_NAMES: tuple[str, ...] = ("owner", "admin", "referee")
 class WorkspaceRepository(BaseRepository[models.Workspace]):
     def __init__(self) -> None:
         super().__init__(models.Workspace)
+
+    async def _announce(self, session: AsyncSession, workspace_id: int) -> None:
+        """Every write of the public row goes through this repository: the gateway caches that row until told."""
+        await emit(session, scope=Scope.workspace(workspace_id), invalidates=[Resource.WORKSPACE_DETAIL])
+
+    async def update_fields(
+        self, session: AsyncSession, instance: models.Workspace, data: dict[str, typing.Any]
+    ) -> models.Workspace:
+        await super().update_fields(session, instance, data)
+        await self._announce(session, instance.id)
+        return instance
+
+    async def delete(self, session: AsyncSession, instance: models.Workspace) -> None:
+        workspace_id = instance.id
+        await super().delete(session, instance)
+        await self._announce(session, workspace_id)
 
     async def get_by_slug(
         self, session: AsyncSession, slug: str, *where: sa.ColumnElement[bool]
@@ -116,6 +133,7 @@ class WorkspaceRepository(BaseRepository[models.Workspace]):
         )
         await session.refresh(workspace, ["division_grid_defaults"])
         await self.load_effective_grid_versions(session, [workspace])
+        await self._announce(session, workspace.id)
 
     async def clear_default_grid_version(
         self,
@@ -133,6 +151,7 @@ class WorkspaceRepository(BaseRepository[models.Workspace]):
                 models.WorkspaceDivisionGridDefault.version_id.in_(tuple(version_ids)),
             )
         )
+        await self._announce(session, workspace_id)
 
     async def list_ordered(self, session: AsyncSession, *where: sa.ColumnElement[bool]) -> Sequence[models.Workspace]:
         """Workspaces matching ``where``, ordered by id: list rows, so no effective grids (versions and tiers).
