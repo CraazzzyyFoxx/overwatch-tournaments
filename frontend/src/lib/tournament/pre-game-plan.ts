@@ -662,10 +662,16 @@ export function suggestPool(
 
 // ── pasted text ─────────────────────────────────────────────────────────────
 
-const ROUND_HEADING = /^(?:раунд|тур|round|r)\s*№?\s*(\d+)\s*[.:)–—-]*\s*/iu;
-const ROUND_ANYWHERE = /(?:раунд|тур|round)\s*№?\s*(\d+)/iu;
-const LINE_NUMBER = /^(?:(?:карта|map)\s*)?№?\s*\d+(?:\s*[.:)–—-]\s*|\s+)/iu;
-const NAME_BREAK = /[/,;|•\t]+|\s(?:или|or|vs\.?)\s/iu;
+/** One space between words, "No." signs dropped, the columns of a copied spreadsheet apart: what the rest expects. */
+const plainLine = (line: string) =>
+  line
+    .replaceAll("\t", " | ")
+    .replace(/[\s№]+/gu, " ")
+    .trim();
+const ROUND_HEADING = /^(?:раунд|тур|round|r) ?(\d+) ?[.:)–—-]* ?/iu;
+const ROUND_ANYWHERE = /(?:раунд|тур|round) ?(\d+)/iu;
+const LINE_NUMBER = /^(?:(?:карта|map) ?)?\d+(?: ?[.:)|–—-] ?| )/iu;
+const NAME_BREAK = /[/,;|•]+| (?:или|or|vs\.?) /iu;
 
 /** Letters and digits only: a regulation writes "Kings Row" and "Paraiso" for "King’s Row" and "Paraíso". */
 const plainName = (value: string) =>
@@ -718,11 +724,11 @@ export function pasteMaps(
       (round) => round.round === Number(number) && !round.third_place
     );
     elsewhere = index < 0;
-    if (elsewhere) result.unknown.push(heading.replace(/[\s.:)–—-]+$/u, ""));
+    if (elsewhere) result.unknown.push(heading.slice(0, heading.indexOf(number) + number.length));
     else [at, cell] = [index, 0];
   };
   for (const raw of text.split(/\r?\n/)) {
-    let line = raw.trim();
+    let line = plainLine(raw);
     const heading = ROUND_HEADING.exec(line);
     if (heading != null) {
       jumpTo(heading[1], heading[0]);

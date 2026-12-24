@@ -403,7 +403,9 @@ function foldModeFilter(
     const groups = filter != null && "type" in filter ? filter.params.groups : null;
     return {
       modes: Array.isArray(groups)
-        ? groups.map((group) => String(group).toLowerCase()).sort()
+        ? groups
+            .map((group) => String(group).toLowerCase())
+            .sort((left, right) => left.localeCompare(right))
         : null,
       rest: allOf(parts.filter((part) => part !== filter))
     };

@@ -848,9 +848,7 @@ class PickBanConfigService:
             config = left.pop(_level(spec), None)
             if config is None or _content(config) != _content(new):
                 await self._write(session, config, new)
-        for config in left.values():
-            await session.delete(config)
-        await session.flush()
+        await self.config_repo.delete_many(session, left.values())
         return Counter(config.kind for config in stored)
 
     async def delete_config(self, session: AsyncSession, config_id: int) -> None:

@@ -760,6 +760,15 @@ describe("pasting a regulation", () => {
     expect(result.unknown).toEqual(["Раунд 9"]);
   });
 
+  it("reads columns copied from a spreadsheet, numbered or not", () => {
+    const result = paste("Раунд №2:\n1\tIlios\tNepal\n№ 2.  Dorado   или\tRoute 66");
+    expect(result.cells[scopeKey(roundScope(SWISS_2))].map((cell) => cell.maps)).toEqual([
+      [1, 4],
+      [10, 9]
+    ]);
+    expect(result.unknown).toEqual([]);
+  });
+
   it("stops at the end of the stage", () => {
     const lines = Array.from({ length: 6 }, () => "Ilios, Nepal").join("\n");
     expect(paste(lines).rounds).toEqual([SWISS_1, SWISS_2]);

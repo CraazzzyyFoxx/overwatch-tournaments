@@ -2,26 +2,34 @@
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import type { PickBanRuleset, PickBanRulesIssue } from "@/types/tournament.types";
+import ownOrders from "@/test/own-orders.json";
+import type {
+  MapVetoMode,
+  PickBanKind,
+  PickBanRuleset,
+  PickBanRulesIssue
+} from "@/types/tournament.types";
 import { OwnOrderEditor } from "./OwnOrderEditor";
-import { orders } from "@/test/own-order-fixtures";
 
-// Each game's ready rules are its own orders below: they say whether the game drafts characters.
-vi.mock("./useRulesCatalog", async () => {
-  const { orders: known } = await import("@/test/own-order-fixtures");
-  return {
-    useRulesCatalog: (discipline: string) => ({
-      data: {
-        leaves: [],
-        constraints: [],
-        groups: { hero: [], map: [] },
-        presets: Object.entries(known)
-          .filter(([, [game]]) => game === discipline)
-          .map(([id, [, kind, , ruleset]]) => ({ id, kind, ruleset }))
-      }
-    })
-  };
-});
+/** The games' ready orders and the distinct ones tournaments have saved. */
+const orders = ownOrders as unknown as Record<
+  string,
+  [string, PickBanKind, MapVetoMode, PickBanRuleset]
+>;
+
+// Each game's ready rules are its own orders: they say whether the game drafts characters.
+vi.mock("./useRulesCatalog", () => ({
+  useRulesCatalog: (discipline: string) => ({
+    data: {
+      leaves: [],
+      constraints: [],
+      groups: { hero: [], map: [] },
+      presets: Object.entries(orders)
+        .filter(([, [game]]) => game === discipline)
+        .map(([id, [, kind, , ruleset]]) => ({ id, kind, ruleset }))
+    }
+  })
+}));
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
 }

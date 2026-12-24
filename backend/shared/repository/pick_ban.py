@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 import sqlalchemy as sa
@@ -38,6 +38,12 @@ CONFIG_ROOM_LOAD = (
 class PickBanConfigRepository(BaseRepository[models.PickBanConfig]):
     def __init__(self) -> None:
         super().__init__(models.PickBanConfig)
+
+    async def delete_many(self, session: AsyncSession, configs: Iterable[models.PickBanConfig]) -> None:
+        """Through the ORM, so every row's pool goes with it by the ``delete-orphan`` cascade."""
+        for config in configs:
+            await session.delete(config)
+        await session.flush()
 
     async def find_for_stage_round(
         self,
