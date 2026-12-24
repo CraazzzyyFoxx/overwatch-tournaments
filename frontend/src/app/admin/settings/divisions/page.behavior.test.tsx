@@ -56,6 +56,7 @@ vi.mock("@/lib/datetime/client", () => ({
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({
     canAccessPermission: () => permitted,
+    canAccessAdminRoute: () => true,
     hasPermission: () => permitted,
     isSuperuser: false,
     isLoaded: true
