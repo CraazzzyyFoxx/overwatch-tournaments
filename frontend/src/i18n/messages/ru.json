@@ -7331,7 +7331,7 @@
     "viewingScope": "Область просмотра",
     "entityCommunity": "Сообщество страницы: {name}",
     "openWorkspace": "Открыть страницу сообщества",
-    "platformCommunities": "Все сообщества на Kacheli",
+    "platformCommunities": "Сообщества Kacheli",
     "activeEvents": {
       "title": "Активные события",
       "trigger": "Активные события: {count}",

@@ -195,6 +195,23 @@ docker exec -i owt-postgres-1 pg_restore -U owt -d owt --no-owner --no-acl < <du
 - The image tag pins the major version on purpose. The volume holds a PostgreSQL 18
   cluster; moving to 19 is a dump and restore into a fresh volume, not a tag bump.
 
+## Files in S3
+
+Anyone may read `avatars/*`, `assets/*` and `cast/*` by address: the pictures and fonts of pages. Everything else (`logs/`,
+`stats/`, `registration-notes/`, `answers/`, `teams/`) opens only with the key. The bucket policy says so; to set it again:
+
+```bash
+docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc \
+  python -m scripts.configure_s3_policies </dev/null
+```
+
+- A new public folder goes into that script, then the script is run.
+- An object is also readable when its own ACL says so, whatever the policy is. `put_object(public=True)` sets one: keep it
+  for the three folders above.
+- nginx keeps an answer from `/media/` for an hour, so a file closed later may be served from its cache until then.
+- Before 2026-12-24 the production policy opened the whole bucket, and 214 logs had a public ACL of their own. The old
+  policy is in `/root/backups/s3-policy-before-20261224.json`.
+
 ## Minor upgrades of PostgreSQL
 
 For a host whose Postgres lives outside this project. Written for 18.1 → 18.7 on Moscow: container `db_postgres`,
