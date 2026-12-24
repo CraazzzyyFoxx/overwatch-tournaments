@@ -90,6 +90,7 @@ Procedures for an operator. Commands are meant to be run verbatim.
 | [`releases/2026-12-21-marvel-rivals.md`](./releases/2026-12-21-marvel-rivals.md) | Marvel Rivals (`marvel_rivals`): self-declared UIDs, Discord-only mix signup, 6v6 formats, MRC hero bans and locks, catalog sync and a 23-tier ladder with rank collection on by default. `marvelrivals01`, operator steps, live checks still needed and deferred match import |
 | [`releases/2026-12-22-discord-any-game.md`](./releases/2026-12-22-discord-any-game.md) | The Discord bot reads every game from its module: role names and icons, the game named in notifications, a mix and an announcement channel per game, `/mix seat` with a choice of mix, Discord match logs only for games that read them. `notifgame01`, 85 new emoji, **`sync_commands` once** |
 | [`releases/2026-12-23-stats-lines.md`](./releases/2026-12-23-stats-lines.md) | Match statistics packed from one row per stat into one per player and character: `statslot01`, `statline01`, what the site cannot do for the 5 minutes of the deploy, **stop `stats-worker` first**, **roll back with `alembic downgrade` before the old tag** |
+| [`releases/2026-12-24-play-sessions.md`](./releases/2026-12-24-play-sessions.md) | Overwatch play sessions: `rank.play_session` from the career's growth, the profile's "Sessions" tab (private by default), `/session` in Discord. `playsess01`, **the five-week backfill needs a dump the storage drops about 2027-01-22**, OverFast's staleness setting, **`sync_commands` once** |
 
 ## Designs, plans and reviews
 
