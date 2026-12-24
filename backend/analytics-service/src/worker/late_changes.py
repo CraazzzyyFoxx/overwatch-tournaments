@@ -51,8 +51,8 @@ ABANDONED_AFTER = timedelta(hours=2)
 
 
 async def stale_tournaments(session: AsyncSession, now: datetime) -> Sequence[Any]:
-    """``(id, workspace_id)`` of the finished tournaments whose logs or results are newer than their last compute job,
-    longest-waiting first."""
+    """``(id, workspace_id)`` of the finished tournaments whose logs or results are newer than their last full compute
+    job, longest-waiting first."""
     encounter, log, job = models.Encounter, models.IngestJob, models.AnalyticsJob
     changes = sa.union_all(
         # ``finished_at`` moves with every (re)processing of a log, so binding an old upload by hand counts too.
@@ -69,7 +69,13 @@ async def stale_tournaments(session: AsyncSession, now: datetime) -> Sequence[An
     )
     runs = (
         sa.select(sa.func.count())
-        .where(job.tournament_id == last.c.tournament_id, job.kind == JOB_KIND_COMPUTE, job.created_at > last.c.at)
+        .where(
+            job.tournament_id == last.c.tournament_id,
+            job.kind == JOB_KIND_COMPUTE,
+            # A run of named algorithms (``rpc.analytics.points``) leaves the others behind. "All" is JSON null.
+            sa.func.coalesce(sa.cast(job.algorithms, sa.Text), "null") == "null",
+            job.created_at > last.c.at,
+        )
         .correlate(last)
     )
     result = await session.execute(

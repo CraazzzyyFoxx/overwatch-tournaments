@@ -99,7 +99,7 @@ events", not to a failed job.
   per-feature Wasserstein drift, and emits a Sentry breadcrumb when any feature crosses the threshold.
 - `analytics_late_changes` every 5 minutes (`src/worker/late_changes.py`) creates a `compute` job for each
   finished, visible tournament of a verified workspace whose logs or results are newer than its last
-  one: after 10 quiet minutes, for changes of the last 7 days, at most 3 failed runs per change. It
+  one for all algorithms: after 10 quiet minutes, for changes of the last 7 days, at most 3 failed runs per change. It
   first fails jobs left active for over 2 hours that this worker is not running, since each blocks its
   workspace. Like the resume of a redelivered `running` job, this relies on `analytics-worker` being
   a single replica.

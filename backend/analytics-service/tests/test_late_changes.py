@@ -48,7 +48,8 @@ def _run(check) -> None:
 async def _seed(
     session, *, logs=(), confirmed_at=None, jobs=(), workspace_id=None, tier="trusted", **columns
 ) -> models.Tournament:
-    """A finished tournament with one encounter; ``logs`` are processing times, ``jobs`` are (kind, status, created)."""
+    """A finished tournament with one encounter; ``logs`` are processing times, ``jobs`` are (kind, status, created) and,
+    for a run of some algorithms only, their names."""
     key = uuid.uuid4().hex
     if workspace_id is None:
         workspace = models.Workspace(slug=key, name=key, verification_status=tier)
@@ -92,9 +93,14 @@ async def _seed(
         )
     session.add_all(
         models.AnalyticsJob(
-            workspace_id=workspace_id, tournament_id=tournament.id, kind=kind, status=status, created_at=created_at
+            workspace_id=workspace_id,
+            tournament_id=tournament.id,
+            kind=kind,
+            status=status,
+            created_at=created_at,
+            algorithms=algorithms[0] if algorithms else None,
         )
-        for kind, status, created_at in jobs
+        for kind, status, created_at, *algorithms in jobs
     )
     await session.flush()
     return tournament
@@ -113,6 +119,10 @@ def test_a_finished_tournament_is_behind_once_its_changes_go_quiet() -> None:
         },
         "an archived tournament": {"logs": [_ago(hours=1)], "status": enums.TournamentStatus.ARCHIVED},
         "only a training since": {"logs": [_ago(hours=2)], "jobs": [("train_ml", "succeeded", _ago(hours=1))]},
+        "only the points recomputed since": {
+            "logs": [_ago(hours=2)],
+            "jobs": [("compute", "succeeded", _ago(hours=1), ["Points"])],
+        },
         "the run failed twice": {"logs": [_ago(hours=2)], "jobs": [("compute", "failed", _ago(hours=1))] * 2},
         "the failures are older than the log": {
             "logs": [_ago(hours=1)],
@@ -125,6 +135,11 @@ def test_a_finished_tournament_is_behind_once_its_changes_go_quiet() -> None:
             "logs": [_ago(hours=2)],
             "confirmed_at": _ago(hours=2),
             "jobs": [("compute", "succeeded", _ago(hours=1))],
+        },
+        # The ORM writes "all algorithms" as JSON null; a row written by hand has SQL NULL.
+        "computed since, by a row with SQL NULL": {
+            "logs": [_ago(hours=2)],
+            "jobs": [("compute", "succeeded", _ago(hours=1), sa.null())],
         },
         "a run is queued": {"logs": [_ago(hours=2)], "jobs": [("compute", "pending", _ago(hours=1))]},
         "the run failed three times": {"logs": [_ago(hours=2)], "jobs": [("compute", "failed", _ago(hours=1))] * 3},
