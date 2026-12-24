@@ -42,9 +42,12 @@ export function PickBanPanel({
   isAdmin,
   adminPanel,
   previousMatchId,
-  trialControls
+  trialControls,
+  footer
 }: Readonly<{
   trialControls?: React.ReactNode;
+  /** The trial dialog's footer, which takes the commit control instead of the room's fixed bar. */
+  footer?: HTMLElement | null;
   kind: PickBanKind;
   encounterId: number;
   encounter: PickBanBoardEncounter;
@@ -276,9 +279,10 @@ export function PickBanPanel({
       </div>
 
       {isSessionActive(session) ? (
-        <div className={cn(!commits && "lg:hidden", trialControls && "sticky bottom-0 z-30")}>
+        // With the control in a dialog's footer this box is empty, yet it would still add a gap to what scrolls.
+        <div className={cn(!commits && "lg:hidden", footer !== undefined && "hidden")}>
           <PickBanCommandBar
-            placement={trialControls ? "inline" : "page"}
+            footer={footer}
             state={state}
             teamName={teamName}
             captainAction={state.is_complete ? null : captainAction}
@@ -301,6 +305,12 @@ export function PickBanPanel({
                   opponentName={opponentTeamId != null ? teamName(opponentTeamId) : ""}
                   onRemove={removeDraftAt}
                   onLock={lockDraft}
+                  // Beside the row, not under it: the footer keeps one height while the draft fills.
+                  className={
+                    footer !== undefined
+                      ? "sm:flex-row-reverse sm:flex-wrap sm:items-center sm:gap-x-3.5"
+                      : undefined
+                  }
                 />
               ) : null
             }

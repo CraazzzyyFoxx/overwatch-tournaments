@@ -19,7 +19,6 @@ const TONE_BORDER: Record<Tone, string> = {
 interface OverlayBarProps {
   /** Rim accent: `accent` for "you can act now", `warning` for a connectivity/attention problem. */
   tone?: Tone;
-  placement?: "page" | "inline";
   ariaLabel?: string;
   className?: string;
   children: ReactNode;
@@ -42,7 +41,6 @@ interface OverlayBarProps {
  */
 export function OverlayBar({
   tone = "neutral",
-  placement = "page",
   ariaLabel,
   className,
   children
@@ -51,7 +49,7 @@ export function OverlayBar({
 
   useEffect(() => {
     const node = ref.current;
-    if (node === null || placement === "inline") return;
+    if (node === null) return;
     const root = document.documentElement;
     const stack = dockStack();
     // ponytail: one bar per page; a second one would overwrite the first's values.
@@ -75,14 +73,13 @@ export function OverlayBar({
       root.style.removeProperty("--overlay-bar-h");
       root.style.removeProperty("--dock-lift");
     };
-  }, [placement]);
+  }, []);
 
   return (
     <section
       ref={ref}
       className={cn(
-        placement === "page" && "fixed bottom-[calc(0.5rem+var(--aqt-bottom-nav-h))] end-3 start-[calc(0.75rem+var(--aqt-page-start))] z-40",
-        "mx-auto max-w-[1320px] p-3 transition-colors supports-[padding:max(0px)]:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+        "fixed bottom-[calc(0.5rem+var(--aqt-bottom-nav-h))] end-3 start-[calc(0.75rem+var(--aqt-page-start))] z-40 mx-auto max-w-[1320px] p-3 transition-colors supports-[padding:max(0px)]:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
         floatingGlassClass,
         TONE_BORDER[tone],
         className

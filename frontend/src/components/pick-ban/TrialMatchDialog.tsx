@@ -1,13 +1,15 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { RotateCcw, Undo2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
@@ -31,6 +33,10 @@ import { PickBanPanel } from "./PickBanPanel";
 import { PregameStage } from "./PregameStage";
 import { buildSeriesMaps, derivePregameLoop, heroBoardForRound } from "./pregameRoom.model";
 import { useSideLabel } from "./useSideLabel";
+
+/** What scrolls in the dialog. The commit control stands in the footer below, so making a choice never changes its height. */
+const BODY =
+  "min-h-0 flex-1 overflow-auto overscroll-contain p-3 [--aqt-sticky-top:0px] sm:px-5 sm:py-4";
 
 interface TrialRoomProps {
   tournamentId: number;
@@ -66,11 +72,7 @@ export function TrialMatchDialog({
           <DialogTitle>{t("titleWith", { round: props.title })}</DialogTitle>
           <DialogDescription>{t("note")}</DialogDescription>
         </DialogHeader>
-        {open && (
-          <div className="min-h-0 flex-1 overflow-auto overscroll-contain p-3 [--aqt-sticky-top:0px] sm:p-6">
-            <TrialRoom {...props} onExit={() => onOpenChange(false)} />
-          </div>
-        )}
+        {open && <TrialRoom {...props} onExit={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
   );
@@ -123,6 +125,7 @@ function TrialRoom({
   const room = useTranslations("pickBan.room");
   const sideLabel = useSideLabel();
   const client = useQueryClient();
+  const [footer, setFooter] = useState<HTMLDivElement | null>(null);
   const [seed] = useState(() => Math.floor(Math.random() * 0x7fffffff));
   const key = ["pick-ban-trial", tournamentId, seed];
   const maps = useCatalogEntities(discipline, "map");
@@ -165,19 +168,25 @@ function TrialRoom({
   });
   if (initial.isError || maps.isError || heroes.isError) {
     return (
-      <PageStateCard
-        state="error"
-        title={t("failed")}
-        onAction={() => {
-          if (initial.isError) void initial.refetch();
-          if (maps.isError) void maps.refetch();
-          if (heroes.isError) void heroes.refetch();
-        }}
-      />
+      <div className={BODY}>
+        <PageStateCard
+          state="error"
+          title={t("failed")}
+          onAction={() => {
+            if (initial.isError) void initial.refetch();
+            if (maps.isError) void maps.refetch();
+            if (heroes.isError) void heroes.refetch();
+          }}
+        />
+      </div>
     );
   }
   if (!initial.data || maps.isPending || heroes.isPending)
-    return <Skeleton className="h-72 w-full" />;
+    return (
+      <div className={BODY}>
+        <Skeleton className="h-72 w-full" />
+      </div>
+    );
 
   const { moves, trial, generation } = initial.data;
   const wins = trial.map.series?.wins;
@@ -255,13 +264,14 @@ function TrialRoom({
         onError: (error) => notify.apiError(error, { title: t("moveFailed") })
       }
     );
-  const undo = (
+  const undo = (label: ReactNode) => (
     <Button
       variant="outline"
       disabled={!moves.length || replay.isPending}
       onClick={() => answer("undo")}
     >
-      {t("undo")}
+      <Undo2 aria-hidden />
+      {label}
     </Button>
   );
   const notice =
@@ -289,77 +299,89 @@ function TrialRoom({
         : null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-5">
-      <div className="flex flex-wrap items-center gap-3">
-        {active && state.viewer_team_id != null && (
-          <p role="status" className="font-semibold">
-            {t("turn", { side: state.viewer_team_id === 1 ? "A" : "B" })}
-          </p>
-        )}
-        <div className="ms-auto flex flex-wrap gap-2">
-          {undo}
-          <Button
-            variant="outline"
-            disabled={!moves.length || replay.isPending}
-            onClick={() => answer("restart")}
-          >
-            {t("restart")}
-          </Button>
+    <>
+      <div className={BODY}>
+        <div className="flex min-w-0 flex-col gap-5">
+          {trial.dead_end ? (
+            <PageStateCard
+              state="empty"
+              title={t("stopped")}
+              description={t(`problem.${trial.dead_end.code}`)}
+            />
+          ) : (
+            <>
+              <PregameStage
+                encounter={encounter}
+                loop={loop}
+                kind={kind}
+                series={series}
+                bans={bans}
+                seriesScore={{ one: teams[0].score, two: teams[1].score }}
+                viewerTeamId={state.viewer_team_id}
+                seats={teams}
+                itemsById={items}
+                sideLabels={state.sides.map((code) => sideLabel(discipline, code))}
+                playing={
+                  playing ? { name: playing.name, picture: playing.item?.image_path ?? null } : null
+                }
+                notice={notice}
+                actions={null}
+                scrim={false}
+                backdrop={false}
+              />
+              {active && state.session && (
+                <PickBanApiContext.Provider value={api}>
+                  <PickBanPanel
+                    key={`${generation}:${kind}:${state.current_round}:${state.current_step_index}:${state.viewer_team_id}`}
+                    trialControls={
+                      <>
+                        {undo(t("undo"))}
+                        <Button variant="outline" onClick={onExit}>
+                          {t("exit")}
+                        </Button>
+                      </>
+                    }
+                    footer={footer}
+                    kind={kind}
+                    encounterId={0}
+                    encounter={encounter}
+                    state={state}
+                    session={state.session}
+                    queryKey={["trial-board", seed, kind]}
+                    itemsById={items}
+                    isAdmin={false}
+                    previousMatchId={null}
+                  />
+                </PickBanApiContext.Provider>
+              )}
+            </>
+          )}
         </div>
       </div>
-      {trial.dead_end ? (
-        <PageStateCard
-          state="empty"
-          title={t("stopped")}
-          description={t(`problem.${trial.dead_end.code}`)}
-        />
-      ) : (
-        <>
-          <PregameStage
-            encounter={encounter}
-            loop={loop}
-            kind={kind}
-            series={series}
-            bans={bans}
-            seriesScore={{ one: teams[0].score, two: teams[1].score }}
-            viewerTeamId={state.viewer_team_id}
-            seats={teams}
-            itemsById={items}
-            sideLabels={state.sides.map((code) => sideLabel(discipline, code))}
-            playing={
-              playing ? { name: playing.name, picture: playing.item?.image_path ?? null } : null
-            }
-            notice={notice}
-            actions={null}
-            scrim={false}
-            backdrop={false}
-          />
-          {active && state.session && (
-            <PickBanApiContext.Provider value={api}>
-              <PickBanPanel
-                key={`${generation}:${kind}:${state.current_round}:${state.current_step_index}:${state.viewer_team_id}`}
-                trialControls={
-                  <>
-                    {undo}
-                    <Button variant="outline" onClick={onExit}>
-                      {t("exit")}
-                    </Button>
-                  </>
-                }
-                kind={kind}
-                encounterId={0}
-                encounter={encounter}
-                state={state}
-                session={state.session}
-                queryKey={["trial-board", seed, kind]}
-                itemsById={items}
-                isAdmin={false}
-                previousMatchId={null}
-              />
-            </PickBanApiContext.Provider>
-          )}
-        </>
-      )}
-    </div>
+      <DialogFooter
+        variant="panel"
+        className="max-h-1/2 flex-row flex-wrap items-center overflow-y-auto pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:flex-nowrap"
+      >
+        {undo(<span className="max-sm:sr-only">{t("undo")}</span>)}
+        <Button
+          variant="outline"
+          disabled={!moves.length || replay.isPending}
+          onClick={() => answer("restart")}
+        >
+          <RotateCcw aria-hidden />
+          <span className="max-sm:sr-only">{t("restart")}</span>
+        </Button>
+        <p
+          role="status"
+          className="flex min-h-10 min-w-0 flex-1 basis-40 items-center ps-2 text-body font-semibold"
+        >
+          {active && state.viewer_team_id != null
+            ? t("turn", { side: state.viewer_team_id === 1 ? "A" : "B" })
+            : null}
+        </p>
+        {/* Below `lg` always a row of its own: a long name on the button must not start one. */}
+        <div ref={setFooter} className="flex min-w-0 justify-end empty:hidden max-lg:basis-full" />
+      </DialogFooter>
+    </>
   );
 }

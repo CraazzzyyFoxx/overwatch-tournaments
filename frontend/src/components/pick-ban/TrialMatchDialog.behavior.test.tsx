@@ -210,6 +210,7 @@ async function click(name: string) {
   await act(async () => button(name).click());
 }
 const text = (value: string) => until(() => expect(document.body.textContent).toContain(value));
+const inFooter = (name: string) => button(name).closest('[data-slot="dialog-footer"]') !== null;
 
 it("plays both captains on the room board, rewinds and restarts without writing to a live encounter", async () => {
   const live = vi.spyOn(pickBanService, "performPickBanAction");
@@ -226,6 +227,8 @@ it("plays both captains on the room board, rewinds and restarts without writing 
   await open();
   await text("You’re playing for Team A");
   await click("Oasis");
+  // In the scrolled part the button's arrival would bring up a scrollbar.
+  expect([inFooter("Oasis"), inFooter("Pick Oasis")]).toEqual([false, true]);
   preview.mockRejectedValueOnce(refused);
   await click("Pick Oasis");
   await until(() => expect(notify.apiError).toHaveBeenCalledWith(refused, expect.anything()));
@@ -261,6 +264,7 @@ it("plays both captains on the room board, rewinds and restarts without writing 
     expect(last().at(-1)).toMatchObject({ type: "submit", items: [{ item_id: 22 }] })
   );
   expect(last()).toHaveLength(2);
+  expect(inFooter("Lock the draft")).toBe(true);
   await click("Lock the draft");
   await text("You’re playing for Team B");
   expect(document.querySelector('[data-draft-item="22"]')).toBeNull();
