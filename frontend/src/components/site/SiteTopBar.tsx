@@ -11,7 +11,7 @@ import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useSitePaletteOpen } from "@/components/site/shell-store";
 import { useSignIn } from "@/components/site/SiteSidebar";
-import { NAV_GROUPS, NAV_LINKS, currentNavHref } from "@/components/site/site-nav-groups";
+import { NAV_GROUPS, currentNavHref } from "@/components/site/site-nav-groups";
 import Image from "@/components/ui/image";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { ScopePill } from "@/components/workspace/ScopePill";
@@ -23,7 +23,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 
-const NAV_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items), ...NAV_LINKS];
+const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
 /**
  * The page's own title once its `h1` has scrolled under the bar, else `null`: the bar names the page only while the
