@@ -33,6 +33,19 @@ func TestHandlerExposesGatewayMetrics(t *testing.T) {
 	}
 }
 
+func TestCacheResultCounter(t *testing.T) {
+	m := New()
+	m.CacheResult("GET /api/v1/workspaces/{id}", "hit")
+
+	rec := httptest.NewRecorder()
+	m.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+
+	want := `gateway_response_cache_total{result="hit",route="/api/v1/workspaces/{id}"} 1`
+	if !strings.Contains(rec.Body.String(), want) {
+		t.Fatalf("metrics output missing %q", want)
+	}
+}
+
 func TestRPCShedCounter(t *testing.T) {
 	m := New()
 	m.RPCShed("rpc.app.users.list")

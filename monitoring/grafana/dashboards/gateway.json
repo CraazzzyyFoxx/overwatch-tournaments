@@ -220,6 +220,46 @@
           }
         }
       ]
+    },
+    {
+      "id": 40,
+      "type": "timeseries",
+      "title": "Response Cache: Answers by Result",
+      "description": "Requests to cached routes. hit and coalesced cost the service nothing; miss and bypass reached it.",
+      "gridPos": { "x": 0, "y": 43, "w": 12, "h": 10 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [{ "expr": "sum by (result) (rate(gateway_response_cache_total[5m]))", "legendFormat": "{{result}}" }]
+    },
+    {
+      "id": 41,
+      "type": "table",
+      "title": "Response Cache by Route (1h)",
+      "description": "From cache: the share of requests that did not reach the service.",
+      "gridPos": { "x": 12, "y": 43, "w": 12, "h": 10 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "Req/s" }, "properties": [{ "id": "unit", "value": "reqps" }] },
+          { "matcher": { "id": "byName", "options": "From cache" }, "properties": [{ "id": "unit", "value": "percentunit" }, { "id": "decimals", "value": 0 }] }
+        ]
+      },
+      "options": { "sortBy": [{ "displayName": "Req/s", "desc": true }] },
+      "targets": [
+        { "expr": "sum by (route) (rate(gateway_response_cache_total[1h])) > 0", "refId": "A", "instant": true, "format": "table" },
+        { "expr": "1 - sum by (route) (rate(gateway_response_cache_total{result=~\"miss|bypass\"}[1h])) / (sum by (route) (rate(gateway_response_cache_total[1h])) > 0)", "refId": "B", "instant": true, "format": "table" }
+      ],
+      "transformations": [
+        { "id": "merge", "options": {} },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": { "Time": true, "__name__": true },
+            "renameByName": { "route": "Route", "Value #A": "Req/s", "Value #B": "From cache" }
+          }
+        }
+      ]
     }
   ]
 }
