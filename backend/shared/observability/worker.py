@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import gc
 import time
 import uuid
 from collections.abc import Callable
@@ -17,6 +18,7 @@ from loguru import logger as default_logger
 from opentelemetry import propagate, trace
 from opentelemetry.trace import SpanKind, Status, StatusCode
 from prometheus_client import Counter, Gauge, Histogram, make_wsgi_app, start_http_server
+from sqlalchemy.orm import configure_mappers
 
 from .correlation import (
     CORRELATION_ID_HEADER,
@@ -121,6 +123,16 @@ def _metrics_and_health_app(ready: Callable[[], tuple[bool, str]]) -> Callable[.
     return app
 
 
+def freeze_startup_heap() -> None:
+    """Keep the garbage collector off what the process loads once: modules, mappers, schemas (~400k objects).
+
+    Every full collection walked all of it, ~100 ms with the event loop stopped, about every 30 profile reads.
+    """
+    configure_mappers()  # built on the first query otherwise, after the freeze
+    gc.collect()
+    gc.freeze()
+
+
 def start_worker_metrics_server(port: int | None, *, ready: Callable[[], tuple[bool, str]] | None = None) -> None:
     """Expose a Prometheus endpoint from non-HTTP worker processes.
 
@@ -143,6 +155,8 @@ def start_worker_metrics_server(port: int | None, *, ready: Callable[[], tuple[b
             )
             Thread(target=server.serve_forever, name="worker-metrics", daemon=True).start()
         _metrics_server_started = True
+    # The one startup call every service process makes, once its modules are in.
+    freeze_startup_heap()
 
 
 class Readiness:

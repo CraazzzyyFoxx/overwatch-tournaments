@@ -10,6 +10,7 @@ draw, not a win) and the series score it earned from ``score`` -- under the
 from __future__ import annotations
 
 import typing
+from functools import cached_property
 
 import sqlalchemy as sa
 from sqlalchemy.orm import aliased
@@ -79,12 +80,25 @@ class Seat:
 
     ``maps_won`` / ``maps_lost`` count maps from the confirmed games (``game_team``), so :meth:`join`
     keeps only two-seat encounters unless asked otherwise.
+
+    One seat per name for the whole process: its expressions never change, and building ``maps_won`` anew costs
+    a millisecond of CPU in every profile query.
     """
 
-    def __init__(self, name: str = "seat") -> None:
-        self._name = name
-        self.team = aliased(models.EncounterTeam, name=name)
-        self._others = aliased(models.EncounterTeam, name=f"{name}_others")
+    _built: typing.ClassVar[dict[str, Seat]] = {}
+    _name: str
+    team: typing.Any
+    _others: typing.Any
+
+    def __new__(cls, name: str = "seat") -> Seat:
+        seat = cls._built.get(name)
+        if seat is None:
+            seat = super().__new__(cls)
+            seat._name = name
+            seat.team = aliased(models.EncounterTeam, name=name)
+            seat._others = aliased(models.EncounterTeam, name=f"{name}_others")
+            cls._built[name] = seat
+        return seat
 
     def _join_encounter(self, query: sa.Select, *, duel: bool) -> sa.Select:
         encounter_on = models.Encounter.id == self.team.encounter_id
@@ -165,7 +179,7 @@ class Seat:
             )
         )
 
-    @property
+    @cached_property
     def maps_won(self) -> sa.ColumnElement[int]:
         """Maps this participation won: its first places in the confirmed games (``game_team``).
 
@@ -200,7 +214,7 @@ class Seat:
             else_=0,
         )
 
-    @property
+    @cached_property
     def maps_lost(self) -> sa.ColumnElement[int]:
         """Maps this participation lost: its games placed below first, else (see :attr:`maps_won`) the
         other live seats' score under the ``wins`` preset."""
@@ -220,7 +234,7 @@ class Seat:
             else_=0,
         )
 
-    @property
+    @cached_property
     def shared_first(self) -> sa.ColumnElement[bool]:
         """Another live seat holds first place too."""
         others = aliased(models.EncounterTeam, name=f"{self._name}_first")
