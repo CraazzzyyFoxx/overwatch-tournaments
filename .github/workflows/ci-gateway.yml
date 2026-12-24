@@ -45,11 +45,11 @@ jobs:
       # The frontend's API types are generated from this gateway's OpenAPI
       # documents and committed by hand, like the manifest lint-backend checks.
       - name: Install bun
-        uses: oven-sh/setup-bun@v2
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - name: Frontend API types are up to date
         working-directory: frontend
         run: |
-          bun install --frozen-lockfile
+          bun install --frozen-lockfile --ignore-scripts
           bun run gen:api
           git diff --exit-code -- src/types/api.generated.ts || {
             echo "::error::api.generated.ts is stale. Fix: cd frontend && bun run gen:api"
