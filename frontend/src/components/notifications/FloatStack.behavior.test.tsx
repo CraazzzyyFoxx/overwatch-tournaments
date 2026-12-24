@@ -258,6 +258,14 @@ describe("FloatStack tray", () => {
     expect(tray?.querySelectorAll("li")).toHaveLength(3);
   });
 
+  it("keeps one row per check-in once its closing reminder arrives", async () => {
+    items = [{ ...checkIn(1), id: 2, kind: "check_in.closing" }, checkIn(1)];
+    const tray = section(await render("en"), en.notifications.floatStack.label);
+
+    expect(tray?.querySelectorAll("li")).toHaveLength(1);
+    expect(tray?.textContent).toContain("Check-in for Cup 1 is open");
+  });
+
   it("hides one urgent row for the visit, not the whole stack", async () => {
     items = [checkIn(1), invite(2)];
     const container = await render("en");

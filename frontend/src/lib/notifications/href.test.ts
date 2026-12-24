@@ -66,24 +66,45 @@ describe("notification destinations", () => {
   });
 
   it("opens the pregame room for a scheduled match, and the tournament for an opened phase", () => {
-    expect(
-      notificationHref({
-        ...item,
-        kind: "encounter.scheduled",
-        payload: {
-          tournament_id: 42,
-          encounter_id: 87,
-          scheduled_at: "2026-09-25T18:00:00Z",
-          team_names: ["A", "B"]
-        }
-      })
-    ).toBe("/tournaments/42/pregame/87");
-    for (const kind of ["registration.opened", "check_in.opened"]) {
+    for (const kind of ["encounter.scheduled", "encounter.soon"]) {
+      expect(
+        notificationHref({
+          ...item,
+          kind,
+          payload: {
+            tournament_id: 42,
+            encounter_id: 87,
+            scheduled_at: "2026-09-25T18:00:00Z",
+            team_names: ["A", "B"]
+          }
+        })
+      ).toBe("/tournaments/42/pregame/87");
+    }
+    for (const kind of ["registration.opened", "check_in.opened", "check_in.closing", "tournament.tomorrow"]) {
       expect(
         notificationHref({ ...item, kind, payload: { tournament_id: 42, tournament_name: "Cup" } })
       ).toBe("/tournaments/42");
       expect(notificationHref({ ...item, kind, payload: { tournament_name: "Cup" } })).toBeNull();
     }
+  });
+
+  it("opens favourites' shared match, else the one player's profile, else the tournament", () => {
+    const one = {
+      tournament_id: 42,
+      player_ids: [5],
+      player_names: ["Ann#1234"],
+      count: 1,
+      encounter_id: null
+    };
+    const two = { ...one, player_ids: [5, 6], player_names: ["Ann#1234", "Bob#1"], count: 2 };
+    for (const kind of ["favorite.registered", "favorite.live", "favorite.placed"]) {
+      expect(notificationHref({ ...item, kind, payload: one })).toBe("/users/Ann-1234");
+      expect(notificationHref({ ...item, kind, payload: two })).toBe("/tournaments/42");
+    }
+    const playing = { ...item, kind: "favorite.playing" };
+    expect(notificationHref({ ...playing, payload: { ...two, encounter_id: 87 } })).toBe("/encounters/87");
+    expect(notificationHref({ ...playing, payload: one })).toBe("/tournaments/42");
+    expect(notificationHref({ ...playing, payload: { player_names: ["../admin"] } })).toBeNull();
   });
 
   it("opens the prediction table for a settled prediction", () => {

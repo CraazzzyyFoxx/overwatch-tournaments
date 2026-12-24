@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { isCheckInKind } from "@/components/notifications/notification-kinds";
 import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { cn } from "@/lib/utils";
 import registrationTeamService from "@/services/registration-team.service";
@@ -35,7 +36,7 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
 
   const tournamentId = item.payload.tournament_id;
   const inviteId = item.payload.invite_id;
-  // `check_in.opened` names the node whose window opened; without it there is no entry to check in.
+  // A check-in kind names the node whose window is open; without it there is no entry to check in.
   const registrationNodeId = item.payload.registration_node_id;
 
   const checkIn = useMutation({
@@ -68,7 +69,7 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
   }
 
   const isCheckIn =
-    item.kind === "check_in.opened" && typeof tournamentId === "number" && typeof registrationNodeId === "number";
+    isCheckInKind(item.kind) && typeof tournamentId === "number" && typeof registrationNodeId === "number";
   const isInvite = item.kind === "team_invite.received" && typeof inviteId === "number";
   if (!isCheckIn && !isInvite) return null;
 

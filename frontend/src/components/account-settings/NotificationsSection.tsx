@@ -16,12 +16,11 @@ import notificationService from "@/services/notification.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
 import type {
   NotificationGroup,
-  NotificationPreferences,
   NotificationPreferencesUpdate
 } from "@/types/notification.types";
 
 /** Rail order of the participant groups; the labels live in `accountSettings`. */
-const GROUPS: readonly NotificationGroup[] = ["tournament", "matches", "team"];
+const GROUPS: readonly NotificationGroup[] = ["tournament", "matches", "team", "favorites"];
 
 /**
  * Which Discord DMs this account still wants.
@@ -37,8 +36,8 @@ const GROUPS: readonly NotificationGroup[] = ["tournament", "matches", "team"];
  * underneath, inert while the master is off.
  *
  * No Save button, like the mix panel next door: each switch writes its own
- * group and the server answers with the effective row, which becomes the new
- * state. A failed write leaves the switch where the server still has it.
+ * group, and the row read back from the server becomes the new state. A failed
+ * write leaves the switch where the server still has it.
  */
 export default function NotificationsSection() {
   const t = useTranslations("accountSettings");
@@ -54,8 +53,9 @@ export default function NotificationsSection() {
 
   const save = useMutation({
     mutationFn: (body: NotificationPreferencesUpdate) => notificationService.updatePreferences(body),
-    onSuccess: (saved: NotificationPreferences) =>
-      queryClient.setQueryData(notificationQueryKeys.preferences(), saved),
+    // Read again rather than taken from the answer: the offer after a star writes the same row, and the later answer
+    // may be the older one. Returned, so the switches stay locked until the new state is on screen.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationQueryKeys.preferences() }),
     onError: (error) => notify.apiError(error)
   });
 
@@ -121,7 +121,7 @@ export default function NotificationsSection() {
                 <Switch
                   id={`dm-${name}`}
                   aria-describedby={settingHintId(`dm-${name}`)}
-                  checked={preferences?.discord_dm[name] ?? true}
+                  checked={preferences?.discord_dm[name] ?? name !== "favorites"}
                   // Never act on a guess: without a loaded row there is no value
                   // to invert, and a wrong payload here silently re-enables DMs
                   // the reader turned off.

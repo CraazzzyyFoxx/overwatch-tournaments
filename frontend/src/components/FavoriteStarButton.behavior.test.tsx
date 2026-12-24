@@ -5,8 +5,8 @@
 // fires the row's own onSelect/onClick alongside the star) and calling the
 // favorites API for an anonymous visitor instead of prompting login. Both are
 // pinned here against the real component and the real useFavoritePlayers hook
-// (only meService is mocked), so the add/remove branch selection is exercised
-// end to end too.
+// (only the services are mocked), so the add/remove branch selection is
+// exercised end to end too, as is the offer of Discord messages after a star.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,8 +23,11 @@ const getFavoritePlayers = vi.fn();
 const addFavoritePlayer = vi.fn();
 const removeFavoritePlayer = vi.fn();
 const openAuthModal = vi.fn();
+const preferences = vi.fn();
+const updatePreferences = vi.fn();
+const toast = vi.fn();
 
-let currentUser: { id: number } | null = null;
+let currentUser: { id: number; linkedPlayers: { playerId: number }[] } | null = null;
 
 vi.mock("@/services/me.service", () => ({
   default: {
@@ -32,6 +35,17 @@ vi.mock("@/services/me.service", () => ({
     addFavoritePlayer: (...args: unknown[]) => addFavoritePlayer(...args),
     removeFavoritePlayer: (...args: unknown[]) => removeFavoritePlayer(...args),
   },
+}));
+
+vi.mock("@/services/notification.service", () => ({
+  default: {
+    preferences: () => preferences(),
+    updatePreferences: (body: unknown) => updatePreferences(body),
+  },
+}));
+
+vi.mock("@/lib/notify", () => ({
+  notify: { message: (...args: unknown[]) => toast(...args), success: vi.fn(), apiError: vi.fn() },
 }));
 
 // Labels come through as their message keys, so the aria-label assertions (if
@@ -86,8 +100,26 @@ function starButton(container: HTMLElement): HTMLButtonElement {
   return found!;
 }
 
+const dms = (favorites: boolean, discord_linked = true) => ({
+  discord_dm: { tournament: true, matches: true, team: true, favorites, staff: true },
+  discord_linked,
+  staff_workspaces: [],
+});
+
+/** Clicks the star of a freshly mounted button and lets the offer settle. */
+async function star(playerId: number) {
+  const { container } = await mount(playerId);
+  await act(async () => starButton(container).click());
+  await tick();
+  await tick();
+}
+
 beforeEach(() => {
   document.body.innerHTML = "";
+  window.localStorage.clear();
+  preferences.mockReset().mockResolvedValue(dms(false));
+  updatePreferences.mockReset().mockResolvedValue(dms(true));
+  toast.mockReset();
   currentUser = null;
   getFavoritePlayers.mockReset();
   addFavoritePlayer.mockReset();
@@ -114,7 +146,7 @@ describe("FavoriteStarButton", () => {
   });
 
   it("adds the player when authenticated and not yet favorited", async () => {
-    currentUser = { id: 5 };
+    currentUser = { id: 5, linkedPlayers: [{ playerId: 50 }] };
     getFavoritePlayers.mockResolvedValue([]);
     const { container } = await mount(42);
     await tick();
@@ -131,7 +163,7 @@ describe("FavoriteStarButton", () => {
   });
 
   it("removes the player when authenticated and already favorited", async () => {
-    currentUser = { id: 5 };
+    currentUser = { id: 5, linkedPlayers: [{ playerId: 50 }] };
     getFavoritePlayers.mockResolvedValue([{ id: 42, name: "Someone" }]);
     const { container } = await mount(42);
     await tick();
@@ -147,7 +179,7 @@ describe("FavoriteStarButton", () => {
   });
 
   it("never bubbles the click to a parent handler, even when authenticated", async () => {
-    currentUser = { id: 5 };
+    currentUser = { id: 5, linkedPlayers: [{ playerId: 50 }] };
     getFavoritePlayers.mockResolvedValue([]);
     const { container, parentClick } = await mount(42);
     await tick();
@@ -158,5 +190,47 @@ describe("FavoriteStarButton", () => {
     });
 
     expect(parentClick).not.toHaveBeenCalled();
+  });
+});
+
+describe("the offer of Discord messages", () => {
+  beforeEach(() => {
+    currentUser = { id: 5, linkedPlayers: [{ playerId: 50 }] };
+  });
+
+  it("is made after the first star only, and its button turns the switch on", async () => {
+    await star(1);
+    expect(toast).toHaveBeenCalledTimes(1);
+
+    toast.mock.calls[0][1].action.onClick();
+    expect(updatePreferences).toHaveBeenCalledWith({ discord_dm: { favorites: true } });
+
+    // Another page view, the switch still off: declined or ignored, it is not asked again.
+    await star(2);
+    expect(addFavoritePlayer).toHaveBeenCalledTimes(2);
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it("neither comes with a star on the viewer's own player nor is used up by it", async () => {
+    await star(50);
+    expect(addFavoritePlayer).toHaveBeenCalledWith(50);
+    expect(toast).not.toHaveBeenCalled();
+
+    await star(1);
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
+
+  it("is not made with the switch on, without a linked Discord, or on removing a star", async () => {
+    preferences.mockResolvedValue(dms(true));
+    await star(1);
+    preferences.mockResolvedValue(dms(false, false));
+    await star(2);
+    preferences.mockResolvedValue(dms(false));
+    getFavoritePlayers.mockResolvedValue([{ id: 3, name: "Someone" }]);
+    await star(3);
+
+    expect(addFavoritePlayer).toHaveBeenCalledTimes(2);
+    expect(removeFavoritePlayer).toHaveBeenCalledWith(3);
+    expect(toast).not.toHaveBeenCalled();
   });
 });
