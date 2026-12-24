@@ -96,6 +96,7 @@ func TestPickBanV2RouteContracts(t *testing.T) {
 		"rpc.tournament.pick_ban_rules_catalog":        {method: "GET", query: []string{"discipline"}, auth: edge.AuthOptional},
 		"rpc.tournament.admin_pick_ban_submit":         adminEncounter,
 		"rpc.tournament.admin_pick_ban_reopen":         adminEncounter,
+		"rpc.tournament.admin_pick_ban_rules_save":     {method: "PUT", idParam: "tournament_id", body: true, auth: edge.AuthRequired},
 		"rpc.tournament.admin_pick_ban_rules_validate": adminTournament,
 		"rpc.tournament.admin_pick_ban_rules_preview":  adminTournament,
 		// Voice channels: the sync press carries no body, the settings save does.

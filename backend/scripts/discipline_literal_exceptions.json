@@ -1282,16 +1282,6 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
-      "path": "backend/shared/domain/pick_ban_rules/preview.py",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "if kind == \"hero\" and groups:",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
       "path": "backend/shared/domain/pick_ban_rules/registry.py",
       "rule": "catalog-label",
       "token": "hero",
@@ -2142,7 +2132,7 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/pregameRoom.model.ts",
+      "path": "frontend/src/components/pick-ban/pregameRoom.model.ts",
       "rule": "catalog-label",
       "token": "hero",
       "context": "const cancelledKinds = ([\"map\", \"hero\"] as PickBanKind[]).filter(",
@@ -2152,7 +2142,7 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/pregameRoom.model.ts",
+      "path": "frontend/src/components/pick-ban/pregameRoom.model.ts",
       "rule": "catalog-label",
       "token": "hero",
       "context": "const heroApplies = applicable(\"hero\");",
@@ -2162,7 +2152,7 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/pregameRoom.model.ts",
+      "path": "frontend/src/components/pick-ban/pregameRoom.model.ts",
       "rule": "catalog-label",
       "token": "hero",
       "context": "([\"map\", \"hero\"] as PickBanKind[]).some(",
@@ -2172,7 +2162,7 @@
       "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/pregame/[encounterId]/_components/pregameRoom.model.ts",
+      "path": "frontend/src/components/pick-ban/pregameRoom.model.ts",
       "rule": "catalog-label",
       "token": "hero",
       "context": "? \"hero\"",
@@ -2370,76 +2360,6 @@
       "reason": "persisted identifier: achievement category / condition field 'hero'",
       "owner": "P9",
       "remove_when": "achievement category is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/admin/tournaments/[id]/settings/pre-game/CataloguePicker.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const searchPlaceholder = kind === \"hero\" ? t(\"searchHeroes\") : t(\"searchMaps\");",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/admin/tournaments/[id]/settings/pre-game/CataloguePicker.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const addLabel = kind === \"hero\" ? t(\"poolAddHeroes\") : t(\"poolAddMaps\");",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/admin/tournaments/[id]/settings/pre-game/PoolStep.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const isHero = kind === \"hero\";",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/admin/tournaments/[id]/settings/pre-game/page.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const kind: PickBanKind = kindParam === \"hero\" ? \"hero\" : \"map\";",
-      "count": 2,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/admin/tournaments/[id]/settings/pre-game/page.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "const heroesQuery = useCatalogEntities(discipline, \"character\", { enabled: kind === \"hero\"",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/admin/tournaments/[id]/settings/pre-game/pre-game-scope.ts",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "export const PRE_GAME_KINDS = [\"map\", \"hero\"] as const;",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
-    },
-    {
-      "path": "frontend/src/app/admin/tournaments/[id]/settings/pre-game/rules/StepInspector.tsx",
-      "rule": "catalog-label",
-      "token": "hero",
-      "context": "{kind === \"hero\" ? (",
-      "count": 1,
-      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
-      "owner": "P9",
-      "remove_when": "pick-ban kind is migrated to 'character'"
     },
     {
       "path": "frontend/src/components/AuthDialog.tsx",
@@ -3165,7 +3085,7 @@
       "path": "frontend/src/components/pick-ban/pick-ban-model.ts",
       "rule": "catalog-label",
       "token": "hero",
-      "context": "export const CHARACTER_PICK_BAN_KIND: PickBanKind = \"hero\";",
+      "context": "export const CHARACTER_PICK_BAN_KIND = \"hero\" as const satisfies PickBanKind;",
       "count": 1,
       "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
       "owner": "P9",

@@ -17,13 +17,15 @@ is the session's question, not this module's, and stays in
 
 from __future__ import annotations
 
-from collections.abc import Collection, Sequence
-from dataclasses import dataclass, field
+import hashlib
+import json
+from collections import Counter
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from sqlalchemy import and_, select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
 
 from shared.core import http_status as status
 from shared.core.enums import (
@@ -37,9 +39,10 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import DISCIPLINES, DisciplineSpec
 from shared.domain import pick_ban_rules as pbr
 from shared.domain.bracket_roles import third_place_condition
-from shared.domain.pick_ban_config import has_pool, pick_config
+from shared.domain.pick_ban_config import ends_cascade, pick_config
 from shared.models.catalog.entity import CatalogEntity
 from shared.models.encounter.encounter import Encounter
+from shared.models.identity.auth_user import AuthUser
 from shared.models.tournament.bracket_encounter import BracketEncounter
 from shared.models.tournament.pick_ban import (
     PickBanConfig,
@@ -47,10 +50,14 @@ from shared.models.tournament.pick_ban import (
     PickBanConfigSlot,
     PickBanConfigSlotItem,
 )
+from shared.models.tournament.scrim import ScrimRoom
+from shared.models.tournament.stage import Stage
 from shared.models.tournament.tournament import Tournament
-from shared.repository import PickBanConfigRepository, StageRepository
+from shared.repository import PickBanConfigRepository, StageRepository, TournamentRepository
 from shared.repository.pick_ban import CONFIG_POOL_LOAD
+from shared.services.scrim_scope import is_scrim_container
 from shared.services.team_format import tournament_slot_shape
+from shared.services.tournament.visibility import visible_tournaments_predicate
 from src.services.encounter.veto_session import SLOT_CANDIDATE_FLOOR
 
 #: ``detail["code"]`` of the 422 a ruleset with validation errors raises. The
@@ -66,11 +73,27 @@ class SlotSpec:
     must not import from ``rpc/``, and every caller of the upsert agrees on
     "candidates + optional reserve" and nothing else. ``position`` is absent on
     purpose -- list order IS the position, assigned 1-based by
-    :meth:`PickBanConfigService.upsert_config`.
+    :func:`_new_config`.
     """
 
     candidates: list[int] = field(default_factory=list)
     reserve_item_id: int | None = None
+
+
+@dataclass(frozen=True)
+class ConfigSpec:
+    """One config row as a save states it: its cascade level, its rules and its pool, as plain data."""
+
+    kind: PickBanKind
+    mode: MapVetoMode
+    ruleset: Any
+    stage_id: int | None = None
+    round: int | None = None
+    third_place: bool = False
+    first_pick_rule: FirstPickRule = FirstPickRule.HIGHER_SEED
+    first_ban_rotation: FirstBanRotation = FirstBanRotation.FIXED
+    item_ids: list[int] = field(default_factory=list)
+    slots: Sequence[SlotSpec] = ()
 
 
 # ── item groups (the DB half of the engine's vocabulary) ─────────────────────
@@ -118,51 +141,6 @@ async def group_vocabulary(session: AsyncSession, kind: PickBanKind, discipline:
         .order_by(CatalogEntity.slug)
     )
     return [group for group in (pbr.normalize_group(slug) for slug in slugs) if group]
-
-
-async def pool_composition(
-    session: AsyncSession, kind: PickBanKind, item_ids: Sequence[int], discipline: str
-) -> tuple[dict[str, int], int]:
-    """``({group: how many pool items are in it}, pool size)`` -- the preview's budget.
-
-    "How many supports are left on map 5?" is only answerable against a real
-    pool, so the preview takes the counts rather than the ids. Only items of
-    ``discipline`` and of the kind's catalog count: an id of another game is not a
-    member of this pool. An item with no group (a League map has no gamemode, a
-    champion may have no class) still counts toward the size: the pool's
-    cardinality never depends on optional grouping data.
-    """
-    if not item_ids:
-        return {}, 0
-    if kind == PickBanKind.HERO:
-        query = select(CatalogEntity.attrs["class"].astext).where(
-            CatalogEntity.id.in_(item_ids),
-            CatalogEntity.kind == "character",
-            CatalogEntity.discipline == discipline,
-        )
-    else:
-        mode = aliased(CatalogEntity, name="mode")
-        query = (
-            select(mode.slug)
-            .select_from(CatalogEntity)
-            .outerjoin(
-                mode,
-                and_(mode.id == CatalogEntity.parent_id, mode.kind == "mode", mode.discipline == discipline),
-            )
-            .where(
-                CatalogEntity.id.in_(item_ids),
-                CatalogEntity.kind == "map",
-                CatalogEntity.discipline == discipline,
-            )
-        )
-    counts: dict[str, int] = {}
-    size = 0
-    for raw in await session.scalars(query):
-        size += 1
-        group = pbr.normalize_group(raw)
-        if group:
-            counts[group] = counts.get(group, 0) + 1
-    return counts, size
 
 
 async def assert_pool_in_discipline(
@@ -230,8 +208,8 @@ async def scope_best_of(
 ) -> int | None:
     """The longest series a config saved at this cascade level would play.
 
-    Read off the generated bracket: every encounter the level covers, minus those a narrower pooled config already
-    serves (they never reach this one). ``None`` before the bracket exists -- the editor's preview is the check then.
+    Read off the generated bracket: every encounter the level covers, minus those a narrower pooled or closed config
+    takes away (they never reach this one). ``None`` before the bracket exists -- the editor's preview is the check then.
     """
     query = (
         select(
@@ -254,7 +232,7 @@ async def scope_best_of(
     narrower = [
         config
         for config in await pick_ban_config_service.list_configs(session, tournament_id=tournament_id, kind=kind)
-        if has_pool(config) and (0 if config.stage_id is None else 1 if config.round is None else 2) > level
+        if ends_cascade(config) and (0 if config.stage_id is None else 1 if config.round is None else 2) > level
     ]
     lengths = [
         best_of
@@ -278,13 +256,15 @@ async def validate_config(
     discipline: str,
     third_place: bool = False,
     tournament_id: int | None = None,
+    complete: bool = True,
 ) -> None:
     """The whole save gate of a config body: the pool's membership in the discipline's catalog, the ruleset against
     the discipline's group vocabulary, and the pool's shape (its mode items do not count toward a room's demand).
-    ``tournament_id`` lets a progressive pool be sized against the series its bracket actually plays."""
+    ``tournament_id`` lets a progressive pool be sized against the series its bracket actually plays. ``complete`` is
+    :func:`validate_config_payload`'s."""
     modes = await assert_pool_in_discipline(session, kind=kind, discipline=discipline, item_ids=item_ids, slots=slots)
     best_of = None
-    if mode == MapVetoMode.PROGRESSIVE and tournament_id is not None:
+    if complete and mode == MapVetoMode.PROGRESSIVE and tournament_id is not None:
         best_of = await scope_best_of(
             session, tournament_id=tournament_id, kind=kind, stage_id=stage_id, round=round, third_place=third_place
         )
@@ -301,26 +281,16 @@ async def validate_config(
         groups=await group_vocabulary(session, kind, discipline),
         modes=modes,
         best_of=best_of,
+        complete=complete,
     )
 
 
 async def roster_slot_counts(session: AsyncSession, tournament_id: int) -> dict[str, int] | None:
-    """``{role: players per team}`` for the preview's per-player ban arithmetic.
-
-    A per-player ban step spends one ban on each opponent player whose role the
-    hero matches, so a role can absorb at most as many bans per round as the
-    team fields players in it. Without this the preview has to assume every ban
-    of such a step lands on one role and reports a far bleaker map 5 than the
-    rules can actually produce.
+    """``{role: players per team}``: the opponents a trial match's per-player bans name.
 
     The tournament owns its frozen format; its projection is also what the
-    organizer's editor displays.
-
-    Handed to the engine RAW. It matches keys case-insensitively, drops
-    non-positive counts and ignores keys that are not pool groups -- and
-    ``flex`` MUST survive: a role-less player matches every hero under
-    ``target_role_match``, so their bans raise every role's ceiling. Filtering
-    flex out here would make the preview optimistic and swallow a real warning.
+    organizer's editor displays. ``flex`` is a role-less player: every hero
+    matches them under ``target_role_match``.
     """
     return (await tournament_slot_shape(session, tournament_id)).slots
 
@@ -328,18 +298,19 @@ async def roster_slot_counts(session: AsyncSession, tournament_id: int) -> dict[
 # ── upsert validation ────────────────────────────────────────────────────────
 
 
-def validate_pick_ban_slot_config(slots: list[list[int]], *, reserves: list[int | None]) -> None:
+def validate_pick_ban_slot_config(slots: list[list[int]], *, reserves: list[int | None], complete: bool = True) -> None:
     """Validate the slot POOL of a slot-mode :class:`PickBanConfig` upsert.
 
     A slot is a pool partition, not a rule -- the steps that ban a slot down to
     its survivor are the ``slot_veto`` generator's business. Items are map or
-    hero ids, per the config's ``kind``."""
+    hero ids, per the config's ``kind``. An incomplete pool may still have slots
+    with nothing to ban from."""
     if not slots:
         raise HTTPException(status_code=422, detail="slots must not be empty")
     if len(reserves) != len(slots):
         raise HTTPException(status_code=422, detail="reserves must have one entry per slot")
     for index, (candidates, reserve) in enumerate(zip(slots, reserves, strict=True), start=1):
-        if len(candidates) < SLOT_CANDIDATE_FLOOR:
+        if complete and len(candidates) < SLOT_CANDIDATE_FLOOR:
             raise HTTPException(status_code=422, detail=f"slot {index} must have at least two candidate items")
         if len(set(candidates)) != len(candidates):
             repeated = ", ".join(str(m) for m in sorted({m for m in candidates if candidates.count(m) > 1}))
@@ -394,6 +365,7 @@ def validate_config_payload(
     groups: Sequence[str] | None = None,
     modes: Collection[int] = (),
     best_of: int | None = None,
+    complete: bool = True,
 ) -> None:
     """Everything an upsert body must satisfy before it becomes a config row.
 
@@ -408,7 +380,9 @@ def validate_config_payload(
     pool), so the pool-shaped rules have nothing to hold and are not checked.
     Except a hero template that picks sides: 422 ``pool_required``, because
     ``side_pick_required`` reads its side step all the same and would hold every
-    game's result behind a room that never opens.
+    game's result behind a room that never opens. A pool-less row without a
+    single phase is a CLOSED row (``shared.domain.pick_ban_config.closes``):
+    nothing is picked here on purpose. With a pool that is a mistake, refused.
 
     ``groups`` is the kind's item-group vocabulary (see :func:`group_vocabulary`);
     ``None`` skips map-group name checks. ``discipline`` decides what the actor
@@ -416,7 +390,8 @@ def validate_config_payload(
     are the flat items that are modes, not maps: they restrict logs, never a
     room, so a pool of only modes is a template to the room. ``best_of`` is the
     longest series the scope plays (progressive mode only): every map of it has
-    to find its maps in what the earlier ones left.
+    to find its maps in what the earlier ones left. ``complete=False`` lets a
+    pool be saved half-filled: how many items it holds is not checked.
     """
     if round is not None and stage_id is None:
         raise HTTPException(status_code=422, detail="round requires stage_id")
@@ -424,6 +399,8 @@ def validate_config_payload(
         raise HTTPException(status_code=422, detail="third_place requires round")
 
     issues = pbr.validate_ruleset(ruleset, kind=kind.value, mode=mode.value, discipline=discipline, groups=groups)
+    if not item_ids and not slots:
+        issues = [issue for issue in issues if issue.code != "phases_empty"]
     errors = [issue for issue in issues if issue.severity == "error"]
     if errors:
         # A dict detail WITHOUT ``msg``: ``shared.rpc.common.http_error``'s
@@ -467,6 +444,7 @@ def validate_config_payload(
             validate_pick_ban_slot_config(
                 [list(candidates) for candidates, _ in slots],
                 reserves=[reserve for _, reserve in slots],
+                complete=complete,
             )
         return
 
@@ -478,7 +456,7 @@ def validate_config_payload(
         raise HTTPException(status_code=422, detail="item_ids must be unique")
     # Only the map kind can run out: a hero phase bans out of a pool that stays
     # playable and is replayed per map, so its steps are not "spent" items.
-    if kind != PickBanKind.MAP:
+    if kind != PickBanKind.MAP or not complete:
         return
     maps = len([item for item in item_ids if item not in modes])
     if not maps:
@@ -494,17 +472,18 @@ def validate_config_payload(
                 detail=f"phase {index} ({phase.id}) consumes {demand} items per map but the pool has only {maps}",
             )
     if mode == MapVetoMode.PROGRESSIVE and best_of is not None:
-        preview = pbr.preview_series(
-            ruleset, kind=kind.value, discipline=discipline, mode=mode.value, best_of=best_of, pool_size=maps
-        )
-        exhausted = next((issue for issue in preview["issues"] if issue["code"] == pbr.POOL_EXHAUSTED), None)
-        if exhausted is not None:
+        unserved = pbr.first_unserved_map(pbr.parse_ruleset(ruleset), pool_size=maps, best_of=best_of)
+        if unserved is not None:
+            number, needed, left = unserved
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=[
                     ApiExc(
                         code="pool_too_small",
-                        msg=f"This bracket plays up to best-of-{best_of}: {exhausted['message']}. Add maps or ban fewer.",
+                        msg=(
+                            f"This bracket plays up to best-of-{best_of}: map {number} needs {needed} map(s) but only "
+                            f"{max(left, 0)} are left in the pool. Add maps or ban fewer."
+                        ),
                     )
                 ],
             )
@@ -522,12 +501,15 @@ def serialize_pick_ban_config(config: PickBanConfig) -> dict:
         "first_pick_rule": config.first_pick_rule,
         "first_ban_rotation": config.first_ban_rotation,
         "ruleset": config.ruleset_json,
-        "item_ids": [item.item_id for item in config.items],
+        # Ties broken by id: `rules_revision` must not depend on the order equal rows were read in.
+        "item_ids": [item.item_id for item in sorted(config.items, key=lambda item: (item.sort_order, item.item_id))],
         "slots": [
             {
                 "position": slot.position,
                 "reserve_item_id": slot.reserve_item_id,
-                "candidates": [item.item_id for item in slot.items],
+                "candidates": [
+                    item.item_id for item in sorted(slot.items, key=lambda item: (item.sort_order, item.item_id))
+                ],
             }
             # Play order, not row order -- the relationship's own order_by
             # already sorts a DB-loaded config, but this must not depend on
@@ -550,15 +532,106 @@ def normalized_ruleset(ruleset: Any) -> dict:
     return pbr.parse_ruleset(ruleset).to_json()
 
 
+def _level(config: PickBanConfig | ConfigSpec) -> tuple[PickBanKind, int | None, int | None, bool]:
+    """The upsert key within one tournament: one config per cascade level and kind."""
+    return config.kind, config.stage_id, config.round, bool(config.third_place)
+
+
+def _content(config: PickBanConfig) -> dict:
+    """What a config says, whichever row says it."""
+    return {
+        name: value for name, value in serialize_pick_ban_config(config).items() if name not in ("id", "tournament_id")
+    }
+
+
+def rules_revision(configs: Iterable[PickBanConfig]) -> str:
+    """Fingerprint of a tournament's whole rule set: equal for equal content, whatever the rows' ids or read order."""
+    ordered = sorted(
+        configs,
+        key=lambda config: (
+            config.kind,
+            config.stage_id is not None,
+            config.stage_id or 0,
+            config.round is not None,
+            config.round or 0,
+            bool(config.third_place),
+        ),
+    )
+    document = json.dumps([_content(config) for config in ordered], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(document.encode()).hexdigest()[:16]
+
+
+def _new_config(tournament_id: int, spec: ConfigSpec) -> PickBanConfig:
+    """``spec`` as a row not in any session. Both collections are set, so a flush never leaves them to lazy-load."""
+    return PickBanConfig(
+        tournament_id=tournament_id,
+        kind=spec.kind,
+        stage_id=spec.stage_id,
+        round=spec.round,
+        third_place=spec.third_place,
+        mode=spec.mode,
+        first_pick_rule=spec.first_pick_rule,
+        first_ban_rotation=spec.first_ban_rotation,
+        ruleset_json=normalized_ruleset(spec.ruleset),
+        items=[PickBanConfigItem(item_id=item_id, sort_order=idx) for idx, item_id in enumerate(spec.item_ids)],
+        slots=[
+            PickBanConfigSlot(
+                position=position,
+                reserve_item_id=slot.reserve_item_id,
+                items=[
+                    PickBanConfigSlotItem(item_id=item_id, sort_order=order)
+                    for order, item_id in enumerate(slot.candidates)
+                ],
+            )
+            for position, slot in enumerate(spec.slots, start=1)
+        ],
+    )
+
+
+def draft_config(spec: ConfigSpec, *, known: Collection[int]) -> PickBanConfig:
+    """``spec`` as an unsaved row the preview can play: only its ``known`` items, as a room reads them (a map pool's
+    mode items are no maps), and its ruleset as sent, since one the engine refuses is a problem to report."""
+    row = _new_config(
+        0,
+        replace(
+            spec,
+            ruleset={},
+            item_ids=[item_id for item_id in dict.fromkeys(spec.item_ids) if item_id in known],
+            slots=[
+                replace(slot, candidates=[item_id for item_id in dict.fromkeys(slot.candidates) if item_id in known])
+                for slot in spec.slots
+            ],
+        ),
+    )
+    row.ruleset_json = spec.ruleset
+    return row
+
+
+async def _refuse_scrim_container(session: AsyncSession, tournament_id: int) -> None:
+    """Its configs are the pools of single rooms, so replacing them as one set would wipe every scrim's rules."""
+    if await is_scrim_container(session, tournament_id):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=[
+                ApiExc(
+                    code="pick_ban_rules_tournament_only",
+                    msg="Scrim rooms keep their own rules: only a tournament's are edited as a whole",
+                )
+            ],
+        )
+
+
 class PickBanConfigService:
     def __init__(
         self,
         *,
         config_repo: PickBanConfigRepository = PickBanConfigRepository(),
         stage_repo: StageRepository = StageRepository(),
+        tournament_repo: TournamentRepository = TournamentRepository(),
     ) -> None:
         self.config_repo = config_repo
         self.stage_repo = stage_repo
+        self.tournament_repo = tournament_repo
 
     async def list_configs(
         self,
@@ -599,22 +672,63 @@ class PickBanConfigService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pick-ban config not found")
         return config
 
-    async def upsert_config(
+    async def list_sources(
         self,
         session: AsyncSession,
         *,
         tournament_id: int,
-        kind: PickBanKind,
-        stage_id: int | None = None,
-        round: int | None = None,
-        third_place: bool = False,
-        mode: MapVetoMode,
-        first_pick_rule: FirstPickRule,
-        first_ban_rotation: FirstBanRotation,
-        ruleset: Any,
-        item_ids: list[int],
-        slots: Sequence[SlotSpec] = (),
-    ) -> PickBanConfig:
+        workspace_id: int,
+        discipline: str,
+        viewer: AuthUser | None,
+    ) -> list[dict]:
+        """The workspace's other tournaments of this game with rules to copy, newest first, as far as ``viewer`` may
+        list them. Never the scrim container: its configs belong to single rooms, not to a tournament."""
+        rows = await session.execute(
+            select(Tournament.id, Tournament.name, Tournament.start_date)
+            .where(
+                Tournament.workspace_id == workspace_id,
+                Tournament.discipline == discipline,
+                Tournament.id != tournament_id,
+                visible_tournaments_predicate(viewer),
+                exists().where(PickBanConfig.tournament_id == Tournament.id),
+                ~exists().where(ScrimRoom.tournament_id == Tournament.id),
+            )
+            .order_by(Tournament.start_date.desc().nulls_last(), Tournament.id.desc())
+        )
+        return [
+            {
+                "tournament_id": row.id,
+                "name": row.name,
+                "start_date": row.start_date.isoformat() if row.start_date is not None else None,
+            }
+            for row in rows.all()
+        ]
+
+    async def rules_document(
+        self,
+        session: AsyncSession,
+        *,
+        tournament_id: int,
+        workspace_id: int,
+        discipline: str,
+        viewer: AuthUser | None,
+    ) -> dict:
+        """All of a tournament's pre-game rules, the revision a save of them names, and where to copy others from."""
+        await _refuse_scrim_container(session, tournament_id)
+        configs = await self.list_configs(session, tournament_id=tournament_id)
+        return {
+            "configs": [serialize_pick_ban_config(config) for config in configs],
+            "revision": rules_revision(configs),
+            "sources": await self.list_sources(
+                session,
+                tournament_id=tournament_id,
+                workspace_id=workspace_id,
+                discipline=discipline,
+                viewer=viewer,
+            ),
+        }
+
+    async def upsert_config(self, session: AsyncSession, *, tournament_id: int, spec: ConfigSpec) -> PickBanConfig:
         """Create or update the config at the ``(tournament, kind, stage, round, third_place)``
         cascade level, replacing its pool wholesale.
 
@@ -623,8 +737,8 @@ class PickBanConfigService:
         validation is the caller's too -- :func:`validate_config_payload` --
         because it depends only on the payload, never on the database.
         """
-        if stage_id is not None:
-            stage_tournament_id = await self.stage_repo.get_tournament_id(session, stage_id)
+        if spec.stage_id is not None:
+            stage_tournament_id = await self.stage_repo.get_tournament_id(session, spec.stage_id)
             if stage_tournament_id is None:
                 raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Stage not found")
             if stage_tournament_id != tournament_id:
@@ -633,69 +747,118 @@ class PickBanConfigService:
                     detail="Stage does not belong to this tournament",
                 )
 
-        ruleset_json = normalized_ruleset(ruleset)
-
-        # Upsert key = (tournament_id, kind, stage_id, round, third_place): one config per
-        # cascade level and kind.
+        await self._lock_rules(session, tournament_id)
         config = await self.config_repo.find_for_stage_round(
             session,
             tournament_id=tournament_id,
-            kind=kind,
-            stage_id=stage_id,
-            round=round,
-            third_place=third_place,
+            kind=spec.kind,
+            stage_id=spec.stage_id,
+            round=spec.round,
+            third_place=spec.third_place,
             options=CONFIG_POOL_LOAD,
+            # `scope_best_of` may have loaded the row before the lock.
+            populate_existing=True,
         )
+        return await self._write(session, config, _new_config(tournament_id, spec))
 
+    async def _lock_rules(self, session: AsyncSession, tournament_id: int) -> None:
+        """Every config write of one tournament in turn, held to commit; take it before reading the rows to write.
+
+        The mode excludes only those who take it too (and writers of the tournament row), not the ``FOR KEY SHARE``
+        of a config insert's foreign key, so a write that skips this is not serialized.
+        """
+        await self.tournament_repo.lock_for_computation(session, tournament_id)
+
+    async def _write(self, session: AsyncSession, config: PickBanConfig | None, new: PickBanConfig) -> PickBanConfig:
+        """Store ``new`` at its level: as the row there, or over ``config``, the one already in place (pool loaded)."""
         if config is None:
-            config = PickBanConfig(
-                tournament_id=tournament_id,
-                kind=kind,
-                stage_id=stage_id,
-                round=round,
-                third_place=third_place,
-                mode=mode,
-                first_pick_rule=first_pick_rule,
-                first_ban_rotation=first_ban_rotation,
-                ruleset_json=ruleset_json,
-                # Set while pending: initializes both collections locally, so the
-                # replacement below assigns onto loaded collections. Without them
-                # `create`'s flush makes the row persistent with `items`/`slots`
-                # unloaded and the assignment lazy-loads -> `MissingGreenlet`.
-                items=[],
-                slots=[],
-            )
-            await self.config_repo.create(session, config)
-        else:
-            config.mode = mode
-            config.first_pick_rule = first_pick_rule
-            config.first_ban_rotation = first_ban_rotation
-            config.ruleset_json = ruleset_json
-            # Wholesale replace, cleared+flushed first: SQLAlchemy would otherwise
-            # emit the new children's INSERTs before the old ones' DELETEs and trip
-            # the plain UNIQUE constraints on position/item_id. The clear rides the
-            # `delete-orphan` cascade, so the loaded collection stays in step.
-            config.items = []
-            config.slots = []
-            await session.flush()
+            return await self.config_repo.create(session, new)
+        config.mode = new.mode
+        config.first_pick_rule = new.first_pick_rule
+        config.first_ban_rotation = new.first_ban_rotation
+        config.ruleset_json = new.ruleset_json
+        # Taken off `new` first: a child still naming it as its parent would cascade it into the session as a second row.
+        items, slots = list(new.items), list(new.slots)
+        new.items, new.slots = [], []
+        # Wholesale replace, cleared+flushed first: SQLAlchemy would otherwise
+        # emit the new children's INSERTs before the old ones' DELETEs and trip
+        # the plain UNIQUE constraints on position/item_id. The clear rides the
+        # `delete-orphan` cascade, so the loaded collection stays in step.
+        config.items, config.slots = [], []
+        await session.flush()
+        config.items, config.slots = items, slots
+        return config
 
-        config.items = [PickBanConfigItem(item_id=item_id, sort_order=idx) for idx, item_id in enumerate(item_ids)]
-        config.slots = [
-            PickBanConfigSlot(
-                position=index + 1,
-                reserve_item_id=slot.reserve_item_id,
-                items=[
-                    PickBanConfigSlotItem(item_id=item_id, sort_order=order)
-                    for order, item_id in enumerate(slot.candidates)
+    async def replace_configs(
+        self, session: AsyncSession, *, tournament_id: int, specs: Sequence[ConfigSpec], revision: str
+    ) -> Counter[PickBanKind]:
+        """Make ``specs`` the tournament's whole rule set: write the levels they name, delete every other row.
+
+        ``revision`` is the :func:`rules_revision` the caller edited from; 409 ``pick_ban_rules_changed`` once the
+        stored set moved on. A row that already says the same is left alone. Flushes, does not commit; body validation
+        is the caller's, as for :meth:`upsert_config`. Returns how many rows of each kind there were before.
+        """
+        await _refuse_scrim_container(session, tournament_id)
+        repeated = next((level for level, count in Counter(map(_level, specs)).items() if count > 1), None)
+        if repeated is not None:
+            kind, stage_id, round, third_place = repeated
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=[
+                    ApiExc(
+                        code="duplicate_scope",
+                        msg=(
+                            f"More than one {kind.value} config for "
+                            f"stage={stage_id}, round={round}, third_place={third_place}"
+                        ),
+                    )
                 ],
             )
-            for index, slot in enumerate(slots)
-        ]
-        return config
+
+        # Before the rows are read: two saves of one revision must not both find it current.
+        await self._lock_rules(session, tournament_id)
+        stored = await self.list_configs(session, tournament_id=tournament_id)
+        if rules_revision(stored) != revision:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=[
+                    ApiExc(
+                        code="pick_ban_rules_changed",
+                        msg="The pre-game rules were changed since you opened them: reload and try again",
+                    )
+                ],
+            )
+
+        stage_ids = {spec.stage_id for spec in specs if spec.stage_id is not None}
+        if stage_ids:
+            own = set(
+                await session.scalars(
+                    select(Stage.id).where(Stage.id.in_(stage_ids), Stage.tournament_id == tournament_id)
+                )
+            )
+            if stage_ids - own:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="Stage does not belong to this tournament",
+                )
+
+        left = {_level(config): config for config in stored}
+        for spec in specs:
+            new = _new_config(tournament_id, spec)
+            config = left.pop(_level(spec), None)
+            if config is None or _content(config) != _content(new):
+                await self._write(session, config, new)
+        for config in left.values():
+            await session.delete(config)
+        await session.flush()
+        return Counter(config.kind for config in stored)
 
     async def delete_config(self, session: AsyncSession, config_id: int) -> None:
         """Delete one config, or 404. Its items/slots go with it through the
         same ``delete-orphan`` cascade the upsert's replacement rides."""
+        config = await self.get_config(session, config_id)
+        await self._lock_rules(session, config.tournament_id)
+        # Again under the lock: a save that held it may have deleted the row.
         config = await self.get_config(session, config_id)
         await self.config_repo.delete(session, config)
 
@@ -704,14 +867,16 @@ pick_ban_config_service = PickBanConfigService()
 
 __all__ = (
     "RULESET_INVALID",
+    "ConfigSpec",
     "PickBanConfigService",
     "SlotSpec",
     "assert_pool_in_discipline",
+    "draft_config",
     "group_vocabulary",
     "normalized_ruleset",
     "pick_ban_config_service",
-    "pool_composition",
     "roster_slot_counts",
+    "rules_revision",
     "serialize_pick_ban_config",
     "validate_config",
     "validate_config_payload",

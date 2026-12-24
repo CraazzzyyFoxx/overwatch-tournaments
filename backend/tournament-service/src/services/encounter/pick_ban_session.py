@@ -122,6 +122,24 @@ _RESULT_ROTATIONS = (
 _UNREAD: Any = object()
 
 
+def pool_blocker(config: PickBanConfig, *, best_of: int) -> str | None:
+    """Why the config's pool cannot carry a ``best_of`` series; ``None`` when it can.
+
+    A room keeps the pool it opened with, so one opened short would stop midway for good: it waits closed instead,
+    until the organizer finishes the pool."""
+    if config.mode == MapVetoMode.SLOTS:
+        ordered = sorted(config.slots, key=lambda slot: slot.position)[:best_of]
+        if len(ordered) < best_of:
+            return REASON_SLOT_COUNT_MISMATCH
+        if any(len(slot.items) < SLOT_CANDIDATE_FLOOR for slot in ordered):
+            return REASON_SLOT_UNDERFILLED
+    elif config.mode == MapVetoMode.PROGRESSIVE:
+        ruleset = parse_ruleset(config.ruleset_json)
+        if pbr.first_unserved_map(ruleset, pool_size=len(config.items), best_of=best_of) is not None:
+            return REASON_SLOT_COUNT_MISMATCH
+    return None
+
+
 def unavailable_reason_for(
     encounter: Encounter,
     kind: PickBanKind,
@@ -150,13 +168,8 @@ def unavailable_reason_for(
     # as a slot-count problem the organizer cannot fix at that scope.
     if not has_pool(config):
         return REASON_NOT_CONFIGURED
-    if config.mode == MapVetoMode.SLOTS:
-        if not config.slots or encounter.best_of > len(config.slots):
-            return REASON_SLOT_COUNT_MISMATCH
-        ordered = sorted(config.slots, key=lambda s: s.position)[: encounter.best_of]
-        for slot in ordered:
-            if len(slot.items) < SLOT_CANDIDATE_FLOOR:
-                return REASON_SLOT_UNDERFILLED
+    if blocker := pool_blocker(config, best_of=encounter.best_of):
+        return blocker
     if not all_ready:
         return REASON_NOT_READY
     if kind == PickBanKind.HERO and not map_round_one_settled:
@@ -200,6 +213,16 @@ def round_candidates(pool: dict[str, Any], round_number: int | None) -> list[int
         index = (round_number or 1) - 1
         return list(slots[index]) if 0 <= index < len(slots) else None
     return list(pool.get("items") or [])
+
+
+def slot_reserves_of(config: PickBanConfig, *, best_of: int) -> dict[str, int] | None:
+    """The reserve each slot in play names, keyed by its 1-based position as a string, reserve-less slots omitted;
+    ``None`` outside slot mode. The room reads this snapshot off the session, never the config, so a later config
+    edit cannot move a running session's reserve labels."""
+    if config.mode != MapVetoMode.SLOTS:
+        return None
+    ordered = sorted(config.slots, key=lambda slot: slot.position)[:best_of]
+    return {str(slot.position): slot.reserve_item_id for slot in ordered if slot.reserve_item_id is not None}
 
 
 def winner_of(rules: ScoringRules, lines: Sequence[GameLine]) -> int | None:
@@ -842,23 +865,8 @@ class PickBanSessionService:
         if not await is_encounter_live(session, encounter):
             return None
         config = await self.resolve_config(session, encounter, kind)
-        if config is None or not has_pool(config):
+        if config is None or not has_pool(config) or pool_blocker(config, best_of=encounter.best_of):
             return None
-
-        slot_reserves: dict[str, int] | None = None
-        if config.mode == MapVetoMode.SLOTS:
-            if not config.slots or encounter.best_of > len(config.slots):
-                return None
-            ordered = sorted(config.slots, key=lambda s: s.position)[: encounter.best_of]
-            for slot in ordered:
-                if len(slot.items) < SLOT_CANDIDATE_FLOOR:
-                    return None
-            # String-keyed by 1-based slot position, reserve-less slots omitted --
-            # the room reads this snapshot off the session, never the config, so a
-            # later config edit cannot move a running session's reserve labels.
-            slot_reserves = {
-                str(slot.position): slot.reserve_item_id for slot in ordered if slot.reserve_item_id is not None
-            }
 
         if not await self.all_ready(session, encounter.id, teams=teams):
             return None
@@ -874,7 +882,7 @@ class PickBanSessionService:
             config=config,
             teams=teams,
             pool=pool_snapshot(config, kind, best_of=encounter.best_of),
-            slot_reserves=slot_reserves,
+            slot_reserves=slot_reserves_of(config, best_of=encounter.best_of),
         )
 
     async def _ensure_pick_ban_session(
@@ -912,34 +920,21 @@ class PickBanSessionService:
         progressive = bool(pool["progressive"])
         round_number = 1 if progressive else None
         round_one_item_ids = round_candidates(pool, round_number) or []
-        pool_size = sum(len(slot) for slot in pool["slots"]) if pool["slots"] else len(pool["items"])
 
-        # Round 1 has no history, so only the absolute leaves of `pool_filter`
-        # (`item_in`/`item_group`) can exclude anything here -- but they can, and
-        # a candidate the phase refuses must never become an entry.
         ruleset = parse_ruleset(config.ruleset_json)
-        groups = await load_item_groups(session, kind, round_one_item_ids, encounter.discipline)
-        pool_ctx = pbr.RuntimeCtx(kind=kind.value, round=round_number, best_of=encounter.best_of, groups=groups)
-        phase = pbr.select_phase(
-            ruleset, pbr.RoundCtx(round=round_number or 1, best_of=max(encounter.best_of, 1), kind=kind.value)
-        )
-        candidates = (
-            pbr.filter_pool(phase.pool_filter, round_one_item_ids, pool_ctx)
-            if phase is not None
-            else list(round_one_item_ids)
-        )
-        steps = pbr.resolve_round(
+        opened = pbr.open_round(
             ruleset,
             kind=kind.value,
+            mode=str(pool["mode"]),
             round=round_number,
-            start_index=0,
+            best_of=encounter.best_of,
+            items=round_one_item_ids,
+            groups=await load_item_groups(session, kind, round_one_item_ids, encounter.discipline),
             participants=participants,
             opener=seeds.opener,
-            best_of=encounter.best_of,
-            pool_size=pool_size,
-            candidate_count=len(candidates),
             members=members_by_team(seats),
         )
+        steps = opened.steps
 
         pick_ban = PickBanSession(
             encounter_id=encounter.id,
@@ -970,7 +965,7 @@ class PickBanSessionService:
                     round=round_number,
                     status=MapPoolEntryStatus.AVAILABLE,
                 )
-                for offset, item_id in enumerate(candidates)
+                for offset, item_id in enumerate(opened.candidates)
             ],
         )
 
@@ -1203,55 +1198,27 @@ class PickBanSessionService:
             previous_round_loser_choice=loser_choice,
         )
 
-        ruleset = parse_ruleset(pick_ban.ruleset_json)
-        round_ctx = pbr.RoundCtx(round=next_round, best_of=max(encounter.best_of, 1), kind=str(pick_ban.kind))
-        phase = pbr.select_phase(ruleset, round_ctx)
-
-        # Bans of earlier rounds whose `lifetime` still covers this one. They are
-        # created as FIXED entries (never re-projected) so the board shows them
-        # banned with their origin map, and they are excluded from the round's
-        # own candidates rather than competing with them.
-        carried = pbr.carried_bans(steps, submissions, next_round)
-        carried_ids = {ban.item_id for ban in carried}
-
-        history = pbr.history_of(steps, submissions)
-        # The history's items too: `group_picked_by` compares a candidate's group with the groups already played.
-        groups = await load_item_groups(
-            session,
-            PickBanKind(pick_ban.kind),
-            sorted({*candidate_item_ids, *(applied.item_id for applied in history.items)}),
-            encounter.discipline,
-        )
-        pool_ctx = pbr.RuntimeCtx(
+        opened = pbr.open_round(
+            parse_ruleset(pick_ban.ruleset_json),
             kind=str(pick_ban.kind),
+            mode=str(pool.get("mode")),
             round=next_round,
             best_of=encounter.best_of,
-            groups=groups,
-            history=history,
-        )
-        filtered = (
-            pbr.filter_pool(phase.pool_filter, candidate_item_ids, pool_ctx)
-            if phase is not None
-            else list(candidate_item_ids)
-        )
-        candidates = [item_id for item_id in filtered if item_id not in carried_ids]
-        if str(pool.get("mode")) == MapVetoMode.PROGRESSIVE.value:
-            # The shared pool loses every map an earlier round already settled: a map is played once per series.
-            played = {entry.item_id for entry in entries if entry.status == MapPoolEntryStatus.PICKED}
-            candidates = [item_id for item_id in candidates if item_id not in played]
-
-        new_steps = pbr.resolve_round(
-            ruleset,
-            kind=str(pick_ban.kind),
-            round=next_round,
-            start_index=len(steps),
+            items=candidate_item_ids,
+            groups=await load_item_groups(
+                session,
+                PickBanKind(pick_ban.kind),
+                sorted({*candidate_item_ids, *(applied.item_id for applied in pbr.applied_items(steps, submissions))}),
+                encounter.discipline,
+            ),
+            steps=steps,
+            submissions=submissions,
+            played={entry.item_id for entry in entries if entry.status == MapPoolEntryStatus.PICKED},
             participants=participants,
             opener=opener,
             prev_winner=winner,
-            best_of=encounter.best_of,
-            pool_size=len(candidate_item_ids),
-            candidate_count=len(candidates),
         )
+        candidates, new_steps = opened.candidates, opened.steps
         if pick_ban.kind == PickBanKind.MAP:
             self._assert_round_playable(pick_ban, pool, next_round, candidates, new_steps)
 
@@ -1290,7 +1257,8 @@ class PickBanSessionService:
             )
             for offset, item_id in enumerate(candidates)
         ]
-        for offset, ban in enumerate(carried, start=len(candidates)):
+        # Carried bans are FIXED entries (never re-projected): the board shows them banned with their origin map.
+        for offset, ban in enumerate(opened.carried, start=len(candidates)):
             kind_value, team_id = pbr.actor_columns(ban.actor)
             new_entries.append(
                 PickBanEntry(
@@ -1337,25 +1305,28 @@ class PickBanSessionService:
         not as an opaque stall on the room's next read. A hero round has no such
         floor: it leaves the unbanned pool playable, and `effective_min` already
         caps a lock against what is left."""
-        if str(pool.get("mode")) == MapVetoMode.SLOTS.value and len(candidates) < SLOT_CANDIDATE_FLOOR:
+        mode = str(pool.get("mode"))
+        short = pbr.shortage(mode, candidates, new_steps)
+        if short is None:
+            return
+        have, needed = short
+        if mode == MapVetoMode.SLOTS.value and have < SLOT_CANDIDATE_FLOOR:
             raise HTTPException(
                 status_code=422,
                 detail=(
-                    f"Round {next_round} of the {pick_ban.kind} pick-ban has only {len(candidates)} "
+                    f"Round {next_round} of the {pick_ban.kind} pick-ban has only {have} "
                     f"candidate(s) left after the phase's pool filter (needs >= {SLOT_CANDIDATE_FLOOR}) "
                     "-- fix this tournament's pick-ban config (slot candidates or pool_filter)."
                 ),
             )
-        needed = sum(step.count * max(len(step.actors), 1) for step in new_steps if step.action != "side_pick")
-        if len(candidates) < needed:
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    f"Round {next_round} of the {pick_ban.kind} pick-ban has {len(candidates)} "
-                    f"candidate(s) for {needed} item(s) of steps -- fix this tournament's pick-ban config "
-                    "(pool size, step counts or pool_filter)."
-                ),
-            )
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Round {next_round} of the {pick_ban.kind} pick-ban has {have} "
+                f"candidate(s) for {needed} item(s) of steps -- fix this tournament's pick-ban config "
+                "(pool size, step counts or pool_filter)."
+            ),
+        )
 
     async def elect_round_opener(
         self,

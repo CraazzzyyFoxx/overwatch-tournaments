@@ -19,7 +19,7 @@ fetched for its cards, so a card costs no statement of its own.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -29,9 +29,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.domain.bracket_roles import third_place_condition
 from shared.models.draft import DraftSession
-from shared.repository import TournamentRepository
+from shared.repository import PickBanConfigRepository, TournamentRepository
+from shared.repository.pick_ban import CONFIG_ROOM_LOAD
 from src.schemas import TournamentReadiness
+from src.services.encounter.pick_ban_session import load_item_groups
+from src.services.encounter.pick_ban_trial import plan_problems
 
 __all__ = (
     "ReadinessService",
@@ -114,6 +118,29 @@ def setup_counts(tournament_id: sa.SQLColumnExpression[int] | int) -> list[sa.La
         encounters_bracket.scalar_subquery().label("bracket_encounters"),
         schedule_configured.label("schedule_configured"),
     ]
+
+
+def open_duel_rounds(tournament_id: int) -> sa.Select[Any]:
+    """The generated rounds with an unfinished duel, once per length its unfinished series have: a Swiss round plays
+    longer deciders beside its other matches. A lobby of two seats is still a lobby (``ffa.require_lobby``)."""
+    position, encounter = models.BracketEncounter, models.Encounter
+    return (
+        sa.select(
+            position.stage_id,
+            position.round,
+            third_place_condition(position.encounter_id, position.round).label("third_place"),
+            encounter.best_of,
+        )
+        .join(encounter, encounter.id == position.encounter_id)
+        .where(
+            position.tournament_id == tournament_id,
+            position.stage_id.is_not(None),
+            encounter.slot_count == 2,
+            encounter.scoring_preset != "points",
+            encounter.status != enums.EncounterStatus.COMPLETED,
+        )
+        .distinct()
+    )
 
 
 def team_counts(tournament_id: sa.SQLColumnExpression[int] | int) -> list[sa.Label[Any]]:
@@ -200,7 +227,8 @@ def build_readiness(
     """The masked checklist. ``values`` carries, for the granted groups, the labels of :func:`setup_counts`
     and :func:`team_counts` plus the dashboard's names for the rest: ``duels``, ``duels_with_logs``,
     ``recalc_pending``, ``overdue``, ``pending_confirmation``, ``disputed``, ``has_achievement_rules`` and
-    ``run_status``. A missing count reads as zero (a tournament without encounters has no count row)."""
+    ``run_status``. A missing count reads as zero (a tournament without encounters has no count row); the two
+    ``pregame_*`` values stay ``None`` when missing, since only the checklist computes them."""
 
     def count(key: str) -> int:
         return values.get(key) or 0
@@ -225,6 +253,8 @@ def build_readiness(
             duel_encounters_with_logs=duels_with_logs,
             logs_used=duels_with_logs > 0,
             standings_recalc_pending=bool(values.get("recalc_pending")),
+            pregame_configured=values.get("pregame_configured"),
+            pregame_rounds_blocked=values.get("pregame_rounds_blocked"),
         )
 
     if can_team_read:
@@ -257,17 +287,43 @@ def build_readiness(
 
 
 class ReadinessService:
-    """The tournament-readiness checklist: one select of the granted groups'
-    scalar subqueries, assembled by :func:`build_readiness`."""
+    """The tournament-readiness checklist: one select of the granted groups' scalar subqueries, plus the pre-game
+    rules played against the open rounds, assembled by :func:`build_readiness`."""
 
-    def __init__(self, *, tournaments: TournamentRepository = TournamentRepository()) -> None:
+    def __init__(
+        self,
+        *,
+        tournaments: TournamentRepository = TournamentRepository(),
+        configs: PickBanConfigRepository = PickBanConfigRepository(),
+    ) -> None:
         self.tournaments = tournaments
+        self.configs = configs
 
     async def get_tournament_or_404(self, session: AsyncSession, tournament_id: int) -> models.Tournament:
         tournament = await self.tournaments.get(session, tournament_id)
         if tournament is None:
             raise HTTPException(status_code=404, detail="Tournament not found")
         return tournament
+
+    async def _pregame_rounds_blocked(
+        self, session: AsyncSession, tournament: models.Tournament, *, configured: bool
+    ) -> int:
+        rounds = (await session.execute(open_duel_rounds(tournament.id))).mappings().all()
+        if not rounds:
+            return 0
+        configs: Sequence[models.PickBanConfig] = ()
+        groups: dict[int, str | None] = {}
+        if configured:
+            configs = await self.configs.list_by_tournament(session, tournament.id, options=CONFIG_ROOM_LOAD)
+            maps = {
+                item.item_id
+                for config in configs
+                if config.kind == enums.PickBanKind.MAP
+                for item in (*config.items, *(item for slot in config.slots for item in slot.items))
+            }
+            groups = await load_item_groups(session, enums.PickBanKind.MAP, sorted(maps), tournament.discipline)
+        problems = plan_problems(configs, rounds, discipline=tournament.discipline, groups=groups)
+        return len({(problem["stage_id"], problem["round"], problem["third_place"]) for problem in problems})
 
     async def compute_readiness(
         self,
@@ -298,6 +354,7 @@ class ReadinessService:
                 encounters(duel).label("duels"),
                 encounters(duel, encounter.has_logs.is_(True)).label("duels_with_logs"),
                 standings_recalc_pending(tournament_id).label("recalc_pending"),
+                sa.exists().where(models.PickBanConfig.tournament_id == tournament_id).label("pregame_configured"),
             ]
         if can_team_read:
             columns += team_counts(tournament_id)
@@ -322,7 +379,11 @@ class ReadinessService:
                 latest_evaluation_run_status(tournament.id).label("run_status"),
             ]
 
-        values = (await session.execute(sa.select(*columns))).one()._mapping
+        values = dict((await session.execute(sa.select(*columns))).one()._mapping)
+        if can_tournament_read:
+            values["pregame_rounds_blocked"] = await self._pregame_rounds_blocked(
+                session, tournament, configured=values["pregame_configured"]
+            )
         return build_readiness(
             tournament,
             values,

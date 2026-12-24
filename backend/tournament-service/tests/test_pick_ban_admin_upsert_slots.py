@@ -67,8 +67,8 @@ pick_ban_models = importlib.import_module("shared.models.tournament.pick_ban")
 
 UPSERT = "rpc.tournament.admin_pick_ban_config_upsert"
 LIST = "rpc.tournament.admin_pick_ban_config_list"
+SAVE = "rpc.tournament.admin_pick_ban_rules_save"
 VALIDATE = "rpc.tournament.admin_pick_ban_rules_validate"
-PREVIEW = "rpc.tournament.admin_pick_ban_rules_preview"
 
 TOURNAMENT_ID = 7
 #: Unequal to ``TOURNAMENT_ID`` and to ``ROUND``: a handler that mixed any two of
@@ -258,12 +258,8 @@ class _FakeSession:
         existing=None,
         configs: list | None = None,
         stage_tournament_id=TOURNAMENT_ID,
-        roster_slots: dict | None = None,
-        hero_types: list[str] | None = None,
         discipline: str = "overwatch",
     ) -> None:
-        self._roster_slots = roster_slots
-        self._hero_types = hero_types or []
         self._discipline = discipline
         #: Catalog ids the fake reports as NOT rows of the tournament's discipline and kind (a pool-membership read).
         self.missing_ids: set[int] = set()
@@ -294,19 +290,25 @@ class _FakeSession:
             return self._discipline
         if entity is pick_ban_models.PickBanConfig:
             return self._existing
+        if entity is models.ScrimRoom:
+            return None  # not a scrim container
         raise AssertionError(f"the handler queried an unexpected entity: {entity!r}")
 
     async def execute(self, query):
         entity = self._record(query)
         if entity is pick_ban_models.PickBanConfig:
             return _Result(self._configs)
+        if entity is models.Tournament:
+            return _Result([])  # no other tournament to copy rules from
+        if entity is models.Stage:
+            return _Result([STAGE_ID])
         if entity is catalog_models.CatalogEntity:
             sql = str(query.compile(compile_kwargs={"literal_binds": True}))
             if query.column_descriptions[0]["name"] == "id":
                 # `assert_pool_in_discipline`: echo every requested id the test did not declare foreign.
                 wanted = [int(part) for part in re.search(r"\.id IN \(([^)]*)\)", sql).group(1).split(",")]
                 return _Result([item_id for item_id in wanted if item_id not in self.missing_ids])
-            return _Result(list(GAMEMODE_SLUGS) if "'mode'" in sql else list(self._hero_types))
+            return _Result(list(GAMEMODE_SLUGS) if "'mode'" in sql else [])
         raise AssertionError(f"the handler queried an unexpected entity: {entity!r}")
 
     async def scalars(self, query):
@@ -558,9 +560,21 @@ class RulesetValidationBlocksTheWrite(_UpsertCase):
     async def test_a_template_is_still_held_to_the_ruleset(self) -> None:
         # A pool-less row is a rules TEMPLATE, but it is still rules: a broken
         # document saved at a wide scope would break every scope inheriting it.
-        envelope, session = await self.invoke(flat_body(item_ids=[], ruleset=_EMPTY_RULESET))
+        broken = _v1(mode="pool", sequence=["ban_first", "ban_second"])
+        envelope, session = await self.invoke(flat_body(item_ids=[], ruleset=broken))
 
-        self.assert_ruleset_issue(envelope, "phases_empty")
+        self.assert_ruleset_issue(envelope, "map_phase_without_pick")
+        self.assertEqual(0, session.commits)
+
+    async def test_no_phases_and_no_pool_closes_the_level(self) -> None:
+        for body in (flat_body(item_ids=[]), slot_body(slots=[]), flat_body(kind="hero", item_ids=[])):
+            envelope, session = await self.invoke(body | {"ruleset": _EMPTY_RULESET})
+            self.assertEqual([], self.written_config(envelope, session).ruleset_json["phases"])
+
+    async def test_a_closed_level_still_needs_its_stage(self) -> None:
+        envelope, session = await self.invoke(flat_body(item_ids=[], ruleset=_EMPTY_RULESET, round=ROUND))
+
+        self.assert_unprocessable(envelope, "round requires stage_id")
         self.assertEqual(0, session.commits)
 
     async def test_the_stored_ruleset_is_the_engines_normalized_form(self) -> None:
@@ -741,7 +755,7 @@ class SlotValidationGuards(_UpsertCase):
         # report the right ordinal.
         seen: list[tuple[list[list[int]], list[int | None]]] = []
 
-        def _spy(slots, *, reserves):
+        def _spy(slots, *, reserves, complete):
             seen.append((slots, list(reserves)))
 
         self.enterContext(patch.object(pick_ban_config, "validate_pick_ban_slot_config", _spy))
@@ -754,6 +768,93 @@ class SlotValidationGuards(_UpsertCase):
 
         self.assert_unprocessable(envelope, "item_ids must be unique")
         self.assertEqual(0, session.commits)
+
+
+# ── the whole-set save ───────────────────────────────────────────────────────
+
+
+class RulesSave(_UpsertCase):
+    async def save(self, *configs: dict, stored: list | None = None, revision: str | None = None):
+        session = _FakeSession(configs=stored or [])
+        revision = pick_ban_config.rules_revision(stored or []) if revision is None else revision
+        body = {"configs": list(configs), "revision": revision}
+        return await self.call(SAVE, {"identity": IDENTITY, "id": TOURNAMENT_ID, "payload": body}, session=session)
+
+    async def test_an_unfinished_pool_is_saved_and_refused_by_the_single_upsert(self) -> None:
+        unfinished = [
+            slot_body(slots=slot_payload([[51, 12], [77], []], [None, None, None])),
+            flat_body(item_ids=[101, 102]),
+        ]
+        for body in unfinished:
+            envelope, session = await self.save(body)
+            self.assertTrue(envelope["ok"], envelope)
+            self.assertEqual(1, session.commits)
+            envelope, session = await self.invoke(body)
+            self.assert_unprocessable(envelope)
+            self.assertEqual(0, session.commits)
+
+    async def test_everything_but_the_pools_size_is_still_checked(self) -> None:
+        side_pick = {row["id"]: row for row in pbr.catalog(discipline="lol")["presets"]}["lol_side_selection"]
+        repeated = slot_payload([[51, 51]], [None])
+        own_reserve = slot_payload([[51]], [51])
+        for body, fragment in (
+            (slot_body(slots=repeated), "must not repeat"),
+            (slot_body(slots=own_reserve), "must not be one of its own"),
+            (slot_body(item_ids=[1]), "item_ids must be empty"),
+            (flat_body(slots=slot_payload()), "slots must be empty"),
+            (flat_body(item_ids=[101, 101]), "must be unique"),
+            (flat_body(ruleset=_EMPTY_RULESET), "ruleset invalid"),
+        ):
+            envelope, session = await self.save(flat_body(kind="hero", ruleset=HERO_RULESET), body)
+            self.assert_unprocessable(envelope, fragment)
+            self.assertEqual([], session.added)
+            self.assertEqual(0, session.commits)
+
+        with self.assertRaises(BaseAPIException) as refused:
+            pick_ban_config.validate_config_payload(
+                kind=enums.PickBanKind.HERO,
+                mode=POOL,
+                ruleset=side_pick["ruleset"],
+                item_ids=[],
+                slots=[],
+                stage_id=None,
+                round=None,
+                discipline="lol",
+                complete=False,
+            )
+        self.assertEqual("pool_required", refused.exception.detail[0].code)
+
+    async def test_the_save_audits_counts_and_heals_the_rooms_once(self) -> None:
+        with patch.object(pick_ban_admin, "request_tournament_reconcile") as reconcile:
+            envelope, session = await self.save(
+                flat_body(),
+                slot_body(stage_id=STAGE_ID, round=ROUND),
+                flat_body(kind="hero", ruleset=HERO_RULESET),
+                stored=[],
+            )
+        self.assertTrue(envelope["ok"], envelope)
+        reconcile.assert_called_once_with(session, TOURNAMENT_ID)
+        (audit,) = [obj for obj in session.added if type(obj).__name__ == "AuditLog"]
+        self.assertEqual("pick_ban.rules_save", audit.action)
+        self.assertEqual(({"map": 0, "hero": 0}, {"map": 2, "hero": 1}), (audit.before_json, audit.after_json))
+        self.assertEqual({"configs", "revision", "sources"}, set(envelope["data"]))
+
+    async def test_a_stale_revision_is_a_conflict_the_client_can_name(self) -> None:
+        envelope, session = await self.save(
+            flat_body(), stored=[_config(POOL, item_ids=FLAT_ITEM_IDS)], revision="0" * 16
+        )
+        self.assertFalse(envelope["ok"], envelope)
+        self.assertEqual("conflict", envelope["error"]["code"])
+        self.assertEqual("pick_ban_rules_changed", envelope["error"]["details"]["fields"][0]["code"])
+        self.assertEqual((0, []), (session.commits, session.added))
+
+    async def test_the_list_hands_out_the_revision_a_save_takes_back(self) -> None:
+        stored = [_config(SLOTS, slots=CANDIDATES)]
+        envelope, _ = await self.call(
+            LIST, {"identity": IDENTITY, "id": TOURNAMENT_ID}, session=_FakeSession(configs=stored)
+        )
+        self.assertEqual(pick_ban_config.rules_revision(stored), envelope["data"]["revision"])
+        self.assertEqual([], envelope["data"]["sources"])
 
 
 # ── the round trip ───────────────────────────────────────────────────────────
@@ -1170,24 +1271,6 @@ class GroupVocabularyScope(IsolatedAsyncioTestCase):
                 await pick_ban_config.group_vocabulary(AsyncMock(), kind, "starcraft")
             assert raised.exception.status_code == 404
 
-    async def test_pool_counts_only_count_items_of_the_requested_discipline(self) -> None:
-        session = AsyncMock()
-        session.scalars.return_value = ["Fighter", "fighter", "Mage", None]
-        counts, size = await pick_ban_config.pool_composition(session, enums.PickBanKind.HERO, [1, 2, 3, 4], "lol")
-        assert counts == {"fighter": 2, "mage": 1}
-        assert size == 4  # a champion with no class still belongs to the pool
-        sql = str(session.scalars.await_args.args[0].compile(compile_kwargs={"literal_binds": True}))
-        assert "entity.discipline = 'lol'" in sql
-
-    async def test_a_map_without_a_gamemode_still_counts_toward_the_pool(self) -> None:
-        # League maps have no mode parent: the mode join is optional, never a filter on the pool.
-        session = AsyncMock()
-        session.scalars.return_value = [None, None, None]
-        counts, size = await pick_ban_config.pool_composition(session, enums.PickBanKind.MAP, [1, 2, 3], "lol")
-        assert (counts, size) == ({}, 3)
-        sql = str(session.scalars.await_args.args[0].compile(compile_kwargs={"literal_binds": True}))
-        assert "LEFT OUTER JOIN" in sql
-
     async def test_pool_membership_is_checked_against_the_discipline_and_kind(self) -> None:
         session = AsyncMock()
         session.scalars.return_value = [1, 2]
@@ -1204,121 +1287,6 @@ class GroupVocabularyScope(IsolatedAsyncioTestCase):
             )
         assert raised.exception.status_code == 422
         assert "2, 3" in str(raised.exception.detail)
-
-
-#: A hero pool big enough that every role survives a Bo5 of the anti-one-trick
-#: rules, and with three different sizes so a role read off the wrong key shows.
-HERO_POOL = {"Tank": 8, "Damage": 14, "Support": 12}
-HERO_TYPES = [role for role, count in HERO_POOL.items() for _ in range(count)]
-#: The 5v5 shape the 2026-10-03 tournament runs: one tank, two of each other
-#: role. All three numbers differ, so a preview that mixed two roles up cannot
-#: land on the right answer.
-ROSTER_SLOTS = {"tank": 1, "damage": 2, "support": 2, "flex": 0}
-
-
-class RulesPreviewOp(_SubjectCase):
-    def setUp(self) -> None:
-        super().setUp()
-        from shared.domain.roster_shape import RosterShape
-
-        async def shape(session, _tournament_id):
-            slots = session._roster_slots or ROSTER_SLOTS
-            return RosterShape(entries=tuple((role, count) for role, count in slots.items() if count))
-
-        self.enterContext(patch.object(pick_ban_config, "tournament_slot_shape", shape))
-
-    async def _preview(self, session: _FakeSession, **payload) -> dict:
-        body = {
-            "kind": "hero",
-            "mode": "pool",
-            "ruleset": ANTI_ONE_TRICK.ruleset.to_json(),
-            "best_of": 5,
-            "item_ids": [],
-        }
-        body.update(payload)
-        envelope, _ = await self.call(
-            PREVIEW, {"identity": IDENTITY, "id": TOURNAMENT_ID, "payload": body}, session=session
-        )
-        self.assertTrue(envelope["ok"], envelope)
-        return envelope["data"]
-
-    async def test_the_anti_one_trick_preset_reaches_twenty_active_bans(self) -> None:
-        # The tournament these rules were written for: 2+2 blind bans on map 1
-        # (lifetime 1), then 5+5 per-player bans with lifetime 2 from map 2 on.
-        # 4 / 10 / 20 / 20 / 20 is the whole point of the preview — an organizer
-        # has to see that a Bo5 takes 20 heroes off the table before they run it.
-        maps = (await self._preview(_FakeSession()))["maps"]
-
-        self.assertEqual([1, 2, 3, 4, 5], [m["map_index"] for m in maps])
-        self.assertEqual([4, 10, 20, 20, 20], [m["max_active_bans"] for m in maps])
-        self.assertEqual(["map1", *["map2plus"] * 4], [m["phase_id"] for m in maps])
-
-    async def test_the_roster_shape_bounds_the_per_player_bans_per_role(self) -> None:
-        # A per-player ban names ONE opponent player and must match their role,
-        # so a 1/2/2 roster absorbs at most 1/2/2 bans per side per round -- 2/4/4
-        # across both sides. With lifetime 2 the map-3 board carries maps 2 and 3,
-        # i.e. 4 tank / 8 damage / 8 support bans, NOT the 20-on-one-role worst
-        # case the preview has to assume when the roster is unknown.
-        data = await self._preview(
-            _FakeSession(roster_slots=ROSTER_SLOTS, hero_types=HERO_TYPES),
-            item_ids=list(range(1, sum(HERO_POOL.values()) + 1)),
-        )
-
-        self.assertEqual(
-            {"tank": HERO_POOL["Tank"] - 4, "damage": HERO_POOL["Damage"] - 8, "support": HERO_POOL["Support"] - 8},
-            data["maps"][2]["worst_case_remaining"],
-        )
-
-    async def test_without_an_own_format_the_preview_uses_the_preset(self) -> None:
-        unbounded = await self._preview(
-            _FakeSession(hero_types=HERO_TYPES), item_ids=list(range(1, sum(HERO_POOL.values()) + 1))
-        )
-        bounded = await self._preview(
-            _FakeSession(roster_slots=ROSTER_SLOTS, hero_types=HERO_TYPES),
-            item_ids=list(range(1, sum(HERO_POOL.values()) + 1)),
-        )
-
-        self.assertEqual(unbounded["maps"], bounded["maps"])
-
-    async def test_a_flex_player_raises_every_roles_ban_ceiling(self) -> None:
-        # A role-less player matches EVERY hero under ``target_role_match``, so
-        # their per-player bans can land on any role. The roster map is handed to
-        # the engine raw for exactly this reason: filtering ``flex`` out here
-        # would make the preview optimistic and swallow a real warning.
-        ids = list(range(1, sum(HERO_POOL.values()) + 1))
-        strict = await self._preview(_FakeSession(roster_slots=ROSTER_SLOTS, hero_types=HERO_TYPES), item_ids=ids)
-        flexed = await self._preview(
-            _FakeSession(roster_slots={**ROSTER_SLOTS, "flex": 1}, hero_types=HERO_TYPES), item_ids=ids
-        )
-
-        self.assertLess(
-            flexed["maps"][2]["worst_case_remaining"]["tank"],
-            strict["maps"][2]["worst_case_remaining"]["tank"],
-        )
-
-
-class RulesPreviewPoolSize(_SubjectCase):
-    async def test_a_parentless_map_pool_keeps_its_size_for_the_preview(self) -> None:
-        # League maps have no gamemode: no groups at all, but five maps are still five maps.
-        from shared.domain.roster_shape import RosterShape
-
-        async def shape(session, _tournament_id):
-            return RosterShape(entries=(("top", 1),))
-
-        self.enterContext(patch.object(pick_ban_config, "tournament_slot_shape", shape))
-        # The pool reader reports seven maps and no groups, as it does for a game whose maps have no mode.
-        self.enterContext(patch.object(pick_ban_config, "pool_composition", AsyncMock(return_value=({}, 7))))
-        ruleset = pbr.GENERIC_PRESETS_BY_ID["map_bracket"].ruleset.to_json()
-        body = {"kind": "map", "mode": "pool", "ruleset": ruleset, "best_of": 3, "item_ids": list(range(1, 8))}
-        envelope, _ = await self.call(
-            PREVIEW,
-            {"identity": IDENTITY, "id": TOURNAMENT_ID, "payload": body},
-            session=_FakeSession(discipline="lol"),
-        )
-        self.assertTrue(envelope["ok"], envelope)
-        (row,) = envelope["data"]["maps"]
-        # The bracket sizes itself to a 7-map pool: ban, ban, pick, pick, decider for a Bo3.
-        self.assertEqual(["ban", "ban", "pick", "pick", "decider"], [step["action"] for step in row["steps"]])
 
 
 # ── the public catalog read ──────────────────────────────────────────────────

@@ -13,6 +13,8 @@ from __future__ import annotations
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import sqlalchemy as sa
@@ -28,6 +30,8 @@ from shared.models.registration.registration import (
 )
 from shared.models.tenancy.workspace import Workspace
 from shared.models.tournament import Stage, Tournament
+from shared.models.tournament.bracket_encounter import BracketEncounter
+from shared.models.tournament.pick_ban import PickBanConfig, PickBanConfigItem
 from tests.encounter_seed import seed_encounter, seed_scoring_rule
 
 TOPIC = "rpc.tournament.tournament_readiness"
@@ -145,6 +149,7 @@ def test_readiness_counts(rpc, seeded):
     assert r.duel_encounters_with_logs == 0
     assert r.logs_used is False
     assert r.standings_recalc_pending is False
+    assert (r.pregame_configured, r.pregame_rounds_blocked) == (False, 0)
     # team.read group
     assert r.registration_form_configured is True
     assert r.registrations_pending == 1
@@ -204,6 +209,7 @@ def test_readiness_masks_fields_without_tournament_read(rpc, seeded):
     assert d["duel_encounters_total"] is None
     assert d["duel_encounters_with_logs"] is None
     assert d["standings_recalc_pending"] is None
+    assert (d["pregame_configured"], d["pregame_rounds_blocked"]) == (None, None)
     # team.read group visible
     assert d["registrations_approved"] == 3
     assert d["registrations_checked_in"] == 2
@@ -323,3 +329,125 @@ def test_readiness_counts_duels_toward_logs_and_open_results_by_status(db_sessio
     assert (r.results_overdue, r.results_pending_confirmation, r.results_disputed) == (1, 1, 1)
     assert r.standings_recalc_pending is True
     assert r.achievements_status == "done"
+
+
+BRACKET_VETO = {
+    "version": 2,
+    "phases": [{"id": "main", "when": {}, "pool_filter": {}, "generator": "bracket", "steps": []}],
+}
+
+
+def _map_config(tournament_id: int, *items: int, **scope) -> PickBanConfig:
+    return PickBanConfig(
+        tournament_id=tournament_id,
+        kind=enums.PickBanKind.MAP,
+        mode=enums.MapVetoMode.POOL,
+        first_ban_rotation=enums.FirstBanRotation.FIXED,
+        ruleset_json=BRACKET_VETO,
+        items=[PickBanConfigItem(item_id=item, sort_order=index) for index, item in enumerate(items)],
+        slots=[],
+        **scope,
+    )
+
+
+def test_pregame_counts_open_rounds_with_a_problem_and_loads_pools_only_when_there_are_some():
+    from src.services.dashboard.readiness import ReadinessService
+
+    rounds = [
+        {"stage_id": 1, "round": round_, "third_place": third_place, "best_of": best_of}
+        for round_, third_place, best_of in ((1, False, 3), (2, False, 5), (2, True, 3))
+    ]
+    configs = AsyncMock()
+    configs.list_by_tournament.return_value = [
+        _map_config(7, 1, 2, 3, 4),
+        _map_config(7, 1, stage_id=1, round=2, third_place=True),
+    ]
+    service = ReadinessService(configs=configs)
+
+    def blocked(found: list[dict], *, configured: bool) -> int:
+        result = SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: found))
+        session = SimpleNamespace(execute=AsyncMock(return_value=result))
+        tournament = SimpleNamespace(id=7, discipline="overwatch")
+        with patch("src.services.dashboard.readiness.load_item_groups", AsyncMock(return_value={})):
+            return asyncio.run(service._pregame_rounds_blocked(session, tournament, configured=configured))
+
+    # No rules at all: every round is a problem, and no pool is read.
+    assert blocked(rounds, configured=False) == 3
+    assert blocked([], configured=True) == 0
+    configs.list_by_tournament.assert_not_awaited()
+    # Four maps serve the Bo3 and not the Bo5; the bronze match has one of its own.
+    assert blocked(rounds, configured=True) == 2
+    # A round with series of two lengths is judged on each and counted once.
+    assert blocked([rounds[1] | {"best_of": best_of} for best_of in (3, 5, 7)], configured=True) == 1
+
+
+def test_a_dashboard_card_leaves_the_pregame_fields_empty():
+    from src.services.dashboard.readiness import build_readiness
+
+    tournament = SimpleNamespace(id=1, status=enums.TournamentStatus.LIVE, division_grid_version_id=None)
+    grants = dict.fromkeys(("can_tournament_read", "can_team_read", "can_match_read", "can_achievement_read"), True)
+    card = build_readiness(tournament, {}, **grants)
+    assert (card.stages_total, card.pregame_configured, card.pregame_rounds_blocked) == (0, None, None)
+
+
+def test_readiness_reads_the_open_duel_rounds_off_the_bracket(db_session):
+    """Only unfinished duels of a stage, once per length: not a finished decider, nor a lobby, even one of two seats."""
+    from src.services.dashboard.readiness import open_duel_rounds, readiness
+
+    async def go():
+        suffix = uuid.uuid4().hex[:12]
+        ws = Workspace(slug=f"ready-{suffix}", name=f"Ready {suffix}")
+        db_session.add(ws)
+        await db_session.flush()
+        ws_id = ws.id
+        try:
+            t = Tournament(
+                workspace_id=ws_id, name=f"Rooms {suffix}", slug=f"rooms-{suffix}", status=enums.TournamentStatus.LIVE
+            )
+            db_session.add(t)
+            await db_session.flush()
+            rule_id = await seed_scoring_rule(db_session, ws_id)
+            stage = Stage(
+                tournament_id=t.id,
+                name="Playoffs",
+                stage_type=enums.StageType.SINGLE_ELIMINATION,
+                scoring_rule_id=rule_id,
+            )
+            db_session.add(stage)
+            await db_session.flush()
+            duel = [(None, 0), (None, 0)]
+            points_id = await seed_scoring_rule(db_session, ws_id, preset="points")
+            for name, round_, seats, best_of, completed, scoring in (
+                ("done", 1, duel, 3, True, rule_id),
+                ("decider, played", 2, duel, 7, True, rule_id),
+                ("decider", 2, duel, 5, False, rule_id),
+                ("plain", 2, duel, 3, False, rule_id),
+                ("plain too", 2, duel, 3, False, rule_id),
+                ("lobby", 3, [*duel, (None, 0)], 3, False, points_id),
+                ("lobby of two", 3, duel, 3, False, points_id),
+            ):
+                row = await seed_encounter(
+                    db_session, t, scoring, seats, name=name, completed=completed, round_=None, best_of=best_of
+                )
+                db_session.add(
+                    BracketEncounter(encounter_id=row.id, tournament_id=t.id, stage_id=stage.id, round=round_)
+                )
+            await seed_encounter(db_session, t, rule_id, duel, name="stageless", completed=False)
+            db_session.add(_map_config(t.id))
+            tournament_id, stage_id = t.id, stage.id
+            await db_session.commit()
+            db_session.expunge_all()
+            rounds = (await db_session.execute(open_duel_rounds(tournament_id))).all()
+            return (
+                stage_id,
+                sorted(tuple(row) for row in rounds),
+                await readiness.compute_readiness(db_session, tournament_id),
+            )
+        finally:
+            await db_session.rollback()
+            await db_session.execute(sa.delete(Workspace).where(Workspace.id == ws_id))
+            await db_session.commit()
+
+    stage_id, rounds, r = asyncio.run(go())
+    assert rounds == [(stage_id, 2, False, 3), (stage_id, 2, False, 5)]
+    assert (r.pregame_configured, r.pregame_rounds_blocked) == (True, 1)

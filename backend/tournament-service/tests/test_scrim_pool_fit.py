@@ -29,9 +29,10 @@ import sys
 import warnings
 from datetime import UTC, datetime
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 import pytest
 import sqlalchemy as sa
@@ -456,6 +457,32 @@ class TheHealthyRoomPasses(_FitCase):
         readiness = models.Tournament.__table__.metadata.tables["encounter.readiness"]
         self.assertEqual(0, self.db.session.scalar(sa.select(sa.func.count()).select_from(readiness)))
         await self.assert_playable(encounter, best_of=3)
+
+
+class ACopiedRoundWithAClosedKind(IsolatedAsyncioTestCase):
+    async def test_the_closed_kind_is_left_out_of_the_room(self) -> None:
+        def row(kind: PickBanKind, ruleset: dict, items: list[int]) -> PickBanConfig:
+            return PickBanConfig(
+                kind=kind,
+                mode=MapVetoMode.POOL,
+                ruleset_json=ruleset,
+                items=[PickBanConfigItem(item_id=item, sort_order=order) for order, item in enumerate(items)],
+            )
+
+        closed_maps = row(PickBanKind.MAP, {"version": 2, "phases": []}, [])
+        heroes = row(PickBanKind.HERO, FLAT_RULESET, [1, 2])
+        pick_ban = SimpleNamespace(
+            config=SimpleNamespace(tournament_discipline=AsyncMock(return_value="overwatch")),
+            sessions=SimpleNamespace(resolve_config_at_level=AsyncMock(side_effect=[closed_maps, heroes])),
+        )
+        with (
+            patch.object(scrim, "_pick_ban", lambda: pick_ban),
+            patch.object(scrim, "ensure_tournament_viewable", AsyncMock()),
+        ):
+            configs = await scrim.scrim_service._build_configs(
+                AsyncMock(), None, {"source": "copy", "tournament_id": 5}, tournament_id=CONTAINER_ID, stage_id=STAGE_ID
+            )
+        self.assertEqual([PickBanKind.HERO], [config.kind for config in configs])
 
 
 class CustomPoolSavesInTheContainersDiscipline(IsolatedAsyncioTestCase):

@@ -580,6 +580,7 @@ OPERATIONS: dict[str, Op] = {
     # captain_pick_ban_dispute takes no body worth a model (`{}`), so it lives
     # in DOCS only.
     "rpc.tournament.admin_pick_ban_config_upsert": Op(request=pick_ban_admin.PickBanConfigUpsert),
+    "rpc.tournament.admin_pick_ban_rules_save": Op(request=pick_ban_admin.PickBanRulesSave),
     "rpc.tournament.admin_pick_ban_rules_validate": Op(request=pick_ban_admin.PickBanRulesValidateInput),
     "rpc.tournament.admin_pick_ban_rules_preview": Op(request=pick_ban_admin.PickBanRulesPreviewInput),
     # The constructor's catalog answers an ad-hoc dict; only its required game scope is mapped.

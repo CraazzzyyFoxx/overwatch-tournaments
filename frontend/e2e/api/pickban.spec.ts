@@ -59,15 +59,18 @@ test.describe("pick-ban config", () => {
     expect(invalid.valid).toBe(false);
     expect(invalid.issues).toContainEqual(expect.objectContaining({ path: "phases[0].steps[0].count", code: "count_range" }));
 
-    const preview = await adminApi.post<{ maps: { map_index: number; steps: { action: string }[] }[] }>(`${rules}/preview`, {
-      kind: "map",
-      mode: "pool",
-      ruleset: mapRuleset(),
-      best_of: 3,
-      item_ids: mapIds,
-      slots: [],
+    const round = { stage_id: 1, round: 1, third_place: false, best_of: 3 };
+    const preview = await adminApi.post<{
+      problems: { code: string; map: number | null; have: number | null }[];
+      trial: { map: { sequence: { action: string }[]; viewer_team_id: number | null }; dead_end: unknown };
+    }>(`${rules}/preview`, {
+      configs: [{ kind: "map", mode: "pool", ruleset: mapRuleset(), item_ids: mapIds }],
+      rounds: [round, { ...round, round: 2, best_of: 7 }],
+      trial: { round, winners: [], seed: 1, moves: [] },
     });
-    expect(preview.maps[0].steps.map((s) => s.action), "Bo3 over a 5-map pool").toEqual(["ban", "ban", "pick", "pick", "decider"]);
+    expect(preview.trial.map.sequence.map((s) => s.action), "Bo3 over a 5-map pool").toEqual(["ban", "ban", "pick", "pick", "decider"]);
+    expect(preview.trial, "stops at the first answer the higher seed owes").toMatchObject({ map: { viewer_team_id: 1 }, dead_end: null });
+    expect(preview.problems, "five maps cannot serve a Bo7").toEqual([expect.objectContaining({ code: "maps_short", map: 6, have: 5 })]);
 
     const configs = `/api/v1/admin/tournaments/${t.id}/pick-ban-configs`;
     const bad = await adminApi.raw("PUT", configs, { body: { kind: "hero", mode: "pool", ruleset: broken, item_ids: heroIds } });

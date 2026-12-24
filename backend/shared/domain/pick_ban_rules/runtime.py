@@ -10,7 +10,7 @@ recomputes after every mutation.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from random import Random
@@ -181,6 +181,25 @@ def actor_submission(
     return None
 
 
+def _attempts(rows: Iterable[SubmissionLike]) -> dict[int, int]:
+    """:func:`current_attempt` of every step answered so far."""
+    attempts: dict[int, int] = {}
+    for row in rows:
+        attempts[row.step_index] = max(attempts.get(row.step_index, row.attempt), row.attempt)
+    return attempts
+
+
+def _live(submissions: Iterable[SubmissionLike]) -> dict[tuple[int, int | None, int | None], SubmissionLike]:
+    """:func:`actor_submission` of every answer at once: a whole sequence is walked by lookup, not by scanning."""
+    rows = list(submissions)
+    attempts = _attempts(rows)
+    live: dict[tuple[int, int | None, int | None], SubmissionLike] = {}
+    for row in rows:
+        if row.attempt == attempts[row.step_index] and row.state != VOIDED:
+            live.setdefault((row.step_index, row.encounter_team_id, row.team_member_id), row)
+    return live
+
+
 def current_step(steps: Sequence[ResolvedStep], submissions: Iterable[SubmissionLike]) -> ResolvedStep | None:
     """The first step some actor has not revealed yet; ``None`` once the
     resolved sequence is exhausted.
@@ -189,12 +208,12 @@ def current_step(steps: Sequence[ResolvedStep], submissions: Iterable[Submission
     stops the cursor rather than being walked past: it has no actors to compare
     against, and skipping it would silently drop a step of the draft.
     """
-    rows = list(submissions)
+    live = _live(submissions)
     for step in steps:
         if step.is_unbound:
             return step
         for actor, member in step.answers:
-            row = actor_submission(rows, step.index, actor, member)
+            row = live.get((step.index, actor, member))
             if row is None or row.state != REVEALED:
                 return step
     return None
@@ -250,11 +269,11 @@ def _items_of(submission: SubmissionLike) -> list[dict[str, Any]]:
 def applied_items(steps: Sequence[ResolvedStep], submissions: Iterable[SubmissionLike]) -> list[AppliedItem]:
     """What the board shows, in application order: revealed submissions plus
     the live drafts of OPEN steps (an open step's items are public at once)."""
-    rows = list(submissions)
+    live = _live(submissions)
     applied: list[AppliedItem] = []
     for step in steps:
         for actor, member in step.answers:
-            row = actor_submission(rows, step.index, actor, member)
+            row = live.get((step.index, actor, member))
             if row is None:
                 continue
             if row.state != REVEALED and (step.blind or row.state not in (DRAFT, LOCKED)):
@@ -288,9 +307,10 @@ def visible_submissions(
     viewer's own."""
     by_index = {step.index: step for step in steps}
     rows = list(submissions)
+    attempts = _attempts(rows)
     visible: list[SubmissionLike] = []
     for row in rows:
-        if row.state == VOIDED or row.attempt != current_attempt(rows, row.step_index):
+        if row.state == VOIDED or row.attempt != attempts[row.step_index]:
             continue
         step = by_index.get(row.step_index)
         if (
@@ -398,7 +418,7 @@ def project_entries(
 def carried_bans(steps: Sequence[ResolvedStep], submissions: Iterable[SubmissionLike], round: int) -> list[CarriedBan]:
     """Bans of earlier rounds still active on ``round``: ``lifetime is null or
     r + lifetime > round``. The first actor wins on duplicates."""
-    rows = list(submissions)
+    live = _live(submissions)
     seen: dict[int, CarriedBan] = {}
     for step in steps:
         if step.action != "ban" or step.round is None or step.round >= round:
@@ -406,7 +426,7 @@ def carried_bans(steps: Sequence[ResolvedStep], submissions: Iterable[Submission
         if step.lifetime is not None and step.round + step.lifetime <= round:
             continue
         for actor in step.actors:
-            row = actor_submission(rows, step.index, actor)
+            row = live.get((step.index, actor, None))
             if row is None or row.state != REVEALED:
                 continue
             for item in _items_of(row):
@@ -421,16 +441,29 @@ def carried_bans(steps: Sequence[ResolvedStep], submissions: Iterable[Submission
 # ── eligibility ─────────────────────────────────────────────────────────────
 
 
-def _item_ctx(step: ResolvedStep, actor: int | None, ctx: RuntimeCtx, item_id: int, target_role: str | None) -> ItemCtx:
-    return ItemCtx(
-        item_id=item_id,
-        group=ctx.group_of(item_id),
-        kind=ctx.kind,
-        actor=actor,
-        target_role=target_role,
-        round=ctx.round,
-        history=replace(ctx.history, current_step_index=step.index),
-        groups=ctx.groups,
+def _eligible(
+    step: ResolvedStep, actor: int | None, ctx: RuntimeCtx, item_ids: Iterable[int], target_role: str | None
+) -> tuple[int, ...]:
+    """The items of ``item_ids`` the step's ``eligible`` lets ``actor`` take, for a player of ``target_role``."""
+    if not step.eligible:
+        return tuple(item_ids)
+    history = replace(ctx.history, current_step_index=step.index)
+    return tuple(
+        item_id
+        for item_id in item_ids
+        if evaluate(
+            step.eligible,
+            ItemCtx(
+                item_id=item_id,
+                group=ctx.group_of(item_id),
+                kind=ctx.kind,
+                actor=actor,
+                target_role=target_role,
+                round=ctx.round,
+                history=history,
+                groups=ctx.groups,
+            ),
+        )
     )
 
 
@@ -486,11 +519,7 @@ def eligible_items(step: ResolvedStep, actor: int | None, ctx: RuntimeCtx, membe
             item_ids=tuple(hero for hero in _team_picks(step, actor, ctx) if hero not in excluded), by_target=None
         )
     if step.target is None:
-        items = tuple(
-            item_id
-            for item_id in ctx.available_item_ids
-            if item_id not in excluded and evaluate(step.eligible, _item_ctx(step, actor, ctx, item_id, None))
-        )
+        items = _eligible(step, actor, ctx, (item for item in ctx.available_item_ids if item not in excluded), None)
         roster = ctx.members_of(actor)
         if step.action == "pick" and step.member is None and roster:
             picked = _team_picks(step, actor, ctx)
@@ -500,15 +529,12 @@ def eligible_items(step: ResolvedStep, actor: int | None, ctx: RuntimeCtx, membe
         return EligibleSet(item_ids=items, by_target=None)
 
     by_target: dict[int, tuple[int, ...]] = {}
-    union: list[int] = []
+    by_role: dict[str | None, tuple[int, ...]] = {}
     for player in ctx.targets_for(actor):
-        items = tuple(
-            item_id
-            for item_id in ctx.available_item_ids
-            if evaluate(step.eligible, _item_ctx(step, actor, ctx, item_id, player.role))
-        )
-        by_target[player.player_id] = items
-        union.extend(item for item in items if item not in union)
+        if player.role not in by_role:
+            by_role[player.role] = _eligible(step, actor, ctx, ctx.available_item_ids, player.role)
+        by_target[player.player_id] = by_role[player.role]
+    union = dict.fromkeys(item for items in by_role.values() for item in items)
     return EligibleSet(item_ids=tuple(union), by_target=by_target)
 
 
@@ -556,8 +582,21 @@ def validate_items(
     """
     if step.action == "assign":
         return _assignment_issues(step, actor, items, ctx, final=final)
+    return _draft_issues(step, actor, items, ctx, eligible_items(step, actor, ctx, member), final=final, member=member)
+
+
+def _draft_issues(
+    step: ResolvedStep,
+    actor: int | None,
+    items: Sequence[Mapping[str, Any]],
+    ctx: RuntimeCtx,
+    eligible: EligibleSet,
+    *,
+    final: bool,
+    member: int | None,
+) -> list[str]:
+    """:func:`validate_items` against an ``eligible`` set the caller already has: a fill tries dozens of drafts."""
     issues: list[str] = []
-    eligible = eligible_items(step, actor, ctx, member)
     allowed_targets = {player.player_id for player in ctx.targets_for(actor)}
     available = set(ctx.available_item_ids)
 
@@ -719,39 +758,46 @@ def random_fill(
     if step.action == "assign":
         return _random_assignment(step, actor, items, ctx, chooser)
     filled = [dict(item) for item in items]
-    eligible = eligible_items(step, actor, ctx, member)
-
-    while len(filled) < step.count:
-        candidates = _fill_candidates(step, actor, ctx, filled, eligible, chooser, member)
-        if not candidates:
+    if len(filled) >= step.count:
+        return filled
+    # One pass over one shuffled order is as random as a new draw per item: what a limit rules out stays out.
+    for option in _fill_options(step, actor, ctx, filled, chooser, member):
+        filled.append(option)
+        if len(filled) == step.count:
             break
-        filled.append(chooser.choice(candidates))
     return filled
 
 
-def _fill_candidates(
+def _fill_options(
     step: ResolvedStep,
     actor: int | None,
     ctx: RuntimeCtx,
     filled: list[dict[str, Any]],
-    eligible: EligibleSet,
     chooser: Random,
     member: int | None,
-) -> list[dict[str, Any]]:
-    """Every single addition that leaves the draft valid, shuffled."""
+) -> Iterator[dict[str, Any]]:
+    """Additions that leave the draft ``filled`` valid, shuffled, each item once. The caller may grow ``filled`` with
+    what it is given: the next ones are judged against it."""
+    eligible = eligible_items(step, actor, ctx, member)
     used = {int(item["item_id"]) for item in filled}
-    options: list[dict[str, Any]] = []
-    if step.target is None:
-        options = [
-            {"item_id": item_id, "target_player_id": None} for item_id in eligible.item_ids if item_id not in used
-        ]
-    else:
-        for player_id, item_ids in (eligible.by_target or {}).items():
-            options.extend(
-                {"item_id": item_id, "target_player_id": player_id} for item_id in item_ids if item_id not in used
-            )
+    options: list[tuple[int, int | None]] = (
+        [(item_id, None) for item_id in eligible.item_ids]
+        if step.target is None
+        else [(item_id, player_id) for player_id, items in (eligible.by_target or {}).items() for item_id in items]
+    )
     chooser.shuffle(options)
-    return [option for option in options if not validate_items(step, actor, [*filled, option], ctx, member=member)]
+    # Eligible and unused, an option can only break a limit per group or per player: a verdict covers both.
+    spent: set[tuple[str | None, int | None]] = set()
+    for item_id, player_id in options:
+        key = ctx.group_of(item_id), player_id
+        if item_id in used or key in spent:
+            continue
+        option = {"item_id": item_id, "target_player_id": player_id}
+        if _draft_issues(step, actor, [*filled, option], ctx, eligible, final=False, member=member):
+            spent.add(key)
+            continue
+        yield option
+        used.add(item_id)
 
 
 def _random_assignment(
@@ -784,12 +830,7 @@ def fill_member_answers(
     seats = list(owing)
     chooser.shuffle(seats)
     options = {
-        index: [
-            int(option["item_id"])
-            for option in _fill_candidates(
-                step, actor, ctx, [], eligible_items(step, actor, ctx, member), chooser, member
-            )
-        ]
+        index: [int(option["item_id"]) for option in _fill_options(step, actor, ctx, [], chooser, member)]
         for index, (actor, member) in enumerate(seats)
     }
     heroes = {seats[index]: hero for hero, index in _matching(options).items()}

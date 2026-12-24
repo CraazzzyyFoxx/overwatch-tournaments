@@ -1,10 +1,8 @@
-"""Presets, catalog and series preview.
+"""Presets, catalog and the size a map-by-map pool needs.
 
-A preset that does not validate is a broken button in the constructor, and the
-preview numbers are what an organizer reads before committing to a format.
+A preset that does not validate is a broken button in the constructor.
 """
 
-from functools import partial
 from unittest.mock import patch
 
 import pytest
@@ -15,14 +13,6 @@ from shared.domain import pick_ban_rules as pbr
 #: Overwatch's own hero presets, by id: they live in its module, not in core.
 OVERWATCH = {preset.id: preset for preset in pbr.presets_for("overwatch") if preset.kind == "hero"}
 ANTI = OVERWATCH["hero_anti_one_trick"].ruleset
-HERO_POOL = {"tank": 13, "damage": 20, "support": 15}
-preview_series = partial(pbr.preview_series, discipline="overwatch")
-
-
-def _mix_only(preset: pbr.Preset) -> bool:
-    return any(
-        step.member is not None or step.action == "assign" for phase in preset.ruleset.phases for step in phase.steps
-    )
 
 
 def test_every_preset_validates_clean_for_its_kind_and_modes_in_its_discipline():
@@ -34,7 +24,7 @@ def test_every_preset_validates_clean_for_its_kind_and_modes_in_its_discipline()
                     kind=preset.kind,
                     mode=mode,
                     discipline=code,
-                    owner="mix" if _mix_only(preset) else "tournament",
+                    owner="mix" if preset.mix_only else "tournament",
                 )
                 assert [issue.to_json() for issue in issues if issue.severity == "error"] == []
 
@@ -46,7 +36,7 @@ def test_the_overwatch_presets_are_the_documented_six_then_the_generic_three():
         "hero_blind_2",
         "hero_role_bans",
         "hero_anti_one_trick",
-        "map_veto_loser_new_mode",
+        "map_loser_new_mode",
         "map_bracket",
         "map_slot_veto",
         "map_by_map",
@@ -142,7 +132,7 @@ def test_catalog_groups_are_what_the_caller_resolved_never_a_built_in_class_list
 def test_catalog_presets_are_the_disciplines_own_plus_the_generic_ones():
     overwatch = [preset["id"] for preset in pbr.catalog(discipline="overwatch")["presets"]]
     lol = [preset["id"] for preset in pbr.catalog(discipline="lol")["presets"]]
-    assert overwatch == [*OVERWATCH, "map_veto_loser_new_mode", "map_bracket", "map_slot_veto", "map_by_map"]
+    assert overwatch == [*OVERWATCH, "map_loser_new_mode", "map_bracket", "map_slot_veto", "map_by_map"]
     assert not {preset_id for preset_id in lol if preset_id.startswith("hero_")}
     assert {"map_bracket", "map_slot_veto", "map_by_map"} <= set(lol)
 
@@ -270,7 +260,18 @@ def test_the_mix_pick_presets_play_their_documented_orders() -> None:
         ("ban", "first", None),
         *(("pick", actors, "next") for actors in snake[6:]),
     ]
-    assert not any(_mix_only(preset) for preset in pbr.presets_for("overwatch"))
+
+
+def test_only_the_presets_whose_players_pick_heroes_are_mix_only() -> None:
+    flagged = {
+        code: {preset["id"] for preset in pbr.catalog(discipline=code)["presets"] if preset["mix_only"]}
+        for code in ("overwatch", "lol", "deadlock")
+    }
+    assert flagged == {
+        "overwatch": set(),
+        "lol": {"lol_draft", "lol_captains"},
+        "deadlock": {"deadlock_bans_pick", "deadlock_bans_pick_turns", "deadlock_two_phase_draft"},
+    }
 
 
 def test_a_mix_plays_the_pick_presets_and_a_tournament_may_not() -> None:
@@ -287,158 +288,16 @@ def test_a_mix_plays_the_pick_presets_and_a_tournament_may_not() -> None:
         assert "mix_only" in {issue.code for issue in issues if issue.severity == "error"}
 
 
-# ── preview ─────────────────────────────────────────────────────────────────
-
-
-def test_preview_counts_the_anti_one_trick_ban_pressure():
-    preview = preview_series(ANTI, kind="hero", mode="pool", best_of=5, pool_groups=HERO_POOL)
-    assert [row["map_index"] for row in preview["maps"]] == [1, 2, 3, 4, 5]
-    assert [row["phase_id"] for row in preview["maps"]] == ["map1", "map2plus", "map2plus", "map2plus", "map2plus"]
-    assert [row["max_new_bans"] for row in preview["maps"]] == [4, 10, 10, 10, 10]
-    # Map 1's bans expire after their map; map N carries map N-1's ten.
-    assert [row["max_active_bans"] for row in preview["maps"]] == [4, 10, 20, 20, 20]
-
-
-def test_preview_reports_the_worst_case_per_role():
-    preview = preview_series(ANTI, kind="hero", mode="pool", best_of=2, pool_groups=HERO_POOL)
-    assert preview["maps"][0]["worst_case_remaining"] == {"tank": 9, "damage": 16, "support": 11}
-    assert preview["maps"][1]["worst_case_remaining"] == {"tank": 3, "damage": 10, "support": 5}
-
-
-def test_preview_warns_once_per_group_when_a_role_can_be_wiped_out():
-    preview = preview_series(ANTI, kind="hero", mode="pool", best_of=5, pool_groups={"tank": 6, "damage": 30})
-    codes = [(issue["code"], issue["severity"]) for issue in preview["issues"]]
-    assert codes == [("group_nearly_exhausted", "warning")]
-    assert "tank" in preview["issues"][0]["message"]
-
-
-def test_a_max_per_group_cap_bounds_the_worst_case():
-    ruleset = OVERWATCH["hero_role_bans"].ruleset
-    preview = preview_series(ruleset, kind="hero", mode="pool", best_of=1, pool_groups=HERO_POOL)
-    # 3 blind bans per side, but at most one per role each: 2 per role, not 6.
-    assert preview["maps"][0]["worst_case_remaining"] == {"tank": 11, "damage": 18, "support": 13}
-
-
-#: The 2026-10-03 roster shape: one tank, two damage, two support per team.
-ROSTER = {"tank": 1, "damage": 2, "support": 2}
-TOURNAMENT_POOL = {"tank": 13, "damage": 19, "support": 12}
-
-
-def test_roster_slots_bound_a_per_player_ban_step():
-    """Five bans per side, but one per opponent player and each matching that
-    player's role: a role absorbs at most as many bans as the team fields."""
-    preview = preview_series(
-        ANTI, kind="hero", mode="pool", best_of=5, pool_groups=TOURNAMENT_POOL, roster_slots=ROSTER
-    )
-    assert preview["maps"][2]["worst_case_remaining"] == {"tank": 9, "damage": 11, "support": 4}
-    assert [row["max_active_bans"] for row in preview["maps"]] == [4, 10, 20, 20, 20]
-    assert preview["issues"] == []
-
-
-def test_without_roster_slots_the_worst_case_stays_pessimistic():
-    preview = preview_series(ANTI, kind="hero", best_of=5, pool_groups=TOURNAMENT_POOL)
-    assert preview["maps"][2]["worst_case_remaining"] == {"tank": 0, "damage": 0, "support": 0}
-    assert [issue["code"] for issue in preview["issues"]] == ["group_nearly_exhausted"] * 3
-
-
-def test_roster_slots_only_bound_a_role_matched_one_per_target_step():
-    """Map 1 bans any hero from anyone: the roster says nothing about it."""
-    preview = preview_series(ANTI, kind="hero", best_of=1, pool_groups=TOURNAMENT_POOL, roster_slots=ROSTER)
-    # 2 blind bans per side, all four of which could be tanks.
-    assert preview["maps"][0]["worst_case_remaining"]["tank"] == 9
-
-
-def test_flex_players_widen_every_roles_ceiling():
-    preview = preview_series(
-        ANTI,
-        kind="hero",
-        best_of=3,
-        pool_groups=TOURNAMENT_POOL,
-        roster_slots={"tank": 1, "damage": 2, "support": 1, "flex": 1},
-    )
-    # The flex player can be banned any hero, so the tank ceiling is 1 + 1 per
-    # side across the two active maps: 13 - (2 + 2) * 2 = 5.
-    assert preview["maps"][2]["worst_case_remaining"]["tank"] == 5
-
-
-def test_roster_keys_are_case_insensitive_and_extra_roles_are_ignored():
-    lenient = preview_series(
-        ANTI,
-        kind="hero",
-        best_of=5,
-        pool_groups=TOURNAMENT_POOL,
-        roster_slots={"Tank": 1, "DAMAGE": 2, "support": 2, "coach": 3, "bench": 0},
-    )
-    strict = preview_series(ANTI, kind="hero", best_of=5, pool_groups=TOURNAMENT_POOL, roster_slots=ROSTER)
-    assert lenient["maps"] == strict["maps"]
-
-
-def test_preview_resolves_a_generated_map_series():
-    preview = preview_series(
-        pbr.GENERIC_PRESETS_BY_ID["map_bracket"].ruleset,
-        kind="map",
-        mode="pool",
-        best_of=3,
-        pool_groups={"control": 7},
-    )
-    (row,) = preview["maps"]
-    assert [step["action"] for step in row["steps"]] == ["ban", "ban", "pick", "pick", "decider"]
-    assert row["worst_case_remaining"] is None
-
-
-def test_the_pool_size_is_its_own_input_not_the_sum_of_the_groups():
-    # A game whose maps have no gamemode has no groups: seven ungrouped maps are still a seven-map pool.
-    ruleset = pbr.GENERIC_PRESETS_BY_ID["map_bracket"].ruleset
-    sized = preview_series(ruleset, kind="map", mode="pool", best_of=3, pool_groups={}, pool_size=7)
-    unsized = preview_series(ruleset, kind="map", mode="pool", best_of=3, pool_groups={})
-    actions = [step["action"] for step in sized["maps"][0]["steps"]]
-    assert actions == ["ban", "ban", "pick", "pick", "decider"]
-    assert sized["maps"][0]["steps"] != unsized["maps"][0]["steps"]
-
-
-def test_preview_refuses_to_guess_at_a_broken_ruleset():
-    preview = preview_series({"version": 2, "phases": []}, kind="hero", best_of=3)
-    assert preview["maps"] == []
-    assert [issue["code"] for issue in preview["issues"]] == ["phases_empty"]
-
-
-def test_preview_reports_a_map_no_phase_covers():
-    ruleset = pbr.parse_ruleset(
-        {
-            "version": 2,
-            "phases": [
-                {
-                    "id": "only1",
-                    "when": {"type": "map_index", "params": {"op": "==", "value": 1}},
-                    "steps": [{"id": "b", "action": "ban", "actors": "both", "count": 1}],
-                }
-            ],
-        }
-    )
-    preview = preview_series(ruleset, kind="hero", best_of=3, pool_groups=HERO_POOL)
-    assert [row["phase_id"] for row in preview["maps"]] == ["only1", None, None]
-    assert [row["steps"] for row in preview["maps"][1:]] == [[], []]
-
-
-@pytest.mark.parametrize("best_of", [1, 2, 3, 5])
-def test_preview_covers_every_supported_series_length(best_of):
-    preview = preview_series(ANTI, kind="hero", best_of=best_of, pool_groups=HERO_POOL)
-    assert len(preview["maps"]) == best_of
-
+# ── a map-by-map pool against the series ────────────────────────────────────
 
 MAP_BY_MAP = pbr.GENERIC_PRESETS_BY_ID["map_by_map"].ruleset
 
 
 def test_a_progressive_pool_spends_one_map_per_game_plus_the_series_bans():
     # Bo3 on 5 maps: two series bans + the first pick, then one pick each from what is left (3 left, 2 left).
-    fits = preview_series(MAP_BY_MAP, kind="map", mode="progressive", best_of=3, pool_size=5)
-    assert [row["phase_id"] for row in fits["maps"]] == ["first_map", "next_maps", "next_maps"]
-    assert fits["issues"] == []
-
+    assert pbr.first_unserved_map(MAP_BY_MAP, pool_size=5, best_of=3) is None
     # Bo5 on 5 maps: map 4 has 5 - 2 series bans - 3 played = no map left to pick.
-    short = preview_series(MAP_BY_MAP, kind="map", mode="progressive", best_of=5, pool_size=5)
-    assert [(issue["code"], issue["severity"]) for issue in short["issues"]] == [("pool_exhausted", "error")]
-    assert "map 4" in short["issues"][0]["message"]
+    assert pbr.first_unserved_map(MAP_BY_MAP, pool_size=5, best_of=5) == (4, 1, 0)
 
 
 def test_the_marvel_rivals_preset_is_the_mrc_ban_and_lock_order_rotating_to_the_winner():
