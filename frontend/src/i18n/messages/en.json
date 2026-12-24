@@ -7308,7 +7308,7 @@
     "viewingScope": "Viewing scope",
     "entityCommunity": "This page's community: {name}",
     "openWorkspace": "Open community page",
-    "platformCommunities": "All communities on Kacheli",
+    "platformCommunities": "Kacheli communities",
     "activeEvents": {
       "title": "Active events",
       "trigger": "Active events: {count}",
