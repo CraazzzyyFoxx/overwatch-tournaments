@@ -198,7 +198,7 @@ docker exec -i owt-postgres-1 pg_restore -U owt -d owt --no-owner --no-acl < <du
 ## Files in S3
 
 Anyone may read `avatars/*`, `assets/*` and `cast/*` by address: the pictures and fonts of pages. Everything else (`logs/`,
-`stats/`, `registration-notes/`, `answers/`, `teams/`) opens only with the key. The bucket policy says so; to set it again:
+`stats/`, `registration-notes/`) opens only with the key. The bucket policy says so; to set it again:
 
 ```bash
 docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc \
@@ -208,9 +208,13 @@ docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc \
 - A new public folder goes into that script, then the script is run.
 - An object is also readable when its own ACL says so, whatever the policy is. `put_object(public=True)` sets one: keep it
   for the three folders above.
-- nginx keeps an answer from `/media/` for an hour, so a file closed later may be served from its cache until then.
+- nginx keeps a copy of a file from `/media/` for up to 30 days. After the first hour the next request still gets the old
+  copy while nginx asks S3 again, so after closing a file delete its copy from the `media` cache as well. DDoS-Guard in
+  front of nginx holds its own copy for up to an hour (`ddg-cache-status: HIT`).
 - Before 2026-12-24 the production policy opened the whole bucket, and 214 logs had a public ACL of their own. The old
   policy is in `/root/backups/s3-policy-before-20261224.json`.
+- `answers/` and `teams/`, old exports that no code read, were deleted on 2026-12-25. The copy, with a manifest of
+  checksums, is `/root/backups/s3-answers-teams-20261225.tar.gz`.
 
 ## Minor upgrades of PostgreSQL
 
