@@ -88,7 +88,10 @@ player-facing subset see [`../frontend/src/i18n/GLOSSARY.md`](../frontend/src/i1
 | **Catalog entity** | A character, map or mode of one discipline in `catalog.entity`; a map's parent (`parent_id`) is the mode it belongs to, if any, and a character's class is `attrs.class`. A played match's mode is its own (`stats.match.mode_entity_id`, `encounter.game.mode_id`), never read from the map: one map can host several modes (Deadlock's Midtown). |
 | **Kind** | The core's catalog vocabulary: `character` / `map` / `mode`. A module declares which kinds it has and only labels them — for example, "Hero" or "Champion" for `character`. |
 | **Map pool** | The set of maps available to a stage or round. A game that declares the `mode` kind may also name modes in the shared pool: a match of another mode is refused (`mode_not_in_pool`), and rooms veto the maps only. |
-| **Map veto / pick-ban** | The pick and ban sequence that reduces a pool to the maps actually played, driven by a `map_veto_config`. |
+| **Map veto / pick-ban** | The pick and ban sequence that reduces a pool to the maps actually played, driven by a `pick_ban_config`. Hero bans run on the same engine. Organizers set both on the **Maps and bans** page. |
+| **Rules template** | A `pick_ban_config` row with rules but no pool. It opens no room, and the cascade passes it for a wider row with a pool. |
+| **Closed row** | A `pick_ban_config` row with no phases and no pool: nothing is picked there on purpose. The cascade stops at it. |
+| **Trial match** | A match the organizer plays for both teams on unsaved rules. It lives in memory: no clock, no dispute, nothing saved. |
 | **Reserve map** | The map held back for a tie. |
 | **Match log** | An Overwatch log file uploaded by an organizer or through the Discord bot, parsed by `stats-service` into matches, per-round statistics, kill feed, and assists. |
 | **Ingest job** | `stats.ingest_job`: actual content hash, exact stored raw reference, optional binding hints and parse lifecycle. `awaiting_link` means valid input still lacks an accepted game binding (no unique game proven by the participants' rosters); it is not a completed match and wrote nothing. An administrator binds it with a complete team map, or replays a `done` job with an explicit reparse that names the observation revision seen. |
