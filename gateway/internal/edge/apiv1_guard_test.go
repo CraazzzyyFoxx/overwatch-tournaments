@@ -125,6 +125,10 @@ func buildGuardedMux(t *testing.T) *http.ServeMux {
 	// stream-svc: the repoll route nests under the read route's {tournament_id}.
 	d.Register(mux, stream.PublicRoutes)
 	d.Register(mux, stream.AdminRoutes)
+	d.Register(mux, stream.CastPublicRoutes)
+	d.Register(mux, stream.CastAdminRoutes)
+	sbin := stream.NewBinary(errCaller{}, anonymous, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	mux.HandleFunc("POST /api/v1/streams/cast/{workspace_id}/assets", sbin.CastAssetUpload)
 	// identity-svc: the rbac users/{user_id} vs users/assign-role patterns are
 	// what would conflict under ServeMux.
 	h := identity.NewHandler(errCaller{}, slog.New(slog.NewTextHandler(io.Discard, nil)))

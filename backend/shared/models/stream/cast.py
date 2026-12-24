@@ -1,0 +1,125 @@
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, text
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from shared.core import db
+
+__all__ = ("CastAsset", "CastMatch", "CastState", "CastStyle", "CastTournamentStyle")
+
+
+class CastState(db.TimeStampIntegerMixin):
+    """The one broadcast a community runs: what its OBS scenes show right now.
+
+    One row per workspace, created by the first press in the panel or the first
+    style, and never deleted. Every write takes the row ``FOR UPDATE`` and bumps ``revision``:
+    a client keeps the state with the highest revision, whatever order the read
+    and the realtime event arrive in.
+    """
+
+    __tablename__ = "cast_state"
+    __table_args__ = ({"schema": "stream"},)
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id", ondelete="CASCADE"), unique=True)
+    tournament_id: Mapped[int | None] = mapped_column(
+        ForeignKey("tournament.tournament.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: The match on air.
+    encounter_id: Mapped[int | None] = mapped_column(
+        ForeignKey("encounter.encounter.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: The match the caster picked to show next; its teams were told to wait.
+    next_encounter_id: Mapped[int | None] = mapped_column(
+        ForeignKey("encounter.encounter.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    #: The last scene the panel asked OBS for (``CastSceneKey``). What OBS shows lives in Redis, not here.
+    scene: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    #: Bumped by every scene button, so asking for the same scene twice is still a command.
+    scene_command: Mapped[int] = mapped_column(Integer(), server_default="0", default=0)
+    scene_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True), nullable=True)
+    #: End of the break the pause scene counts down to.
+    pause_until: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True), nullable=True)
+    #: The caster put the second team on the left.
+    swapped: Mapped[bool] = mapped_column(Boolean(), server_default="false", default=False)
+    #: ``{"<map position>": <tournament team id>}``: maps the caster scored before the captains confirmed them.
+    #: Shown only until the official result of that map exists. JSONB does not track mutation: always reassign.
+    marks: Mapped[dict[str, int]] = mapped_column(JSONB(), server_default=text("'{}'::jsonb"), default=dict)
+    revision: Mapped[int] = mapped_column(Integer(), server_default="0", default=0)
+
+
+class CastMatch(db.TimeStampIntegerMixin):
+    """Which match was on air and when: the log stream timestamps will be cut from."""
+
+    __tablename__ = "cast_match"
+    __table_args__ = (
+        Index("ix_stream_cast_match_tournament_started", "tournament_id", "started_at"),
+        # At most one match on air per community, whatever two panels do at once.
+        Index(
+            "uq_stream_cast_match_on_air",
+            "workspace_id",
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+        ),
+        {"schema": "stream"},
+    )
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id", ondelete="CASCADE"), index=True)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournament.tournament.id", ondelete="CASCADE"))
+    encounter_id: Mapped[int] = mapped_column(ForeignKey("encounter.encounter.id", ondelete="CASCADE"), index=True)
+    started_at: Mapped[datetime] = mapped_column(db.DateTime(timezone=True))
+    ended_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True), nullable=True)
+
+
+class CastStyle(db.TimeStampIntegerMixin):
+    """A community's own look for all five scenes, drawn in the editor.
+
+    ``document`` is a ``CastStyleDocument`` (stream-service ``schemas/cast_style.py``),
+    validated on write and stored whole. The platform's default look is not a
+    row: a tournament without a style renders the frontend's template.
+    """
+
+    __tablename__ = "cast_style"
+    __table_args__ = ({"schema": "stream"},)
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    document: Mapped[dict[str, Any]] = mapped_column(JSONB())
+    #: Optimistic lock of the editor, and what tells an open scene its style changed.
+    revision: Mapped[int] = mapped_column(Integer(), server_default="1", default=1)
+
+
+class CastTournamentStyle(db.TimeStampIntegerMixin):
+    """The style an organizer chose for one tournament.
+
+    No row means "as in the previous tournament"; a row with ``style_id`` NULL
+    means the platform's template was chosen on purpose.
+    """
+
+    __tablename__ = "cast_tournament_style"
+    __table_args__ = ({"schema": "stream"},)
+
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournament.tournament.id", ondelete="CASCADE"), unique=True)
+    style_id: Mapped[int | None] = mapped_column(
+        ForeignKey("stream.cast_style.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+
+
+class CastAsset(db.TimeStampIntegerMixin):
+    """A picture, a loop or a font a community uploaded for its styles."""
+
+    __tablename__ = "cast_asset"
+    __table_args__ = (
+        CheckConstraint("kind IN ('image', 'video', 'font')", name="ck_stream_cast_asset_kind"),
+        {"schema": "stream"},
+    )
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(8))
+    #: The uploaded file's name, shown in the editor's library.
+    name: Mapped[str] = mapped_column(String(200))
+    #: S3 key; the public URL is built on read (the public base may move).
+    key: Mapped[str] = mapped_column(String(300))
+    content_type: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer())

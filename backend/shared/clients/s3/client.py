@@ -145,6 +145,7 @@ class S3Client:
         content_type: str = "application/octet-stream",
         *,
         public: bool = False,
+        cache_control: str | None = None,
     ) -> bool:
         try:
             async with self._client() as client:
@@ -156,6 +157,8 @@ class S3Client:
                 }
                 if public:
                     kwargs["ACL"] = "public-read"
+                if cache_control is not None:
+                    kwargs["CacheControl"] = cache_control
                 await client.put_object(**kwargs)
                 logger.info(f"Uploaded object '{key}'")
                 return True

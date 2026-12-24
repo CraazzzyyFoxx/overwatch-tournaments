@@ -2,7 +2,7 @@
 (real-DB integration; mirrors the DB-skip pattern in
 ``test_token_workspace_membership.py``).
 
-System roles (owner/admin/host/member/player) are created lazily by
+System roles (owner/admin/referee/host/caster/player) are created lazily by
 add_member/grant/registration -- never on workspace creation alone. A
 workspace that has not exercised one of those paths since a new system role
 landed in the catalog would otherwise show a stale role list: the admin

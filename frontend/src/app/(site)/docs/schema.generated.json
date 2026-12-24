@@ -1,6 +1,6 @@
 {
   "_generated_by": "backend/scripts/export_erd.py -- do not edit by hand",
-  "alembic_head": "remind02",
+  "alembic_head": "cast01",
   "packages": [
     {
       "key": "achievements",
@@ -900,11 +900,16 @@
     },
     {
       "key": "stream",
-      "mermaid": "erDiagram\n    STREAM_SESSION {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint tournament_id FK\n        bigint user_id FK\n        varchar(64) channel\n        varchar(32) broadcaster_id\n        varchar(32) stream_id\n        timestamptz started_at\n        timestamptz last_seen_at\n        varchar(32) vod_id \"nullable\"\n        timestamptz vod_checked_at \"nullable\"\n        timestamptz vod_gone_at \"nullable\"\n    }\n\n    PLAYERS_USER ||--o{ STREAM_SESSION : \"user_id\"\n    TOURNAMENT_TOURNAMENT ||--o{ STREAM_SESSION : \"tournament_id\"",
+      "mermaid": "erDiagram\n    STREAM_CAST_ASSET {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint workspace_id FK\n        varchar(8) kind\n        varchar(200) name\n        varchar(300) key\n        varchar(64) content_type\n        int size_bytes\n    }\n    STREAM_CAST_MATCH {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint workspace_id FK\n        bigint tournament_id FK\n        bigint encounter_id FK\n        timestamptz started_at\n        timestamptz ended_at \"nullable\"\n    }\n    STREAM_CAST_STATE {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint workspace_id FK,UK\n        bigint tournament_id FK \"nullable\"\n        bigint encounter_id FK \"nullable\"\n        bigint next_encounter_id FK \"nullable\"\n        varchar(16) scene \"nullable\"\n        int scene_command\n        timestamptz scene_at \"nullable\"\n        timestamptz pause_until \"nullable\"\n        boolean swapped\n        jsonb marks\n        int revision\n    }\n    STREAM_CAST_STYLE {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint workspace_id FK\n        varchar(80) name\n        jsonb document\n        int revision\n    }\n    STREAM_CAST_TOURNAMENT_STYLE {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint tournament_id FK,UK\n        bigint style_id FK \"nullable\"\n    }\n    STREAM_SESSION {\n        bigint id PK\n        timestamptz created_at\n        timestamptz updated_at \"nullable\"\n        bigint tournament_id FK\n        bigint user_id FK\n        varchar(64) channel\n        varchar(32) broadcaster_id\n        varchar(32) stream_id\n        timestamptz started_at\n        timestamptz last_seen_at\n        varchar(32) vod_id \"nullable\"\n        timestamptz vod_checked_at \"nullable\"\n        timestamptz vod_gone_at \"nullable\"\n    }\n\n    ENCOUNTER_ENCOUNTER |o--o{ STREAM_CAST_STATE : \"encounter_id\"\n    ENCOUNTER_ENCOUNTER |o--o{ STREAM_CAST_STATE : \"next_encounter_id\"\n    ENCOUNTER_ENCOUNTER ||--o{ STREAM_CAST_MATCH : \"encounter_id\"\n    PLAYERS_USER ||--o{ STREAM_SESSION : \"user_id\"\n    PUBLIC_WORKSPACE ||--o{ STREAM_CAST_ASSET : \"workspace_id\"\n    PUBLIC_WORKSPACE ||--o{ STREAM_CAST_MATCH : \"workspace_id\"\n    PUBLIC_WORKSPACE ||--o{ STREAM_CAST_STYLE : \"workspace_id\"\n    PUBLIC_WORKSPACE ||--o| STREAM_CAST_STATE : \"workspace_id\"\n    STREAM_CAST_STYLE |o--o{ STREAM_CAST_TOURNAMENT_STYLE : \"style_id\"\n    TOURNAMENT_TOURNAMENT |o--o{ STREAM_CAST_STATE : \"tournament_id\"\n    TOURNAMENT_TOURNAMENT ||--o{ STREAM_CAST_MATCH : \"tournament_id\"\n    TOURNAMENT_TOURNAMENT ||--o{ STREAM_SESSION : \"tournament_id\"\n    TOURNAMENT_TOURNAMENT ||--o| STREAM_CAST_TOURNAMENT_STYLE : \"tournament_id\"",
       "schemas": [
         "stream"
       ],
       "tables": [
+        "stream.cast_asset",
+        "stream.cast_match",
+        "stream.cast_state",
+        "stream.cast_style",
+        "stream.cast_tournament_style",
         "stream.session"
       ],
       "unique_keys": [

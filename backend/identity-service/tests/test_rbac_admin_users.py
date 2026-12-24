@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from shared import models
+from shared.rbac.catalog import permission_names_for_workspace_role  # noqa: E402
 from src import schemas  # noqa: E402
 from src.services.auth import auth  # noqa: E402
 from src.services.auth_users import auth_users  # noqa: E402
@@ -335,6 +336,34 @@ def test_auth_user_admin_panel_access_rejects_custom_game_grants() -> None:
     assert current_user.has_admin_panel_access(10) is False
     # The exclusion is per-resource, not a blanket kill of the non-read shortcut.
     assert current_user.has_admin_panel_access(11) is True
+
+
+def test_a_caster_is_not_staff_but_a_style_editor_enters_the_admin() -> None:
+    current_user = models.AuthUser(
+        email="caster@example.com",
+        username="caster",
+        is_active=True,
+        is_superuser=False,
+        is_verified=True,
+    )
+    caster = [
+        dict(zip(("resource", "action"), name.split("."), strict=True))
+        for name in permission_names_for_workspace_role("caster")
+    ]
+    current_user.set_rbac_cache(
+        role_names=[],
+        permissions=[],
+        workspace_rbac={
+            12: {"roles": ["caster"], "permissions": caster},
+            13: {"roles": ["designer"], "permissions": [{"resource": "cast", "action": "style"}]},
+        },
+    )
+
+    assert current_user.has_workspace_permission(12, "cast", "control") is True
+    assert current_user.has_workspace_permission(12, "cast", "style") is False
+    assert current_user.has_admin_panel_access(12) is False
+    assert current_user.is_workspace_admin(12) is False
+    assert current_user.has_admin_panel_access(13) is True
 
 
 def test_auth_user_admin_panel_access_allows_panel_roles() -> None:

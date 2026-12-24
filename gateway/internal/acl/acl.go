@@ -112,6 +112,7 @@ func New(resolver WorkspaceResolver, members MembershipChecker, vis VisibilityCh
 	r.register("draft:*:chat", r.allowDraftChat)                  // participant, or spectator when open
 	r.register("tournament:*:balancer", r.allowBalancer)          // admin tool: workspace member
 	r.register("tournament:*:streams", r.allowSpectateTournament) // public unless hidden
+	r.register("workspace:*:cast", allowCast)                     // public; must precede workspace:*:*
 	r.register("workspace:*:*", r.allowWorkspaceMember)           // workspace member
 	r.register("user:*:notifications", r.allowOwnNotifications)   // the user themself, no bypass
 	r.register("user:*:catalog-sync", r.allowOwnNotifications)    // the starter's catalog sync progress, same rule
@@ -131,6 +132,14 @@ func (r *Registry) Allow(ctx context.Context, user *auth.User, topic string) (bo
 		}
 	}
 	return false, nil
+}
+
+// allowCast gates workspace:<id>:cast, the community's broadcast state. OBS scene
+// pages connect without a login, and stream-service already leaves hidden
+// tournaments out of the events, so there is no viewer to check.
+func allowCast(_ context.Context, _ *auth.User, groups []string) (bool, error) {
+	_, err := strconv.ParseInt(groups[0], 10, 64)
+	return err == nil, nil
 }
 
 // allowSpectateTournament gates a tournament:<id>:bracket topic: public unless

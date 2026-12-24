@@ -11,6 +11,7 @@ import (
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/identity"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/openapi"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/stats"
+	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/stream"
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/tournament"
 )
 
@@ -161,7 +162,7 @@ func TestGroups_BinaryRoutesDocumentTheirWireFormat(t *testing.T) {
 		}
 	}
 	binary := concat(app.BinaryDocRoutes, balancer.BinaryPublicDocRoutes, balancer.BinaryAdminDocRoutes,
-		stats.BinaryDocRoutes, tournament.BinaryDocRoutes, avatar)
+		stats.BinaryDocRoutes, stream.BinaryDocRoutes, tournament.BinaryDocRoutes, avatar)
 	uploads := 0
 	for _, r := range binary {
 		op, ok := ops[strings.ToLower(r.Method)+" "+r.Pattern]
@@ -176,8 +177,8 @@ func TestGroups_BinaryRoutesDocumentTheirWireFormat(t *testing.T) {
 			}
 		}
 	}
-	if uploads != 12 {
-		t.Errorf("checked %d uploads, want the 12 bespoke multipart routes", uploads)
+	if uploads != 13 {
+		t.Errorf("checked %d uploads, want the 13 bespoke multipart routes", uploads)
 	}
 	log := ops["get /api/v1/matches/{match_id}/log"].Responses["200"].Content
 	if _, ok := log["application/octet-stream"]; !ok || len(log) != 1 {

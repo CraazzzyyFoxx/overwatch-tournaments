@@ -463,6 +463,29 @@ func TestAllow_WorkspaceMember(t *testing.T) {
 	}
 }
 
+// OBS scene pages follow the broadcast without a login. Only that one topic of a
+// workspace is public: everything next to it stays members-only or unknown.
+func TestAllow_CastIsTheOnlyPublicWorkspaceTopic(t *testing.T) {
+	for _, user := range []*auth.User{nil, {ID: 7}} { // anonymous, signed in but not a member
+		for topic, want := range map[string]bool{
+			"workspace:5:cast":          true,
+			"workspace:5:invalidation":  false,
+			"workspace:5:casts":         false,
+			"workspace:5:cast:anything": false,
+			"workspace:5":               false,
+			"workspace:*":               false,
+			"workspace:*:cast":          false,
+			"workspace::cast":           false,
+			"tournament:5:cast":         false,
+		} {
+			r := New(fakeResolver{}, &fakeMembers{}, fakeVis{})
+			if ok, err := r.Allow(context.Background(), user, topic); err != nil || ok != want {
+				t.Errorf("Allow(%+v, %q) = %v (err=%v), want %v", user, topic, ok, err, want)
+			}
+		}
+	}
+}
+
 // user:<id>:notifications is the personal inbox signal. It is the one topic
 // with NO superuser bypass: nobody needs to read someone else's inbox, and a
 // rule with no exception cannot be widened by accident later.

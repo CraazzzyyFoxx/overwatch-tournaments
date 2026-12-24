@@ -39,6 +39,7 @@ type RouteSpec struct {
 	Auth            AuthMode      // identity requirement
 	Success         int           // success HTTP status (0 -> 200)
 	Timeout         time.Duration // per-route RPC timeout (0 -> the 120s edge default)
+	MaxBody         int64         // JSON body cap in bytes (0 -> the 12 MiB edge default)
 	Media           Media         // documentation only: the non-JSON wire format of a bespoke handler
 }
 
@@ -56,6 +57,16 @@ func (s RouteSpec) successStatus() int {
 		return http.StatusOK
 	}
 	return s.Success
+}
+
+// bodyLimit returns the JSON body cap for this route: the per-route override
+// when set, otherwise the edge default. The whole body is relayed to the worker
+// before it can validate anything, so a route with small bodies caps them here.
+func (s RouteSpec) bodyLimit() int64 {
+	if s.MaxBody <= 0 {
+		return maxBody
+	}
+	return s.MaxBody
 }
 
 // callTimeout returns the RPC timeout for this route: the per-route override

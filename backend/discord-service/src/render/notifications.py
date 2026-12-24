@@ -68,6 +68,7 @@ _COLORS: dict[str, int] = {
     "registration.opened": TEAL,
     "check_in.opened": AMBER,
     "encounter.scheduled": BLUE,
+    "encounter.on_air": AMBER,
     "predictions.opened": TEAL,
     "mix.ban_room_opened": AMBER,
     "mix.draft_started": AMBER,
@@ -138,6 +139,7 @@ _TEAM_SEPARATORS: dict[str, dict[str, str]] = {
     "encounter.dispute_review": {"ru": " и ", "en": " and "},
     "encounter.scheduled": {"ru": " — ", "en": " vs "},
     "encounter.soon": {"ru": " — ", "en": " vs "},
+    "encounter.on_air": {"ru": " — ", "en": " vs "},
 }
 
 #: ``encounter.dispute_review`` carries ``position=0`` for a series-level
@@ -234,6 +236,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "favorite.playing": ("{favorites} на {tournament_name}", "{players}", ()),
         "favorite.live": ("{favorites} с {tournament_name}", "{players}", ()),
         "favorite.placed": ("{favorites} на {tournament_name}", "{players}", ()),
+        "encounter.on_air": (
+            "Ваш матч покажут в эфире",
+            "{teams} на **{tournament_name}**. Дождитесь кастера в лобби, потом начинайте карту.",
+            (),
+        ),
         "predictions.opened": (
             "Прогнозы открыты",
             "Угадайте призёров **{tournament_name}**, пока не начался первый матч.",
@@ -318,6 +325,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "favorite.playing": ("{favorites} at {tournament_name}", "{players}", ()),
         "favorite.live": ("{favorites} from {tournament_name}", "{players}", ()),
         "favorite.placed": ("{favorites} at {tournament_name}", "{players}", ()),
+        "encounter.on_air": (
+            "Your match will be on stream",
+            "{teams} in **{tournament_name}**. Wait for the caster in the lobby, then start the map.",
+            (),
+        ),
         "predictions.opened": (
             "Predictions opened",
             "Predict the top teams of **{tournament_name}** before the first match starts.",
@@ -354,6 +366,7 @@ _HEADING_EMOJI: dict[str, str] = {
     "registration.opened": "join",
     "check_in.opened": "clock",
     "encounter.scheduled": "vs",
+    "encounter.on_air": "live",
     "predictions.opened": "trophy",
     "mix.ban_room_opened": "lock",
     "mix.draft_started": "players",
@@ -449,7 +462,13 @@ _PARTICIPANTS_KINDS = frozenset(
     }
 )
 _PREGAME_KINDS = frozenset(
-    {"encounter.report_disputed", "encounter.dispute_review", "encounter.scheduled", "encounter.soon"}
+    {
+        "encounter.report_disputed",
+        "encounter.dispute_review",
+        "encounter.scheduled",
+        "encounter.soon",
+        "encounter.on_air",
+    }
 )
 _FAVORITE_KINDS = frozenset({"favorite.registered", "favorite.playing", "favorite.live", "favorite.placed"})
 _TOURNAMENT_KINDS = _FAVORITE_KINDS | {

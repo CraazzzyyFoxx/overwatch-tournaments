@@ -4,7 +4,8 @@
 //
 // The whole /api/v1/streams/* namespace is typed RPC — there is no HTTP
 // stream-service to proxy to; unmatched paths get the REST mux's 404 catch-all
-// in cmd/gateway/main.go.
+// in cmd/gateway/main.go. The one route the tables cannot serve is the multipart
+// upload of a broadcast scene file (binary.go).
 package stream
 
 import (
@@ -13,7 +14,7 @@ import (
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 )
 
-// publicReadTimeout bounds the spectator read's RPC. It is a Redis hash read
+// publicReadTimeout bounds the public routes' RPC. The spectator read is a Redis hash read
 // plus two queries, so the 120s edge default (reserved for writes, imports and
 // exports) only means one thing here: during a burst each shed-adjacent call
 // pins one of the queue's 64 in-flight slots — and one x-deadline-ms worth of
@@ -51,4 +52,48 @@ var AdminRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/streams/health", Queue: "rpc.stream.health", Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/streams/health/ticks", Queue: "rpc.stream.ticks", Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/streams/tournament/{tournament_id}/repoll", Queue: "rpc.stream.repoll", Path: []string{"tournament_id"}, Query: []string{"workspace_id"}, Auth: edge.AuthRequired, Success: 202},
+}
+
+const (
+	// maxCastBody bounds the scene report, the panel's command and the style
+	// choice: a handful of short fields each.
+	maxCastBody = 4 << 10
+	// maxCastStyleBody leaves room for the 256 KB document the worker accepts, so
+	// its own error still answers a slightly larger one.
+	maxCastStyleBody = 512 << 10
+)
+
+// CastPublicRoutes are what an OBS scene page calls: the broadcast's state, the
+// style it draws, and the page's own report about OBS. Scene links carry no
+// credential, and the handlers never look at the viewer (a hidden tournament is
+// masked for everyone), hence AuthNone. Not in PublicCacheableReads: a scene
+// re-reads right after a realtime event and must not get the copy from before it.
+var CastPublicRoutes = []edge.RouteSpec{
+	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}", Queue: "rpc.stream.cast_state", Path: []string{"workspace_id"}, Auth: edge.AuthNone, Timeout: publicReadTimeout},
+	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/style", Queue: "rpc.stream.cast_current_style", Path: []string{"workspace_id"}, Query: []string{"tournament_id"}, Auth: edge.AuthNone, Timeout: publicReadTimeout},
+	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/obs", Queue: "rpc.stream.cast_obs", Path: []string{"workspace_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthNone, Success: 204, Timeout: publicReadTimeout},
+}
+
+// CastAdminRoutes are the caster panel (cast.control) and the scene style editor
+// (cast.style); the worker checks the permission in the path's workspace. The
+// file upload is multipart (binary.go + BinaryDocRoutes).
+var CastAdminRoutes = []edge.RouteSpec{
+	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/control", Queue: "rpc.stream.cast_control", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
+	{Method: "PATCH", Pattern: "/api/v1/streams/cast/{workspace_id}/control", Queue: "rpc.stream.cast_update", Path: []string{"workspace_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthRequired},
+	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/styles", Queue: "rpc.stream.cast_styles", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/styles", Queue: "rpc.stream.cast_style_create", Path: []string{"workspace_id"}, Body: true, MaxBody: maxCastStyleBody, Auth: edge.AuthRequired, Success: 201},
+	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/styles/{style_id}", Queue: "rpc.stream.cast_style", Path: []string{"workspace_id", "style_id"}, Auth: edge.AuthRequired},
+	{Method: "PUT", Pattern: "/api/v1/streams/cast/{workspace_id}/styles/{style_id}", Queue: "rpc.stream.cast_style_update", Path: []string{"workspace_id", "style_id"}, Body: true, MaxBody: maxCastStyleBody, Auth: edge.AuthRequired},
+	{Method: "DELETE", Pattern: "/api/v1/streams/cast/{workspace_id}/styles/{style_id}", Queue: "rpc.stream.cast_style_delete", Path: []string{"workspace_id", "style_id"}, Auth: edge.AuthRequired, Success: 204},
+	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/assets", Queue: "rpc.stream.cast_assets", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
+	{Method: "DELETE", Pattern: "/api/v1/streams/cast/{workspace_id}/assets/{asset_id}", Queue: "rpc.stream.cast_asset_delete", Path: []string{"workspace_id", "asset_id"}, Auth: edge.AuthRequired, Success: 204},
+	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/tournaments/{tournament_id}/style", Queue: "rpc.stream.cast_tournament_style", Path: []string{"workspace_id", "tournament_id"}, Auth: edge.AuthRequired},
+	{Method: "PUT", Pattern: "/api/v1/streams/cast/{workspace_id}/tournaments/{tournament_id}/style", Queue: "rpc.stream.cast_tournament_style_set", Path: []string{"workspace_id", "tournament_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthRequired},
+}
+
+// BinaryDocRoutes documents the multipart upload served by binary.go.
+// Documentation-only: keep in sync with the mux.HandleFunc registration in
+// cmd/gateway/main.go.
+var BinaryDocRoutes = []edge.RouteSpec{
+	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/assets", Queue: "rpc.stream.cast_asset_upload", Path: []string{"workspace_id"}, Auth: edge.AuthRequired, Success: 201, Media: edge.Media{Files: []string{"file"}}},
 }

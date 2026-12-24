@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`remind02`** (212 revisions in `backend/migrations/versions/`).
+Alembic head: **`cast01`** (213 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3907,6 +3907,59 @@ consent each time, so a row is a fact about Twitch rather than permission to sho
 <!-- ERD:auto stream -->
 ```mermaid
 erDiagram
+    STREAM_CAST_ASSET {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint workspace_id FK
+        varchar(8) kind
+        varchar(200) name
+        varchar(300) key
+        varchar(64) content_type
+        int size_bytes
+    }
+    STREAM_CAST_MATCH {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint workspace_id FK
+        bigint tournament_id FK
+        bigint encounter_id FK
+        timestamptz started_at
+        timestamptz ended_at "nullable"
+    }
+    STREAM_CAST_STATE {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint workspace_id FK,UK
+        bigint tournament_id FK "nullable"
+        bigint encounter_id FK "nullable"
+        bigint next_encounter_id FK "nullable"
+        varchar(16) scene "nullable"
+        int scene_command
+        timestamptz scene_at "nullable"
+        timestamptz pause_until "nullable"
+        boolean swapped
+        jsonb marks
+        int revision
+    }
+    STREAM_CAST_STYLE {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint workspace_id FK
+        varchar(80) name
+        jsonb document
+        int revision
+    }
+    STREAM_CAST_TOURNAMENT_STYLE {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint tournament_id FK,UK
+        bigint style_id FK "nullable"
+    }
     STREAM_SESSION {
         bigint id PK
         timestamptz created_at
@@ -3923,8 +3976,19 @@ erDiagram
         timestamptz vod_gone_at "nullable"
     }
 
+    ENCOUNTER_ENCOUNTER |o--o{ STREAM_CAST_STATE : "encounter_id"
+    ENCOUNTER_ENCOUNTER |o--o{ STREAM_CAST_STATE : "next_encounter_id"
+    ENCOUNTER_ENCOUNTER ||--o{ STREAM_CAST_MATCH : "encounter_id"
     PLAYERS_USER ||--o{ STREAM_SESSION : "user_id"
+    PUBLIC_WORKSPACE ||--o{ STREAM_CAST_ASSET : "workspace_id"
+    PUBLIC_WORKSPACE ||--o{ STREAM_CAST_MATCH : "workspace_id"
+    PUBLIC_WORKSPACE ||--o{ STREAM_CAST_STYLE : "workspace_id"
+    PUBLIC_WORKSPACE ||--o| STREAM_CAST_STATE : "workspace_id"
+    STREAM_CAST_STYLE |o--o{ STREAM_CAST_TOURNAMENT_STYLE : "style_id"
+    TOURNAMENT_TOURNAMENT |o--o{ STREAM_CAST_STATE : "tournament_id"
+    TOURNAMENT_TOURNAMENT ||--o{ STREAM_CAST_MATCH : "tournament_id"
     TOURNAMENT_TOURNAMENT ||--o{ STREAM_SESSION : "tournament_id"
+    TOURNAMENT_TOURNAMENT ||--o| STREAM_CAST_TOURNAMENT_STYLE : "tournament_id"
 ```
 
 Composite unique keys:
