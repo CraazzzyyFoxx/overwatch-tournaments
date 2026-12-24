@@ -1,0 +1,300 @@
+A community can broadcast its tournament from OBS with ready-made scenes. The scenes take the teams, the score, the maps, the bans and the bracket from the site by themselves. This page covers setting OBS up once, running a match and giving the scenes your own look.
+
+## What you get
+
+Five scenes appear in OBS:
+
+| Scene | What is on it |
+| --- | --- |
+| **Match** | The game, with the team names, the score, the maps of the series and the bans over it. |
+| **Rosters** | The players of both teams, their roles, ranks and heroes. |
+| **Maps and bans** | Every map of the match, the bans and whose turn it is. |
+| **Bracket** | The tournament bracket, the same as on the site, with the match on air at the top. In groups and Swiss it is a table instead. |
+| **Break** | A timer and the next match. |
+
+One panel controls the scenes. Open it inside OBS, in a browser or on a phone.
+
+You can change how the scenes look. If you do not, the platform's own scenes go on air.
+
+## Who can run the broadcast
+
+The owner and the admins of the community can run it right away. Anyone else needs the **Caster** role. The owner or an admin gives it:
+
+1. In the admin, open **Members**.
+2. Find the person. If they are not on the list, press **Add member**.
+3. In the **Role** column choose **Caster**.
+
+A caster picks the tournament and the match, switches scenes and scores maps on air. They cannot change results, registrations, rosters or scene styles. The admin panel does not open for them. More about roles in [Roles and permissions](/docs/organizers/roles).
+
+To open the panel, go to the page of any tournament of the community and press **Broadcast panel**. Only people who can run the broadcast see this button.
+
+## Set up OBS once
+
+1. Open the panel in a regular browser and press **OBS setup**. Everything you need below is there.
+2. Press **Download the scene file**.
+3. In the OBS menu open **Scene Collection → Import Scene Collection** and choose this file. Then pick the new collection in the same menu. Your old scenes stay in their own collection.
+4. If you show Overwatch, move the game interface down. How to do it is described below.
+5. Add the panel to OBS. Open **Docks → Custom Browser Docks...**, type any name and paste the address from **OBS setup**.
+6. Sign in to the site inside this panel. OBS does not know that you are signed in in your regular browser.
+7. Wait about 20 seconds. **OBS is connected** appears at the top of the panel.
+8. Add your webcam and the commentators' names. These are ordinary OBS sources, put them over our scenes.
+
+Do not rename the scenes in OBS. The panel finds them by name: **Kacheli Match**, **Kacheli Rosters**, **Kacheli Maps and bans**, **Kacheli Bracket**, **Kacheli Break**.
+
+### The Overwatch interface
+
+Without this setting the player cards in Overwatch end up under our graphics. It takes one line in a file of the game, on the computer that streams.
+
+1. Close the game.
+2. Open the file `Documents\Overwatch\Settings\Settings_v0.ini`.
+3. Find the `[Render.13]` section and add this line to it:
+
+```ini
+BroadcastMarginTop = "0.500000"
+```
+
+4. Save the file and start the game.
+
+### If you build your own scenes
+
+You can add any of our scenes to your own collection.
+
+1. Add a Browser source, size 1920x1080. The addresses of the scenes are in **OBS setup**, step **If you build your own scenes**.
+2. In the source's properties choose **Advanced access to OBS**. Without it OBS does not let the panel switch scenes. In our scene file it is already chosen.
+3. Name the scene in OBS as written next to the address.
+
+The addresses never change. You do not need to set them up again for every tournament.
+
+If you need only the score or only the bracket and not a whole scene, see “One part of a scene by itself” below.
+
+## Run a match
+
+1. **Choose the tournament.** A hidden tournament is not on the list.
+2. **Choose the next match.** Rounds where matches are being played or both teams are ready come first. A match can be chosen once both teams are known.
+3. **Wait for the teams.** The line under the match says what is going on in it.
+4. **Press “Put on air”.** The scenes show this match.
+5. **Switch scenes** with the **Match**, **Rosters**, **Maps and bans**, **Bracket** and **Break** buttons. Scenes never switch by themselves.
+6. **Score maps** with **+1 map** under the team that won.
+7. **Press “End the match”.** The **Match**, **Rosters** and **Maps and bans** scenes keep the last picture until you put another match on air or change the tournament.
+
+### The “Bracket” scene
+
+The top of the scene shows the match on air. Between matches it is the next match, with no score yet. With neither, the top shows the name of the tournament.
+
+The way of the two teams through the bracket is drawn in their colours.
+
+A big bracket does not fit the screen at a size people can read. Then the scene shows the part around this match.
+
+In groups you see two tables side by side: the group of this match and the one next to it. If all groups are easy to read at once, you see all of them.
+
+### What the teams see
+
+When you choose the next match, the players of both teams get a notification. It says: “Wait for the caster in the lobby, then start the map”. The match room on the site says the same. The notification comes once per match, and only to players with an account on the site.
+
+In the bracket the match is marked **next on air**, and then **on air**.
+
+You can choose the next match in advance, while the current one is on. Open **Next match** in the panel.
+
+### The score and “+1 map”
+
+**+1 map** changes the score on air at once. You do not have to wait for the captains to send the result.
+
+When the result of the map becomes official, it replaces your mark. So the score on air always ends up the same as on the site. Your mark does not affect the bracket or the results.
+
+If you made a mistake, press **Undo**. It takes back your last mark that no official result has replaced yet.
+
+### Sides
+
+If the teams stand the other way round in the game, press **Swap sides**. The teams change places on every scene.
+
+### Break
+
+1. Choose the length of the break: 3, 5, 10, 15 or 20 minutes.
+2. Press **Break**. The scene comes on and the timer starts.
+3. To go on, press the button of another scene. **End the break** removes the timer.
+
+The scene names the next match. If that match is already on air, or the break is in the middle of a series, it names the match on air.
+
+You can end the match and put another one on air during the break, the timer keeps running. When the time is up, the scene says “Back soon”.
+
+## Make your own style
+
+A style sets the look of all five scenes. You can have as many styles as you like. The owner, the admins and anyone you gave this permission with a custom role can change them. A caster cannot.
+
+### Create a style
+
+1. In the admin, open **Settings → Broadcast styles** and press **New style**.
+2. Type a name.
+3. Choose what to start from: **The platform’s sample**, **Empty scenes** or a copy of a style you have.
+4. Press **Create**. The editor opens.
+
+The editor works only on a computer, in a window wider than 1100 pixels.
+
+### Change the scenes
+
+- Switch scenes at the top.
+- On the left, **Add** offers **Picture**, **Video**, **Text** and **Data**. The site fills data in by itself: team names, the score, bans, rosters, the bracket, sponsors.
+- Move and resize layers with the mouse. Any layer can be hidden or deleted.
+- The properties of the selected layer are on the right. With no layer selected, the scene background and the style colours are there.
+
+Team colours come from the captains' heroes by default. You can set your own instead.
+
+### Restyle the bracket
+
+On the **Bracket** scene select the layer **Bracket or table**. Its settings appear on the right:
+
+| Setting | What it changes |
+| --- | --- |
+| **Colour** | The colour of a match card. |
+| **Own picture** | Your picture under every card. |
+| **Picture on air** | A separate picture for the match on air, and between matches for the next one. Without it that match wears the colours of its teams. |
+| **Text on it** | The colour of the text on that picture. |
+| **Number strip** | The strip on the left with the number of the match. |
+| **Score background**, **Winner’s score** | The colour under a score. |
+| **Loser’s opacity, %** | How visible the team that lost is. |
+| **Bo3 line** | The line under the teams. |
+| **Lines**, **Way of the teams on air** | The lines between matches, and the way of the two teams in their colours. |
+| **Names of rounds**, **Text of the names** | The captions above the rounds. |
+
+Only pictures go under a card, a video does not. The best size is 944x336.
+
+The font, the size and the colour of the text are there too, in the **Text** block. You can upload your own font.
+
+The group table takes the card colour, the pictures, the score background, the text and the names from these settings.
+
+### Check it on a real match
+
+1. Pick a match in the list above the scene.
+2. Turn on **Long names** to see whether they fit.
+3. On the **Match** scene turn on **Game interface**. Grey blocks show where the game draws player cards.
+4. On the **Bracket** scene press **On air**, **Next match** and **No match** in turn. You see how the scene looks in each case.
+5. Press **Save**.
+
+<Callout type="warning">
+If this style is on air, viewers see the changes as soon as you save. The editor warns you about it.
+</Callout>
+
+### Files
+
+| What | Formats |
+| --- | --- |
+| Pictures | PNG, WebP, JPG, GIF |
+| Videos | WebM, played in a loop |
+| Fonts | WOFF2, TTF, OTF |
+
+One file can be up to 10 MB, all files of the community together up to 500 MB. A file that a style uses cannot be deleted. The site names the styles that use it. Take it out of them first.
+
+If a font has no Russian letters, the editor warns you. The Onest font draws those letters.
+
+### Choose a style for a tournament
+
+A new style does not go on air by itself. Choose it in the tournament.
+
+1. In the admin, open the tournament, then **Settings → Links**.
+2. In the **Broadcast in OBS** block choose the **Scene style**.
+3. Save the changes.
+
+The next tournament takes the same style, so you do not have to choose it again. This is the option **Same as the previous tournament**. If no style was ever chosen, the platform's sample is used.
+
+## One part of a scene by itself
+
+Every part of a scene has its own address: the score, a team name, the bracket. The address opens that part alone, without a background. You can lay it over your own picture in OBS.
+
+There are two places to get an address:
+
+- **In the panel.** Open **OBS setup**, step **If you need one part of a scene**. It lists every part with tournament data in the style on air.
+- **In the style editor.** Select a layer, its address is under the scene. This way you can take any layer, even a picture.
+
+How to put a part into OBS:
+
+1. Press **Copy** next to the address.
+2. Add a Browser source in OBS and paste the address.
+3. Set the width and height written next to the address.
+
+A bracket takes any size and lays itself out for it. Other parts keep their proportions and shrink or grow with the source.
+
+Good to know:
+
+- The address shows what is on air now and changes with the broadcast.
+- The look is the style of the tournament on air. Changes you have not saved are not visible there.
+- A layer hidden in the scene is still visible at its own address. So you can take a part out of the scene and place it separately.
+- Such a source does not switch scenes, and the panel does not see it. For the panel to say **OBS is connected**, OBS needs at least one whole scene of ours.
+
+### Your own CSS in OBS
+
+The style settings are usually enough. If they are not, you can change the bracket in OBS: the properties of a Browser source have a **Custom CSS** field. The names of the bracket's parts do not change:
+
+| Part | What it is |
+| --- | --- |
+| `[data-part="card"]` | A match card. The match on air has `data-air="onAir"`, the next one `data-air="nextOnAir"`. |
+| `[data-part="strip"]` | The strip with the number. |
+| `[data-part="row"]` | A team's row. `data-result` is `won`, `lost` or `open`. The two teams on air have `data-side`: `a` is left, `b` is right. |
+| `[data-part="name"]`, `[data-part="score"]` | The team's name and score. |
+| `[data-part="footer"]` | The line under the teams. |
+| `[data-part="round"]` | The name of a round. |
+| `[data-part="line"]` | A line between matches. The way of the teams on air has `data-side`. |
+
+```css
+[data-part="card"] { background: #2a1840; }
+[data-part="card"][data-air="onAir"] { border-color: #ffd23e; }
+[data-part="line"] { stroke: #ffffff; }
+```
+
+In the bracket your rules win over ours, `!important` is not needed. In the group table it is:
+
+```css
+[data-part="row"] { background: #2a1840 !important; }
+```
+
+The table has only `row`, `name`, `score` and `round`, and the rows of the two teams on air have `data-side`.
+
+## The bracket on another site
+
+You can put the bracket of a tournament on your community's site.
+
+1. Open the tournament on the site, tab **Bracket**.
+2. Press **Embed**. The owner, the admins and everyone allowed to change the tournament see this button.
+3. In the **Code for a site** block press **Copy the code**.
+4. Paste the code into the page's HTML. You can change the height in it.
+
+The **Address** is there too. It works in a Browser source in OBS.
+
+This bracket always shows the same tournament, whatever is on air. It updates by itself. The look is the style of that tournament, a new style appears within five minutes.
+
+If the bracket is larger than its frame, visitors can scroll it on the site. In OBS nobody can. For a big bracket in OBS take the address from the panel: it shows the part around the match.
+
+The names of the rounds are white by default, so nobody can read them on a light site. Give them a background in **Names of rounds** or another colour in **Text of the names**.
+
+A hidden tournament, or one of a hidden community, is not visible at this address. Stages where a lobby has more than two teams, or where players are split into new teams every round, do not have the button.
+
+## If something is off
+
+| What happened | What to do |
+| --- | --- |
+| The panel says **OBS is not connected** | Start OBS and choose the collection with the broadcast scenes. Wait 20 seconds. |
+| **OBS does not let this panel switch scenes** | Open the properties of the Browser source with our scene. Choose **Advanced access to OBS**. |
+| The panel says your OBS does not have a scene | Give the scene its old name back, or import the scene file again. |
+| The scene buttons do not work and you are live | Switch scenes in OBS itself. The score and the match in the panel keep working. |
+| **Match**, **Rosters** or **Maps and bans** is empty | Check that a match is on air and the tournament is not hidden. These scenes are empty until you put the first match on air. They are also empty after a restart of OBS when no match is on air. |
+| The game is not visible on the **Match** scene | Run the game full screen. The **Game capture** source in our scene takes only that. |
+| A part of a scene is empty at its own address | Parts of **Match**, **Rosters** and **Maps and bans** are visible while a match is on air. Check that the whole address was pasted. |
+| The bracket on your site is empty | Check that the tournament is not hidden. |
+| A match is on air and the scene is still empty | In the properties of the Browser source press **Refresh cache of current page**. |
+| The internet dropped | Do not touch anything. The last picture stays on the scene. When the connection is back, the scene updates by itself. Do not restart OBS without internet: the scenes will be empty. |
+| The score is wrong | Take your mark back with **Undo**. If the official result is wrong, an organizer corrects it: [Running matches](/docs/organizers/matches). |
+| The match you need is not on the list | Check that the right tournament is chosen and at least one team of the match is known. |
+| The panel says **You can't run this broadcast** | Ask the owner or an admin to give you the **Caster** role. |
+
+## What the broadcast does not show
+
+- Ultimates, eliminations and player health. The site does not have this data during a match.
+- Matches with more than two teams.
+- Two broadcasts at once. A community has one broadcast: two casters who open the panel control the same one.
+- Your webcam and the commentators' names. You add them in OBS yourself.
+
+## See also
+
+- [Running matches](/docs/organizers/matches)
+- [Roles and permissions](/docs/organizers/roles)
+- [Workspace settings](/docs/organizers/workspace)
+- [Phases and schedule](/docs/organizers/schedule)

@@ -76,6 +76,7 @@ A topic name is always `<kind>:<id>:<domain>`; the domain may itself contain a c
 | `encounter:{id}:chat` | Pre-game room chat | Room participant, or a spectator while reading is open |
 | `draft:{session_id}:board` | Live draft board of a tournament or a mix lobby, plus presence | A tournament's: same as viewing the tournament; a mix lobby's: public |
 | `draft:{session_id}:chat` | Draft room chat | Room participant, or a spectator while reading is open |
+| `workspace:{id}:cast` | The community's OBS broadcast: what is on air and what OBS reports | Public, anonymous clients included |
 | `workspace:{id}:invalidation` | Names of the workspace resources that went stale | Workspace member; superuser |
 | `workspace:{id}:logs` | Match-log processing | Workspace member; superuser |
 | `workspace:{id}:pickup_mix` | Mixes (custom games) | Workspace member; superuser |
@@ -85,7 +86,7 @@ A topic name is always `<kind>:<id>:<domain>`; the domain may itself contain a c
 | `user:{id}:notifications` | "A notification arrived" signal | That user only |
 | `user:{id}:catalog-sync` | Stages of the catalog sync that user started | That user only |
 
-Rules are evaluated in order and the first match decides; `workspace:{id}:*` covers every workspace domain at once. A topic that matches no rule is denied — an unknown name cannot simply be subscribed to.
+Rules are evaluated in order and the first match decides; `workspace:{id}:cast` has its own rule, and `workspace:{id}:*` covers every other workspace domain at once. A topic that matches no rule is denied — an unknown name cannot simply be subscribed to.
 
 "Same as viewing the tournament" means: an ordinary tournament is public, anonymous clients included; a hidden one requires a logged-in insider — a superuser, a member of the organizing workspace, or an account on the preview allowlist. A tournament (or encounter, or draft session) that does not exist is always denied, so a subscription cannot be used as an existence probe.
 
@@ -97,9 +98,23 @@ The `*:invalidation` topics carry no data — only the names of the resources th
 
 There is deliberately no global invalidation topic: which tournaments exist and when they change is itself information, so invalidation is gated exactly like the domain topics of the same kind.
 
+## The community's broadcast
+
+`workspace:{id}:cast` feeds the OBS scenes and the caster's panel. It is public because nobody is signed in on a scene page: it is open in OBS or framed by another site. It carries two events:
+
+| `event_type` | `data` | When |
+| --- | --- | --- |
+| `cast.updated` | The whole public state, the same object `GET /api/v1/streams/cast/{workspace_id}` returns | After every change in the panel, and when the style on air changes |
+| `cast.obs` | What OBS reports: `scene`, `scenes`, `streaming`, `level`, `seen_at` | When anything but `seen_at` changed |
+
+- **The highest `revision` wins.** Every change raises it, and `cast.updated` never needs a refetch. A client drops a state with a lower `revision` than the one it holds, whether it came from a request or an event.
+- **There is no history.** Both events are ephemeral, so after a reconnect the client reads the state with a request.
+- **A hidden tournament reads as none chosen.** Its id and its matches are in neither the event nor the response.
+- **`scene_command` grows with every press of a scene button.** Act on it only when an event raises it, not after a read, or a reconnect replays an old switch.
+
 ## Durable and ephemeral topics, and replay
 
-A durable event is written to the event log and gets a non-zero `event_id`; an ephemeral one is published to the bus only and lives until the next frame. Durable: invalidation, draft moves, map and hero ban-pick, roster changes and balancer job transitions. Ephemeral: presence, job progress ticks, chat, notifications, stream statuses, mixes, log processing and subscription checks — everything a reconnecting client refetches with an ordinary request anyway.
+A durable event is written to the event log and gets a non-zero `event_id`; an ephemeral one is published to the bus only and lives until the next frame. Durable: invalidation, draft moves, map and hero ban-pick, roster changes and balancer job transitions. Ephemeral: presence, job progress ticks, chat, notifications, stream statuses, the community's broadcast, mixes, log processing and subscription checks — everything a reconnecting client refetches with an ordinary request anyway.
 
 Replay works like this:
 
@@ -124,7 +139,7 @@ When an organizer switches spectator reading off, the gateway does not wait for 
 
 ## Publishing from a client
 
-`publish` exists for exactly one scenario — live drag-and-drop of players in the balancer. A frame is accepted only when all of it holds: the connection is authenticated, the client is already subscribed to that topic, and `event_type` equals `balancer.drag`. The server stamps `actor_user_id` itself, leaves `event_id` at zero, and fans the frame out to the topic's other subscribers, excluding the sender. Otherwise an `error` comes back: `forbidden`, `not_subscribed` or `forbidden_event`.
+`publish` exists for exactly one scenario — live drag-and-drop of players in the balancer. A frame is accepted only when all of it holds: the connection is authenticated, the client is already subscribed to that topic, the topic ends in `:balancer`, and `event_type` equals `balancer.drag`. The server stamps `actor_user_id` itself, leaves `event_id` at zero, and fans the frame out to the topic's other subscribers, excluding the sender. Otherwise an `error` comes back: `forbidden`, `not_subscribed` or `forbidden_event`.
 
 ## Presence
 
@@ -141,7 +156,7 @@ Topics ending in `:balancer` and draft boards (`draft:{session_id}:board`) broad
 | `auth_required` | Denied to an anonymous client: logging in may grant access |
 | `forbidden` | Denied to an authenticated client, or the subscription was revoked |
 | `not_subscribed` | `publish` to a topic without a subscription |
-| `forbidden_event` | Clients may not publish this `event_type` |
+| `forbidden_event` | Clients may not publish this `event_type`, or not to this topic |
 | `replay_gap_too_large` | More events were missed than may be replayed |
 | `internal_error` | The authorization check or the log read failed |
 

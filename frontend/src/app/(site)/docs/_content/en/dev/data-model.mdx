@@ -18,6 +18,7 @@ Every service shares one PostgreSQL database, and the domain boundaries are draw
 | `achievements` | Achievement rules, evaluations and manual overrides | stats-service / app-service |
 | `analytics` | Analytics signals and the ML model registry | analytics-service |
 | `realtime` | The event journal used for WebSocket replay | gateway (Go) |
+| `stream` | Participants' observed broadcasts and their recordings; the community's OBS broadcast: its state, on-air log, styles and files | stream-service |
 | `subscriptions` | Subscription providers, requirements and verdicts | tournament-service / stats-service |
 | `quota` | Quota plans, operation costs and overrides | every service, via `shared.quota` |
 
@@ -52,7 +53,7 @@ Almost every business row carries `workspace_id`, directly or transitively throu
 
 ## The realtime journal
 
-`realtime.workspace_event` is the journal the gateway replays from. A row carries `topic`, `event_type`, `payload`, a timestamp and a `schema_version` that lets the payload shape change without invalidating older entries; on reconnect a client names the last id it saw and the gateway returns everything after it on that topic. Not every signal is journalled: some topics are deliberately non-durable — workspace subscription verdicts, tournament stream status and personal notifications write no row and are never replayed, because a client that missed one refetches the list it was waiting for anyway. Subscription details are in [Realtime (WebSocket)](/docs/dev/realtime).
+`realtime.workspace_event` is the journal the gateway replays from. A row carries `topic`, `event_type`, `payload`, a timestamp and a `schema_version` that lets the payload shape change without invalidating older entries; on reconnect a client names the last id it saw and the gateway returns everything after it on that topic. Not every signal is journalled: some topics are deliberately non-durable — workspace subscription verdicts, tournament stream status, the community's broadcast and personal notifications write no row and are never replayed, because a client that missed one refetches the list it was waiting for anyway. Subscription details are in [Realtime (WebSocket)](/docs/dev/realtime).
 
 Workspace and tournament ids in the journal tables (including the audit log and notifications) are stored as plain numbers with no foreign keys. That is not an oversight: an append-only journal must outlive the rows it describes and must not be draggable into a cascade delete.
 
