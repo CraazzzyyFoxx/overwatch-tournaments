@@ -2130,11 +2130,9 @@
       "tournament": "Tournament",
       "algorithm": "Algorithm",
       "selectTournament": "Select a tournament",
-      "selectAlgorithm": "Select an algorithm",
       "loadingTournaments": "Loading tournaments…",
       "loadingAlgorithms": "Loading algorithms…",
-      "errorTournaments": "Failed to load tournaments",
-      "errorAlgorithms": "Failed to load algorithms"
+      "errorTournaments": "Failed to load tournaments"
     },
     "verdict": {
       "moves": "{count} likely division changes",
@@ -2469,20 +2467,25 @@
       }
     },
     "howItWorks": {
-      "kicker": "How this works",
-      "title": "Reading the analytics",
-      "intro": "When a tournament completes, or an organizer recalculates it, the model rates every player and team. This page turns that into three simple questions:",
-      "step1Title": "Who surprised us?",
-      "step1Body": "The verdict up top names the team that beat its predicted finish by the most — and the one that fell short.",
-      "step2Title": "Who's climbing or dropping?",
-      "step2Body": "Each player gets a predicted move — the model's read on whether they're playing above or below their current division.",
-      "step3Title": "How sure are we?",
-      "step3Body": "Confidence shows how much data is behind each call. Tap the ⓘ next to any figure to see what it means.",
-      "foot": "Nothing here is final — the figures are recomputed when the tournament completes or an organizer recalculates."
-    },
-    "sheet": {
-      "glossaryKicker": "Glossary",
-      "help": "How this works"
+      "open": "How this works",
+      "intro": "The model predicts where each team finishes and whether each player is in the right division. This page compares that with the result.",
+      "verdict": {
+        "term": "Verdict",
+        "text": "The team that beat its forecast by the most, and the one that fell furthest short."
+      },
+      "moves": {
+        "term": "Climb, drop",
+        "text": "Players the model would move up or down a division."
+      },
+      "confidence": {
+        "term": "Confidence",
+        "text": "How likely a forecast is to be right."
+      },
+      "algorithm": {
+        "term": "Algorithm",
+        "text": "How players are judged. It changes climbs, drops and confidence, not the team forecast."
+      },
+      "foot": "Figures update when the tournament ends or an organizer recalculates."
     },
     "job": {
       "runAnalytics": "Run analytics",

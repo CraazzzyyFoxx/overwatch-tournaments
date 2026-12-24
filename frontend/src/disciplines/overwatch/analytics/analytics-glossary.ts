@@ -4,7 +4,7 @@
  * The user-facing label and one-sentence explanation for each term live in the
  * i18n message files under the `analytics.glossary.<term>` namespace
  * (en.json / ru.json), so this module only owns the term *identifiers*. Consumers
- * render them via `InfoDot` (tooltip + glossary sheet) and `AnomalyFlag`.
+ * render them via `InfoDot` and `AnomalyFlag`.
  */
 
 export type GlossaryTerm =

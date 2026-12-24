@@ -17,7 +17,7 @@ import { findRole, type RoleOntology } from "@/lib/roster/ontology";
 import { roleOf } from "@/lib/roster/role-ref";
 import { cn } from "@/lib/utils";
 import type { DivisionGridVersion } from "@/types/workspace.types";
-import { type GlossaryTerm, isAnomalyGlossaryTerm } from "@/disciplines/overwatch/analytics/analytics-glossary";
+import { isAnomalyGlossaryTerm } from "@/disciplines/overwatch/analytics/analytics-glossary";
 import type { PlayerVM } from "@/disciplines/overwatch/analytics/useAnalyticsViewModel";
 
 import AnomalyFlag, { useAnomalyCopy } from "../AnomalyFlag";
@@ -37,7 +37,6 @@ interface PlayerDetailProps {
   /** The tournament's own role dictionary: the role's name and glyph come from it. */
   ontology: RoleOntology;
   canReadV2?: boolean;
-  onExplain: (term: GlossaryTerm) => void;
 }
 
 /**
@@ -50,8 +49,7 @@ export default function PlayerDetail({
   teamName,
   tournamentGrid,
   ontology,
-  canReadV2 = false,
-  onExplain
+  canReadV2 = false
 }: Readonly<PlayerDetailProps>) {
   const t = useTranslations();
   const format = useFormatter();
@@ -151,7 +149,7 @@ export default function PlayerDetail({
       <section className={SECTION}>
         <Eyebrow as="h3" className="flex items-center gap-0.5">
           {t("analytics.community.player.predictedMove")}
-          <InfoDot term="predicted_move" onExplain={onExplain} />
+          <InfoDot term="predicted_move" />
         </Eyebrow>
         <div className="mt-1.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
@@ -179,7 +177,7 @@ export default function PlayerDetail({
           <div className="px-4 py-3">
             <Eyebrow as="dt" className="flex items-center gap-0.5">
               {t("analytics.community.player.impact")}
-              <InfoDot term="impact" onExplain={onExplain} />
+              <InfoDot term="impact" />
             </Eyebrow>
             <dd className="mt-1">
               <span
@@ -195,7 +193,7 @@ export default function PlayerDetail({
         <div className={cn("px-4 py-3", impact !== null && "border-l border-[color:var(--aqt-border)]")}>
           <Eyebrow as="dt" className="flex items-center gap-0.5">
             {t("analytics.community.player.confidence")}
-            <InfoDot term="confidence" onExplain={onExplain} />
+            <InfoDot term="confidence" />
           </Eyebrow>
           <dd className="mt-1">
             <span className="aqt-tnum block font-onest text-title font-semibold text-[color:var(--aqt-fg)]">
@@ -223,7 +221,7 @@ export default function PlayerDetail({
         <section className={SECTION}>
           <h3 className="flex items-center gap-0.5">
             <AnomalyFlag kind={flag.kind} reasons={flag.reasons} label="full" />
-            {isAnomalyGlossaryTerm(flag.kind) ? <InfoDot term={flag.kind} onExplain={onExplain} /> : null}
+            {isAnomalyGlossaryTerm(flag.kind) ? <InfoDot term={flag.kind} /> : null}
           </h3>
           <p className="mt-1 text-caption text-[color:var(--aqt-fg-muted)]">
             {t("analytics.community.player.flagBody", { kind: flagLabel })}

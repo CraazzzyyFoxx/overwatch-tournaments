@@ -48,7 +48,7 @@ function render(direction: PlayerVM["predicted_direction"], impact: number | nul
     root = createRoot(container);
     root.render(
       <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
-        <PlayerDetail player={player} teamName="Alpha" ontology={OW_METADATA} onExplain={() => {}} />
+        <PlayerDetail player={player} teamName="Alpha" ontology={OW_METADATA} />
       </NextIntlClientProvider>
     );
   });

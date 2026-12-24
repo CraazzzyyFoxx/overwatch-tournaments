@@ -187,8 +187,21 @@ def assemble_shift_tournament_frame(
     ``history`` is the v1 linear-metrics frame, ``shift_map`` the v1 OpenSkill ``{player_id: (os_shift, os_shift_sd)}``
     map (empty when the replay failed), ``dominance`` the per-player :func:`compute_mvp_dominance` frame. The sd columns
     (``linear_shift_sd``, ``os_shift_sd``) stay NaN where unknown: an sd of 0 would claim certainty.
+
+    Everyone in ``history`` gets a row: the team-result backbone needs no match log, a log only adds the individual
+    term. A player without one counts the maps of the results and a ``log_coverage`` of 0.
     """
     ranks_t = rank_history[rank_history["tournament_id"] == tournament_id]
+    history_t = history[history["tournament_id"] == tournament_id]
+    logged = tournament_features["player_id"]
+    unlogged = history_t[~history_t["player_id"].isin(logged)]
+    if not unlogged.empty:
+        maps = unlogged["wins"] + unlogged["losses"]
+        rows = unlogged[["tournament_id", "player_id", "user_id", "team_id", "role"]].assign(
+            match_count=maps.where(maps > 0, unlogged["match_count"]), log_coverage=0.0
+        )
+        rows = rows.merge(ranks_t[["player_id", "is_newcomer"]], on="player_id", how="left")
+        tournament_features = pd.concat([tournament_features, rows], ignore_index=True)
     merged = tournament_features.merge(
         ranks_t[
             [
@@ -204,7 +217,7 @@ def assemble_shift_tournament_frame(
         on="player_id",
         how="left",
     )
-    linear_t = history[history["tournament_id"] == tournament_id][
+    linear_t = history_t[
         [
             "player_id",
             "linear_stable_shift",
@@ -228,9 +241,13 @@ def assemble_shift_tournament_frame(
     os_pairs = merged["player_id"].map(lambda pid, lookup=shift_map: lookup.get(int(pid), (np.nan, np.nan)))
     merged["os_shift"] = os_pairs.map(lambda pair: pair[0]).astype(float)
     merged["os_shift_sd"] = os_pairs.map(lambda pair: pair[1]).astype(float)
+    # The individual figures are the logged players' alone: a stored Performance row outlives the log it was made from.
     if not performance_features.empty:
         merged = merged.merge(
-            performance_features[performance_features["tournament_id"] == tournament_id],
+            performance_features[
+                (performance_features["tournament_id"] == tournament_id)
+                & performance_features["player_id"].isin(logged)
+            ],
             on=["player_id", "tournament_id"],
             how="left",
         )
@@ -238,7 +255,7 @@ def assemble_shift_tournament_frame(
     # lifts a consistent scoreboard-topper the expectation-adjusted impact
     # under-credits. Neutral (0.5) where there is no match log.
     if not dominance.empty:
-        merged = merged.merge(dominance, on="player_id", how="left")
+        merged = merged.merge(dominance[dominance["player_id"].isin(logged)], on="player_id", how="left")
     merged["mvp_dominance"] = pd.to_numeric(
         merged.get("mvp_dominance", pd.Series(index=merged.index, dtype=float)),
         errors="coerce",

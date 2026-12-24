@@ -15,7 +15,6 @@ import { useFormatter } from "@/lib/datetime/client";
 import analyticsService from "@/services/analytics.service";
 import encounterService from "@/services/encounter.service";
 import { AnomalyVerdict, MatchQuality } from "@/types/analytics.types";
-import type { GlossaryTerm } from "@/disciplines/overwatch/analytics/analytics-glossary";
 import AnomalyFlag from "@/disciplines/overwatch/analytics/components/AnomalyFlag";
 import InfoDot from "@/disciplines/overwatch/analytics/components/InfoDot";
 import { analyticsQueryKeys } from "@/lib/analytics/query-keys";
@@ -24,8 +23,6 @@ import { duelSeats } from "@/lib/encounter/seats";
 
 interface MatchQualityCardProps {
   tournamentId: number;
-  /** Opens the match-quality glossary entry (the tap path for the explainer). */
-  onExplain?: (term: GlossaryTerm) => void;
   /** The bracket's players by id (their name in this game), so a flag (and its review) says whose it is. */
   playerNames?: ReadonlyMap<number, string>;
 }
@@ -90,7 +87,7 @@ function FeedbackButtons({
  * Match Quality view — one row per encounter: its quality score, the three
  * sub-scores and the anomaly flags (organizers confirm or dismiss each flag).
  */
-export default function MatchQualityCard({ tournamentId, onExplain, playerNames }: Readonly<MatchQualityCardProps>) {
+export default function MatchQualityCard({ tournamentId, playerNames }: Readonly<MatchQualityCardProps>) {
   const { hasPermission } = usePermissions();
   const t = useTranslations();
   const format = useFormatter();
@@ -171,7 +168,7 @@ export default function MatchQualityCard({ tournamentId, onExplain, playerNames 
         <CardTitle asChild>
           <h3>{title}</h3>
         </CardTitle>
-        <InfoDot term="match_quality" onExplain={onExplain} />
+        <InfoDot term="match_quality" />
       </CardHeader>
       <CardContent>
         {isLoading ? (

@@ -12,7 +12,6 @@ import { sortTeamPlayers } from "@/lib/player";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { StandingsDistribution } from "@/types/analytics.types";
 import { formatPlace } from "@/disciplines/overwatch/analytics/analytics.helpers";
-import type { GlossaryTerm } from "@/disciplines/overwatch/analytics/analytics-glossary";
 import type { TeamVM } from "@/disciplines/overwatch/analytics/useAnalyticsViewModel";
 
 import DeltaText from "../DeltaText";
@@ -28,7 +27,6 @@ interface TeamDetailProps {
   /** The bracket has several groups, so the header names this team's. */
   showGroup: boolean;
   onSelectPlayer: (playerId: number) => void;
-  onExplain: (term: GlossaryTerm) => void;
 }
 
 /** The organizer's Monte-Carlo read: the three probabilities as facts, the finishing-place histogram under them. */
@@ -86,8 +84,7 @@ export default function TeamDetail({
   distribution,
   ontology,
   showGroup,
-  onSelectPlayer,
-  onExplain
+  onSelectPlayer
 }: Readonly<TeamDetailProps>) {
   const t = useTranslations();
   const locale = useLocale() as "en" | "ru";
@@ -129,7 +126,7 @@ export default function TeamDetail({
               {t("analytics.community.team.finishedShort", { place: formatPlace(team.placement, locale) })}
             </>
           ) : null}
-          <InfoDot term="predicted_move" onExplain={onExplain} />
+          <InfoDot term="forecast_place" />
         </p>
       ) : null}
 
