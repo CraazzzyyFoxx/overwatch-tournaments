@@ -39,6 +39,8 @@ export const userQueryKeys = {
   tournamentEncounters: (userId: KeyPart, axis: UserAxis, discipline: string, tournamentId: KeyPart) =>
     ["user-stats", userId, axis, discipline, "tournament-encounters", tournamentId] as const,
   career: (userId: KeyPart, discipline: string) => ["user-stats", userId, null, discipline, "career"] as const,
+  playDays: (userId: number, discipline: string, tz: string, day: string | null, own: boolean) =>
+    ["user-stats", userId, null, discipline, "play-days", tz, day, own] as const,
   /** Prefix over every axis and game of one user's statistics — for invalidation, not for a read. */
   statsAll: (userId: KeyPart) => ["user-stats", userId] as const,
   overviewCatalog: (axis: UserAxis, discipline: string, query: KeyPart, role: KeyPart, divisions: KeyPart, hasLogs: KeyPart, letter: KeyPart) =>

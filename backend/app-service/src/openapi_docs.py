@@ -390,6 +390,16 @@ DOCS: dict[str, dict] = {
             " public profile. Requires a linked player (404 otherwise)."
         ),
     },
+    "rpc.app.users.me_set_sessions_visibility": {
+        "summary": "Set my play sessions visibility",
+        "description": (
+            "Permission: authenticated (active) user with the allow-by-default `account.social` capability;"
+            " self-service — the caller acts on their own account only. Sets whether the caller's play sessions (the days"
+            " and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their"
+            " public profile and returns their updated player. Off until the player turns it on; the accounts hidden from"
+            " the public profile stay hidden either way. Requires a linked player (404 otherwise)."
+        ),
+    },
     # ── favorite players (own account, same account.social capability gate) ─────────────────────────
     "rpc.app.users.me_favorites_list": {
         "summary": "List my favorite players",

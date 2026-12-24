@@ -32,9 +32,10 @@ const ACCENT_CLASSES = [
 ];
 
 // One read for the metadata and the page: `null` for an unknown id, or a map hidden from this visitor.
-const loadMatch = cache(async (id: number) => {
+const loadMatch = cache(async (id: string) => {
+  if (!/^\d+$/.test(id)) return null;
   try {
-    return await encounterService.getMatch(id);
+    return await encounterService.getMatch(Number(id));
   } catch (error) {
     if (isNotFoundError(error)) return null;
     throw error;
@@ -42,7 +43,7 @@ const loadMatch = cache(async (id: number) => {
 });
 
 export async function generateMetadata(props: {
-  params: Promise<{ id: number }>;
+  params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const params = await props.params;
   const [match, t] = await Promise.all([loadMatch(params.id), getTranslations()]);
@@ -73,7 +74,7 @@ export async function generateMetadata(props: {
   };
 }
 
-const EncounterPage = async (props: { params: Promise<{ id: number }> }) => {
+const EncounterPage = async (props: { params: Promise<{ id: string }> }) => {
   const params = await props.params;
   const [match, t, format] = await Promise.all([loadMatch(params.id), getTranslations(), getFormatter()]);
   if (!match) return <MissingPage skeleton={<Loading />} />;

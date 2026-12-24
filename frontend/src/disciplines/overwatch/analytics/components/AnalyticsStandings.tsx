@@ -67,8 +67,6 @@ interface AnalyticsStandingsProps {
   canReadV2: boolean;
   /** The tournament is over: places 1–3 are medals. */
   ended: boolean;
-  /** Opens a column's glossary entry (the tap path for the explainers). */
-  onExplain?: (term: GlossaryTerm) => void;
 }
 
 const CELL_CLASS = "px-3 py-2";
@@ -80,12 +78,10 @@ const SIGNED = { maximumFractionDigits: 2, signDisplay: "exceptZero" } as const;
 function Head({
   children,
   term,
-  onExplain,
   numeric
 }: Readonly<{
   children: ReactNode;
   term?: GlossaryTerm;
-  onExplain?: (term: GlossaryTerm) => void;
   numeric?: boolean;
 }>) {
   return (
@@ -93,7 +89,7 @@ function Head({
       {term ? (
         <span className="inline-flex items-center gap-1">
           {children}
-          <InfoDot term={term} onExplain={onExplain} />
+          <InfoDot term={term} />
         </span>
       ) : (
         children
@@ -428,8 +424,7 @@ const AnalyticsStandings = ({
   ontology,
   headerEnd,
   canReadV2,
-  ended,
-  onExplain
+  ended
 }: AnalyticsStandingsProps) => {
   const t = useTranslations();
   const { hasPermission } = usePermissions();
@@ -473,33 +468,33 @@ const AnalyticsStandings = ({
                 <Head>{t("analytics.standings.colRole")}</Head>
                 <Head>{t("analytics.standings.colBattleTag")}</Head>
                 <Head>{t("analytics.standings.colCurrent")}</Head>
-                <Head term="recent_moves" onExplain={onExplain} numeric>
+                <Head term="recent_moves" numeric>
                   {t("analytics.standings.colMove2")}
                 </Head>
                 <Head numeric>{t("analytics.standings.colMove1")}</Head>
-                <Head term="points" onExplain={onExplain} numeric>
+                <Head term="points" numeric>
                   {t("analytics.standings.colSignal")}
                 </Head>
                 {canReadV2 ? (
                   <>
-                    <Head term="impact" onExplain={onExplain} numeric>
+                    <Head term="impact" numeric>
                       {t("analytics.standings.colImpact")}
                     </Head>
-                    <Head term="vs_local" onExplain={onExplain} numeric>
+                    <Head term="vs_local" numeric>
                       {t("analytics.standings.colVsLocal")}
                     </Head>
                   </>
                 ) : null}
-                <Head term="predicted_move" onExplain={onExplain}>
+                <Head term="predicted_move">
                   {t("analytics.standings.colForecast")}
                 </Head>
-                <Head term="confidence" onExplain={onExplain} numeric>
+                <Head term="confidence" numeric>
                   {t("analytics.standings.colConfidence")}
                 </Head>
-                <Head term="shift" onExplain={onExplain} numeric>
+                <Head term="shift" numeric>
                   {t("analytics.standings.colManual")}
                 </Head>
-                <Head term="watch" onExplain={onExplain}>
+                <Head term="watch">
                   {t("analytics.standings.colFlags")}
                 </Head>
               </TableRow>

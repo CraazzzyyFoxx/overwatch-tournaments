@@ -11,6 +11,7 @@ __all__ = (
     "SocialAccountCreate",
     "SocialAccountUpdate",
     "SocialVisibilityUpdate",
+    "SessionsVisibilityUpdate",
     "StreamVisibilityUpdate",
     "UserListQueryParams",
     "UserListParams",
@@ -77,5 +78,11 @@ class StreamVisibilityUpdate(BaseModel):
     Separate from ``SocialVisibilityUpdate``: that one governs whether a handle is
     shown on the public profile at all, this one only whether the live broadcast is
     surfaced."""
+
+    visible: bool
+
+
+class SessionsVisibilityUpdate(BaseModel):
+    """Self-service switch showing the owner's play sessions (days, hours, results) on their public profile."""
 
     visible: bool

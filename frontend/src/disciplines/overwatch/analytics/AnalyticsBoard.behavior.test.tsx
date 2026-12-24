@@ -96,6 +96,8 @@ function board(tournamentId: number, workspaceId: number) {
     hero: (parts) => (
       <header data-testid="hero" data-teams={parts.counts?.teams ?? ""}>
         {parts.controls}
+        {parts.lede}
+        {parts.stats}
       </header>
     )
   };
@@ -119,7 +121,7 @@ async function render(tournamentId: number, workspaceId: number, query: string) 
 
 const hero = () => container.querySelector<HTMLElement>("[data-testid=hero]");
 /** The board's ranking picker, which it hands to the host's hero. */
-const rankingPicker = () => hero()?.querySelector<HTMLElement>('[role="combobox"][aria-label="Algorithm"]') ?? null;
+const rankingPicker = () => hero()?.querySelector<HTMLElement>('[aria-haspopup="menu"]') ?? null;
 
 beforeEach(() => {
   client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -145,7 +147,7 @@ describe("Overwatch analytics board", () => {
 
     expect(api.getAnalytics).toHaveBeenCalledWith(TOURNAMENT, 2, 910_000, expect.objectContaining({ signal: expect.anything() }));
     expect(container.textContent).toContain("P4 team_home");
-    expect(rankingPicker()?.textContent).toBe("Linear");
+    expect(rankingPicker()?.textContent).toBe("Algorithm Linear");
     expect(hero()?.dataset.teams).toBe(String(MAIN.input_old_wire.analytics.body.summary.total_teams));
     expect(api.getPerformanceV2).not.toHaveBeenCalled();
     // Roles come from the owner metadata the host handed in (the analytics DTO's nested tournament has no owner
@@ -185,5 +187,32 @@ describe("Overwatch analytics board", () => {
     expect(nav.replace).toHaveBeenCalledWith(`/tournaments/analytics?tournamentId=${TOURNAMENT}&algorithm=2`);
     expect(api.getAnalytics).not.toHaveBeenCalled();
     expect(nav.push).not.toHaveBeenCalled();
+  });
+
+  it("picks another ranking from the menu, keeping the tournament", async () => {
+    const algorithms = MAIN.input_old_wire.algorithms.body;
+    const other = algorithms.results.find((item) => item.id !== 2)!;
+    api.getAlgorithms.mockResolvedValue(algorithms);
+    await render(TOURNAMENT, 910_000, `tournamentId=${TOURNAMENT}&algorithm=2`);
+
+    act(() => {
+      rankingPicker()?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    });
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'));
+    expect(items.find((item) => item.getAttribute("aria-checked") === "true")?.textContent).toBe("Linear");
+    act(() => items.find((item) => item.textContent === other.name)?.click());
+
+    expect(nav.push).toHaveBeenCalledWith(`/tournaments/analytics?tournamentId=${TOURNAMENT}&algorithm=${other.id}`);
+  });
+
+  it("explains a figure on a tap, which neither hovers nor focuses it", async () => {
+    api.getAlgorithms.mockResolvedValue(MAIN.input_old_wire.algorithms.body);
+    await render(TOURNAMENT, 910_000, `tournamentId=${TOURNAMENT}&algorithm=2`);
+    const { label, plain } = messages.analytics.glossary.avg_confidence;
+
+    expect(document.querySelector('[role="tooltip"]')).toBeNull();
+    act(() => hero()?.querySelector<HTMLElement>(`button[aria-label="${label}"]`)?.click());
+
+    expect(document.querySelector('[role="tooltip"]')?.textContent).toContain(plain);
   });
 });

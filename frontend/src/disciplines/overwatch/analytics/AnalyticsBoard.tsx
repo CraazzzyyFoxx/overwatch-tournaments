@@ -1,24 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { CircleHelp } from "lucide-react";
+import { ChevronDown, CircleHelp } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger
+} from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
+import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { PageStateCard } from "@/components/ui/page-state-card";
-import { SelectContent, SelectGroup, SelectItem } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { TooltipSelect } from "@/components/ui/tooltip-select";
 import type { SlotProps } from "@/disciplines/types";
 import { analyticsQueryKeys } from "@/lib/analytics/query-keys";
 import analyticsService from "@/services/analytics.service";
 
-import { type GlossaryTerm } from "./analytics-glossary";
 import { getPreferredAnalyticsAlgorithmId, sortAnalyticsAlgorithms } from "./analytics.helpers";
 import KpiStats, { KpiStatsSkeleton } from "./components/KpiStats";
 import MasterDetail from "./components/MasterDetail";
@@ -53,46 +57,40 @@ function AnalyticsBoardSkeleton() {
   );
 }
 
-type SheetState = { kind: "term"; term: GlossaryTerm } | { kind: "how" };
+const GUIDE_TERMS = ["verdict", "moves", "confidence", "algorithm"] as const;
 
-function TermBody({ term }: Readonly<{ term: GlossaryTerm }>) {
-  const t = useTranslations();
+/** What the page compares and what its words mean, in a card beside the link that opens it. */
+function Guide() {
+  const t = useTranslations("analytics.howItWorks");
   return (
-    <SheetHeader>
-      <Eyebrow>{t("analytics.sheet.glossaryKicker")}</Eyebrow>
-      <SheetTitle>{t(`analytics.glossary.${term}.label`)}</SheetTitle>
-      <SheetDescription>{t(`analytics.glossary.${term}.plain`)}</SheetDescription>
-    </SheetHeader>
-  );
-}
-
-function HowBody() {
-  const t = useTranslations();
-  const steps = [1, 2, 3] as const;
-  return (
-    <>
-      <SheetHeader>
-        <Eyebrow>{t("analytics.howItWorks.kicker")}</Eyebrow>
-        <SheetTitle>{t("analytics.howItWorks.title")}</SheetTitle>
-        <SheetDescription>{t("analytics.howItWorks.intro")}</SheetDescription>
-      </SheetHeader>
-      <ol className="mt-4 flex flex-col gap-4">
-        {steps.map((step) => (
-          <li className="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-2" key={step}>
-            <span className="aqt-tnum pt-px text-label text-[color:var(--aqt-fg-faint)]">{`0${step}`}</span>
-            <span>
-              <span className="block text-ui font-semibold text-[color:var(--aqt-fg)]">
-                {t(`analytics.howItWorks.step${step}Title`)}
-              </span>
-              <span className="mt-0.5 block text-body text-[color:var(--aqt-fg-muted)]">
-                {t(`analytics.howItWorks.step${step}Body`)}
-              </span>
-            </span>
-          </li>
-        ))}
-      </ol>
-      <p className="mt-4 text-caption text-[color:var(--aqt-fg-dim)]">{t("analytics.howItWorks.foot")}</p>
-    </>
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="link" size="inline" className="gap-1 align-bottom">
+          <CircleHelp aria-hidden />
+          {t("open")}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent
+        align="start"
+        collisionPadding={16}
+        aria-label={t("open")}
+        className="max-h-(--radix-popover-content-available-height) w-104 max-w-[calc(100vw-2rem)] overflow-y-auto text-body text-[color:var(--aqt-fg-muted)]"
+      >
+        <p>{t("intro")}</p>
+        {/* On a phone a term runs into its text: a column of its own leaves the text four words wide. */}
+        <dl className="mt-3.5 grid gap-x-4 gap-y-2.5 sm:grid-cols-[auto_minmax(0,1fr)]">
+          {GUIDE_TERMS.map((term) => (
+            <div key={term} className="sm:contents">
+              <dt className="inline font-semibold text-[color:var(--aqt-fg)] max-sm:after:content-['.']">
+                {t(`${term}.term`)}
+              </dt>{" "}
+              <dd className="inline">{t(`${term}.text`)}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3.5 text-caption text-[color:var(--aqt-fg-dim)]">{t("foot")}</p>
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -166,10 +164,6 @@ export default function AnalyticsBoard({
   // impact when allowed).
   const viewModel = useAnalyticsViewModel(analytics, performanceByPlayer, canReadV2);
 
-  // Glossary / how-it-works explainer sheet, opened by the info dots and the hero's guide action.
-  const [sheet, setSheet] = useState<SheetState | null>(null);
-  const explain = useCallback((term: GlossaryTerm) => setSheet({ kind: "term", term }), []);
-
   const [standingsMode, setStandingsMode] = useState<StandingsMode>("standings");
 
   // An absent or unknown ranking (e.g. one kept in the URL from another tournament) is replaced, without a history
@@ -188,34 +182,36 @@ export default function AnalyticsBoard({
     router.push(`${pathname}?${next.toString()}`);
   };
 
-  const algorithmPicker = algorithmsQuery.isPending ? (
-    <div role="status" className="min-w-[9rem] flex-[0_1_12rem]">
-      <span className="sr-only">{t("analytics.briefing.loadingAlgorithms")}</span>
-      <Skeleton aria-hidden className="h-8 w-full" />
-    </div>
-  ) : (
-    <TooltipSelect
-      tooltip={t("analytics.briefing.algorithm")}
-      value={activeAlgorithm ? String(activeAlgorithm.id) : ""}
-      placeholder={
-        algorithmsQuery.isError ? t("analytics.briefing.errorAlgorithms") : t("analytics.briefing.selectAlgorithm")
-      }
-      disabled={algorithmsQuery.isError}
-      size="sm"
-      className="min-w-[9rem] flex-[0_1_12rem]"
-      onValueChange={pushAlgorithm}
-    >
-      <SelectContent>
-        <SelectGroup>
+  // A failed or empty list is told by the body alone.
+  const algorithmPicker = activeAlgorithm ? (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button
+          variant="ghost"
+          size="inline"
+          className="group/trigger -mx-1.5 gap-1.5 px-1.5 max-md:-my-2.5 max-md:py-2.5"
+        >
+          <span className="font-normal">{t("analytics.briefing.algorithm")}</span>{" "}
+          <span className="text-[color:var(--aqt-fg)]">{activeAlgorithm.name}</span>
+          <ChevronDown aria-hidden className={triggerChevronClass} />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuRadioGroup value={String(activeAlgorithm.id)} onValueChange={pushAlgorithm}>
           {algorithms.map((item) => (
-            <SelectItem key={item.id} value={item.id.toString()}>
+            <DropdownMenuRadioItem key={item.id} value={String(item.id)}>
               {item.name}
-            </SelectItem>
+            </DropdownMenuRadioItem>
           ))}
-        </SelectGroup>
-      </SelectContent>
-    </TooltipSelect>
-  );
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  ) : algorithmsQuery.isPending || replaceAlgorithm ? (
+    <span role="status">
+      <span className="sr-only">{t("analytics.briefing.loadingAlgorithms")}</span>
+      <Skeleton aria-hidden className="h-4 w-36" />
+    </span>
+  ) : null;
 
   // One body per state, in priority order: a failed read outranks a pending one so a retry is offered instead of a
   // skeleton that will never resolve.
@@ -273,7 +269,6 @@ export default function AnalyticsBoard({
         performanceByPlayer={performanceByPlayer}
         distributionByTeam={distributionByTeam}
         ontology={metadata}
-        onExplain={explain}
       />
     );
   };
@@ -288,34 +283,16 @@ export default function AnalyticsBoard({
           analytics && viewModel
             ? { teams: analytics.summary.total_teams, players: analytics.summary.total_players }
             : null,
-        lede: viewModel ? <VerdictLede verdict={viewModel.verdict} onExplain={explain} /> : undefined,
-        stats: viewModel ? (
-          <KpiStats kpis={viewModel.kpis} onExplain={explain} />
-        ) : loadingResult ? (
-          <KpiStatsSkeleton />
-        ) : undefined,
-        actions: (
-          <Button type="button" variant="outline" size="sm" onClick={() => setSheet({ kind: "how" })}>
-            <CircleHelp aria-hidden />
-            {t("analytics.sheet.help")}
-          </Button>
+        lede: (
+          <>
+            {viewModel ? <VerdictLede verdict={viewModel.verdict} /> : null} <Guide />
+          </>
         ),
+        stats: viewModel ? <KpiStats kpis={viewModel.kpis} /> : loadingResult ? <KpiStatsSkeleton /> : undefined,
         controls: algorithmPicker
       })}
       {canUpdate ? <OrganizerTools tournamentId={tournamentId} workspaceId={workspaceId} /> : null}
       {renderBody()}
-      {/* Glossary / how-it-works explainer, a bottom drawer; it only mounts while open (Radix portal). */}
-      <Sheet
-        open={sheet != null}
-        onOpenChange={(open) => {
-          if (!open) setSheet(null);
-        }}
-      >
-        <SheetContent side="bottom" className="mx-auto max-h-[85vh] max-w-lg overflow-y-auto">
-          {sheet?.kind === "term" ? <TermBody term={sheet.term} /> : null}
-          {sheet?.kind === "how" ? <HowBody /> : null}
-        </SheetContent>
-      </Sheet>
     </>
   );
 }

@@ -754,11 +754,24 @@
   --admin-fg-faint: var(--aqt-fg-faint);
 }
 
-/* An outline control on a page's picture gets a ground of its own: its translucent fill let the artwork run through
-   the label. */
-:root:has([data-object-backdrop]) [data-over-art] :is([data-variant="outline"], [role="combobox"]) {
+/* A field on a page's picture (a select, the search) gets a ground of its own: its translucent fill let the artwork
+   run through the label. */
+:root:has([data-object-backdrop]) [data-over-art] :is([role="combobox"], [data-well]) {
   background-color: color-mix(in srgb, var(--aqt-bg) 74%, transparent);
   backdrop-filter: blur(14px);
+}
+
+/* A button there is glass: on the field's near-black it read as a hole in the picture. It takes the picture's own
+   colour, dimmed so the label keeps 4.5:1 even over a white cover. */
+:root:has([data-object-backdrop]) [data-over-art] [data-variant="outline"]:not([data-well]) {
+  border-color: color-mix(in srgb, var(--aqt-fg) 26%, transparent);
+  background-color: color-mix(in srgb, var(--aqt-fg) 18%, transparent);
+  backdrop-filter: blur(14px) brightness(0.5) saturate(2);
+}
+:root:has([data-object-backdrop])
+  [data-over-art]
+  [data-variant="outline"]:not([data-well], :disabled):is(:hover, [aria-expanded="true"]) {
+  border-color: color-mix(in srgb, var(--aqt-fg) 50%, transparent);
 }
 
 /* A badge is only a tint: over a bright picture its own label sank into it, so the picture is dimmed behind it. */

@@ -29,6 +29,8 @@ _SUBJECTS = {
     "rpc.stats.rank.game_account_history": "rank.game_account_history",
     "rpc.stats.rank.user_current": "rank.user_current",
     "rpc.stats.rank.user_career": "rank.user_career",
+    "rpc.stats.rank.play_days": "rank.play_days",
+    "rpc.stats.rank.play_refresh": "rank.play_refresh",
     "rpc.stats.rank.fetch_log": "rank.fetch_log",
     "rpc.stats.rank.stats": "rank.stats",
     "rpc.stats.rank.user_collection": "rank.user_collection",
@@ -40,6 +42,8 @@ _SUBJECTS = {
 
 # Public (AuthNone) reads never look at the caller; everything else needs a valid identity.
 _PUBLIC = frozenset({"rank.user_history", "rank.game_account_history", "rank.user_current", "rank.user_career"})
+# AuthOptional reads: what they answer depends on who asks, and nobody may.
+_OPTIONAL = frozenset({"rank.play_days"})
 
 
 def _handler(data: dict, name: str) -> CollectionHandler:
@@ -55,7 +59,12 @@ def register(broker: Any, logger: Any) -> None:
         async def _handle(data: dict, msg: RabbitMessage) -> dict:
             async def op(session: Any) -> Any:
                 handler = _handler(data, name)
-                user = None if name in _PUBLIC else c.actor(data)
+                if name in _PUBLIC:
+                    user = None
+                elif name in _OPTIONAL:
+                    user = c.optional_actor(data)
+                else:
+                    user = c.actor(data)
                 return await handler(session, user, data)
 
             return await c.envelope(logger, name, op, session_factory=_SF)

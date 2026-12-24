@@ -310,6 +310,7 @@ func TestApiV1Guard_MeRoutesAreRegistered(t *testing.T) {
 		{http.MethodPost, "/api/v1/me/social/5/primary"},
 		{http.MethodPost, "/api/v1/me/social/5/visibility"},
 		{http.MethodPost, "/api/v1/me/stream-visibility"},
+		{http.MethodPost, "/api/v1/me/sessions-visibility"},
 	} {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			req, err := http.NewRequest(tc.method, srv.URL+tc.path, http.NoBody)

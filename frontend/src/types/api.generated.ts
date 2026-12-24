@@ -4700,6 +4700,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users/{id}/play-days": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * User play days
+         * @description Permission: optional authentication; the player always reads their own days, anybody else gets 403 `sessions_private` until the player shows them (`sessions_visible`), and then only the game accounts of the public profile. What the player played outside the site, collected from the growth of their game career: five weeks of played days with won, lost and drawn games, and one day in full: each queue, the sessions (the play between two updates of the game's profile), the characters with their per-10-minute rates against the player's own usual, and up to three things that went well and badly. A day runs from 06:00 to 06:00 in the reader's timezone. `day` (`YYYY-MM-DD`) names the day, the last played one by default; `tz` is an IANA timezone (default `Europe/Moscow`); `earlier` and `later` name a day of the neighbouring five weeks with play. A day is dated by the profile update that showed it: `spread` marks games of several days shown at once, and a day without games is absent, for the game may simply not have shown them. `discipline` query parameter names the game (default `overwatch`); 404 `rank_collection_unsupported` for a game that collects none.
+         *
+         *     RPC subject: `rpc.stats.rank.play_days`
+         */
+        get: operations["get__api_v1_users__id__play_days"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/{id}/profile": {
         parameters: {
             query?: never;
@@ -12480,6 +12502,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sessions-visibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set my play sessions visibility
+         * @description Permission: authenticated (active) user with the allow-by-default `account.social` capability; self-service — the caller acts on their own account only. Sets whether the caller's play sessions (the days and hours they play, results and characters, `GET /users/{id}/play-days`) are shown to everybody on their public profile and returns their updated player. Off until the player turns it on; the accounts hidden from the public profile stay hidden either way. Requires a linked player (404 otherwise).
+         *
+         *     RPC subject: `rpc.app.users.me_set_sessions_visibility`
+         */
+        post: operations["post__api_v1_me_sessions_visibility"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/social": {
         parameters: {
             query?: never;
@@ -12694,6 +12738,28 @@ export interface paths {
          *     RPC subject: `rpc.tournament.challonge_create_tournament`
          */
         post: operations["post__api_v1_tournament_create_with_groups"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/play-days/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Refresh my play days
+         * @description Permission: authenticated (active) user, for their own player only (403 otherwise; 404 `player_not_linked` without a linked player). Reads the player's game accounts again ahead of the background sweep; an account read within the last ten minutes, or already queued, is left alone. Returns how many reads were enqueued: the new figures arrive in the play days a few seconds later, when `accounts[].fetched_at` moves. `discipline` query parameter names the game.
+         *
+         *     RPC subject: `rpc.stats.rank.play_refresh`
+         */
+        post: operations["post__api_v1_users__id__play_days_refresh"];
         delete?: never;
         options?: never;
         head?: never;
@@ -14420,6 +14486,11 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /**
+             * Sessions Visible
+             * @default false
+             */
+            sessions_visible: boolean;
             /**
              * Social Accounts
              * @default []
@@ -17293,6 +17364,11 @@ export interface components {
             };
             /** Roles */
             roles: components["schemas"]["stats.CareerRole"][];
+            /**
+             * Ruleset
+             * @default null
+             */
+            ruleset: string | null;
             /** Season */
             season: number | null;
             /** Seconds */
@@ -18257,6 +18333,293 @@ export interface components {
              */
             tag: string | null;
         };
+        /**
+         * PlayAccount
+         * @description A game account the sessions come from, and how fresh its last read is.
+         */
+        "stats.PlayAccount": {
+            /** Fetched At */
+            fetched_at: string | null;
+            /** Handle */
+            handle: string;
+            /** Is Public */
+            is_public: boolean | null;
+            /** Social Account Id */
+            social_account_id: number;
+            /** Status */
+            status: string | null;
+        };
+        /** PlayCharacter */
+        "stats.PlayCharacter": {
+            /** Character */
+            character: string;
+            /** Image Path */
+            image_path: string | null;
+            /** Lost */
+            lost: number;
+            /** Name */
+            name: string;
+            /** Queue */
+            queue: string | null;
+            /** Rates */
+            rates: {
+                [key: string]: components["schemas"]["stats.PlayRate"];
+            };
+            /** Role */
+            role: string | null;
+            /** Seconds */
+            seconds: number;
+            /** Won */
+            won: number;
+        };
+        /**
+         * PlayDay
+         * @description One gaming day of a player: the sum of its sessions. With ``games`` 0 the rank moved and no game is visible.
+         */
+        "stats.PlayDay": {
+            /** Bad */
+            bad: components["schemas"]["stats.PlayHighlight"][];
+            /** Characters */
+            characters: components["schemas"]["stats.PlayCharacter"][];
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Games */
+            games: number;
+            /** Good */
+            good: components["schemas"]["stats.PlayHighlight"][];
+            /** Lost */
+            lost: number;
+            /** Queues */
+            queues: components["schemas"]["stats.PlayQueue"][];
+            /** Ranked Hidden */
+            ranked_hidden: boolean;
+            /**
+             * Ruleset
+             * @default null
+             */
+            ruleset: string | null;
+            /** Seconds */
+            seconds: number;
+            /** Sessions */
+            sessions: components["schemas"]["stats.PlaySession"][];
+            /** Spread */
+            spread: boolean;
+            /** Tied */
+            tied: number;
+            /** Won */
+            won: number;
+        };
+        /**
+         * PlayDayMark
+         * @description One day with play, for the calendar. A day that is not listed had no games the collector saw, which is not the
+         *     same as no games.
+         */
+        "stats.PlayDayMark": {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Lost */
+            lost: number;
+            /** Ranked Hidden */
+            ranked_hidden: boolean;
+            /** Spread */
+            spread: boolean;
+            /** Tied */
+            tied: number;
+            /** Won */
+            won: number;
+        };
+        /**
+         * PlayDaysResponse
+         * @description A player's play by gaming day. A day starts at ``day_starts_at`` o'clock in ``timezone``.
+         */
+        "stats.PlayDaysResponse": {
+            /** Accounts */
+            accounts: components["schemas"]["stats.PlayAccount"][];
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /** Day */
+            day: string | null;
+            /** Day Starts At */
+            day_starts_at: number;
+            /** Days */
+            days: components["schemas"]["stats.PlayDayMark"][];
+            /** Discipline */
+            discipline: string;
+            /** Earlier */
+            earlier: string | null;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Is Visible */
+            is_visible: boolean;
+            /** Later */
+            later: string | null;
+            selected: components["schemas"]["stats.PlayDay"] | null;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Today
+             * Format: date
+             */
+            today: string;
+            /** User Id */
+            user_id: number;
+            /** User Name */
+            user_name: string;
+        };
+        /**
+         * PlayHighlight
+         * @description One thing that stood out in a day; ``kind`` says which fields are set.
+         *
+         *     - ``rank``: ``role``, ``rank_from``, ``rank_to``;
+         *     - ``record``: ``queue``, ``records`` (best-in-one-game figures beaten, by stat key, the most telling first);
+         *     - ``balance``: ``queue``, ``won``, ``lost``;
+         *     - ``character``: ``character``, ``queue``, ``won``, ``lost``;
+         *     - ``rate``: ``character``, ``queue``, ``stat`` (a key of the character's ``rates``).
+         */
+        "stats.PlayHighlight": {
+            /**
+             * Character
+             * @default null
+             */
+            character: string | null;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: StatsPlayHighlightKind;
+            /**
+             * Lost
+             * @default null
+             */
+            lost: number | null;
+            /**
+             * Queue
+             * @default null
+             */
+            queue: string | null;
+            /** @default null */
+            rank_from: components["schemas"]["stats.PlayTier"] | null;
+            /** @default null */
+            rank_to: components["schemas"]["stats.PlayTier"] | null;
+            /**
+             * Records
+             * @default {}
+             */
+            records: {
+                [key: string]: number;
+            };
+            /**
+             * Role
+             * @default null
+             */
+            role: string | null;
+            /**
+             * Stat
+             * @default null
+             */
+            stat: string | null;
+            /**
+             * Won
+             * @default null
+             */
+            won: number | null;
+        };
+        /** PlayQueue */
+        "stats.PlayQueue": {
+            /** Games */
+            games: number;
+            /** Lost */
+            lost: number;
+            /** Queue */
+            queue: string | null;
+            /**
+             * Ruleset
+             * @default null
+             */
+            ruleset: string | null;
+            /**
+             * Season
+             * @default null
+             */
+            season: number | null;
+            /** Seconds */
+            seconds: number;
+            /** Tied */
+            tied: number;
+            /** Won */
+            won: number;
+        };
+        /**
+         * PlayRate
+         * @description A character's figure per 10 minutes on this day against the player's own.
+         */
+        "stats.PlayRate": {
+            /**
+             * Change
+             * @default null
+             */
+            change: number | null;
+            /**
+             * Usual
+             * @default null
+             */
+            usual: number | null;
+            /** Value */
+            value: number;
+        };
+        /**
+         * PlaySession
+         * @description What one account played between two changes of its profile. The upstream tells no single match apart.
+         */
+        "stats.PlaySession": {
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /** Handle */
+            handle: string;
+            /** Queues */
+            queues: components["schemas"]["stats.PlayQueue"][];
+            /** Seconds */
+            seconds: number;
+            /**
+             * Since
+             * @default null
+             */
+            since: string | null;
+            /** Spread */
+            spread: boolean;
+        };
+        /**
+         * PlayTier
+         * @description A rank on the game's own ladder.
+         */
+        "stats.PlayTier": {
+            /** Icon Url */
+            icon_url: string;
+            /** Name */
+            name: string;
+            /** Rank Value */
+            rank_value: number;
+        };
         /** PlayerLeaderboardRow */
         "stats.PlayerLeaderboardRow": {
             display: components["schemas"]["stats.PersonDisplayRead"];
@@ -19217,6 +19580,11 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /**
+             * Sessions Visible
+             * @default false
+             */
+            sessions_visible: boolean;
             /**
              * Social Accounts
              * @default []
@@ -24388,6 +24756,14 @@ export interface components {
             workspace_id: number | null;
         };
         /**
+         * SessionsVisibilityUpdate
+         * @description Self-service switch showing the owner's play sessions (days, hours, results) on their public profile.
+         */
+        "app.SessionsVisibilityUpdate": {
+            /** Visible */
+            visible: boolean;
+        };
+        /**
          * SocialAccountCreate
          * @description Add a social identity to a user. ``username`` is the full handle
          *     (battletag ``Name#1234``, discord name, twitch login, etc.).
@@ -27776,6 +28152,11 @@ export interface components {
             results: components["schemas"]["stats.AchievementRuleRead"][];
             /** Total */
             total: number;
+        };
+        /** PlayRefreshResponse */
+        "stats.PlayRefreshResponse": {
+            /** Enqueued */
+            enqueued: number;
         };
         /** QueueDepth */
         "stats.QueueDepth": {
@@ -50999,6 +51380,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["stats.UserMatchesSummary"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_users__id__play_days: {
+        parameters: {
+            query?: {
+                day?: string;
+                tz?: string;
+                discipline?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.PlayDaysResponse"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
@@ -84188,6 +84633,86 @@ export interface operations {
             };
         };
     };
+    post__api_v1_me_sessions_visibility: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["app.SessionsVisibilityUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app.UserRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_me_social: {
         parameters: {
             query?: never;
@@ -84919,6 +85444,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["tournament.TournamentRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_users__id__play_days_refresh: {
+        parameters: {
+            query?: {
+                discipline?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.PlayRefreshResponse"];
                 };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
@@ -87452,6 +88057,13 @@ export enum StatsLogStatsName {
     contrib_first_deaths = "contrib_first_deaths",
     contrib_ultimate_kills = "contrib_ultimate_kills",
     contrib_support_kills = "contrib_support_kills"
+}
+export enum StatsPlayHighlightKind {
+    rank = "rank",
+    record = "record",
+    balance = "balance",
+    character = "character",
+    rate = "rate"
 }
 export enum StatsRawSourceStatus {
     available = "available",

@@ -1,7 +1,7 @@
-"""Pure logic for the OverFast collection domain: fetch DTOs, the profile and career parsers and their change
-detection, the rename-proof id match, native division/tier -> rank_value mapping, history-read date-range resolution
-and gap filling, and the battle-tag -> OverFast-slug helper. Zero ``AsyncSession``, zero ``await`` — see
-``backend/ARCHITECTURE.md``'s ``domain/`` boundary.
+"""Pure logic for the OverFast collection domain: fetch DTOs, the profile and career parsers, their change detection
+and what was played between two reads, the rename-proof id match, native division/tier -> rank_value mapping,
+history-read date-range resolution and gap filling, and the battle-tag -> OverFast-slug helper. Zero ``AsyncSession``,
+zero ``await`` — see ``backend/ARCHITECTURE.md``'s ``domain/`` boundary.
 """
 
 from __future__ import annotations
@@ -21,17 +21,22 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import discipline
 
 __all__ = (
+    "ACCOUNT_TOTAL",
     "CareerSeries",
     "ParsedProfile",
     "ParsedRank",
+    "Played",
     "RankFetchResult",
     "RankSeriesState",
+    "StoredFigures",
     "changed_career",
     "changed_ranks",
     "is_canonical_id",
     "match_canonical_id",
     "parse_career",
     "parse_profile",
+    "played_between",
+    "season_label",
     "RANK_MAPPING_VERSION",
     "RATES_PLATFORM",
     "RATES_REGION",
@@ -49,6 +54,43 @@ RATES_PLATFORM = "pc"
 RATES_REGION = "europe"
 #: OverFast's ``competitive_division`` filter values, lowest first.
 RATE_DIVISIONS = ("bronze", "silver", "gold", "platinum", "emerald", "diamond", "master", "grandmaster")
+
+#: The career's pseudo character for the whole account.
+ACCOUNT_TOTAL = "all-heroes"
+
+#: The counters a play session keeps of each character, as ``(category, key)`` of the career.
+PLAYED_STATS = (
+    ("game", "games_won"),
+    ("game", "games_lost"),
+    ("game", "time_played"),
+    ("combat", "eliminations"),
+    ("combat", "final_blows"),
+    ("combat", "deaths"),
+    ("combat", "hero_damage_done"),
+    ("assists", "healing_done"),
+)
+#: The account's best-in-one-game figures worth telling when beaten, the most telling first.
+RECORD_STATS = (
+    "eliminations_most_in_game",
+    "hero_damage_done_most_in_game",
+    "healing_done_most_in_game",
+    "final_blows_most_in_game",
+    "solo_kills_most_in_game",
+    "kill_streak_best",
+    "multikill_best",
+    "assists_most_in_game",
+)
+#: A figure is a record only once this many games stand behind it: early on every other game beats the last one.
+RECORD_MIN_GAMES = 20
+#: How late a read may see a change: the two hours of a sweep, the hour OverFast serves its own copy, and a margin.
+SEEN_LATE = timedelta(hours=6)
+
+
+def season_label(season: int | None) -> tuple[int | None, str | None]:
+    """A competitive season as ``(number, ruleset)``: Blizzard labels the 6v6 mini-season of season 26 ``2666``."""
+    if season is not None and season > 1000 and season % 100 == 66:
+        return season // 100, "6v6"
+    return season, None
 
 
 def rate_division(division: str | None) -> str | None:
@@ -208,6 +250,90 @@ def changed_career(
         for series in observed
         if latest.get((series.platform, series.queue, series.character)) != (series.season, series.digest)
     ]
+
+
+Stats = Mapping[str, Mapping[str, float]]
+
+
+@dataclass(frozen=True, slots=True)
+class StoredFigures:
+    """What is stored of one series in one season, and when it was last seen to change."""
+
+    stats: Stats
+    captured_at: datetime
+
+
+@dataclass(frozen=True, slots=True)
+class Played:
+    """What an account played in one queue between two reads of its career."""
+
+    platform: str
+    queue: str
+    season: int | None
+    games: int
+    won: int
+    lost: int
+    seconds: int
+    characters: dict[str, dict[str, float]]
+    records: dict[str, float]
+
+
+def _gain(before: Stats, after: Stats, category: str, key: str) -> float:
+    """How far a counter moved. Blizzard leaves a zero out, so a missing one is zero."""
+    return ((after.get(category) or {}).get(key) or 0) - ((before.get(category) or {}).get(key) or 0)
+
+
+def played_between(
+    before: Mapping[tuple[str, str, str, int | None], StoredFigures], changed: Iterable[CareerSeries], now: datetime
+) -> list[Played]:
+    """The difference between the ``changed`` series of a read made ``now`` and what was stored, per platform and queue.
+
+    ``before`` maps ``(platform, queue, character, season)`` to the stored figures. A missing one starts from zero: a
+    character's first game, or a new season, whose counters Blizzard restarts. A queue gives nothing when its finished
+    games did not grow (Blizzard corrects its counters down now and then, and a correction is not play), and when they
+    grew by more than the time since the last change holds: that is a history not seen before, of a first read or of
+    another person now behind the BattleTag.
+    """
+    queues: dict[tuple[str, str], dict[str, CareerSeries]] = {}
+    for series in changed:
+        queues.setdefault((series.platform, series.queue), {})[series.character] = series
+    totals = [(key[:2], stored.captured_at) for key, stored in before.items() if key[2] == ACCOUNT_TOTAL]
+
+    def figures(platform: str, queue: str, character: str, season: int | None) -> Stats:
+        stored = before.get((platform, queue, character, season))
+        return stored.stats if stored is not None else {}
+
+    played: list[Played] = []
+    for (platform, queue), by_character in queues.items():
+        total = by_character.pop(ACCOUNT_TOTAL, None)
+        # The queue's own last change, or any queue's while this one was never played.
+        seen = [at for key, at in totals if key == (platform, queue)] or [at for _, at in totals]
+        if total is None or not seen:
+            continue
+        season = total.season
+        base = figures(platform, queue, ACCOUNT_TOTAL, season)
+        games, won, lost, seconds = (
+            int(_gain(base, total.stats, "game", key))
+            for key in ("games_played", "games_won", "games_lost", "time_played")
+        )
+        if games <= 0 or min(won, lost, seconds) < 0 or won + lost > games:
+            continue
+        if timedelta(seconds=seconds) > now - max(seen) + SEEN_LATE:
+            continue
+        characters: dict[str, dict[str, float]] = {}
+        for character, series in by_character.items():
+            stored = figures(platform, queue, character, season)
+            gains = {key: _gain(stored, series.stats, category, key) for category, key in PLAYED_STATS}
+            if gains["time_played"] > 0:
+                characters[character] = {key: value for key, value in gains.items() if value > 0}
+        best, beaten = total.stats.get("best") or {}, base.get("best") or {}
+        records = (
+            {key: best[key] for key in RECORD_STATS if key in beaten and best.get(key, 0) > beaten[key]}
+            if (base.get("game") or {}).get("games_played", 0) >= RECORD_MIN_GAMES
+            else {}
+        )
+        played.append(Played(platform, queue, season, games, won, lost, seconds, characters, records))
+    return played
 
 
 _CANONICAL_ID = re.compile(r"[0-9a-f]+\|[0-9a-f]+")

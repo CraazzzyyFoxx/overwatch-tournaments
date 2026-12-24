@@ -1,0 +1,421 @@
+{
+ "discipline": "overwatch",
+ "user_id": 18,
+ "user_name": "Replay#1234",
+ "is_visible": false,
+ "timezone": "Europe/Moscow",
+ "day_starts_at": 6,
+ "today": "2026-12-23",
+ "date_from": "2026-11-19",
+ "date_to": "2026-12-23",
+ "earlier": "2026-11-18",
+ "later": null,
+ "days": [
+  {
+   "won": 9,
+   "lost": 8,
+   "tied": 0,
+   "day": "2026-11-19",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 7,
+   "lost": 6,
+   "tied": 1,
+   "day": "2026-11-20",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 5,
+   "lost": 12,
+   "tied": 0,
+   "day": "2026-11-21",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 1,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-11-22",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 3,
+   "lost": 3,
+   "tied": 0,
+   "day": "2026-11-23",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 8,
+   "lost": 13,
+   "tied": 0,
+   "day": "2026-11-25",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 2,
+   "lost": 2,
+   "tied": 0,
+   "day": "2026-11-26",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 2,
+   "lost": 2,
+   "tied": 0,
+   "day": "2026-11-27",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 4,
+   "lost": 3,
+   "tied": 0,
+   "day": "2026-11-28",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 7,
+   "lost": 4,
+   "tied": 0,
+   "day": "2026-11-29",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 4,
+   "lost": 2,
+   "tied": 0,
+   "day": "2026-11-30",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 1,
+   "lost": 6,
+   "tied": 0,
+   "day": "2026-12-01",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 4,
+   "lost": 4,
+   "tied": 0,
+   "day": "2026-12-02",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 9,
+   "lost": 11,
+   "tied": 0,
+   "day": "2026-12-03",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 18,
+   "lost": 25,
+   "tied": 0,
+   "day": "2026-12-04",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 9,
+   "lost": 9,
+   "tied": 0,
+   "day": "2026-12-05",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 5,
+   "lost": 6,
+   "tied": 0,
+   "day": "2026-12-06",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 4,
+   "lost": 1,
+   "tied": 0,
+   "day": "2026-12-07",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 3,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-09",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 5,
+   "lost": 2,
+   "tied": 0,
+   "day": "2026-12-10",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 4,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-11",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 3,
+   "lost": 6,
+   "tied": 0,
+   "day": "2026-12-12",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 7,
+   "lost": 4,
+   "tied": 0,
+   "day": "2026-12-13",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 4,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-14",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 9,
+   "lost": 8,
+   "tied": 0,
+   "day": "2026-12-15",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 18,
+   "lost": 7,
+   "tied": 0,
+   "day": "2026-12-19",
+   "spread": true,
+   "ranked_hidden": true
+  },
+  {
+   "won": 5,
+   "lost": 4,
+   "tied": 0,
+   "day": "2026-12-20",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 3,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-21",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 3,
+   "lost": 2,
+   "tied": 0,
+   "day": "2026-12-22",
+   "spread": false,
+   "ranked_hidden": true
+  }
+ ],
+ "day": "2026-12-06",
+ "selected": {
+  "won": 5,
+  "lost": 6,
+  "tied": 0,
+  "day": "2026-12-06",
+  "games": 11,
+  "seconds": 5027,
+  "spread": false,
+  "queues": [
+   {
+    "won": 5,
+    "lost": 6,
+    "tied": 0,
+    "queue": "quickplay",
+    "season": null,
+    "ruleset": null,
+    "games": 11,
+    "seconds": 5027
+   }
+  ],
+  "good": [],
+  "bad": [],
+  "sessions": [
+   {
+    "ended_at": "2026-12-06T07:02:11.285479Z",
+    "seconds": 911,
+    "handle": "Replay#1234",
+    "queues": [
+     {
+      "won": 2,
+      "lost": 0,
+      "tied": 0,
+      "queue": "quickplay",
+      "season": null,
+      "ruleset": null,
+      "games": 2,
+      "seconds": 911
+     }
+    ],
+    "spread": false,
+    "since": null
+   },
+   {
+    "ended_at": "2026-12-06T11:36:13.389699Z",
+    "seconds": 4116,
+    "handle": "Replay#1234",
+    "queues": [
+     {
+      "won": 3,
+      "lost": 6,
+      "tied": 0,
+      "queue": "quickplay",
+      "season": null,
+      "ruleset": null,
+      "games": 9,
+      "seconds": 4116
+     }
+    ],
+    "spread": false,
+    "since": null
+   }
+  ],
+  "characters": [
+   {
+    "character": "genji",
+    "name": "Genji",
+    "image_path": "https://owt.craazzzyyfoxx.me/media/assets/overwatch/heroes/genji.png",
+    "role": "damage",
+    "queue": "quickplay",
+    "won": 5,
+    "lost": 3,
+    "seconds": 3529,
+    "rates": {
+     "eliminations": {
+      "value": 16.49,
+      "usual": 15.58,
+      "change": 0.0587
+     },
+     "deaths": {
+      "value": 7.99,
+      "usual": 8.86,
+      "change": -0.0979
+     },
+     "hero_damage_done": {
+      "value": 7559.59,
+      "usual": 7158.24,
+      "change": 0.0561
+     },
+     "healing_done": {
+      "value": 133.64,
+      "usual": null,
+      "change": null
+     }
+    }
+   },
+   {
+    "character": "tracer",
+    "name": "Tracer",
+    "image_path": "https://owt.craazzzyyfoxx.me/media/assets/overwatch/heroes/tracer.png",
+    "role": "damage",
+    "queue": "quickplay",
+    "won": 1,
+    "lost": 1,
+    "seconds": 976,
+    "rates": {
+     "eliminations": {
+      "value": 11.07,
+      "usual": null,
+      "change": null
+     },
+     "deaths": {
+      "value": 6.15,
+      "usual": null,
+      "change": null
+     },
+     "hero_damage_done": {
+      "value": 5548.77,
+      "usual": null,
+      "change": null
+     },
+     "healing_done": {
+      "value": 36.27,
+      "usual": null,
+      "change": null
+     }
+    }
+   },
+   {
+    "character": "widowmaker",
+    "name": "Widowmaker",
+    "image_path": "https://owt.craazzzyyfoxx.me/media/assets/overwatch/heroes/widowmaker.png",
+    "role": "damage",
+    "queue": "quickplay",
+    "won": 0,
+    "lost": 2,
+    "seconds": 521,
+    "rates": {
+     "eliminations": {
+      "value": 5.76,
+      "usual": null,
+      "change": null
+     },
+     "deaths": {
+      "value": 10.36,
+      "usual": null,
+      "change": null
+     },
+     "hero_damage_done": {
+      "value": 4943.95,
+      "usual": null,
+      "change": null
+     },
+     "healing_done": {
+      "value": 0.0,
+      "usual": null,
+      "change": null
+     }
+    }
+   }
+  ],
+  "ranked_hidden": false,
+  "ruleset": null
+ },
+ "accounts": [
+  {
+   "social_account_id": 24,
+   "handle": "Replay#1234",
+   "status": null,
+   "is_public": true,
+   "fetched_at": "2026-12-22T16:39:50.503333Z"
+  }
+ ],
+ "generated_at": "2026-12-23T13:10:00Z"
+}

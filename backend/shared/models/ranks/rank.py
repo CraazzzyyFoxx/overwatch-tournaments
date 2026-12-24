@@ -25,6 +25,7 @@ __all__ = (
     "CareerSnapshot",
     "CharacterRate",
     "GameAccountProfile",
+    "PlaySession",
     "RankAccountState",
     "RankFetchLog",
     "UserRankSnapshot",
@@ -164,7 +165,9 @@ class GameAccountProfile(db.TimeStampIntegerMixin):
     once and used to keep reading the account after its handle stopped resolving; ``canonical_checked_at`` paces that
     resolution. ``attrs`` holds the game's own profile fields (Overwatch: namecard, title, endorsement level).
     ``is_public`` is whether the last poll saw the career: a closed profile still shows its name and avatar, and what
-    was collected while it was open must not be shown while it is closed.
+    was collected while it was open must not be shown while it is closed. ``career_read_at`` is the last poll that read
+    the career itself, the start of the next play session: a profile found closed clears it, for what it shows once
+    reopened is no play, and a poll that could not read the career leaves it.
     """
 
     __tablename__ = "account_profile"
@@ -182,6 +185,7 @@ class GameAccountProfile(db.TimeStampIntegerMixin):
     # The upstream's own "profile last changed" moment; ``fetched_at`` is our last successful read.
     upstream_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    career_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_public: Mapped[bool] = mapped_column(Boolean(), server_default=text("false"))
 
 
@@ -223,6 +227,56 @@ class CareerSnapshot(db.Base):
     stats: Mapped[dict[str, Any]] = mapped_column(JSONB())
     digest: Mapped[str] = mapped_column(String(32))
     captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=db.func.now())
+
+
+class PlaySession(db.Base):
+    """What one game account played in one queue between two changes of its profile.
+
+    The upstream shows totals, never matches, so this is the difference of two reads of the career: how many games
+    were won and lost and on which characters, not in which order. Written by the poll that saw the totals move
+    (``CareerSnapshot`` keeps the totals themselves, one row per season), never updated.
+
+    ``ended_at`` is the upstream's own "profile last changed" moment, or the poll's when it gives no newer one;
+    ``captured_at`` the poll that saw the change; ``previous_at`` the successful read before it, NULL when unknown.
+    None of them proves when the games were played: the upstream may publish a session only once it is over, so its
+    first game can be older than ``previous_at``. A long gap between ``previous_at`` and ``ended_at`` does say the games
+    of several days may be in one row.
+
+    ``season`` is the label of ``CareerSnapshot.season``. ``characters`` is ``{character key: {stat key: number}}``,
+    zeros left out; a game played on two characters counts for both, so they do not add up to the row's own games.
+    ``records`` are the best-in-one-game figures the row beat. Draws are ``games - won - lost``.
+    """
+
+    __tablename__ = "play_session"
+    __table_args__ = (
+        # Also the read's index: an account's sessions by time.
+        UniqueConstraint(
+            "social_account_id",
+            "ended_at",
+            "platform",
+            "queue",
+            "season",
+            name="uq_play_session",
+            postgresql_nulls_not_distinct=True,
+        ),
+        {"schema": RANK_SCHEMA},
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger(), primary_key=True, sort_order=-1000)
+    discipline: Mapped[str] = mapped_column(String(32))
+    social_account_id: Mapped[int] = mapped_column(ForeignKey("players.social_account.id", ondelete="CASCADE"))
+    platform: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    queue: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    season: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+    previous_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    captured_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    games: Mapped[int] = mapped_column(Integer())
+    won: Mapped[int] = mapped_column(Integer())
+    lost: Mapped[int] = mapped_column(Integer())
+    seconds: Mapped[int] = mapped_column(Integer())
+    characters: Mapped[dict[str, Any]] = mapped_column(JSONB())
+    records: Mapped[dict[str, Any]] = mapped_column(JSONB())
 
 
 class CharacterRate(db.Base):

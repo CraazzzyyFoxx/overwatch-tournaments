@@ -1,7 +1,7 @@
 -- Anak Tournaments — PostgreSQL DDL compiled from SQLAlchemy metadata.
 -- Open in any SQL editor (DataGrip, DBeaver, VS Code).
 -- Runtime mappings only, not a complete physical-database dump.
--- Tables: 182
+-- Tables: 183
 -- Source of truth is backend/shared/models. Regenerate: python scripts/export_db_schema.py
 
 CREATE SCHEMA IF NOT EXISTS achievements;
@@ -1733,6 +1733,7 @@ CREATE TABLE players."user" (
 	name VARCHAR NOT NULL,
 	avatar_url VARCHAR(500),
 	stream_visible BOOLEAN DEFAULT 'true' NOT NULL,
+	sessions_visible BOOLEAN DEFAULT 'false' NOT NULL,
 	auth_user_id BIGINT,
 	PRIMARY KEY (id),
 	UNIQUE (name),
@@ -2262,6 +2263,7 @@ CREATE TABLE rank.account_profile (
 	canonical_checked_at TIMESTAMP WITH TIME ZONE,
 	upstream_updated_at TIMESTAMP WITH TIME ZONE,
 	fetched_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	career_read_at TIMESTAMP WITH TIME ZONE,
 	is_public BOOLEAN DEFAULT false NOT NULL,
 	PRIMARY KEY (id),
 	UNIQUE (social_account_id),
@@ -2340,6 +2342,27 @@ CREATE TABLE rank.fetch_log (
 CREATE INDEX ix_fetch_log_created_at ON rank.fetch_log (created_at);
 
 CREATE INDEX ix_fetch_log_status_created ON rank.fetch_log (status, created_at);
+
+CREATE TABLE rank.play_session (
+	id BIGSERIAL NOT NULL,
+	discipline VARCHAR(32) NOT NULL,
+	social_account_id BIGINT NOT NULL,
+	platform VARCHAR(16),
+	queue VARCHAR(16),
+	season INTEGER,
+	previous_at TIMESTAMP WITH TIME ZONE,
+	ended_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	captured_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	games INTEGER NOT NULL,
+	won INTEGER NOT NULL,
+	lost INTEGER NOT NULL,
+	seconds INTEGER NOT NULL,
+	characters JSONB NOT NULL,
+	records JSONB NOT NULL,
+	PRIMARY KEY (id),
+	CONSTRAINT uq_play_session UNIQUE NULLS NOT DISTINCT (social_account_id, ended_at, platform, queue, season),
+	FOREIGN KEY(social_account_id) REFERENCES players.social_account (id) ON DELETE CASCADE
+);
 
 CREATE TABLE rank.rank_snapshot (
 	id BIGSERIAL NOT NULL,

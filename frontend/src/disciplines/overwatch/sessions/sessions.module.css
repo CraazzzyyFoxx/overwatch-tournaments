@@ -1,0 +1,119 @@
+.strip {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(35, minmax(1.5rem, 1fr));
+  gap: 2px;
+  overflow-x: auto;
+  padding: 2px;
+}
+.column {
+  min-width: 0;
+  position: relative;
+  padding-bottom: 1.4rem;
+}
+.mark,
+.gap {
+  width: 100%;
+  height: 68px;
+  display: block;
+  position: relative;
+}
+.mark {
+  min-width: 0;
+  padding: 0;
+  border-radius: 4px;
+}
+.mark[aria-pressed="true"] {
+  outline: 1px solid var(--aqt-fg);
+  outline-offset: -1px;
+  background: var(--aqt-raised);
+}
+.mark:focus-visible {
+  outline: 2px solid var(--aqt-teal);
+  outline-offset: 0;
+}
+.bars {
+  position: absolute;
+  inset: 3px 16%;
+}
+.win,
+.loss,
+.flat {
+  position: absolute;
+  left: 0;
+  right: 0;
+}
+.win {
+  bottom: 50%;
+  background-color: var(--aqt-emerald);
+}
+.loss {
+  top: 50%;
+  background-color: var(--aqt-rose);
+}
+.flat {
+  top: 50%;
+  height: 2px;
+  background-color: var(--aqt-fg);
+}
+.rankMark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: var(--aqt-fg);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+.mark[data-spread] .win,
+.mark[data-spread] .loss {
+  background-image: repeating-linear-gradient(135deg, transparent 0 2px, var(--aqt-bg) 2px 3px);
+}
+.gap::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  inset-inline: 25%;
+  height: 2px;
+  background: var(--aqt-border-2);
+}
+.stamp {
+  position: absolute;
+  bottom: 0;
+  white-space: nowrap;
+  color: var(--aqt-fg-muted);
+  font-size: var(--text-caption);
+}
+.strip {
+  scrollbar-width: none;
+}
+.strip::-webkit-scrollbar {
+  display: none;
+}
+.heroScore {
+  text-align: right;
+}
+@media (max-width: 63.999rem) {
+  .heroTable,
+  .heroTable tbody {
+    display: block;
+  }
+  .heroTable tbody tr {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    padding: 5px 0;
+  }
+  .heroTable td {
+    padding: 0 2px;
+  }
+  .heroTable td:nth-last-child(-n + 4) {
+    text-align: left;
+  }
+  .heroName {
+    grid-column: span 3;
+  }
+  .heroScore {
+    grid-column: 4;
+  }
+}

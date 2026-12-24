@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.16.0",
+    date: "2026-12-24",
+    title: {
+      ru: "Сессии: как прошёл ваш день в Overwatch",
+      en: "Sessions: how your day in Overwatch went"
+    }
+  },
+  {
     version: "2.15.0",
     date: "2026-12-23",
     title: {

@@ -42,6 +42,7 @@ describe("slot-family loaders", () => {
       "characterStats",
       "lobbyRankTiles",
       "roleSignatures",
+      "sessionsTab",
       "topCharacters",
       "tournamentSummary"
     ]);

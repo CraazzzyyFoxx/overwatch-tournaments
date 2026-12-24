@@ -24,10 +24,16 @@ from shared.core.social import SocialProvider
 from shared.schemas import rank_collection as schemas
 from shared.services.rank_snapshots import fetch_latest_ow_ranks_by_account
 
-from .domain import RATES_PLATFORM, RATES_REGION, map_division_tier_to_rank_value, rate_division
+from .domain import (
+    ACCOUNT_TOTAL,
+    RATES_PLATFORM,
+    RATES_REGION,
+    map_division_tier_to_rank_value,
+    rate_division,
+    season_label,
+)
 from .service import DISCIPLINE
 
-ACCOUNT_TOTAL = "all-heroes"
 COMPETITIVE = "competitive"
 #: Rates per 10 minutes, as ``(category, key)`` of the career; the response names them by ``key``.
 RATES = (
@@ -117,13 +123,17 @@ def current_rows(rows: Iterable[SeriesRow]) -> list[SeriesRow]:
     """The rows the profile shows now: every quick play row, and competitive rows of the platform's latest season.
 
     A hero not played this competitive season keeps its last row, dated by its old season; that is history, not the
-    current season.
+    current season. The latest season is the one last seen, not the highest: the 6v6 mini-season's label (2666) is above
+    any season to come.
     """
     rows = list(rows)
-    season: dict[str | None, int] = {}
+    latest: dict[str | None, SeriesRow] = {}
     for row in rows:
         if row.queue == COMPETITIVE and row.season is not None:
-            season[row.platform] = max(row.season, season.get(row.platform, row.season))
+            seen = latest.get(row.platform)
+            if seen is None or (row.captured_at, row.season) > (seen.captured_at, seen.season or 0):
+                latest[row.platform] = row
+    season = {platform: row.season for platform, row in latest.items()}
     return [row for row in rows if row.queue != COMPETITIVE or row.season == season.get(row.platform)]
 
 
@@ -226,11 +236,13 @@ def queue_portraits(
         ]
         roles.sort(key=lambda role: -role.seconds)
 
+        season, ruleset = season_label(next((row.season for row in group if row.season is not None), None))
         portraits.append(
             schemas.CareerQueue(
                 platform=platform,
                 queue=queue,
-                season=next((row.season for row in group if row.season is not None), None),
+                season=season,
+                ruleset=ruleset,
                 seconds=seconds,
                 games_played=played,
                 games_won=won,
@@ -325,9 +337,11 @@ def user_signals(
 # ── queries ───────────────────────────────────────────────────────────────────
 
 
-async def _accounts(
+async def linked_accounts(
     session: AsyncSession, user_ids: Sequence[int], account_scope: sa.Select | None, *, visible_only: bool
 ) -> list[Any]:
+    """``(user id, account id, handle, is primary, status, last success, profile)`` of every linked account, primary
+    first; ``visible_only`` leaves out the ones hidden from the public profile."""
     acc, state, profile = models.SocialAccount, models.RankAccountState, models.GameAccountProfile
     query = (
         sa.select(acc.user_id, acc.id, acc.username, acc.is_primary, state.status, state.last_success_at, profile)
@@ -437,7 +451,7 @@ async def career_accounts(
     character with the game's latest rates at the account's division. A closed profile keeps its name and avatar
     (the game shows them) and loses its career.
     """
-    accounts = await _accounts(session, user_ids, account_scope, visible_only=visible_only)
+    accounts = await linked_accounts(session, user_ids, account_scope, visible_only=visible_only)
     public_ids = [row[1] for row in accounts if row[6] is not None and row[6].is_public]
     rows = await _latest_rows(session, public_ids) if public_ids else {}
     class_of = await _class_of(session) if rows else {}

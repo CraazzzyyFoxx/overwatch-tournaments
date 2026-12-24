@@ -21,9 +21,12 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const getSocialAccounts = vi.fn();
 const setStreamVisibility = vi.fn();
+const { apiFetch } = vi.hoisted(() => ({ apiFetch: vi.fn() }));
+vi.mock("@/lib/api/fetch", () => ({ apiFetch }));
 
-vi.mock("@/services/me.service", () => ({
+vi.mock("@/services/me.service", async (importOriginal) => ({
   default: {
+    ...(await importOriginal<typeof import("@/services/me.service")>()).default,
     getSocialAccounts: (...args: unknown[]) => getSocialAccounts(...args),
     setStreamVisibility: (...args: unknown[]) => setStreamVisibility(...args),
   },
@@ -81,6 +84,17 @@ beforeEach(() => {
 });
 
 describe("PrivacySection stream privacy", () => {
+  it("keeps sessions private by default and posts the new visibility", async () => {
+    getSocialAccounts.mockResolvedValue(user({}));
+    apiFetch.mockResolvedValue({ json: async () => user({ sessions_visible: true }) });
+    const container = await mount();
+    const toggle = container.querySelector<HTMLButtonElement>("#sessions-visibility")!;
+    expect(toggle.getAttribute("aria-checked")).toBe("false");
+    await act(async () => toggle.click());
+    await tick();
+    expect(apiFetch).toHaveBeenCalledWith("/api/v1/me/sessions-visibility", { method: "POST", body: { visible: true } });
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+  });
   it("reads a missing stream_visible as allowed and hides the stream on toggle", async () => {
     getSocialAccounts.mockResolvedValue(user({}));
     const container = await mount();

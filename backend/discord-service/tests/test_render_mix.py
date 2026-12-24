@@ -588,7 +588,7 @@ class RenderMixRowTests(IsolatedAsyncioTestCase):
         draw = AsyncMock(side_effect=lambda picture: discord.File(io.BytesIO(b"png"), filename=picture.filename))
         with (
             patch("src.render.request_rpc", request),
-            patch("src.render._draw", draw),
+            patch("src.render.draw_picture", draw),
             patch.object(discord_messages.repository, "for_subject", AsyncMock(return_value=list(live) or [row])),
         ):
             result = await render(None, row, broker="broker")

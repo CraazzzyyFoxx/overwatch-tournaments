@@ -1,0 +1,207 @@
+{
+ "discipline": "overwatch",
+ "user_id": 17,
+ "user_name": "Replay#1234",
+ "is_visible": false,
+ "timezone": "Europe/Moscow",
+ "day_starts_at": 6,
+ "today": "2026-12-23",
+ "date_from": "2026-11-19",
+ "date_to": "2026-12-23",
+ "earlier": "2026-11-17",
+ "later": null,
+ "days": [
+  {
+   "won": 2,
+   "lost": 2,
+   "tied": 0,
+   "day": "2026-11-21",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 8,
+   "lost": 11,
+   "tied": 0,
+   "day": "2026-11-22",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 3,
+   "lost": 6,
+   "tied": 0,
+   "day": "2026-11-23",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 5,
+   "lost": 7,
+   "tied": 0,
+   "day": "2026-11-27",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 4,
+   "lost": 4,
+   "tied": 0,
+   "day": "2026-11-28",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 2,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-01",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 7,
+   "lost": 4,
+   "tied": 0,
+   "day": "2026-12-04",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 0,
+   "lost": 6,
+   "tied": 0,
+   "day": "2026-12-05",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 1,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-07",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 5,
+   "lost": 5,
+   "tied": 0,
+   "day": "2026-12-08",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 8,
+   "lost": 4,
+   "tied": 0,
+   "day": "2026-12-09",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 8,
+   "lost": 1,
+   "tied": 0,
+   "day": "2026-12-11",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 2,
+   "lost": 2,
+   "tied": 0,
+   "day": "2026-12-12",
+   "spread": false,
+   "ranked_hidden": false
+  },
+  {
+   "won": 0,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-13",
+   "spread": false,
+   "ranked_hidden": true
+  },
+  {
+   "won": 0,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-15",
+   "spread": false,
+   "ranked_hidden": true
+  },
+  {
+   "won": 0,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-19",
+   "spread": false,
+   "ranked_hidden": true
+  },
+  {
+   "won": 0,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-20",
+   "spread": false,
+   "ranked_hidden": true
+  },
+  {
+   "won": 0,
+   "lost": 0,
+   "tied": 0,
+   "day": "2026-12-21",
+   "spread": false,
+   "ranked_hidden": true
+  }
+ ],
+ "day": "2026-12-19",
+ "selected": {
+  "won": 0,
+  "lost": 0,
+  "tied": 0,
+  "day": "2026-12-19",
+  "games": 0,
+  "seconds": 0,
+  "spread": false,
+  "queues": [],
+  "good": [],
+  "bad": [
+   {
+    "kind": "rank",
+    "queue": null,
+    "role": "support",
+    "rank_from": {
+     "name": "Emerald 3",
+     "icon_url": "/divisions/emerald-3.png",
+     "rank_value": 2700
+    },
+    "rank_to": {
+     "name": "Emerald 5",
+     "icon_url": "/divisions/emerald-5.png",
+     "rank_value": 2500
+    },
+    "records": {},
+    "won": null,
+    "lost": null,
+    "character": null,
+    "stat": null
+   }
+  ],
+  "sessions": [],
+  "characters": [],
+  "ranked_hidden": true,
+  "ruleset": "6v6"
+ },
+ "accounts": [
+  {
+   "social_account_id": 23,
+   "handle": "Replay#1234",
+   "status": null,
+   "is_public": true,
+   "fetched_at": "2026-12-13T00:16:13.220226Z"
+  }
+ ],
+ "generated_at": "2026-12-23T13:10:00Z"
+}

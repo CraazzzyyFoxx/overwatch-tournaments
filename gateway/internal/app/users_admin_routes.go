@@ -41,6 +41,8 @@ var UsersAdminRoutes = []edge.RouteSpec{
 	// tournament pages at all (and overrides the per-tournament Stream POV
 	// opt-in in a registration).
 	{Method: "POST", Pattern: "/api/v1/me/stream-visibility", Queue: "rpc.app.users.me_set_stream_visibility", Body: true, Auth: edge.AuthRequired},
+	// Shows the current user's own play sessions on their public profile; private until they turn it on.
+	{Method: "POST", Pattern: "/api/v1/me/sessions-visibility", Queue: "rpc.app.users.me_set_sessions_visibility", Body: true, Auth: edge.AuthRequired},
 	// Favorite players: account-scoped bookmarks keyed by the caller's own
 	// auth_user_id (not by a linked player of their own), so no capability
 	// beyond "this is my account" is required.

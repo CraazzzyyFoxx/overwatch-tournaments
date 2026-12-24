@@ -30,8 +30,7 @@ admin Discord screens to), named queues (`discord_commands`, `discord_member_rol
   posts: a publisher claims a `discord_message` row and queues a cardless `send`; the bot renders the
   card from that row (`src/render/`) and posts it. Live mix cards are re-rendered by the bot itself
   whenever their mix changes (`pickup_mix.changed`, `src/services/mix_projector.py`).
-- **Card buttons and `/mix`.** Answers every click and form on those cards as the clicking user's
-  linked account (see *User-facing surface*).
+- **Card buttons, `/mix` and `/session`.** Answers as the caller's linked account (see *User-facing surface*).
 - **Match-log intake from Discord.** Turns qualifying attachments in watched tournament channels
   into upload requests. It downloads the actual bytes; stats-service owns workspace/content-hash
   deduplication, so a reused filename never hides changed content.
@@ -315,9 +314,21 @@ roster of, else the newest open one (`rpc.balancer.custom.self_current`), or for
 its list of every open mix (`rpc.balancer.custom.open_active`, then `self_get`). `/mix move` and
 `/mix return` are the lineup card's voice buttons, over the open mixes the caller may run
 (`rpc.balancer.custom.hosted_active`). Both lists say the game when there are several: «LoL · Friday
-mix». `/mix` is the bot's only application command; its names and
-descriptions are Russian with English translations, installed when the operator tool below syncs
-the tree — never on boot, so a changed option needs that tool run after the deploy.
+mix». Slash command descriptions are Russian with English translations, installed by the sync step below.
+
+**`/session [day] [share]`** shows the caller's Overwatch gaming day in a guild or DM. The answer is
+private unless the caller chooses to share that particular day. Day autocomplete lists observed days,
+newest first; omit the day for the latest one. `rpc.stats.rank.play_days` receives the linked caller's
+identity, no player id, and the guild workspace's timezone (no timezone override in DMs). For today
+or the latest day, `rpc.stats.rank.play_refresh` requests a new read; if queued, the bot waits for
+a newer account timestamp, polling at two-second intervals up to five times. A failed refresh
+does not discard the original read.
+
+The card links to the site's sessions tab and includes the date and score in text. Its 1200 px-wide
+PNG shows wins, losses, draws, match time, queue results, highlights and the most-played heroes.
+Hero scores are individual, not a breakdown of the total. The picture labels multi-day batches;
+a rank-only day shows the rank moves without a score. If no day was observed, the bot sends the
+last profile read in text instead of drawing a zero score.
 
 **Lineup post.** balancer-service claims a `mix.lineup` row (`slot='lineup:<lobby>:<match>'`); the
 bot renders one card from the view's lineup — mix · lobby · game, the map and the points a win
@@ -367,7 +378,7 @@ Run from `backend/discord-service` with the service env (REST only, safe beside 
   migrations — non-fatal, a missing emoji only falls back to Unicode — and `make prod-discord-emoji`
   / `make discord-emoji` run it by hand. It mounts the checkout's `frontend/public`, which the bot
   image does not carry.
-- `python -m src.tools.sync_commands [--guild ID]` — syncs `/mix` with its English translations;
+- After deploying, run `python -m src.tools.sync_commands` to publish `/mix` and `/session` with their English translations;
   `--guild` for an instant dev sync.
 - `python -m src.tools.preview --channel ID card.json ...` — posts `DiscordCard` JSON files through
   the real layout, to judge a design with the uploaded emoji.

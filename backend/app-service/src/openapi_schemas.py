@@ -145,6 +145,7 @@ OPERATIONS: dict[str, Op] = {
     # this self-service handler ignores (visibility here is always global).
     "rpc.app.users.me_social_set_visibility": Op(response=schemas.UserRead),
     "rpc.app.users.me_set_stream_visibility": Op(request=schemas.StreamVisibilityUpdate, response=schemas.UserRead),
+    "rpc.app.users.me_set_sessions_visibility": Op(request=schemas.SessionsVisibilityUpdate, response=schemas.UserRead),
     # Ad-hoc dict / 204 responses (me_favorite_add returns {"ok": True},
     # me_favorite_remove returns 204/None) are intentionally omitted -- see the
     # module docstring's "Endpoints returning ad-hoc dicts / None" convention.

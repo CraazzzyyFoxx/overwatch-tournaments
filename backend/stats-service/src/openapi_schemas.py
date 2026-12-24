@@ -94,6 +94,11 @@ OPERATIONS: dict[str, Op] = {
         response=schemas.CurrentRanksResponse, query_params=(QueryParam("platform"), QueryParam("discipline"))
     ),
     "rpc.stats.rank.user_career": Op(response=schemas.CareerResponse, query_params=(QueryParam("discipline"),)),
+    "rpc.stats.rank.play_days": Op(
+        response=schemas.PlayDaysResponse,
+        query_params=(QueryParam("day"), QueryParam("tz"), QueryParam("discipline")),
+    ),
+    "rpc.stats.rank.play_refresh": Op(response=schemas.PlayRefreshResponse, query_params=(QueryParam("discipline"),)),
     "rpc.stats.rank.career_signals": Op(
         response=schemas.CareerSignalsResponse,
         query_params=(

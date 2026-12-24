@@ -38,8 +38,10 @@ from src.render.mix_lineup_image import LineupPicture, render_png
 from src.render.notifications import DELIVERABLE_KINDS, render_discord
 from src.render.recap import KIND as RECAP_KIND
 from src.render.recap import render_recap
+from src.render.session import SessionPicture
+from src.render.session_image import render_png as render_session_png
 
-__all__ = ("KEEP", "Rendered", "lineup_key", "render")
+__all__ = ("KEEP", "Rendered", "draw_picture", "lineup_key", "render")
 
 #: The mix view the bot renders mix cards from (balancer-service, internal: no identity).
 DISCORD_VIEW_SUBJECT = "rpc.balancer.custom.discord_view"
@@ -305,7 +307,7 @@ async def _lineup(session: AsyncSession, row: models.DiscordMessage, broker: Any
     )
     # The file name hashes everything drawn: the same name is the same picture,
     # already on the message -- nothing to fetch, draw or upload.
-    file = None if shown.get("image_url") == card.image_url else await _draw(picture)
+    file = None if shown.get("image_url") == card.image_url else await draw_picture(picture)
     # The card mentions the players it seats; a lineup nobody is pinged by is
     # one half the lobby misses. Users only: card text quotes user-written names.
     mentions = discord.AllowedMentions(everyone=False, roles=False, users=True, replied_user=False)
@@ -324,7 +326,7 @@ async def _load_images(urls: Iterable[str]) -> dict[str, bytes]:
                     response = await client.get(url)
                     response.raise_for_status()
                 except httpx.HTTPError as exc:
-                    logger.warning(f"Lineup picture: could not load {url}: {exc!r}")
+                    logger.warning(f"Discord picture: could not load {url}: {exc!r}")
                     return
                 _IMAGES[url] = response.content
 
@@ -332,8 +334,9 @@ async def _load_images(urls: Iterable[str]) -> dict[str, bytes]:
     return {url: _IMAGES[url] for url in wanted if url in _IMAGES}
 
 
-async def _draw(picture: LineupPicture) -> discord.File:
+async def draw_picture(picture: LineupPicture | SessionPicture) -> discord.File:
     """``picture`` as an upload: its pictures fetched first, the draw off the event loop."""
     images = await _load_images(picture.image_urls)
-    png = await asyncio.to_thread(render_png, picture, images)
+    renderer = render_session_png if isinstance(picture, SessionPicture) else render_png
+    png = await asyncio.to_thread(renderer, picture, images)
     return discord.File(io.BytesIO(png), filename=picture.filename)

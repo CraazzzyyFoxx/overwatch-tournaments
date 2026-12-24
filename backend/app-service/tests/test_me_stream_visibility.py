@@ -1,4 +1,5 @@
-"""``rpc.app.users.me_set_stream_visibility`` — the self-service stream veto.
+"""``rpc.app.users.me_set_stream_visibility`` — the self-service stream veto — and its sibling
+``me_set_sessions_visibility``, which shows the caller's play sessions and is off by default.
 
 Three things fail silently if they drift, so each is pinned here:
 
@@ -31,6 +32,7 @@ from src.rpc import users_admin
 from src.services.user.service import UserService
 
 SUBJECT = "rpc.app.users.me_set_stream_visibility"
+SESSIONS_SUBJECT = "rpc.app.users.me_set_sessions_visibility"
 
 
 class _FakeSession:
@@ -80,7 +82,7 @@ class _Call:
         self.invalidate = AsyncMock()
 
 
-def _invoke(session: _FakeSession, player: models.User | None, payload: dict) -> _Call:
+def _invoke(session: _FakeSession, player: models.User | None, payload: dict, subject: str = SUBJECT) -> _Call:
     call = _Call()
     call.loader.return_value = player
 
@@ -94,7 +96,7 @@ def _invoke(session: _FakeSession, player: models.User | None, payload: dict) ->
         patch.object(users_admin.admin_users, "get_user_or_404", call.loader),
         patch.object(users_admin.user_cache, "invalidate_user_caches", call.invalidate),
     ):
-        call.result = asyncio.run(HANDLERS[SUBJECT]({"payload": payload}, None))
+        call.result = asyncio.run(HANDLERS[subject]({"payload": payload}, None))
     return call
 
 
@@ -132,6 +134,37 @@ def test_the_body_cannot_name_somebody_elses_player():
     call = _invoke(_FakeSession(7), player, {"visible": False, "id": 999, "user_id": 999})
 
     assert call.loader.await_args.args[1] == 7
+
+
+def test_showing_the_sessions_writes_the_callers_own_player_and_nothing_else():
+    player = models.User(id=7, name="Alice", stream_visible=True, sessions_visible=False)
+    session = _FakeSession(7)
+
+    call = _invoke(session, player, {"visible": True, "user_id": 999}, SESSIONS_SUBJECT)
+
+    assert call.loader.await_args.args[1] == 7
+    assert (player.sessions_visible, player.stream_visible, session.commits) == (True, True, 1)
+    assert call.result.sessions_visible is True
+    call.invalidate.assert_awaited_once_with(7)
+    assert _invoke(_FakeSession(7), player, {"visible": False}, SESSIONS_SUBJECT).result.sessions_visible is False
+
+
+def test_an_api_key_cannot_show_the_sessions_of_whoever_made_it():
+    player = models.User(id=7, name="Alice", sessions_visible=False)
+    key = SimpleNamespace(**vars(_actor()), _credential_type="api_key")
+
+    with patch(f"{__name__}._actor", lambda: key), pytest.raises(BaseAPIException) as exc:
+        _invoke(_FakeSession(7), player, {"visible": True}, SESSIONS_SUBJECT)
+
+    assert (exc.value.status_code, player.sessions_visible) == (403, False)
+
+
+def test_play_sessions_are_private_until_their_player_shows_them():
+    """The opposite direction of the stream flag: whatever fails to populate it must read as hidden."""
+    assert UserService.to_read(models.User(id=7, name="Alice"), []).sessions_visible is False
+    assert schemas.UserRead(id=0, name="").sessions_visible is False
+    with pytest.raises(ValidationError):
+        schemas.SessionsVisibilityUpdate.model_validate({})
 
 
 def test_a_caller_without_a_linked_player_gets_404():
