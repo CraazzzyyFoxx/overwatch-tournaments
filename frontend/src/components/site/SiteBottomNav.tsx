@@ -7,6 +7,7 @@ import {
   Home,
   LayoutDashboard,
   LogIn,
+  LogOut,
   Menu,
   Search,
   Settings,
@@ -24,6 +25,7 @@ import { currentNavHref } from "@/components/site/site-nav-groups";
 import { useCanAccessAdminEntry } from "@/components/site/useCanAccessAdminEntry";
 import { Separator } from "@/components/ui/separator";
 import { Sheet, SheetClose, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { useSignOut } from "@/components/UserMenu";
 import type { WorkspaceAvatarSource } from "@/components/workspace/WorkspaceAvatar";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { getAuthProfileHref } from "@/lib/auth/profile-links";
@@ -50,6 +52,8 @@ export function SiteBottomNav({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSou
   const current = currentNavHref(pathname);
   const openPalette = useSitePaletteOpen((state) => state.setOpen);
   const canAccessAdmin = useCanAccessAdminEntry();
+  const { user } = useAuthProfile();
+  const signOut = useSignOut();
   const [more, setMore] = useState(false);
   const moreItems = useSiteNavGroups()
     .flat()
@@ -142,6 +146,15 @@ export function SiteBottomNav({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSou
               </Link>
             </SheetClose>
           )}
+          {user ? (
+            <RowButton
+              className={cn(ROW_CLASS, "text-[color:var(--aqt-fg-muted)]")}
+              onClick={signOut}
+            >
+              <LogOut aria-hidden className="shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{t("common.logout")}</span>
+            </RowButton>
+          ) : null}
         </SheetContent>
       </Sheet>
     </>
