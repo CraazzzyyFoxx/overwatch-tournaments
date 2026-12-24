@@ -8,21 +8,26 @@ than stored -- and the admin account inspector is the one place where an
 operator reads and edits *somebody else's* switches, on a global grant and a
 path id.
 
-SQLite with the Postgres type shims behind the sync-``Session`` facade, like the
-sibling notification suites: the answers are rows and effective values, and a
-mocked session would agree with a flow that stores the wrong one.
+A real database behind the sync-``Session`` facade: the answers are rows and
+effective values, and a mocked session would agree with a flow that stores the
+wrong one. The switches run on the test Postgres, because their save is one
+JSONB merge there; the workspace config on SQLite with the Postgres type shims,
+like the sibling notification suites.
 """
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import MagicMock, patch
+from uuid import uuid4
 
 import sqlalchemy as sa
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -37,20 +42,19 @@ from shared.models.division_grid.division_grid import (  # noqa: E402
 )
 from shared.models.identity.auth_user import AuthUser  # noqa: E402
 from shared.models.identity.oauth import OAuthConnection  # noqa: E402
-from shared.models.identity.rbac import Permission, Role, UserPermissionDeny, role_permissions, user_roles  # noqa: E402
-from shared.models.identity.user import User  # noqa: E402
+from shared.models.identity.rbac import Permission, Role, role_permissions, user_roles  # noqa: E402
 from shared.models.platform.discord_message import DiscordMessage  # noqa: E402
 from shared.models.platform.notification import (  # noqa: E402
     Notification,
     NotificationPreference,
-    NotificationRead,
     NotificationWorkspaceConfig,
 )
-from shared.models.tenancy.workspace import Workspace, WorkspaceMember  # noqa: E402
+from shared.models.tenancy.workspace import Workspace  # noqa: E402
 from shared.services.discord_client import DiscordClient  # noqa: E402
 from shared.services.discord_errors import DiscordUnavailable  # noqa: E402
 from shared.services.notifications import NOTIFICATION_GROUPS  # noqa: E402
-from shared.testing import install_postgres_type_shims  # noqa: E402
+from shared.testing import create_test_async_engine, install_postgres_type_shims  # noqa: E402
+from shared.testing.db import ensure_test_postgres, postgres_psycopg_url  # noqa: E402
 from src import schemas  # noqa: E402
 from src.rpc import notifications as notifications_rpc  # noqa: E402
 from src.rpc import notifications_admin as notifications_admin_rpc  # noqa: E402
@@ -60,31 +64,16 @@ from src.services import notifications as notification_service  # noqa: E402
 install_postgres_type_shims()
 
 TABLES = (
-    NotificationPreference.__table__,
     NotificationWorkspaceConfig.__table__,
-    OAuthConnection.__table__,
     Workspace.__table__,
     WorkspaceDivisionGridDefault.__table__,
     DivisionGrid.__table__,
     DivisionGridVersion.__table__,
-    # The admin inspector's half: the account it names, the Discord messages
-    # actually sent to it, and the four tables the unread count's audience
-    # resolves through.
-    AuthUser.__table__,
-    Notification.__table__,
-    NotificationRead.__table__,
-    DiscordMessage.__table__,
-    WorkspaceMember.__table__,
-    User.__table__,
-    Role.__table__,
-    user_roles,
-    # The staff half: which workspaces offer a per-workspace ``staff`` switch.
-    Permission.__table__,
-    role_permissions,
-    UserPermissionDeny.__table__,
 )
 
-ALICE = 100
+#: Far above what a sequence reaches in the shared test database, so no real row has these ids.
+_FAR = 2 * 10**9
+ALICE = _FAR + 100
 WORKSPACE = 7
 GUILD = "111111111111111111"
 CHANNEL = "222222222222222222"
@@ -101,9 +90,9 @@ _OUTSIDER = {"user_id": 3, "username": "mallory", "is_active": True, "is_superus
 # The admin inspector's cast: the account being looked at, an operator who may
 # only read and one who may also write. Both grants are global — this surface
 # has no workspace to scope them to.
-TARGET = 200
-READER = 201
-EDITOR = 202
+TARGET = _FAR + 200
+READER = _FAR + 201
+EDITOR = _FAR + 202
 DISCORD_TARGET = "424242424242424242"
 DISCORD_STRANGER = "999999999999999999"
 
@@ -158,21 +147,24 @@ class _SessionMaker:
 
 
 class _SettingsCase(IsolatedAsyncioTestCase):
-    """Engine + captured subscribers for all three RPC modules."""
+    """A session + captured subscribers for all three RPC modules."""
 
-    def setUp(self) -> None:
-        self.engine = sa.create_engine(
+    def open_session(self) -> Session:
+        engine = sa.create_engine(
             "sqlite://",
             poolclass=StaticPool,
             connect_args={"check_same_thread": False},
         )
-        with self.engine.begin() as conn:
+        self.addCleanup(engine.dispose)
+        with engine.begin() as conn:
             for schema in sorted({table.schema for table in TABLES if table.schema}):
                 conn.exec_driver_sql(f"ATTACH DATABASE ':memory:' AS {schema}")
             for table in TABLES:
                 table.create(conn)
-        self.session = Session(self.engine)
-        self.addCleanup(self.engine.dispose)
+        return Session(engine)
+
+    def setUp(self) -> None:
+        self.session = self.open_session()
         self.addCleanup(self.session.close)
 
         maker = _SessionMaker(_AsyncSessionShim(self.session))
@@ -198,7 +190,26 @@ class _SettingsCase(IsolatedAsyncioTestCase):
         return await self.handlers[subject](data, MagicMock())
 
 
-class PreferencesRpcTests(_SettingsCase):
+class _PostgresCase(_SettingsCase):
+    """The same on the test Postgres, in one transaction that is rolled back; ``ALICE`` and both operators exist."""
+
+    def open_session(self) -> Session:
+        ensure_test_postgres()
+        engine = sa.create_engine(postgres_psycopg_url())
+        self.addCleanup(engine.dispose)
+        connection = engine.connect()
+        self.addCleanup(connection.close)
+        session = Session(connection, join_transaction_mode="create_savepoint")
+        self.addCleanup(connection.begin().rollback)
+        session.add_all(
+            AuthUser(id=auth_user_id, email=f"settings{auth_user_id}@example.test", username=f"settings{auth_user_id}")
+            for auth_user_id in (ALICE, READER, EDITOR)
+        )
+        session.flush()
+        return session
+
+
+class PreferencesRpcTests(_PostgresCase):
     def link_discord(self) -> None:
         self.session.add(
             OAuthConnection(
@@ -211,6 +222,7 @@ class PreferencesRpcTests(_SettingsCase):
         self.session.flush()
 
     def stored(self) -> dict[str, bool] | None:
+        self.session.expire_all()
         row = self.session.get(NotificationPreference, ALICE)
         return dict(row.discord_dm) if row is not None else None
 
@@ -222,12 +234,12 @@ class PreferencesRpcTests(_SettingsCase):
             self.assertFalse(answer["ok"], subject)
             self.assertEqual(answer["error"]["code"], "unauthorized", subject)
 
-    async def test_an_untouched_account_reads_every_group_on(self) -> None:
+    async def test_an_untouched_account_reads_every_groups_default(self) -> None:
         """Defaults are computed, not stored: a new group needs no backfill."""
         answer = await self.call("rpc.app.notification_preferences_get", {"identity": _ALICE})
 
         self.assertTrue(answer["ok"], answer)
-        self.assertEqual(answer["data"]["discord_dm"], dict.fromkeys(NOTIFICATION_GROUPS, True))
+        self.assertEqual(answer["data"]["discord_dm"], {**dict.fromkeys(NOTIFICATION_GROUPS, True), "favorites": False})
         self.assertFalse(answer["data"]["discord_linked"])
         self.assertIsNone(self.stored())
 
@@ -256,11 +268,13 @@ class PreferencesRpcTests(_SettingsCase):
 
         self.assertTrue(first["ok"], first)
         self.assertEqual(
-            first["data"]["discord_dm"], {"tournament": True, "matches": False, "team": True, "staff": True}
+            first["data"]["discord_dm"],
+            {"tournament": True, "matches": False, "team": True, "staff": True, "favorites": False},
         )
         self.assertTrue(second["ok"], second)
         self.assertEqual(
-            second["data"]["discord_dm"], {"tournament": True, "matches": False, "team": False, "staff": True}
+            second["data"]["discord_dm"],
+            {"tournament": True, "matches": False, "team": False, "staff": True, "favorites": False},
         )
         self.assertEqual(self.stored(), {"matches": False, "team": False})
 
@@ -281,6 +295,7 @@ class PreferencesRpcTests(_SettingsCase):
 
     def make_staff(self, workspace_id: int, name: str, *, organizer: bool = True) -> None:
         """Alice holds a role in a new workspace: an organizer one (``match.result``) or a bare one."""
+        workspace_id += _FAR
         self.session.add(Workspace(id=workspace_id, slug=f"ws{workspace_id}", name=name))
         self.session.add(Role(id=workspace_id, name=f"role-{workspace_id}", workspace_id=workspace_id))
         self.session.flush()
@@ -304,18 +319,29 @@ class PreferencesRpcTests(_SettingsCase):
 
         answer = await self.call(
             "rpc.app.notification_preferences_update",
-            {"identity": _ALICE, "payload": {"staff_workspaces": {"1": False}}},
+            {"identity": _ALICE, "payload": {"staff_workspaces": {str(_FAR + 1): False}}},
         )
 
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(
             answer["data"]["staff_workspaces"],
             [
-                {"workspace_id": 2, "name": "Alpha", "enabled": True},
-                {"workspace_id": 1, "name": "Beta", "enabled": False},
+                {"workspace_id": _FAR + 2, "name": "Alpha", "enabled": True},
+                {"workspace_id": _FAR + 1, "name": "Beta", "enabled": False},
             ],
         )
-        self.assertEqual(self.stored(), {"staff_workspaces": {"1": False}})
+        self.assertEqual(self.stored(), {"staff_workspaces": {str(_FAR + 1): False}})
+
+        await self.call(
+            "rpc.app.notification_preferences_update",
+            {
+                "identity": _ALICE,
+                "payload": {"discord_dm": {"team": False}, "staff_workspaces": {str(_FAR + 2): False}},
+            },
+        )
+        self.assertEqual(
+            self.stored(), {"team": False, "staff_workspaces": {str(_FAR + 1): False, str(_FAR + 2): False}}
+        )
 
     async def test_a_workspace_alice_is_not_staff_in_is_rejected(self) -> None:
         """Otherwise the row collects switches that can never do anything."""
@@ -323,7 +349,7 @@ class PreferencesRpcTests(_SettingsCase):
 
         answer = await self.call(
             "rpc.app.notification_preferences_update",
-            {"identity": _ALICE, "payload": {"staff_workspaces": {"3": False}}},
+            {"identity": _ALICE, "payload": {"staff_workspaces": {str(_FAR + 3): False}}},
         )
 
         self.assertFalse(answer["ok"], answer)
@@ -331,7 +357,59 @@ class PreferencesRpcTests(_SettingsCase):
         self.assertIsNone(self.stored())
 
 
-class AdminUserNotificationsRpcTests(_SettingsCase):
+class OverlappingSavesTests(IsolatedAsyncioTestCase):
+    """Two tabs save at once: real connections, so the account is committed and cleaned up."""
+
+    async def test_neither_save_loses_what_the_other_changed(self) -> None:
+        engine = create_test_async_engine()
+        self.addAsyncCleanup(engine.dispose)
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        repository = notification_service.preference_repository
+        for name, before in {
+            "no row yet": None,
+            "a stored row": {"team": False, "staff_workspaces": {"1": False}},
+            "a broken nested map": {"staff_workspaces": "no"},
+        }.items():
+            with self.subTest(name):
+                async with maker() as s:
+                    tag = uuid4().hex
+                    account = AuthUser(email=f"{tag}@example.test", username=tag)
+                    s.add(account)
+                    await s.flush()
+                    if before is not None:
+                        s.add(NotificationPreference(auth_user_id=account.id, discord_dm=before))
+                    await s.commit()
+
+                async def save(session: Any, changes: dict[str, Any], auth_user_id: int = account.id) -> None:
+                    await repository.merge_discord_dm(session, auth_user_id=auth_user_id, changes=changes)
+                    await session.commit()
+
+                try:
+                    async with maker() as one, maker() as two:
+                        await repository.merge_discord_dm(
+                            one,
+                            auth_user_id=account.id,
+                            changes={"matches": False, "staff_workspaces": {"2": False}},
+                        )
+                        other = asyncio.create_task(save(two, {"favorites": True, "staff_workspaces": {"3": False}}))
+                        done, _ = await asyncio.wait({other}, timeout=0.3)
+                        self.assertFalse(done, "the second save did not meet the first one's row")
+                        await one.commit()
+                        await other
+                    async with maker() as s:
+                        stored = await repository.stored_discord_dm(s, account.id)
+                    staff = {"2": False, "3": False}
+                    expected = {"matches": False, "favorites": True, "staff_workspaces": staff}
+                    if name == "a stored row":
+                        expected |= {"team": False, "staff_workspaces": {"1": False, **staff}}
+                    self.assertEqual(expected, stored)
+                finally:
+                    async with maker() as s:
+                        await s.execute(sa.delete(AuthUser).where(AuthUser.id == account.id))
+                        await s.commit()
+
+
+class AdminUserNotificationsRpcTests(_PostgresCase):
     """The one notification surface that acts on somebody else's account.
 
     Everything here is about the target rather than the caller: the switches
@@ -449,7 +527,8 @@ class AdminUserNotificationsRpcTests(_SettingsCase):
 
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(
-            answer["data"]["discord_dm"], {"tournament": True, "matches": False, "team": True, "staff": True}
+            answer["data"]["discord_dm"],
+            {"tournament": True, "matches": False, "team": True, "staff": True, "favorites": False},
         )
         self.assertTrue(answer["data"]["discord_linked"])
 
@@ -507,7 +586,8 @@ class AdminUserNotificationsRpcTests(_SettingsCase):
 
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(
-            answer["data"]["discord_dm"], {"tournament": True, "matches": False, "team": True, "staff": True}
+            answer["data"]["discord_dm"],
+            {"tournament": True, "matches": False, "team": True, "staff": True, "favorites": False},
         )
         self.assertEqual(answer["data"]["unread_count"], 0)
         self.assertEqual(answer["data"]["recent_deliveries"], [])
@@ -522,7 +602,8 @@ class AdminUserNotificationsRpcTests(_SettingsCase):
         answer = await self.write(_EDITOR, team=False)
 
         self.assertEqual(
-            answer["data"]["discord_dm"], {"tournament": True, "matches": False, "team": False, "staff": True}
+            answer["data"]["discord_dm"],
+            {"tournament": True, "matches": False, "team": False, "staff": True, "favorites": False},
         )
         self.assertEqual(self.stored(TARGET), {"matches": False, "team": False})
 

@@ -587,6 +587,14 @@
       "exportConfirmTitle": "Перед экспортом нужно выполнить {count, plural, one {# шаг} few {# шага} other {# шагов}}",
       "exportConfirmLabel": "Выполнить и экспортировать",
       "waitStage": "Дальше — после окончания «{name}»: этап завершится сам, когда сыграны все матчи."
+    },
+    "calendar": {
+      "add": "В календарь",
+      "subscribe": "Подписаться",
+      "google": "Google Календарь",
+      "copy": "Скопировать ссылку",
+      "copied": "Ссылка на календарь скопирована",
+      "copyError": "Не удалось скопировать ссылку"
     }
   },
   "registration": {
@@ -1236,6 +1244,10 @@
         "staff": {
           "label": "Организаторам",
           "desc": "Оспоренные результаты, по которым нужно ваше решение. Приходят даже в турнирах с выключенными личными сообщениями."
+        },
+        "favorites": {
+          "label": "Избранные игроки",
+          "desc": "Их участие в турнире, начало игры, стрим и призовые места. По умолчанию выключено."
         }
       },
       "footnote": "Если личные сообщения в Discord закрыты (или у вас нет общего сервера с ботом), доставка просто не состоится — ничего не копится и не отправляется повторно."
@@ -4186,7 +4198,7 @@
       "live": "Идёт турнир",
       "cta": {
         "title": "Ваше сообщество здесь",
-        "text": "Создайте страницу сообщества и проводите турниры на OWT."
+        "text": "Создайте страницу сообщества и проводите турниры на Kacheli."
       }
     },
     "organizer": {
@@ -4208,11 +4220,11 @@
     }
   },
   "getWorkspace": {
-    "metaTitle": "Проводите турниры на OWT — для организаторов",
+    "metaTitle": "Проводите турниры на Kacheli — для организаторов",
     "metaDescription": "Регистрация, балансировщик, драфт, сетки и статистика матчей — на странице вашего сообщества. Она открывается сразу после создания.",
     "hero": {
       "eyebrow": "Для организаторов",
-      "title": "Проводите турниры своего сообщества на <accent>OWT</accent>",
+      "title": "Проводите турниры своего сообщества на <accent>Kacheli</accent>",
       "lede": "Регистрация, балансировщик, драфт, сетки и статистика матчей на странице вашего сообщества. Она открывается сразу после создания.",
       "stepsLabel": "Как запустить сообщество",
       "steps": {
@@ -4258,7 +4270,7 @@
       }
     },
     "proof": {
-      "title": "Уже проводят турниры на OWT",
+      "title": "Уже проводят турниры на Kacheli",
       "counts": "<b>{tournaments}</b> {tournamentsCount, plural, one {турнир} few {турнира} many {турниров} other {турнира}} · <b>{players}</b> {playersCount, plural, one {игрок} few {игрока} many {игроков} other {игрока}}"
     },
     "features": {
@@ -4356,7 +4368,7 @@
           "text": "TXT-запись подтверждает, что домен ваш."
         },
         "cname": {
-          "title": "Направьте домен на OWT",
+          "title": "Направьте домен на Kacheli",
           "text": "И сайт открывается по вашему адресу."
         }
       },
@@ -4368,7 +4380,7 @@
         "allTournaments": "Все турниры",
         "stats": "Статистика",
         "counts": "{tournaments, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}} · {players, plural, one {# игрок} few {# игрока} many {# игроков} other {# игрока}}",
-        "poweredBy": "Работает на <b>OWT</b>",
+        "poweredBy": "Работает на <b>Kacheli</b>",
         "swatches": "4 основных цвета",
         "dnsCaption": "DNS-записи для {domain}",
         "dnsType": "Тип",
@@ -4381,7 +4393,7 @@
       }
     },
     "facts": {
-      "auth": "<b>Один вход на всех доменах.</b> Игрок входит через аккаунт OWT на любом адресе сообщества.",
+      "auth": "<b>Один вход на всех доменах.</b> Игрок входит через аккаунт Kacheli на любом адресе сообщества.",
       "profile": "<b>Профиль игрока общий.</b> Турниры из всех сообществ собраны в одном профиле.",
       "api": "<b>API не зависит от домена.</b> Интеграции работают одинаково на любом адресе."
     },
@@ -4455,7 +4467,7 @@
     }
   },
   "workspace": {
-    "metaTitlePlatform": "{name} — сообщество на OWT",
+    "metaTitlePlatform": "{name} — сообщество на Kacheli",
     "metaTitleOwnHost": "{name} — турниры сообщества",
     "unverifiedTitle": "Сообщество на проверке.",
     "unverifiedText": "Страница открывается по прямой ссылке, в общем каталоге её пока нет. После проверки — каталог и бейдж доверенного сообщества.",
@@ -4603,6 +4615,34 @@
   "notConfigured": {
     "title": "Воркспейс не настроен",
     "description": "Этот адрес пока не привязан к воркспейсу."
+  },
+  "og": {
+    "home": {
+      "title": "Турниры сообществ",
+      "lede": "Сетки, матчи и вся история игрока в одном профиле"
+    },
+    "getWorkspace": {
+      "title": "Проводите свои турниры",
+      "lede": "Регистрация, балансировщик, драфт и сетки на странице вашего сообщества"
+    },
+    "champion": "Чемпион",
+    "champions": "Чемпионы",
+    "finished": "Матч окончен",
+    "live": "Идёт матч",
+    "noTime": "Время не назначено",
+    "noTeam": "Соперник не определён",
+    "moscowTime": "МСК",
+    "mapsWon": "карт выиграно",
+    "bestPlace": "лучшее место",
+    "percent": "{value} %",
+    "rank": "{place}-е",
+    "place": "{place}-е место",
+    "tournaments": "{count, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}",
+    "more": "и ещё {count}",
+    "favorites": {
+      "playing": "{count, plural, =1 {играет на {tournament}} other {играют на {tournament}}}",
+      "placed": "в призёрах {tournament}"
+    }
   },
   "standings": {
     "colTeam": "Команда",
@@ -6230,7 +6270,7 @@
   },
   "changelog": {
     "title": "Что нового",
-    "lede": "Изменения OWT для игроков и организаторов. Новые версии сверху.",
+    "lede": "Изменения Kacheli для игроков и организаторов. Новые версии сверху.",
     "fullLog": "Полный список изменений на GitHub"
   },
   "chat": {
@@ -6430,7 +6470,7 @@
         "browsePlayers": "Все игроки"
       },
       "share": {
-        "heading": "Карточка игрока OWT",
+        "heading": "Карточка игрока Kacheli",
         "rolePlayer": "Игрок",
         "division": "Див {division}",
         "events": "{count, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}",
@@ -7268,7 +7308,7 @@
     "viewingScope": "Область просмотра",
     "entityCommunity": "Сообщество страницы: {name}",
     "openWorkspace": "Открыть страницу сообщества",
-    "platformCommunities": "Все сообщества на OWT",
+    "platformCommunities": "Все сообщества на Kacheli",
     "activeEvents": {
       "title": "Активные события",
       "trigger": "Активные события: {count}",
@@ -7305,7 +7345,6 @@
       "champion": "Чемпион",
       "champions": "Последние чемпионы",
       "allTournaments": "Все турниры",
-      "guestSidebar": "Войдите, чтобы видеть свои матчи, ранги и избранных игроков",
       "communityPage": "О сообществе"
     }
   },
@@ -9013,12 +9052,14 @@
         "opened": "Регистрация на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} открыта{closes_at, select, none {} other { до {closes_at}}}"
       },
       "check_in": {
-        "opened": "Чек-ин на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} открыт{closes_at, select, none {} other { до {closes_at}}} — подтвердите участие"
+        "opened": "Чек-ин на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} открыт{closes_at, select, none {} other { до {closes_at}}} — подтвердите участие",
+        "closing": "Чек-ин на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} скоро закроется{closes_at, select, none {} other { ({closes_at})}} — подтвердите участие"
       },
       "encounter": {
         "report_disputed": "{map_index, plural, =0 {Отчёт по вашему матчу оспорен} other {Отчёт по карте # вашего матча оспорен}}",
         "dispute_review": "{position, plural, =0 {Капитаны {teams} разошлись в итоговом счёте серии — нужно решение организатора} other {Капитаны {teams} разошлись в счёте карты # — нужно решение организатора}}",
-        "scheduled": "Матч {teams} на {tournament_name} {scheduled_at, select, none {готов к игре — время ещё не назначено} other {назначен на {scheduled_at}}}"
+        "scheduled": "Матч {teams} на {tournament_name} {scheduled_at, select, none {готов к игре — время ещё не назначено} other {назначен на {scheduled_at}}}",
+        "soon": "{delayed, select, true {Ваш следующий матч {teams} на {tournament_name}: начало было назначено на {scheduled_at}} other {Матч {teams} на {tournament_name} скоро начнётся: {scheduled_at}}}"
       },
       "mix": {
         "ban_room_opened": "Вы капитан лобби {lobby} в миксе <b>{mix_name}</b>: открыта комната пик-бана",
@@ -9034,6 +9075,15 @@
       },
       "predictions": {
         "settled": "<b>{tournament_name}</b>: ваш прогноз принёс {points, plural, one {# очко} few {# очка} many {# очков} other {# очка}}, {rank}-е место из {total}"
+      },
+      "tournament": {
+        "tomorrow": "<b>{tournament_name}</b> начинается завтра"
+      },
+      "favorite": {
+        "registered": "{players} {count, plural, =1 {участвует} other {участвуют}} в турнире <b>{tournament_name}</b>",
+        "playing": "{players} {count, plural, =1 {начинает} other {начинают}} играть на турнире <b>{tournament_name}</b>",
+        "live": "{players} {count, plural, =1 {ведёт} other {ведут}} стрим с турнира <b>{tournament_name}</b>",
+        "placed": "Итоги турнира <b>{tournament_name}</b>: {players}"
       }
     },
     "admin": {
@@ -9123,12 +9173,14 @@
           "opened": "Регистрация открыта"
         },
         "check_in": {
-          "opened": "Чек-ин открыт"
+          "opened": "Чек-ин открыт",
+          "closing": "Чек-ин скоро закроется"
         },
         "encounter": {
           "report_disputed": "Отчёт оспорен",
           "dispute_review": "Нужно решение организатора",
-          "scheduled": "Матч назначен"
+          "scheduled": "Матч назначен",
+          "soon": "Матч скоро начнётся"
         },
         "mix": {
           "ban_room_opened": "Открыта комната пик-бана в миксе",
@@ -9141,6 +9193,15 @@
         },
         "predictions": {
           "settled": "Итог прогноза"
+        },
+        "tournament": {
+          "tomorrow": "Турнир начинается завтра"
+        },
+        "favorite": {
+          "registered": "Избранный игрок участвует",
+          "playing": "Избранный игрок начинает играть",
+          "live": "Избранный игрок в эфире",
+          "placed": "Избранный игрок в призах"
         }
       },
       "columns": {
@@ -9165,6 +9226,16 @@
     "teamsSeparator": {
       "scheduled": " — ",
       "dispute": " и "
+    },
+    "favoritePlayers": {
+      "more": "ещё {count}",
+      "place": "{place}-е место"
+    },
+    "favoritesPrompt": {
+      "title": "Писать вам в Discord об избранных игроках?",
+      "description": "Сообщим, когда они участвуют, играют, стримят или занимают призовые места.",
+      "action": "Включить",
+      "enabled": "Сообщения об избранных игроках включены"
     }
   },
   "mixes": {
@@ -12379,7 +12450,8 @@
       "accountFallback": "Аккаунт #{id}",
       "sessionRowLabel": "Сессия {account}",
       "id": "ID",
-      "oauthRowLabel": "Подключение {provider} для {account}"
+      "oauthRowLabel": "Подключение {provider} для {account}",
+      "favoritePlayers": "Избранные игроки"
     },
     "notifications": {
       "checkInOpening": "Открытие чек-ина, решения по регистрациям",
@@ -12405,7 +12477,15 @@
       "discordDms": "ЛС Discord",
       "recentDms": "Последние ЛС",
       "noDms": "Этому аккаунту ещё не отправляли ЛС.",
-      "unreadCount": "{count, plural, one {# непрочитанное} few {# непрочитанных} many {# непрочитанных} other {# непрочитанного}}"
+      "unreadCount": "{count, plural, one {# непрочитанное} few {# непрочитанных} many {# непрочитанных} other {# непрочитанного}}",
+      "favoriteEvents": "Участие, начало игры, стрим, призовые места; по умолчанию выключено",
+      "tournamentTomorrow": "Турнир начинается завтра",
+      "checkInClosing": "Чек-ин скоро закроется",
+      "matchSoon": "Матч скоро начнётся",
+      "favoriteRegistered": "Избранный игрок участвует",
+      "favoritePlaying": "Избранный игрок начинает играть",
+      "favoriteLive": "Избранный игрок в эфире",
+      "favoritePlaced": "Избранный игрок в призах"
     },
     "accounts": {
       "noAuthMatches": "Подходящих аккаунтов входа нет. Очистите фильтры, чтобы увидеть все аккаунты.",

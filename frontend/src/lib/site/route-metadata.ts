@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 
-import { OG_SIZE } from "@/lib/og/base";
+import { OG_SIZE } from "@/lib/og/size";
 import { resolveSiteMetadata } from "@/lib/site/metadata";
 
 /**

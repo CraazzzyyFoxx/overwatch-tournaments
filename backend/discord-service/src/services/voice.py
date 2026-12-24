@@ -19,7 +19,7 @@ from src.services.guild_queue import GuildQueues, Priority
 
 __all__ = ("VoiceMover",)
 
-_REASON = "OWT mix"
+_REASON = "Kacheli mix"
 
 
 class VoiceMover:

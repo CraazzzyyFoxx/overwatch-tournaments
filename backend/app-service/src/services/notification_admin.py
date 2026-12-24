@@ -39,7 +39,7 @@ from shared.core.pagination import Paginated
 from shared.models.identity.auth_user import AuthUser
 from shared.repository.notification import NotificationRepository
 from shared.services.audit import record_admin_audit
-from shared.services.notifications import NOTIFICATION_KINDS
+from shared.services.notifications import NOTIFICATION_KIND_GROUPS, NOTIFICATION_KINDS
 from src import schemas
 from src.services.announcements import ANNOUNCEMENT_KIND
 
@@ -50,15 +50,21 @@ MAX_PER_PAGE = 100
 
 _notifications = NotificationRepository()
 
-#: Every kind an operator can see here: the registry minus the announcement,
-#: which owns a different screen. Derived rather than restated, so a sixth kind
-#: is listable the moment it exists.
-SYSTEM_KINDS: tuple[str, ...] = tuple(kind for kind in NOTIFICATION_KINDS if kind != ANNOUNCEMENT_KIND)
+#: Never shown here: the announcement, which owns a different screen, and the ``favorites`` group, whose rows name
+#: their recipient -- listing them would tell a community's staff who stars whom.
+_UNLISTED_KINDS: tuple[str, ...] = (
+    ANNOUNCEMENT_KIND,
+    *(kind for kind, group in NOTIFICATION_KIND_GROUPS.items() if group == "favorites"),
+)
+
+#: Every kind an operator can see here. Derived from the registry rather than
+#: restated, so a sixth kind is listable the moment it exists.
+SYSTEM_KINDS: tuple[str, ...] = tuple(kind for kind in NOTIFICATION_KINDS if kind not in _UNLISTED_KINDS)
 
 
 def _scope(workspace_id: int) -> list[sa.ColumnElement[bool]]:
     model = models.Notification
-    return [model.source_workspace_id == workspace_id, model.kind != ANNOUNCEMENT_KIND]
+    return [model.source_workspace_id == workspace_id, model.kind.not_in(_UNLISTED_KINDS)]
 
 
 def _validated_kind(kind: str | None) -> str | None:

@@ -13,7 +13,9 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { DisciplineDescriptor } from "@/types/discipline.types";
 import type { Workspace } from "@/types/workspace.types";
 
-import { ScopePill } from "./ScopePill";
+import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
+
+import { GameSwitch, ScopePill } from "./ScopePill";
 import { ServerGameTabs } from "./ServerGameTabs";
 
 declare global {
@@ -341,5 +343,65 @@ describe("the site scope pill", () => {
       await click([...document.querySelectorAll("button")].find((node) => node.textContent === en.common.discipline.showAll));
       expect(navigation.pushes).toEqual(["/"]);
     });
+  });
+});
+
+describe("the open sidebar's game row", () => {
+  const sidebar = (
+    <TooltipProvider>
+      <GameSwitch />
+      <GameFilterHint />
+    </TooltipProvider>
+  );
+  const marks = () => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+  const mark = (name: string) => marks().find((node) => node.getAttribute("aria-label") === name);
+
+  it("picks a game in one press, and all games in another", async () => {
+    await mount(sidebar);
+    expect(marks().map((node) => node.getAttribute("aria-label"))).toEqual(["All games", "Overwatch", "League of Legends", "Chess"]);
+    expect(mark("All games")?.getAttribute("aria-checked")).toBe("true");
+
+    await click(mark("League of Legends"));
+    expect(navigation.pushes).toEqual(["/tournaments?discipline=lol"]);
+    expect(mark("League of Legends")?.getAttribute("aria-checked")).toBe("true");
+    expect(popover()).toBeNull();
+
+    await click(mark("All games"));
+    expect(useWorkspaceStore.getState().gameScope).toBe("all");
+  });
+
+  it("still lists the games by name for a page's filter hint", async () => {
+    await mount(sidebar);
+    await click([...document.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent === en.common.discipline.filterHint));
+
+    await click(option(group("Game"), "League of Legends"));
+    expect(useWorkspaceStore.getState().gameScope).toBe("lol");
+    expect(popover()).toBeNull();
+  });
+
+  it("states the game where there is none to pick: a one-game community, and what the page is about", async () => {
+    useWorkspaceStore.setState({ statsScope: "workspace", currentWorkspaceId: 2 });
+    await mount(sidebar);
+    expect(marks()).toEqual([]);
+    expect(document.querySelector("p")?.textContent).toContain("Overwatch");
+
+    // A League tournament opened from an Overwatch-only community is still a League tournament.
+    await act(async () => root.unmount());
+    navigation.reset("/tournaments/spring-cup");
+    useWorkspaceStore.setState({ entityDiscipline: "lol" });
+    await mount(sidebar);
+    expect(marks()).toEqual([]);
+    expect(document.querySelector("p")?.textContent).toContain("League of Legends");
+    expect(document.querySelector('p [role="img"]')?.getAttribute("aria-label")).toBe("Game set by this tournament: League of Legends");
+  });
+
+  it("goes back to a list when the marks no longer fit the row", async () => {
+    mocks.list.mockResolvedValue(Array.from({ length: 7 }, (_, index) => game(`g${index}`, `Game ${index}`, `G${index}`)));
+    await mount(sidebar);
+    expect(marks()).toEqual([]);
+
+    await click([...document.querySelectorAll<HTMLButtonElement>("button")].find((node) => node.textContent === "All games"));
+    await click(option(group("Game"), "Game 6"));
+    expect(useWorkspaceStore.getState().gameScope).toBe("g6");
   });
 });

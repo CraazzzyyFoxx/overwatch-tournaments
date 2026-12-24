@@ -48,7 +48,7 @@ class VoiceMoverTests(IsolatedAsyncioTestCase):
             "5", category_id="10", moves=[{"discord_user_id": "7", "channel_id": "2"}], drain=None
         )
 
-        ana.move_to.assert_awaited_once_with(self.team1, reason="OWT mix")
+        ana.move_to.assert_awaited_once_with(self.team1, reason="Kacheli mix")
         self.assertEqual(
             outcome.payload["results"],
             [{"discord_user_id": "7", "name": "u7", "channel_id": "2", "status": "moved"}],
@@ -100,8 +100,8 @@ class VoiceMoverTests(IsolatedAsyncioTestCase):
             "5", category_id="10", moves=[], drain={"channel_ids": ["2"], "to_channel_id": "1"}
         )
 
-        a.move_to.assert_awaited_once_with(self.general, reason="OWT mix")
-        b.move_to.assert_awaited_once_with(self.general, reason="OWT mix")
+        a.move_to.assert_awaited_once_with(self.general, reason="Kacheli mix")
+        b.move_to.assert_awaited_once_with(self.general, reason="Kacheli mix")
         self.assertEqual([r["status"] for r in outcome.payload["results"]], ["moved", "moved"])
 
     async def test_unknown_guild_is_not_found(self) -> None:

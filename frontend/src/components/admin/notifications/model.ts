@@ -8,15 +8,22 @@ export const KINDS = [
   "registration.rejected",
   "registration.opened",
   "check_in.opened",
+  "check_in.closing",
+  "tournament.tomorrow",
   "encounter.report_disputed",
   "encounter.dispute_review",
   "encounter.scheduled",
+  "encounter.soon",
   "mix.ban_room_opened",
   "mix.draft_started",
   "team.kicked",
   "team.rejected",
   "team.disbanded",
-  "predictions.settled"
+  "predictions.settled",
+  "favorite.registered",
+  "favorite.playing",
+  "favorite.live",
+  "favorite.placed"
 ] as const;
 
 export const KIND_PARAM = "kind";

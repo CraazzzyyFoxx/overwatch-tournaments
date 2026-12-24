@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -16,6 +17,7 @@ def _reset_provision(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(dbmod, "_ensured", False)
     monkeypatch.setattr(dbmod, "_skip_reason", None)
+    monkeypatch.setattr(dbmod, "_broken_reason", None)
 
 
 def test_test_env_file_is_committed() -> None:
@@ -79,6 +81,30 @@ def test_unreachable_dummy_skips_when_docker_disabled(monkeypatch: pytest.Monkey
     monkeypatch.setattr("shared.testing.db._docker_compose_up", boom)
     with pytest.raises(pytest.skip.Exception, match="unreachable"):
         ensure_test_postgres()
+
+
+@pytest.mark.parametrize("already_up", [True, False])
+def test_a_database_that_refuses_the_migrations_fails_the_tests(
+    monkeypatch: pytest.MonkeyPatch, already_up: bool
+) -> None:
+    _reset_provision(monkeypatch)
+    monkeypatch.setenv("POSTGRES_HOST", "127.0.0.1")
+    monkeypatch.setenv("POSTGRES_PORT", "55432")
+    monkeypatch.setenv("POSTGRES_DB", "anak_test")
+    monkeypatch.setenv("TEST_POSTGRES_DOCKER", "1")
+    monkeypatch.setattr("shared.testing.db._probe", lambda: "anak_test" if already_up else None)
+    monkeypatch.setattr("shared.testing.db._docker_compose_up", lambda: True)
+    upgrades: list[int] = []
+
+    def broken_upgrade() -> None:
+        upgrades.append(1)
+        raise subprocess.CalledProcessError(255, ["alembic"], stderr="INFO context\nERROR no such index\n")
+
+    monkeypatch.setattr("shared.testing.db._alembic_upgrade", broken_upgrade)
+    for _ in range(2):
+        with pytest.raises(pytest.fail.Exception, match="no such index"):
+            ensure_test_postgres()
+    assert len(upgrades) == 1
 
 
 def test_create_test_async_engine_uses_nullpool_and_psycopg(monkeypatch: pytest.MonkeyPatch) -> None:

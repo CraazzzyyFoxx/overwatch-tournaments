@@ -651,6 +651,8 @@ class RegistrationLifecycleService:
             )
 
         if status_value == "approved" and previous_status != "approved":
+            # An approval by editing is a review too: fans are told of an approval by its time.
+            entry.reviewed_at = datetime.now(UTC)
             await enqueue_registration_approved(session, registration, registration_node_id=entry.registration_node_id)
         elif status_value == "rejected" and previous_status != "rejected":
             await notify_registration_rejected(session, registration, registration_node_id=entry.registration_node_id)

@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { AddToCalendarMenu } from "@/components/AddToCalendarMenu";
 import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
 import { OBJECT_TITLE_CLASS } from "@/components/site/PageHero";
 import Image from "@/components/ui/image";
@@ -191,12 +192,18 @@ export default function TournamentClientLayout({
         </HoverPrefetchLink>
       </Button>
     ) : null;
+  // A hidden tournament, or any tournament of a hidden community, has no public feed to subscribe to.
+  const calendarButton =
+    !isEnded && !tournament.is_hidden && community?.is_hidden === false ? (
+      <AddToCalendarMenu pagePath={overviewHref} />
+    ) : null;
   const heroActions =
-    watchButton || registerButton || draftButton ? (
+    watchButton || registerButton || draftButton || calendarButton ? (
       <>
         {watchButton}
         {registerButton}
         {draftButton}
+        {calendarButton}
       </>
     ) : null;
   // "14 teams · 70 players" once the field is set; before that the overview's

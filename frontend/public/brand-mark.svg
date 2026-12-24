@@ -1,20 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="OWT">
-  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0a0c0f" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="Kacheli">
+  <rect width="64" height="64" rx="14" fill="#0a0c0f" />
   <path
-    d="M 14 44 L 14 30 L 32 30 L 32 18"
-    fill="none"
+    d="M 32 38.4 L 46.1 53.1 L 17.9 53.1 Z"
+    fill="#25d4bd"
     stroke="#25d4bd"
-    stroke-width="6"
-    stroke-linecap="round"
+    stroke-width="3.2"
     stroke-linejoin="round"
-    opacity="0.55"
   />
-  <path
-    d="M 50 44 L 50 30 L 32 30"
-    fill="none"
-    stroke="#25d4bd"
-    stroke-width="6"
-    stroke-linecap="round"
-    stroke-linejoin="round"
+  <rect
+    x="4.5"
+    y="27.5"
+    width="55"
+    height="8.6"
+    rx="4.3"
+    fill="#f1f5fa"
+    transform="rotate(-16 32 36.2)"
   />
 </svg>

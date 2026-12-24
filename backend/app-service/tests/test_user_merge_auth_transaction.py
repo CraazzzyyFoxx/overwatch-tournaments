@@ -1,15 +1,18 @@
 """Auth confirmation and identity outages must not partially merge player data."""
 
 import asyncio
+from datetime import UTC, date, datetime
 from unittest import IsolatedAsyncioTestCase
 from uuid import uuid4
 
 import sqlalchemy as sa
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared import models
 from shared.core.errors import BaseAPIException
 from shared.schemas.user_merge_auth import AuthMergeOAuthDestination, AuthMergePolicy
+from shared.services.notifications import PersonalNotification, notify_users
 from shared.testing.db import create_test_async_engine
 from src import schemas
 from src.services.admin.user_merge import UserMergeService
@@ -158,3 +161,121 @@ class UserMergeAuthTransactionTests(IsolatedAsyncioTestCase):
                 self.session, request, operator_auth_user_id=None, auth_finalizer=unavailable_identity
             )
         await self.assert_original_ownership()
+
+
+class MergeAgainstTheRemindersTickTests(IsolatedAsyncioTestCase):
+    """Two real connections, so the rows are committed and cleaned up."""
+
+    loop_factory = asyncio.SelectorEventLoop
+
+    async def test_a_merge_waits_for_an_announcement_without_blocking_it(self):
+        """The tick holds the player's event and then writes ``notification``. A merge that took ``notification`` first
+        would hold what the tick needs while waiting for what the tick has."""
+        engine = create_test_async_engine()
+        self.addAsyncCleanup(engine.dispose)
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        tag = uuid4().hex
+        async with maker() as s:
+            accounts = [
+                models.AuthUser(email=f"{who}-{tag}@test.invalid", username=f"{who}-{tag}", hashed_password="x")
+                for who in ("donor", "survivor")
+            ]
+            s.add_all(accounts)
+            await s.flush()
+            donor, survivor = (account.id for account in accounts)
+            players = [
+                models.User(name=f"{who}-{tag}", auth_user_id=account)
+                for who, account in (("source", donor), ("target", survivor))
+            ]
+            workspace = models.Workspace(name="Merge and tick", slug=f"merge-tick-{tag}")
+            s.add_all([*players, workspace])
+            await s.flush()
+            source, target = (player.id for player in players)
+            tournament = models.Tournament(workspace_id=workspace.id, name=tag, slug=tag)
+            s.add(tournament)
+            await s.flush()
+            event = models.FavoriteEvent(
+                kind="favorite.registered",
+                tournament_id=tournament.id,
+                player_id=source,
+                day=date(1970, 1, 1),
+                occurred_at=datetime.now(UTC),
+            )
+            s.add(event)
+            await s.commit()
+
+        async def merge():
+            async with maker() as s:
+                service = UserMergeService()
+                policy = AuthMergePolicy(surviving_auth_user_id=survivor, other_account_action="delete")
+                pair = {"source_user_id": source, "target_user_id": target}
+                preview = await service.preview_merge(
+                    s, schemas.UserMergePreviewRequest(**pair, auth_policy=policy), operator_auth_user_id=None
+                )
+                await s.rollback()
+                await service.execute_merge(
+                    s,
+                    schemas.UserMergeExecuteRequest(
+                        **pair,
+                        preview_fingerprint=preview.preview_fingerprint,
+                        auth_policy=preview.auth_merge.policy,
+                        field_policy={},
+                        identity_selection={},
+                        confirm_auth_changes=True,
+                        confirm_auth_deletion=True,
+                        confirm_permission_changes=True,
+                    ),
+                    operator_auth_user_id=None,
+                    auth_finalizer=accept,
+                )
+
+        async def accept(_result):
+            return None
+
+        try:
+            async with maker() as tick:
+                await tick.execute(
+                    sa.select(models.FavoriteEvent.id).where(models.FavoriteEvent.id == event.id).with_for_update()
+                )
+                merging = asyncio.create_task(merge())
+                done, _ = await asyncio.wait({merging}, timeout=2)
+                self.assertFalse(done, "the merge did not wait for the event")
+                await tick.execute(sa.text("SET LOCAL lock_timeout = '500ms'"))
+                await notify_users(
+                    tick,
+                    kind="tournament.tomorrow",
+                    notifications=[
+                        # A fan's row: one of either account would rightly make the merge preview stale.
+                        PersonalNotification(-donor, {"tournament_id": tournament.id, "tournament_name": tag}, tag)
+                    ],
+                )
+                await tick.commit()
+            await asyncio.wait_for(merging, timeout=20)
+            async with maker() as s:
+                self.assertEqual(
+                    target,
+                    await s.scalar(
+                        sa.select(models.FavoriteEvent.player_id).where(models.FavoriteEvent.id == event.id)
+                    ),
+                )
+        finally:
+            if "merging" in locals() and not merging.done():
+                merging.cancel()
+                await asyncio.gather(merging, return_exceptions=True)
+            async with maker() as s:
+                outbox = models.EventOutbox
+                sent = await s.scalars(sa.select(models.Notification.id).where(models.Notification.dedupe_key == tag))
+                await s.execute(
+                    sa.delete(outbox).where(
+                        sa.or_(
+                            outbox.payload_json["notification_id"].as_string().in_([str(row_id) for row_id in sent]),
+                            sa.cast(outbox.payload_json["auth_user_ids"], JSONB).contains([survivor]),
+                        )
+                    )
+                )
+                await s.execute(sa.delete(models.Notification).where(models.Notification.dedupe_key == tag))
+                await s.execute(sa.delete(models.UserMergeAudit).where(models.UserMergeAudit.target_user_id == target))
+                await s.execute(sa.delete(models.Workspace).where(models.Workspace.id == workspace.id))
+                await s.execute(sa.delete(models.User).where(models.User.id.in_([source, target])))
+                await s.execute(sa.delete(models.AuthUser).where(models.AuthUser.id.in_([donor, survivor])))
+                await s.commit()

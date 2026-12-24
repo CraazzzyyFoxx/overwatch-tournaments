@@ -86,7 +86,7 @@ class SessionPicture:
     @property
     def filename(self) -> str:
         digest = hashlib.sha1(repr(self).encode(), usedforsecurity=False).hexdigest()[:12]
-        return f"session-{digest}.png"
+        return f"session-{digest}.jpg"
 
     @property
     def image_urls(self) -> set[str]:

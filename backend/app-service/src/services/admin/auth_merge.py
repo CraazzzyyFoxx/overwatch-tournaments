@@ -340,10 +340,31 @@ def _build_plan(
                     if row["id"] == workspace_id and row["owner_id"] == retained_id:
                         plan.updates.append((models.Workspace.__table__, row, {"owner_id": survivor_id}))
 
+    notifications = models.Notification.__table__
+    told = {
+        (row["kind"], row["dedupe_key"])
+        for row in state.rows.get(notifications, [])
+        if row["recipient_auth_user_id"] == survivor_id and row["dedupe_key"] is not None
+    }
+    # The survivor was told the same thing: one row per event and recipient (``uq_notification_dedupe``).
+    repeated = [
+        row
+        for row in state.rows.get(notifications, [])
+        if donor_id is not None
+        and row["recipient_auth_user_id"] == donor_id
+        and (row["kind"], row["dedupe_key"]) in told
+    ]
+    repeated_ids = {row["id"] for row in repeated}
+    plan.deletes.extend((notifications, row) for row in repeated)
+
     for table, (owner, key_columns, payload_columns) in RESOURCES.items():
         groups = {}
         changed_rows = 0
         rows = state.rows.get(table, [])
+        if table is models.NotificationRead.__table__:
+            # The marks on a dropped row go with it; the survivor's own copy keeps the survivor's own state.
+            plan.deletes.extend((table, row) for row in rows if row["notification_id"] in repeated_ids)
+            rows = [row for row in rows if row["notification_id"] not in repeated_ids]
         if table is models.Prediction.__table__:
             # A prediction is its places together: the survivor's wins whole, so two people's picks never mix.
             predicted = {row["tournament_id"] for row in rows if row[owner] == survivor_id}
@@ -469,6 +490,8 @@ def _build_plan(
             continue
         transferred = 0
         for row in state.rows.get(table, []):
+            if table is notifications and row["id"] in repeated_ids:
+                continue
             changes = {name: survivor_id for name in columns if row[name] == donor_id}
             if changes:
                 plan.updates.append((table, row, changes))

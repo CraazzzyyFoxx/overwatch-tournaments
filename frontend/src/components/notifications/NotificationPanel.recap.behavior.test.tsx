@@ -184,3 +184,38 @@ describe("recap.ready in the bell", () => {
     expect(container.textContent).toContain(en.notifications.unknownKind);
   });
 });
+
+describe("reminders and favourite players in the bell", () => {
+  const text = async (locale: "en" | "ru", kind: string, payload: Record<string, unknown>) => {
+    const item = { ...recap({ tournament_id: 42, tournament_name: "Cup", ...payload }, true), kind };
+    return (await render(locale, item)).querySelector("li a")?.textContent;
+  };
+  const players = (names: string[], count = names.length) => ({ player_names: names, count });
+
+  it("lists names the reader's way, counts the unlisted ones and agrees the verb", async () => {
+    expect(await text("ru", "favorite.registered", players(["Ann#1234"]))).toBe("Ann участвует в турнире Cup");
+    expect(await text("ru", "favorite.live", players(["Ann#1", "Bob#2"], 21))).toBe(
+      "Ann, Bob и ещё 19 ведут стрим с турнира Cup"
+    );
+    expect(await text("en", "favorite.playing", players(["Ann#1"]))).toBe("Ann is about to play in Cup");
+    expect(await text("en", "favorite.registered", players(["Ann#1", "Bob#2"], 7))).toBe(
+      "Ann, Bob, and 5 more are playing in Cup"
+    );
+  });
+
+  it("puts each place beside its player", async () => {
+    const placed = { ...players(["Ann#1", "Bob#2"]), places: [1, 3] };
+    expect(await text("ru", "favorite.placed", placed)).toBe("Итоги турнира Cup: Ann (1-е место) и Bob (3-е место)");
+    expect(await text("en", "favorite.placed", placed)).toBe("Cup results: Ann (1st place) and Bob (3rd place)");
+  });
+
+  it("words the reminders, a late match included", async () => {
+    const soon = { encounter_id: 87, scheduled_at: "2026-12-31T18:00:00Z", team_names: ["A", "B"] };
+    expect(await text("ru", "tournament.tomorrow", {})).toBe("Cup начинается завтра");
+    expect(await text("ru", "encounter.soon", soon)).toContain("Матч A — B на Cup скоро начнётся: 31 дек.");
+    expect(await text("ru", "encounter.soon", { ...soon, delayed: true })).toContain("Ваш следующий матч A — B");
+    expect(await text("en", "check_in.closing", { closes_at: "2026-12-31T18:00:00Z" })).toContain(
+      "Check-in for Cup closes soon (Dec 31, 2026"
+    );
+  });
+});

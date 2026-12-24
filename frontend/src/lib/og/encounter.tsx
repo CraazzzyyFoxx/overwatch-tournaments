@@ -1,482 +1,314 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-
-import { ImageResponse } from "next/og";
 import { getTranslations } from "next-intl/server";
+import type { ReactNode } from "react";
 
 import FlexIcon from "@/components/icons/FlexIcon";
-import disciplineService from "@/services/discipline.service";
-import { findRole, roleName, rolePresentation, type RoleOntology } from "@/lib/roster/ontology";
-import { SITE_NAME, SITE_URL_OBJ } from "@/config/site";
-import { getFormatter } from "@/lib/datetime/server";
+import { formatterFor } from "@/lib/datetime/formatter";
+import { getFormatLocale } from "@/lib/datetime/server";
 import { bracketRoundLabel, UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
-import {
-  getDivisionIconSrc,
-  type DivisionGridLike
-} from "@/lib/divisions/grid";
+import { getDivisionIconSrc, type DivisionGridLike } from "@/lib/divisions/grid";
 import { duelSeats, isLobby } from "@/lib/encounter/seats";
-import { getEncounterState, isEncounterCompleted } from "@/lib/encounter/status";
+import { getEncounterState, getEncounterWinner, isEncounterCompleted } from "@/lib/encounter/status";
 import { sortTeamPlayers } from "@/lib/player";
-import encounterService from "@/services/encounter.service";
+import type { RoleOntology } from "@/lib/roster/ontology";
+import { DEFAULT_WORKSPACE_TIMEZONE } from "@/lib/workspace/timezone";
 import type { Encounter } from "@/types/encounter.types";
-import type { Player, Team } from "@/types/team.types";
+import type { Team } from "@/types/team.types";
 
-import { ACCENT, BG, FAINT, FG, LINE, MUTED, OG_SIZE, loadOgFonts } from "./base";
-
-/**
- * Rank crests, inlined. `getDivisionIconSrc` hands back a site-relative path
- * for every stock grid, and those files sit in `public/` right next to the
- * running server — reading them beats sixteen HTTP round-trips back into our
- * own origin per card, which is also one more thing that can be down while
- * Discord waits. A workspace grid may instead store an absolute S3 crest;
- * that one stays a URL for Satori to fetch.
- */
-const crestCache = new Map<string, string | null>();
+import { icon, panel } from "./art";
+import { shareCard } from "./base";
+import { renderBrandOg } from "./landing";
+import { paletteOf } from "./palette";
+import { Col, H, Img, LEAN, Poster, posterWidth, Row, Slanted, Stripe, T, W } from "./parts";
+import { orElse, readEncounter, readGame, readProfile, readTournament, readWorkspace } from "./read";
+import { roleIcon } from "./roles";
+import { fitBlock, fitLine } from "./text";
+import { posterHeader, posterLook } from "./tournament";
 
 /** A tournament without a resolved grid has no crests: the card renders without them, never another game's. */
 const NO_GRID: DivisionGridLike = { tiers: [] };
 
-async function resolveCrests(grid: DivisionGridLike, teams: (Team | null)[]) {
-  const sources = new Set<string>();
-  for (const team of teams) {
-    for (const player of team?.players ?? []) {
-      const src = getDivisionIconSrc(grid, player.division);
-      if (src) sources.add(src);
-    }
-  }
-
-  const resolved = new Map<string, string>();
-  await Promise.all(
-    [...sources].map(async (src) => {
-      if (!crestCache.has(src)) {
-        crestCache.set(
-          src,
-          src.startsWith("http")
-            ? src
-            : await readFile(join(process.cwd(), "public", src))
-                .then((data) => `data:image/png;base64,${data.toString("base64")}`)
-                .catch((error) => {
-                  console.error(`opengraph-image: missing crest ${src}:`, error);
-                  return null;
-                })
-        );
-      }
-      const crest = crestCache.get(src);
-      if (crest) resolved.set(src, crest);
-    })
-  );
-  return resolved;
-}
-
-/** Satori has no CSS masks. Tint the white module SVG bytes at this server-only boundary. */
-async function resolveRoleArtwork(ontology: RoleOntology | null): Promise<Map<number, string>> {
-  const icons = new Map<number, string>();
-  if (!ontology) return icons;
-  for (const role of ontology.roles) {
-    const presentation = rolePresentation(ontology.roles, role.id);
-    const icon = presentation.icon;
-    if (!icon) continue;
-    if (icon.startsWith(`/disciplines/${ontology.discipline.code}/`) && icon.endsWith(".svg") && !icon.includes("..")) {
-      try {
-        let svg = await readFile(join(process.cwd(), "public", icon), "utf8");
-        if (presentation.color && /^#[0-9a-fA-F]{6}$/.test(presentation.color)) svg = svg.replaceAll("#ffffff", presentation.color);
-        icons.set(role.id, `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`);
-      } catch (error) {
-        console.error(`opengraph-image: missing role icon ${icon}:`, error);
-      }
-    } else {
-      icons.set(role.id, new URL(icon, SITE_URL_OBJ).toString());
-    }
-  }
-  return icons;
-}
+/** The site's two sides: teal, then amber. */
+const HUES = [186, 24] as const;
+const SEAM = "#0c0d12";
+const HALF = W / 2 + (H * LEAN) / 2;
+const PORTRAIT = 520;
+/** The rosters stand between the team names and the bottom edge, however many players they hold. */
+const ROSTER_HEIGHT = 196;
 
 /** `EncounterState` sentinels are English words; the catalog keys are camelCase. */
-const STATE_KEY: Record<string, string> = {
-  Live: "live",
-  Upcoming: "upcoming",
-  Final: "final",
-  Pending: "pending",
-  Open: "open"
-};
+const STATE_KEY = { Live: "live", Upcoming: "upcoming", Final: "final", Pending: "pending", Open: "open" } as const;
 
-function RosterRow({
-  player,
-  divisionIcon,
-  isCaptain,
-  subLabel,
-  ontology,
-  roleArtwork
-}: {
-  player: Player;
-  divisionIcon: string | null;
-  isCaptain: boolean;
-  subLabel: string;
-  ontology: RoleOntology | null;
-  roleArtwork: Map<number, string>;
-}) {
-  const role = ontology ? findRole(ontology, player.role) : null;
-  const icon = role ? roleArtwork.get(role.id) : null;
-  return (
-    <div
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        height: 44,
-        opacity: player.is_substitution ? 0.72 : 1
-      }}
-    >
-      {/* The slot is kept even for an unknown role, so nicks line up. */}
-      <div style={{ display: "flex", width: 22, height: 22, alignItems: "center" }}>
-        {!player.role ? <FlexIcon width={22} height={22} color={MUTED} /> : icon ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={icon} alt={role?.name ?? player.role.role} width={22} height={22} />
-        ) : <span style={{ color: MUTED, fontSize: 14 }}>{role?.name.slice(0, 2).toUpperCase() ?? "?"}</span>}
-      </div>
-      {divisionIcon ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={divisionIcon} alt="" width={26} height={26} />
-      ) : (
-        <div style={{ display: "flex", width: 26, height: 26 }} />
-      )}
-      <div
-        style={{
-          display: "flex",
-          fontSize: 24,
-          fontWeight: isCaptain ? 700 : 400,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          whiteSpace: "nowrap",
-          maxWidth: 240
-        }}
-      >
-        {/* The tag is noise at this size. */}
-        {player.display.name}
-      </div>
-      {isCaptain ? (
-        <div style={{ display: "flex", fontSize: 20, color: ACCENT, fontWeight: 700 }}>C</div>
-      ) : null}
-      {player.is_substitution ? (
-        <div
-          style={{
-            display: "flex",
-            fontSize: 16,
-            color: FAINT,
-            border: `1px solid ${LINE}`,
-            borderRadius: 6,
-            padding: "1px 6px"
-          }}
-        >
-          {subLabel}
-        </div>
-      ) : null}
-      <div style={{ display: "flex", flexGrow: 1 }} />
-      <div style={{ display: "flex", fontSize: 20, color: FAINT }}>{player.rank ?? "—"}</div>
-    </div>
-  );
+interface Heading {
+  big: string;
+  small: string;
+  size: number;
 }
 
-function TeamColumn({
+/** The captain's most played character stands for the team; a game without portraits leaves the colour alone. */
+async function captainPortrait(team: Team | null, discipline: string): Promise<string | null> {
+  if (!team?.captain_id) return null;
+  const profile = await orElse(`player ${team.captain_id}`, readProfile(team.captain_id, discipline, "all"), null);
+  return profile?.most_played_character?.image_path ?? null;
+}
+
+async function drawSide({
+  index,
   team,
+  discipline,
   grid,
-  crests,
-  align,
+  game,
+  heading,
+  score,
+  lost,
+  star,
   tbd,
-  srLabel,
-  subLabel,
-  ontology,
-  roleArtwork
+  subLabel
 }: {
+  index: 0 | 1;
   team: Team | null;
+  discipline: string;
   grid: DivisionGridLike;
-  crests: Map<string, string>;
-  align: "flex-start" | "flex-end";
+  game: RoleOntology | null;
+  heading: Heading;
+  score: number | null;
+  lost: boolean;
+  star: ReadonlySet<number>;
   tbd: string;
-  srLabel: string;
   subLabel: string;
-  ontology: RoleOntology | null;
-  roleArtwork: Map<number, string>;
-}) {
-  if (!team) {
-    return (
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          flexGrow: 1,
-          flexBasis: 0,
-          alignItems: align,
-          justifyContent: "center"
-        }}
-      >
-        <div style={{ display: "flex", fontSize: 44, fontWeight: 700, color: FAINT }}>{tbd}</div>
-      </div>
-    );
-  }
+}): Promise<ReactNode> {
+  const palette = paletteOf(HUES[index]);
+  // Eight rows is the tallest roster that stays readable; a deeper bench is cut rather than pushed off the edge.
+  const players = sortTeamPlayers(team?.players ?? [], game).slice(0, 8);
+  const [portrait, badge, rows] = await Promise.all([
+    captainPortrait(team, discipline),
+    team?.image_url ? icon(team.image_url, 60) : null,
+    Promise.all(
+      players.map(async (player) => {
+        const crest = getDivisionIconSrc(grid, player.division);
+        return {
+          player,
+          glyph: await roleIcon(game, player.role, palette.soft),
+          crest: crest ? await icon(crest, 64, "contain") : null
+        };
+      })
+    )
+  ]);
+  const width = Math.ceil(HALF);
+  const art = await panel(width, H, {
+    hue: palette.hue,
+    plate: palette.plate,
+    bottom: [190, 370],
+    top: 165,
+    gray: lost,
+    figure: portrait
+      ? {
+          path: portrait,
+          size: PORTRAIT,
+          left: index ? width - PORTRAIT : 0,
+          top: 34,
+          flip: index === 1,
+          soft: index ? "left" : "right"
+        }
+      : undefined
+  });
 
-  // Eight rows is the tallest roster the band fits; a deeper bench is cut
-  // rather than pushed off the bottom edge.
-  const players = sortTeamPlayers(team.players ?? [], ontology).slice(0, 8);
+  const row = Math.min(38, Math.floor(ROSTER_HEIGHT / Math.max(players.length, 1)));
+  const text = Math.min(25, Math.round(row * 0.66));
+  const left = index ? 676 : 48;
+  const inner = index ? 476 : 440;
+  const nameWidth = inner - (badge ? 74 : 0) - (score === null ? 0 : 110);
+  const name = team?.name ?? tbd;
+  const headWidth = index ? 452 : 480;
 
   return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        flexGrow: 1,
-        flexBasis: 0,
-        alignItems: align,
-        gap: 14
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        {team.image_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={new URL(team.image_url, SITE_URL_OBJ).toString()}
-            alt=""
-            width={56}
-            height={56}
-            style={{ borderRadius: 12, objectFit: "cover" }}
-          />
+    <Row key={index} style={{ position: "absolute", left: 0, top: 0, width: W, height: H }}>
+      {art ? <Slanted x={index ? W - HALF : 0} w={HALF} left={index === 1} right={index === 0} src={art} /> : null}
+      <Col style={{ position: "absolute", top: 30, left: index ? 700 : 48, width: headWidth, alignItems: index ? "flex-end" : "flex-start" }}>
+        <T size={fitLine(heading.big, headWidth, heading.size, 24)} weight={900} tight={-1} lineHeight={1.05} color={palette.title} clip={headWidth}>
+          {heading.big}
+        </T>
+        {heading.small ? (
+          <T size={fitLine(heading.small, headWidth, 24, 17)} weight={600} lineHeight={1.3} color={palette.body} clip={headWidth}>
+            {heading.small}
+          </T>
         ) : null}
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <div
-            style={{
-              display: "flex",
-              fontSize: 36,
-              fontWeight: 700,
-              maxWidth: 380,
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap"
-            }}
-          >
-            {team.name}
-          </div>
-          <div style={{ display: "flex", fontSize: 20, color: MUTED }}>
-            {srLabel} {Math.round(team.avg_sr)}
-          </div>
-        </div>
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", width: "100%" }}>
-        {players.map((player) => {
-          const src = getDivisionIconSrc(grid, player.division);
-          return (
-            <RosterRow
-              key={player.id}
-              player={player}
-              divisionIcon={(src && crests.get(src)) ?? null}
-              isCaptain={player.user_id === team.captain_id}
-              subLabel={subLabel}
-              ontology={ontology}
-              roleArtwork={roleArtwork}
-            />
-          );
-        })}
-      </div>
-    </div>
+      </Col>
+      {score === null ? null : (
+        <Row style={{ position: "absolute", top: 283, left: left + inner - 200, width: 200, justifyContent: "flex-end", opacity: lost ? 0.7 : 1 }}>
+          <T size={120} weight={900} tight={-5} lineHeight={1} color={palette.title}>
+            {String(score)}
+          </T>
+        </Row>
+      )}
+      <Col style={{ position: "absolute", top: 318, left, width: inner, opacity: lost ? 0.78 : 1 }}>
+        <Row style={{ height: 78, alignItems: "flex-end", gap: 14 }}>
+          {badge ? <Img src={badge} w={60} h={60} style={{ borderRadius: 14, marginBottom: 6 }} /> : null}
+          <T size={fitBlock(name, nameWidth, 74, 66, 24)} weight={900} tight={-1} lineHeight={1.05} color={palette.title} clip={nameWidth} lines={2}>
+            {name}
+          </T>
+        </Row>
+        <Col style={{ marginTop: 10 }}>
+          {rows.map(({ player, glyph, crest }) => {
+            const picked = star.has(player.user_id);
+            const strong = picked || player.user_id === team?.captain_id;
+            return (
+              <Row key={player.id} style={{ alignItems: "center", gap: 12, height: row, opacity: player.is_substitution ? 0.72 : 1 }}>
+                {/* The slots are kept even when empty, so nicks line up. */}
+                <Row style={{ width: 21, height: 21 }}>
+                  {glyph ? <Img src={glyph} w={21} h={21} /> : player.role ? null : <FlexIcon width={21} height={21} color={palette.soft} />}
+                </Row>
+                <Row style={{ width: 32, height: Math.min(32, row) }}>
+                  {crest ? <Img src={crest} w={Math.min(32, row)} h={Math.min(32, row)} /> : null}
+                </Row>
+                <T size={text} weight={strong ? 700 : 400} color={picked ? palette.title : palette.body} clip={player.is_substitution ? 180 : 260}>
+                  {/* The tag is noise at this size. */}
+                  {player.display.name}
+                </T>
+                {player.is_substitution ? (
+                  <T size={Math.max(15, text - 7)} color={palette.soft}>
+                    {subLabel}
+                  </T>
+                ) : null}
+                <Row style={{ flexGrow: 1 }} />
+                <T size={Math.max(16, text - 3)} weight={600} color={palette.soft}>
+                  {/* The read leaves an unknown rank out altogether. */}
+                  {player.rank == null ? "" : String(player.rank)}
+                </T>
+              </Row>
+            );
+          })}
+        </Col>
+      </Col>
+    </Row>
   );
 }
 
-function Shell({ children }: { children: React.ReactNode }) {
-  return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        background: BG,
-        color: FG,
-        padding: "40px 56px",
-        fontFamily: "Onest"
-      }}
-    >
-      {children}
-    </div>
+/** A lobby has no two sides to compare: its tournament's poster with the lobby's name on it. */
+async function renderLobby(encounter: Encounter, stage: string, state: string): Promise<Response> {
+  const [tournament, workspace] = await Promise.all([
+    readTournament(encounter.tournament_id),
+    readWorkspace(encounter.workspace_id)
+  ]);
+  const look = await posterLook(tournament, workspace);
+  const { palette } = look;
+  const width = posterWidth(470);
+  return shareCard(
+    await Poster({
+      ...look,
+      header: await posterHeader(tournament.logo_url ?? workspace?.icon_url, tournament.name, palette),
+      children: (
+        <Col style={{ gap: 18 }}>
+          <Row style={{ width }}>
+            <T size={fitBlock(encounter.name, width, 260, 80, 30)} weight={900} tight={-2} lineHeight={1.02} color={palette.title}>
+              {encounter.name}
+            </T>
+          </Row>
+          <Col style={{ gap: 4 }}>
+            <T size={32} weight={700} color={palette.title}>
+              {state}
+            </T>
+            <T size={fitLine(stage, posterWidth(570), 26, 18)} color={palette.soft}>
+              {stage}
+            </T>
+          </Col>
+        </Col>
+      )
+    })
   );
 }
 
 /**
- * Open Graph card for one encounter — the unfurl of `/encounters/{id}` and of
+ * Open Graph card for one encounter: the unfurl of `/encounters/{id}` and of
  * the pre-game room, and the image Discord embeds inside the "your match is
- * ready" card itself.
+ * ready" card itself. `star` lights up the rows of those players.
  *
- * A duel renders both rosters side by side; an FFA lobby has no two sides to
- * compare, so it gets a plain card the way the detail page does. Any failure to
- * load the encounter (a tournament hidden from anonymous crawlers 404s here)
- * falls back to a branded card rather than a broken image.
+ * Any failure to load the encounter (a tournament hidden from anonymous
+ * crawlers 404s here) falls back to a branded card rather than a broken image.
  */
-export async function renderEncounterOg(encounterId: number) {
-  const options = { ...OG_SIZE, fonts: await loadOgFonts() };
+export async function renderEncounterOg(encounterId: number, star: ReadonlySet<number> = new Set()): Promise<Response> {
+  const encounter = await orElse(`encounter ${encounterId}`, readEncounter(encounterId), null);
+  if (!encounter) return renderBrandOg();
 
-  let encounter: Encounter;
-  try {
-    encounter = await encounterService.getEncounter(encounterId);
-  } catch (error) {
-    console.error(`opengraph-image: failed to load encounter ${encounterId}:`, error);
-    return new ImageResponse(
-      <Shell>
-        <div style={{ display: "flex", flexGrow: 1, alignItems: "center" }}>
-          <div style={{ display: "flex", fontSize: 72, fontWeight: 700 }}>{SITE_NAME}</div>
-        </div>
-      </Shell>,
-      options
-    );
-  }
-
-  const t = await getTranslations();
-  const format = await getFormatter();
+  const [t, locale, workspace, game] = await Promise.all([
+    getTranslations(),
+    getFormatLocale(),
+    readWorkspace(encounter.workspace_id),
+    readGame(encounter.workspace_id, encounter.discipline)
+  ]);
+  // A picture is one for every reader, so its hour is the community's and says so.
+  const timeZone = workspace?.timezone ?? DEFAULT_WORKSPACE_TIMEZONE;
+  const format = formatterFor(locale, timeZone);
+  // CLDR has no short name for Moscow time, only "GMT+3".
+  const zone =
+    timeZone === "Europe/Moscow"
+      ? t("og.moscowTime")
+      : new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" })
+          .formatToParts(new Date(encounter.scheduled_at ?? Date.now()))
+          .find((part) => part.type === "timeZoneName")?.value;
 
   // The bracket's own round name ("LB Round 1", not "Round -1"). No round list
   // here, so no round is promoted to a final on a guess.
   const round = bracketRoundLabel(encounter.round, UNKNOWN_ROUND_SHAPE);
-  const header = (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div
-          style={{
-            display: "flex",
-            fontSize: 34,
-            fontWeight: 700,
-            maxWidth: 820,
-            overflow: "hidden",
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap"
-          }}
-        >
-          {encounter.tournament?.name ?? t("common.tournament")}
-        </div>
-        <div style={{ display: "flex", fontSize: 24, fontWeight: 700, color: MUTED }}>
-          {SITE_NAME}
-        </div>
-      </div>
-      <div style={{ display: "flex", fontSize: 22, color: FAINT }}>
-        {[
-          encounter.stage_item?.name ?? encounter.stage?.name ?? t("common.unassignedStage"),
-          round.n === undefined
-            ? t(`bracket.${round.key}`)
-            : t(`bracket.${round.key}`, { n: String(round.n) }),
-          t("encounters.bestOfShort", { count: encounter.best_of })
-        ].join("  ·  ")}
-      </div>
-    </div>
-  );
+  const stage = [
+    encounter.stage_item?.name ?? encounter.stage?.name ?? t("common.unassignedStage"),
+    round.n === undefined ? t(`bracket.${round.key}`) : t(`bracket.${round.key}`, { n: String(round.n) }),
+    t("encounters.bestOfShort", { count: encounter.best_of })
+  ].join(", ");
+  const state = getEncounterState(encounter);
 
-  if (isLobby(encounter)) {
-    return new ImageResponse(
-      <Shell>
-        {header}
-        <div
-          style={{
-            display: "flex",
-            flexGrow: 1,
-            flexDirection: "column",
-            justifyContent: "center",
-            gap: 12
-          }}
-        >
-          <div style={{ display: "flex", fontSize: 72, fontWeight: 700 }}>{encounter.name}</div>
-          <div style={{ display: "flex", fontSize: 28, color: MUTED }}>
-            {t(`encounters.state.${STATE_KEY[getEncounterState(encounter)]}` as never)}
-          </div>
-        </div>
-      </Shell>,
-      options
-    );
-  }
+  if (isLobby(encounter)) return renderLobby(encounter, stage, t(`encounters.state.${STATE_KEY[state]}`));
+
+  const day = (value: Date | string) => format.dateTime(new Date(value), { day: "numeric", month: "long" });
+  const completed = isEncounterCompleted(encounter);
+  const playedAt = encounter.played_at ?? encounter.scheduled_at;
+  const when: Heading = completed
+    ? playedAt
+      ? { big: day(playedAt), small: t("og.finished"), size: 36 }
+      : { big: t("og.finished"), small: "", size: 36 }
+    : state === "Live"
+      ? { big: t("og.live"), small: "", size: 48 }
+      : encounter.scheduled_at
+        ? {
+            big: format.dateTime(new Date(encounter.scheduled_at), { hour: "2-digit", minute: "2-digit" }),
+            small: `${day(encounter.scheduled_at)}, ${zone}`,
+            size: 60
+          }
+        : { big: t("og.noTime"), small: "", size: 36 };
 
   const [one, two] = duelSeats(encounter.teams);
-  const completed = isEncounterCompleted(encounter);
-  const scheduledAt = encounter.scheduled_at ? new Date(encounter.scheduled_at) : null;
-  const center = completed
-    ? `${one?.score ?? 0} : ${two?.score ?? 0}`
-    : scheduledAt
-      ? format.dateTime(scheduledAt, { dateStyle: "medium", timeStyle: "short" })
-      : t("common.tbd");
-
-  const grid = encounter.tournament?.division_grid_version ?? NO_GRID;
-  const crests = await resolveCrests(grid, [one?.team ?? null, two?.team ?? null]);
-  const metadata = await disciplineService.metadata(encounter.workspace_id, encounter.discipline).catch(error => {
-    console.error("opengraph-image: role metadata unavailable:", error);
-    return null;
-  });
-  const tRoles = await getTranslations("common.roles");
-  const ontology = metadata && {
-    ...metadata,
-    roles: metadata.roles.map((role) => ({
-      ...role,
-      name: roleName(role, (code) => (tRoles.has(code as never) ? tRoles(code as never) : null))
-    }))
+  const winner = getEncounterWinner(encounter);
+  const scored = completed || state === "Live";
+  const shared = {
+    discipline: encounter.discipline,
+    grid: encounter.tournament?.division_grid_version ?? NO_GRID,
+    game,
+    star,
+    tbd: t("og.noTeam"),
+    subLabel: t("teams.roster.substitution")
   };
-  const roleArtwork = await resolveRoleArtwork(ontology);
+  const sides = await Promise.all([
+    drawSide({
+      ...shared,
+      index: 0,
+      team: one?.team ?? null,
+      heading: { big: encounter.tournament?.name ?? t("common.tournament"), small: stage, size: 36 },
+      score: scored ? (one?.score ?? 0) : null,
+      lost: winner === 2
+    }),
+    drawSide({
+      ...shared,
+      index: 1,
+      team: two?.team ?? null,
+      heading: when,
+      score: scored ? (two?.score ?? 0) : null,
+      lost: winner === 1
+    })
+  ]);
 
-  return new ImageResponse(
-    <Shell>
-      {header}
-      {/* The band is centred in the card (a five-man roster would otherwise
-            leave a third of it empty), but the columns stretch to one height so
-            both rosters start on the same line; VS and a TBD side centre in it. */}
-      <div
-        style={{
-          display: "flex",
-          flexGrow: 1,
-          flexDirection: "column",
-          justifyContent: "center",
-          paddingTop: 12
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "stretch" }}>
-          <TeamColumn
-            team={one?.team ?? null}
-            grid={grid}
-            crests={crests}
-            ontology={ontology}
-            roleArtwork={roleArtwork}
-            align="flex-start"
-            tbd={t("common.tbd")}
-            srLabel={t("teams.roster.avgSr")}
-            subLabel={t("teams.roster.substitution")}
-          />
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              gap: 10,
-              width: 220
-            }}
-          >
-            <div style={{ display: "flex", fontSize: 26, color: FAINT, fontWeight: 700 }}>VS</div>
-            <div
-              style={{
-                display: "flex",
-                fontSize: completed ? 60 : 24,
-                fontWeight: 700,
-                color: completed ? FG : ACCENT,
-                textAlign: "center"
-              }}
-            >
-              {center}
-            </div>
-          </div>
-          <TeamColumn
-            team={two?.team ?? null}
-            grid={grid}
-            crests={crests}
-            ontology={ontology}
-            roleArtwork={roleArtwork}
-            align="flex-end"
-            tbd={t("common.tbd")}
-            srLabel={t("teams.roster.avgSr")}
-            subLabel={t("teams.roster.substitution")}
-          />
-        </div>
-      </div>
-    </Shell>,
-    options
+  return shareCard(
+    <Row style={{ width: W, height: H, background: SEAM, fontFamily: "Onest", position: "relative" }}>
+      {sides}
+      <Stripe x={W / 2 - (H * LEAN) / 2 - 5} w={10} color={SEAM} />
+    </Row>
   );
 }

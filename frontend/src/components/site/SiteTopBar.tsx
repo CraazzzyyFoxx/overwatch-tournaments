@@ -11,7 +11,7 @@ import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { useSitePaletteOpen } from "@/components/site/shell-store";
 import { useSignIn } from "@/components/site/SiteSidebar";
-import { NAV_GROUPS, NAV_LINKS, currentNavHref } from "@/components/site/site-nav-groups";
+import { NAV_GROUPS, currentNavHref } from "@/components/site/site-nav-groups";
 import Image from "@/components/ui/image";
 import { SidebarTrigger, useSidebar } from "@/components/ui/sidebar";
 import { ScopePill } from "@/components/workspace/ScopePill";
@@ -23,7 +23,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 
-const NAV_ITEMS = [...NAV_GROUPS.flatMap((group) => group.items), ...NAV_LINKS];
+const NAV_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
 /**
  * The page's own title once its `h1` has scrolled under the bar, else `null`: the bar names the page only while the
@@ -95,10 +95,10 @@ export function SiteTopBar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource
     <header
       data-over-art={scrolled ? undefined : ""}
       className={cn(
-        "sticky top-0 z-[48] flex h-[var(--aqt-header-h)] shrink-0 items-center gap-2.5 border-b px-3 transition-colors duration-150 md:gap-3 md:px-4",
-        scrolled
-          ? "border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)]"
-          : "border-transparent"
+        "sticky top-0 z-[48] flex h-[var(--aqt-header-h)] shrink-0 items-center gap-2.5 px-3 transition-colors duration-150 md:gap-3 md:px-4",
+        // The page fades out under the bar. A line would start from nowhere, clear of the menu's sheet.
+        scrolled &&
+          "bg-[color:var(--aqt-bg)] after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-2 after:bg-[linear-gradient(var(--aqt-bg),transparent)]"
       )}
     >
       <SidebarTrigger className="hidden md:inline-flex" />

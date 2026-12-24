@@ -40,8 +40,8 @@ function FooterLink({ href, ...props }: ComponentProps<typeof Link>) {
 }
 
 /**
- * The end of a page, in the sidebar's own tone: the two are one frame around the content. The sections live in the
- * sidebar, so the footer carries what has no other home: guides by reader, a community's own links, the legal pages.
+ * The end of a page: a sheet beside the sidebar's, level with its foot. The sections live in the sidebar, so the footer
+ * carries what has no other home: guides by reader, a community's own links, the legal pages.
  */
 export function SiteFooter({
   tenant,
@@ -55,10 +55,12 @@ export function SiteFooter({
   const own = tenant ? communityLinks(tenant) : [];
 
   return (
-    <footer className="relative isolate mt-14 border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] pb-[calc(1.75rem+var(--aqt-bottom-nav-h)+var(--overlay-bar-h,0px)+var(--foot-clear,0px))] pt-8 text-caption">
+    <footer className="relative isolate mt-14 pb-[calc(1.75rem+var(--aqt-bottom-nav-h)+var(--overlay-bar-h,0px)+var(--foot-clear,0px))] pt-8 text-caption md:mb-2">
+      {/* The ground is a layer of its own: the sheet stops short of the window, the text keeps the page's own measure.
+          On a phone there is no sidebar to stand beside, and it is a lit band from edge to edge. */}
       <span
         aria-hidden
-        className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(36rem_18rem_at_0%_100%,color-mix(in_srgb,var(--aqt-teal)_14%,transparent),transparent)]"
+        className="pointer-events-none absolute inset-0 -z-10 border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] bg-[radial-gradient(36rem_18rem_at_0%_100%,color-mix(in_srgb,var(--aqt-teal)_14%,transparent),transparent)] md:right-2 md:rounded-2xl md:border md:bg-[color:var(--aqt-card)] md:bg-none"
       />
       <div
         className={cn(

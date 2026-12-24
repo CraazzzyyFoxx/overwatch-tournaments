@@ -16,6 +16,7 @@ import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import Image from "@/components/ui/image";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
+import { BRAND_NAME } from "@/config/site";
 import { useAutoplay } from "@/hooks/useAutoplay";
 import { useOffscreen } from "@/hooks/useOffscreen";
 import { cn } from "@/lib/utils";
@@ -274,7 +275,7 @@ function Stepper({
               <div className="grid h-12 border-b border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]">
                 <div className={cn(SITE_HEADER, own && "invisible opacity-0")}>
                   <Image src="/brand-mark.svg" alt="" width={22} height={22} />
-                  <b className="font-display text-body font-extrabold leading-none">OWT</b>
+                  <b className="font-display text-body font-extrabold leading-none">{BRAND_NAME}</b>
                   <WorkspaceAvatar workspace={example.workspace} size={20} className="max-sm:hidden" />
                   <span className="truncate text-label text-[color:var(--aqt-fg-muted)] max-sm:hidden">
                     {example.workspace.name}

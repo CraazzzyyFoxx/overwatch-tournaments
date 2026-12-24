@@ -21,14 +21,15 @@ fresh notification.
 ``ponytail:`` a window that opens *lazily* -- a manual transition made before
 ``starts_at``, a schedule row landing a start time already in the past, or
 ``allow_late_registration`` flipped on later -- notifies nobody, because only a
-status write reaches this module. The upgrade path is the reminders tick,
-which detects the window crossing itself.
+status write reaches this module. The upgrade path is a step of the reminders
+tick (``reminders.py``) that detects the window crossing itself.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
+from typing import Any, NamedTuple
 
 import sqlalchemy as sa
 from loguru import logger
@@ -59,7 +60,13 @@ def _pick_ban_sessions():
     return pick_ban_session_service
 
 
-__all__ = ("LifecycleNotifier", "advance_and_announce", "after_encounter_teams_changed", "lifecycle_notifier")
+__all__ = (
+    "LifecycleNotifier",
+    "PlayableMatch",
+    "advance_and_announce",
+    "after_encounter_teams_changed",
+    "lifecycle_notifier",
+)
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -68,6 +75,20 @@ def _as_utc(value: datetime) -> datetime:
 
 def _phase_entry(schedule: Iterable[models.FlowNodeSchedule], phase: str) -> models.FlowNodeSchedule | None:
     return next((entry for entry in schedule if entry.phase == phase), None)
+
+
+class PlayableMatch(NamedTuple):
+    """One match its rosters can be told about: an ``encounter.scheduled`` snapshot and who it is for."""
+
+    encounter_id: int
+    payload: dict[str, Any]
+    #: The match, its opponents and its time: any of them changed is another event.
+    dedupe_key: str
+    workspace_id: int
+    #: Whether the community's channel may hear of it.
+    broadcasts: bool
+    #: Seated team -> the accounts on its roster.
+    rosters: dict[int, list[int]]
 
 
 class LifecycleNotifier:
@@ -252,26 +273,50 @@ class LifecycleNotifier:
     ) -> None:
         """:meth:`on_encounter_changed` for every encounter of a bulk producer at once.
 
-        Same rules per encounter, in a constant number of statements: seats,
-        bracket positions, stages, tournaments, team names and rosters are read
-        once for the batch, the pick-ban flag once per (stage, round), and every
-        row goes through one ``notify_users`` (one dedupe lookup, one flush).
-        Column reads, not entity loads: a tournament row drags its grid and
-        schedule along, and this only needs six of its columns. ``channel``
-        defaults to False because the batch callers are the bulk producers.
+        Same rules per encounter, in a constant number of statements (see :meth:`playable`), and every row goes
+        through one ``notify_users`` (one dedupe lookup, one insert). ``channel`` defaults to False because the
+        batch callers are the bulk producers.
         """
         if any(encounter.id is None for encounter in encounters):
             # ``create_encounter`` calls this before its own flush when the
             # recalculation enqueue was skipped (scrim containers); the id is
             # part of the dedupe key, and the seats are read by it.
             await session.flush()
+        matches = await self.playable(session, encounters)
+        await notify_users(
+            session,
+            kind="encounter.scheduled",
+            notifications=[
+                PersonalNotification(auth_user_id, match.payload, match.dedupe_key, match.workspace_id)
+                for match in matches
+                for auth_user_id in dict.fromkeys(account for roster in match.rosters.values() for account in roster)
+            ],
+        )
+        for match in matches:
+            if channel and match.broadcasts:
+                await broadcast(
+                    session,
+                    kind="encounter.scheduled",
+                    payload=match.payload,
+                    workspace_id=match.workspace_id,
+                    dedupe_key=match.dedupe_key,
+                )
+
+    async def playable(self, session: AsyncSession, encounters: Sequence[models.Encounter]) -> list[PlayableMatch]:
+        """Those of ``encounters`` both rosters can be told about (the rules are :meth:`on_encounter_changed`'s), with
+        the snapshot, the key and the accounts of the message.
+
+        A constant number of statements: seats, bracket positions, stages, tournaments, team names and rosters are
+        read once for the batch, the pick-ban flag once per (stage, round). Column reads, not entity loads: a
+        tournament row drags its grid and schedule along, and this only needs six of its columns.
+        """
         pending = [
             encounter
             for encounter in encounters
             if encounter.started_at is None and encounter.status != enums.EncounterStatus.COMPLETED
         ]
         if not pending:
-            return
+            return []
 
         seats: dict[int, list[tuple[int | None, str]]] = {}
         seat_rows = await session.execute(
@@ -291,7 +336,7 @@ class LifecycleNotifier:
             and all(team_id is not None for team_id, _name in seats.get(encounter.id, ()))
         ]
         if not seated:
-            return
+            return []
 
         # Liveness as ``is_encounter_live`` decides it: no position (a scrim, a
         # mix) or no stage is live; otherwise the stage must be published.
@@ -318,7 +363,7 @@ class LifecycleNotifier:
             encounter for encounter in seated if positions.get(encounter.id, (None, 0, False))[0] not in unpublished
         ]
         if not live:
-            return
+            return []
 
         tournament_rows = await session.execute(
             sa.select(
@@ -338,7 +383,7 @@ class LifecycleNotifier:
             and not tournament_state.is_finished_for_status(tournaments[encounter.tournament_id].status)
         ]
         if not live:
-            return
+            return []
 
         team_ids = sorted({team_id for encounter in live for team_id, _name in seats[encounter.id]})
         name_rows = await session.execute(
@@ -348,8 +393,7 @@ class LifecycleNotifier:
         rosters = await self.recipient_repo.team_roster_auth_user_ids(session, team_ids)
 
         pick_ban: dict[tuple[int, int | None, int, bool], bool] = {}
-        rows: list[PersonalNotification] = []
-        posts: list[tuple[dict, int, str]] = []
+        matches: list[PlayableMatch] = []
         for encounter in live:
             tournament = tournaments[encounter.tournament_id]
             stage_id, round_, third_place = positions.get(encounter.id, (None, 0, False))
@@ -375,25 +419,17 @@ class LifecycleNotifier:
                 f"encounter:{encounter.id}:{':'.join(str(team_id) for team_id in encounter_team_ids)}:"
                 f"{scheduled_at.isoformat() if scheduled_at is not None else 'tbd'}"
             )
-            recipients = dict.fromkeys(
-                auth_user_id for team_id in encounter_team_ids for auth_user_id in rosters.get(team_id, ())
+            matches.append(
+                PlayableMatch(
+                    encounter_id=encounter.id,
+                    payload=payload,
+                    dedupe_key=dedupe_key,
+                    workspace_id=tournament.workspace_id,
+                    broadcasts=not tournament.is_hidden and tournament.discord_broadcasts_enabled,
+                    rosters={team_id: rosters.get(team_id, []) for team_id in encounter_team_ids},
+                )
             )
-            rows.extend(
-                PersonalNotification(auth_user_id, payload, dedupe_key, tournament.workspace_id)
-                for auth_user_id in recipients
-            )
-            if channel and not tournament.is_hidden and tournament.discord_broadcasts_enabled:
-                posts.append((payload, tournament.workspace_id, dedupe_key))
-
-        await notify_users(session, kind="encounter.scheduled", notifications=rows)
-        for payload, workspace_id, dedupe_key in posts:
-            await broadcast(
-                session,
-                kind="encounter.scheduled",
-                payload=payload,
-                workspace_id=workspace_id,
-                dedupe_key=dedupe_key,
-            )
+        return matches
 
     async def _has_pick_ban(
         self, session: AsyncSession, tournament_id: int, stage_id: int | None, round_: int, third_place: bool

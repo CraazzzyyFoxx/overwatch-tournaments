@@ -23,9 +23,10 @@ De-duplication is opt-in per call: a producer that can name "the same event"
 passes ``dedupe_key`` (``tournament:10``, ``encounter:5:<iso>``) and ``notify()``
 returns the existing row for that kind, key and recipient instead of writing a
 second one. Kinds with a legitimate repeat ("you were invited to that team
-again") pass no key. The check is a SELECT over a non-unique index, not
-``ON CONFLICT``: ``ponytail:`` two racing transactions can still write a rare
-duplicate; a unique index + ``ON CONFLICT`` is the upgrade if that is observed.
+again") pass no key. ``uq_notification_dedupe`` is what holds it: the insert is
+``ON CONFLICT DO NOTHING`` and only a row it really wrote is signalled and
+delivered, so of two racing transactions one writes and the other goes on in
+silence. The SELECT before it only makes a repeat cheap.
 
 Delivery outside the app rides the same transaction: a personal row enqueues a
 ``NotificationCreatedEvent`` in the outbox (app-service turns it into a Discord
@@ -40,6 +41,7 @@ from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator, model_validator
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.messaging.config import (
@@ -65,9 +67,13 @@ __all__ = (
     "AnnouncementPayload",
     "AnnouncementText",
     "Audience",
+    "CheckInClosingPayload",
     "EncounterDisputeReviewPayload",
     "EncounterReportDisputedPayload",
     "EncounterScheduledPayload",
+    "EncounterSoonPayload",
+    "FAVORITE_PLAYERS_SHOWN",
+    "FavoritePlayersPayload",
     "MixRoomOpenedPayload",
     "NotificationGroup",
     "PersonalNotification",
@@ -80,6 +86,7 @@ __all__ = (
     "TeamRejectedPayload",
     "TeamRosterEventPayload",
     "TournamentPhaseOpenedPayload",
+    "TournamentTomorrowPayload",
     "broadcast",
     "effective_discord_dm",
     "notify",
@@ -228,6 +235,49 @@ class EncounterScheduledPayload(_Payload):
     pick_ban: bool = False
 
 
+class TournamentTomorrowPayload(_Payload):
+    """``tournament.tomorrow``: the evening before the tournament's start date."""
+
+    tournament_id: int
+    tournament_name: str
+
+
+class CheckInClosingPayload(TournamentPhaseOpenedPayload):
+    """``check_in.closing``: ``check_in.opened`` for somebody who still has not checked in, so it always has an end."""
+
+    closes_at: datetime
+
+
+class EncounterSoonPayload(EncounterScheduledPayload):
+    """``encounter.soon``: the match is about to start. ``delayed`` says the 15-minute mark had passed when this was
+    written (the team was still in its previous match), so the message must not promise "in 15 minutes"."""
+
+    scheduled_at: datetime
+    delayed: bool = False
+
+
+#: How many players a favourites message names; ``count`` says how many there are.
+FAVORITE_PLAYERS_SHOWN = 10
+
+
+class FavoritePlayersPayload(_Payload):
+    """Shared by the four ``favorite.*`` kinds -- the kind is what the players did. One message per fan, tournament and
+    kind, however many of their starred players did it together."""
+
+    tournament_id: int
+    tournament_name: str
+    #: ``players.user.id``; ``player_names`` (the canonical ``players.user.name``) and ``places`` follow its order.
+    player_ids: list[int] = Field(min_length=1, max_length=FAVORITE_PLAYERS_SHOWN)
+    player_names: list[str]
+    count: int
+    #: ``favorite.playing``: the match, when it is the same one for everybody.
+    encounter_id: int | None = None
+    #: ``favorite.live``: the Twitch login, when one player is live.
+    channel: str | None = None
+    #: ``favorite.placed``: the final places.
+    places: list[int] | None = None
+
+
 class MixRoomOpenedPayload(_Payload):
     """Shared by ``mix.ban_room_opened`` and ``mix.draft_started`` -- the kind is the room (spec §12.1 R3-3). Sent to
     a mix lobby's captain; ``lobby`` is the lobby's letter, which both the sentence and the link
@@ -344,6 +394,13 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "registration.opened": TournamentPhaseOpenedPayload,
     "check_in.opened": TournamentPhaseOpenedPayload,
     "encounter.scheduled": EncounterScheduledPayload,
+    "tournament.tomorrow": TournamentTomorrowPayload,
+    "check_in.closing": CheckInClosingPayload,
+    "encounter.soon": EncounterSoonPayload,
+    "favorite.registered": FavoritePlayersPayload,
+    "favorite.playing": FavoritePlayersPayload,
+    "favorite.live": FavoritePlayersPayload,
+    "favorite.placed": FavoritePlayersPayload,
     "mix.ban_room_opened": MixRoomOpenedPayload,
     "mix.draft_started": MixRoomOpenedPayload,
     "recap.ready": RecapReadyPayload,
@@ -362,18 +419,24 @@ BROADCASTABLE_KINDS: frozenset[str] = frozenset(
 #: kind: twelve checkboxes is a settings page nobody reads. ``staff`` is the
 #: organizer's pager and is the only group split further, per workspace -- see
 #: ``STAFF_WORKSPACES_KEY``.
-NotificationGroup = Literal["tournament", "matches", "team", "staff"]
+NotificationGroup = Literal["tournament", "matches", "team", "staff", "favorites"]
 NOTIFICATION_GROUPS: tuple[NotificationGroup, ...] = get_args(NotificationGroup)
+
+#: Groups a user has to switch on: news about other people, which nobody asked to have in their DMs by starring them.
+_OPT_IN_GROUPS: frozenset[NotificationGroup] = frozenset({"favorites"})
 
 #: Every personal kind -> its DM group. ``registration.opened`` and
 #: ``announcement.published`` are never personal (``predictions.opened`` is not
 #: even a row), and ``recap.ready`` and ``predictions.settled`` are personal but
 #: in-app only, so they are absent: a kind missing here is never DMed.
 NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
+    "tournament.tomorrow": "tournament",
     "check_in.opened": "tournament",
+    "check_in.closing": "tournament",
     "registration.approved": "tournament",
     "registration.rejected": "tournament",
     "encounter.scheduled": "matches",
+    "encounter.soon": "matches",
     "encounter.report_disputed": "matches",
     "mix.ban_room_opened": "matches",
     "mix.draft_started": "matches",
@@ -383,6 +446,10 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "team.kicked": "team",
     "team.disbanded": "team",
     "team.rejected": "team",
+    "favorite.registered": "favorites",
+    "favorite.playing": "favorites",
+    "favorite.live": "favorites",
+    "favorite.placed": "favorites",
 }
 
 #: The permission that makes somebody an organizer of a workspace for the
@@ -399,13 +466,16 @@ STAFF_WORKSPACES_KEY = "staff_workspaces"
 
 
 def effective_discord_dm(stored: Mapping[str, Any]) -> dict[NotificationGroup, bool]:
-    """A user's DM switches with the defaults filled in (every group on).
+    """A user's DM switches with the defaults filled in: on, except the groups a user has to opt in to.
 
     ``stored`` is ``notification_preference.discord_dm``: only what the user
-    changed, so a group added later is on for everyone without a backfill.
-    Unknown keys and non-bool values are ignored rather than trusted.
+    changed, so a group added later gets its default for everyone without a
+    backfill. Unknown keys and non-bool values are ignored rather than trusted.
     """
-    return {group: stored.get(group) is not False for group in NOTIFICATION_GROUPS}
+    return {
+        group: value if isinstance(value := stored.get(group), bool) else group not in _OPT_IN_GROUPS
+        for group in NOTIFICATION_GROUPS
+    }
 
 
 def wants_staff_workspace(stored: Mapping[str, Any], workspace_id: int) -> bool:
@@ -496,8 +566,9 @@ async def notify(
     source, so it defaults rather than making every caller repeat the id.
 
     ``dedupe_key`` names "the same event" for this kind: if a row with the same
-    kind, key and recipient (or workspace) already exists -- retired or not --
-    it is returned and nothing is written, signalled or delivered.
+    kind, key and recipient (or workspace) already exists -- retired or not, or
+    committed by somebody else while this call was writing its own -- it is
+    returned and nothing is written, signalled or delivered.
 
     A personal row is flushed (the delivery event needs its id) and enqueues a
     ``NotificationCreatedEvent`` in the outbox, so app-service can DM it.
@@ -507,36 +578,44 @@ async def notify(
     validated = validate_notification_payload(kind, payload, audience=audience)
     _check_audience(audience, recipient_auth_user_id, workspace_id)
 
-    if dedupe_key is not None:
-        existing = await _find_duplicate(
-            session,
-            kind=kind,
-            dedupe_key=dedupe_key,
-            audience=audience,
-            recipient_auth_user_id=recipient_auth_user_id,
-            workspace_id=workspace_id,
-        )
-        if existing is not None:
-            return existing
-
-    row = Notification(
-        audience=audience,
-        recipient_auth_user_id=recipient_auth_user_id,
-        workspace_id=workspace_id,
-        source_workspace_id=source_workspace_id if source_workspace_id is not None else workspace_id,
-        kind=kind,
-        dedupe_key=dedupe_key,
+    values: dict[str, Any] = {
+        "audience": audience,
+        "recipient_auth_user_id": recipient_auth_user_id,
+        "workspace_id": workspace_id,
+        "source_workspace_id": source_workspace_id if source_workspace_id is not None else workspace_id,
+        "kind": kind,
+        "dedupe_key": dedupe_key,
         # ``mode="json"`` so a datetime in a future payload lands as a string
         # JSONB can hold; absent optionals stay out of the snapshot instead of
         # storing a null the frontend would have to skip.
-        payload_json=validated.model_dump(mode="json", exclude_none=True),
-        actor_auth_user_id=actor_auth_user_id,
-        expires_at=expires_at,
-    )
+        "payload_json": validated.model_dump(mode="json", exclude_none=True),
+        "actor_auth_user_id": actor_auth_user_id,
+        "expires_at": expires_at,
+    }
     if published_at is not None:
         # Left unset otherwise, so the column's server default stamps it.
-        row.published_at = published_at
-    session.add(row)
+        values["published_at"] = published_at
+
+    if dedupe_key is None:
+        row = Notification(**values)
+        session.add(row)
+    else:
+        event = {
+            "kind": kind,
+            "dedupe_key": dedupe_key,
+            "audience": audience,
+            "recipient_auth_user_id": recipient_auth_user_id,
+            "workspace_id": workspace_id,
+        }
+        if (existing := await _find_duplicate(session, **event)) is not None:
+            return existing
+        written = await _insert_once(session, [values])
+        if not written:
+            # Another transaction committed the same event between the two statements; its row is visible now.
+            existing = await _find_duplicate(session, **event)
+            assert existing is not None
+            return existing
+        row = written[0]
 
     if recipient_auth_user_id is not None:
         # Only a personal row has an inbox to signal. A workspace or global
@@ -566,9 +645,10 @@ async def notify_users(
 
     Same contract per row -- payload validated against the kind, a repeat of
     (kind, ``dedupe_key``, recipient) writes nothing, never commits -- but one
-    SELECT finds every existing duplicate (repeats inside the batch included),
-    and the rows and their delivery events are written with one flush each,
-    instead of a lookup and two flushes per recipient. Returns the rows written.
+    SELECT finds the existing duplicates (repeats inside the batch included),
+    and the rows and their delivery events are written in batches, instead of a
+    lookup and two flushes per recipient. Returns the rows written: one that a
+    racing transaction got to first is neither returned nor delivered.
     """
     items = list(notifications)
     validated = [validate_notification_payload(kind, item.payload, audience="user") for item in items]
@@ -587,27 +667,33 @@ async def notify_users(
         )
         seen = {(int(recipient), key) for recipient, key in existing.all()}
 
-    rows: list[Notification] = []
+    values: list[dict[str, Any]] = []
     for item, snapshot in zip(items, validated, strict=True):
         if item.dedupe_key is not None:
             if (item.recipient_auth_user_id, item.dedupe_key) in seen:
                 continue
             seen.add((item.recipient_auth_user_id, item.dedupe_key))
-        rows.append(
-            Notification(
-                audience="user",
-                recipient_auth_user_id=item.recipient_auth_user_id,
-                source_workspace_id=item.source_workspace_id,
-                kind=kind,
-                dedupe_key=item.dedupe_key,
-                payload_json=snapshot.model_dump(mode="json", exclude_none=True),
-                actor_auth_user_id=actor_auth_user_id,
-            )
+        values.append(
+            {
+                "audience": "user",
+                "recipient_auth_user_id": item.recipient_auth_user_id,
+                "source_workspace_id": item.source_workspace_id,
+                "kind": kind,
+                "dedupe_key": item.dedupe_key,
+                "payload_json": snapshot.model_dump(mode="json", exclude_none=True),
+                "actor_auth_user_id": actor_auth_user_id,
+            }
         )
+    rows = await _insert_once(session, values) if values else []
     if rows:
-        session.add_all(rows)
         await _deliver_personal(session, rows, actor_auth_user_id)
     return rows
+
+
+async def _insert_once(session: AsyncSession, values: list[dict[str, Any]]) -> list[Notification]:
+    """Insert the rows ``uq_notification_dedupe`` lets through and return exactly those; the rest are skipped."""
+    statement = pg_insert(Notification).on_conflict_do_nothing().returning(Notification)
+    return list((await session.scalars(statement, values)).all())
 
 
 async def _deliver_personal(
@@ -617,8 +703,8 @@ async def _deliver_personal(
 ) -> None:
     """Signal each recipient's inbox once, then enqueue one delivery event per row.
 
-    One flush gives the rows their ids (the delivery event carries it), a
-    second writes every outbox row.
+    One flush gives a row still pending its id (the delivery event carries it),
+    a second writes every outbox row.
     """
     for recipient_auth_user_id in dict.fromkeys(row.recipient_auth_user_id for row in rows):
         await emit(

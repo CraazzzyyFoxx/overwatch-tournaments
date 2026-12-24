@@ -1,7 +1,7 @@
 -- Anak Tournaments — PostgreSQL DDL compiled from SQLAlchemy metadata.
 -- Open in any SQL editor (DataGrip, DBeaver, VS Code).
 -- Runtime mappings only, not a complete physical-database dump.
--- Tables: 183
+-- Tables: 191
 -- Source of truth is backend/shared/models. Regenerate: python scripts/export_db_schema.py
 
 CREATE SCHEMA IF NOT EXISTS achievements;
@@ -1659,6 +1659,26 @@ CREATE TABLE mix.team_name (
 	FOREIGN KEY(custom_game_id) REFERENCES mix.custom_game (id) ON DELETE CASCADE
 );
 
+CREATE TABLE players.favorite_event (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	kind VARCHAR(64) NOT NULL,
+	tournament_id BIGINT NOT NULL,
+	player_id BIGINT NOT NULL,
+	day DATE NOT NULL,
+	occurred_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	announced_at TIMESTAMP WITH TIME ZONE,
+	PRIMARY KEY (id),
+	CONSTRAINT uq_favorite_event UNIQUE (tournament_id, player_id, kind, day),
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE,
+	FOREIGN KEY(player_id) REFERENCES players."user" (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_favorite_event_pending ON players.favorite_event (kind, tournament_id) WHERE announced_at IS NULL;
+
+CREATE INDEX ix_players_favorite_event_player_id ON players.favorite_event (player_id);
+
 CREATE TABLE players.favorite_player (
 	id BIGSERIAL NOT NULL,
 	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
@@ -2044,11 +2064,11 @@ CREATE TABLE notification (
 
 CREATE INDEX ix_notification_audience_published ON notification (audience, published_at DESC) WHERE audience <> 'user';
 
-CREATE INDEX ix_notification_dedupe ON notification (kind, dedupe_key) WHERE dedupe_key IS NOT NULL;
-
 CREATE INDEX ix_notification_recipient_published ON notification (recipient_auth_user_id, published_at DESC);
 
 CREATE INDEX ix_notification_source_workspace_published ON notification (source_workspace_id, published_at DESC) WHERE source_workspace_id IS NOT NULL;
+
+CREATE UNIQUE INDEX uq_notification_dedupe ON notification (kind, dedupe_key, recipient_auth_user_id, workspace_id) NULLS NOT DISTINCT WHERE dedupe_key IS NOT NULL;
 
 CREATE TABLE notification_preference (
 	auth_user_id BIGINT NOT NULL,
@@ -2069,8 +2089,9 @@ CREATE TABLE notification_read (
 CREATE TABLE notification_workspace_config (
 	workspace_id BIGINT NOT NULL,
 	discord_channel_id BIGINT,
+	discord_channels JSONB DEFAULT '{}' NOT NULL,
 	locale VARCHAR(2) DEFAULT 'ru' NOT NULL,
-	broadcast_kinds JSONB DEFAULT '["registration.opened", "check_in.opened"]' NOT NULL,
+	broadcast_kinds JSONB DEFAULT '["registration.opened", "check_in.opened", "predictions.opened"]' NOT NULL,
 	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	PRIMARY KEY (workspace_id),
 	FOREIGN KEY(workspace_id) REFERENCES workspace (id) ON DELETE CASCADE
@@ -2131,6 +2152,7 @@ CREATE TABLE workspace (
 	quota_plan_id BIGINT,
 	disciplines_enabled VARCHAR(32)[] DEFAULT '{overwatch}' NOT NULL,
 	newcomer_scope VARCHAR(16) DEFAULT 'global' NOT NULL,
+	achievement_eval_mode VARCHAR(16) DEFAULT 'live' NOT NULL,
 	PRIMARY KEY (id),
 	UNIQUE (discord_guild_id),
 	FOREIGN KEY(discord_guild_verified_by_auth_user_id) REFERENCES auth."user" (id) ON DELETE SET NULL,
@@ -3119,6 +3141,46 @@ CREATE TABLE stats.match_team (
 
 CREATE INDEX ix_match_team_encounter_team ON stats.match_team (encounter_team_id, encounter_id);
 
+CREATE TABLE stats.recap_invitation (
+	owner_id BIGINT NOT NULL,
+	year INTEGER NOT NULL,
+	PRIMARY KEY (owner_id, year),
+	FOREIGN KEY(owner_id) REFERENCES auth."user" (id) ON DELETE CASCADE,
+	FOREIGN KEY(year) REFERENCES stats.recap_season (year) ON DELETE CASCADE
+);
+
+CREATE TABLE stats.recap_profile (
+	year INTEGER NOT NULL,
+	player_id BIGINT NOT NULL,
+	stories JSONB NOT NULL,
+	PRIMARY KEY (year, player_id),
+	FOREIGN KEY(year) REFERENCES stats.recap_season (year) ON DELETE CASCADE
+);
+
+CREATE TABLE stats.recap_season (
+	year INTEGER NOT NULL,
+	built_on DATE NOT NULL,
+	scopes JSONB NOT NULL,
+	announced BOOLEAN DEFAULT 'false' NOT NULL,
+	PRIMARY KEY (year)
+);
+
+CREATE TABLE stats.recap_share (
+	owner_id BIGINT NOT NULL,
+	year INTEGER NOT NULL,
+	scope VARCHAR(20) NOT NULL,
+	kind VARCHAR(8) NOT NULL,
+	player_id BIGINT NOT NULL,
+	token VARCHAR(32) NOT NULL,
+	card JSONB NOT NULL,
+	PRIMARY KEY (owner_id, year, scope, kind),
+	CONSTRAINT ck_recap_share_kind CHECK (kind IN ('personal', 'awards', 'duo')),
+	FOREIGN KEY(owner_id) REFERENCES auth."user" (id) ON DELETE CASCADE,
+	FOREIGN KEY(year) REFERENCES stats.recap_season (year) ON DELETE CASCADE,
+	FOREIGN KEY(player_id) REFERENCES players."user" (id) ON DELETE CASCADE,
+	UNIQUE (token)
+);
+
 CREATE TABLE stats.round_line (
 	match_id BIGINT NOT NULL,
 	encounter_team_id BIGINT NOT NULL,
@@ -3297,7 +3359,7 @@ CREATE TABLE tournament.bracket_encounter (
 	PRIMARY KEY (encounter_id),
 	CONSTRAINT fk_bracket_encounter FOREIGN KEY(encounter_id, tournament_id) REFERENCES encounter.encounter (id, tournament_id) ON DELETE CASCADE DEFERRABLE INITIALLY IMMEDIATE,
 	CONSTRAINT fk_bracket_stage FOREIGN KEY(stage_id, tournament_id) REFERENCES tournament.stage (id, tournament_id) ON DELETE SET NULL (stage_id) DEFERRABLE INITIALLY IMMEDIATE,
-	CONSTRAINT fk_bracket_stage_item FOREIGN KEY(stage_item_id, stage_id) REFERENCES tournament.stage_item (id, stage_id) ON DELETE SET NULL (stage_item_id)
+	CONSTRAINT fk_bracket_stage_item FOREIGN KEY(stage_item_id, stage_id) REFERENCES tournament.stage_item (id, stage_id) ON DELETE SET NULL (stage_item_id) DEFERRABLE INITIALLY IMMEDIATE
 );
 
 CREATE INDEX ix_bracket_encounter_stage_id ON tournament.bracket_encounter (stage_id);
@@ -3594,19 +3656,21 @@ CREATE TABLE tournament.pick_ban_config (
 	kind encounter.pickbankind NOT NULL,
 	stage_id BIGINT,
 	round INTEGER,
+	third_place BOOLEAN DEFAULT false NOT NULL,
 	mode tournament.pickbanmode DEFAULT 'pool' NOT NULL,
 	first_pick_rule tournament.pickbanfirstpickrule DEFAULT 'higher_seed' NOT NULL,
 	first_ban_rotation tournament.pickbanrotation DEFAULT 'fixed' NOT NULL,
 	ruleset_json JSON NOT NULL,
 	PRIMARY KEY (id),
 	CONSTRAINT ck_pick_ban_config_round_requires_stage CHECK (round IS NULL OR stage_id IS NOT NULL),
+	CONSTRAINT ck_pick_ban_config_third_place_requires_round CHECK (NOT third_place OR round IS NOT NULL),
 	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE,
 	FOREIGN KEY(stage_id) REFERENCES tournament.stage (id) ON DELETE CASCADE
 );
 
 CREATE INDEX ix_tournament_pick_ban_config_tournament_id ON tournament.pick_ban_config (tournament_id);
 
-CREATE UNIQUE INDEX uq_pick_ban_config_level ON tournament.pick_ban_config (tournament_id, kind, stage_id, round) NULLS NOT DISTINCT;
+CREATE UNIQUE INDEX uq_pick_ban_config_level ON tournament.pick_ban_config (tournament_id, kind, stage_id, round, third_place) NULLS NOT DISTINCT;
 
 CREATE TABLE tournament.pick_ban_config_item (
 	id BIGSERIAL NOT NULL,
@@ -3748,6 +3812,27 @@ CREATE TABLE tournament.player_standing_pin (
 	FOREIGN KEY(workspace_member_id) REFERENCES workspace_member (id) ON DELETE CASCADE
 );
 
+CREATE TABLE tournament.prediction (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	tournament_id BIGINT NOT NULL,
+	auth_user_id BIGINT NOT NULL,
+	place SMALLINT NOT NULL,
+	team_id BIGINT NOT NULL,
+	PRIMARY KEY (id),
+	CONSTRAINT uq_prediction_user_place UNIQUE (tournament_id, auth_user_id, place),
+	CONSTRAINT uq_prediction_user_team UNIQUE (tournament_id, auth_user_id, team_id),
+	CONSTRAINT ck_prediction_place CHECK (place BETWEEN 1 AND 3),
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE,
+	FOREIGN KEY(auth_user_id) REFERENCES auth."user" (id) ON DELETE CASCADE,
+	FOREIGN KEY(team_id) REFERENCES tournament.team (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_prediction_auth_user_id ON tournament.prediction (auth_user_id);
+
+CREATE INDEX ix_prediction_team_id ON tournament.prediction (team_id);
+
 CREATE TABLE tournament.recalculation_state (
 	tournament_id BIGINT NOT NULL,
 	requested_generation BIGINT DEFAULT '0' NOT NULL,
@@ -3827,6 +3912,7 @@ CREATE TABLE tournament.stage (
 	swiss_qualify_wins INTEGER,
 	swiss_eliminate_losses INTEGER,
 	de_grand_final_type VARCHAR(16) DEFAULT 'no_reset' NOT NULL,
+	third_place_match BOOLEAN DEFAULT 'false' NOT NULL,
 	seed_ranking VARCHAR(16) DEFAULT 'slot' NOT NULL,
 	best_of_default INTEGER DEFAULT '3' NOT NULL,
 	best_of_final INTEGER,
@@ -3904,6 +3990,14 @@ CREATE TABLE tournament.stage_round_best_of (
 	best_of INTEGER NOT NULL,
 	PRIMARY KEY (stage_id, round),
 	CONSTRAINT ck_stage_round_best_of_best_of CHECK (best_of >= 1),
+	FOREIGN KEY(stage_id) REFERENCES tournament.stage (id) ON DELETE CASCADE
+);
+
+CREATE TABLE tournament.stage_round_schedule (
+	stage_id BIGINT NOT NULL,
+	round INTEGER NOT NULL,
+	starts_at TIMESTAMP WITH TIME ZONE NOT NULL,
+	PRIMARY KEY (stage_id, round),
 	FOREIGN KEY(stage_id) REFERENCES tournament.stage (id) ON DELETE CASCADE
 );
 
@@ -4052,6 +4146,7 @@ CREATE TABLE tournament.tournament (
 	division_grid_version_id BIGINT,
 	cover_image_url VARCHAR,
 	logo_url VARCHAR,
+	prize_pool JSONB,
 	PRIMARY KEY (id),
 	CONSTRAINT uq_tournament_owner_key UNIQUE (id, workspace_id, discipline),
 	CONSTRAINT ck_tournament_pov_stream_delay_s CHECK (pov_stream_delay_s BETWEEN 0 AND 900),
@@ -4104,6 +4199,22 @@ CREATE TABLE tournament.tournament_preview_access (
 CREATE INDEX ix_tournament_tournament_preview_access_auth_user_id ON tournament.tournament_preview_access (auth_user_id);
 
 CREATE INDEX ix_tournament_tournament_preview_access_tournament_id ON tournament.tournament_preview_access (tournament_id);
+
+CREATE TABLE tournament.tournament_sponsor (
+	id BIGSERIAL NOT NULL,
+	created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
+	updated_at TIMESTAMP WITH TIME ZONE,
+	tournament_id BIGINT NOT NULL,
+	name VARCHAR(100) NOT NULL,
+	label VARCHAR(100),
+	url TEXT,
+	logo_url VARCHAR,
+	sort_order INTEGER DEFAULT '0' NOT NULL,
+	PRIMARY KEY (id),
+	FOREIGN KEY(tournament_id) REFERENCES tournament.tournament (id) ON DELETE CASCADE
+);
+
+CREATE INDEX ix_tournament_tournament_sponsor_tournament_id ON tournament.tournament_sponsor (tournament_id);
 
 CREATE TABLE tournament.voice_channel (
 	id BIGSERIAL NOT NULL,

@@ -27,6 +27,7 @@ from datetime import datetime
 from typing import Any, NamedTuple
 
 import sqlalchemy as sa
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -368,7 +369,7 @@ class NotificationRepository(BaseRepository[models.Notification]):
 
 
 class NotificationPreferenceRepository(BaseRepository[models.NotificationPreference]):
-    """A user's Discord-DM opt-outs. Absent row = every default."""
+    """A user's Discord-DM switches, only the changed ones. Absent row = every default."""
 
     def __init__(self) -> None:
         super().__init__(models.NotificationPreference)
@@ -378,23 +379,23 @@ class NotificationPreferenceRepository(BaseRepository[models.NotificationPrefere
         row = await self.get_by(session, auth_user_id=auth_user_id)
         return dict(row.discord_dm or {}) if row is not None else {}
 
-    async def set_discord_dm(
-        self,
-        session: AsyncSession,
-        *,
-        auth_user_id: int,
-        discord_dm: dict[str, Any],
-    ) -> models.NotificationPreference:
-        """Upsert the whole switch map. Flushes, never commits."""
-        row = await self.get_by(session, auth_user_id=auth_user_id)
-        if row is None:
-            row = models.NotificationPreference(auth_user_id=auth_user_id, discord_dm=discord_dm)
-            session.add(row)
-        else:
-            # JSONB does not track in-place mutation -- reassign.
-            row.discord_dm = discord_dm
-        await session.flush()
-        return row
+    async def merge_discord_dm(self, session: AsyncSession, *, auth_user_id: int, changes: dict[str, Any]) -> None:
+        """Lay ``changes`` over the stored switches, in one statement: of two saves at once the later one waits for the
+        row and keeps what the earlier one changed. A nested map is merged key by key as well. Never commits."""
+        model = self.model
+        statement = pg_insert(model).values(auth_user_id=auth_user_id, discord_dm=changes)
+        stored, new = model.discord_dm, statement.excluded.discord_dm
+        merged = stored.concat(new)
+        for key in (key for key, value in changes.items() if isinstance(value, dict)):
+            current = sa.case((sa.func.jsonb_typeof(stored[key]) == "object", stored[key]), else_=sa.literal({}, JSONB))
+            merged = merged.concat(
+                sa.func.jsonb_build_object(sa.literal(key, sa.Text), current.concat(new[key]), type_=JSONB)
+            )
+        await session.execute(
+            statement.on_conflict_do_update(
+                index_elements=[model.auth_user_id], set_={"discord_dm": merged, "updated_at": sa.func.now()}
+            )
+        )
 
 
 class NotificationWorkspaceConfigRepository(BaseRepository[models.NotificationWorkspaceConfig]):

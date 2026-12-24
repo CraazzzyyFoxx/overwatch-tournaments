@@ -1,7 +1,7 @@
 """Who a tournament lifecycle notification is addressed to.
 
-The two competitor reads answer the same question -- "which site accounts are
-behind these domain rows" -- and both walk the same chain:
+The competitor reads answer the same question -- "which site accounts are
+behind these domain rows" -- and all walk the same chain:
 ``workspace_member -> players.user -> auth_user_id``. That chain is why they are
 joins rather than ``BaseRepository`` CRUD, and why they live together: a shadow
 player (a real competitor with no site account behind their ``players.user``
@@ -19,7 +19,7 @@ transaction that is about to commit.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 
 import sqlalchemy as sa
@@ -32,6 +32,9 @@ from shared import models
 from shared.models.identity.rbac import role_permissions, user_roles
 
 __all__ = ("NotificationRecipientRepository",)
+
+#: A registration entry that takes no part; ``banned`` is a refusal too (it needs the ``reject`` permission).
+_OUT_STATUSES = ("withdrawn", "rejected", "banned")
 
 
 class NotificationRecipientRepository:
@@ -65,6 +68,47 @@ class NotificationRecipientRepository:
         )
         result = await session.scalars(query)
         return [int(value) for value in result.all()]
+
+    async def approved_auth_user_ids(self, session: AsyncSession, tournament_id: int) -> list[int]:
+        """Accounts whose registration is approved at any registration node of the tournament."""
+        entry = models.RegistrationEntry
+        query = (
+            sa.select(models.User.auth_user_id)
+            .select_from(models.Registration)
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Registration.workspace_member_id)
+            .join(models.User, models.User.id == models.WorkspaceMember.player_id)
+            .where(
+                models.Registration.tournament_id == tournament_id,
+                models.Registration.deleted_at.is_(None),
+                models.Registration.entries.any(sa.and_(entry.status == "approved", entry.deleted_at.is_(None))),
+                models.User.auth_user_id.is_not(None),
+            )
+            .distinct()
+        )
+        return [int(value) for value in (await session.scalars(query)).all()]
+
+    async def out_of_tournament(self, session: AsyncSession, tournament_ids: Collection[int]) -> set[tuple[int, int]]:
+        """``(tournament_id, auth_user_id)`` of whoever signed up and is out again: none of their entries stands.
+
+        Leaving or being refused after the teams were formed does not touch the roster, so a reminder to the roster
+        has to ask. Somebody an organizer rostered without a registration is not here.
+        """
+        registration, entry = models.Registration, models.RegistrationEntry
+        query = (
+            sa.select(registration.tournament_id, models.User.auth_user_id)
+            .join(entry, entry.registration_id == registration.id)
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == registration.workspace_member_id)
+            .join(models.User, models.User.id == models.WorkspaceMember.player_id)
+            .where(
+                registration.tournament_id.in_(tournament_ids),
+                registration.deleted_at.is_(None),
+                entry.deleted_at.is_(None),
+                models.User.auth_user_id.is_not(None),
+            )
+            .group_by(registration.tournament_id, models.User.auth_user_id)
+            .having(sa.func.bool_and(entry.status.in_(_OUT_STATUSES)))
+        )
+        return {(int(tournament_id), int(account)) for tournament_id, account in (await session.execute(query)).all()}
 
     async def team_roster_auth_user_ids(self, session: AsyncSession, team_ids: Sequence[int]) -> dict[int, list[int]]:
         """Accounts on each of these tournament team rosters, keyed by team id.

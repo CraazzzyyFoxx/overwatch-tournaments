@@ -25,10 +25,11 @@ System overview (processes, RabbitMQ, gateway, deployment):
 - Session-taking logic two or more services already call (`services/`): bracket advancement,
   admission, realtime publishing, workspace scoping, distributed locks, subscriptions, audit,
   notifications — `services/notifications.py:notify()` is the one write point for a
-  `notification` row. It validates the payload against the kind's registered schema, calls
-  `session.add` and returns the row, so the caller's transaction owns the commit and a
-  rolled-back mutation notifies nobody; the realtime signal is published after that commit,
-  best-effort. Same contract as `record_audit` beside it. Producers pass `source_workspace_id` —
+  `notification` row. It validates the payload against the kind's registered schema, writes the
+  row and returns it, and the caller's transaction owns the commit, so a rolled-back mutation
+  notifies nobody; the realtime signal is published after that commit, best-effort. A `dedupe_key`
+  names the event: `uq_notification_dedupe` keeps one row per kind, key and recipient, and a
+  repeat or a lost race returns the row that is there and delivers nothing. Same contract as `record_audit` beside it. Producers pass `source_workspace_id` —
   the tenant whose activity caused the row, set for personal notifications too — which is what
   the workspace operator screen scopes and retires on.
 - Pure algorithms and value types two or more services already call (`domain/`).
@@ -80,7 +81,7 @@ System overview (processes, RabbitMQ, gateway, deployment):
 | `observability/` | Loguru setup, correlation ids, OTel tracing and SQLAlchemy instrumentation, Sentry, dependency health checks, worker metrics (`start_worker_metrics_server`), and `make_rabbit_broker` — which always prepends `DeadlineDropMiddleware` to a broker's middleware stack | Business metrics; those are counters next to the code that moves them |
 | `clients/` | External-API clients with two or more consumers: `ChallongeClient`, `S3Client`, `ResilientHttpClient`, `CircuitBreaker` | Constructing them from settings — that is one line in the service's `src/clients/<name>.py` |
 | `balancer/` | The `BalancerAlgorithm` protocol and its IO types (`PlayerInput`, `RoleMask`, `BalanceOutput`, …), so a caller can depend on a balancer without importing one | Any concrete balancing algorithm |
-| `testing/` | pytest scaffolding every service's `conftest.py` imports: dotenv load (local `.env` then committed `testing/test.env`) so `Settings()` constructs, cashews backend setup, a real-Postgres session that probes with a 2s timeout (or starts `docker-compose.test.yml` on the dummy DSN), skips cleanly, and refuses production databases, factories, SQLite dialect shims | Service-specific fixtures |
+| `testing/` | pytest scaffolding every service's `conftest.py` imports: dotenv load (local `.env` then committed `testing/test.env`) so `Settings()` constructs, cashews backend setup, a real-Postgres session that probes with a 2s timeout (or starts `docker-compose.test.yml` on the dummy DSN), skips cleanly when none answers, fails when the migrations do not apply, and refuses production databases, factories, SQLite dialect shims | Service-specific fixtures |
 | `tests/` | This package's own suite (84 test modules) covering shared services, repositories and domain logic | — |
 
 Five flat modules sit at the package root and predate the subpackage split:

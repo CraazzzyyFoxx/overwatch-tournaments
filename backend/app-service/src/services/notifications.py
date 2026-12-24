@@ -267,8 +267,7 @@ async def update_preferences(
     for workspaces the account is staff in: anything else would be a stored
     key that never does anything.
     """
-    stored = await preference_repository.stored_discord_dm(session, auth_user_id)
-    stored.update(discord_dm)
+    changes: dict[str, Any] = dict(discord_dm)
     if staff_workspaces:
         staff = {
             workspace_id
@@ -277,11 +276,10 @@ async def update_preferences(
         foreign = sorted(set(staff_workspaces) - staff)
         if foreign:
             raise HTTPException(status_code=422, detail=f"Not staff in workspace(s): {foreign}")
-        current = stored.get(STAFF_WORKSPACES_KEY)
-        overrides = dict(current) if isinstance(current, Mapping) else {}
-        overrides.update({str(workspace_id): enabled for workspace_id, enabled in staff_workspaces.items()})
-        stored[STAFF_WORKSPACES_KEY] = overrides
-    await preference_repository.set_discord_dm(session, auth_user_id=auth_user_id, discord_dm=stored)
+        changes[STAFF_WORKSPACES_KEY] = {
+            str(workspace_id): enabled for workspace_id, enabled in staff_workspaces.items()
+        }
+    await preference_repository.merge_discord_dm(session, auth_user_id=auth_user_id, changes=changes)
     await session.commit()
     return await preferences(session, auth_user_id=auth_user_id)
 

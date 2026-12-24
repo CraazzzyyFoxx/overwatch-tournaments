@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.18.0",
+    date: "2026-12-24",
+    title: {
+      ru: "Напоминания о матчах и новости избранных игроков",
+      en: "Match reminders and news of favourite players"
+    }
+  },
+  {
     version: "2.17.0",
     date: "2026-12-24",
     title: {

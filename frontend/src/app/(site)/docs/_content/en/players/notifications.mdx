@@ -6,7 +6,7 @@ The bell icon sits in the top right corner of the site, next to the search, and 
 
 Unread items are highlighted in the list. Clicking a notification opens the screen it is about — the tournament page, the participants list or the match page. Each row has **Mark read** and **Delete**; above the list are **Mark all read** and **Notification settings**; at the bottom, **Clear read** and **Show older** for older entries. On a phone the bell opens full screen.
 
-Two notifications are answered right in the list: **Check-in opened** carries **Check in**, a **Team invite** carries **Accept** and **Decline**. After a press the buttons give way to a line saying what happened. If an invite needs the tournament's registration form first, the button shows an error — open the invite from its link instead.
+Some notifications are answered right in the list: **Check-in opened** and **Check-in closes soon** carry **Check in**, a **Team invite** carries **Accept** and **Decline**. After a press the buttons give way to a line saying what happened. If an invite needs the tournament's registration form first, the button shows an error — open the invite from its link instead.
 
 What arrives here:
 
@@ -16,13 +16,29 @@ What arrives here:
 | **Invite answered** | A player accepted or declined your invite (for captains). |
 | **Registration opened** | Registration opened for one of the community's tournaments. |
 | **Registration approved** / **Registration rejected** | The organizer reviewed your registration. |
+| **Tournament starts tomorrow** | The evening before, if your registration was approved. |
 | **Check-in opened** | Time to confirm you are playing. |
+| **Check-in closes soon** | Half an hour before it closes, if you have not checked in yet. For a check-in shorter than an hour, halfway through it. |
 | **Match scheduled** | Your encounter got a start time. |
+| **Match starts soon** | 15 minutes before the start. If your team is still playing its previous match, right after it. |
 | **Report disputed** | The two teams disagreed on a map result in your match. |
 | **Mix ban room opened** / **Mix draft started** | You captain a mix lobby and its hero ban room opened or its draft started. |
 | **Removed from team**, **Team rejected**, **Team disbanded** | Changes to a roster you were on. |
 | **Prediction settled** | The tournament is over: how many points your prediction scored and where it placed. Bell only. |
 | **New announcement** | The organizer published an announcement. |
+
+### Favourite players
+
+Star a player on their profile or in search, and the bell tells you about them:
+
+| Event | When it arrives |
+| --- | --- |
+| **Favourite player entered** | Their registration for a tournament was approved. |
+| **Favourite player about to play** | Their first match of the day is coming up. |
+| **Favourite player streaming** | They are streaming during a tournament and allowed the stream to be shown. |
+| **Favourite player placed** | The tournament is over and they finished first, second or third. |
+
+Several events at once arrive as one notification. Nothing arrives about what happened before you starred the player, or about hidden tournaments. If the organizer hides the participants list, an approved registration is not reported either.
 
 Site notifications always arrive — they cannot be switched off, they are your record of what happened. An organizer can retire a notification they sent: it then disappears from the inbox of everyone who received it.
 
@@ -30,13 +46,14 @@ Site notifications always arrive — they cannot be switched off, they are your 
 
 If your account has Discord linked, the bot repeats your personal events as direct messages. The switches are in **Account settings → Notifications**, section **Discord direct messages**. With no Discord linked you get the hint **Link Discord in Profile** instead.
 
-There are three switches, and all of them are on by default:
+There are four switches. All of them are on by default except **Favourite players**:
 
 | Switch | What it repeats |
 | --- | --- |
-| **Tournaments** | Check-in opening, and decisions on your registrations. |
-| **Matches** | Your match being scheduled or moved, disputed reports, and your mix lobby's ban room or draft starting while you are its captain. |
+| **Tournaments** | The reminder the evening before, check-in opening and closing soon, and decisions on your registrations. |
+| **Matches** | Your match being scheduled or moved, the reminder 15 minutes ahead, disputed reports, and your mix lobby's ban room or draft starting while you are its captain. |
 | **Teams** | Invites, answers to them, and being removed from a roster. |
+| **Favourite players** | Everything the bell tells you about the players you starred. |
 
 Everything still lands in the bell either way — these switches only decide what Discord repeats.
 
@@ -53,7 +70,7 @@ Besides direct messages, a community can wire up a channel in its own Discord: s
 A card carries buttons exactly where one press does the whole job:
 
 - **Accept** and **Decline** — on a team invite.
-- **Check in** — on the check-in opened message.
+- **Check in** — on the check-in opened and closing soon messages.
 - **My registration** — shows your registration: status, roles, team, whether you are checked in, and your queue position.
 - The links **Open tournament**, **Open match** and **View participants** simply take you to the site.
 
@@ -65,8 +82,8 @@ The bot's reply to a press is visible only to you. After a successful action the
 
 | Reply | What it means |
 | --- | --- |
-| This Discord account isn't linked to an OWT account | Buttons only act on behalf of a linked account. The reply carries a **Link Discord** button. |
-| Your OWT account is deactivated | The account is blocked; contact the organizers. |
+| This Discord account isn't linked to a Kacheli account | Buttons only act on behalf of a linked account. The reply carries a **Link Discord** button. |
+| Your Kacheli account is deactivated | The account is blocked; contact the organizers. |
 | The service is unavailable right now | A temporary hiccup — press again in a minute. |
 | This button no longer works | The message is too old; open the tournament on the site. |
 | You're not registered for this tournament | You have no registration there. |

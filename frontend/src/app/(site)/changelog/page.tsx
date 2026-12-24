@@ -5,7 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { PageHero } from "@/components/site/PageHero";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { REPO_URL } from "@/config/site";
+import { BRAND_NAME, REPO_URL } from "@/config/site";
 import { RELEASES } from "@/lib/changelog/releases";
 import { getFormatter } from "@/lib/datetime/server";
 
@@ -14,7 +14,7 @@ import { changelogComponents } from "./mdx";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("changelog");
-  return { title: `${t("title")} · OWT` };
+  return { title: `${t("title")} · ${BRAND_NAME}` };
 }
 
 export default async function ChangelogPage() {
