@@ -13,8 +13,11 @@ import {
   streamEntryKey,
   streamPlatformLabel
 } from "@/lib/social/stream-platform";
+import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import type { StreamEntry, TournamentStreams } from "@/types/stream.types";
+import type { Tournament } from "@/types/tournament.types";
 
+import { useBroadcastMatch } from "../_hooks/useBroadcastMatch";
 import { TournamentBroadcastDock } from "./TournamentBroadcastDock";
 
 /**
@@ -32,9 +35,17 @@ import { TournamentBroadcastDock } from "./TournamentBroadcastDock";
  * pill behind; the bracket's marker is the way back.
  */
 export function TournamentStreamDocks({
+  tournament,
   streams,
+  air,
   children
-}: Readonly<{ streams: TournamentStreams | undefined; children: ReactNode }>) {
+}: Readonly<{
+  tournament: Tournament;
+  streams: TournamentStreams | undefined;
+  air: OnAirMatches;
+  children: ReactNode;
+}>) {
+  const match = useBroadcastMatch(tournament, air);
   const [pov, setPov] = useState<StreamEntry | null>(null);
   const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -53,6 +64,7 @@ export function TournamentStreamDocks({
       {children}
       <TournamentBroadcastDock
         streams={streams}
+        match={match}
         open={isBroadcastOpen}
         onOpenChange={(open) => {
           setIsBroadcastOpen(open);

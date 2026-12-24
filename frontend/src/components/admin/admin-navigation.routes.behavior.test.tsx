@@ -161,6 +161,8 @@ const ROUTES = {
     "/admin/workspaces",
     "/admin/workspaces/8/general",
   ],
+  /** Its own grant (`cast.style`), not "manages this workspace". */
+  castStyles: ["/admin/settings/cast", "/admin/settings/cast/3"],
   /**
    * The hub landing: the union gate, open to anyone with any Access section.
    * It must stay open to a workspace admin — pointing the sidebar entry at
@@ -210,6 +212,7 @@ describe("route × role access", () => {
       ...ROUTES.hub,
       ...ROUTES.data,
       ...ROUTES.workspace,
+      ...ROUTES.castStyles,
       ...ROUTES.accessHub,
     ]);
 

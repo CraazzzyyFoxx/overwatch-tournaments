@@ -76,6 +76,14 @@ describe("useCanAccessAdminEntry", () => {
     expect(viewer.canManageAnyWorkspace).toBe(false);
   });
 
+  it("keeps a caster out of the admin panel, but not whoever edits the scenes there", () => {
+    const caster = viewerWith(["tournament.read", "cast.control"]);
+
+    expect(caster.adminEntry).toBe(false);
+    expect(caster.isWorkspaceAdmin).toBe(false);
+    expect(viewerWith(["cast.style"]).adminEntry).toBe(true);
+  });
+
   it("opens the admin entry for a real management permission", () => {
     const viewer = viewerWith(["team.update"]);
 

@@ -18,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "@/i18n/messages/en.json";
 
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { WORKSPACE_RECORD_SECTIONS } from "./sections";
 import { WorkspaceSettingsShell } from "./WorkspaceSettingsShell";
 
@@ -49,6 +50,28 @@ vi.mock("next/link", () => ({
     );
   })
 }));
+
+vi.mock("@/stores/workspace.store", () => ({
+  useWorkspaceStore: (selector: (state: object) => unknown) =>
+    selector({ currentWorkspaceId: 7, hostLockedWorkspaceId: null, entityWorkspaceId: null })
+}));
+
+/** A member of workspace 7 with these grants. */
+function signIn(...permissions: string[]) {
+  useAuthProfileStore.setState({
+    status: "authenticated",
+    user: {
+      id: 1,
+      username: "probe",
+      roles: [],
+      permissions: [],
+      denies: [],
+      isSuperuser: false,
+      linkedPlayers: [],
+      workspaces: [{ workspace_id: 7, slug: "ws", roles: [], permissions }]
+    }
+  });
+}
 
 let container: HTMLDivElement;
 let root: Root;
@@ -90,6 +113,7 @@ function currentTab() {
 }
 
 beforeEach(() => {
+  signIn("admin.*");
   pathname = "/admin/settings/general";
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -165,23 +189,26 @@ describe("WorkspaceSettingsShell", () => {
     );
   });
 
-  it("stands aside entirely for the full-screen division-grid editor", async () => {
+  it.each([
+    "/admin/settings/divisions/v/12",
+    "/admin/settings/cast/12"
+  ])("stands aside entirely for the full-screen editor at %s", async (path) => {
     // Next.js nests layouts: the editor's own `v/layout.tsx` cannot remove this
     // one, so the header and the rail would eat a column of its three-column
     // workspace unless the chrome itself steps out of the way.
-    pathname = "/admin/settings/divisions/v/12";
+    pathname = path;
     await render(
       <WorkspaceSettingsShell basePath="/admin/settings">
-        <p>grid editor</p>
+        <p>the editor</p>
       </WorkspaceSettingsShell>
     );
 
-    expect(container.textContent).toBe("grid editor");
+    expect(container.textContent).toBe("the editor");
     expect(container.querySelector("h1")).toBeNull();
     expect(container.querySelector("nav")).toBeNull();
   });
 
-  it("rails the hub as eight pages, the overview first, each linking to its first section", async () => {
+  it("rails the hub as nine pages, the overview first, each linking to its first section", async () => {
     await render(
       <WorkspaceSettingsShell basePath="/admin/settings">
         <p />
@@ -193,11 +220,26 @@ describe("WorkspaceSettingsShell", () => {
       "/admin/settings/general",
       "/admin/settings/domain",
       "/admin/settings/discord",
+      "/admin/settings/cast",
       "/admin/settings/divisions",
       "/admin/settings/sub-roles",
       "/admin/settings/registration-forms",
       "/admin/settings/subscriptions"
     ]);
+  });
+
+  it("rails the broadcast styles only for who may open them", async () => {
+    const links = async (...permissions: string[]) => {
+      signIn(...permissions);
+      await render(
+        <WorkspaceSettingsShell basePath="/admin/settings">
+          <p />
+        </WorkspaceSettingsShell>
+      );
+      return railLinks().map((link) => link.getAttribute("href"));
+    };
+    expect(await links("workspace.update")).not.toContain("/admin/settings/cast");
+    expect(await links("workspace.update", "cast.style")).toContain("/admin/settings/cast");
   });
 
   it("rails only the routed sections under a workspace id", async () => {

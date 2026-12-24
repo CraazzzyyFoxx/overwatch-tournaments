@@ -126,6 +126,11 @@ export function buildGroupStagePanels(
   });
 }
 
+/** The panel that carries "Embed": the first one whose stage the broadcast draws. Lobbies and individual rounds have no scene. */
+export function embeddablePanelKey(panels: readonly GroupStagePanelData[]): string | undefined {
+  return panels.find(({ stage }) => GROUP_STAGE_TYPES.includes(stage.stage_type))?.key;
+}
+
 /** The stage rail: its links, and the key of the one being viewed ("" for none). */
 export type BracketTabs = { items: LinkTabItem[]; activeKey: string };
 

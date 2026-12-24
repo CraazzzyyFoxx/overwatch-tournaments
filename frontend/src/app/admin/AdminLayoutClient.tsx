@@ -150,6 +150,14 @@ const sidebarShellStyle = {
   "--sidebar-width-icon": "3.75rem"
 } as CSSProperties;
 
+/**
+ * Screens that take the whole window: the scene editor's canvas needs every
+ * pixel, and its own bar carries the way back. As with the settings chrome
+ * (`WorkspaceSettingsShell`), a nested layout cannot remove this one, so the
+ * opt-out lives where the chrome is rendered. The access guards still apply.
+ */
+const WHOLE_WINDOW_PREFIX = "/admin/settings/cast/";
+
 type AdminLayoutClientProps = {
   children: ReactNode;
   defaultSidebarOpen: boolean;
@@ -186,6 +194,16 @@ export function AdminLayoutClient({ children, defaultSidebarOpen }: Readonly<Adm
 
   if (!hasAccess) {
     return <UnauthorizedState />;
+  }
+
+  if (pathname.startsWith(WHOLE_WINDOW_PREFIX)) {
+    return (
+      <TooltipProvider>
+        <main id="admin-content" tabIndex={-1} className="h-dvh overflow-clip bg-background">
+          <AuditTrailProvider>{children}</AuditTrailProvider>
+        </main>
+      </TooltipProvider>
+    );
   }
 
   return (

@@ -20,6 +20,7 @@ import { swissPools } from "@/lib/bracket/swiss";
 import { duelSeats } from "@/lib/encounter/seats";
 import { isEncounterCompleted } from "@/lib/encounter/status";
 import { streamEntryKey } from "@/lib/social/stream-platform";
+import { airStateOf, type OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry } from "@/types/stream.types";
@@ -40,6 +41,7 @@ type MobileBracketProps = {
   interactive?: boolean;
   /** Team id → its participant stream on air; see `buildLiveTeamStreams`. */
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
+  air?: OnAirMatches;
 };
 
 /**
@@ -59,7 +61,8 @@ export function MobileBracket({
   canEdit,
   canReport,
   interactive = true,
-  liveTeamStreams
+  liveTeamStreams,
+  air
 }: Readonly<MobileBracketProps>) {
   const t = useTranslations();
   const roundLabel = useBracketRoundLabel();
@@ -155,6 +158,7 @@ export function MobileBracket({
                     encounter={encounter}
                     eyebrow={`${match.is_third_place ? t("bracket.thirdPlace") : label(match.round)} · Bo${encounter.best_of}`}
                     href={interactive ? `/encounters/${match.id}` : undefined}
+                    air={airStateOf(air, match.id)}
                   />
                   {editable || reportable || liveStreams.length > 0 ? (
                     <div className="mt-1.5 flex flex-wrap items-center gap-2">

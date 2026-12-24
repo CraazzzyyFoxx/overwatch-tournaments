@@ -10,6 +10,7 @@ import { useTournamentPicture } from "@/hooks/useTournamentPicture";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ExternalLink, Radio } from "lucide-react";
 
@@ -29,9 +30,12 @@ import { draftFormationNode } from "@/lib/tournament/flow-nodes";
 import { formatDateRange } from "@/lib/datetime";
 import { prizeAmount } from "@/lib/tournament/prizes";
 import { useFormatter } from "@/lib/datetime/client";
+import { OnAirContext, useTournamentCast } from "@/hooks/cast/useTournamentCast";
 import { useInvalidation } from "@/hooks/useInvalidation";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
+import { usePermissions } from "@/hooks/usePermissions";
+import { castPanelPath } from "@/lib/cast/scenes";
 import { useTournamentStreamsQuery, useTournamentVodsQuery } from "../_hooks/useTournamentStreams";
 import { useTournamentHasMapPool } from "../_hooks/useTournamentMapPool";
 import { useTournamentPredictions } from "../_hooks/useTournamentPredictions";
@@ -96,11 +100,16 @@ export default function TournamentClientLayout({
   // without officials, the nav tab nothing without entries. Freshness needs no
   // subscription of its own: `tournament.streams` arrives on the invalidation
   // topic above, and an invalidation of a key nobody observes costs nothing.
+  // The pre-game room reads them too: its captains wait for a caster the
+  // broadcast names, and may already be inside when it does.
   const streamsTournamentId =
-    tournament && !inRoom && areStreamsVisible(displayStatus(tournament))
-      ? tournamentId
-      : undefined;
+    tournament && areStreamsVisible(displayStatus(tournament)) ? tournamentId : undefined;
   const streams = useTournamentStreamsQuery(streamsTournamentId).data;
+  const air = useTournamentCast({
+    tournamentId: streamsTournamentId,
+    workspaceId: tournament?.workspace_id,
+    streams
+  });
   // The past broadcasts are the Stream tab's other reason to exist, and the one
   // that outlives the event. Read from check-in on, when the poller starts
   // recording; no realtime resource carries them (see the query's staleTime).
@@ -117,8 +126,10 @@ export default function TournamentClientLayout({
     state.workspaces.find((item) => item.id === tournament?.workspace_id)
   );
 
+  const { hasWorkspacePermission } = usePermissions();
+
   // The pre-game room is a place of its own: its stage names the match, and the captains need the height.
-  if (inRoom) return children;
+  if (inRoom) return <OnAirContext.Provider value={air}>{children}</OnAirContext.Provider>;
 
   // The chrome is still resolving, but the tab below it is NOT waiting on this
   // query: each tab page is a server component that prefetched its own reads
@@ -197,13 +208,24 @@ export default function TournamentClientLayout({
     !isEnded && !tournament.is_hidden && community?.is_hidden === false ? (
       <AddToCalendarMenu pagePath={overviewHref} />
     ) : null;
+  // The caster's way into the panel; a new tab, so the tournament stays open beside it.
+  const castButton =
+    community && hasWorkspacePermission(tournament.workspace_id, "cast.control") ? (
+      <Button asChild variant="outline">
+        <Link href={castPanelPath(community.slug)} target="_blank" prefetch={false}>
+          {t("stream.broadcast.panel")}
+          <ExternalLink className="opacity-80" aria-hidden />
+        </Link>
+      </Button>
+    ) : null;
   const heroActions =
-    watchButton || registerButton || draftButton || calendarButton ? (
+    watchButton || registerButton || draftButton || calendarButton || castButton ? (
       <>
         {watchButton}
         {registerButton}
         {draftButton}
         {calendarButton}
+        {castButton}
       </>
     ) : null;
   // "14 teams · 70 players" once the field is set; before that the overview's
@@ -316,9 +338,11 @@ export default function TournamentClientLayout({
           complementary panel that a keyboard user reaches after the content,
           rather than two tab stops standing in front of every page. The owner
           wraps the section because the bracket's live markers open its POV dock. */}
-      <TournamentStreamDocks streams={streams}>
-        <section className="min-w-0">{children}</section>
-      </TournamentStreamDocks>
+      <OnAirContext.Provider value={air}>
+        <TournamentStreamDocks tournament={tournament} streams={streams} air={air}>
+          <section className="min-w-0">{children}</section>
+        </TournamentStreamDocks>
+      </OnAirContext.Provider>
     </div>
   );
 }

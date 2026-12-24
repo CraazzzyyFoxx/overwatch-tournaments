@@ -9,6 +9,7 @@ import { useTranslations } from "next-intl";
 
 import { TournamentTeamCardFrame, TournamentTeamTable } from "@/components/TournamentTeamCard";
 import { LinkTabs } from "@/components/kit/LinkTabs";
+import { AirMark } from "@/components/bracket/AirMark";
 import { StreamWatchContext } from "@/components/stream/stream-watch";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -17,6 +18,7 @@ import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
+import { airStateOf, type AirState, type OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useFormatter } from "@/lib/datetime/client";
@@ -56,12 +58,14 @@ export function IndividualSwissStagePanel({
   tournament,
   stage,
   bracketTabs,
-  streams
+  streams,
+  air
 }: Readonly<{
   tournament: Tournament;
   stage: Stage;
   bracketTabs?: BracketTabs;
   streams?: TournamentStreams;
+  air?: OnAirMatches;
 }>) {
   const t = useTranslations();
   const searchParams = useSearchParams();
@@ -167,6 +171,7 @@ export function IndividualSwissStagePanel({
                 ontology={ontology}
                 streams={streams}
                 lobby={lobby}
+                air={isPreview ? null : airStateOf(air, lobby.encounterId)}
                 linked={!isPreview}
                 open={expanded.has(lobby.encounterId)}
                 onToggle={() => toggleLobby(lobby.encounterId)}
@@ -184,6 +189,7 @@ function LobbyCard({
   ontology,
   streams,
   lobby,
+  air,
   linked,
   open,
   onToggle
@@ -192,6 +198,7 @@ function LobbyCard({
   ontology: RoleOntology | null;
   streams?: TournamentStreams;
   lobby: RoundLobby;
+  air: AirState | null;
   linked: boolean;
   open: boolean;
   onToggle: () => void;
@@ -243,6 +250,7 @@ function LobbyCard({
             </Link>
           </Button>
         ) : null}
+        {air ? <AirMark state={air} className="ms-1" /> : null}
         <Button
           variant="ghost"
           size="icon-sm"

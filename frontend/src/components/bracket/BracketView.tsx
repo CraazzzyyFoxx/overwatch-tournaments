@@ -29,6 +29,7 @@ import { isEncounterCompleted } from "@/lib/encounter/status";
 import { formatPercent } from "@/lib/format";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@craazzzyyfoxx/admin-kit/ui/dialog";
+import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { cn } from "@/lib/utils";
 import type { DuelSlot } from "@/lib/encounter/seats";
@@ -37,6 +38,7 @@ import type { StageType } from "@/types/tournament.types";
 
 import { BracketCanvas } from "./BracketCanvas";
 import type { SlotDragData } from "./MatchCard";
+import { MatchLinks } from "./MatchLinks";
 import { buildLayout, type LayoutHeader } from "./layout";
 import { MAX_SCALE, MIN_SCALE, useBracketViewport } from "./useBracketViewport";
 
@@ -76,6 +78,8 @@ export interface BracketViewProps<M extends BracketMatch> {
    * has no stream query behind it.
    */
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
+  /** The matches the community's broadcast shows now and next. Absent in the admin bracket. */
+  air?: OnAirMatches;
   /**
    * Whether a card links out (match page, rosters, pre-game room). Off for the
    * admin bracket preview, whose matches are the generator's skeleton and have
@@ -147,6 +151,7 @@ export function BracketView<M extends BracketMatch>({
   canReport,
   onSwapSlots,
   liveTeamStreams,
+  air,
   interactive = true,
   highlightMatchId = null,
   renderHeaderAction
@@ -224,7 +229,11 @@ export function BracketView<M extends BracketMatch>({
     [byId, onSwapSlots]
   );
 
-  // Stable across a hover: `MatchCard` is memoised on it (see its prop doc).
+  // Both stable across a hover: `MatchCard` is memoised on them (see its prop doc).
+  const renderLinks = useCallback(
+    (encounter: BracketMatch) => <MatchLinks encounter={encounter} returnTo={returnTo} />,
+    [returnTo]
+  );
   const renderActions = useCallback(
     (encounter: BracketMatch) => {
       // Every node was built from `encounters: M[]`, so its row IS an `M`.
@@ -397,11 +406,11 @@ export function BracketView<M extends BracketMatch>({
           fullscreen={fullscreen}
           hoveredTeamId={hoveredTeamId}
           onHoverTeam={setHoveredTeamId}
-          returnTo={returnTo}
           liveTeamStreams={liveTeamStreams}
-          interactive={interactive}
+          air={air}
           highlightMatchId={highlightMatchId}
           rearranging={isRearranging && !!onSwapSlots && !isSwapping}
+          renderLinks={interactive ? renderLinks : undefined}
           renderActions={renderActions}
           renderHeaderAction={renderHeaderAction}
         />

@@ -154,6 +154,9 @@ const RULES = [
       [/components[\\/]PlayerRoleIcon\.tsx$/, "hidden preloader"],
       // html-to-image rasterises the DOM it is given; it needs plain <img> nodes.
       [/BalanceImageExportDialog\.tsx$/, "image capture"],
+      // A broadcast scene is drawn in canvas pixels for OBS, outside the site's
+      // theme; a sponsor's logo sets its own width, which next/image cannot.
+      [/components[\\/]cast[\\/]layers[\\/]/, "broadcast canvas for obs"],
       // The cover wash is sized by its insets and the file's own dimensions,
       // which next/image (fixed box or `fill`) cannot express.
       [/components[\\/]site[\\/]PageHero\.tsx$/, "cover wash sizing"],

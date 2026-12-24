@@ -1,6 +1,7 @@
 "use client";
 
 import { BracketView, type BracketSlotRef } from "@/components/bracket/BracketView";
+import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useIsMobile } from "@/hooks/useMobile";
 import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry } from "@/types/stream.types";
@@ -20,6 +21,7 @@ type ResponsiveBracketProps = {
     target: BracketSlotRef<Encounter>
   ) => Promise<unknown> | void;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
+  air?: OnAirMatches;
   highlightMatchId?: number | null;
   /**
    * `false` for a stage still in preview: look-only for everyone — no links
@@ -51,6 +53,7 @@ export function ResponsiveBracket({ interactive = true, ...props }: Readonly<Res
         canEdit={view.canEdit}
         canReport={view.canReport}
         liveTeamStreams={view.liveTeamStreams}
+        air={view.air}
       />
     );
   }

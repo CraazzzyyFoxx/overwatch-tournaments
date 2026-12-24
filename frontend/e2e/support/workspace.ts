@@ -4,7 +4,7 @@ import { BASE_URL } from "./env";
 import type { Discipline } from "./seed";
 import type { TestUser } from "./users";
 
-export type WorkspaceRole = "owner" | "admin" | "referee" | "host" | "player";
+export type WorkspaceRole = "owner" | "admin" | "referee" | "host" | "caster" | "player";
 
 export type GridTier = {
   id?: number;
@@ -42,7 +42,7 @@ export async function enableGames(api: Api, workspaceId: number, games: Discipli
   return api.patch<WorkspaceRead>(`/api/v1/workspaces/${workspaceId}`, { disciplines_enabled: games });
 }
 
-/** The workspace's system role ids by name (owner/admin/referee/host/player). */
+/** The workspace's system role ids by name (owner/admin/referee/host/caster/player). */
 export async function systemRoles(api: Api, workspaceId: number): Promise<Record<WorkspaceRole, number>> {
   const page = await api.get<{ results: { id: number; name: WorkspaceRole; is_system: boolean }[] }>("/api/v1/auth/rbac/roles", {
     workspace_id: workspaceId,

@@ -32,7 +32,7 @@ export const MATCH_GAP_Y = 10;
 export const HEADER_HEIGHT = 24;
 // Breathing room between a round header and the first card under it.
 export const HEADER_GAP_Y = 14;
-const SECTION_GAP_Y = 52;
+export const SECTION_GAP_Y = 52;
 export const PADDING_X = 16;
 export const PADDING_Y = 14;
 // A Swiss pool's record chip ("1-0") above its cards, and the gap between pools.
@@ -149,7 +149,7 @@ const ELBOW_RADIUS = 8;
  * end — instead of dropping at once and cutting across every column between.
  * Both feeders of one match therefore share one vertical bar at its door.
  */
-function buildPath(source: LayoutNode, target: LayoutNode) {
+export function buildPath(source: Pick<LayoutNode, "x" | "y">, target: Pick<LayoutNode, "x" | "y">) {
   const startX = source.x + CARD_WIDTH;
   const startY = source.y + CARD_HEIGHT / 2;
   const endX = target.x;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useContext, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
@@ -10,6 +10,7 @@ import { ConnectionIndicator } from "@/components/realtime/ConnectionIndicator";
 import { EncounterEditDialog } from "@/components/tournaments/EncounterEditDialog";
 import { MatchReportDialog } from "@/components/tournaments/MatchReportDialog";
 import { floatingGlassClass } from "@/components/ui/dock";
+import { OnAirContext } from "@/hooks/cast/useTournamentCast";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { bracketBranches, branchOf } from "@/lib/flow/branches";
 import { standingsCuts } from "@/lib/flow/standingsCuts";
@@ -29,8 +30,14 @@ import { useTournamentStreamsQuery } from "../_hooks/useTournamentStreams";
 import { flowQueryOptions } from "../_queries/flow";
 import { createBracketQueryPlan, deriveBracketLoadState } from "./bracketData";
 import { buildLiveTeamStreams } from "./bracketLiveStreams";
-import { buildBracketTabs, buildGroupStagePanels, selectBracketStages } from "./bracketStages.model";
+import {
+  buildBracketTabs,
+  buildGroupStagePanels,
+  embeddablePanelKey,
+  selectBracketStages
+} from "./bracketStages.model";
 import { EliminationStagePanel } from "./EliminationStagePanel";
+import { EmbedBracket } from "./EmbedBracket";
 import { FfaStagePanel } from "./FfaStagePanel";
 import { GroupStagePanel } from "./GroupStagePanel";
 import { IndividualSwissStagePanel } from "./IndividualSwissStagePanel";
@@ -81,6 +88,8 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
     () => buildLiveTeamStreams(streamsQuery.data),
     [streamsQuery.data]
   );
+
+  const air = useContext(OnAirContext);
 
   const actions = useBracketActions({
     tournament,
@@ -194,6 +203,9 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
     return <TournamentBracketSkeleton />;
   }
 
+  const embed = <EmbedBracket tournament={tournament} />;
+  const embedPanelKey = embeddablePanelKey(groupStagePanels);
+
   const content = (
     <>
       {/* Only a lost connection is worth a mark over the bracket: a green dot in the corner of the window said nothing. */}
@@ -245,6 +257,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
                       stage={panel.stage}
                       bracketTabs={index === 0 ? bracketTabs : undefined}
                       streams={streamsQuery.data}
+                      air={air}
                     />
                   ) : (
                     <GroupStagePanel
@@ -265,13 +278,15 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
                       canReport={actions.canReport}
                       onSwapSlots={actions.handleSwapSlots}
                       bracketTabs={index === 0 ? bracketTabs : undefined}
+                      action={panel.key === embedPanelKey ? embed : undefined}
                       liveTeamStreams={liveTeamStreams}
+                      air={air}
                       defaultView={viewParam === "standings" ? "standings" : "matches"}
                       highlightMatchId={highlightMatchId}
                     />
                   )
                 )
-              : activeStages.map((stage) => {
+              : activeStages.map((stage, index) => {
                   const encounters = encountersByStage.get(stage.id) ?? [];
 
                   const stagePlayoffStandings = playoffStandings.filter(
@@ -287,6 +302,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
                       standings={stagePlayoffStandings}
                       stages={stages}
                       bracketTabs={bracketTabs}
+                      action={index === 0 ? embed : undefined}
                       defaultView={viewParam === "standings" ? "standings" : "bracket"}
                       crownTop={isTournamentStatusEnded(tournament.status)}
                       onEdit={actions.handleEdit}
@@ -295,6 +311,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
                       canReport={actions.canReport}
                       onSwapSlots={actions.handleSwapSlots}
                       liveTeamStreams={liveTeamStreams}
+                      air={air}
                       highlightMatchId={highlightMatchId}
                     />
                   );

@@ -33,7 +33,7 @@ function participant(
 }
 
 function streams(overrides: Partial<TournamentStreams> = {}): TournamentStreams {
-  return { official: [], participants: [], ...overrides };
+  return { official: [], participants: [], cast: null, ...overrides };
 }
 
 describe("buildLiveTeamStreams", () => {

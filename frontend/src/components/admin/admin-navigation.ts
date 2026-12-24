@@ -203,6 +203,9 @@ export const adminNavigationGroups: AdminNavGroup[] = [
           "domain",
           "entitlements",
           "subscription providers",
+          "obs",
+          "scenes",
+          "overlay",
         ],
         views: [
           { key: "overview", label: "nav.overview", href: "/admin/settings" },
@@ -211,6 +214,7 @@ export const adminNavigationGroups: AdminNavGroup[] = [
           { key: "visibility", label: "nav.visibilitySeo", href: "/admin/settings/visibility" },
           { key: "domain", label: "nav.domain", href: "/admin/settings/domain" },
           { key: "discord", label: "nav.discord", href: "/admin/settings/discord" },
+          { key: "cast", label: "nav.cast", href: "/admin/settings/cast" },
           { key: "divisions", label: "nav.divisions", href: "/admin/settings/divisions" },
           { key: "statuses", label: "nav.balancerStatuses", href: "/admin/settings/statuses" },
           { key: "sub-roles", label: "nav.subRoles", href: "/admin/settings/sub-roles" },
@@ -349,6 +353,7 @@ const adminRoutePermissions: Array<{
   // ── Workspace settings hub (sections keep the gate of the screen they replace) ──
   { prefix: "/admin/settings/statuses", permissions: ["team.read"] },
   { prefix: "/admin/settings/sub-roles", permissions: ["player.read"] },
+  { prefix: "/admin/settings/cast", permissions: ["cast.style"] },
   { prefix: "/admin/settings", permissions: [], workspaceAdminVisible: true },
   { prefix: "/admin/members", permissions: [], workspaceAdminVisible: true },
 

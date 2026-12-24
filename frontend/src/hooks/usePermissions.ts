@@ -52,6 +52,9 @@ type SpecialPermission =
   // Split out of `match.update`: entering a result is the referee's job, while
   // the match's structure and config stay with the organizer.
   | "match.result"
+  // The caster's panel, and the look of its scenes.
+  | "cast.control"
+  | "cast.style"
   | "registration.approve"
   | "registration.reject"
   | "registration.check_in"
@@ -118,6 +121,8 @@ const NON_ADMIN_PANEL_RESOURCES: Record<string, true> = { custom_game: true };
 function permissionGrantsAdminPanelAccess(permission: string): boolean {
   const [resource] = permission.split(".");
   if (NON_ADMIN_PANEL_RESOURCES[resource]) return false;
+  // A caster runs the broadcast, not the community. `cast.style` does count: its editor is in the admin.
+  if (permission === "cast.control") return false;
   return permission === "admin.*" || !permission.endsWith(".read");
 }
 

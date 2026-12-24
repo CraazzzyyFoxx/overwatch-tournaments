@@ -6,13 +6,17 @@ import { createContext, useContext, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
+import { adminRouteAccessOptions } from "@/components/admin/admin-navigation";
 import { LinkTabs } from "@/components/kit/LinkTabs";
 import { SectionNav, useSectionNavEntrance } from "@/components/kit/SectionNav";
 import { SettingsOutlineProvider } from "@/components/kit/SettingsOutline";
 import { useInSettingsPreview } from "@/components/kit/SettingsContinuation";
+import { usePermissions } from "@/hooks/usePermissions";
 import { cn } from "@/lib/utils";
+import { useWorkspaceStore } from "@/stores/workspace.store";
 import {
   WORKSPACE_SETTINGS_SECTIONS,
+  sectionHref,
   workspaceSettingsNavGroups,
   workspaceSettingsPage,
   type WorkspaceSettingsSectionKey
@@ -33,9 +37,10 @@ export interface WorkspaceSettingsShellProps {
  * the division-grid editor's own full-screen layout would still sit inside
  * this header and rail, making its three columns a fourth column short of the
  * viewport (the layout IA §9 rejects). The opt-out therefore has to live where
- * the chrome is rendered, not where it is unwanted.
+ * the chrome is rendered, not where it is unwanted. The broadcast scene editor
+ * (canvas, layers, properties) steps out for the same reason.
  */
-const FULL_SCREEN_PREFIXES = ["/admin/settings/divisions/v/"] as const;
+const FULL_SCREEN_PREFIXES = ["/admin/settings/divisions/v/", "/admin/settings/cast/"] as const;
 
 const HeaderActionsContext = createContext<HTMLElement | null>(null);
 
@@ -77,6 +82,8 @@ export function WorkspaceSettingsShell({
 }: Readonly<WorkspaceSettingsShellProps>) {
   const t = useTranslations("adminWorkspace.workspaceSettings");
   const pathname = usePathname();
+  const { canAccessAdminRoute } = usePermissions();
+  const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
   const [actionsNode, setActionsNode] = useState<HTMLDivElement | null>(null);
   const columnRef = useSectionNavEntrance<HTMLDivElement>();
   if (FULL_SCREEN_PREFIXES.some((prefix) => pathname.startsWith(prefix))) return <>{children}</>;
@@ -86,13 +93,17 @@ export function WorkspaceSettingsShell({
   const activeKey = (WORKSPACE_SETTINGS_SECTIONS as readonly string[]).includes(segment)
     ? (segment as WorkspaceSettingsSectionKey)
     : null;
-  const page = activeKey ? workspaceSettingsPage(activeKey, basePath, t, sections) : null;
+  // The route table decides, as for the page itself: the rail offers nothing its guard would refuse.
+  const reachable = (sections ?? WORKSPACE_SETTINGS_SECTIONS).filter((section) =>
+    canAccessAdminRoute(adminRouteAccessOptions(sectionHref(basePath, section), currentWorkspaceId))
+  );
+  const page = activeKey ? workspaceSettingsPage(activeKey, basePath, t, reachable) : null;
 
   return (
     <SettingsOutlineProvider>
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
         <SectionNav
-          groups={workspaceSettingsNavGroups(basePath, t, sections)}
+          groups={workspaceSettingsNavGroups(basePath, t, reachable)}
           activeKey={page?.key ?? ""}
         />
         {/* Not `<main>`: the admin shell already exposes the page-level main

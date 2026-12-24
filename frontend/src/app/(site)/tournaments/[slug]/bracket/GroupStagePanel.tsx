@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
@@ -7,6 +8,7 @@ import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import StandingsTable from "@/components/StandingsTable";
 import type { BracketSlotRef } from "@/components/bracket/BracketView";
+import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry } from "@/types/stream.types";
 import type { Stage, StageItem, Standings } from "@/types/tournament.types";
@@ -35,7 +37,10 @@ type GroupStagePanelProps = {
     target: BracketSlotRef<Encounter>
   ) => Promise<unknown>;
   bracketTabs?: BracketTabs;
+  /** Beside the view switch, on the page's first panel only. */
+  action?: ReactNode;
   liveTeamStreams?: ReadonlyMap<number, StreamEntry>;
+  air?: OnAirMatches;
   /** `?view=standings` opens the table first; anything else opens the matches, unless there are none yet. */
   defaultView?: "matches" | "standings";
   highlightMatchId?: number | null;
@@ -55,7 +60,9 @@ export function GroupStagePanel({
   canReport,
   onSwapSlots,
   bracketTabs,
+  action,
   liveTeamStreams,
+  air,
   defaultView = "matches",
   highlightMatchId = null
 }: Readonly<GroupStagePanelProps>) {
@@ -88,6 +95,7 @@ export function GroupStagePanel({
             {isPreview && <Badge variant="outline">{t("common.bracketPreview")}</Badge>}
           </>
         }
+        action={action}
         viewTabs={<ViewTabs hasStandings={hasStandings} bracketValue="matches" />}
       />
 
@@ -110,6 +118,7 @@ export function GroupStagePanel({
             canReport={canReport}
             onSwapSlots={onSwapSlots}
             liveTeamStreams={liveTeamStreams}
+            air={air}
             interactive={!isPreview}
             highlightMatchId={highlightMatchId}
           />

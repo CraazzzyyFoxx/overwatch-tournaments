@@ -11,6 +11,7 @@ import type { Tournament } from "@/types/tournament.types";
 import { tabFallback } from "../../hubQueries";
 import { SettingsSectionPage } from "../SettingsSection";
 import { useTournamentSettingsForm } from "../useTournamentSettingsForm";
+import { CastStyleForm } from "./CastStyleForm";
 import { useUnsavedReporter } from "@/components/kit/SettingsContinuation";
 
 const TournamentLinksTab = dynamic(
@@ -36,6 +37,9 @@ export default function LinksSettingsPage() {
             tournamentId={tournamentId}
             disabled={!canUpdateTournament}
           />
+          {canAccessPermission("cast.style", workspaceId) ? (
+            <CastStyleForm workspaceId={workspaceId} tournamentId={tournamentId} />
+          ) : null}
           <TournamentLinksTab
             tournamentId={tournamentId}
             canCreate={canAccessPermission("tournament_link.create", workspaceId)}
