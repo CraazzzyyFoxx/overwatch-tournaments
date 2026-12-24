@@ -75,7 +75,7 @@ from .pick_ban import (
 )
 from .player_standing import PlayerStandingPinRepository
 from .prediction import PredictionRepository
-from .preferences import FavoritePlayerRepository
+from .preferences import FavoriteEventRepository, FavoritePlayerRepository
 from .ranks import (
     RankAccountStateRepository,
     RankFetchLogRepository,
@@ -246,6 +246,7 @@ __all__ = (
     "EncounterTeamMemberRoleRepository",
     "EncounterTeamReportRepository",
     "EncounterTeamRepository",
+    "FavoriteEventRepository",
     "FavoritePlayerRepository",
     "GoogleSheetBindingRepository",
     "GoogleSheetFeedRepository",

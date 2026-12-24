@@ -609,6 +609,49 @@ class AuthMergeTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual({self.donor.id, self.survivor.id}, set(result.affected_auth_user_ids))
 
+    async def test_news_both_accounts_were_told_stays_once(self):
+        """``uq_notification_dedupe``: the donor's copy cannot join the survivor's; what only the donor heard moves."""
+
+        def told(account, key, kind="check_in.opened"):
+            return models.Notification(
+                audience="user", recipient_auth_user_id=account.id, kind=kind, dedupe_key=key, payload_json={}
+            )
+
+        kept = [
+            told(self.survivor, "merge:1"),
+            told(self.donor, "merge:2"),
+            told(self.donor, "merge:1", kind="check_in.closing"),
+            told(self.donor, None),
+            told(self.donor, None),
+        ]
+        repeated = told(self.donor, "merge:1")
+        self.session.add_all([*kept, repeated])
+        await self.session.flush()
+        kept_ids, repeated_id = [row.id for row in kept], repeated.id
+        self.session.add_all(
+            models.NotificationRead(auth_user_id=self.donor.id, notification_id=row_id)
+            for row_id in (repeated_id, kept_ids[1])
+        )
+        await self.session.flush()
+        preview = await self.preview()
+        self.assertEqual(([], []), (preview.issues, preview.data_conflicts))
+        await self.apply(preview)
+        rows = await self.session.scalars(
+            sa.select(models.Notification.id)
+            .where(models.Notification.recipient_auth_user_id == self.survivor.id)
+            .order_by(models.Notification.id)
+        )
+        self.assertEqual(kept_ids, rows.all())
+        self.assertIsNone(
+            await self.session.scalar(sa.select(models.Notification.id).where(models.Notification.id == repeated_id))
+        )
+        marks = await self.session.execute(
+            sa.select(models.NotificationRead.auth_user_id, models.NotificationRead.notification_id).where(
+                models.NotificationRead.notification_id.in_([*kept_ids, repeated_id])
+            )
+        )
+        self.assertEqual([(self.survivor.id, kept_ids[1])], [tuple(row) for row in marks])
+
     async def test_non_fk_inbox_and_mute_ownership_are_preserved(self):
         notification = models.Notification(
             audience="user", recipient_auth_user_id=self.donor.id, kind="merge-test", payload_json={}

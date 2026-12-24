@@ -39,7 +39,9 @@ layering every backend service follows.
   that workspace or a superuser on top of the `workspace_member.*` permission; otherwise 403 "Only a
   workspace owner can grant or revoke the owner role". Ownership transfer keeps its own rule.
 - **Notifications** — the inbox and announcements, the operator view of a workspace's
-  notifications, and Discord delivery of notification rows off the `notification_delivery` queue.
+  notifications (without the `favorite.*` kinds, which would tell it who stars whom), the Discord
+  DM switches per kind group (all on except `favorites`), and Discord delivery of notification rows
+  off the `notification_delivery` queue.
 - **Audit** — the read-only platform audit feed and per-entity trail.
 - **Binary assets** — workspace icons, platform assets and match-log download, exchanged as base64
   inside the RPC envelope and stored in S3.

@@ -151,7 +151,7 @@ class StreamTargetRepository:
         ]
 
     @staticmethod
-    def _approved_registration_filters(tournament_ids: Sequence[int]) -> list[Any]:
+    def _approved_registration_filters(tournament_ids: Sequence[int] | sa.Select) -> list[Any]:
         """The "this player is actually in one of these tournaments" predicate,
         shared by both channel sources so a change to what counts as
         participation cannot drift between them."""
@@ -176,18 +176,12 @@ class StreamTargetRepository:
         """
         return [models.User.stream_visible.is_(True)]
 
-    async def list_self_declared_channels(
-        self,
-        session: AsyncSession,
-        tournament_ids: Sequence[int],
-    ) -> Sequence[SelfDeclaredChannelRow]:
-        if not tournament_ids:
-            return []
+    def _self_declared_channels(self, tournament_ids: Sequence[int] | sa.Select) -> sa.Select:
         registration = models.Registration
         identity = models.RegistrationIdentity
         member = models.WorkspaceMember
         user = models.User
-        stmt = (
+        return (
             sa.select(registration.tournament_id, member.player_id, identity.handle)
             .select_from(registration)
             # The Twitch answer is one row of the registration's identity set;
@@ -213,25 +207,27 @@ class StreamTargetRepository:
             )
             .distinct()
         )
-        rows = (await session.execute(stmt)).all()
+
+    async def list_self_declared_channels(
+        self,
+        session: AsyncSession,
+        tournament_ids: Sequence[int],
+    ) -> Sequence[SelfDeclaredChannelRow]:
+        if not tournament_ids:
+            return []
+        rows = (await session.execute(self._self_declared_channels(tournament_ids))).all()
         return [
             SelfDeclaredChannelRow(tournament_id=int(tid), player_id=int(player_id), twitch_login=login)
             for tid, player_id, login in rows
         ]
 
-    async def list_verified_channels(
-        self,
-        session: AsyncSession,
-        tournament_ids: Sequence[int],
-    ) -> Sequence[VerifiedChannelRow]:
-        if not tournament_ids:
-            return []
+    def _verified_channels(self, tournament_ids: Sequence[int] | sa.Select) -> sa.Select:
         registration = models.Registration
         member = models.WorkspaceMember
         user = models.User
         account = models.SocialAccount
         visibility = models.SocialAccountVisibility
-        stmt = (
+        return (
             sa.select(
                 registration.tournament_id,
                 user.id,
@@ -258,7 +254,15 @@ class StreamTargetRepository:
             )
             .distinct()
         )
-        rows = (await session.execute(stmt)).all()
+
+    async def list_verified_channels(
+        self,
+        session: AsyncSession,
+        tournament_ids: Sequence[int],
+    ) -> Sequence[VerifiedChannelRow]:
+        if not tournament_ids:
+            return []
+        rows = (await session.execute(self._verified_channels(tournament_ids))).all()
         return [
             VerifiedChannelRow(
                 tournament_id=int(tid),
@@ -269,6 +273,27 @@ class StreamTargetRepository:
             )
             for tid, user_id, username, username_normalized, provider_user_id in rows
         ]
+
+    def consented_channels(self, tournament_ids: sa.Select) -> sa.Subquery:
+        """``(tournament_id, player_id, login, provider_user_id)`` of every channel either source lets us name, as SQL
+        for a statement that has to check consent itself. ``login`` is lower-case, like ``stream.session.channel``."""
+        declared = self._self_declared_channels(tournament_ids).subquery()
+        verified = self._verified_channels(tournament_ids).subquery()
+        login = sa.func.coalesce(verified.c.username_normalized, verified.c.username)
+        return sa.union_all(
+            sa.select(
+                declared.c.tournament_id,
+                declared.c.player_id,
+                sa.func.lower(sa.func.btrim(declared.c.handle)).label("login"),
+                sa.cast(sa.null(), sa.String).label("provider_user_id"),
+            ),
+            sa.select(
+                verified.c.tournament_id,
+                verified.c.id,
+                sa.func.lower(sa.func.btrim(login)),
+                verified.c.provider_user_id,
+            ),
+        ).subquery("consented_channels")
 
     async def list_roster(
         self,

@@ -117,6 +117,10 @@ class RenderDiscordTests(TestCase):
             "custom_game_id": 12,
             "mix_name": "Friday",
             "lobby": "B",
+            "player_ids": [11],
+            "player_names": ["Ana#1234"],
+            "count": 1,
+            "channel": "ana",
         }
 
         for locale in ("ru", "en"):
@@ -276,6 +280,9 @@ class RenderDiscordTests(TestCase):
             "encounter.report_disputed": "/tournaments/3/pregame/5",
             "encounter.dispute_review": "/tournaments/3/pregame/5",
             "encounter.scheduled": "/tournaments/3/pregame/5",
+            "encounter.soon": "/tournaments/3/pregame/5",
+            "tournament.tomorrow": "/tournaments/3",
+            "check_in.closing": "/tournaments/3",
             "registration.opened": "/tournaments/3",
             "check_in.opened": "/tournaments/3",
             "predictions.opened": "/tournaments/3",
@@ -423,8 +430,106 @@ class RenderDiscordTests(TestCase):
         self.assertRegex(card.image_url, rf"^{SITE}/encounters/5/og\?v=[0-9a-f]{{12}}$")
         self.assertEqual(card.image_url, again.image_url)
         self.assertNotEqual(card.image_url, timed.image_url)
-        # Only an encounter has a picture of its own.
         self.assertIsNone(other.image_url)
+
+    def test_the_reminders_carry_what_their_reader_does_next(self) -> None:
+        cup = {"tournament_id": 3, "tournament_name": "Cup"}
+        tomorrow = render_discord("tournament.tomorrow", cup, locale="ru", site_url=SITE, personal=True)
+        self.assertIn(f"### {emoji('clock')} Завтра турнир\n**Cup** начинается завтра.", tomorrow.text)
+        self.assertEqual(
+            [
+                ("Открыть турнир", f"{SITE}/tournaments/3"),
+                ("В календарь", f"{SITE}/tournaments/3/calendar.ics"),
+                ("Уведомления", "action"),
+            ],
+            [(b.label, getattr(b, "url", b.type)) for b in tomorrow.rows[-1]],
+        )
+        self.assertRegex(tomorrow.image_url, rf"^{SITE}/tournaments/3/og\?v=[0-9a-f]{{12}}$")
+
+        closing = render_discord(
+            "check_in.closing",
+            {**cup, "registration_node_id": 7, "closes_at": DEADLINE},
+            locale="ru",
+            site_url=SITE,
+            personal=True,
+        )
+        self.assertIn("Чек-ин скоро закроется", closing.text)
+        self.assertIn(f"<t:{DEADLINE_UNIX}:R>", closing.details)
+        self.assertEqual(
+            [("check_in", "3-7"), ("registration.view", "3-7")], [(b.action, b.target) for b in closing.answers]
+        )
+
+    def test_a_match_about_to_start_promises_fifteen_minutes_only_when_it_is_on_time(self) -> None:
+        soon = {**SCHEDULED, "scheduled_at": DEADLINE, "pick_ban": True, "delayed": False}
+        on_time = render_discord("encounter.soon", soon, locale="ru", site_url=SITE, personal=True)
+        delayed = render_discord("encounter.soon", {**soon, "delayed": True}, locale="ru", site_url=SITE, personal=True)
+        scheduled = render_discord("encounter.scheduled", soon, locale="ru", site_url=SITE, personal=True)
+
+        self.assertIn("Матч через 15 минут\n**A** — **B** на **Cup**.", on_time.text)
+        self.assertIn("Следующий матч\n", delayed.text)
+        self.assertEqual(scheduled.rows, on_time.rows)
+        self.assertRegex(on_time.image_url, rf"^{SITE}/encounters/5/og\?v=[0-9a-f]{{12}}$")
+
+    def test_a_favourites_card_counts_its_players_in_the_readers_language(self) -> None:
+        def text(kind: str, names: list[str], locale: str = "ru", **payload: Any) -> str:
+            body = {"tournament_id": 3, "tournament_name": "Cup", "player_ids": list(range(1, len(names) + 1))}
+            body |= {"player_names": names, "count": len(names), **payload}
+            return render_discord(f"favorite.{kind}", body, locale=locale, site_url=SITE).text.split(": ", 1)[1]
+
+        ten = [f"P{index}" for index in range(10)]
+        cases = {
+            (1, "ru"): "Ana играет на Cup",
+            (2, "ru"): "2 избранных играют на Cup",
+            (5, "ru"): "5 избранных играют на Cup",
+            (11, "ru"): "11 избранных играют на Cup",
+            (21, "ru"): "21 избранный играет на Cup",
+            (111, "ru"): "111 избранных играют на Cup",
+            (1, "en"): "Ana is playing at Cup",
+            (21, "en"): "21 favourites are playing at Cup",
+        }
+        for (count, locale), heading in cases.items():
+            names = ["Ana#1234"] if count == 1 else ten[:count]
+            self.assertEqual(heading, text("playing", names, locale, count=count).split("\n")[0], (count, locale))
+
+        # One player needs no list; several are named, up to ten, and the rest counted. A name is user text.
+        self.assertNotIn("\n", text("playing", ["Ana#1234"]))
+        self.assertTrue(text("registered", ["*A*#1", "B"]).endswith("\n**\\*A\\***, **B**"))
+        self.assertTrue(text("registered", ten, count=12).endswith("**P9** и ещё 2"))
+        self.assertEqual("Ana в призах на Cup\n1 место", text("placed", ["Ana#1234"], places=[1]))
+        self.assertTrue(
+            text("placed", ["A", "B"], "en", places=[1, 3]).endswith("**A** (1st place), **B** (3rd place)")
+        )
+
+    def test_a_favourites_card_links_its_players_and_shows_them(self) -> None:
+        one = {
+            "tournament_id": 3,
+            "tournament_name": "Cup",
+            "player_ids": [11],
+            "player_names": ["Имя#12/3"],
+            "count": 1,
+        }
+        two = {**one, "player_ids": [11, 12], "player_names": ["A#1", "B#2"], "count": 2}
+
+        def card(kind: str, payload: dict[str, Any]) -> Any:
+            return render_discord(kind, payload, locale="ru", site_url=SITE, personal=True)
+
+        live = card("favorite.live", {**one, "channel": "ana_tv"})
+        profile = f"{SITE}/users/%D0%98%D0%BC%D1%8F-12%2F3"
+        self.assertEqual(
+            [f"{SITE}/tournaments/3", profile, "https://www.twitch.tv/ana_tv", "action"],
+            [getattr(b, "url", b.type) for b in live.rows[-1]],
+        )
+        self.assertEqual(
+            [f"{SITE}/tournaments/3", "action"],
+            [getattr(b, "url", b.type) for b in card("favorite.registered", two).rows[-1]],
+        )
+        for kind, payload, picture in (
+            ("favorite.playing", {**two, "encounter_id": 5}, r"/encounters/5/og\?star=11,12&"),
+            ("favorite.playing", two, r"/tournaments/3/og/favorites\?players=11,12&event=playing&"),
+            ("favorite.live", one, r"/tournaments/3/og/favorites\?players=11&event=live&"),
+            ("favorite.placed", one, r"/tournaments/3/og/favorites\?players=11&event=placed&"),
+        ):
+            self.assertRegex(card(kind, payload).image_url, rf"^{SITE}{picture}v=[0-9a-f]{{12}}$")
 
 
 class _AsyncSessionShim:
@@ -458,7 +563,7 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
         self.addCleanup(self.session.close)
         self.session.execute(
             sa.insert(models.Workspace.__table__).values(
-                id=WORKSPACE, slug="anak", name="Anak Series", icon_url="https://cdn.example/ws.png"
+                id=WORKSPACE, slug="anak", name="Anak Series", icon_url="https://cdn.example/ws.png", is_hidden=False
             )
         )
         self.session.execute(
@@ -531,6 +636,19 @@ class RenderNotificationRowTests(IsolatedAsyncioTestCase):
             with self.subTest(enabled=enabled):
                 self.assertEqual(await first_line(), tournament)
                 self.assertEqual(await first_line(kind="mix.ban_room_opened", payload=mix), lobby)
+
+    async def test_the_calendar_button_is_for_a_tournament_anybody_may_open(self) -> None:
+        """A calendar app has no login, so a hidden tournament's feed is a 404 for its own players too."""
+
+        async def labels() -> list[str]:
+            return [button.label for button in (await self.render(kind="tournament.tomorrow")).card.rows[-1]]
+
+        self.assertEqual(["Открыть турнир", "В календарь", "Уведомления"], await labels())
+        for table in (models.Tournament.__table__, models.Workspace.__table__):
+            with self.subTest(hidden=table.name):
+                self.session.execute(sa.update(table).values(is_hidden=True))
+                self.assertEqual(["Открыть турнир", "Уведомления"], await labels())
+                self.session.execute(sa.update(table).values(is_hidden=False))
 
     async def test_a_payload_that_fills_no_card_is_nothing_to_show(self) -> None:
         """A publisher bug fails the same way on every retry: not a requeue loop."""

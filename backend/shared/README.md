@@ -25,10 +25,11 @@ System overview (processes, RabbitMQ, gateway, deployment):
 - Session-taking logic two or more services already call (`services/`): bracket advancement,
   admission, realtime publishing, workspace scoping, distributed locks, subscriptions, audit,
   notifications — `services/notifications.py:notify()` is the one write point for a
-  `notification` row. It validates the payload against the kind's registered schema, calls
-  `session.add` and returns the row, so the caller's transaction owns the commit and a
-  rolled-back mutation notifies nobody; the realtime signal is published after that commit,
-  best-effort. Same contract as `record_audit` beside it. Producers pass `source_workspace_id` —
+  `notification` row. It validates the payload against the kind's registered schema, writes the
+  row and returns it, and the caller's transaction owns the commit, so a rolled-back mutation
+  notifies nobody; the realtime signal is published after that commit, best-effort. A `dedupe_key`
+  names the event: `uq_notification_dedupe` keeps one row per kind, key and recipient, and a
+  repeat or a lost race returns the row that is there and delivers nothing. Same contract as `record_audit` beside it. Producers pass `source_workspace_id` —
   the tenant whose activity caused the row, set for personal notifications too — which is what
   the workspace operator screen scopes and retires on.
 - Pure algorithms and value types two or more services already call (`domain/`).

@@ -6,6 +6,7 @@ seats on them) to the survivor. Real PostgreSQL; the case rolls back.
 """
 
 import asyncio
+from datetime import UTC, date, datetime
 from unittest import IsolatedAsyncioTestCase
 from uuid import uuid4
 
@@ -115,6 +116,49 @@ class UserMergeRosterTests(IsolatedAsyncioTestCase):
             .where(EncounterTeamMember.encounter_id.in_(self._encounters))
         )
         return dict(rows.all())
+
+    async def test_what_fans_were_told_about_the_source_is_not_told_again_about_the_survivor(self):
+        event, day = models.FavoriteEvent, date(1970, 1, 1)
+
+        def happened(player: models.User, kind: str, announced_at: datetime | None) -> models.FavoriteEvent:
+            return event(
+                tournament_id=self.tournament_id,
+                player_id=player.id,
+                kind=kind,
+                day=day,
+                occurred_at=datetime.now(UTC),
+                announced_at=announced_at,
+            )
+
+        told = datetime.now(UTC)
+        self.session.add_all(
+            [
+                happened(self.source, "favorite.registered", told),
+                happened(self.source, "favorite.placed", None),
+                happened(self.target, "favorite.placed", told),
+                happened(self.source, "favorite.live", told),
+                happened(self.target, "favorite.live", None),
+                happened(self.source, "favorite.playing", None),
+                happened(self.target, "favorite.playing", None),
+            ]
+        )
+        await self.session.flush()
+        target_id = self.target.id
+        await self._merge()
+        rows = await self.session.execute(
+            sa.select(event.player_id, event.kind, event.announced_at)
+            .where(event.tournament_id == self.tournament_id)
+            .order_by(event.kind)
+        )
+        self.assertEqual(
+            [
+                (target_id, "favorite.live", told),
+                (target_id, "favorite.placed", told),
+                (target_id, "favorite.playing", None),
+                (target_id, "favorite.registered", told),
+            ],
+            [tuple(row) for row in rows],
+        )
 
     async def test_merging_a_rostered_player_without_a_survivor_member_repoints_the_member_row(self):
         source_member = models.WorkspaceMember(workspace_id=self.workspace.id, player_id=self.source.id)

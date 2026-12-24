@@ -418,7 +418,8 @@ class MuteEverythingTests(IsolatedAsyncioTestCase):
 
         (_, body) = rpc.calls[-1]
         self.assertEqual(
-            body["payload"], {"discord_dm": {"tournament": False, "matches": False, "team": False, "staff": False}}
+            body["payload"],
+            {"discord_dm": dict.fromkeys(("tournament", "matches", "team", "staff", "favorites"), False)},
         )
         # The prompt becomes the answer rather than gaining a second reply beneath it.
         prompt.followup.send.assert_not_awaited()

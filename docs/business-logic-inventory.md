@@ -564,7 +564,11 @@ Feature extraction reads players' whole-match totals (`stats.match_line`, `entit
 
 **Discord.** Only `.txt` / `.log` / `.json`. Already `done` → skip. Reactions ✅/⚠️/❌. Subscription resync from OAuth + workspace.
 
-**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant.
+**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant. With a `dedupe_key` a row is written once per kind, key and recipient (unique index), and only a written row is delivered.
+
+**Reminders** (tick, every minute). `tournament.tomorrow` from 19:00 community time on the evening before the start date (a UTC calendar day), until midnight, to approved registrations. `check_in.closing` 30 minutes before the check-in ends, or half of the window if that is less, to whoever has not checked in. `encounter.soon` 15 minutes before the match to both rosters, without whoever signed up and is withdrawn, rejected or banned since; a team still in its previous match of the tournament (counted for at most 3 hours) hears right after it; dead 3 hours after the match's time; skipped for whoever got `encounter.scheduled` for the same match less than 30 minutes before it.
+
+**Favourites** (same tick, bell always, Discord only after opting in). `favorite.registered` (approved, gathered for 10 minutes), `favorite.playing` (first match of a community day, by the match's own time), `favorite.live` (POV stream with current consent), `favorite.placed` (top three); the last three gathered for 2 minutes. One message per fan, tournament and kind. Never about a hidden tournament or community, the fan's own player, anything before the star or older than an hour, and no `favorite.registered` where the participants list is hidden; all re-checked right before sending. A community's staff does not see these rows.
 
 ---
 
