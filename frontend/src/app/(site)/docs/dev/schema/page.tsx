@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 
+import { BRAND_NAME } from "@/config/site";
+
 import { Anchor, DOC_TITLE, P } from "../../mdx";
 import { SchemaExplorer } from "../../SchemaExplorer";
 import schema from "../../schema.generated.json";
@@ -9,7 +11,7 @@ const ERD_URL = "https://github.com/CraazzzyyFoxx/overwatch-tournaments/blob/mas
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = await getTranslations("docs.schema");
-  return { title: `${t("title")} · OWT` };
+  return { title: `${t("title")} · ${BRAND_NAME}` };
 }
 
 export default async function SchemaPage() {

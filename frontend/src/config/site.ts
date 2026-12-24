@@ -2,12 +2,12 @@
 // as "", which `??` keeps: a blank title or a missing icon. Empty means unset.
 const configured = (value: string | undefined, fallback: string) => value?.trim() || fallback;
 
-export const SITE_NAME = configured(process.env.NEXT_PUBLIC_SITE_NAME, "OWT");
+export const SITE_NAME = configured(process.env.NEXT_PUBLIC_SITE_NAME, "Kacheli");
 
 // The platform's short wordmark in the site chrome (header plate, footer,
-// "Работает на OWT"). Not the configurable SITE_NAME, which names the
+// "Работает на Kacheli"). Not the configurable SITE_NAME, which names the
 // deployment in metadata and the sign-in dialog and can be long.
-export const BRAND_NAME = "OWT";
+export const BRAND_NAME = "Kacheli";
 
 // Public base URL for the frontend (used in metadata like Open Graph).
 // Must be an absolute URL including protocol, e.g. "https://example.com".
