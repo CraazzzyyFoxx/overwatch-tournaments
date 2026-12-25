@@ -566,6 +566,7 @@ export const ROUTES: Route[] = [
   {"method":"GET","pattern":"/api/v1/scrims/{token}","auth":"optional","success":200,"table":"tournament.ScrimRoutes"},
   {"method":"POST","pattern":"/api/v1/scrims/{token}/claim","auth":"required","success":200,"table":"tournament.ScrimRoutes"},
   {"method":"POST","pattern":"/api/v1/scrims/{token}/close","auth":"required","success":200,"table":"tournament.ScrimRoutes"},
+  {"method":"GET","pattern":"/api/v1/search","auth":"optional","success":200,"table":"app.ReadRoutes"},
   {"method":"GET","pattern":"/api/v1/statistics/{discipline}/characters/{entity_id}/leaderboard","auth":"optional","success":200,"table":"stats.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/statistics/{discipline}/characters/playtime","auth":"optional","success":200,"table":"stats.PublicReadRoutes"},
   {"method":"GET","pattern":"/api/v1/statistics/{discipline}/maps","auth":"none","success":200,"table":"stats.PublicReadRoutes"},

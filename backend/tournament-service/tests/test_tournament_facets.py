@@ -100,7 +100,7 @@ def test_by_status_ignores_its_own_axis_but_keeps_the_others() -> None:
     # Its own filter must be absent...
     assert "tournament.status = " not in status_sql
     # ...while every other axis stays, so the numbers match the visible list.
-    assert "tournament.name ILIKE" in status_sql
+    assert "strpos(" in status_sql
     assert "tournament.workspace_id = " in status_sql
 
 
@@ -109,7 +109,7 @@ def test_totals_ignore_every_filter_but_never_visibility() -> None:
 
     # Only the "live" aggregate reads the status; no user filter does.
     assert totals_sql.count("tournament.status = ") == 1
-    assert "ILIKE" not in totals_sql
+    assert "strpos(" not in totals_sql
     # Scope, however, is not a filter: it is who is allowed to be counted.
     assert "tournament.is_hidden IS false" in totals_sql
     assert "tournament.workspace_id = " in totals_sql
@@ -122,7 +122,7 @@ def test_registration_open_counts_registering_tournaments_under_search_but_not_s
 
     assert facets.registration_open == 5
     assert "tournament.flow_node.status IN" in registration_sql
-    assert "tournament.name ILIKE" in registration_sql
+    assert "strpos(" in registration_sql
     assert "tournament.status = " not in registration_sql
 
 

@@ -1534,6 +1534,31 @@
       },
       "summary": "Read workspace quota usage"
     },
+    "rpc.app.search": {
+      "description": "Permission: public; no authentication required -- an optional identity adds the hidden tournaments and communities it may see. Finds players, tournaments, teams and communities by a free-text `query` of two characters or more, read as typed, in the other keyboard layout and, for Cyrillic, in Latin by ear. Players are found as `/users/search` finds them; everything else where each word of the query is in the name (for a tournament also in its address or its community's name). Only teams with a name of their own are listed, not those called by the captain's nickname. Each group carries its closest rows, how many there are in `total`, and `rank`, which orders the groups. `parts` is the row's name (of a player found by another account, that account's handle) cut into pieces, every second of which is what the query found. With `similar`, nothing matched and `players` only look like the query. `workspace_id=<id>` searches one community, `all` or no value the whole site.",
+      "query_params": [
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace_id",
+          "required": false,
+          "schema": {
+            "description": "Workspace id (positive integer) or the literal \"all\" for the global view",
+            "type": "string"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "app.SearchRead"
+      },
+      "summary": "Search the site"
+    },
     "rpc.app.users.admin_create": {
       "description": "Permission: global `user.create`. Creates a player and returns it with discord/battle_tag/twitch identities.",
       "request": {
@@ -1707,7 +1732,7 @@
       "summary": "Preview user merge"
     },
     "rpc.app.users.search": {
-      "description": "Permission: public; no authentication required. Returns players whose profile name, or a game, Discord or Twitch handle shown on their public profile, matches a free-text query.",
+      "description": "Permission: public; no authentication required. Returns up to 10 players whose profile name, or a game, Discord or Twitch handle shown on their public profile, matches a free-text query of two characters or more. The query is read as typed, in the other keyboard layout and, for Cyrillic, in Latin by ear; spaces, dots, dashes, underscores and the `#tag` may be left out. Own nicknames go before other accounts, then whoever played more tournaments. When nobody matches, nicknames that look alike are returned.",
       "query_params": [
         {
           "name": "query",
@@ -7256,7 +7281,7 @@
       "summary": "User matches summary"
     },
     "rpc.stats.users.overview": {
-      "description": "Permission: public; no authentication required. Returns a paginated, workspace-normalized player overview table built from the workspace grid. `workspace_id=all` reads across every workspace instead: divisions (the `divisions` filter and every role's `division`) are then canonical numbers on the game's native ladder, each rank resolved on its own tournament's grid first; `division_grid_version_id` is `null`, `division_grids` is empty, and for a game without a native ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional `discipline` narrows every aggregate to one game; without it the aggregates span every game, `roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires discipline`). Every row lists the games the player played in `disciplines`.",
+      "description": "Permission: public; no authentication required. Returns a paginated, workspace-normalized player overview table built from the workspace grid. `workspace_id=all` reads across every workspace instead: divisions (the `divisions` filter and every role's `division`) are then canonical numbers on the game's native ladder, each rank resolved on its own tournament's grid first; `division_grid_version_id` is `null`, `division_grids` is empty, and for a game without a native ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional `discipline` narrows every aggregate to one game; without it the aggregates span every game, `roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires discipline`). Every row lists the games the player played in `disciplines`. `query` finds the players `/users/search` finds, by nickname or by an account shown on their profile.",
       "query_params": [
         {
           "name": "page",
@@ -11095,7 +11120,7 @@
       "summary": "List teams"
     },
     "rpc.tournament.list_tournaments": {
-      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable, searchable list of tournaments. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
+      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
       "query_params": [
         {
           "name": "page",
@@ -18351,6 +18376,464 @@
         "draft_rounds"
       ],
       "title": "RosterShapeRead",
+      "type": "object"
+    },
+    "app.SearchAccount": {
+      "properties": {
+        "handle": {
+          "title": "Handle",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        }
+      },
+      "required": [
+        "provider",
+        "handle"
+      ],
+      "title": "SearchAccount",
+      "type": "object"
+    },
+    "app.SearchGroup_SearchPlayer_": {
+      "properties": {
+        "rank": {
+          "default": 0,
+          "title": "Rank",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/app.SearchPlayer"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank",
+        "total",
+        "results"
+      ],
+      "title": "SearchGroup[SearchPlayer]",
+      "type": "object"
+    },
+    "app.SearchGroup_SearchTeam_": {
+      "properties": {
+        "rank": {
+          "default": 0,
+          "title": "Rank",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/app.SearchTeam"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank",
+        "total",
+        "results"
+      ],
+      "title": "SearchGroup[SearchTeam]",
+      "type": "object"
+    },
+    "app.SearchGroup_SearchTournament_": {
+      "properties": {
+        "rank": {
+          "default": 0,
+          "title": "Rank",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/app.SearchTournament"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank",
+        "total",
+        "results"
+      ],
+      "title": "SearchGroup[SearchTournament]",
+      "type": "object"
+    },
+    "app.SearchGroup_SearchWorkspace_": {
+      "properties": {
+        "rank": {
+          "default": 0,
+          "title": "Rank",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/app.SearchWorkspace"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total": {
+          "default": 0,
+          "title": "Total",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank",
+        "total",
+        "results"
+      ],
+      "title": "SearchGroup[SearchWorkspace]",
+      "type": "object"
+    },
+    "app.SearchPlayer": {
+      "properties": {
+        "account": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/app.SearchAccount"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "tournaments_count": {
+          "title": "Tournaments Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "parts",
+        "avatar_url",
+        "tournaments_count",
+        "account"
+      ],
+      "title": "SearchPlayer",
+      "type": "object"
+    },
+    "app.SearchRead": {
+      "properties": {
+        "players": {
+          "$ref": "#/components/schemas/app.SearchGroup_SearchPlayer_"
+        },
+        "similar": {
+          "default": false,
+          "title": "Similar",
+          "type": "boolean"
+        },
+        "teams": {
+          "$ref": "#/components/schemas/app.SearchGroup_SearchTeam_"
+        },
+        "tournaments": {
+          "$ref": "#/components/schemas/app.SearchGroup_SearchTournament_"
+        },
+        "workspaces": {
+          "$ref": "#/components/schemas/app.SearchGroup_SearchWorkspace_"
+        }
+      },
+      "required": [
+        "similar",
+        "players",
+        "tournaments",
+        "teams",
+        "workspaces"
+      ],
+      "title": "SearchRead",
+      "type": "object"
+    },
+    "app.SearchTeam": {
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "image_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image Url"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "tournament": {
+          "$ref": "#/components/schemas/app.SearchTeamTournament"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "parts",
+        "image_url",
+        "tournament"
+      ],
+      "title": "SearchTeam",
+      "type": "object"
+    },
+    "app.SearchTeamTournament": {
+      "properties": {
+        "end_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Date"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        }
+      },
+      "required": [
+        "slug",
+        "name",
+        "start_date",
+        "end_date"
+      ],
+      "title": "SearchTeamTournament",
+      "type": "object"
+    },
+    "app.SearchTournament": {
+      "properties": {
+        "cover_image_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cover Image Url"
+        },
+        "end_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "End Date"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "logo_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Logo Url"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        },
+        "workspace": {
+          "$ref": "#/components/schemas/app.SearchTournamentWorkspace"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "parts",
+        "slug",
+        "logo_url",
+        "cover_image_url",
+        "start_date",
+        "end_date",
+        "workspace"
+      ],
+      "title": "SearchTournament",
+      "type": "object"
+    },
+    "app.SearchTournamentWorkspace": {
+      "properties": {
+        "icon_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icon Url"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "icon_url"
+      ],
+      "title": "SearchTournamentWorkspace",
+      "type": "object"
+    },
+    "app.SearchWorkspace": {
+      "properties": {
+        "icon_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Icon Url"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "parts": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Parts",
+          "type": "array"
+        },
+        "slug": {
+          "title": "Slug",
+          "type": "string"
+        },
+        "tournaments_count": {
+          "title": "Tournaments Count",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "parts",
+        "slug",
+        "icon_url",
+        "tournaments_count"
+      ],
+      "title": "SearchWorkspace",
       "type": "object"
     },
     "app.SessionsVisibilityUpdate": {

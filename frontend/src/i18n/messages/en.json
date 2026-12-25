@@ -7364,17 +7364,27 @@
       "registrations": "{count, plural, one {# entry} other {# entries}}"
     },
     "search": {
-      "searching": "Searching players…",
-      "empty": "No players found."
+      "placeholderTenant": "Nickname, tournament or team",
+      "searching": "Searching…",
+      "found": "{count, plural, =0 {Nothing found for “{query}”} one {# result} other {# results}}",
+      "failed": "Search failed",
+      "similar": "No exact match, similar players",
+      "teams": "Teams",
+      "via": "<handle></handle> on {provider}",
+      "allPlayers": "{count, plural, one {All # player} other {All # players}}",
+      "allTournaments": "{count, plural, one {All # tournament} other {All # tournaments}}",
+      "latest": "Latest tournaments",
+      "forget": "Clear",
+      "clear": "Clear the query"
     },
     "label": "Site navigation",
     "app": {
       "home": "Home",
       "search": "Search",
-      "searchPlaceholder": "Players, tournaments, pages",
+      "searchPlaceholder": "Nickname, tournament, team or community",
       "more": "More",
       "sections": "Pages",
-      "recent": "Recent players",
+      "recent": "Recent",
       "favorites": "Favourites",
       "back": "Back to {section}",
       "mine": "My matches",

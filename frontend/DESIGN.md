@@ -420,6 +420,14 @@ section menu of their own.
   picture, a surface of its own once content passes under it, where the page
   fades out: no line, which would start from nowhere beside the sheet. It reads
   the first `h1` of `<main>`, so a page has exactly one.
+- **Search** (`SiteCommandPalette`): a dialog from `md`, the whole screen above
+  the keyboard on a phone. Whatever it finds is one kind of row (`SearchItem`),
+  a link: a round picture is a player, a square one anything else; the found
+  part of the name is teal; why the row is there stands beside the name and one
+  fact at the right edge, on a phone both under it. The closest kind goes
+  first. The first row is the active one until the reader moves, and Enter
+  waits for the answer to what was typed. A community's own site finds only
+  what is its own.
 - **Phone**: `SiteBottomNav` (four places and a "More" sheet) instead of the
   sidebar.
 - **Footer** (`SiteFooter`): from `md` a sheet like the sidebar's, 8px clear of

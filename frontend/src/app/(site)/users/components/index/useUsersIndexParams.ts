@@ -127,11 +127,13 @@ export function useUsersIndexParams(
   }
 
   useEffect(() => {
+    // Until the field settles its debounced text is the previous one: written now, it would undo a new address.
+    if (debouncedSearch !== searchInput) return;
     const normalizedInput = debouncedSearch.trim();
     const normalizedQuery = query.trim();
     if (normalizedInput === normalizedQuery) return;
     setParams({ query: normalizedInput || undefined });
-  }, [debouncedSearch, query, setParams]);
+  }, [debouncedSearch, searchInput, query, setParams]);
 
   const resetFilters = useCallback(() => {
     setParams({

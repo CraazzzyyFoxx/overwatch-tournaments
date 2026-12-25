@@ -38,11 +38,27 @@ DOCS: dict[str, dict] = {
     },
     "rpc.app.users.search": {
         "summary": "Search users",
-        "description": "Permission: public; no authentication required. Returns players whose profile name, or a game, Discord or Twitch handle shown on their public profile, matches a free-text query.",
+        "description": "Permission: public; no authentication required. Returns up to 10 players whose profile name, or a game, Discord or Twitch handle shown on their public profile, matches a free-text query of two characters or more. The query is read as typed, in the other keyboard layout and, for Cyrillic, in Latin by ear; spaces, dots, dashes, underscores and the `#tag` may be left out. Own nicknames go before other accounts, then whoever played more tournaments. When nobody matches, nicknames that look alike are returned.",
     },
     "rpc.app.users.by_name": {
         "summary": "Get user by name",
         "description": "Permission: public; no authentication required. Resolves a player by BattleTag (name containing '#', dashes normalized) or by Discord name with optional entity expansion.",
+    },
+    # ── site search ──────────────────────────────────────────────────────────────
+    "rpc.app.search": {
+        "summary": "Search the site",
+        "description": (
+            "Permission: public; no authentication required -- an optional identity adds the hidden tournaments and"
+            " communities it may see. Finds players, tournaments, teams and communities by a free-text `query` of two"
+            " characters or more, read as typed, in the other keyboard layout and, for Cyrillic, in Latin by ear."
+            " Players are found as `/users/search` finds them; everything else where each word of the query is in the"
+            " name (for a tournament also in its address or its community's name). Only teams with a name of their own"
+            " are listed, not those called by the captain's nickname. Each group carries its closest rows, how many"
+            " there are in `total`, and `rank`, which orders the groups. `parts` is the row's name (of a player found"
+            " by another account, that account's handle) cut into pieces, every second of which is what the query"
+            " found. With `similar`, nothing matched and `players` only look like the query. `workspace_id=<id>`"
+            " searches one community, `all` or no value the whole site."
+        ),
     },
     # ── workspaces (reads + writes + members) ──────────────────────────────────────
     "rpc.app.workspaces.list": {

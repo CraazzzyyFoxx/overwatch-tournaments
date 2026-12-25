@@ -15,6 +15,7 @@ from shared.services.cache_generations import versioned
 from shared.services.challonge_refs import ChallongeRef, resolve_stage_challonge, resolve_tournament_challonge
 from shared.services.division_grid.normalization import DivisionGridNormalizationError, DivisionGridNormalizer
 from shared.services.flow_queries import upstream_registration_node_ids
+from shared.services.search import match_tournaments
 from shared.services.team_format import tournament_shape_reads
 from shared.services.tournament.in_play import TOURNAMENT_IN_PLAY
 from shared.services.tournament.visibility import visible_tournaments_predicate
@@ -390,15 +391,14 @@ class TournamentFlowsService:
         tournaments, 3 live right now"), not a property of the visitor's current
         filter selection, which would make the headline flicker on every chip.
 
-        Search matches the same way ``PaginationSortSearchParams.apply_search``
-        matches for the list itself — ILIKE on ``name``. Any divergence here shows
+        Search is the list's own (``match_tournaments``). Any divergence here shows
         up as counters that disagree with the rows underneath them.
         """
         base = visible_tournaments_predicate(viewer)
         scope = [base] if workspace_id is None else [base, models.Tournament.workspace_id == workspace_id]
         if discipline is not None:
             scope.append(models.Tournament.discipline == discipline)
-        search = [models.Tournament.name.ilike(f"%{query}%")] if query else []
+        search = [match_tournaments(query).found] if query.strip() else []
 
         status_rows = await session.execute(
             sa.select(models.Tournament.status, sa.func.count(models.Tournament.id))

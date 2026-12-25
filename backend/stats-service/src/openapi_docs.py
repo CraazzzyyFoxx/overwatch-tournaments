@@ -329,7 +329,8 @@ DOCS: dict[str, dict] = {
             "ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional "
             "`discipline` narrows every aggregate to one game; without it the aggregates span every game, "
             "`roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires "
-            "discipline`). Every row lists the games the player played in `disciplines`."
+            "discipline`). Every row lists the games the player played in `disciplines`. `query` finds the players "
+            "`/users/search` finds, by nickname or by an account shown on their profile."
         ),
     },
     "rpc.stats.users.overview_stats": {

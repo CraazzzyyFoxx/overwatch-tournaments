@@ -9,6 +9,7 @@ from shared import models
 from shared.core import enums, pagination, utils
 from shared.core.chrono import tournament_chrono_key
 from shared.repository import TournamentRepository
+from shared.services.search import match_tournaments
 from shared.services.tournament.visibility import completed_encounters_clauses, visible_tournaments_predicate
 from src import schemas
 from src.core.query_page import execute_page_with_total
@@ -93,8 +94,11 @@ class TournamentService:
             query = params.apply_pagination(query)
         else:
             query = params.apply_pagination_sort(query, models.Tournament)
-        query = params.apply_search(query, models.Tournament)
-        total_query = params.apply_search(total_query, models.Tournament)
+        if params.query.strip():
+            # The site search's rule, whatever `fields` the client names: "all 14 tournaments" there opens this list.
+            found = match_tournaments(params.query).found
+            query = query.where(found)
+            total_query = total_query.where(found)
 
         if params.workspace_id is not None:
             query = query.where(models.Tournament.workspace_id == params.workspace_id)

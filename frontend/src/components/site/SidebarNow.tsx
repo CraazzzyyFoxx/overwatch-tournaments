@@ -24,6 +24,14 @@ export const STATUS_COLOR = {
   finished: "var(--aqt-status-finished)"
 } as const;
 
+/** The running tournaments of the whole platform: one read behind every place that names them. */
+export const useActiveTournaments = () =>
+  useQuery({
+    queryKey: tournamentQueryKeys.allActive(),
+    queryFn: () => tournamentService.getActive(),
+    staleTime: 60_000
+  });
+
 /** Active tournaments of the viewed scope, or of every community: live ones first, then the nearest to start. */
 export function useActiveEvents(from: "scope" | "all" = "scope") {
   const scoped = useWorkspaceStore((state) =>
@@ -32,11 +40,7 @@ export function useActiveEvents(from: "scope" | "all" = "scope") {
       : (state.hostLockedWorkspaceId ??
         (state.statsScope === "workspace" ? state.currentWorkspaceId : null))
   );
-  const { data } = useQuery({
-    queryKey: tournamentQueryKeys.allActive(),
-    queryFn: () => tournamentService.getActive(),
-    staleTime: 60_000
-  });
+  const { data } = useActiveTournaments();
   return (data?.results ?? [])
     .filter((tournament) => scoped === null || tournament.workspace_id === scoped)
     .map((tournament) => ({

@@ -397,6 +397,16 @@ describe("tournaments list", () => {
     expect(urlsWritten()).toContain("/tournaments?q=spring");
   });
 
+  it("follows a search that changes the address under the open page", async () => {
+    const container = await mount("?q=old");
+    await act(async () => replace("/tournaments?q=funny"));
+    await settle(4, 120);
+
+    expect(searchInput(container).value).toBe("funny");
+    expect(listCalls().at(-1)).toMatchObject({ query: "funny", page: 1 });
+    expect(window.location.search).toBe("?q=funny");
+  });
+
   it("counts the chips from the facets, not from the rows it has loaded", async () => {
     // The list is one short page; every chip number below is bigger than it,
     // so a count read off `results.length` cannot pass.

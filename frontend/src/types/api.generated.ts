@@ -3358,6 +3358,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search the site
+         * @description Permission: public; no authentication required -- an optional identity adds the hidden tournaments and communities it may see. Finds players, tournaments, teams and communities by a free-text `query` of two characters or more, read as typed, in the other keyboard layout and, for Cyrillic, in Latin by ear. Players are found as `/users/search` finds them; everything else where each word of the query is in the name (for a tournament also in its address or its community's name). Only teams with a name of their own are listed, not those called by the captain's nickname. Each group carries its closest rows, how many there are in `total`, and `rank`, which orders the groups. `parts` is the row's name (of a player found by another account, that account's handle) cut into pieces, every second of which is what the query found. With `similar`, nothing matched and `players` only look like the query. `workspace_id=<id>` searches one community, `all` or no value the whole site.
+         *
+         *     RPC subject: `rpc.app.search`
+         */
+        get: operations["get__api_v1_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statistics/champion": {
         parameters: {
             query?: never;
@@ -3743,7 +3765,7 @@ export interface paths {
         };
         /**
          * List tournaments
-         * @description Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable, searchable list of tournaments. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.
+         * @description Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.
          *
          *     RPC subject: `rpc.tournament.list_tournaments`
          */
@@ -4467,7 +4489,7 @@ export interface paths {
         };
         /**
          * Users overview
-         * @description Permission: public; no authentication required. Returns a paginated, workspace-normalized player overview table built from the workspace grid. `workspace_id=all` reads across every workspace instead: divisions (the `divisions` filter and every role's `division`) are then canonical numbers on the game's native ladder, each rank resolved on its own tournament's grid first; `division_grid_version_id` is `null`, `division_grids` is empty, and for a game without a native ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional `discipline` narrows every aggregate to one game; without it the aggregates span every game, `roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires discipline`). Every row lists the games the player played in `disciplines`.
+         * @description Permission: public; no authentication required. Returns a paginated, workspace-normalized player overview table built from the workspace grid. `workspace_id=all` reads across every workspace instead: divisions (the `divisions` filter and every role's `division`) are then canonical numbers on the game's native ladder, each rank resolved on its own tournament's grid first; `division_grid_version_id` is `null`, `division_grids` is empty, and for a game without a native ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional `discipline` narrows every aggregate to one game; without it the aggregates span every game, `roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires discipline`). Every row lists the games the player played in `disciplines`. `query` finds the players `/users/search` finds, by nickname or by an account shown on their profile.
          *
          *     RPC subject: `rpc.stats.users.overview`
          */
@@ -4533,7 +4555,7 @@ export interface paths {
         };
         /**
          * Search users
-         * @description Permission: public; no authentication required. Returns players whose profile name, or a game, Discord or Twitch handle shown on their public profile, matches a free-text query.
+         * @description Permission: public; no authentication required. Returns up to 10 players whose profile name, or a game, Discord or Twitch handle shown on their public profile, matches a free-text query of two characters or more. The query is read as typed, in the other keyboard layout and, for Cyrillic, in Latin by ear; spaces, dots, dashes, underscores and the `#tag` may be left out. Own nicknames go before other accounts, then whoever played more tournaments. When nobody matches, nicknames that look alike are returned.
          *
          *     RPC subject: `rpc.app.users.search`
          */
@@ -14674,6 +14696,164 @@ export interface components {
             source: AppRosterShapeReadSourceAnyOf0 | null;
             /** Team Size */
             team_size: number;
+        };
+        /** SearchAccount */
+        "app.SearchAccount": {
+            /** Handle */
+            handle: string;
+            /** Provider */
+            provider: string;
+        };
+        /** SearchGroup[SearchPlayer] */
+        "app.SearchGroup_SearchPlayer_": {
+            /**
+             * Rank
+             * @default 0
+             */
+            rank: number;
+            /** Results */
+            results: components["schemas"]["app.SearchPlayer"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** SearchGroup[SearchTeam] */
+        "app.SearchGroup_SearchTeam_": {
+            /**
+             * Rank
+             * @default 0
+             */
+            rank: number;
+            /** Results */
+            results: components["schemas"]["app.SearchTeam"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** SearchGroup[SearchTournament] */
+        "app.SearchGroup_SearchTournament_": {
+            /**
+             * Rank
+             * @default 0
+             */
+            rank: number;
+            /** Results */
+            results: components["schemas"]["app.SearchTournament"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** SearchGroup[SearchWorkspace] */
+        "app.SearchGroup_SearchWorkspace_": {
+            /**
+             * Rank
+             * @default 0
+             */
+            rank: number;
+            /** Results */
+            results: components["schemas"]["app.SearchWorkspace"][];
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+        };
+        /** SearchPlayer */
+        "app.SearchPlayer": {
+            account: components["schemas"]["app.SearchAccount"] | null;
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Parts */
+            parts: string[];
+            /** Tournaments Count */
+            tournaments_count: number;
+        };
+        /** SearchRead */
+        "app.SearchRead": {
+            players: components["schemas"]["app.SearchGroup_SearchPlayer_"];
+            /**
+             * Similar
+             * @default false
+             */
+            similar: boolean;
+            teams: components["schemas"]["app.SearchGroup_SearchTeam_"];
+            tournaments: components["schemas"]["app.SearchGroup_SearchTournament_"];
+            workspaces: components["schemas"]["app.SearchGroup_SearchWorkspace_"];
+        };
+        /** SearchTeam */
+        "app.SearchTeam": {
+            /** Id */
+            id: number;
+            /** Image Url */
+            image_url: string | null;
+            /** Name */
+            name: string;
+            /** Parts */
+            parts: string[];
+            tournament: components["schemas"]["app.SearchTeamTournament"];
+        };
+        /** SearchTeamTournament */
+        "app.SearchTeamTournament": {
+            /** End Date */
+            end_date: string | null;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            /** Start Date */
+            start_date: string | null;
+        };
+        /** SearchTournament */
+        "app.SearchTournament": {
+            /** Cover Image Url */
+            cover_image_url: string | null;
+            /** End Date */
+            end_date: string | null;
+            /** Id */
+            id: number;
+            /** Logo Url */
+            logo_url: string | null;
+            /** Name */
+            name: string;
+            /** Parts */
+            parts: string[];
+            /** Slug */
+            slug: string;
+            /** Start Date */
+            start_date: string | null;
+            workspace: components["schemas"]["app.SearchTournamentWorkspace"];
+        };
+        /** SearchTournamentWorkspace */
+        "app.SearchTournamentWorkspace": {
+            /** Icon Url */
+            icon_url: string | null;
+            /** Name */
+            name: string;
+        };
+        /** SearchWorkspace */
+        "app.SearchWorkspace": {
+            /** Icon Url */
+            icon_url: string | null;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Parts */
+            parts: string[];
+            /** Slug */
+            slug: string;
+            /** Tournaments Count */
+            tournaments_count: number;
         };
         /**
          * SocialAccountRead
@@ -48972,6 +49152,67 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_search: {
+        parameters: {
+            query?: {
+                query?: string;
+                workspace_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app.SearchRead"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
