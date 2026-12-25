@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any, Literal
 
+from shared.core.enums import PickBanKind
 from shared.disciplines import DisciplineSpec
 from shared.disciplines import discipline as discipline_spec
 
@@ -219,7 +220,7 @@ def _validate_phase(
     )
 
     if phase.playable is not None:
-        if kind != "hero":
+        if kind != PickBanKind.HERO:
             issues.append(_error(f"{path}.playable", "playable_hero_only", "only a hero phase names playable heroes"))
         elif not phase.playable or len(set(phase.playable)) != len(phase.playable):
             issues.append(
@@ -247,7 +248,7 @@ def _validate_phase(
         return
 
     if not phase.steps:
-        if kind != "hero" or phase.playable is None:
+        if phase.playable is None:
             issues.append(_error(f"{path}.steps", "phase_without_steps", "a phase needs at least one step"))
     elif kind == "map" and not any(step.action in ("pick", "decider") for step in phase.steps):
         issues.append(

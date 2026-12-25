@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 
-from shared.core.enums import MapVetoMode
+from shared.core.enums import MapVetoMode, PickBanKind
 
 from .compile import resolve_round, select_phase
 from .registry import RoundCtx
@@ -52,7 +52,7 @@ def limited_maps(
     bans = [applied for applied in applied_items(steps, rows) if applied.action == "ban"]
     limited: list[LimitedMap] = []
     for number in range(1, best_of + 1):
-        phase = select_phase(ruleset, RoundCtx(round=number, best_of=best_of, kind="hero"))
+        phase = select_phase(ruleset, RoundCtx(round=number, best_of=best_of, kind=PickBanKind.HERO.value))
         if phase is None or phase.playable is None:
             continue
         off = {ban.item_id for ban in carried_bans(steps, rows, number)}
