@@ -434,6 +434,14 @@ describe("PickupLobbyPanel role supply", () => {
       "no ranked role",
     );
   });
+
+  it("forms no teams with somebody the server would refuse them all for", async () => {
+    const unranked = { roles: roleRefs("tank"), ranks: { damage: 2600 } };
+
+    expect(button(await mount([...members(10), member(11, unranked)]), "Build teams")?.disabled).toBe(true);
+    const rested = await mount([...members(10), member(11, { ...unranked, participation: "benched" })]);
+    expect(button(rested, "Build teams")?.disabled).toBe(false);
+  });
 });
 
 describe("PickupLobbyPanel empty mix", () => {

@@ -19,6 +19,8 @@ import { EmptySeat, SeatDragPreview, SeatRow, type ActiveSeatDrag } from "./Seat
 /** Team, seam, team. The seam names the lane or the role both sides fill; on a narrow card it keeps only the mark. */
 const TABLE_CLASS =
   "grid grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] @max-md/lobby:grid-cols-[minmax(0,1fr)_1.75rem_minmax(0,1fr)]";
+/** On a card as wide as the page a name keeps its rank in sight. */
+const WIDTH_CLASS = "mx-auto w-full max-w-4xl";
 
 type VariantViewTeam = { name: string; averageRank: number | null };
 
@@ -117,7 +119,7 @@ export function VariantView({
       onDragEnd={handleDragEnd}
       onDragCancel={() => setActiveDrag(null)}
     >
-      <div className={cn(TABLE_CLASS, "px-4 pb-1.5 pt-2.5")}>
+      <div className={cn(TABLE_CLASS, WIDTH_CLASS, "px-4 pb-1.5 pt-2.5")}>
         <TeamHead
           team={teams[0]}
           teamIndex={0}
@@ -127,7 +129,7 @@ export function VariantView({
         <span aria-hidden="true" />
         <TeamHead team={teams[1]} teamIndex={1} onRename={canWrite && !capturing ? onRenameTeam : undefined} />
       </div>
-      <div className="px-2 pb-2">
+      <div className={cn(WIDTH_CLASS, "px-2 pb-2")}>
         {groups.map((group, index) => {
           const label =
             group.lane != null

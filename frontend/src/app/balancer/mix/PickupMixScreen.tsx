@@ -70,6 +70,17 @@ const PickupVoiceSettings = dynamic(
 
 /** Two cards side by side once each has room for two teams face to face; the page's own width decides, not the window's. */
 const TABLES_CLASS = "grid gap-4 @min-[62rem]/mix:grid-cols-2";
+/**
+ * One lobby keeps the right column to itself, the people and the history share the left one: whoever signs up late or
+ * a recorded match lengthens the left, and the buttons of the lobby stay under the pointer.
+ */
+const ONE_LOBBY = {
+  grid: "@min-[62rem]/mix:grid-rows-[auto_1fr]",
+  left: "@min-[62rem]/mix:col-start-1 @min-[62rem]/mix:self-start",
+  right:
+    "@min-[62rem]/mix:col-start-2 @min-[62rem]/mix:row-span-2 @min-[62rem]/mix:row-start-1 @min-[62rem]/mix:self-start",
+  alone: "@min-[62rem]/mix:col-span-2"
+};
 
 /**
  * One mix at `/balancer/mix/[gameId]`: an evening on one screen. Who the mix is, the viewer's own place in it, the
@@ -292,8 +303,28 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
     mapsQuery.data ?? (mapsQuery.isPending ? undefined : []),
   );
   const oneMap = soleMap(maps) != null;
+  const oneLobby = lobbyCount === 1;
 
-  const people = (
+  const history =
+    matches.length > 0 ? (
+      <Card className={cn("px-4 pb-1.5 pt-3 max-sm:order-3", oneLobby && ONE_LOBBY.left)}>
+        <MatchHistoryList
+          standalone
+          matches={matches}
+          lobbyCount={lobbyCount}
+          showMap={!oneMap}
+          canWrite={canWrite}
+          undoingMatchId={mix.undoMatch.isPending ? (mix.undoMatch.variables ?? null) : null}
+          onUndoMatch={(matchId) => mix.undoMatch.mutate(matchId)}
+          discipline={discipline}
+          logUpload={logUpload}
+        />
+      </Card>
+    ) : null;
+
+  // A closed mix has nobody to bring in: with everybody in the last teams there is nothing to say about the rest.
+  const everybodyPlayed = over && rows.every((row) => seated.has(row.workspace_member_id));
+  const people = everybodyPlayed ? null : (
     <PickupLobbyPanel
       canWrite={canWrite}
       over={over}
@@ -328,7 +359,7 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
               }
             : undefined
       }
-      className={cn(formed && "max-sm:order-2")}
+      className={cn(formed && "max-sm:order-2", oneLobby && ONE_LOBBY.left)}
     />
   );
 
@@ -385,7 +416,10 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
             />
           ) : null
         }
-        className={cn(formed && myTeam?.lobbyIndex === index && "max-sm:-order-1")}
+        className={cn(
+          formed && myTeam?.lobbyIndex === index && "max-sm:-order-1",
+          oneLobby && (people || history ? ONE_LOBBY.right : ONE_LOBBY.alone),
+        )}
       />
     );
   });
@@ -433,33 +467,19 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
           />
         ) : null}
 
-        {lobbyCount > 1 ? (
+        {oneLobby ? (
+          <div className={cn(TABLES_CLASS, ONE_LOBBY.grid)}>
+            {people}
+            {tables}
+            {history}
+          </div>
+        ) : (
           <>
             {people}
             <div className={TABLES_CLASS}>{tables}</div>
+            {history}
           </>
-        ) : (
-          <div className={TABLES_CLASS}>
-            {people}
-            {tables}
-          </div>
         )}
-
-        {matches.length > 0 ? (
-          <Card className="px-4 pb-1.5 pt-3 max-sm:order-3">
-            <MatchHistoryList
-              standalone
-              matches={matches}
-              lobbyCount={lobbyCount}
-              showMap={!oneMap}
-              canWrite={canWrite}
-              undoingMatchId={mix.undoMatch.isPending ? (mix.undoMatch.variables ?? null) : null}
-              onUndoMatch={(matchId) => mix.undoMatch.mutate(matchId)}
-              discipline={discipline}
-              logUpload={logUpload}
-            />
-          </Card>
-        ) : null}
       </div>
 
       <PickupAddPlayersDialog

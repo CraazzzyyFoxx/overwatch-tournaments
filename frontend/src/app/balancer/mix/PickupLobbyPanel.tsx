@@ -156,6 +156,8 @@ export function PickupLobbyPanel({
   const need = owner.lobbySize == null ? null : owner.lobbySize * lobbyCount;
   const live = liveLetters.length > 0;
   const short = summary.active < (need ?? 1);
+  // One player without a ranked role fails the whole run on the server; the line under the list says so.
+  const cannotForm = pending || live || drafting || short || summary.blocking > 0;
   const canTickAll = !formed && list.some((row) => !row.away && row.participation === "benched");
   const FormIcon = FORM_ICON[kind];
   const bold = (chunks: ReactNode) => <b className="font-semibold text-[color:var(--aqt-fg)]">{chunks}</b>;
@@ -228,7 +230,7 @@ export function PickupLobbyPanel({
               <DropdownMenuContent align="start">
                 {forming.onBalance ? (
                   <DropdownMenuItem
-                    disabled={pending || live || drafting || short}
+                    disabled={cannotForm}
                     onSelect={() => form("balance", forming.onBalance!)}
                   >
                     <Shuffle aria-hidden="true" />
@@ -266,7 +268,7 @@ export function PickupLobbyPanel({
                 type="button"
                 variant={formed ? "outline" : "default"}
                 size="sm"
-                disabled={pending || live || drafting || short}
+                disabled={cannotForm}
                 onClick={() => form(kind, forming.onForm)}
               >
                 {pending ? <Spinner /> : <FormIcon aria-hidden="true" />}

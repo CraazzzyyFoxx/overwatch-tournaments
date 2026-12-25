@@ -756,9 +756,12 @@ guest watches here too.
    empty before there are teams, so forming them moves nothing.
 5. **The history** (`MatchHistoryList`).
 
-One lobby stands beside the people; from two on, the people take the row above
-and the lobbies pair up. On a phone the reader's own lobby comes first while
-there are teams, and the people after the lobbies.
+One lobby keeps the right column, the people and the history share the left
+one: a late signup or a recorded match never moves the lobby's buttons. From
+two on, the people take the row above, the lobbies pair up and the history runs
+under them. A closed mix with nobody left out has no people card. On a phone
+the reader's own lobby comes first while there are teams, then the other
+lobbies, the people and the history.
 
 `/get-workspace` is the landing for organizers. `SectionStack` sets its rhythm
 (`--section-gap`), `HeroFrame` frames its hero and closing banner. In order:

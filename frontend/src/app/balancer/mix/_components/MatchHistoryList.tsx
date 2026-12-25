@@ -148,8 +148,12 @@ function MatchHistoryRow({
   const t = useTranslations("mixes.lobbies");
   const tHistory = useTranslations("mixes.matchHistory");
   const tRoom = useTranslations("mixes.room");
+  const tVoice = useTranslations("mixes.voice");
   const format = useFormatter();
-  const [first, second] = match.teams;
+  // The server records a side nobody named as "Team 1"; here it reads as on the lobby's card.
+  const [first, second] = match.teams.map((team) =>
+    team.name === `Team ${team.slot}` ? { ...team, name: tVoice("team", { n: team.slot }) } : team
+  );
   const letter = lobbyLetter(match.lobby_index);
   const [undoOpen, setUndoOpen] = useState(false);
 

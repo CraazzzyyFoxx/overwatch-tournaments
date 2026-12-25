@@ -393,6 +393,16 @@ describe("the people card", () => {
     expect([...props<{ seated: Set<number> }>("people").seated].sort()).toEqual([1, 2]);
   });
 
+  it("is gone once a closed mix left nobody out, and names whoever it did", async () => {
+    const seated = player(1, { current_lobby: 0 });
+
+    await render(game([lobby()], { id: 4, status: "completed", players: [seated] }));
+    expect(captured.has("people")).toBe(false);
+
+    await render(game([lobby()], { id: 4, status: "completed", players: [seated, player(2)] }));
+    expect(captured.has("people")).toBe(true);
+  });
+
   it.each([
     [1, "balance", "balance", "balance", { scope: "lobby", lobbyIndex: 0 }],
     [1, "draft", "draft", "seedDraft", 0],
