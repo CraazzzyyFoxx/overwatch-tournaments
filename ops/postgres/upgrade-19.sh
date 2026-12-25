@@ -145,6 +145,7 @@ back_to_18() {
 cutover() {
   serves "$V18" "$OLD" || die "$DB does not run $FROM from $OLD"
   [ -e "$READY" ] && [ -s "$YML18" ] && [ -s "$YML19" ] && [ "$(files cat /d/pg_data_19/PG_VERSION)" = 19 ] || die "run prepare first"
+  sql "$DB" postgres checkpoint || die "cannot checkpoint $FROM" # else the shutdown writes it all out during the pause
   local t p f from; from=$(cat "$READY"); t=$(now)
   pause || { resume || die "PGBOUNCER DID NOT DRAIN AND DOES NOT ANSWER"; die "pgBouncer did not drain in 15 s, resumed"; }
   say "paused in $(since "$t")s"; p=$(now)
@@ -186,6 +187,7 @@ rollback() {
     postgres -c shared_buffers=512MB -c maintenance_work_mem=400MB -c max_wal_size=4GB -c work_mem=32MB -c random_page_cost=1.1 -c autovacuum=off >/dev/null || forward "cannot start the old cluster"
   ready $BACK || forward "the old cluster did not start"
   files rm -rf /d/rollback_dump && files install -d -o postgres -g postgres -m 700 /d/rollback_dump || forward "cannot prepare the dump directory"
+  sql "$DB" postgres checkpoint || forward "cannot checkpoint 19"
   say "$FROM started beside 19 in $(since "$t")s, clients still work"; t=$(now)
   pause || forward "pgBouncer did not drain"
   p=$(now); fingerprint "$DB" > "$DIR/before-rollback.txt" || forward "cannot read 19"
