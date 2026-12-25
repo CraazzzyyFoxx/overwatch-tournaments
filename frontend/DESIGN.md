@@ -581,16 +581,18 @@ system.
   320ms; reversed going back), which says which way the reader went. A pick
   in `kit/SectionNav` plays the same 320ms entrance on the content column,
   from below for a section under the open one, from above for one over it.
-- The mix match room (`app/balancer/mix/_room`) moves what the server moved,
-  through view transitions: a drafted player flies from the pool into their
+- The mix (`app/balancer/mix`) moves what the server moved, through view
+  transitions. On its page a player flies from the people list to their seat
+  when teams form, and between seats when they change (`useSeatTransition`).
+  In a lobby's room (`_room`) a drafted player flies from the pool into their
   slot, a banned or picked hero from the grid into its team's ban row or
   beside its player, and the centre hands over to the next phase (the old
   one lifts away in 180ms, the new one rises in 320ms). Only named elements
   animate; the page itself is never captured, so it stays clickable.
-  Going in from the mix page, the lobby's card (its desk, while open) grows
-  into the room in 320ms and a player on the desk flies to their side;
-  "Back to the mix" shrinks the room back into it in 260ms, and the pages
-  crossfade. The browser's own back is not animated.
+  Going in from the mix page, the lobby's card grows into the room in 320ms
+  and a player at its table flies to their side; "Back to the mix" shrinks
+  the room back into it in 260ms, and the pages crossfade. The browser's own
+  back is not animated.
 - No hover that changes size or shifts layout.
 - The one press: every `Button` sinks 1px while pressed
   (`active:[transform:translateY(1px)]`, `motion-safe` only), the same on every
@@ -735,6 +737,28 @@ nothing has happened in for two days (`isAbandoned`) is history, not "now": its
 row says it was never closed and its host closes it there. Everything open is
 read again once a minute: realtime topics are for a community's members, and a
 guest watches here too.
+
+**`/balancer/mix/<id>` is a whole evening on one screen.** In order:
+
+1. **The head**: one object's page head (§6) with the community's mark, one
+   step smaller (`text-headline`), because the page under it is a tool. A
+   host's facts are buttons into Settings, which holds everything set once an
+   evening: signup, Discord, the match rules, the lobbies, the voices, the
+   hosts, closing the mix.
+2. **Your seat** (`PickupMySeatPanel`): one line for whoever is in the mix.
+3. **The people** (`PickupLobbyPanel`): only those no lobby seats, so nobody
+   stands on the page twice. A tick is "plays the next match"; ticking never
+   re-sorts the list or moves a row, and what comes and goes with the ticks
+   (a role short, a missing rank) is said under the list. The page's one
+   solid button is here while there are no teams.
+4. **A card per lobby** (`PickupTeamsPanel`): the two teams face to face, by
+   lane or by role, and one row with the next thing to do. Its seats stand
+   empty before there are teams, so forming them moves nothing.
+5. **The history** (`MatchHistoryList`).
+
+One lobby stands beside the people; from two on, the people take the row above
+and the lobbies pair up. On a phone the reader's own lobby comes first while
+there are teams, and the people after the lobbies.
 
 `/get-workspace` is the landing for organizers. `SectionStack` sets its rhythm
 (`--section-gap`), `HeroFrame` frames its hero and closing banner. In order:

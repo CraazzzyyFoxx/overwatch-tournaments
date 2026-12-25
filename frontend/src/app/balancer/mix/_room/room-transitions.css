@@ -1,19 +1,20 @@
 /*
- * The mix room's view transitions (DESIGN.md §10, named exception): a pick flies from the pool into its slot, a hero
- * lands in a team's ban row or beside its player, and the centre hands over to the next phase. Scoped to a page that
- * renders the room; `useViewTransitionState` never starts one under reduced motion.
+ * The mix's view transitions (DESIGN.md §10, named exception). On the mix page a player flies from the people list to
+ * their seat when teams form, and between seats when they change. In a room a pick flies from the pool into its slot, a
+ * hero lands in a team's ban row or beside its player, and the centre hands over to the next phase. Scoped to the
+ * pages that render either; `useViewTransitionState` never starts one under reduced motion.
  */
 
 /* Only named elements animate: the page itself is never captured, so it stays clickable through a transition. */
-:root:has([data-mix-room]) {
+:root:has(:is([data-mix-room], [data-mix-page])) {
   view-transition-name: none;
 }
 
-:root:has([data-mix-room])::view-transition {
+:root:has(:is([data-mix-room], [data-mix-page]))::view-transition {
   pointer-events: none;
 }
 
-:root:has([data-mix-room])::view-transition-group(*) {
+:root:has(:is([data-mix-room], [data-mix-page]))::view-transition-group(*) {
   animation-duration: 320ms;
   animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -51,7 +52,7 @@
 
 /*
  * Between the mix page and a room (`room-navigation.tsx`, which sets `data-mix-nav` while it runs): both pages are
- * captured and crossfade, the lobby grows into its room (320ms) and shrinks back into its card or desk (260ms).
+ * captured and crossfade, the lobby grows into its room (320ms) and shrinks back into its card (260ms).
  * `html` outranks the room's own `:root:has()` rule above.
  */
 html[data-mix-nav]:root {
@@ -73,9 +74,9 @@ html[data-mix-nav="leave"]:root::view-transition-group(*) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:has([data-mix-room])::view-transition-group(*),
-  :root:has([data-mix-room])::view-transition-old(*),
-  :root:has([data-mix-room])::view-transition-new(*) {
+  :root:has(:is([data-mix-room], [data-mix-page]))::view-transition-group(*),
+  :root:has(:is([data-mix-room], [data-mix-page]))::view-transition-old(*),
+  :root:has(:is([data-mix-room], [data-mix-page]))::view-transition-new(*) {
     animation: none;
   }
 }

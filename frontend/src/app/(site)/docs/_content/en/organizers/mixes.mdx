@@ -13,45 +13,47 @@ A mix always belongs to one workspace: players come from its members, and the **
 1. **Name** — required, for example "Evening mix".
 2. **Starting lineup** — **No players** or **From a previous mix**.
 
-Copying a previous mix brings over the lineup, each player's role setup, the team names, the co-hosts, the number of lobbies, the lobby pins, the hero bans and how it forms teams, pick clock included. Match history is not copied and every player starts in the pool: last session's **Must play** pins and benchings are not inherited.
+Copying a previous mix brings over the lineup, each player's role setup, the team names, the co-hosts, the number of lobbies, the lobby pins, the hero bans and how it forms teams, pick clock included. Match history is not copied and every player starts ticked: last session's guaranteed seats and benchings are not inherited.
 
-The mix itself carries two settings: how its lobbies form teams (see **Captain draft** below) and its hero bans (see **Hero bans** below). The roster shape, how a lobby is split and what a win is worth belong to your account and are the same for every mix you host. They live in **Account settings → Mixes**.
+Everything set once an evening is behind **Settings** in the mix's header: signup, Discord, the match rules (hero bans and how the lobbies form teams), the number of lobbies, the voice channels, the hosts and closing the mix. Every change is saved at once. The roster shape, how a lobby is split and what a win is worth belong to your account and are the same for every mix you host. They live in **Account settings → Mixes**.
 
-## Who plays: three columns
+## Who plays: a tick
 
-Players are added with **Add players**: search the workspace roster, filter by **Everyone** or **My ranks**, and add someone new by BattleTag if needed.
+Players are added with **Add**: search the workspace roster, filter by **Everyone** or **My ranks**, and add someone new by BattleTag if needed.
 
-The lineup is then arranged by dragging players between three columns:
+Everyone no lobby seats right now stands in the **Players** card, in the order they came. The tick by a name answers one question: does this person play the next match. The whole row is the target.
 
-| Column | What it means |
+| Mark | What it means |
 | --- | --- |
-| **Must play** | A seat is guaranteed. This player is never left out of the teams. |
-| **In the pool** | In the balance. If seats run short, this is where someone is dropped from. |
-| **Benched** | Sitting out with all their settings kept — one drag brings them back. |
+| Ticked | Can be seated when teams are built. If seats run short, somebody ticked waits. |
+| Not ticked | On the bench, with all their settings kept. |
+| Pin | A **Guaranteed seat** in the next match: this player is never left out of the teams. The pin appears on a ticked player under the pointer; on a phone it is a status on the player card. |
 
-Each player has an order of roles, the first being the one they most want, plus a **Full flex** switch for "any role is fine". A role with no rank is not usable, so a strip above the columns tells you which role is short before you press Balance.
+**Tick everyone**, the double check mark, ticks everybody who is not away. A press on a name opens the player card: status, roles and ranks.
 
-A game with one role — Deadlock, VALORANT — has nothing to order: the lineup, the player card and the teams show no roles, no **Full flex** and no role strip, and every seat is that one role. Its signup settings have no **Players edit their own roles** switch either.
+Each player has an order of roles, the first being the one they most want, plus a **Full flex** switch for "any role is fine". A role with no rank is not usable, so a line under the list tells you which role is short before you build the teams.
+
+A game with one role — Deadlock, VALORANT — has nothing to order: the list, the player card and the teams show no roles and no **Full flex**, and every seat is that one role. Its signup settings have no **Players edit their own roles** switch either.
 
 ## Splitting into teams
 
-**Balance teams** splits the lineup into **two** teams. The team size comes from the roster shape in your account settings, so the number of seats is two rosters. If more people turned up, the extras are moved to **Benched** automatically, and whoever has been sitting out longest is protected first. With several lobbies nobody is benched: whoever does not fit waits for a seat in another lobby or in the next balance. An away player is never seated (see **Away**).
+**Build teams** splits the ticked players into **two** teams. The team size comes from the roster shape in your account settings, so the number of seats is two rosters. While fewer players are ticked than there are seats, the button is off and the count beside it says so. If more are ticked, the extras stay ticked under **Not playing now** and wait: the next build seats whoever has sat out longest first. An away player is never seated (see **Away**). **Rebuild** forms the teams again.
 
-One run can return several options — how many is up to your settings. The arrows by the heading page through them, and everyone watching sees the option you have open. Each option shows the rank gap between the teams and how many players sit off their first-choice role. Two players can be swapped by hand by dragging one onto the other's seat; only seats of the same role swap. Team names are edited with the pencil next to the name.
+One run can return several options — how many is up to your settings. The arrows under the teams page through them, and everyone watching sees the option you have open. Each option shows the rank gap between the teams and how many players sit off their first-choice role. Two players can be swapped by hand by dragging one onto the other's seat; only seats of the same role swap. Team names are edited with the pencil next to the name.
 
 How evenly ranks are split versus how carefully preferred roles are honoured is the **Balancing (rank balance vs role comfort)** slider in your account settings: left for even ranks, right for more players on the role they asked for. **Line importance** sits next to it, so a tank mismatch can be made to cost more than a support one.
 
 ## Captains
 
-Every team of a lineup has a captain, marked with a crown. A balance makes each team's strongest player its captain — by the rank the balancer seated them at; on a tie, the one with the lower member number. **Make captain** (the crown button next to a player of a Ready lineup) hands the crown to someone else. A swap involving a captain picks both teams' captains again, and a new balance starts over. A lineup balanced before captains existed shows its captains too, without a new balance. The crown is there whether or not you ban heroes: the captain also creates the in-game lobby.
+Every team of a lineup has a captain, marked with a crown. A balance makes each team's strongest player its captain — by the rank the balancer seated them at; on a tie, the one with the lower member number. **Make captain** hands the crown to someone else while the lobby is Ready: the crown appears on a player under the pointer, and on a phone the button is on the player card. A swap involving a captain picks both teams' captains again, and a new balance starts over. A lineup balanced before captains existed shows its captains too, without a new balance. The crown is there whether or not you ban heroes: the captain also creates the in-game lobby.
 
 ## Lobbies and rooms
 
-The **Lobbies** slider in the mix header's **⋯** menu runs the mix as one to six lobbies, **A** to **F**. Lobbies run independently: each has its own teams, its own map, its own match and its own pace — the quick one never waits for the slow one.
+The mix's **Settings** choose how many lobbies it runs, one to six, **A** to **F**. Lobbies run independently: each has its own teams, its own map, its own match and its own pace — the quick one never waits for the slow one.
 
-Every lobby, a lone one included, plays in its own room, and the mix page is the host's desk: the pool and lineup column, the settings in the header and the lobby's teams card with the options, the swaps, the crown, the map roll, the Discord post and the image copy. With one lobby that card sits right on the page. With several, the page shows one card per lobby with its stage, one line about it (how long its match or draft has run, the rating gap, or how many players it is short), the one button that stage calls for, and **Teams** and **Open room**. **Teams** unfolds that lobby's teams card under the cards (`?lobby=B` in the page's address), and **Open room** is highlighted while the lobby drafts or is in Pre-game. A card's **Balance** (**Draft** in draft mode) is greyed out, with the reason, while the lobby cannot fill its seats. **Shuffle all lobbies** above the cards splits the whole pool into evenly matched lobbies at once; it is greyed out while any match is live. Under the cards, everyone no lobby seats is listed in three groups — **Waiting**, **Away** and **Bench** — followed by the match history and the leaderboard.
+Every lobby, a lone one included, plays in its own room, and the mix page is the host's desk. At the top is the **Players** card, called **Not playing now** once there are teams: it holds only the people no lobby seats. Under it comes one card per lobby, so every lobby's teams are on screen at once: the teams face each other, by lane in Deadlock and by role in games with roles. A lone lobby stands beside the people. A card's header has the stage, the map, the lobby code, the voice channels (the headphones) and **Room**, highlighted while the lobby drafts or is in Pre-game. Under the teams is one row with the next thing to do: build, start the match, record the result. The Discord post, the image copy and cancelling the match are in the **⋯** menu. On an empty card **Build lobby A** (**Draft lobby A** in draft mode) appears once there are enough people for its seats. **Shuffle into lobbies** above the people (**Split into lobbies** in draft mode) splits everyone ticked into evenly matched lobbies at once; it is off while any match is live. The match history closes the page.
 
-Each lobby's room has its own address, for example `/balancer/mix/12/lobby/B`. Anyone with the link can watch it, signed out included — send it to that lobby's players and casters. The room is where the lobby plays: the captain draft, the hero bans and picks and the match itself run there, the draft and match chats live there, and a host finds each stage's main button there. The lineup columns, the rotation hints, the options, the swaps and the Discord post stay on the mix page, and the mix page has no chat.
+Each lobby's room has its own address, for example `/balancer/mix/12/lobby/B`. Anyone with the link can watch it, signed out included — send it to that lobby's players and casters. The room is where the lobby plays: the captain draft, the hero bans and picks and the match itself run there, the draft and match chats live there, and a host finds each stage's main button there. The people list, the rotation hints, the options, the swaps and the Discord post stay on the mix page, and the mix page has no chat.
 
 The room puts the first team on the left, the second on the right, and whatever the lobby is doing in the centre. In **Idle** a host forms the teams there with a draft or the balancer. In **Draft setup** and **Draft** the centre holds the player pool, the pick order and the clock. In **Ready** it shows the map, which a host can roll, and, in a mix with bans, who bans first; a host also gets **Start match** plus **New draft** and **Build with balancer** in draft mode or **Balance again** in balance mode. In **Pre-game** the centre holds the hero grid with its steps, and in **Live** the map, the team voice button for that lobby's players and a host's result buttons. The team columns show the captain's crown, the viewer's own seat marked **You**, away players, picked heroes and bans, and a crossed-out wifi icon by a drafting captain who has the room closed. On a phone both teams sit side by side above the centre and fold into one line. Stage changes are animated: a drafted player flies from the pool into their slot, a banned or picked hero flies to its team's ban row or beside its player, and the centre hands over to the next stage. With reduced motion turned on in the system, everything changes at once.
 
@@ -59,26 +61,26 @@ Every lobby is in one of these stages, shown on its card and at the top of its r
 
 | Stage | What it means | What comes next |
 | --- | --- | --- |
-| **Idle** | No teams yet. | **Balance** or **Draft**, on the mix page or in the room |
+| **Idle** | No teams yet. | **Build teams** or **Draft**, on the mix page or in the room |
 | **Draft setup** | The lobby's draft is prepared: captains and pool are set, the clock is not running. | **Start draft** in the room |
 | **Draft** | The captains are picking in the room. | **Ready** after the last pick, or **Cancel draft** |
 | **Ready** | A lineup is on the mix page: page the options, swap players, make a captain, roll the map. | **Start match**, on the mix page or in the room |
 | **Pre-game** | The match has started and the teams ban heroes in the room; the lineup is frozen. | **Live** once the bans are done, or **Cancel match** |
 | **Live** | The match is being played and its lineup is frozen. | Record the result on the mix page or in the room, or **Cancel match** |
 
-**Balance teams** on a lobby's lineup (**Balance** on its card) balances that lobby alone. Its candidates exclude anyone seated in another lobby, pinned to another lobby or away. A player's card (**Advanced settings**) has a **Lobby** choice — **Auto** or **Lobby A** … **Lobby F** — a pin that takes effect at the next balance. Each lineup row shows where that player is right now: the lobby letter, or **waiting**. With several lobbies the role-supply strip asks for that many times more people per role.
+**Rebuild** on a lobby's card balances that lobby alone. Its candidates exclude anyone seated in another lobby, pinned to another lobby or away. The player card has a **Lobby** choice — **Auto** or **Lobby A** … **Lobby F** — a pin that takes effect at the next balance. With several lobbies the line about short roles counts the seats of all of them.
 
 In the match history every match carries its lobby letter, and undo is offered on the newest match of **each** lobby. Lowering the number of lobbies drops the teams and pins of the lobbies that go; their recorded matches stay in the history and the leaderboard. A lobby with a live match cannot be dropped: record or cancel the match first.
 
 ## Captain draft
 
-A mix forms its lobbies' teams with the balancer or with a captain draft: pick **Balancer** or **Captain draft** in the **Teams** choice of the mix header. With a captain draft a field next to it sets the pick clock, 10 to 600 seconds (30 unless you set another); a change applies from the next draft. **Account settings → Mixes** holds a default per game (**Teams in new mixes of this game**), and a mix copied from a previous one keeps that mix's choice. In draft mode a lobby's main button is **Draft**; **Build with balancer** stays in its **⋯** menu.
+A mix forms its lobbies' teams with the balancer or with a captain draft: pick **Balancer** or **Captain draft** in the **Teams** choice of the mix's **Settings**. With a captain draft a field next to it sets the pick clock, 10 to 600 seconds (30 unless you set another); a change applies from the next draft. **Account settings → Mixes** holds a default per game (**Teams in new mixes of this game**), and a mix copied from a previous one keeps that mix's choice. In draft mode a lobby's main button is **Draft**; **Build with balancer** stays in its **⋯** menu.
 
-**Draft** takes exactly the players a balance would seat — must-play first, then whoever the rotation owes a seat, never anyone away — and makes the two strongest the captains; the weaker of them picks first. The ranks are the ones a balance uses: your book, or the effective rating when results move ranks with the **Ranker**. The lobby reads **Draft setup**, and pressing **Draft** on the mix page takes you to the lobby's room: check the captains in the **Captain of …** choices above the team columns — either can be swapped for any player of the pool, and the weaker one still picks first — and press **Start draft** in the centre. Captains pick in snake order on the clock: the captain on the clock taps a player in the pool and confirms the pick in the bar at the bottom, and the pool dims the players their team cannot seat, with the reason. When a captain's clock runs out, the first available player of their own list is picked for them, else the best fit for their team. With several lobbies, **Split pool** replaces **Shuffle all lobbies**: it splits the seated players over the lobbies by strength and opens a draft in each; like the shuffle, it waits while any match is live.
+**Draft** takes exactly the players a balance would seat — must-play first, then whoever the rotation owes a seat, never anyone away — and makes the two strongest the captains; the weaker of them picks first. The ranks are the ones a balance uses: your book, or the effective rating when results move ranks with the **Ranker**. The lobby reads **Draft setup**, and pressing **Draft** on the mix page takes you to the lobby's room: check the captains in the **Captain of …** choices above the team columns — either can be swapped for any player of the pool, and the weaker one still picks first — and press **Start draft** in the centre. Captains pick in snake order on the clock: the captain on the clock taps a player in the pool and confirms the pick in the bar at the bottom, and the pool dims the players their team cannot seat, with the reason. When a captain's clock runs out, the first available player of their own list is picked for them, else the best fit for their team. With several lobbies, **Split into lobbies** replaces **Shuffle into lobbies**: it splits the seated players over the lobbies by strength and opens a draft in each; like the shuffle, it waits while any match is live.
 
 The last pick writes the lobby's teams, with the captains crowned and the same rating gap and off-role count as a balance. From there the lobby is **Ready** as always: swap players, hand the crown, start the match. A finished draft is the lineup itself and can no longer be paused or rolled back; to redo it, press **Draft** again.
 
-While a draft runs, the rest of a host's controls sit in the **⋯ Host** menu of the room's header: **Pause** and **Resume**, **Autopick now** for the current turn, **+30 seconds** and **Roll back the last pick**; **Cancel draft** there sends the lobby back to **Idle** with no teams. While the lobby drafts, the mix page shows "Captains are drafting in the room" with **Open room** in place of its teams card. A drafting lobby's card shows its stage, and in **Draft** how long it has run since the first pick.
+While a draft runs, the rest of a host's controls sit in the **⋯ Host** menu of the room's header: **Pause** and **Resume**, **Autopick now** for the current turn, **+30 seconds** and **Roll back the last pick**; **Cancel draft** there sends the lobby back to **Idle** with no teams. While the lobby drafts, its card on the mix page says "Captains are drafting in the room" in place of the teams and shows its stage, and in **Draft** how long it has run since the first pick.
 
 If a captain steps away mid-draft, the draft pauses: hand the team to one of its picked players in its **Captain of …** choice above its column and resume — the picks made stand, and the crown moves to the new captain at once. Before the start, swap the captain for anyone in the pool. A player who steps away before being picked leaves the pool; if a role can then no longer be filled the draft pauses, and **Add a waiting player** next to the draft heading (there while the draft is in setup or paused) brings in someone no lobby seats. A picked player stepping away pauses the draft: roll back to that pick and resume. An unpicked player who comes back is in the pool again, and a return never pauses the draft. Closing the mix, lowering the number of lobbies past this one, or re-forming the lobby (**Split pool**, a new balance) ends its draft. Handing the mix to another host does not: the draft goes on with the new host's ranks, and the picks made keep theirs.
 
@@ -92,15 +94,15 @@ When there are more players than seats, the mix suggests who should sit. The rul
 2. Then whoever has the shorter run of maps played back to back.
 3. Then whoever has played the fewest matches in this mix.
 
-Players in **Must play** are outside the queue; their seat is promised. While the mix has no maps played yet, or the whole lineup fits into two teams, there are no suggestions at all — nothing fair can be invented out of an empty history.
+Pinned players are outside the queue; their seat is promised. While the mix has no maps played yet, or the whole lineup fits into two teams, there are no suggestions at all — nothing fair can be invented out of an empty history.
 
-With several lobbies the lineup column on the mix page shows the queue of the lobby whose **Teams** are open, lobby A's when none is: anyone seated in or pinned to another lobby, or away, is outside it, and a map somebody spent in another lobby — or away — counts for them as neither a game played nor a game sat out.
+With several lobbies the people list shows the queue of the first lobby with no match on: anyone seated in or pinned to another lobby, or away, is outside it, and a map somebody spent in another lobby — or away — counts for them as neither a game played nor a game sat out.
 
-**Apply rotation hints** above the lineup moves everyone into the columns the queue suggests in one press. The decision still stays yours.
+Whoever is owed a seat, and whoever should rest, has an icon by their name with the reason. **Apply rotation hints** in the people card's **⋯** menu first names who gets a seat and who rests, and once you confirm it sets the pins and clears the ticks. The decision still stays yours.
 
 ## Away
 
-A player who steps out for a break can be marked **Away** — by you on their card (**Advanced settings**, the away switch under **Status**, then **Save**) or by the player in their **Your seat** block. An away player keeps their place, roles and **Must play** mark, but no balance, lobby split or rotation seats them until they are back — the **Must play** mark waits for their return — and **Apply rotation hints** leaves them where they are. A player already in a Ready lineup stays in it with an **Away** badge, and **Start match** asks before it starts with them.
+A player who steps out for a break can be marked **Away** — by you on their card (the away switch under **Status**, then **Save**) or by the player in their **Your seat** block. An away player keeps their place, roles and pin, but no balance, lobby split or rotation seats them until they are back — the pin waits for their return — and **Apply rotation hints** leaves them where they are. A tick in the list brings them back too. A player already in a Ready lineup stays in it with an **Away** badge, and **Start match** asks before it starts with them.
 
 Away time is neutral for the rotation: a match recorded while someone is away counts for them as neither played nor sat out, the same as a match in another lobby — unless they played in it. Away never clears itself.
 
@@ -112,7 +114,7 @@ When **Start match** opens a lobby's ban room (any **Hero bans** choice but **No
 
 ## Co-hosts and handing a mix over
 
-**Manage access** opens the **Co-hosts** list. A co-host can do everything the host can: add players, balance the lineup, record results. A mix can have at most 16 co-hosts.
+**Hosts → Change** in the mix's **Settings** opens the **Co-hosts** list. A co-host can do everything the host can: add players, balance the lineup, record results. A mix can have at most 16 co-hosts.
 
 The same dialog has **Transfer host**, which hands the mix to another workspace member. That is more than a convenience: a mix balances on the host's own rank book, so after a transfer it splits by the new owner's numbers.
 
@@ -129,17 +131,17 @@ Your account settings also hold **Points per win**. When it is filled in, record
 
 ## A match: start, record, cancel
 
-The **Next map** block rolls a map: **Any** rolls from all competitive maps, or limit it to a mode or pick a map by hand. Everyone watching sees the same map. Each lobby has its own, and the roll skips the maps already played in this mix, in any lobby, while fresh ones remain. A game with a single competitive map has nothing to roll: that map is always the next one — in the block, the room, **Your seat**, the Discord lineup card and the recorded match — and there are no roll controls.
+The dice in a lobby card's header roll the next map from all competitive ones. A press on the map's name opens the rest: roll within one mode, or pick a map by hand. Everyone watching sees the same map. Each lobby has its own, and the roll skips the maps already played in this mix, in any lobby, while fresh ones remain. A game with a single competitive map has nothing to roll: that map is always the next one — in the room, on the Discord lineup card and in the recorded match — and there are no dice.
 
-Under the map sits **Lobby code**: press the pencil, paste the in-game lobby's code and save with the check mark or Enter; an empty field clears it. The room shows it too, above the centre, in every stage. Every viewer sees it with a copy button, the lobby's players in **Your seat**, and Discord on the posted lineup card. It stays between matches until you change it, and you can change it during a match; a cloned mix and a new lobby start without one.
+**Add the lobby code** in a card's **⋯** menu opens the field: paste the in-game lobby's code and save with the check mark or Enter. From then on it stands in the card's header with a pencil to change it; an empty field clears it. The room shows it too, above the centre, in every stage. Every viewer sees it with a copy button, and Discord on the posted lineup card. It stays between matches until you change it, and you can change it during a match; a cloned mix and a new lobby start without one.
 
-When the players are in the game lobby, press **Start match** on the mix page or in the room: you stay where you pressed it. The lineup on screen and the map are fixed for this match and the lobby goes **Live** — or first **Pre-game** if the mix bans heroes (see **Hero bans** below). If the lobby has both team voices picked, its players are moved into them at the same moment — only those already sitting in a voice of the mix's category; **Split** under **Voice channels** stays for a second try. If somebody seated is away, Start says so first and starts anyway once you confirm.
+When the players are in the game lobby, press **Start match** on the mix page or in the room: you stay where you pressed it. The lineup on screen and the map are fixed for this match and the lobby goes **Live** — or first **Pre-game** if the mix bans heroes (see **Hero bans** below). If the lobby has both team voices picked, its players are moved into them at the same moment — only those already sitting in a voice of the mix's category; **Split into team voices** under the headphones on the lobby card stays for a second try, with **Return to the general voice** beside it. The channels themselves are picked in the mix's **Settings**. If somebody seated is away, Start says so first and starts anyway once you confirm.
 
 From **Start match** until the result the lineup is frozen: no new balance of this lobby or of all lobbies, no paging the options, no swaps, no new captain, no new map, and the lobby cannot be dropped. Team names, roles and the rest of the pool stay editable. The card and the room show how long the match has been running; nothing ends it on its own.
 
 Once a match has started, its room has a chat for the players of both teams and for the mix's host and co-hosts. Nobody else sees it, signed in or not, so the in-game lobby code can go there.
 
-Record the result with the three buttons under the teams, on the mix page or in the room's centre — the first team's win, **Draw**, the second team's win — or from the **Record** menu on the lobby card. The match goes into the history, ranks move as before, the map is cleared for a fresh roll, the **Must play** pins of everyone who played are released — the promise covered one game, not the whole evening — and the lobby is **Ready** for its next start.
+Record the result with the three buttons under the teams, on the lobby card or in the room's centre — the first team's win, **Draw**, the second team's win. The match goes into the history, ranks move as before, the map is cleared for a fresh roll, the pins of everyone who played are released — the promise covered one game, not the whole evening — and the lobby is **Ready** for its next start.
 
 **Cancel match** throws a live match away: nothing is recorded, no rank moves, and the lineup is ready to start again. **Close mix** cancels every live match first. A match played without pressing Start is recorded with **Start match**, then the result.
 
@@ -147,7 +149,7 @@ A recorded match can be undone — it leaves the history and the ranks go back e
 
 ### Hero bans
 
-Pick **Hero bans** in the mix's header: one of the ban presets of the mix's game — Deadlock has **Two bans each, A-B-A-B**, 30 s a turn — **Side selection** for LoL, or **No bans**. A preset whose later maps ban particular players plays only its first-map bans, since every mix match is a first map. Everyone else sees the choice in the header, read-only. **Account settings → Mixes** holds a default per game (**Hero bans in new mixes of this game**): every new mix of that game starts with it, and a mix copied from a previous one keeps that mix's bans. A change applies from the next **Start match**; a match already started keeps the bans it started with.
+Pick **Hero bans** in the mix's **Settings**: one of the ban presets of the mix's game — Deadlock has **Two bans each, A-B-A-B**, 30 s a turn — **Side selection** for LoL, or **No bans**. A preset whose later maps ban particular players plays only its first-map bans, since every mix match is a first map. Everyone else sees the choice in the header, read-only. **Account settings → Mixes** holds a default per game (**Hero bans in new mixes of this game**): every new mix of that game starts with it, and a mix copied from a previous one keeps that mix's bans. A change applies from the next **Start match**; a match already started keeps the bans it started with.
 
 With bans, **Start match** first names the team that bans first and lets you swap it (**Swap who bans first**): the team that lost this lobby's last match when the same two teams meet again, otherwise — or after a draw — the team with the lower average rating. The lobby then goes **Pre-game**: the room's centre shows the hero grid and the steps, and each team's captain (the crown) bans on their team's turn, confirming in the bar at the bottom; the ban lands under the team's name. With **Side selection** that team picks its side instead. A turn whose clock runs out is filled at random. A host answers for the team on the clock from the same bar. The **⋯ Host** menu pauses the clock (**Pause**, **Resume**) and adds **+30 seconds**, and **Ban controls** unfolds the rest under the grid: a turn or a blind ban for an absent captain, **Reopen step**, the choice of who bans first, starting the bans over (**Reset session**) and dropping them (**Cancel session**). Meanwhile the mix page shows the frozen lineup with "Hero bans and picks are on in the room" and **Open room**. When the bans are done or dropped, the lobby goes **Live**; **Cancel match** works in Pre-game too.
 
@@ -159,9 +161,9 @@ Three presets pick heroes as well as banning them — for a game with no draft o
 
 A hero is unique in the match: once someone takes it, nobody else can, on either team. Players pick for themselves; a captain may pick for any player of their team, and you for anyone: tap the player's row in their team's column, then the hero. A pick whose clock runs out takes a random hero that player may play — when several players run out together, each still gets a different one. The assignment board saves each choice as the captain (or you, for their team) makes it, so a refresh keeps it; a choice that would leave a player with no hero is refused. **Lock assignment** ends the team's turn. If the clock runs out first, the saved choices that still fit stay and the rest are handed out at random.
 
-Two choices next to **Hero bans** in the mix header set who picks, for a preset with players' picks; both apply from the next **Start match**, and a copy of the mix keeps them. **Pick order**, for a preset that picks one player at a time: **By lineup** gives each turn to the team's next player in order; **Free** gives it to whichever player of the team still without a hero the picker chooses — tap their row, then the hero. A free turn whose clock runs out goes to the first of them in lineup order. **Who picks heroes**: **Players and captain**, as above, or **Captains only** — the team's captain (and you) picks for every player of the team; a team whose lineup has no captain still picks for itself.
+Two choices next to **Hero bans** in the mix's **Settings** set who picks, for a preset with players' picks; both apply from the next **Start match**, and a copy of the mix keeps them. **Pick order**, for a preset that picks one player at a time: **By lineup** gives each turn to the team's next player in order; **Free** gives it to whichever player of the team still without a hero the picker chooses — tap their row, then the hero. A free turn whose clock runs out goes to the first of them in lineup order. **Who picks heroes**: **Players and captain**, as above, or **Captains only** — the team's captain (and you) picks for every player of the team; a team whose lineup has no captain still picks for itself.
 
-Turn on **Fearless** next to **Hero bans** in the mix header: from the next **Start match**, a player cannot pick a hero they were recorded on earlier in this mix, in any lobby — teams reshuffle, so it follows the player — and a captain cannot assign them one. With **Draft: captains pick, then assign** a captain picks only heroes the team can still hand out. A room reads Fearless when it opens; undoing a recorded match gives its heroes back from the next start. Fearless counts only picks made on the site, so it does nothing without a pick preset. A copy of this mix keeps the switch; it has no default in account settings. Everyone else sees **Fearless** in the header while it is on.
+Turn on **Fearless** next to **Hero bans** in the mix's **Settings**: from the next **Start match**, a player cannot pick a hero they were recorded on earlier in this mix, in any lobby — teams reshuffle, so it follows the player — and a captain cannot assign them one. With **Draft: captains pick, then assign** a captain picks only heroes the team can still hand out. A room reads Fearless when it opens; undoing a recorded match gives its heroes back from the next start. Fearless counts only picks made on the site, so it does nothing without a pick preset. A copy of this mix keeps the switch; it has no default in account settings. Everyone else sees **Fearless** in the header while it is on.
 
 The room names the player on each pick step and, once the match is **Live**, shows every player's hero; the match history lists them too.
 
@@ -205,7 +207,7 @@ deadlock-api limits how many matches a site without an API key may fetch, so an 
 | **Completed** | The mix is closed and accepts no more changes. |
 | **Cancelled** | The mix was stopped; its results stay in the history. |
 
-**Close mix** moves a mix to the completed state.
+**Close mix** at the bottom of **Settings** moves a mix to the completed state.
 
 <Callout type="warning">
 **Close mix** stops further balancing, roster edits and result recording. Matches already recorded stay recorded, but this cannot be undone from the mix page.
@@ -224,14 +226,14 @@ Deleting a mix erases it completely and is available only to a workspace admin. 
 | Problem | What to do |
 | --- | --- |
 | No **Create mix** button | You need the **Host** role in this workspace — or the wrong community is selected. |
-| The split will not run | Someone in the lineup has no ranked role at all. Set a rank on their card or move them to **Benched**. |
-| A role is short | The strip above the columns names the short role. Give someone that role or invite more players. |
+| The split will not run | Someone in the lineup has no ranked role at all. Set a rank on their card or untick them. |
+| A role is short | The line under the people list names the short role. Give someone that role or invite more players. |
 | Too many players end up off-role | Move the **Balancing (rank balance vs role comfort)** slider right in your account settings and balance again. |
 | The wrong result was recorded | Undo the last match of its lobby and record the right one. Earlier matches cannot be undone. |
 | There are no result buttons | The match has not been started: press **Start match** first. |
 | A swap, a balance or a new map is refused | The lobby's match is live and its lineup is frozen. Record the result or **Cancel match**. |
 | Somebody went for a break | Mark them **Away** on their card; they are skipped until they come back. |
-| Someone always sits out | Press **Apply rotation hints** — the queue is built from who has waited longest. |
+| Someone always sits out | Press **Apply rotation hints** in the people card's **⋯** menu — the queue is built from who has waited longest. |
 | The lobby stays in **Pre-game** and the room never shows the hero grid | The ban room did not open. Press **Cancel match** and start again. |
 | A log uploaded but there are no statistics and the row says **Log failed to bind** | The log did not match the match's lineup — it went to the wrong lobby, for example. Upload it from the right match's history row. |
 | The statistics are gone after a match was undone | That is by design. Record the match again and upload the same log from its history row. |

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { formatterFor } from "@/lib/datetime/formatter";
 import type { CustomGame, CustomGameListItem, CustomGameLobby, CustomGamePlayer } from "@/services/custom-game.service";
+import type { CatalogEntityRead } from "@/types/catalog.types";
 
-import { byUrgency, isAbandoned, lobbyViews, mixDay, playDays } from "./mix-activity";
+import { byUrgency, isAbandoned, lobbyViews, mixDay, mixPicture, playDays } from "./mix-activity";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const ago = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
@@ -34,6 +35,31 @@ function mix(overrides: Partial<CustomGameListItem> = {}): CustomGameListItem {
     ...overrides
   } as CustomGameListItem;
 }
+
+describe("a mix's picture", () => {
+  const map = (id: number, image_path: string | null) => ({ id, image_path, parent: null }) as CatalogEntityRead;
+  const catalog = [map(1, "busan.webp"), map(2, "ilios.webp"), map(3, null)];
+
+  it("is the map it is on, else the last one it played", () => {
+    expect(mixPicture(7, 2, "nepal.webp", catalog)).toBe("ilios.webp");
+    expect(mixPicture(7, null, "nepal.webp", catalog)).toBe("nepal.webp");
+    // The map it is on has no still of its own.
+    expect(mixPicture(7, 3, "nepal.webp", catalog)).toBe("nepal.webp");
+  });
+
+  it("is a still that stays the same for the mix before anything is played", () => {
+    const still = mixPicture(7, null, null, catalog);
+    expect(["busan.webp", "ilios.webp"]).toContain(still);
+    expect(mixPicture(7, null, null, [...catalog].reverse())).toBe(still);
+    expect(mixPicture(7, null, null, [])).toBeNull();
+  });
+
+  it("waits for the catalogue only when it needs it", () => {
+    expect(mixPicture(7, 2, "nepal.webp", undefined)).toBeUndefined();
+    expect(mixPicture(7, null, null, undefined)).toBeUndefined();
+    expect(mixPicture(7, null, "nepal.webp", undefined)).toBe("nepal.webp");
+  });
+});
 
 describe("a mix its host never closed", () => {
   it("is one nothing has happened in for two days, by its last result, balance or creation", () => {

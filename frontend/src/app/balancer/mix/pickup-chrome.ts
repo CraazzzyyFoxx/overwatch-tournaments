@@ -42,32 +42,18 @@ export const LINKABLE_BLOCKERS: Record<string, true> = {
   player_not_linked: true,
 };
 
-/** The "Away" chip: on a seat, a lineup row and the player's own panel. */
+/** "Away" beside a name on the mix page: a word, not a chip, in the one colour that asks a host to look. */
+export const AWAY_TEXT_CLASS = "shrink-0 text-label text-[color:var(--aqt-amber)]";
+
+/** The "Away" chip of a room's team column. */
 export const AWAY_CHIP_CLASS =
   "shrink-0 rounded-[4px] border border-[color:color-mix(in_srgb,var(--aqt-amber)_35%,transparent)] px-1.5 py-0.5 text-label font-semibold uppercase tracking-label text-[color:var(--aqt-amber)]";
 
-/**
- * The recurring chrome of the mix surface, named once.
- *
- * The mix screen, the fullscreen lobby board, the player pool and the player
- * sheet all repeat the same shapes — a mono metric pill and a card head.
- * Inlining them meant a density or tracking change was eight
- * edits in five files, and they had already drifted by a pixel in two places.
- */
-
-/** Same voice one step tighter, for a caption that sits beside a label. */
+/** The smallest voice of the mix surface, for a caption that sits beside a label. */
 export const CAPTION_CLASS = "text-label tabular-nums text-[color:var(--aqt-fg-dim)]";
 
 /** The one card title of the mix surface: display face, mixed case (DESIGN §3 `text-heading`). */
 export const CARD_TITLE_CLASS = "font-display text-heading font-semibold text-[color:var(--aqt-fg)]";
-
-/** A read-only stat: pill, hairline border, tabular mono. Tone comes from the caller. */
-export const METRIC_PILL_CLASS =
-  "flex h-7 items-center gap-1.5 rounded-full border px-2.5 text-label font-semibold tabular-nums tracking-[0.06em]";
-
-/** Neutral metric tone — the default for a number that carries no verdict. */
-export const METRIC_NEUTRAL_CLASS =
-  "border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-2)] text-[color:var(--aqt-fg-muted)]";
 
 /**
  * Team accents. Index is the 0-based team position, matching the design's

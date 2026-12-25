@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import { useTranslations } from "next-intl";
 
@@ -14,7 +14,6 @@ import { formatRelative } from "@/components/kit/format-time";
 import { LogUploadDialog } from "@/components/logs/LogUploadDialog";
 import MatchStatsDialog from "@/components/match/MatchStatsDialog";
 import { MatchImport } from "@/components/pick-ban/MatchImport";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Dialog,
@@ -43,6 +42,7 @@ export function MatchHistoryList({
   onUndoMatch,
   discipline,
   standalone = false,
+  showMap = true,
   className,
   logUpload = null
 }: Readonly<{
@@ -53,8 +53,13 @@ export function MatchHistoryList({
   onUndoMatch?: (matchId: number) => void;
   /** The mix's game, whose heroes name the bans. */
   discipline: string | null;
-  /** Its own card (the several-lobby overview): a card title. Default: an eyebrow, a section under the matchup. */
+  /**
+   * Its own card on the mix page: a card title over one-line rows, side by side where they fit. Default: an eyebrow, a
+   * section under the room's matchup.
+   */
   standalone?: boolean;
+  /** `false` for a game with one competitive map: every row would say the same. */
+  showMap?: boolean;
   /** The caller separates it from what comes before (a hairline), since only the caller knows whether anything does. */
   className?: string;
   /** Present when the viewer may file a log under a round (host or `log.create`): each row then offers an upload. */
@@ -91,11 +96,19 @@ export function MatchHistoryList({
           {t("title")}
         </Eyebrow>
       )}
-      <ul className="flex flex-col divide-y divide-[color:var(--aqt-border)]">
+      <ul
+        className={
+          standalone
+            ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,31rem),1fr))] items-start gap-x-8"
+            : "flex flex-col divide-y divide-[color:var(--aqt-border)]"
+        }
+      >
         {matches.map((match) => (
           <MatchHistoryRow
             key={match.id}
             match={match}
+            inline={standalone}
+            showMap={showMap}
             showLobby={showLobby}
             canUndo={newestPerLobby.has(match.id) && canWrite && onUndoMatch != null}
             undoing={undoingMatchId === match.id}
@@ -111,6 +124,8 @@ export function MatchHistoryList({
 
 function MatchHistoryRow({
   match,
+  inline,
+  showMap,
   showLobby,
   canUndo,
   undoing,
@@ -119,6 +134,9 @@ function MatchHistoryRow({
   logUpload
 }: Readonly<{
   match: CustomGameMatch;
+  /** Result and when on one line, the actions as icons. */
+  inline: boolean;
+  showMap: boolean;
   /** More than one lobby now, or one past the first somewhere in the log: say which one played it. */
   showLobby: boolean;
   canUndo: boolean;
@@ -132,38 +150,34 @@ function MatchHistoryRow({
   const tRoom = useTranslations("mixes.room");
   const format = useFormatter();
   const [first, second] = match.teams;
-  const firstAccent = teamAccent(0);
-  const secondAccent = teamAccent(1);
-  const lobbyAccent = teamAccent(match.lobby_index);
   const letter = lobbyLetter(match.lobby_index);
   const [undoOpen, setUndoOpen] = useState(false);
 
   return (
-    <li className="flex items-center gap-3 py-2">
+    <li className={cn("flex min-w-0 items-center gap-3", inline ? "min-h-11 py-1" : "py-2")}>
       {showLobby ? (
         <IconTooltip label={t("tab", { letter })} className="shrink-0">
+          {/* No colour: teal and amber are the two teams, a lobby is only its letter. */}
           <span
             data-testid="match-lobby"
             aria-hidden="true"
-            className={cn(
-              "flex size-5 items-center justify-center rounded font-display text-label font-extrabold",
-              lobbyAccent.bar,
-              "text-[color:var(--aqt-bg)]"
-            )}
+            className="flex size-5 items-center justify-center rounded bg-[color:var(--aqt-overlay-4)] font-display text-label font-bold text-[color:var(--aqt-fg)]"
           >
             {letter}
           </span>
         </IconTooltip>
       ) : null}
-      <CatalogEntityImage
-        entity={{ name: match.map_name ?? "", image_path: match.map_image_path ?? null }}
-        size={32}
-        shape="wide"
-        decorative
-      />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-1.5 text-caption font-semibold leading-tight">
-          <StatusDot className={cn("inline-block", firstAccent.bar)} />
+      {showMap ? (
+        <CatalogEntityImage
+          entity={{ name: match.map_name ?? "", image_path: match.map_image_path ?? null }}
+          size={32}
+          shape="wide"
+          decorative
+        />
+      ) : null}
+      <div className={cn("min-w-0 flex-1", inline && "flex flex-wrap items-center gap-x-3 gap-y-0.5")}>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-caption font-semibold leading-tight">
+          {inline ? null : <StatusDot className={cn("inline-block", teamAccent(0).bar)} />}
           <span
             className={cn(
               "truncate",
@@ -183,30 +197,54 @@ function MatchHistoryRow({
           >
             {second?.name}
           </span>
-          <StatusDot className={cn("inline-block", secondAccent.bar)} />
+          {inline ? null : <StatusDot className={cn("inline-block", teamAccent(1).bar)} />}
         </div>
-        <div className="mt-0.5 flex items-center gap-1.5 truncate text-label text-[color:var(--aqt-fg-dim)]">
-          <span className="truncate">{match.map_name ?? tRoom("noMap")}</span>
-          <span aria-hidden="true">&middot;</span>
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-1.5 truncate text-label text-[color:var(--aqt-fg-dim)]",
+            inline ? "ml-auto max-sm:ml-0 max-sm:w-full" : "mt-0.5"
+          )}
+        >
+          {showMap ? (
+            <>
+              <span className="truncate">{match.map_name ?? tRoom("noMap")}</span>
+              <span aria-hidden="true">&middot;</span>
+            </>
+          ) : null}
           <span className="shrink-0">{formatRelative(format, match.recorded_at)}</span>
+          {match.stats_match_id == null && match.log_state != null ? (
+            <>
+              <span aria-hidden="true">&middot;</span>
+              <span className={cn("shrink-0", match.log_state === "failed" && "text-[color:var(--aqt-rose-text)]")}>
+                {tHistory(match.log_state === "failed" ? "logFailed" : "logProcessing")}
+              </span>
+            </>
+          ) : null}
         </div>
-        {match.bans.length > 0 ? <HeroBanStrip bans={match.bans} heroById={heroById} className="mt-1" /> : null}
-        {match.picks.length > 0 ? <HeroPickList picks={match.picks} heroById={heroById} className="mt-1" /> : null}
+        {inline ? (
+          <HeroLine match={match} heroById={heroById} />
+        ) : (
+          <>
+            {match.bans.length > 0 ? <HeroBanStrip bans={match.bans} heroById={heroById} /> : null}
+            {match.picks.length > 0 ? <HeroPickList picks={match.picks} heroById={heroById} /> : null}
+          </>
+        )}
       </div>
-      {match.stats_match_id == null && match.log_state != null ? (
-        <Badge shape="pill" tone={match.log_state === "failed" ? "danger" : "info"} className="shrink-0">
-          {tHistory(match.log_state === "failed" ? "logFailed" : "logProcessing")}
-        </Badge>
-      ) : null}
       {match.stats_match_id != null ? (
         // A mix match lives only inside its mix: no `/matches/{id}` page to link to.
         <MatchStatsDialog
           matchId={match.stats_match_id}
           showMatchLink={false}
           trigger={
-            <Button type="button" variant="ghost" size="sm" aria-label={tHistory("statistics")}>
+            <Button
+              type="button"
+              variant="ghost"
+              size={inline ? "icon-sm" : "sm"}
+              aria-label={tHistory("statistics")}
+              title={inline ? tHistory("statistics") : undefined}
+            >
               <BarChart3 aria-hidden="true" />
-              <span className="hidden md:inline">{tHistory("statistics")}</span>
+              {inline ? null : <span className="hidden md:inline">{tHistory("statistics")}</span>}
             </Button>
           }
         />
@@ -292,19 +330,82 @@ function MatchHistoryRow({
   );
 }
 
+/**
+ * A round's heroes on one line of portraits: each team's picks in the order the teams are named, then the bans. The
+ * picks are a button onto the same with names, so who played whom takes no hover to read.
+ */
+function HeroLine({
+  match,
+  heroById
+}: Readonly<{ match: CustomGameMatch; heroById: Map<number, CatalogEntityRead> }>) {
+  const t = useTranslations("mixes.lobbies");
+  const tHistory = useTranslations("mixes.matchHistory");
+  const [named, setNamed] = useState(false);
+  if (match.picks.length === 0 && match.bans.length === 0) return null;
+  const portrait = (itemId: number, player?: string) => {
+    const hero = heroById.get(itemId);
+    const name = hero?.name ?? `#${itemId}`;
+    return (
+      <CatalogEntityImage
+        entity={{ name, image_path: hero?.image_path ?? null }}
+        size={20}
+        title={player ? `${name}, ${player}` : name}
+      />
+    );
+  };
+  return (
+    <div className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 text-label text-[color:var(--aqt-fg-dim)]">
+      {match.picks.length > 0 ? (
+        <Button
+          type="button"
+          variant="link"
+          size="inline"
+          aria-label={tHistory("heroes")}
+          aria-expanded={named}
+          onClick={() => setNamed(!named)}
+          className="flex-wrap justify-start gap-x-4 gap-y-1"
+        >
+          {match.teams.map((team) => (
+            <span key={team.slot} className="flex gap-0.5 empty:hidden">
+              {match.picks
+                .filter((pick) => pick.slot === team.slot)
+                .map((pick) => (
+                  <Fragment key={`${pick.item_id}-${pick.name}`}>{portrait(pick.item_id, pick.name)}</Fragment>
+                ))}
+            </span>
+          ))}
+        </Button>
+      ) : null}
+      {match.bans.length > 0 ? (
+        <div className="flex items-center gap-1.5">
+          {t("bans")}
+          <ul aria-label={t("bans")} className="flex gap-0.5 opacity-60 grayscale">
+            {match.bans.map((ban, index) => (
+              <li key={`${ban.item_id}-${index}`}>{portrait(ban.item_id)}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {named ? (
+        <div className="w-full">
+          <HeroPickList picks={match.picks} heroById={heroById} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /** Hero bans in the order they were made, each behind its team's dot. */
 function HeroBanStrip({
   bans,
-  heroById,
-  className
+  heroById
 }: Readonly<{
   bans: CustomGameMatch["bans"];
   heroById: Map<number, CatalogEntityRead>;
-  className?: string;
 }>) {
   const t = useTranslations("mixes.lobbies");
   return (
-    <div className={cn("flex flex-wrap items-center gap-1", className)} aria-label={t("bans")}>
+    <div className="mt-1 flex flex-wrap items-center gap-1" aria-label={t("bans")}>
       {bans.map((ban, index) => {
         const hero = heroById.get(ban.item_id);
         return (
@@ -324,16 +425,14 @@ function HeroBanStrip({
 /** Each player's hero, behind their team's dot (spec §11.6 R4-11). */
 function HeroPickList({
   picks,
-  heroById,
-  className
+  heroById
 }: Readonly<{
   picks: { slot: number; name: string; item_id: number }[];
   heroById: Map<number, CatalogEntityRead>;
-  className?: string;
 }>) {
   const t = useTranslations("mixes.lobbies");
   return (
-    <ul className={cn("flex flex-wrap items-center gap-x-3 gap-y-1", className)} aria-label={t("picks")}>
+    <ul className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1" aria-label={t("picks")}>
       {picks.map((pick) => {
         const hero = heroById.get(pick.item_id);
         return (

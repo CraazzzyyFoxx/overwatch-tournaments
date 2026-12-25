@@ -1,45 +1,69 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { DndContext, DragOverlay, type DragEndEvent, type DragStartEvent } from "@dnd-kit/core";
 
 import { teamAccent } from "@/app/balancer/mix/pickup-chrome";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
+import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { InlineEditText } from "@/components/kit/InlineEditText";
+import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
 import { useDragSensors } from "@/hooks/useDragSensors";
+import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { cn } from "@/lib/utils";
 
-import type { MixOwner, PickupSeat, PickupTeam, PickupVariant } from "../pickup-lineup";
-import { SeatDragPreview, SeatRow, type ActiveSeatDrag } from "./SeatRow";
-import { VariantMetrics } from "./VariantMetrics";
+import type { MatchupGroup, MixOwner } from "../pickup-lineup";
+import { EmptySeat, SeatDragPreview, SeatRow, type ActiveSeatDrag } from "./SeatRow";
 
+/** Team, seam, team. The seam names the lane or the role both sides fill; on a narrow card it keeps only the mark. */
+const TABLE_CLASS =
+  "grid grid-cols-[minmax(0,1fr)_3.5rem_minmax(0,1fr)] @max-md/lobby:grid-cols-[minmax(0,1fr)_1.75rem_minmax(0,1fr)]";
+
+type VariantViewTeam = { name: string; averageRank: number | null };
+
+/**
+ * A lobby's two teams face to face: each row is a pair of opponents, by lane or by role, so "who plays whom" is read
+ * off the table and not looked up in two lists. Before the lobby has teams the same table shows its free seats, and
+ * forming them moves nothing. The card around it (`PickupTeamsPanel`) is its frame and its container (`lobby`).
+ */
 export function VariantView({
-  variant,
+  teams,
+  groups,
   owner,
   canWrite,
   capturing,
   onRenameTeam,
   onSwapSeats,
   awayUuids,
-  onMakeCaptain
+  myUuid = null,
+  onMakeCaptain,
+  openableUuids,
+  onOpenPlayer
 }: Readonly<{
-  variant: PickupVariant;
+  teams: readonly [VariantViewTeam, VariantViewTeam];
+  groups: readonly MatchupGroup[];
   /** The mix owner's game: names, glyphs and the grid of every seat. */
   owner: MixOwner;
   canWrite: boolean;
-  /** A screenshot is being taken: the rename pencils drop out so the card exports as a plain matchup. */
+  /** A screenshot is being taken: every control drops out so the card exports as a plain matchup. */
   capturing: boolean;
   onRenameTeam?: (teamIndex: number, name: string) => void | Promise<unknown>;
   /** Omitted -- seats render without drag handles, matching a `canWrite=false` viewer. */
   onSwapSeats?: (firstUuid: string, secondUuid: string) => void | Promise<unknown>;
-  /** Seats whose player stepped away, badged (spec §7.4). */
+  /** Seats whose player stepped away, marked (spec §7.4). */
   awayUuids?: ReadonlySet<string>;
+  /** The viewer's own seat. */
+  myUuid?: string | null;
   /** Omitted -- no "Make captain" on any seat. */
   onMakeCaptain?: (uuid: string) => void;
+  /** Whose names open a sheet: a seat outlives its player's place in the mix, and then there is none to open. */
+  openableUuids?: ReadonlySet<string>;
+  /** Omitted -- names are plain text. */
+  onOpenPlayer?: (uuid: string) => void;
 }>) {
-  const twoTeams = variant.teams.length === 2;
+  const t = useTranslations("mixes.teams");
+  const slotLabel = useSlotLabel(owner.ontology);
   const canDrag = canWrite && onSwapSeats != null;
   const [activeDrag, setActiveDrag] = useState<ActiveSeatDrag | null>(null);
   // A plain click on a seat must stay a click, so the drag waits for the house
@@ -59,198 +83,134 @@ export function VariantView({
     void onSwapSeats(firstUuid, secondUuid);
   };
 
+  const side = (group: MatchupGroup, teamIndex: 0 | 1, label: string | null) => (
+    <ul aria-label={[teams[teamIndex].name, label].filter(Boolean).join(", ")} className="min-w-0">
+      {Array.from({ length: group.size }, (_, row) => {
+        const seat = group.sides[teamIndex][row];
+        if (seat == null) return <EmptySeat key={`free-${row}`} />;
+        return (
+          <SeatRow
+            key={`${seat.uuid}:${seat.role}`}
+            seat={seat}
+            owner={owner}
+            teamIndex={teamIndex}
+            canDrag={canDrag}
+            activeDrag={activeDrag}
+            away={awayUuids?.has(seat.uuid) ?? false}
+            mine={seat.uuid === myUuid}
+            onOpen={
+              onOpenPlayer && !capturing && openableUuids?.has(seat.uuid) ? () => onOpenPlayer(seat.uuid) : undefined
+            }
+            onMakeCaptain={
+              onMakeCaptain && !capturing && !seat.isCaptain ? () => onMakeCaptain(seat.uuid) : undefined
+            }
+          />
+        );
+      })}
+    </ul>
+  );
+
   return (
-    // One block with a divider column, not two cards: the matchup is a single
-    // object, and a gap between two boxes read as two unrelated rosters. The
-    // verdict pills live inside it too, centred over the seam between the
-    // teams and above their rosters. The lobby card around it is the frame.
-    // Who the option left out is not repeated here: the lineup column already
-    // marks them benched.
-    <div>
-      <div className="flex flex-wrap items-center justify-center gap-1.5 border-b border-[color:var(--aqt-border)] px-4 py-2.5">
-        <VariantMetrics variant={variant} />
+    <DndContext
+      sensors={sensors}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+      onDragCancel={() => setActiveDrag(null)}
+    >
+      <div className={cn(TABLE_CLASS, "px-4 pb-1.5 pt-2.5")}>
+        <TeamHead
+          team={teams[0]}
+          teamIndex={0}
+          // Withheld during capture, so the image carries no pencil.
+          onRename={canWrite && !capturing ? onRenameTeam : undefined}
+        />
+        <span aria-hidden="true" />
+        <TeamHead team={teams[1]} teamIndex={1} onRename={canWrite && !capturing ? onRenameTeam : undefined} />
       </div>
-      <DndContext
-        sensors={sensors}
-        onDragStart={handleDragStart}
-        onDragEnd={handleDragEnd}
-        onDragCancel={() => setActiveDrag(null)}
-      >
-        <div className={cn("flex items-stretch", twoTeams ? "flex-col lg:flex-row" : "flex-col")}>
-          {variant.teams.map((team, teamIndex) => (
-            <TeamColumnAndDivider
-              key={team.id}
-              team={team}
-              owner={owner}
-              teamIndex={teamIndex}
-              lanes={variant.lanes?.[teamIndex]}
-              showDivider={twoTeams && teamIndex === 0}
-              canWrite={canWrite}
-              // The pencil is a 28px square on the 28px title line, so
-              // withholding it during capture leaves no hole in the image.
-              onRenameTeam={capturing ? undefined : onRenameTeam}
-              canDrag={canDrag}
-              activeDrag={activeDrag}
-              awayUuids={awayUuids}
-              // The screenshot carries no buttons.
-              onMakeCaptain={capturing ? undefined : onMakeCaptain}
-            />
-          ))}
-        </div>
-        {/* Follows the pointer instead of the seat teleporting under it --
-              without this dnd-kit still swaps correctly, it just looks broken
-              mid-drag (the dragged row snaps back until drop). */}
-        <DragOverlay>{activeDrag ? <SeatDragPreview seat={activeDrag.seat} owner={owner} /> : null}</DragOverlay>
-      </DndContext>
-    </div>
+      <div className="px-2 pb-2">
+        {groups.map((group, index) => {
+          const label =
+            group.lane != null
+              ? t("lane", { number: group.lane })
+              : group.role != null
+                ? slotLabel(group.role)
+                : null;
+          return (
+            <div
+              key={group.key}
+              // The rule takes back the pixel it adds: however the seats are grouped, the table keeps its height.
+              className={cn(TABLE_CLASS, index > 0 && "-mt-px border-t border-[color:var(--aqt-overlay-border)]")}
+            >
+              {side(group, 0, label)}
+              <span className="flex items-center justify-center text-label text-[color:var(--aqt-fg-faint)]">
+                {group.role != null ? (
+                  <IconTooltip label={label ?? group.role}>
+                    <PlayerRoleIcon role={group.role} ontology={owner.ontology} size={18} decorative />
+                  </IconTooltip>
+                ) : label != null ? (
+                  <>
+                    <span aria-hidden="true" className="whitespace-nowrap @max-md/lobby:hidden">
+                      {label}
+                    </span>
+                    <span aria-hidden="true" className="hidden @max-md/lobby:inline">
+                      {group.lane}
+                    </span>
+                  </>
+                ) : null}
+              </span>
+              {side(group, 1, label)}
+            </div>
+          );
+        })}
+      </div>
+      {/* Follows the pointer instead of the seat teleporting under it -- without this dnd-kit still swaps correctly,
+          it just looks broken mid-drag (the dragged row snaps back until drop). */}
+      <DragOverlay>{activeDrag ? <SeatDragPreview seat={activeDrag.seat} owner={owner} /> : null}</DragOverlay>
+    </DndContext>
   );
 }
 
-function TeamColumnAndDivider({
+function TeamHead({
   team,
-  owner,
   teamIndex,
-  showDivider,
-  canWrite,
-  onRenameTeam,
-  canDrag,
-  activeDrag,
-  awayUuids,
-  onMakeCaptain,
-  lanes
+  onRename
 }: Readonly<{
-  team: PickupTeam;
-  lanes?: string[][];
-  owner: MixOwner;
-  teamIndex: number;
-  showDivider: boolean;
-  canWrite: boolean;
-  onRenameTeam?: (teamIndex: number, name: string) => void | Promise<unknown>;
-  canDrag: boolean;
-  activeDrag: ActiveSeatDrag | null;
-  awayUuids?: ReadonlySet<string>;
-  onMakeCaptain?: (uuid: string) => void;
-}>) {
-  return (
-    <>
-      <TeamColumn
-        team={team}
-        owner={owner}
-        teamIndex={teamIndex}
-        canWrite={canWrite}
-        onRenameTeam={onRenameTeam}
-        canDrag={canDrag}
-        awayUuids={awayUuids}
-        onMakeCaptain={onMakeCaptain}
-        lanes={lanes}
-        activeDrag={activeDrag}
-      />
-      {showDivider ? (
-        <div
-          aria-hidden="true"
-          className="flex shrink-0 items-center justify-center border-y border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] py-2 lg:w-16 lg:border-x lg:border-y-0 lg:py-0"
-        >
-          <span className="font-display text-ui font-bold tracking-label text-[color:var(--aqt-fg-faint)]">
-            VS
-          </span>
-        </div>
-      ) : null}
-    </>
-  );
-}
-
-function TeamColumn({
-  team,
-  owner,
-  teamIndex,
-  canWrite,
-  onRenameTeam,
-  canDrag,
-  activeDrag,
-  awayUuids,
-  onMakeCaptain,
-  lanes
-}: Readonly<{
-  team: PickupTeam;
-  lanes?: string[][];
-  owner: MixOwner;
-  teamIndex: number;
-  canWrite: boolean;
-  onRenameTeam?: (teamIndex: number, name: string) => void | Promise<unknown>;
-  canDrag: boolean;
-  activeDrag: ActiveSeatDrag | null;
-  awayUuids?: ReadonlySet<string>;
-  onMakeCaptain?: (uuid: string) => void;
+  team: VariantViewTeam;
+  teamIndex: 0 | 1;
+  onRename?: (teamIndex: number, name: string) => void | Promise<unknown>;
 }>) {
   const t = useTranslations("mixes.teams");
-  const accent = teamAccent(teamIndex);
-
+  const mirrored = teamIndex === 1;
   return (
-    <section className="min-w-0 flex-1 px-4 pb-4 pt-4">
-      <header className="flex items-baseline gap-2.5 border-b border-[color:var(--aqt-border)] pb-3">
-        <span aria-hidden="true" className={cn("h-4 w-[3px] shrink-0 rounded-sm", accent.bar)} />
+    <div className={cn("flex min-h-7 min-w-0 items-center gap-2", mirrored && "flex-row-reverse")}>
+      <span
+        aria-hidden="true"
+        className={cn("h-3.5 w-[3px] shrink-0 rounded-sm", teamAccent(teamIndex).bar)}
+      />
+      <h3 className="min-w-0">
         <InlineEditText
+          quiet
           value={team.name}
           label={t("teamName")}
-          canEdit={canWrite && onRenameTeam != null}
-          onSave={(next) => onRenameTeam?.(teamIndex, next)}
-          textClassName="truncate font-display text-heading font-bold text-[color:var(--aqt-fg)]"
+          canEdit={onRename != null}
+          onSave={(next) => onRename?.(teamIndex, next)}
+          className={mirrored ? "flex-row-reverse" : undefined}
+          textClassName="font-display text-ui font-bold text-[color:var(--aqt-fg)]"
         />
-        <Eyebrow className="ml-auto shrink-0">{t("average")}</Eyebrow>
-        <span className="shrink-0 font-display text-heading font-bold tabular-nums text-[color:var(--aqt-fg)]">
-          {team.averageRank == null ? "\u2014" : Math.round(team.averageRank)}
+      </h3>
+      {team.averageRank == null ? null : (
+        <span
+          title={t("average")}
+          className={cn(
+            "aqt-tnum shrink-0 text-caption text-[color:var(--aqt-fg-muted)]",
+            mirrored ? "mr-auto" : "ml-auto",
+            // A phone's width goes to the name and its pencil; the gap between the teams is said below them.
+            onRename && "@max-md/lobby:hidden"
+          )}
+        >
+          {Math.round(team.averageRank)}
         </span>
-      </header>
-      <ul className="mt-2.5 space-y-1">
-        {laneGroups(team.seats, lanes).map(({ lane, seats }) => (
-          <Fragment key={lane ?? "rest"}>
-            {lane == null ? null : (
-              <li className="pt-1.5 first:pt-0">
-                <Eyebrow>{t("lane", { number: lane })}</Eyebrow>
-              </li>
-            )}
-            {seats.map((seat) => (
-              <SeatRow
-                key={`${seat.uuid}:${seat.role}`}
-                seat={seat}
-                owner={owner}
-                teamIndex={teamIndex}
-                canDrag={canDrag}
-                activeDrag={activeDrag}
-                away={awayUuids?.has(seat.uuid) ?? false}
-                onMakeCaptain={onMakeCaptain && !seat.isCaptain ? () => onMakeCaptain(seat.uuid) : undefined}
-              />
-            ))}
-          </Fragment>
-        ))}
-      </ul>
-    </section>
+      )}
+    </div>
   );
-}
-
-/**
- * The team's seats grouped under their 1-based lane number, in lane order; a seat no lane names (a stale annotation
- * after a hand swap) follows unlabelled. Without lanes: one unlabelled group, the seats exactly as they came.
- */
-function laneGroups(
-  seats: PickupSeat[],
-  lanes: string[][] | undefined,
-): { lane: number | null; seats: PickupSeat[] }[] {
-  if (lanes == null) return [{ lane: null, seats }];
-  const bySeat = new Map(seats.map((seat) => [seat.uuid, seat]));
-  const placed = new Set<string>();
-  const groups = lanes.map((uuids, index) => ({
-    lane: index + 1,
-    seats: uuids.flatMap((uuid) => {
-      const seat = bySeat.get(uuid);
-      if (seat == null || placed.has(uuid)) return [];
-      placed.add(uuid);
-      return [seat];
-    }),
-  }));
-  const rest = seats.filter((seat) => !placed.has(seat.uuid));
-  return [
-    ...groups.filter((group) => group.seats.length > 0),
-    ...(rest.length > 0 ? [{ lane: null, seats: rest }] : []),
-  ];
 }

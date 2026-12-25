@@ -1,12 +1,30 @@
 import type { Formatter } from "@/lib/datetime";
 import { splitHandle } from "@/lib/player";
+import { mapStill } from "@/lib/tournament/art";
 import type { CustomGame, CustomGameListItem, MixLobbyState } from "@/services/custom-game.service";
+import type { CatalogEntityRead } from "@/types/catalog.types";
 
 /**
  * What the directory works out about a mix, apart from the components that draw it (as `pickup-stats` is for the
  * scoreboard): whether it is still going, where its lobbies stand, the day it was played and the day of the week
  * mixes usually fall on.
  */
+
+/**
+ * A mix's picture, the same on the mixes page and on its own: the map it is on, else the last one it played, else a
+ * still of one of its game's maps fixed by its id. `undefined` while the catalogue it needs is out.
+ */
+export function mixPicture(
+  mixId: number,
+  currentMapId: number | null,
+  lastPlayed: string | null,
+  catalog: readonly CatalogEntityRead[] | undefined
+): string | null | undefined {
+  if (currentMapId === null && lastPlayed !== null) return lastPlayed;
+  if (catalog === undefined) return undefined;
+  const current = catalog.find((map) => map.id === currentMapId)?.image_path;
+  return current ?? lastPlayed ?? mapStill(mixId, catalog);
+}
 
 const HOUR = 3_600_000;
 

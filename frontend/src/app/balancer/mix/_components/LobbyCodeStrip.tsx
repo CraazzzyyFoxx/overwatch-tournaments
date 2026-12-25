@@ -9,6 +9,9 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 
+/** The longest code the server stores. */
+const MAX_CODE_LENGTH = 64;
+
 function CopyLobbyCodeButton({ code }: Readonly<{ code: string }>) {
   const t = useTranslations("mixes.room");
 
@@ -30,39 +33,82 @@ function CopyLobbyCodeButton({ code }: Readonly<{ code: string }>) {
   );
 }
 
-/** The stored code with a copy button: what a player taps instead of asking in chat. */
-export function LobbyCode({ code, className }: Readonly<{ code: string; className?: string }>) {
+/**
+ * The lobby's in-game join code (`lobby.lobby_code`) in its card's header: every viewer copies it, a host rewrites or
+ * clears it in place. Kept across matches and writable while one is live. A host with no code yet opens the field from
+ * the card's menu (`adding`); until then there is nothing to show.
+ */
+export function LobbyCodeInline({
+  lobbyCode,
+  canWrite,
+  capturing,
+  adding,
+  onAddingEnd,
+  onLobbyCodeChange
+}: Readonly<{
+  lobbyCode: string | null;
+  canWrite: boolean;
+  capturing: boolean;
+  /** The host asked to fill in a code: the field mounts in its editor. */
+  adding: boolean;
+  onAddingEnd: () => void;
+  /** Trimmed; `null` clears. A rejected promise keeps the editor open with the draft. */
+  onLobbyCodeChange: (lobbyCode: string | null) => Promise<unknown>;
+}>) {
+  const t = useTranslations("mixes.room");
+  if (lobbyCode == null && !adding) return null;
+  const editing = canWrite && !capturing;
+  const copy = lobbyCode == null ? null : <CopyLobbyCodeButton code={lobbyCode} />;
+
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-1", className)}>
-      <span className="break-all font-mono font-bold text-[color:var(--aqt-fg)]">{code}</span>
-      <CopyLobbyCodeButton code={code} />
-    </span>
+    <div className="flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
+      <span className="shrink-0">{t("lobbyCodeShort")}</span>
+      {editing ? (
+        <InlineEditText
+          quiet
+          startEditing={adding}
+          onClose={onAddingEnd}
+          value={lobbyCode ?? ""}
+          label={t("lobbyCodeLabel")}
+          required={false}
+          placeholder={t("lobbyCodePlaceholder")}
+          maxLength={MAX_CODE_LENGTH}
+          textClassName="max-w-40 font-mono font-bold text-[color:var(--aqt-fg)]"
+          inputClassName="w-40 font-mono"
+          onSave={(next) => onLobbyCodeChange(next || null)}
+        >
+          {copy}
+        </InlineEditText>
+      ) : (
+        <>
+          <span
+            className="max-w-40 truncate font-mono font-bold text-[color:var(--aqt-fg)]"
+            title={lobbyCode ?? undefined}
+          >
+            {lobbyCode}
+          </span>
+          {capturing ? null : copy}
+        </>
+      )}
+    </div>
   );
 }
 
-/**
- * The lobby's in-game join code (`lobby.lobby_code`): a host edits it inline, every viewer copies it from here. Kept
- * across matches and writable while one is live, so it is the host's `canWrite`, not the desk's `reshape`. A reader
- * sees nothing while there is no code; the screenshot shows the code alone, without the editor or the copy button.
- */
+/** The same code as a strip of its own at the top of the lobby's room, where players wait for it. */
 export function LobbyCodeStrip({
   lobbyCode,
   canWrite,
-  capturing = false,
   className,
   onLobbyCodeChange
 }: Readonly<{
   lobbyCode: string | null;
   canWrite: boolean;
-  capturing?: boolean;
   className?: string;
   /** Trimmed; `null` clears. A rejected promise keeps the editor open with the draft. */
   onLobbyCodeChange: (lobbyCode: string | null) => Promise<unknown>;
 }>) {
   const t = useTranslations("mixes.room");
-
-  const editing = canWrite && !capturing;
-  if (!editing && lobbyCode == null) return null;
+  if (!canWrite && lobbyCode == null) return null;
 
   return (
     <div
@@ -73,24 +119,25 @@ export function LobbyCodeStrip({
       </span>
       <div className="min-w-0 flex-1">
         <Eyebrow className="mr-2">{t("lobbyCodeLabel")}</Eyebrow>
-        {editing ? (
+        {canWrite ? (
           <div className="mt-1 flex min-w-0 items-center gap-1">
             <InlineEditText
               value={lobbyCode ?? ""}
               label={t("lobbyCodeLabel")}
               required={false}
               placeholder={t("lobbyCodePlaceholder")}
-              maxLength={64}
+              maxLength={MAX_CODE_LENGTH}
               textClassName="font-mono text-ui font-bold text-[color:var(--aqt-fg)]"
               inputClassName="w-56 font-mono"
               onSave={(next) => onLobbyCodeChange(next || null)}
             />
             {lobbyCode != null ? <CopyLobbyCodeButton code={lobbyCode} /> : null}
           </div>
-        ) : lobbyCode == null ? null : capturing ? (
-          <span className="break-all font-mono text-ui font-bold text-[color:var(--aqt-fg)]">{lobbyCode}</span>
-        ) : (
-          <LobbyCode code={lobbyCode} className="text-ui" />
+        ) : lobbyCode == null ? null : (
+          <span className="inline-flex min-w-0 items-center gap-1 text-ui">
+            <span className="break-all font-mono font-bold text-[color:var(--aqt-fg)]">{lobbyCode}</span>
+            <CopyLobbyCodeButton code={lobbyCode} />
+          </span>
         )}
       </div>
     </div>

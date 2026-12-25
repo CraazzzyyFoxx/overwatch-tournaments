@@ -30,14 +30,12 @@ export function RolePriorityRail({
   label,
   owner,
   canWrite,
-  saving,
   onPatch
 }: Readonly<{
   row: CustomGamePlayer;
   label: string;
   owner: MixOwner;
   canWrite: boolean;
-  saving: boolean;
   onPatch: (patch: CustomGamePlayerPatch) => void;
 }>) {
   const t = useTranslations("mixes.lineup.rail");
@@ -52,7 +50,7 @@ export function RolePriorityRail({
     <div
       role="group"
       aria-label={t("label", { name: label })}
-      className="flex shrink-0 items-center justify-end gap-1.5"
+      className="flex shrink-0 items-center justify-end gap-1"
     >
       {[...order, ...off].map((role) => {
         const position = order.indexOf(role);
@@ -73,21 +71,22 @@ export function RolePriorityRail({
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
-              disabled={!canWrite || saving || dimension == null}
+              size="icon-xs"
+              disabled={!canWrite || dimension == null}
               aria-pressed={isOn}
               aria-label={t("button", { role: name, name: label, state, rank })}
               onClick={() => {
                 if (dimension != null) onPatch({ roles: roleRefsOf(toggleRole(order, role), dimension) });
               }}
               className={cn(
-                "transition-opacity",
+                // A dead glyph lets the click through to the row it sits in: a disabled button would swallow it.
+                "transition-opacity disabled:pointer-events-none",
                 // A viewer still reads which roles are on: the dim marks "off", not "disabled".
                 isOn ? "opacity-100 disabled:opacity-100" : "opacity-30 disabled:opacity-30",
                 isOn && roleRank == null && "ring-1 ring-[color:color-mix(in_srgb,var(--aqt-amber)_70%,transparent)]"
               )}
             >
-              <PlayerRoleIcon role={role} ontology={owner.ontology} size={19} decorative />
+              <PlayerRoleIcon role={role} ontology={owner.ontology} size={15} decorative />
             </Button>
           </IconTooltip>
         );

@@ -1,46 +1,50 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
-import { PickupGettingStarted } from "@/app/balancer/mix/PickupGettingStarted";
-import { PickupLobbyCards } from "@/app/balancer/mix/PickupLobbyCards";
-import { PickupLobbyPanel } from "@/app/balancer/mix/PickupLobbyPanel";
+import { PickupLobbyPanel, type MixForming } from "@/app/balancer/mix/PickupLobbyPanel";
 import { PickupMixHeader } from "@/app/balancer/mix/PickupMixHeader";
 import { PickupMySeatPanel } from "@/app/balancer/mix/PickupMySeatPanel";
-import { PickupTeamsPanel } from "@/app/balancer/mix/PickupTeamsPanel";
-import { PickupVoicePanel } from "@/app/balancer/mix/PickupVoicePanel";
+import { PickupTeamsPanel, type LobbyBusy } from "@/app/balancer/mix/PickupTeamsPanel";
+import { LobbyVoiceMenu } from "@/app/balancer/mix/_components/LobbyVoiceMenu";
 import { MatchHistoryList } from "@/app/balancer/mix/_components/MatchHistoryList";
 import { useMixIngest } from "@/app/balancer/mix/_hooks/useMixIngest";
 import { useRoomAutoOpen } from "@/app/balancer/mix/_hooks/useRoomAutoOpen";
-import { botLobbyOptions } from "@/app/balancer/mix/pickup-bot-lobby";
-import { lobbyIndexFromLetter, lobbyLetter, mixRoomHref, playsInRoom } from "@/app/balancer/mix/pickup-chrome";
+import { useSeatTransition } from "@/app/balancer/mix/_hooks/useSeatTransition";
 import { navigateRoom } from "@/app/balancer/mix/_room/room-navigation";
-import { soleMap } from "@/app/balancer/mix/pickup-map-roll";
+import { mixPicture } from "@/app/balancer/mix/mix-activity";
+import { botLobbyOptions } from "@/app/balancer/mix/pickup-bot-lobby";
+import { lobbyLetter, mixRoomHref, playsInRoom } from "@/app/balancer/mix/pickup-chrome";
 import {
-  canWriteMix,
+  PICKUP_TERMINAL_STATUSES,
   buildMixOwner,
+  canWriteMix,
   myLobbyTeam,
-  summarizeLineup,
+  seatedUuids,
 } from "@/app/balancer/mix/pickup-lineup";
-import { usePickupMix } from "@/app/balancer/mix/usePickupMix";
+import { soleMap } from "@/app/balancer/mix/pickup-map-roll";
+import { postModeOf } from "@/app/balancer/mix/pickup-signup";
 import { useMixLogUpload } from "@/app/balancer/mix/useMixLogUpload";
-import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { usePickupMix } from "@/app/balancer/mix/usePickupMix";
+import { ObjectBackdrop } from "@/components/site/ObjectBackdrop";
+import { useSignIn } from "@/components/site/SiteSidebar";
 import { PageStateCard } from "@/components/ui/page-state-card";
-import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
 import { slotCodeOrder } from "@/lib/roster/ontology";
+import { cn } from "@/lib/utils";
 import { customGameKeys, customGameService, type CustomGame } from "@/services/custom-game.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
+import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 // Closed until the host or a row opens them: lazy chunks, not first-load JS.
 const PickupAddPlayersDialog = dynamic(
@@ -55,14 +59,29 @@ const PickupPlayerSheet = dynamic(
   () => import("@/app/balancer/mix/PickupPlayerSheet").then((m) => m.PickupPlayerSheet),
   { ssr: false }
 );
+const PickupMixSettings = dynamic(
+  () => import("@/app/balancer/mix/PickupMixSettings").then((m) => m.PickupMixSettings),
+  { ssr: false }
+);
+const PickupVoiceSettings = dynamic(
+  () => import("@/app/balancer/mix/PickupVoiceSettings").then((m) => m.PickupVoiceSettings),
+  { ssr: false }
+);
+
+/** Two cards side by side once each has room for two teams face to face; the page's own width decides, not the window's. */
+const TABLES_CLASS = "grid gap-4 @min-[62rem]/mix:grid-cols-2";
 
 /**
- * One mix's overview at `/balancer/mix/[gameId]`: the host's desk. The lineup column a host curates, the header and --
- * with several lobbies -- one card per lobby carrying its next action, the players no lobby seats, the history and the
- * leaderboard. A one-lobby mix shows its lobby's desk (its teams panel) right there; with several, `?lobby=<letter>`
- * puts the chosen lobby's desk under the cards. What plays out in a lobby's room (spec §7.5) -- the draft, the hero
- * bans and picks, the match chat -- lives on that room's own page (`mixRoomHref`): a seated player is taken there once
- * per phase, a host once their Draft goes through.
+ * One mix at `/balancer/mix/[gameId]`: an evening on one screen. Who the mix is, the viewer's own place in it, the
+ * people no lobby seats, one card per lobby with its teams and its next action, and what was played. Everything a host
+ * sets once an evening is behind the header's Settings.
+ *
+ * With one lobby the people stand beside it; with several they take the row above, so every lobby's teams are on
+ * screen at once. On a phone the viewer's own lobby comes first while there are teams, and the people after the
+ * lobbies.
+ *
+ * What plays out in a lobby's room (spec §7.5) -- the draft, the hero bans and picks, the match chat -- lives on that
+ * room's own page (`mixRoomHref`): a seated player is taken there once per phase, a host once their Draft goes through.
  *
  * Which balance option is on screen is the lobby's own `selected_variant_index`, not page state, and the mix itself
  * carries no solver or format settings: those belong to the host's account (`components/account-settings/
@@ -92,15 +111,20 @@ export function PickupMixScreen() {
     );
   }
   if (!entityQuery.data) {
-    // Detail-shaped: the lineup column beside header, lobby cards and teams.
+    // Shaped like the page of the usual one-lobby mix: the head, then the people beside the lobby.
     return (
-      <div role="status" className="flex flex-col gap-5 xl:flex-row xl:items-start">
+      <div role="status" className="@container/mix flex flex-col gap-4 md:pt-2">
         <span className="sr-only">{t("loading")}</span>
-        <Skeleton aria-hidden className="h-96 w-full rounded-xl xl:w-[440px] xl:shrink-0" />
-        <div aria-hidden className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-1 flex-col gap-5">
-          <Skeleton className="h-20 w-full rounded-xl" />
-          <Skeleton className="h-9 w-64 rounded-lg" />
-          <Skeleton className="h-64 w-full rounded-xl" />
+        <div aria-hidden className="flex items-center gap-4">
+          <Skeleton className="size-11 rounded-xl md:size-15" />
+          <div className="flex flex-1 flex-col gap-2">
+            <Skeleton className="h-8 w-72 max-w-full" />
+            <Skeleton className="h-4 w-52 max-w-full" />
+          </div>
+        </div>
+        <div aria-hidden className={TABLES_CLASS}>
+          <Skeleton className="h-80 w-full rounded-xl" />
+          <Skeleton className="h-80 w-full rounded-xl" />
         </div>
       </div>
     );
@@ -108,365 +132,424 @@ export function PickupMixScreen() {
   return <PickupMixDetail key={entityQuery.data.id} initialGame={entityQuery.data} />;
 }
 
+/** Whether this lobby's own write is in flight: the lobby is the write's input, bare or by name. */
+function runsOn(mutation: { isPending: boolean; variables?: unknown }, lobbyIndex: number): boolean {
+  if (!mutation.isPending) return false;
+  const input = mutation.variables;
+  return input === lobbyIndex || (input as { lobbyIndex?: number } | undefined)?.lobbyIndex === lobbyIndex;
+}
+
 function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>) {
-  const tTeams = useTranslations("mixes.teams");
   const tVoice = useTranslations("mixes.voice");
+  const tSelf = useTranslations("mixes.self");
   const workspaceId = initialGame.workspace_id;
   const pickedGameId = initialGame.id;
   useEntityWorkspace(workspaceId, initialGame.discipline);
+  const community = useWorkspaceStore((state) => state.workspaces.find((row) => row.id === workspaceId)) ?? null;
   const currentUserId = useAuthProfileStore((state) => state.user?.id ?? null);
   // The board is public (`config/auth.ts`), so the seat read is the one thing here that needs a session.
-  const isSignedIn = useAuthProfileStore((state) => state.status === "authenticated");
+  const authStatus = useAuthProfileStore((state) => state.status);
+  const isSignedIn = authStatus === "authenticated";
+  const signIn = useSignIn();
   const { canAccessPermission, isSuperuser, isWorkspaceAdmin } = usePermissions();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  // The lobby whose desk a several-lobby overview shows under its cards; the mix's lobby count bounds it below.
-  const requestedLobby = lobbyIndexFromLetter(searchParams.get("lobby") ?? undefined);
   // The mix-hosting grant: a workspace member can run a pickup game without admin rights over teams.
-  const canEdit = workspaceId != null && canAccessPermission("custom_game.create", workspaceId);
+  const canEdit = canAccessPermission("custom_game.create", workspaceId);
   // Workspace admin, the gate for hard-deleting a mix (`_hard_delete` in balancer-service's `rpc/custom.py`).
-  const isAdminHere = workspaceId != null && (isSuperuser || isWorkspaceAdmin(workspaceId));
+  const isAdminHere = isSuperuser || isWorkspaceAdmin(workspaceId);
 
   const [openPlayerId, setOpenPlayerId] = useState<number | null>(null);
   const [isPoolOpen, setIsPoolOpen] = useState(false);
   const [isAccessOpen, setIsAccessOpen] = useState(false);
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   // Whether this viewer may write the mix, which decides the voice read below (see `canWrite`).
   const [voiceEnabled, setVoiceEnabled] = useState(false);
 
-  const {
-    selectedGameId,
-    activeLobby,
-    setActiveLobby,
-    gamesQuery,
-    gameQuery,
-    matchesQuery,
-    rotationQuery,
-    mySeatQuery,
-    myQueuePosition,
-    setRoster,
-    patchPlayer,
-    applyRotationHints,
-    balance,
-    recordOutcome,
-    startMatch,
-    cancelMatch,
-    setCaptain,
-    undoMatch,
-    setNextMap,
-    setLobbyCode,
-    createBotLobby,
-    setVariantIndex,
-    setLobbyCount,
-    closeMix,
-    hardDeleteMix,
-    setAuthorRanks,
-    setTeamNames,
-    renameMix,
-    postToDiscord,
-    transferHost,
-    addCoHost,
-    removeCoHost,
-    swapSeats,
-    joinMix,
-    leaveMix,
-    updateMySeat,
-    setMyAway,
-    setSelfService,
-    setBanPreset,
-    setDraftSettings,
-    seedDraft,
-    splitPool,
-    postSignup,
-    deleteDiscordPost,
-    voiceOptionsQuery,
-    setVoiceChannels,
-    voiceMove,
-    voiceReturn,
-  } = usePickupMix(workspaceId, pickedGameId, {
-    seatEnabled: isSignedIn,
-    voiceEnabled,
-    initialGame,
-    // The rotation hints are the shown desk's lobby's; the hook falls back to A for a letter the mix does not run.
-    initialLobby: requestedLobby ?? 0,
-  });
-
-  const game = gameQuery.data;
+  const mix = usePickupMix(workspaceId, pickedGameId, { seatEnabled: isSignedIn, voiceEnabled, initialGame });
+  const freshGame = mix.gameQuery.data ?? initialGame;
+  // The page as it is on screen: a change of who sits where flies people to their seats, anything else lands at once.
+  const game = useSeatTransition(freshGame);
   // The owner game's roles, names, tints and grid; empty until its metadata loads, never another game's vocabulary.
-  const discipline = game?.discipline ?? initialGame.discipline;
+  const { discipline } = game;
   const metadataQuery = useDisciplineMetadata(workspaceId, discipline);
   const workspaceGrid = useDivisionGrid(discipline);
   const owner = useMemo(
-    () => buildMixOwner(metadataQuery.data, game?.roster_shape, workspaceGrid),
-    [metadataQuery.data, game?.roster_shape, workspaceGrid],
+    () => buildMixOwner(metadataQuery.data, game.roster_shape, workspaceGrid),
+    [metadataQuery.data, game.roster_shape, workspaceGrid],
   );
   // The mix's own game's maps: the roll pool and the picker. The chosen map is the lobby's own `next_map_id`.
-  const mapsQuery = useCatalogEntities(game?.discipline, "map");
+  const mapsQuery = useCatalogEntities(discipline, "map");
+  const maps = mapsQuery.data ?? [];
   const statsQuery = useQuery({
-    queryKey: customGameKeys.stats(workspaceId ?? 0, null, game?.discipline),
-    queryFn: ({ signal }) => customGameService.stats(workspaceId as number, null, game?.discipline, { signal }),
-    enabled: workspaceId != null && game != null,
+    queryKey: customGameKeys.stats(workspaceId, null, discipline),
+    queryFn: ({ signal }) => customGameService.stats(workspaceId, null, discipline, { signal }),
     staleTime: 60_000,
   });
-  const rows = game?.players ?? [];
-  const lobbies = game?.lobbies ?? [];
-  const lobbyCount = game?.lobby_count ?? initialGame.lobby_count;
-  // The lobby whose teams are on screen: a one-lobby mix's only one, else the one `?lobby=` picks (none: cards only).
-  const selectedLobby = lobbyCount > 1 && requestedLobby != null && requestedLobby < lobbyCount ? requestedLobby : null;
-  const shownLobby = lobbyCount < 2 ? 0 : selectedLobby;
-  const lobby = shownLobby == null ? undefined : lobbies.find((row) => row.lobby_index === shownLobby);
-  // Picking another desk moves the lineup's rotation hints with it (state reset during render).
-  if (activeLobby !== (shownLobby ?? 0)) {
-    setActiveLobby(shownLobby ?? 0);
-  }
+  const rows = game.players ?? [];
+  const { lobbies, lobby_count: lobbyCount } = game;
   const rosterIds = rows.map((row) => row.workspace_member_id);
-  const isHost = game != null && currentUserId != null && game.host_user_id === currentUserId;
+  const isHost = currentUserId != null && game.host_user_id === currentUserId;
   const canWrite = canWriteMix(game, currentUserId, isSuperuser);
   const logUpload = useMixLogUpload(game);
   // State reset during render: the voice read is a writer's, and that is only knowable once the mix has loaded.
   if (voiceEnabled !== canWrite) {
     setVoiceEnabled(canWrite);
   }
+  // The rotation hints speak about the next lobby a host can form: the first with no match on. Read off the fresh mix:
+  // the hook drops a lobby the mix no longer has, and the held one would pick it again, forever.
+  const nextLobby = freshGame.lobbies.find((lobby) => lobby.live_encounter_id == null)?.lobby_index ?? 0;
+  if (mix.activeLobby !== nextLobby) {
+    mix.setActiveLobby(nextLobby);
+  }
   // Ranks are the host's book (`author_user_id = game.host_user_id`); a closed mix's host can still correct one.
   const canEditRanks = canEdit && isHost;
   const openRow = rows.find((row) => row.workspace_member_id === openPlayerId) ?? null;
-  const savingPlayerId = patchPlayer.isPending ? (patchPlayer.variables?.workspaceMemberId ?? null) : null;
   // The sheet's Save can fire both mutations at once, so its saving state watches both.
   const sheetSaving =
     openRow != null &&
-    ((patchPlayer.isPending && patchPlayer.variables?.workspaceMemberId === openRow.workspace_member_id) ||
-      (setAuthorRanks.isPending && setAuthorRanks.variables?.workspaceMemberId === openRow.workspace_member_id));
-  const matches = matchesQuery.data ?? [];
-  const mySeat = mySeatQuery.data;
+    ((mix.patchPlayer.isPending &&
+      mix.patchPlayer.variables?.workspaceMemberId === openRow.workspace_member_id) ||
+      (mix.setAuthorRanks.isPending &&
+        mix.setAuthorRanks.variables?.workspaceMemberId === openRow.workspace_member_id));
+  const matches = mix.matchesQuery.data ?? [];
+  const mySeat = mix.mySeatQuery.data;
   const myMemberId = mySeat?.seat?.workspace_member_id ?? null;
   const ingest = useMixIngest(game, isSignedIn && metadataQuery.data?.discipline.capabilities.ingest_status === true);
   // The lobby the viewer's seat names: its seats or, while it drafts, its draft pool (balancer-service
   // `current_lobbies`).
   const myLobby = lobbies.find((row) => row.lobby_index === mySeat?.seat?.current_lobby);
   useRoomAutoOpen(pickedGameId, myLobby, canWrite);
-  // The phone view of the player's own lobby: their team, its captain and the map (spec §7.5, G1).
-  const myTeam = myLobbyTeam(game, myMemberId, slotCodeOrder(owner.ontology), (team) =>
-    tVoice("team", { n: team + 1 }),
-  );
-  const maps = mapsQuery.data ?? [];
-  const nextMapName =
-    myTeam == null
-      ? null
-      : (soleMap(maps)?.name ??
-        (myTeam.nextMapId == null ? null : (maps.find((map) => map.id === myTeam.nextMapId)?.name ?? null)));
-  const selectLobby = (index: number | null) => {
-    const params = new URLSearchParams(searchParams.toString());
-    if (index == null) params.delete("lobby");
-    else params.set("lobby", lobbyLetter(index));
-    const rest = params.toString();
-    router.replace(rest ? `/balancer/mix/${pickedGameId}?${rest}` : `/balancer/mix/${pickedGameId}`, {
-      scroll: false,
-    });
-  };
+  const teamOf = (memberId: number | null) =>
+    myLobbyTeam(game, memberId, slotCodeOrder(owner.ontology), (team) => tVoice("team", { n: team + 1 }));
+  const myTeam = teamOf(myMemberId);
+  // The seat's own crown needs a pointer to appear; from the sheet a finger gives it too, while teams can still change.
+  const openTeam = canWrite ? teamOf(openPlayerId) : null;
+  const canCrownOpen =
+    openTeam != null &&
+    lobbies.some((lobby) => lobby.lobby_index === openTeam.lobbyIndex && lobby.state === "ready") &&
+    openTeam.members.some((member) => member.isMe && !member.isCaptain);
+
+  // Who a lobby seats: at its table, or in its draft's pool.
+  const seated = new Set([
+    ...rows.filter((row) => row.current_lobby != null).map((row) => row.workspace_member_id),
+    ...lobbies.flatMap(seatedUuids).map(Number),
+  ]);
+  const formed = lobbies.some((lobby) => (lobby.state ?? "idle") !== "idle");
+  const byDraft = game.team_formation === "draft";
   // A host's Draft opens the lobby's room, where the captains pick.
   const draft = (lobbyIndex: number) =>
-    seedDraft.mutate(lobbyIndex, {
-      onSuccess: () => navigateRoom("enter", lobbyIndex, () => router.push(mixRoomHref(pickedGameId, lobbyIndex)))
+    mix.seedDraft.mutate(lobbyIndex, {
+      onSuccess: () => navigateRoom("enter", lobbyIndex, () => router.push(mixRoomHref(pickedGameId, lobbyIndex))),
     });
+  const balance = (lobbyIndex: number) => mix.balance.mutate({ scope: "lobby", lobbyIndex });
+  const shared = {
+    formed,
+    atRisk: lobbies.some((lobby) => lobby.lineup_recorded === false),
+    liveLetters: lobbies.filter((lobby) => lobby.live_encounter_id != null).map((lobby) => lobbyLetter(lobby.lobby_index)),
+    drafting: lobbyCount < 2 && lobbies.some((lobby) => lobby.draft_session_id != null),
+  };
+  const forming: MixForming =
+    lobbyCount > 1
+      ? byDraft
+        ? { ...shared, kind: "split", pending: mix.splitPool.isPending, onForm: () => mix.splitPool.mutate() }
+        : {
+            ...shared,
+            kind: "shuffle",
+            pending: mix.balance.isPending && mix.balance.variables?.scope === "all",
+            onForm: () => mix.balance.mutate({ scope: "all" }),
+          }
+      : byDraft
+        ? {
+            ...shared,
+            kind: "draft",
+            pending: mix.seedDraft.isPending || mix.balance.isPending,
+            onForm: () => draft(0),
+            onBalance: () => balance(0),
+          }
+        : { ...shared, kind: "balance", pending: mix.balance.isPending, onForm: () => balance(0) };
 
-  const togglePoolMember = (memberId: number) => {
-    if (selectedGameId == null) return;
-    setRoster.mutate(
+  const togglePoolMember = (memberId: number) =>
+    mix.setRoster.mutate(
       rosterIds.includes(memberId) ? rosterIds.filter((id) => id !== memberId) : [...rosterIds, memberId],
     );
-  };
 
-  const copyHandles = () => {
-    const handles = rows
-      .filter((row) => row.participation !== "benched")
-      .map((row) => row.identity?.handle ?? row.display.name);
-    if (handles.length === 0) {
-      notify.error(tTeams("copyEmpty"));
-      return;
-    }
-    void navigator.clipboard
-      .writeText(handles.join("\n"))
-      .then(() => notify.success(tTeams("copied", { count: handles.length })))
-      .catch(() => notify.error(tTeams("clipboardError")));
-  };
+  // Signing up is the header's button: at once for whoever the policy lets in, through the sign-in for a guest.
+  const isGuest = authStatus === "anonymous" || authStatus === "error";
+  const over = PICKUP_TERMINAL_STATUSES[game.status] === true;
+  const join =
+    mySeat?.policy.can_join === true && mySeat.seat == null
+      ? { onJoin: () => mix.joinMix.mutate(), pending: mix.joinMix.isPending }
+      : isGuest && game.self_signup !== "closed" && !over
+        ? { onJoin: signIn, pending: false }
+        : null;
 
-  const teamsPanel =
-    shownLobby == null ? null : (
-      <PickupTeamsPanel
-        canWrite={canWrite}
-        gamesLoading={gamesQuery.isLoading || gameQuery.isLoading}
-        gamesError={gamesQuery.isError || gameQuery.isError}
-        onRetryGames={() => {
-          void gamesQuery.refetch();
-          void gameQuery.refetch();
-        }}
-        game={game}
-        lobby={lobby}
-        lobbyIndex={shownLobby}
-        owner={owner}
-        gameLoading={gameQuery.isLoading}
-        hasMix={selectedGameId != null}
-        balancing={balance.isPending}
-        activeCount={summarizeLineup(rows, owner.roles).active}
-        onBalance={() => balance.mutate({ scope: "lobby", lobbyIndex: shownLobby })}
-        drafting={seedDraft.isPending}
-        onDraft={() => draft(shownLobby)}
-        roomHref={mixRoomHref(pickedGameId, shownLobby)}
-        variantIndex={lobby?.selected_variant_index ?? 0}
-        onVariantIndexChange={(index) => setVariantIndex.mutate({ lobbyIndex: shownLobby, variantIndex: index })}
-        startingMatch={startMatch.isPending}
-        onStartMatch={(flipOpener) => startMatch.mutate({ lobbyIndex: shownLobby, flipOpener })}
-        cancellingMatch={cancelMatch.isPending}
-        onCancelMatch={() => cancelMatch.mutate(shownLobby)}
-        onMakeCaptain={(workspaceMemberId) => setCaptain.mutate({ lobbyIndex: shownLobby, workspaceMemberId })}
-        recordingOutcome={recordOutcome.isPending}
-        onRecordOutcome={(input) => recordOutcome.mutate(input)}
-        maps={mapsQuery.data ?? []}
-        // A several-lobby overview lists every lobby's history in its own card, under the desk.
-        matches={lobbyCount < 2 ? matches : []}
-        mixMatches={matches}
-        undoingMatchId={undoMatch.isPending ? (undoMatch.variables ?? null) : null}
-        onUndoMatch={(matchId) => undoMatch.mutate(matchId)}
-        logUpload={logUpload}
-        settingNextMap={setNextMap.isPending}
-        onNextMapChange={(mapId) => setNextMap.mutate({ lobbyIndex: shownLobby, mapId })}
-        onLobbyCodeChange={(lobbyCode) => setLobbyCode.mutateAsync({ lobbyIndex: shownLobby, lobbyCode })}
-        botLobby={botLobbyOptions(metadataQuery.data, game, canWrite, createBotLobby.isPending, (region) =>
-          createBotLobby.mutate({ lobbyIndex: shownLobby, region })
-        )}
-        closingMix={closeMix.isPending}
-        onCloseMix={() => closeMix.mutate()}
-        onRenameTeam={(teamIndex, name) => setTeamNames.mutateAsync({ teamIndex, name })}
-        onSwapSeats={(idx, firstUuid, secondUuid) =>
-          swapSeats.mutateAsync({ lobbyIndex: shownLobby, variantIndex: idx, firstUuid, secondUuid })
-        }
-        onCopyHandles={copyHandles}
-        postingToDiscord={postToDiscord.isPending}
-        onPostToDiscord={(idx) => postToDiscord.mutate({ lobbyIndex: shownLobby, variantIndex: idx })}
-        emptyState={
-          canWrite && game != null && game.matches_count === 0
-            ? (balanceAction) => (
-                <PickupGettingStarted
-                  game={game}
-                  onOpenPool={() => setIsPoolOpen(true)}
-                  onPostSignup={(selfSignup) => postSignup.mutate(selfSignup)}
-                  posting={postSignup.isPending}
-                  balanceAction={balanceAction}
-                />
-              )
-            : undefined
-        }
-      />
-    );
+  const currentMapId =
+    lobbies.find((lobby) => lobby.state === "live" || lobby.state === "pregame")?.next_map_id ?? null;
+  const picture = mixPicture(
+    game.id,
+    currentMapId,
+    matches.find((match) => match.map_image_path)?.map_image_path ?? null,
+    mapsQuery.data ?? (mapsQuery.isPending ? undefined : []),
+  );
+  const oneMap = soleMap(maps) != null;
 
-  // Only a writer picks voices or moves anyone: the endpoints 403 everyone else.
-  const voicePanel =
-    canWrite && game != null ? (
-      <PickupVoicePanel
-        game={game}
-        games={gamesQuery.data ?? []}
-        options={voiceOptionsQuery.data}
-        optionsLoading={voiceOptionsQuery.isLoading}
-        saving={setVoiceChannels.isPending}
-        moving={voiceMove.isPending}
-        returning={voiceReturn.isPending}
-        report={voiceMove.data ?? voiceReturn.data}
-        reportLobby={voiceMove.data ? voiceMove.variables : voiceReturn.variables}
-        onSave={(patch) => setVoiceChannels.mutate(patch)}
-        onMove={(lobbyIndex) => {
-          // One report on screen at a time: the stale one is about a move that already happened.
-          voiceReturn.reset();
-          voiceMove.mutate(lobbyIndex);
-        }}
-        onReturn={(lobbyIndex) => {
-          voiceMove.reset();
-          voiceReturn.mutate(lobbyIndex);
-        }}
-      />
-    ) : null;
-
-  // Visible when the mix invites signups or this viewer is already in it; the board stays as public as it was.
-  const mySeatPanel =
-    mySeat != null && (mySeat.self_signup !== "closed" || mySeat.seat != null) ? (
-      <PickupMySeatPanel
-        state={mySeat}
-        owner={owner}
-        saving={joinMix.isPending || leaveMix.isPending || updateMySeat.isPending || setMyAway.isPending}
-        onJoin={() => joinMix.mutate()}
-        onLeave={() => leaveMix.mutate()}
-        onSave={(patch) => updateMySeat.mutate(patch)}
-        myTeam={myTeam}
-        nextMapName={nextMapName}
-        queuePosition={myQueuePosition}
-        lobbies={lobbies.map((row) => ({ lobbyIndex: row.lobby_index, state: row.state ?? "idle" }))}
-        ingestClient={ingest.of(myMemberId) === "inactive" ? (metadataQuery.data?.discipline.ingest_client ?? null) : null}
-        onSetAway={(away) => setMyAway.mutate(away)}
-        roomHref={
-          myLobby != null && (playsInRoom(myLobby.state) || myLobby.state === "live")
-            ? mixRoomHref(pickedGameId, myLobby.lobby_index)
-            : null
-        }
-      />
-    ) : null;
-
-  // The host's pool, with the rotation hints of the lobby whose desk is on screen (lobby A while none is).
-  const lineupPanel = (
+  const people = (
     <PickupLobbyPanel
       canWrite={canWrite}
-      hasMix={selectedGameId != null}
+      over={over}
       rows={rows}
+      seated={seated}
       lobbyCount={lobbyCount}
       owner={owner}
-      rotation={rotationQuery.data ?? []}
-      savingPlayerId={savingPlayerId}
-      clearing={setRoster.isPending}
-      onPatchPlayer={(workspaceMemberId, patch) => patchPlayer.mutate({ workspaceMemberId, patch })}
-      onClear={() => setRoster.mutate([])}
-      onRemovePlayer={togglePoolMember}
+      myMemberId={myMemberId}
+      rotation={mix.rotationQuery.data ?? []}
+      forming={forming}
+      onPatchPlayer={(workspaceMemberId, patch) => mix.patchPlayer.mutate({ workspaceMemberId, patch })}
       onOpenPlayer={setOpenPlayerId}
-      onApplyRotationHints={() => applyRotationHints.mutate()}
-      applyingHints={applyRotationHints.isPending}
+      onTickAll={() => mix.tickAll.mutate()}
+      tickingAll={mix.tickAll.isPending}
+      onOpenPool={() => setIsPoolOpen(true)}
+      onApplyRotationHints={() => mix.applyRotationHints.mutate()}
+      applyingHints={mix.applyRotationHints.isPending}
+      onClear={() => mix.setRoster.mutate([])}
+      clearing={mix.setRoster.isPending}
+      openSignup={
+        game.settings.workspace_discord_channel_id != null
+          ? {
+              label: tSelf(game.self_signup === "closed" ? "discord.openAndPost" : "discord.post"),
+              pending: mix.postSignup.isPending,
+              onOpen: () => mix.postSignup.mutate(postModeOf(game.self_signup)),
+            }
+          : game.self_signup === "closed"
+            ? {
+                label: tSelf("openSignup"),
+                pending: mix.setSelfService.isPending,
+                onOpen: () => mix.setSelfService.mutate({ self_signup: "pool" }),
+              }
+            : undefined
+      }
+      className={cn(formed && "max-sm:order-2")}
     />
   );
 
-  const dialogs = (
-    <>
-      {game ? (
-        <PickupAddPlayersDialog
-          open={isPoolOpen}
-          onOpenChange={setIsPoolOpen}
-          workspaceId={workspaceId}
-          discipline={game.discipline}
-          owner={owner}
-          canEdit={canEdit}
-          canEditRanks={canEditRanks}
-          canWrite={canWrite}
-          hostUserId={game.host_user_id ?? null}
-          rows={rows}
-          onTogglePlayer={togglePoolMember}
-        />
-      ) : null}
-
-      <PickupAccessDialog
-        open={isAccessOpen}
-        onOpenChange={setIsAccessOpen}
-        workspaceId={workspaceId}
+  const tables = lobbies.map((lobby) => {
+    const index = lobby.lobby_index;
+    const busy: LobbyBusy = {
+      balancing: runsOn(mix.balance, index),
+      drafting: runsOn(mix.seedDraft, index),
+      starting: runsOn(mix.startMatch, index),
+      recording: runsOn(mix.recordOutcome, index),
+      cancelling: runsOn(mix.cancelMatch, index),
+      settingNextMap: runsOn(mix.setNextMap, index),
+      posting: runsOn(mix.postToDiscord, index),
+    };
+    return (
+      <PickupTeamsPanel
+        key={index}
+        canWrite={canWrite}
         game={game}
-        addingCoHost={addCoHost.isPending}
-        removingCoHostId={removeCoHost.isPending ? (removeCoHost.variables ?? null) : null}
-        transferring={transferHost.isPending}
-        onAddCoHost={(userId) => addCoHost.mutate(userId)}
-        onRemoveCoHost={(userId) => removeCoHost.mutate(userId)}
-        onTransfer={(newHostUserId) => transferHost.mutate(newHostUserId)}
+        lobby={lobby}
+        owner={owner}
+        myMemberId={myMemberId}
+        busy={busy}
+        onBalance={() => balance(index)}
+        onDraft={() => draft(index)}
+        onVariantIndexChange={(variantIndex) => mix.setVariantIndex.mutate({ lobbyIndex: index, variantIndex })}
+        onRecordOutcome={(input) => mix.recordOutcome.mutate(input)}
+        onStartMatch={(flipOpener) => mix.startMatch.mutate({ lobbyIndex: index, flipOpener })}
+        onCancelMatch={() => mix.cancelMatch.mutate(index)}
+        onMakeCaptain={(workspaceMemberId) => mix.setCaptain.mutate({ lobbyIndex: index, workspaceMemberId })}
+        onOpenPlayer={setOpenPlayerId}
+        mixMatches={matches}
+        maps={maps}
+        onNextMapChange={(mapId) => mix.setNextMap.mutate({ lobbyIndex: index, mapId })}
+        onLobbyCodeChange={(lobbyCode) => mix.setLobbyCode.mutateAsync({ lobbyIndex: index, lobbyCode })}
+        botLobby={botLobbyOptions(metadataQuery.data, game, canWrite, runsOn(mix.createBotLobby, index), (region) =>
+          mix.createBotLobby.mutate({ lobbyIndex: index, region }),
+        )}
+        onRenameTeam={(teamIndex, name) => mix.setTeamNames.mutateAsync({ teamIndex, name })}
+        onSwapSeats={(variantIndex, firstUuid, secondUuid) =>
+          mix.swapSeats.mutateAsync({ lobbyIndex: index, variantIndex, firstUuid, secondUuid })
+        }
+        onPostToDiscord={(variantIndex) => mix.postToDiscord.mutate({ lobbyIndex: index, variantIndex })}
+        voiceMenu={
+          canWrite ? (
+            <LobbyVoiceMenu
+              game={game}
+              lobby={lobby}
+              options={mix.voiceOptionsQuery.data}
+              running={mix.voiceMove.isPending || mix.voiceReturn.isPending}
+              onMove={(lobbyIndex) => mix.voiceMove.mutate(lobbyIndex)}
+              onReturn={(lobbyIndex) => mix.voiceReturn.mutate(lobbyIndex)}
+              onConfigure={() => setIsSettingsOpen(true)}
+            />
+          ) : null
+        }
+        className={cn(formed && myTeam?.lobbyIndex === index && "max-sm:-order-1")}
       />
+    );
+  });
+
+  return (
+    <>
+      <ObjectBackdrop src={picture} />
+      <div data-mix-page className="@container/mix flex w-full min-w-0 flex-col gap-4 md:pt-2">
+        <PickupMixHeader
+          canWrite={canWrite}
+          game={game}
+          community={community}
+          onRename={(name) => mix.renameMix.mutateAsync(name)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+          join={join}
+          onDeleteMix={
+            isAdminHere
+              ? () => mix.hardDeleteMix.mutate(undefined, { onSuccess: () => router.push("/balancer/mix") })
+              : undefined
+          }
+          deleting={mix.hardDeleteMix.isPending}
+        />
+        {/* Shown when the mix invites signups or this viewer is already in it; the board stays as public as it was. */}
+        {mySeat != null && (mySeat.self_signup !== "closed" || mySeat.seat != null) ? (
+          <PickupMySeatPanel
+            state={mySeat}
+            owner={owner}
+            saving={
+              mix.joinMix.isPending ||
+              mix.leaveMix.isPending ||
+              mix.updateMySeat.isPending ||
+              mix.setMyAway.isPending
+            }
+            onLeave={() => mix.leaveMix.mutate()}
+            onSave={(patch) => mix.updateMySeat.mutate(patch)}
+            myTeam={myTeam}
+            queuePosition={mix.myQueuePosition}
+            onSetAway={(away) => mix.setMyAway.mutate(away)}
+            roomHref={
+              myLobby != null && playsInRoom(myLobby.state) ? mixRoomHref(pickedGameId, myLobby.lobby_index) : null
+            }
+            ingestClient={
+              ingest.of(myMemberId) === "inactive" ? (metadataQuery.data?.discipline.ingest_client ?? null) : null
+            }
+          />
+        ) : null}
+
+        {lobbyCount > 1 ? (
+          <>
+            {people}
+            <div className={TABLES_CLASS}>{tables}</div>
+          </>
+        ) : (
+          <div className={TABLES_CLASS}>
+            {people}
+            {tables}
+          </div>
+        )}
+
+        {matches.length > 0 ? (
+          <Card className="px-4 pb-1.5 pt-3 max-sm:order-3">
+            <MatchHistoryList
+              standalone
+              matches={matches}
+              lobbyCount={lobbyCount}
+              showMap={!oneMap}
+              canWrite={canWrite}
+              undoingMatchId={mix.undoMatch.isPending ? (mix.undoMatch.variables ?? null) : null}
+              onUndoMatch={(matchId) => mix.undoMatch.mutate(matchId)}
+              discipline={discipline}
+              logUpload={logUpload}
+            />
+          </Card>
+        ) : null}
+      </div>
+
+      <PickupAddPlayersDialog
+        open={isPoolOpen}
+        onOpenChange={setIsPoolOpen}
+        workspaceId={workspaceId}
+        discipline={discipline}
+        owner={owner}
+        canEdit={canEdit}
+        canEditRanks={canEditRanks}
+        canWrite={canWrite}
+        hostUserId={game.host_user_id}
+        rows={rows}
+        onTogglePlayer={togglePoolMember}
+      />
+
+      {canWrite ? (
+        <>
+          <PickupMixSettings
+            open={isSettingsOpen}
+            onOpenChange={setIsSettingsOpen}
+            game={game}
+            showsRoles={owner.showsRoles}
+            onSetSelfService={(patch) => mix.setSelfService.mutate(patch)}
+            savingSelfService={mix.setSelfService.isPending}
+            onPostSignup={(selfSignup) => mix.postSignup.mutate(selfSignup)}
+            postingSignup={mix.postSignup.isPending}
+            onDeleteDiscordPost={(postId) => mix.deleteDiscordPost.mutate(postId)}
+            deletingDiscordPost={mix.deleteDiscordPost.isPending}
+            onSetBanPreset={(preset) => mix.setBanPreset.mutate({ hero_ban_preset: preset })}
+            onSetFearless={(fearless) =>
+              mix.setBanPreset.mutate({ hero_ban_preset: game.hero_ban_preset, hero_fearless: fearless })
+            }
+            onSetHeroClocks={(clocks) =>
+              mix.setBanPreset.mutate({ hero_ban_preset: game.hero_ban_preset, ...clocks })
+            }
+            onSetHeroPickers={(pickers) =>
+              mix.setBanPreset.mutate({ hero_ban_preset: game.hero_ban_preset, ...pickers })
+            }
+            savingBanPreset={mix.setBanPreset.isPending}
+            onSetDraftSettings={(settings) => mix.setDraftSettings.mutate(settings)}
+            savingDraftSettings={mix.setDraftSettings.isPending}
+            onLobbyCountChange={(count) => mix.setLobbyCount.mutate(count)}
+            settingLobbyCount={mix.setLobbyCount.isPending}
+            voice={
+              <PickupVoiceSettings
+                game={game}
+                games={mix.gamesQuery.data ?? []}
+                options={mix.voiceOptionsQuery.data}
+                optionsLoading={mix.voiceOptionsQuery.isLoading}
+                saving={mix.setVoiceChannels.isPending}
+                onSave={(patch) => mix.setVoiceChannels.mutate(patch)}
+              />
+            }
+            onOpenAccess={() => {
+              // One modal at a time: the access dialog takes the panel's place.
+              setIsSettingsOpen(false);
+              setIsAccessOpen(true);
+            }}
+            onCloseMix={() => mix.closeMix.mutate()}
+            closingMix={mix.closeMix.isPending}
+            onDeleteMix={
+              isAdminHere
+                ? () => mix.hardDeleteMix.mutate(undefined, { onSuccess: () => router.push("/balancer/mix") })
+                : undefined
+            }
+            deleting={mix.hardDeleteMix.isPending}
+          />
+          <PickupAccessDialog
+            open={isAccessOpen}
+            onOpenChange={setIsAccessOpen}
+            workspaceId={workspaceId}
+            game={game}
+            addingCoHost={mix.addCoHost.isPending}
+            removingCoHostId={mix.removeCoHost.isPending ? (mix.removeCoHost.variables ?? null) : null}
+            transferring={mix.transferHost.isPending}
+            onAddCoHost={(userId) => mix.addCoHost.mutate(userId)}
+            onRemoveCoHost={(userId) => mix.removeCoHost.mutate(userId)}
+            onTransfer={(newHostUserId) => mix.transferHost.mutate(newHostUserId)}
+          />
+        </>
+      ) : null}
 
       <PickupPlayerSheet
         row={openRow}
-        discipline={game?.discipline ?? ""}
+        discipline={discipline}
         owner={owner}
         lobbyCount={lobbyCount}
         mixStats={
-          statsQuery.data?.members.find((member) => member.workspace_member_id === openRow?.workspace_member_id) ??
-          null
+          statsQuery.data?.members.find((member) => member.workspace_member_id === openRow?.workspace_member_id) ?? null
         }
         canEdit={canWrite}
         saving={sheetSaving}
@@ -475,13 +558,9 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
         }}
         onSave={(patch, rankChange) => {
           if (!openRow) return;
-          patchPlayer.mutate({ workspaceMemberId: openRow.workspace_member_id, patch });
+          mix.patchPlayer.mutate({ workspaceMemberId: openRow.workspace_member_id, patch });
           if (rankChange) {
-            setAuthorRanks.mutate({
-              workspaceMemberId: openRow.workspace_member_id,
-              discipline: game!.discipline,
-              ...rankChange,
-            });
+            mix.setAuthorRanks.mutate({ workspaceMemberId: openRow.workspace_member_id, discipline, ...rankChange });
           }
         }}
         onRemove={() => {
@@ -490,103 +569,18 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
             setOpenPlayerId(null);
           }
         }}
+        onMakeCaptain={
+          canCrownOpen && openRow
+            ? () => {
+                mix.setCaptain.mutate({
+                  lobbyIndex: openTeam.lobbyIndex,
+                  workspaceMemberId: openRow.workspace_member_id,
+                });
+                setOpenPlayerId(null);
+              }
+            : undefined
+        }
       />
-    </>
-  );
-
-  return (
-    <>
-      <div className="flex flex-1 flex-col gap-5">
-        {/* Fixed-width lineup, fluid matchup: 440px fits a row's name, roles and rank; the matchup absorbs the rest
-            up to its own cap. */}
-        <div className="flex flex-col gap-5 xl:flex-row xl:items-start">
-          <div className="xl:w-[440px] xl:shrink-0">{lineupPanel}</div>
-
-          <div className="mx-auto flex w-full min-w-0 max-w-[1180px] flex-1 flex-col gap-5">
-            <PickupMixHeader
-              canWrite={canWrite}
-              game={game}
-              gameLoading={gameQuery.isLoading}
-              onOpenPool={() => setIsPoolOpen(true)}
-              showsRoles={owner.showsRoles}
-              onOpenAccess={() => setIsAccessOpen(true)}
-              canDelete={isAdminHere}
-              deleting={hardDeleteMix.isPending}
-              onDeleteMix={() => hardDeleteMix.mutate(undefined, { onSuccess: () => router.push("/balancer/mix") })}
-              closingMix={closeMix.isPending}
-              onCloseMix={() => closeMix.mutate()}
-              onRename={(name) => renameMix.mutateAsync(name)}
-              onSetSelfService={(patch) => setSelfService.mutate(patch)}
-              savingSelfService={setSelfService.isPending}
-              onSetBanPreset={(preset) => setBanPreset.mutate({ hero_ban_preset: preset })}
-              onSetFearless={(fearless) => {
-                if (game != null) setBanPreset.mutate({ hero_ban_preset: game.hero_ban_preset, hero_fearless: fearless });
-              }}
-              onSetHeroClocks={(clocks) => {
-                if (game != null) setBanPreset.mutate({ hero_ban_preset: game.hero_ban_preset, ...clocks });
-              }}
-              onSetHeroPickers={(pickers) => {
-                if (game != null) setBanPreset.mutate({ hero_ban_preset: game.hero_ban_preset, ...pickers });
-              }}
-              savingBanPreset={setBanPreset.isPending}
-              onSetDraftSettings={(settings) => setDraftSettings.mutate(settings)}
-              savingDraftSettings={setDraftSettings.isPending}
-              onPostSignup={(selfSignup) => postSignup.mutate(selfSignup)}
-              postingSignup={postSignup.isPending}
-              onDeleteDiscordPost={(postId) => deleteDiscordPost.mutate(postId)}
-              deletingDiscordPost={deleteDiscordPost.isPending}
-              settingLobbyCount={setLobbyCount.isPending}
-              onLobbyCountChange={(count) => setLobbyCount.mutate(count)}
-            />
-            {lobbyCount < 2 ? (
-              teamsPanel
-            ) : game != null ? (
-              <>
-                <PickupLobbyCards
-                  game={game}
-                  rows={rows}
-                  owner={owner}
-                  canWrite={canWrite}
-                  balancingLobby={
-                    balance.isPending && balance.variables?.scope === "lobby" ? balance.variables.lobbyIndex : null
-                  }
-                  startingLobby={startMatch.isPending ? (startMatch.variables?.lobbyIndex ?? null) : null}
-                  recordingLobby={recordOutcome.isPending ? (recordOutcome.variables?.lobbyIndex ?? null) : null}
-                  shufflingAll={balance.isPending && balance.variables?.scope === "all"}
-                  onBalance={(lobbyIndex) => balance.mutate({ scope: "lobby", lobbyIndex })}
-                  onStartMatch={(lobbyIndex, flipOpener) => startMatch.mutate({ lobbyIndex, flipOpener })}
-                  onRecordOutcome={(input) => recordOutcome.mutate(input)}
-                  onShuffleAll={() => balance.mutate({ scope: "all" })}
-                  drafting={seedDraft.isPending ? (seedDraft.variables ?? null) : null}
-                  onDraft={draft}
-                  splitting={splitPool.isPending}
-                  onSplitPool={() => splitPool.mutate()}
-                  selectedLobby={selectedLobby}
-                  onSelectLobby={selectLobby}
-                />
-                {teamsPanel}
-                {matches.length > 0 ? (
-                  <Card className="px-4 py-3.5">
-                    <MatchHistoryList
-                      matches={matches}
-                      lobbyCount={lobbyCount}
-                      canWrite={canWrite}
-                      undoingMatchId={undoMatch.isPending ? (undoMatch.variables ?? null) : null}
-                      onUndoMatch={(matchId) => undoMatch.mutate(matchId)}
-                      discipline={discipline}
-                      logUpload={logUpload}
-                      standalone
-                    />
-                  </Card>
-                ) : null}
-              </>
-            ) : null}
-            {voicePanel}
-            {mySeatPanel}
-          </div>
-        </div>
-      </div>
-      {dialogs}
     </>
   );
 }

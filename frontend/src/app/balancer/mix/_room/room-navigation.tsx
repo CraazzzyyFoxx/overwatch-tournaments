@@ -11,7 +11,7 @@ import "./room-transitions.css";
 /** Into a lobby's room from the mix page, or back out to it. */
 export type RoomNavigation = "enter" | "leave";
 
-/** The name the lobby wears on both pages: its card (or its desk) on the mix page, the room's frame in the room. */
+/** The name the lobby wears on both pages: its card on the mix page, the room's frame in the room. */
 const LOBBY_TRANSITION_NAME = "mix-lobby";
 
 /**
@@ -27,7 +27,7 @@ export function roomNavigationActive(): boolean {
   return navigating;
 }
 
-/** The lobby on the mix page: its desk while that is open, else its card (one of the two carries the attribute). */
+/** The lobby's card on the mix page. */
 function mixLobbyElement(lobbyIndex: number | null): HTMLElement | null {
   return lobbyIndex == null ? null : document.querySelector<HTMLElement>(`[data-mix-lobby="${lobbyIndex}"]`);
 }
@@ -37,10 +37,10 @@ function roomElement(): HTMLElement | null {
 }
 
 /**
- * Runs `navigate` (the router call) inside a view transition: entering, the lobby's card or desk grows into its room;
- * leaving, the room shrinks back into it; a player on the desk and in the room flies between the two; the rest of the
- * pages crossfade. The new state is captured once the room has appeared (or gone). Without the API, or under reduced
- * motion, it just navigates.
+ * Runs `navigate` (the router call) inside a view transition: entering, the lobby's card grows into its room; leaving,
+ * the room shrinks back into it; a player on the card and in the room flies between the two; the rest of the pages
+ * crossfade. The new state is captured once the room has appeared (or gone). Without the API, or under reduced motion,
+ * it just navigates.
  */
 export function navigateRoom(direction: RoomNavigation, lobbyIndex: number | null, navigate: () => void): void {
   if (

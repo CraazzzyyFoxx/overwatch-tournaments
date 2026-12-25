@@ -1,23 +1,27 @@
 import { describe, expect, it } from "vitest";
 
 import { slotCodeOrder } from "@/lib/roster/ontology";
-import type { CustomGame, CustomGamePlayer, RotationRecommendation } from "@/services/custom-game.service";
+import type { CustomGame, CustomGameLobby, CustomGamePlayer, RotationRecommendation } from "@/services/custom-game.service";
 import { LOL_METADATA, OW_METADATA } from "@/test/discipline-metadata";
 import { TEST_LADDER_TIERS } from "@/test/native-ladder";
 
 import {
   averageRank,
   buildMixOwner,
+  byArrival,
   canWriteMix,
   computeRotationHintPatches,
+  emptyMatchupGroups,
   getLineupIssue,
   isMixHost,
   lobbyCandidateCount,
+  matchupGroups,
   myLobbyTeam,
   parseVariants as parseVariantsOrdered,
   participationEntries,
   rankSourceLabel,
   resolveRoleOrder,
+  seatedUuids,
   sortLineup,
   summarizeLineup,
   summarizeRoleSupply,
@@ -41,6 +45,7 @@ function row(overrides: Partial<CustomGamePlayer> = {}): CustomGamePlayer {
   return {
     id: 1,
     workspace_member_id: 7,
+    player_id: null,
     display_name: null,
     display: { name: "Aria#1111", tag: null, canonical: "Aria#1111", snapshot: null },
     identity: { provider: "battlenet", handle: "Aria#1111" },
@@ -94,7 +99,7 @@ describe("computeRotationHintPatches", () => {
     expect(patches).toEqual([]);
   });
 
-  it("benches an active member who should rest, exactly like a manual drop into Benched", () => {
+  it("benches an active member who should rest", () => {
     const patches = computeRotationHintPatches(
       [row({ participation: "pool" })],
       [hint({ status: "should_rest" })],
@@ -452,6 +457,18 @@ describe("summarizeLineup", () => {
   });
 });
 
+describe("byArrival", () => {
+  it("keeps the signup order whoever is benched or away, the earlier row first on a tie", () => {
+    const rows = [
+      row({ id: 4, workspace_member_id: 1, sort_order: 2 }),
+      row({ id: 3, workspace_member_id: 2, sort_order: 1 }),
+      row({ id: 2, workspace_member_id: 3, sort_order: 1, away: true }),
+      row({ id: 1, workspace_member_id: 4, sort_order: 0, participation: "benched" }),
+    ];
+    expect(byArrival(rows).map((item) => item.workspace_member_id)).toEqual([4, 3, 2, 1]);
+  });
+});
+
 describe("sortLineup", () => {
   it("floats active players above benched ones, then keeps the host order", () => {
     const rows = [
@@ -755,6 +772,92 @@ describe("parseVariants for a League mix", () => {
     const [plain] = variant.teams[1].seats;
     expect(capitalised).toMatchObject({ role: "top", rating: 2150, openRating: 2050, subRole: "roamer", offRole: false });
     expect(plain).toMatchObject({ role: "top", rating: 1900, openRating: 1800, subRole: "split", offRole: false });
+  });
+});
+
+describe("matchupGroups", () => {
+  /** Two teams of uuids by role, as table rows: what each group is called and who faces whom. */
+  const tableOf = (first: Record<string, string[]>, second: Record<string, string[]>, owner = OW_OWNER, lanes?: string[][][]) => {
+    const uuids = [first, second].flatMap((roster) => Object.values(roster).flat());
+    const [variant] = parseVariants({
+      players: Object.fromEntries(uuids.map((uuid) => [uuid, { name: uuid }])),
+      variants: [
+        {
+          teams: [{ roster: first }, { roster: second }],
+          annotations: lanes && { lane_matchup: { teams: lanes } },
+        },
+      ],
+    });
+    return matchupGroups(variant, owner).map(({ lane, role, sides, size }) => ({
+      lane,
+      role,
+      sides: sides.map((side) => side.map((seat) => seat.uuid)),
+      size,
+    }));
+  };
+  const FIRST = { tank: ["1"], damage: ["2"], support: ["3"] };
+  const SECOND = { tank: ["4"], damage: ["5"], support: ["6"] };
+
+  it("puts lane against lane, each side in the lane's own order and as tall as its fuller side", () => {
+    expect(tableOf(FIRST, SECOND, OW_OWNER, [[["2", "1"], ["3"]], [["4"], ["6", "5"]]])).toEqual([
+      { lane: 1, role: null, sides: [["2", "1"], ["4"]], size: 2 },
+      { lane: 2, role: null, sides: [["3"], ["6", "5"]], size: 2 },
+    ]);
+  });
+
+  it("keeps the seats no lane names in a last unlabelled group, after a hand swap left the lanes stale", () => {
+    expect(tableOf(FIRST, SECOND, OW_OWNER, [[["1"], ["gone"]], [["4"], ["5"]]])).toEqual([
+      { lane: 1, role: null, sides: [["1"], ["4"]], size: 1 },
+      { lane: 2, role: null, sides: [[], ["5"]], size: 1 },
+      { lane: null, role: null, sides: [["2", "3"], ["6"]], size: 2 },
+    ]);
+  });
+
+  it("without lanes puts role against role in the owner's order, a role only one side fills included", () => {
+    expect(tableOf({ support: ["3"], damage: ["1", "2"] }, SECOND)).toEqual([
+      { lane: null, role: "tank", sides: [[], ["4"]], size: 1 },
+      { lane: null, role: "damage", sides: [["1", "2"], ["5"]], size: 2 },
+      { lane: null, role: "support", sides: [["3"], ["6"]], size: 1 },
+    ]);
+  });
+
+  it("puts team against team in a one-role game", () => {
+    expect(tableOf({ agent: ["1", "2"] }, { agent: ["3", "4"] }, DEADLOCK_OWNER)).toEqual([
+      { lane: null, role: null, sides: [["1", "2"], ["3", "4"]], size: 2 },
+    ]);
+  });
+});
+
+describe("emptyMatchupGroups", () => {
+  const sizes = (...args: Parameters<typeof emptyMatchupGroups>) =>
+    emptyMatchupGroups(...args).map((group) => [group.role, group.size]);
+
+  it("holds the format's seats of one team per role, or the whole team in a one-role game", () => {
+    expect(sizes(OW_SHAPE, OW_OWNER)).toEqual([["tank", 1], ["damage", 2], ["support", 2]]);
+    expect(sizes({ ...OW_SHAPE, slots: { agent: 6 }, team_size: 6 }, DEADLOCK_OWNER)).toEqual([[null, 6]]);
+  });
+
+  it("is empty until the shape loads", () => {
+    expect(emptyMatchupGroups(null, OW_OWNER)).toEqual([]);
+  });
+});
+
+describe("seatedUuids", () => {
+  const lobby = (balance_result: unknown, selected_variant_index = 0) =>
+    ({ balance_result, selected_variant_index }) as unknown as CustomGameLobby;
+
+  it("names everybody the shown option seats, and nobody another option does", () => {
+    const document = {
+      variants: [
+        { teams: [{ roster: { tank: ["1"] } }, { roster: { tank: ["2"] } }] },
+        { teams: [{ roster: { tank: ["3"], damage: ["4", "5"] } }, { roster: { support: ["6"] } }] },
+      ],
+    };
+    expect(seatedUuids(lobby(document, 1))).toEqual(["3", "4", "5", "6"]);
+  });
+
+  it("seats nobody before the lobby has teams", () => {
+    expect(seatedUuids(lobby(null))).toEqual([]);
   });
 });
 

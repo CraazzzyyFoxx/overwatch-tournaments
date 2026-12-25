@@ -112,7 +112,7 @@ export function PickupAddPlayersDialog({
           className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-[color:var(--aqt-teal)]"
         />
         <DialogHeader variant="panel" className="flex-row items-baseline gap-3 space-y-0">
-          <DialogTitle>{tMixes("start.addPlayers")}</DialogTitle>
+          <DialogTitle>{tMixes("lineup.addPlayers")}</DialogTitle>
           {/* A div, not the default <p>: the loading skeleton is a block element. */}
           <DialogDescription asChild className={cn(CAPTION_CLASS, "min-w-0 truncate")}>
             <div>

@@ -4,9 +4,10 @@ import type { DivisionGrid } from "@/types/workspace.types";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import { ratedDimension, registrationRoles, showsRoles, slotRank, type RoleOntology } from "@/lib/roster/ontology";
 import { roleOf, toRoleRef, type RoleRef } from "@/lib/roster/role-ref";
-import { OPEN_SLOT_CODE, solverSlotCode, type RosterShape } from "@/lib/roster/shape";
+import { OPEN_SLOT_CODE, slotCodesOf, solverSlotCode, type RosterShape } from "@/lib/roster/shape";
 import {
   type CustomGame,
+  type CustomGameLobby,
   type CustomGameOutcome,
   type CustomGameParticipationEntry,
   type CustomGamePlayer,
@@ -99,7 +100,7 @@ export function toggleRole(order: readonly string[], role: string): string[] {
 export type LineupIssue = "no_role" | "no_rank";
 
 /** A balance candidate, as the server filters them: in the lineup (not benched) and present (not away). */
-function inBalance(row: Pick<CustomGamePlayer, "participation" | "away">): boolean {
+export function inBalance(row: Pick<CustomGamePlayer, "participation" | "away">): boolean {
   return row.participation !== "benched" && !row.away;
 }
 
@@ -267,6 +268,11 @@ export function summarizeRoleSupply(rows: CustomGamePlayer[], owner: MixOwner, l
       const need = owner.demand[role] * lobbyCount;
       return { role, supply, need, short: Math.max(0, need - supply) };
     });
+}
+
+/** The order people signed up in. Never by who plays: a row must not jump away from the tick that was just pressed. */
+export function byArrival(rows: readonly CustomGamePlayer[]): CustomGamePlayer[] {
+  return [...rows].sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
 }
 
 /** Active players first, then the host's own ordering. */
@@ -604,6 +610,86 @@ export function parseVariants(
     });
   }
   return out;
+}
+
+/** Seats that face each other in a lobby: one lane, one role, or the whole team in a game that names neither. */
+export type MatchupGroup = {
+  key: string;
+  /** 1-based, with the lane rule; `null` otherwise. */
+  lane: number | null;
+  /** The slot both sides fill, in a game with roles; `null` otherwise. */
+  role: string | null;
+  sides: [PickupSeat[], PickupSeat[]];
+  /** How many rows the group takes: the fuller side, or the shape's seats while nobody sits. */
+  size: number;
+};
+
+/**
+ * One option as rows that face each other: by lane where the server annotated lanes, by role in a game with roles. A
+ * seat no lane names (a stale annotation after a hand swap) closes the table unlabelled, so nobody is ever left out.
+ */
+export function matchupGroups(variant: PickupVariant, owner: Pick<MixOwner, "roles" | "showsRoles">): MatchupGroup[] {
+  const teams = [variant.teams[0]?.seats ?? [], variant.teams[1]?.seats ?? []] as const;
+  const group = (key: string, first: PickupSeat[], second: PickupSeat[], label: Partial<MatchupGroup> = {}) => ({
+    key,
+    lane: null,
+    role: null,
+    ...label,
+    sides: [first, second] as [PickupSeat[], PickupSeat[]],
+    size: Math.max(first.length, second.length),
+  });
+  if (variant.lanes != null) {
+    const { lanes } = variant;
+    const placed = new Set<string>();
+    const inLane = (side: 0 | 1, lane: number) =>
+      (lanes[side]?.[lane] ?? []).flatMap((uuid) => {
+        const seat = teams[side].find((candidate) => candidate.uuid === uuid);
+        if (seat == null || placed.has(uuid)) return [];
+        placed.add(uuid);
+        return [seat];
+      });
+    const groups = Array.from({ length: Math.max(...lanes.map((team) => team.length), 0) }, (_, lane) =>
+      group(`lane-${lane}`, inLane(0, lane), inLane(1, lane), { lane: lane + 1 }),
+    );
+    const rest = (side: 0 | 1) => teams[side].filter((seat) => !placed.has(seat.uuid));
+    return [...groups, group("rest", rest(0), rest(1))].filter((entry) => entry.size > 0);
+  }
+  if (!owner.showsRoles) return [group("team", teams[0], teams[1])];
+  const roles = [...new Set([...teams[0], ...teams[1]].map((seat) => seat.role))].sort(
+    (a, b) => slotRank(owner.roles, a) - slotRank(owner.roles, b),
+  );
+  const inRole = (side: 0 | 1, role: string) => teams[side].filter((seat) => seat.role === role);
+  return roles.map((role) => group(role, inRole(0, role), inRole(1, role), { role }));
+}
+
+/** The same table before there are teams: the format's seats, all free, so forming them moves nothing on the page. */
+export function emptyMatchupGroups(
+  shape: RosterShape | null | undefined,
+  owner: Pick<MixOwner, "showsRoles">,
+): MatchupGroup[] {
+  if (shape == null) return [];
+  const free = (key: string, role: string | null, size: number): MatchupGroup => ({
+    key,
+    lane: null,
+    role,
+    sides: [[], []],
+    size,
+  });
+  return owner.showsRoles
+    ? slotCodesOf(shape.slots).map((code) => free(code, code, shape.slots[code] ?? 0))
+    : [free("team", null, shape.team_size)];
+}
+
+/** Everybody a lobby's shown option seats, in table order: what changes when someone changes seats. */
+export function seatedUuids(lobby: CustomGameLobby): string[] {
+  const variants = asRecord(lobby.balance_result)?.variants;
+  const variant = Array.isArray(variants) ? asRecord(variants[lobby.selected_variant_index]) : null;
+  const teams = Array.isArray(variant?.teams) ? variant.teams : [];
+  return teams.flatMap((team) =>
+    Object.values(asRecord(asRecord(team)?.roster) ?? {}).flatMap((seats) =>
+      Array.isArray(seats) ? seats.map(String) : [],
+    ),
+  );
 }
 
 /**

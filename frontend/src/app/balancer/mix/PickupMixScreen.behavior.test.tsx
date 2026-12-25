@@ -1,24 +1,28 @@
 // @vitest-environment happy-dom
 //
-// The mix overview is the host's desk; what plays out in a lobby's room lives on the room's own page. Pinned:
-//  1. the overview docks no chat, even while a match is on: chat lives only in the room;
-//  2. a several-lobby overview shows the cards alone until `?lobby=<letter>` picks a desk, which then sits under the
-//     cards with no history of its own (the standalone history card lists every lobby); a card's toggle writes and
-//     clears that param; a one-lobby mix always shows lobby A's desk;
-//  3. a host's Draft goes to the lobby's room once the draft is seeded;
-//  4. a seated player whose lobby plays out in the room is taken there, and their own panel links it.
-// The panels around it are not what this pins, so they render as stubs that keep their props.
+// The mix page's own decisions, over panels that render as stubs keeping their props:
+//  1. who counts as seated, which is who the people card leaves out;
+//  2. what the people card's main button does, by lobby count and how the mix forms its teams;
+//  3. which lobby the rotation hints speak about: the first with no match on;
+//  4. who gets Join, who gets the sign-in and who gets neither;
+//  5. one modal at a time: settings from the header or a lobby's voice menu, the access dialog in their place;
+//  6. a lobby's write is busy on its own card only; the history card waits for a match;
+//  7. whose sheet offers the captain's crown;
+//  8. a host's Draft goes to the lobby's room, and a seated player is taken there; no chat is docked here.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import { act } from "react";
+import { act, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import type * as CustomGameModule from "@/services/custom-game.service";
-import type { CustomGame, CustomGameLobby, MixSelfState } from "@/services/custom-game.service";
+import { customGameKeys } from "@/services/custom-game.service";
+import type { CustomGame, CustomGameLobby, CustomGamePlayer, MixSelfState } from "@/services/custom-game.service";
+import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 
 import { PickupMixScreen } from "./PickupMixScreen";
+import type * as PickupMixModule from "./usePickupMix";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -31,23 +35,55 @@ globalThis.ResizeObserver ??= class {
 } as unknown as typeof ResizeObserver;
 
 type Props = Record<string, unknown>;
+type Write = { mutate: ReturnType<typeof vi.fn>; mutateAsync: ReturnType<typeof vi.fn>; isPending: boolean; variables?: unknown };
+
+const HOST_ID = 9;
 
 const shown = vi.hoisted(() => ({
   game: null as CustomGame | null,
-  search: "",
   seat: undefined as MixSelfState | undefined,
+  matches: [] as unknown[],
+  /** The mix the seat transition still holds on screen; `null` shows the fresh one. */
+  held: null as CustomGame | null,
+  /** Runs the real `usePickupMix`, for what only its own state can show. */
+  realHook: false,
 }));
-const captured = vi.hoisted(() => ({ teams: null as Props | null, cards: null as Props | null, seat: null as Props | null }));
+/** The last props of every stubbed panel, by its name; a per-lobby one carries its lobby's index. */
+const captured = vi.hoisted(() => new Map<string, Props>());
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
-const seedDraft = vi.hoisted(() => ({ mutate: vi.fn(), isPending: false, variables: undefined }));
+const signIn = vi.hoisted(() => vi.fn());
+const setActiveLobby = vi.hoisted(() => vi.fn());
 const getEnvelope = vi.fn();
+
+/** The hook's mutations, made on first use. */
+const writes = new Map<string, Write>();
+function write(name: string): Write {
+  const known = writes.get(name);
+  if (known) return known;
+  const made: Write = { mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false };
+  writes.set(name, made);
+  return made;
+}
 
 vi.mock("next/navigation", () => ({
   useParams: () => ({ gameId: "3" }),
   useRouter: () => router,
-  useSearchParams: () => new URLSearchParams(shown.search),
 }));
-vi.mock("next/dynamic", () => ({ default: () => () => null }));
+vi.mock("next/dynamic", async () => {
+  const { lazy, Suspense } = await import("react");
+  return {
+    default: (load: () => Promise<ComponentType<Props>>) => {
+      const Loaded = lazy(async () => ({ default: await load() }));
+      return function Dynamic(props: Props) {
+        return (
+          <Suspense fallback={null}>
+            <Loaded {...props} />
+          </Suspense>
+        );
+      };
+    },
+  };
+});
 vi.mock("@/services/custom-game.service", async (importOriginal) => {
   const actual = await importOriginal<typeof CustomGameModule>();
   return {
@@ -56,51 +92,92 @@ vi.mock("@/services/custom-game.service", async (importOriginal) => {
       ...actual.customGameService,
       getById: async () => shown.game,
       stats: async () => ({ members: [] }),
+      list: async () => ({ items: [], next_before_id: null }),
+      listMatches: async () => [],
+      rotation: async () => [],
+      voiceOptions: async () => ({ general: [], team: [] }),
     },
   };
 });
-// Every query and write the screen reads off the hook; only Draft is watched here.
-vi.mock("@/app/balancer/mix/usePickupMix", () => ({
-  usePickupMix: () => {
+vi.mock("@/app/balancer/mix/_hooks/useSeatTransition", () => ({
+  useSeatTransition: (fresh: CustomGame) => shown.held ?? fresh,
+}));
+// Every query and write the screen reads off the hook.
+vi.mock("@/app/balancer/mix/usePickupMix", async (importOriginal) => {
+  const actual = await importOriginal<typeof PickupMixModule>();
+  const stub = () => {
     const query = (data: unknown) => ({ data, isLoading: false, isError: false, refetch: vi.fn() });
     const reads: Record<string, unknown> = {
       selectedGameId: 3,
       activeLobby: 0,
-      setActiveLobby: vi.fn(),
+      setActiveLobby,
       gamesQuery: query([]),
       gameQuery: query(shown.game),
-      matchesQuery: query([]),
+      matchesQuery: query(shown.matches),
       rotationQuery: query([]),
       mySeatQuery: query(shown.seat),
       myQueuePosition: null,
       voiceOptionsQuery: query(undefined),
-      seedDraft,
     };
-    const write = { mutate: vi.fn(), mutateAsync: vi.fn(), reset: vi.fn(), isPending: false };
-    return new Proxy(reads, { get: (target, key: string) => (key in target ? target[key] : write) });
-  },
-}));
+    return new Proxy(reads, { get: (target, key: string) => (key in target ? target[key] : write(key)) });
+  };
+  return {
+    usePickupMix: (...args: Parameters<typeof actual.usePickupMix>) =>
+      shown.realHook ? actual.usePickupMix(...args) : stub(),
+  };
+});
 vi.mock("@/app/balancer/mix/PickupTeamsPanel", () => ({
-  PickupTeamsPanel: (props: Props) => {
-    captured.teams = props;
-    return <div>teams</div>;
+  PickupTeamsPanel: (props: Props & { lobby: CustomGameLobby; voiceMenu: ReactNode }) => {
+    captured.set(`lobby${props.lobby.lobby_index}`, props);
+    return <div>teams{props.voiceMenu}</div>;
   },
 }));
-vi.mock("@/app/balancer/mix/PickupLobbyCards", () => ({
-  PickupLobbyCards: (props: Props) => {
-    captured.cards = props;
-    return <div>cards</div>;
-  },
-}));
-vi.mock("@/app/balancer/mix/PickupMySeatPanel", () => ({
-  PickupMySeatPanel: (props: Props) => {
-    captured.seat = props;
+vi.mock("@/app/balancer/mix/_components/LobbyVoiceMenu", () => ({
+  LobbyVoiceMenu: (props: Props & { lobby: CustomGameLobby }) => {
+    captured.set(`voice${props.lobby.lobby_index}`, props);
     return null;
   },
 }));
-vi.mock("@/app/balancer/mix/PickupLobbyPanel", () => ({ PickupLobbyPanel: () => null }));
-vi.mock("@/app/balancer/mix/PickupVoicePanel", () => ({ PickupVoicePanel: () => null }));
-vi.mock("@/app/balancer/mix/PickupMixHeader", () => ({ PickupMixHeader: () => null }));
+vi.mock("@/app/balancer/mix/_components/MatchHistoryList", () => ({ MatchHistoryList: () => <div>history</div> }));
+vi.mock("@/app/balancer/mix/PickupMySeatPanel", () => ({
+  PickupMySeatPanel: (props: Props) => {
+    captured.set("seat", props);
+    return null;
+  },
+}));
+vi.mock("@/app/balancer/mix/PickupLobbyPanel", () => ({
+  PickupLobbyPanel: (props: Props) => {
+    captured.set("people", props);
+    return null;
+  },
+}));
+vi.mock("@/app/balancer/mix/PickupMixHeader", () => ({
+  PickupMixHeader: (props: Props) => {
+    captured.set("header", props);
+    return null;
+  },
+}));
+vi.mock("@/app/balancer/mix/PickupMixSettings", () => ({
+  PickupMixSettings: (props: Props) => {
+    captured.set("settings", props);
+    return null;
+  },
+}));
+vi.mock("@/app/balancer/mix/PickupAccessDialog", () => ({
+  PickupAccessDialog: (props: Props) => {
+    captured.set("access", props);
+    return null;
+  },
+}));
+vi.mock("@/app/balancer/mix/PickupPlayerSheet", () => ({
+  PickupPlayerSheet: (props: Props) => {
+    captured.set("sheet", props);
+    return null;
+  },
+}));
+vi.mock("@/app/balancer/mix/PickupAddPlayersDialog", () => ({ PickupAddPlayersDialog: () => null }));
+vi.mock("@/app/balancer/mix/PickupVoiceSettings", () => ({ PickupVoiceSettings: () => null }));
+vi.mock("@/components/site/SiteSidebar", () => ({ useSignIn: () => signIn }));
 vi.mock("@/hooks/useCatalogEntities", () => ({ useCatalogEntities: () => ({ data: [] }) }));
 vi.mock("@/hooks/useDisciplineMetadata", () => ({ useDisciplineMetadata: () => ({ data: undefined }) }));
 vi.mock("@/hooks/useCurrentWorkspace", () => ({ useDivisionGrid: () => ({ tiers: [] }) }));
@@ -120,6 +197,7 @@ function lobby(overrides: Partial<CustomGameLobby> = {}): CustomGameLobby {
     balance_result: null,
     selected_variant_index: 0,
     next_map_id: null,
+    lobby_code: null,
     balanced_at: null,
     team1_voice_channel_id: null,
     team2_voice_channel_id: null,
@@ -131,12 +209,12 @@ function lobby(overrides: Partial<CustomGameLobby> = {}): CustomGameLobby {
   };
 }
 
-function game(lobbies: CustomGameLobby[]): CustomGame {
+function game(lobbies: CustomGameLobby[], overrides: Partial<CustomGame> = {}): CustomGame {
   return {
     id: 3,
     workspace_id: 7,
     discipline: "overwatch",
-    host_user_id: 9,
+    host_user_id: HOST_ID,
     co_hosts: [],
     host_display_name: null,
     name: "Thursday scrim",
@@ -152,7 +230,45 @@ function game(lobbies: CustomGameLobby[]): CustomGame {
     self_role_edit: false,
     general_voice_channel_id: null,
     hero_ban_preset: "hero_bo1_simple",
+    hero_fearless: false,
+    hero_ban_seconds: null,
+    hero_pick_seconds: null,
+    hero_free_order: false,
+    hero_captains_only: false,
+    team_formation: "balance",
+    draft_pick_seconds: 60,
     players: [],
+    ...overrides,
+  };
+}
+
+function player(memberId: number, overrides: Partial<CustomGamePlayer> = {}): CustomGamePlayer {
+  return {
+    id: memberId,
+    workspace_member_id: memberId,
+    player_id: null,
+    display_name: null,
+    display: { name: `Player ${memberId}`, tag: null, canonical: null, snapshot: null },
+    identity: null,
+    sort_order: memberId,
+    participation: "pool",
+    role_selection_mode: "all_ranked",
+    is_flex: false,
+    away: false,
+    current_lobby: null,
+    roles: null,
+    ranks: {},
+    rank_sources: {},
+    author_ranks: {},
+    ...overrides,
+  };
+}
+
+/** A balance document whose options each seat one team, its first member the captain. */
+function teams(...options: number[][]) {
+  return {
+    players: Object.fromEntries(options.flat().map((id) => [id, { name: `Player ${id}` }])),
+    variants: options.map((ids) => ({ teams: [{ captain_member_id: ids[0], roster: { damage: ids.map(String) } }] })),
   };
 }
 
@@ -188,22 +304,47 @@ function seated(lobbyIndex: number): MixSelfState {
   };
 }
 
+/** The same player with no seat, and whether the policy lets them take one. */
+function unseated(canJoin: boolean): MixSelfState {
+  const state = seated(0);
+  return { ...state, self_signup: "pool", seat: null, policy: { ...state.policy, can_join: canJoin } };
+}
+
 const ON_FLOOR = { state: "pregame", live_encounter_id: 50, live_started_at: "2026-10-22T20:00:00Z" } as const;
 
 let container: HTMLDivElement;
 let root: Root;
 
+function signedInAs(id: number) {
+  useAuthProfileStore.setState({ status: "authenticated", user: { id } as AuthProfile });
+}
+
+/** What the named panel was last given. */
+function props<T = Props>(name: string): T {
+  const found = captured.get(name);
+  if (!found) throw new Error(`"${name}" was not rendered`);
+  return found as T;
+}
+
+/** Calls a callback the page handed to a panel. */
+function fire(name: string, callback: string, ...args: unknown[]) {
+  act(() => (props(name)[callback] as (...values: unknown[]) => void)(...args));
+}
+
 beforeEach(() => {
   getEnvelope.mockReset();
   router.push.mockReset();
   router.replace.mockReset();
-  seedDraft.mutate.mockReset();
+  signIn.mockReset();
+  setActiveLobby.mockReset();
+  writes.clear();
   window.sessionStorage.clear();
-  shown.search = "";
   shown.seat = undefined;
-  captured.teams = null;
-  captured.cards = null;
-  captured.seat = null;
+  shown.matches = [];
+  shown.held = null;
+  shown.realHook = false;
+  captured.clear();
+  signedInAs(HOST_ID);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -214,11 +355,16 @@ afterEach(() => {
   container.remove();
 });
 
-async function render(current: CustomGame) {
+async function render(
+  current: CustomGame,
+  client = new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+) {
   shown.game = current;
+  // A second render in one test reads its own props, never the first one's.
+  captured.clear();
   await act(async () => {
     root.render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
           <PickupMixScreen />
         </NextIntlClientProvider>
@@ -234,8 +380,210 @@ async function render(current: CustomGame) {
   }
 }
 
-describe("the mix overview", () => {
-  it("docks no chat, even while a match is on: chat lives in the room", async () => {
+type Forming = { kind: string; pending: boolean; onForm: () => void };
+
+describe("the people card", () => {
+  it("leaves out whoever a lobby seats: by their row, or by the option on screen", async () => {
+    await render(
+      game([lobby(), lobby({ lobby_index: 1, balance_result: teams([2], [3]), selected_variant_index: 0 })], {
+        players: [player(1, { current_lobby: 0 }), player(2), player(3), player(4)],
+      }),
+    );
+
+    expect([...props<{ seated: Set<number> }>("people").seated].sort()).toEqual([1, 2]);
+  });
+
+  it.each([
+    [1, "balance", "balance", "balance", { scope: "lobby", lobbyIndex: 0 }],
+    [1, "draft", "draft", "seedDraft", 0],
+    [2, "balance", "shuffle", "balance", { scope: "all" }],
+    [2, "draft", "split", "splitPool", undefined],
+  ] as const)("with %i lobbies and %s teams forms them by %s", async (count, formation, kind, mutation, input) => {
+    await render(
+      game(
+        Array.from({ length: count }, (_, index) => lobby({ lobby_index: index })),
+        { team_formation: formation },
+      ),
+    );
+
+    const { forming } = props<{ forming: Forming }>("people");
+    expect(forming.kind).toBe(kind);
+    act(() => forming.onForm());
+    expect(write(mutation).mutate).toHaveBeenCalledTimes(1);
+    expect(write(mutation).mutate.mock.calls[0][0]).toEqual(input);
+  });
+
+  it("reads the rotation of the first lobby with no match on", async () => {
+    await render(game([lobby(ON_FLOOR), lobby({ lobby_index: 1 }), lobby({ lobby_index: 2 })]));
+
+    expect(setActiveLobby).toHaveBeenLastCalledWith(1);
+  });
+
+  // The hook drops a lobby the mix no longer has; picking it again off the held mix looped the render for good.
+  it("survives the mix dropping the lobby whose rotation it reads, while the seats still fly", async () => {
+    shown.realHook = true;
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const before = game([lobby(ON_FLOOR), lobby({ lobby_index: 1, state: "idle" })]);
+    await render(before, client);
+
+    const after = game([lobby(ON_FLOOR)], { name: "One lobby left" });
+    shown.game = after;
+    shown.held = before;
+    await act(async () => {
+      client.setQueryData(customGameKeys.one(7, 3), after);
+      // The cache tells the page in a later task.
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(resolve, 0);
+      await promise;
+    });
+    expect(props<{ game: CustomGame }>("header").game.lobby_count).toBe(2);
+
+    // The transition lands.
+    shown.held = null;
+    await render(after, client);
+    expect(props<{ game: CustomGame }>("header").game.name).toBe("One lobby left");
+  });
+});
+
+describe("joining from the header", () => {
+  type Join = { onJoin: () => void } | null;
+  const join = () => props<{ join: Join }>("header").join;
+
+  it("signs up a player the policy lets in", async () => {
+    signedInAs(5);
+    shown.seat = unseated(true);
+    await render(game([lobby()], { self_signup: "pool" }));
+
+    act(() => join()?.onJoin());
+    expect(write("joinMix").mutate).toHaveBeenCalledTimes(1);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it("takes a guest of an open signup through the sign-in", async () => {
+    useAuthProfileStore.setState({ status: "anonymous", user: undefined });
+    await render(game([lobby()], { self_signup: "pool" }));
+
+    act(() => join()?.onJoin());
+    expect(signIn).toHaveBeenCalledTimes(1);
+    expect(write("joinMix").mutate).not.toHaveBeenCalled();
+  });
+
+  it("is not offered to a guest while signup is closed or the mix is over", async () => {
+    useAuthProfileStore.setState({ status: "anonymous", user: undefined });
+    await render(game([lobby()]));
+    expect(join()).toBeNull();
+
+    await render(game([lobby()], { id: 4, self_signup: "pool", status: "completed" }));
+    expect(join()).toBeNull();
+  });
+
+  it("is not offered to a player the policy refuses, nor to one already in", async () => {
+    signedInAs(5);
+    shown.seat = unseated(false);
+    await render(game([lobby()], { self_signup: "pool" }));
+    expect(join()).toBeNull();
+
+    shown.seat = { ...seated(0), policy: { ...seated(0).policy, can_join: true } };
+    await render(game([lobby()], { self_signup: "pool" }));
+    expect(join()).toBeNull();
+  });
+});
+
+describe("the page's modals", () => {
+  const isOpen = (name: string) => props(name).open;
+
+  it.each([
+    ["the header", "header", "onOpenSettings"],
+    ["a lobby's voice menu", "voice1", "onConfigure"],
+  ])("opens the settings from %s", async (_from, panel, callback) => {
+    await render(game([lobby(), lobby({ lobby_index: 1 })]));
+    expect(isOpen("settings")).toBe(false);
+
+    fire(panel, callback);
+
+    expect(isOpen("settings")).toBe(true);
+  });
+
+  it("puts the access dialog in the settings' place", async () => {
+    await render(game([lobby()]));
+    fire("header", "onOpenSettings");
+
+    fire("settings", "onOpenAccess");
+
+    expect(isOpen("settings")).toBe(false);
+    expect(isOpen("access")).toBe(true);
+  });
+});
+
+describe("the lobbies' cards", () => {
+  const busy = (index: number) => {
+    const flags = props<{ busy: Record<string, boolean> }>(`lobby${index}`).busy;
+    return Object.keys(flags).filter((name) => flags[name]);
+  };
+
+  it("are each busy with their own write only", async () => {
+    Object.assign(write("balance"), { isPending: true, variables: { scope: "lobby", lobbyIndex: 1 } });
+    // Some writes name their lobby, some are the lobby.
+    Object.assign(write("cancelMatch"), { isPending: true, variables: 0 });
+    // Settled: its input stays behind.
+    Object.assign(write("startMatch"), { isPending: false, variables: { lobbyIndex: 0 } });
+    await render(game([lobby(), lobby({ lobby_index: 1 })]));
+
+    expect(busy(0)).toEqual(["cancelling"]);
+    expect(busy(1)).toEqual(["balancing"]);
+    // One lobby rebuilding is not the whole mix being shuffled.
+    expect(props<{ forming: Forming }>("people").forming.pending).toBe(false);
+  });
+
+  it("leave the shuffle of the whole mix to the people card", async () => {
+    Object.assign(write("balance"), { isPending: true, variables: { scope: "all" } });
+    await render(game([lobby(), lobby({ lobby_index: 1 })]));
+
+    expect([busy(0), busy(1)]).toEqual([[], []]);
+    expect(props<{ forming: Forming }>("people").forming.pending).toBe(true);
+  });
+});
+
+it("shows the history card once there is a match in it", async () => {
+  await render(game([lobby()]));
+  expect(container.textContent).not.toContain("history");
+
+  shown.matches = [{ id: 1, map_image_path: null }];
+  await render(game([lobby()]));
+  expect(container.textContent).toContain("history");
+});
+
+describe("the captain's crown in the player sheet", () => {
+  const players = [player(1, { current_lobby: 0 }), player(2, { current_lobby: 0 }), player(3)];
+  const seatedLobby = (overrides: Partial<CustomGameLobby> = {}) =>
+    lobby({ balance_result: teams([1, 2]), ...overrides });
+
+  it("goes to a seated player of a ready lobby, and closes their sheet", async () => {
+    await render(game([seatedLobby()], { players }));
+    fire("people", "onOpenPlayer", 2);
+    expect(props<{ row: CustomGamePlayer | null }>("sheet").row?.workspace_member_id).toBe(2);
+
+    fire("sheet", "onMakeCaptain");
+
+    expect(write("setCaptain").mutate).toHaveBeenCalledWith({ lobbyIndex: 0, workspaceMemberId: 2 });
+    expect(props("sheet").row).toBeNull();
+  });
+
+  it.each<[string, number, Partial<CustomGameLobby>]>([
+    ["the captain", 1, {}],
+    ["a player no lobby seats", 3, {}],
+    ["a player whose match is on", 2, { state: "live", live_encounter_id: 50 }],
+  ])("is not offered for %s", async (_who, memberId, overrides) => {
+    await render(game([seatedLobby(overrides)], { players }));
+    fire("people", "onOpenPlayer", memberId);
+
+    expect(props<{ row: CustomGamePlayer | null }>("sheet").row?.workspace_member_id).toBe(memberId);
+    expect(props("sheet").onMakeCaptain).toBeUndefined();
+  });
+});
+
+describe("the lobby's room", () => {
+  it("keeps its chat to itself, even while a match is on", async () => {
     await render(game([lobby(ON_FLOOR)]));
 
     expect(container.textContent).toContain("teams");
@@ -243,83 +591,45 @@ describe("the mix overview", () => {
     expect(getEnvelope).not.toHaveBeenCalled();
   });
 
-  it("shows a one-lobby mix's desk and its room, whatever the URL asks", async () => {
-    shown.search = "lobby=B";
-    await render(game([lobby()]));
-
-    expect(container.textContent).not.toContain("cards");
-    expect(captured.teams).toMatchObject({ lobbyIndex: 0, roomHref: "/balancer/mix/3/lobby/A" });
-  });
-
-  it("shows several lobbies' cards alone until a desk is picked", async () => {
-    await render(game([lobby(), lobby({ lobby_index: 1 })]));
-
-    expect(container.textContent).toContain("cards");
-    expect(container.textContent).not.toContain("teams");
-    expect(captured.cards).toMatchObject({ selectedLobby: null });
-  });
-
-  it("puts the picked lobby's desk under the cards, its history left to the mix's own card", async () => {
-    shown.search = "lobby=B";
-    await render(game([lobby(), lobby({ lobby_index: 1 })]));
-
-    expect(container.textContent).toContain("cards");
-    expect(captured.cards).toMatchObject({ selectedLobby: 1 });
-    expect(captured.teams).toMatchObject({ lobbyIndex: 1, matches: [], roomHref: "/balancer/mix/3/lobby/B" });
-  });
-
-  it("ignores a desk letter the mix does not run", async () => {
-    shown.search = "lobby=E";
-    await render(game([lobby(), lobby({ lobby_index: 1 })]));
-
-    expect(container.textContent).not.toContain("teams");
-    expect(captured.cards).toMatchObject({ selectedLobby: null });
-  });
-
-  it("writes the picked desk into the URL and clears it again, without scrolling", async () => {
-    await render(game([lobby(), lobby({ lobby_index: 1 })]));
-    const onSelectLobby = captured.cards?.onSelectLobby as (index: number | null) => void;
-
-    act(() => onSelectLobby(1));
-    expect(router.replace).toHaveBeenLastCalledWith("/balancer/mix/3?lobby=B", { scroll: false });
-    act(() => onSelectLobby(null));
-    expect(router.replace).toHaveBeenLastCalledWith("/balancer/mix/3", { scroll: false });
-  });
-
-  it("takes the host to the lobby's room once their Draft is seeded", async () => {
+  it("takes the host in once their Draft is seeded", async () => {
     await render(game([lobby(), lobby({ lobby_index: 1, state: "idle" })]));
 
-    act(() => (captured.cards?.onDraft as (index: number) => void)(1));
+    fire("lobby1", "onDraft");
     expect(router.push).not.toHaveBeenCalled();
-    const [index, options] = seedDraft.mutate.mock.calls[0] as [number, { onSuccess: () => void }];
+    const [index, options] = write("seedDraft").mutate.mock.calls[0] as [number, { onSuccess: () => void }];
     expect(index).toBe(1);
     act(() => options.onSuccess());
 
     expect(router.push).toHaveBeenCalledWith("/balancer/mix/3/lobby/B");
   });
 
-  it("takes a seated player into their lobby's room while its bans run, and links it from their panel", async () => {
+  it("takes a seated player in while its bans run, and is linked from their strip", async () => {
+    signedInAs(5);
     shown.seat = seated(1);
     await render(game([lobby(), lobby({ lobby_index: 1, ...ON_FLOOR })]));
 
     expect(router.push).toHaveBeenCalledTimes(1);
     expect(router.push).toHaveBeenCalledWith("/balancer/mix/3/lobby/B");
-    expect(captured.seat).toMatchObject({ roomHref: "/balancer/mix/3/lobby/B" });
+    expect(props("seat")).toMatchObject({ roomHref: "/balancer/mix/3/lobby/B" });
   });
 
-  it("links a live match's room from the seated player's panel without moving them", async () => {
+  it("never moves a seated host off the page they run the mix from", async () => {
     shown.seat = seated(1);
-    await render(game([lobby(), lobby({ lobby_index: 1, state: "live", live_encounter_id: 51 })]));
+    await render(game([lobby(), lobby({ lobby_index: 1, ...ON_FLOOR })]));
 
     expect(router.push).not.toHaveBeenCalled();
-    expect(captured.seat).toMatchObject({ roomHref: "/balancer/mix/3/lobby/B" });
+    expect(props("seat")).toMatchObject({ roomHref: "/balancer/mix/3/lobby/B" });
   });
 
-  it("gives a seated player no room link while their lobby is only ready", async () => {
+  it("moves nobody for a live match, nor for a lobby that is only ready", async () => {
+    signedInAs(5);
     shown.seat = seated(1);
+    await render(game([lobby(), lobby({ lobby_index: 1, state: "live", live_encounter_id: 51 })]));
+    expect(props("seat")).toMatchObject({ roomHref: null });
+
     await render(game([lobby(), lobby({ lobby_index: 1 })]));
 
     expect(router.push).not.toHaveBeenCalled();
-    expect(captured.seat).toMatchObject({ roomHref: null });
+    expect(props("seat")).toMatchObject({ roomHref: null });
   });
 });

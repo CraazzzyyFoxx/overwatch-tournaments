@@ -9368,8 +9368,8 @@
       "summary": "{mixes, plural, one {# mix} other {# mixes}}, {matches, plural, one {# match} other {# matches}}, {players, plural, one {# player} other {# players}}"
     },
     "rotation": {
-      "pool_fits": "Seats cover the whole pool",
-      "pinned": "Pinned by the host",
+      "pool_fits": "There is a seat for everyone",
+      "pinned": "Guaranteed seat",
       "no_history": "No map history yet — nothing to rank",
       "owed_seat": "{count, plural, one {Sat out # map in a row — next to play} other {Sat out # maps in a row — next to play}}",
       "default": "Plays by default",
@@ -9532,22 +9532,15 @@
     },
     "self": {
       "signupLabel": "Signup",
-      "signupOpen": "Open",
-      "signupState": {
-        "closed": "Closed",
-        "pool": "Open · to the pool",
-        "benched": "Open · to the bench"
-      },
       "signup": {
-        "pool": "Pool",
-        "benched": "Bench"
+        "pool": "At once",
+        "benched": "By me"
       },
-      "signupTrigger": "Signup settings: {mode}",
-      "signupWhere": "Where new players land",
+      "signupWhere": "New players get ticked",
       "signupHint": {
-        "closed": "Players cannot join on their own — only the host adds them.",
-        "pool": "Players join the pool and can be seated at the next balance.",
-        "benched": "Players join the bench; the host moves them into the pool."
+        "closed": "Only the host adds players.",
+        "pool": "New players are in play and can be seated by the next build.",
+        "benched": "New players wait until you tick them."
       },
       "roleEdit": "Players edit their own roles",
       "noChannel": "This community has no mix channel in Discord, so there is nowhere to post.",
@@ -9558,7 +9551,7 @@
         "post": "Post signup",
         "repost": "Re-post signup",
         "openAndPost": "Open signup & post",
-        "openHint": "Signup is closed — posting opens it into the pool.",
+        "openHint": "Signup is closed; posting opens it.",
         "repostHint": "The current post is deleted and a fresh one goes to the bottom of the channel.",
         "allPosts": "All posts"
       },
@@ -9586,13 +9579,12 @@
       "join": "Join this mix",
       "leave": "Leave",
       "seat": {
-        "pool": "You are in the pool",
-        "benched": "You are on the bench — the host moves you into the pool",
+        "pool": "You are in play, waiting for a seat",
+        "benched": "You signed up, the host puts you in play",
         "must_play": "You are guaranteed a seat",
         "none": "You are not in this mix"
       },
       "inLobby": "You are in lobby {letter}",
-      "waitingSeat": "Waiting for a seat",
       "rolesAllRanked": "Every role you have a rank for",
       "rolesHeading": "Your roles",
       "unranked": "No rank yet: {roles}. The host will fill it in.",
@@ -9612,71 +9604,72 @@
         "roster_full": "This mix is full.",
         "role_edit_off": "The host edits roles in this mix."
       },
-      "rolesOwner": "you"
+      "rolesOwner": "you",
+      "signupSelf": "Players join on their own",
+      "openSignup": "Open signup",
+      "teamInLobby": "<b>Lobby {letter} · {team}</b>",
+      "captain": "captain {name}",
+      "captainYou": "you are the captain"
     },
     "lobbies": {
-      "tabsLabel": "Lobbies",
       "tab": "Lobby {letter}",
-      "desk": "Teams",
       "bans": "Bans",
       "picks": "Picks",
-      "game": "game {number}",
-      "rebalanceTitle": "Rebalance this lobby?",
-      "rebalanceDescription": "The result of the lineup on screen has not been recorded. Balancing replaces it, and there will be nothing left to record it from.",
-      "rebalanceConfirm": "Balance anyway",
+      "rebalanceTitle": "Rebuild this lobby?",
+      "rebalanceDescription": "The result of the teams on screen has not been recorded. New ones replace them, and there will be nothing left to record.",
+      "rebalanceConfirm": "Rebuild anyway",
       "count": "{count, plural, one {# lobby} other {# lobbies}}",
       "countLabel": "Lobbies",
-      "shuffleAll": "Shuffle all lobbies",
       "shuffleTitle": "Shuffle all lobbies?",
-      "shuffleDescription": "The result of a lineup on screen has not been recorded. Splitting the pool again replaces every lobby, and there will be nothing left to record it from.",
+      "shuffleDescription": "The result of the teams on screen has not been recorded. Shuffling again replaces every lobby, and there will be nothing left to record.",
       "shuffleConfirm": "Shuffle anyway",
-      "splitPool": "Split pool",
-      "splitTitle": "Split the pool again?",
-      "splitDescription": "The result of a lineup on screen has not been recorded. Splitting the pool again starts a draft in every lobby, and there will be nothing left to record it from.",
+      "splitTitle": "Split the players again?",
+      "splitDescription": "The result of the teams on screen has not been recorded. Splitting again starts a draft in every lobby, and there will be nothing left to record.",
       "splitConfirm": "Split anyway",
       "dropTitle": "Close {letters}?",
       "dropDescription": "{letters}: teams and matchups are deleted, and every pin onto them is cleared. Matches already recorded stay in the history and in the leaderboard.",
       "dropConfirm": "Close {letters}",
-      "seatedIn": "Playing in lobby {letter}",
-      "waiting": "waiting",
-      "waitingTitle": "Waiting for a seat",
       "rankHeading": "Rank",
       "pinHeading": "Lobby",
       "pinGroup": "Lobby for {name}",
       "pinOption": "{option} for {name}",
       "pinAuto": "Auto",
-      "pinHint": "Takes effect at the next balance: a pinned player is never a candidate for another lobby."
+      "pinHint": "Takes effect at the next balance: a pinned player is never a candidate for another lobby.",
+      "only": "Lobby",
+      "formLobby": "Build lobby {letter}",
+      "draftLobby": "Draft lobby {letter}"
     },
     "header": {
-      "more": "More mix actions",
       "access": "Manage access",
       "delete": "Delete mix",
       "nameLabel": "mix name",
-      "noMix": "No mix yet",
       "deleteTitle": "Delete this mix?",
       "deleteDescription": "Permanently removes {name} and every match it recorded. This cannot be undone — unlike Close, there is no way back to it afterwards.",
-      "thisMix": "this mix",
       "deleteConfirm": "Delete permanently",
       "formation": "Teams",
       "formationBalance": "Balancer",
       "formationDraft": "Captain draft",
       "pickSeconds": "Draft pick clock, seconds",
-      "rules": "Rules",
-      "rulesTrigger": "Match rules: {rules}"
+      "rules": "Match rules",
+      "signupOpen": "Signup open",
+      "signupClosed": "Signup closed",
+      "over": "Mix is over",
+      "cancelled": "Mix cancelled",
+      "discord": {
+        "none": "Not posted to Discord",
+        "pending": "Posting to Discord",
+        "posted": "Posted to Discord",
+        "failed": "Discord post failed",
+        "deleting": "Leaving Discord",
+        "lost": "Never reached Discord"
+      }
     },
-    "start": {
-      "title": "Get this mix going",
-      "players": "Gather players",
-      "playersHint": "Add them from the community pool, or open signup so they join on their own.",
-      "playersDone": "{count, plural, one {# player} other {# players}} in the lineup",
-      "addPlayers": "Add players",
-      "discord": "Announce in Discord",
-      "discordHint": "Optional. Posts a signup card players join from, and opens signup if it is closed.",
-      "discordDone": "Signup card posted",
-      "balance": "Balance teams",
-      "balanceHint": "The solver splits the active lineup into two even teams.",
-      "draft": "Draft teams",
-      "draftHint": "Captains pick their teams from the lineup in turns."
+    "settings": {
+      "title": "Mix settings",
+      "open": "Settings",
+      "hint": "Every change is saved at once.",
+      "hosts": "Hosts",
+      "change": "Change"
     },
     "voice": {
       "title": "Voice channels",
@@ -9699,7 +9692,6 @@
       "return": "Return",
       "moveAll": "Split every lobby",
       "returnAll": "Return every lobby",
-      "edit": "Edit",
       "done": "Done",
       "pickTeams": "Pick a voice for both teams to split this lobby.",
       "pickGeneral": "Pick a general voice to return players to.",
@@ -9725,7 +9717,12 @@
         "general_voice_not_configured": "This mix has no general voice.",
         "general_voice_outside_category": "The mix's general voice is no longer in the category — pick it again.",
         "discord_unavailable": "The bot is unavailable right now — try again."
-      }
+      },
+      "generalShort": "General",
+      "teams": "Teams",
+      "moveHere": "Split into team voices",
+      "returnHere": "Return to the general voice",
+      "configure": "Set up the channels"
     },
     "room": {
       "state": {
@@ -9755,15 +9752,12 @@
       "cancelDescription": "Nothing is recorded and no rank moves. The lineup stays, ready to start again.",
       "cancelConfirm": "Yes, cancel the match",
       "cancelled": "Match cancelled",
-      "frozen": "Lineup frozen while the match is live",
       "captain": "Captain",
       "makeCaptain": "Make captain",
       "away": "Away",
       "awayHint": "Away: in no lineup until back",
-      "record": "Record",
       "teamWin": "{team} win",
       "draw": "Draw",
-      "balance": "Balance",
       "draft": "Draft",
       "buildWithBalancer": "Build with balancer",
       "moreActions": "More lobby actions",
@@ -9778,7 +9772,6 @@
       "bansInRoom": "Hero bans and picks are on in the room",
       "notFound": "This mix has no such lobby.",
       "you": "You",
-      "yourTeam": "Lobby {letter} · {team}",
       "nextMap": "Next map: {map}",
       "noMap": "No map",
       "searchMaps": "Search maps…",
@@ -9786,23 +9779,22 @@
       "voice": "Team voice",
       "goAway": "Step away",
       "back": "I'm back",
-      "awayStatus": "You are away: no lobby seats you until you are back.",
-      "queue": "Number {position} in line",
-      "groups": {
-        "waiting": "Waiting",
-        "away": "Away",
-        "bench": "Bench"
-      },
+      "awayStatus": "You are away, no team takes you",
+      "queue": "number {position} in line",
       "noMapsToRoll": "No competitive maps to roll from",
       "nextMapLabel": "Next map",
-      "notRolled": "Not rolled yet",
       "rollMode": "Roll within mode",
       "roll": "Roll",
       "lobbyCodeLabel": "Lobby code",
       "lobbyCodePlaceholder": "Paste the code from the game",
       "lobbyCodeCopy": "Copy lobby code",
       "lobbyCodeCopied": "Lobby code copied",
-      "lobbyCodeCopyFailed": "Could not reach the clipboard"
+      "lobbyCodeCopyFailed": "Could not reach the clipboard",
+      "room": "Room",
+      "lobbyCodeShort": "Code",
+      "lobbyCodeAdd": "Add the lobby code",
+      "readyViewer": "The host starts the match soon",
+      "rollAnother": "Another map"
     },
     "draft": {
       "captainOf": "Captain of {team}",
@@ -9929,10 +9921,10 @@
       "removeCoHostNamed": "Remove {name} as co-host",
       "noCoHosts": "No co-hosts yet.",
       "addCoHost": "Add a co-host…",
-      "coHostHint": "A co-host writes the roster, balance, outcomes and settings exactly like the host.",
+      "coHostHint": "A co-host changes players, teams, results and settings exactly like the host.",
       "transferHost": "Transfer host",
       "selectMember": "Select a member…",
-      "transferHint": "Hands primary ownership to the pick below. You keep write access only if you stay a co-host.",
+      "transferHint": "The member you pick becomes the host. You keep write access only if you stay a co-host.",
       "transferring": "Transferring…",
       "transfer": "Transfer",
       "search": {
@@ -9981,8 +9973,8 @@
       "roleSupply": "{role}: {supply} of {need}",
       "empty": "Nobody yet. Pick from the left, or press Enter on the highlighted row.",
       "listLabel": "Players in this mix",
-      "over": "{count} over a full lobby — bench the rest in the lineup.",
-      "full": "A full lobby. Balance is ready to run.",
+      "over": "{count} over a full lobby: they wait for the next build.",
+      "full": "A full lobby, ready to build teams.",
       "short": "{count} more for a full lobby.",
       "roleState": "{role}: {state, select, first {first choice} also {also plays} other {off}}"
     },
@@ -9996,43 +9988,22 @@
       "hint": "Self-declared identity; this does not verify ownership."
     },
     "lineup": {
-      "title": "Lineup",
-      "inBalance": "{count} in the balance",
-      "benchedCount": "{count} benched",
+      "title": "Players",
       "applyHintsCount": "{count, plural, one {Apply # rotation hint} other {Apply # rotation hints}}",
       "hintsMatch": "Lineup already matches the rotation hints",
-      "applyHints": "Apply rotation hints",
-      "emptyLobby": "Empty the lobby",
-      "emptyLobbyTitle": "Empty the lobby?",
+      "hintsTitle": "Apply the rotation hints?",
+      "hintsNames": {
+        "must_play": "Guaranteed a seat: {names}",
+        "benched": "Resting on the bench: {names}"
+      },
+      "hintsConfirm": "Apply",
+      "emptyLobbyTitle": "Remove everyone from the mix?",
       "emptyLobbyDescription": "This removes all {count} players from this mix, along with their role order. Ranks are not affected — they live in your own book and the workspace roster.",
       "emptyLobbyConfirm": "Remove everyone",
-      "supplyShort": "{supply} · short {short}",
-      "supply": "{supply} · need {need}",
-      "blocking": "{count, plural, one {# player has no ranked role and will fail the balance.} other {# players have no ranked role and will fail the balance.}}",
-      "noMixTitle": "No mix selected",
-      "noMixDescription": "Open a mix from the list to start filling its lineup.",
-      "emptyLineupTitle": "Lineup is empty",
-      "emptyLineupHost": "Add players from the workspace pool to put them in this mix.",
+      "blocking": "{count, plural, one {# player has no ranked role, so teams cannot be built.} other {# players have no ranked role, so teams cannot be built.}}",
+      "emptyLineupHost": "Nobody yet. Add players, or open signup so they join on their own.",
       "emptyLineupViewer": "No players have been added to this mix.",
-      "listLabel": "Mix lineup",
-      "columns": {
-        "must_play": {
-          "title": "Must play",
-          "hint": "Guaranteed a seat",
-          "empty": "Drag a player here to guarantee their seat"
-        },
-        "pool": {
-          "title": "In the pool",
-          "hint": "In the balance",
-          "empty": "Drag a player here to put them in the balance"
-        },
-        "benched": {
-          "title": "Benched",
-          "hint": "Sitting out, settings kept",
-          "empty": "Drag a player here to bench them"
-        }
-      },
-      "rowTitle": "{name} — roles and ranks",
+      "listLabel": "Mix players",
       "meanRank": "Mean effective rank across this player's roles",
       "advanced": "Advanced settings",
       "advancedFor": "Advanced settings for {name}",
@@ -10052,16 +10023,49 @@
           "off": "Off"
         },
         "button": "{role} for {name}, {state, select, first {first choice} also {also plays} other {off}}, {rank, select, none {no rank} other {{rank} points}}"
+      },
+      "titleLeft": "Not playing now",
+      "titleRest": "Everyone else",
+      "add": "Add",
+      "addPlayers": "Add players",
+      "tickAll": "Tick everyone",
+      "more": "More player actions",
+      "form": {
+        "balance": "Build teams",
+        "balanceAgain": "Rebuild",
+        "draft": "Draft",
+        "draftAgain": "New draft",
+        "shuffle": "Shuffle into lobbies",
+        "split": "Split into lobbies"
+      },
+      "status": {
+        "live": "Match is on",
+        "liveIn": "Match is on in lobby {letters}",
+        "short": "<b>{count}</b> of {need} playing",
+        "exact": "<b>{count}</b> playing, every seat taken",
+        "over": "<b>{count}</b> playing, {need} seats"
+      },
+      "roleShort": "{role}: {short} short",
+      "everyonePlays": "Everyone is playing.",
+      "playsNamed": "{name}: playing",
+      "benched": "bench",
+      "pin": "Guaranteed seat",
+      "pinHint": "Holds until they have played a match.",
+      "pinNamed": "{name}: guaranteed seat",
+      "participation": {
+        "must_play": "Guaranteed seat",
+        "pool": "Playing",
+        "benched": "Bench"
       }
     },
     "sheet": {
       "record": "Mixes: {record} · {rate, number, percent}",
       "draftHint": "Nothing here writes until you press Save.",
-      "readOnly": "Read-only — only this mix's host can edit it.",
+      "readOnly": "Read-only: only this mix's host can edit it.",
       "statusFor": "Lineup status for {name}",
       "optionFor": "{option} for {name}",
       "statusHint": {
-        "must_play": "Guaranteed a seat",
+        "must_play": "Until the next match",
         "pool": "In the balance",
         "benched": "Sitting out"
       },
@@ -10086,27 +10090,15 @@
       "rankHint": "The rank the balancer uses for this role"
     },
     "teams": {
-      "noMixesHost": "Create a mix from the mixes list, then add players from the workspace pool.",
-      "noMixesViewer": "A host has not created a mix in this workspace yet.",
-      "noTeamsTitle": "No teams yet",
-      "noTeamsHost": "Fill the lineup, then press Balance teams to see the matchup.",
-      "noTeamsViewer": "This mix has not been balanced yet.",
-      "extraBenched": "{count, plural, one {# extra player will be benched automatically — rotation fairness picks who} other {# extra players will be benched automatically — rotation fairness picks who}}",
-      "balance": "Balance teams",
+      "balance": "Build teams",
       "previousOption": "Previous balance option",
       "nextOption": "Next balance option",
-      "needPlayer": "Check at least one player in the lobby.",
       "copyImage": "Copy image",
-      "copyImageHint": "The matchup card as a picture, ready to paste",
       "copyHandles": "Copy handles",
-      "copyHandlesHint": "Everyone in the balance, one per line",
-      "copyEmpty": "Nobody is in the balance yet",
       "copied": "Copied {count} handles",
       "clipboardError": "Could not reach the clipboard",
       "post": "Post to Discord",
-      "postHint": "Sends this matchup card to the mix channel",
       "close": "Close mix",
-      "closeHint": "Stops balancing and results; recorded matches stay",
       "closeTitle": "Close this mix?",
       "closeDescription": "Stops further balancing, roster edits, and outcome recording. Matches already recorded stay recorded — this cannot be undone from here.",
       "closeConfirm": "Yes, close mix",
@@ -10115,26 +10107,13 @@
       "lane": "Lane {number}",
       "offRole": "Off-role",
       "offRoleHint": "Assigned off their first-preference role",
-      "openRating": "open {rating}",
       "openRatingHint": "Open rating {open}; the ranker balanced on {effective}",
-      "metrics": {
-        "quality": "QUALITY {value}",
-        "qualityHint": "Solver score for this option across rank balance and role comfort — lower is better, and comparable only against the other options of this run.",
-        "stddev": "STDDEV {value}",
-        "stddevHint": "Standard deviation of team rank — lower means the teams are closer together.",
-        "spread": "SPREAD {value}",
-        "spreadHint": "Rank gap between the strongest and weakest team.",
-        "lines": "LINES {value}",
-        "linesHint": "Average rank gap per role line between the teams — catches a tank or support mismatch the team totals hide.",
-        "laneGap": "LANES {value}",
-        "laneGapHint": "Penalty for uneven lane matchups — how far the paired duo lanes of the two teams are from equal strength, in rating points. Lower is more even.",
-        "offRole": "OFF-ROLE {count}",
-        "floor": "(floor)",
-        "offRoleHint": "Players the solver had to seat outside their first-choice role.",
-        "offRoleForced": "{count} of them are forced by the pool — no split avoids those.",
-        "offRoleFloorHint": "This option is as comfortable as the pool allows.",
-        "subrole": "SUBROLE {count}",
-        "subroleHint": "Pairs of players sharing a role subclass inside the same team — two main tanks, two snipers."
+      "note": {
+        "gapHint": "How far apart the two teams' rank totals are.",
+        "offRole": "off-role {count}",
+        "offRoleHint": "Players seated outside their first-choice role.",
+        "offRoleForced": "{count} of them are forced: no split avoids those.",
+        "offRoleFloorHint": "These people cannot be seated any more comfortably."
       }
     },
     "matchHistory": {
@@ -10151,7 +10130,8 @@
       "undoTitle": "Undo this match?",
       "undoPoints": "Removes it from the history and moves every player's rank back by {points} points. Players pinned as must-play before it were already released to the pool and stay there.",
       "undoNoPoints": "Removes it from the history. No rank points were applied.",
-      "undoConfirm": "Undo match"
+      "undoConfirm": "Undo match",
+      "heroes": "Who played whom"
     },
     "toast": {
       "hintsApplied": "{count, plural, one {Applied # hint} other {Applied # hints}}",
@@ -10160,7 +10140,7 @@
       "hostTransferred": "Host transferred",
       "coHostAdded": "Co-host added",
       "coHostRemoved": "Co-host removed",
-      "balanced": "Teams balanced",
+      "balanced": "Teams built",
       "resultRecorded": "Result recorded",
       "matchUndone": "Match undone",
       "lobbyCount": "{count, plural, one {Now running # lobby} other {Now running # lobbies}}",

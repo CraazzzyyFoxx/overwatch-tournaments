@@ -8,7 +8,7 @@ import { BotLobbyControl } from "@/app/balancer/mix/_components/BotLobbyControl"
 import { MatchHistoryList } from "@/app/balancer/mix/_components/MatchHistoryList";
 import type { BotLobbyOptions } from "@/app/balancer/mix/pickup-bot-lobby";
 import type { MixLogUpload } from "@/app/balancer/mix/useMixLogUpload";
-import { NextMapRoll } from "@/app/balancer/mix/_components/NextMapStrip";
+import { NextMapRoll } from "@/app/balancer/mix/_components/NextMap";
 import { soleMap } from "@/app/balancer/mix/pickup-map-roll";
 import { StartMatchButton } from "@/app/balancer/mix/_components/StartMatchButton";
 import { PickupResultControls } from "@/app/balancer/mix/PickupResultControls";
