@@ -19,13 +19,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums
+from shared.core.errors import BaseAPIException
 from shared.models.stats.ingest import IngestJobStatus
+from shared.models.stream.cast import CastMatch, CastMoment
 from shared.repository import StreamChronologyRepository, StreamSessionObservation, StreamSessionRepository
 from shared.repository.stream_session import ChronologyPregameRow
+from shared.schemas.settings import StreamCollectionConfig
 from shared.testing import create_test_async_engine, ensure_test_postgres
 from src.rpc import reads
+from src.services import helix, poller
 from src.services.chronology import stream_chronology_reader
-from src.services.targets import ParticipantChannel
+from src.services.targets import ParticipantChannel, TournamentPollTarget
 
 T0 = datetime(2026, 10, 25, 17, 0, tzinfo=UTC)
 DISCIPLINE = "overwatch"
@@ -229,6 +233,69 @@ class ChronologyDbTest(IsolatedAsyncioTestCase):
             seen_at=seen,
         )
 
+    async def _official(self, vod_id: str | None, started: datetime, seen: datetime) -> None:
+        await self._add(
+            models.StreamSession(
+                tournament_id=self.tournament.id,
+                user_id=None,
+                channel="owtmain",
+                broadcaster_id="b-main",
+                stream_id=f"main-{vod_id}-{self.tag}",
+                started_at=started,
+                last_seen_at=seen,
+                vod_id=vod_id,
+            )
+        )
+
+    async def _aired(
+        self, enc: models.Encounter, start: datetime, end: datetime | None, broadcast: datetime | None = None
+    ) -> None:
+        await self._add(
+            CastMatch(
+                workspace_id=self.ws.id,
+                tournament_id=enc.tournament_id,
+                encounter_id=enc.id,
+                started_at=start,
+                ended_at=end,
+                broadcast_started_at=broadcast,
+            )
+        )
+
+    async def _moment(self, at: datetime, player: str | None = None, kills: int | None = None) -> None:
+        await self._add(
+            CastMoment(
+                workspace_id=self.ws.id,
+                encounter_id=self.logged.id,
+                at=at,
+                kind="kills" if player else "caster",
+                player=player,
+                kills=kills,
+            )
+        )
+
+    async def _link(self, url: str, label: str | None = None, sort_order: int = 0) -> None:
+        await self._add(
+            models.TournamentLink(
+                tournament_id=self.tournament.id, kind="stream", url=url, label=label, sort_order=sort_order
+            )
+        )
+
+    async def _watch(self, enc: models.Encounter, *consenting: str) -> list:
+        channels = [
+            ParticipantChannel(player_id=self.users[key].id, login=key, provider_user_id=None, source="verified")
+            for key in consenting
+        ]
+        with patch.object(
+            stream_chronology_reader._targets,
+            "participant_channels_bulk",
+            AsyncMock(return_value={self.tournament.id: channels}),
+        ):
+            return (await reads.encounter_vods(self.session, {"encounter_id": str(enc.id)})).vods
+
+    @staticmethod
+    def _chapters(vod: object) -> list[tuple]:
+        return [(c.kind, c.offset_s, c.map_position, c.player, c.kills) for c in vod.chapters]
+
     async def _ids(self) -> dict[str, int]:
         rows = await self.session.execute(
             sa.select(models.StreamSession.stream_id, models.StreamSession.id).where(
@@ -303,6 +370,8 @@ class ChronologyDbTest(IsolatedAsyncioTestCase):
                 "kind": "series" if position is None else "map",
                 "map_position": position,
                 "map_name": None if position is None else f"{name} {self.tag}",
+                "player": None,
+                "kills": None,
                 "offset_s": offset_s,
             }
 
@@ -354,6 +423,233 @@ class ChronologyDbTest(IsolatedAsyncioTestCase):
                 ]
             },
         )
+
+    async def test_the_tick_records_the_official_channel_once_and_keeps_it_out_of_the_povs(self) -> None:
+        await self._seed()
+        ann, bob = self.users["ann"], self.users["bob"]
+        channels = [
+            ParticipantChannel(player_id=user.id, login=login, provider_user_id=None, source="self_declared")
+            for user, login in ((ann, "ann"), (bob, "bob"))
+        ]
+        targets = AsyncMock()
+        targets.active_tournaments.return_value = [TournamentPollTarget(self.tournament.id, self.ws.id, False)]
+        targets.participant_channels_bulk.return_value = {self.tournament.id: channels}
+        state = AsyncMock()
+        state.read_live.return_value = {}
+        logins = ("ann", "bob", "owtmain")
+        streams = {login: f"{login}-{self.tag}"[:32] for login in logins}
+        live = helix.HelixBatchResult(
+            snapshots=[
+                helix.StreamSnapshot(
+                    channel=login,
+                    user_id=f"b-{login}-{self.tag}",
+                    url=f"https://twitch.tv/{login}",
+                    title=None,
+                    game_name=None,
+                    viewer_count=1,
+                    thumbnail_url=None,
+                    started_at=T0.isoformat(),
+                    stream_id=streams[login],
+                )
+                for login in logins
+            ],
+            polled_logins=frozenset(logins),
+        )
+        archives = helix.HelixVideosResult(
+            videos=[
+                helix.HelixVideo(f"v-{login}", stream_id, f"b-{login}-{self.tag}")
+                for login, stream_id in streams.items()
+            ],
+            polled=frozenset(f"b-{login}-{self.tag}" for login in logins),
+        )
+
+        async def tick(*links: str) -> dict[str, int | None]:
+            targets.official_stream_links_bulk.return_value = {
+                self.tournament.id: [models.TournamentLink(url=url) for url in links]
+            }
+            with patch.object(poller, "emit", AsyncMock()):
+                await poller.run_poll_tick(
+                    self.session,
+                    AsyncMock(),
+                    StreamCollectionConfig(enabled=True),
+                    fetch=AsyncMock(return_value=live),
+                    fetch_archives=AsyncMock(return_value=archives),
+                    fetch_videos=AsyncMock(return_value=helix.HelixVideosResult(videos=[])),
+                    targets=targets,
+                    state=state,
+                )
+            row = models.StreamSession
+            found = await self.session.execute(
+                sa.select(row.channel, row.user_id).where(row.tournament_id == self.tournament.id).order_by(row.id)
+            )
+            rows = [tuple(values) for values in found.all()]
+            self.assertEqual(len(rows), len(dict(rows)))
+            return dict(rows)
+
+        self.assertEqual(await tick("https://twitch.tv/owtmain"), {"ann": ann.id, "bob": bob.id, "owtmain": None})
+        # Bob casts from his own channel: the organizer adds it while he is live, and it stays one broadcast.
+        self.assertEqual(
+            await tick("https://twitch.tv/owtmain", "https://twitch.tv/bob"),
+            {"ann": ann.id, "bob": None, "owtmain": None},
+        )
+
+        with patch.object(
+            stream_chronology_reader._targets,
+            "participant_channels_bulk",
+            AsyncMock(return_value={self.tournament.id: channels}),
+        ):
+            povs = await reads.tournament_vods(self.session, {"tournament_id": str(self.tournament.id)})
+        self.assertEqual([vod.vod_id for vod in povs.vods], ["v-ann"])
+        # One match page: the two official recordings first, without a player, then Ann's POV.
+        vods = await self._watch(self.logged, "ann", "bob")
+        self.assertEqual(
+            [(vod.vod_id, vod.player and vod.player.id) for vod in vods],
+            [("v-bob", None), ("v-owtmain", None), ("v-ann", ann.id)],
+        )
+
+    async def test_a_match_shown_twice_has_the_chapters_the_viewer_saw(self) -> None:
+        await self._seed()
+        await self._official("700", T0, _at(180))
+        # King's Row (10-20) was running when the caster switched to the match; Ilios (45) was played off air.
+        await self._aired(self.logged, _at(12), _at(30))
+        await self._aired(self.logged, _at(50), _at(65))
+        await self._moment(_at(-1))
+        await self._moment(_at(15), "CryZz", 3)
+        # Off air: the caster's own, a streak that was long over, and one that was still running at the switch.
+        await self._moment(_at(40))
+        await self._moment(_at(49.7), "CryZz", 3)
+        await self._moment(_at(49.9), "CryZz", 5)
+        await self._moment(_at(62))
+        await self._moment(_at(181), "CryZz", 4)
+
+        (vod,) = await self._watch(self.logged)
+
+        self.assertEqual((vod.vod_id, vod.player), ("700", None))
+        # The tournament's 60 s POV delay is not the caster's: no offset carries it.
+        self.assertEqual(
+            self._chapters(vod),
+            [
+                ("air", 720, None, None, None),
+                ("map", 720, 1, None, None),
+                ("moment", 900, None, "CryZz", 3),
+                ("air", 3000, None, None, None),
+                ("moment", 3000, None, "CryZz", 5),
+                ("map", 3600, 3, None, None),
+                ("moment", 3720, None, None, None),
+            ],
+        )
+        # Played while the channel was live, but the caster showed the other match.
+        self.assertEqual(await self._watch(self.series), [])
+
+    async def test_a_match_on_air_before_and_after_the_recording(self) -> None:
+        await self._seed()
+        await self._official("700", _at(15), _at(40))
+        await self._official("701", _at(80), _at(100))
+        await self._aired(self.logged, _at(5), _at(60))
+
+        (vod,) = await self._watch(self.logged)
+
+        self.assertEqual(vod.vod_id, "700")
+        self.assertEqual(self._chapters(vod), [("air", 0, None, None, None), ("map", 0, 1, None, None)])
+
+    async def test_a_match_nobody_took_off_air_does_not_claim_the_next_day(self) -> None:
+        await self._seed()
+        await self._official("700", T0, _at(180))
+        hour = 60
+        await self._aired(self.series, _at(-8 * hour), _at(-7 * hour))
+        await self._aired(self.logged, _at(-7 * hour), _at(200))
+        await self._aired(self.series, _at(-7 * hour), None)
+        # No scenes ran today, so the recording shows whatever was played.
+        maps = [("map", 600, 1, None, None), ("map", 2700, 2, None, None), ("map", 3600, 3, None, None)]
+        (logged,), (series,) = await self._watch(self.logged), await self._watch(self.series)
+        self.assertEqual(self._chapters(logged), maps)
+        self.assertEqual([chapter.kind for chapter in series.chapters], ["series"])
+
+        # Six hours of this stretch end 50 minutes into the recording, before the third map.
+        await self._aired(self.logged, _at(50 - 6 * hour), _at(200))
+        (logged,) = await self._watch(self.logged)
+        self.assertEqual(self._chapters(logged), [("air", 0, None, None, None), *maps[:2]])
+
+    async def test_a_broadcast_without_scenes_shows_what_was_played_while_it_was_live(self) -> None:
+        await self._seed()
+        await self._official("700", T0, _at(180))
+        await self._official("701", _at(300), _at(400))
+        # Another tournament's final, never taken off air: these recordings are still without our scenes.
+        other = models.Tournament(
+            workspace_id=self.ws.id,
+            discipline=DISCIPLINE,
+            name=f"old {self.tag}",
+            slug=f"old-{self.tag}",
+            status=enums.TournamentStatus.COMPLETED,
+            start_date=T0 - timedelta(days=7),
+            end_date=T0 - timedelta(days=6),
+        )
+        await self._add(other)
+        final = models.Encounter(
+            workspace_id=self.ws.id,
+            discipline=DISCIPLINE,
+            tournament_id=other.id,
+            scoring_rule_id=self.logged.scoring_rule_id,
+            name="Old final",
+            slot_count=2,
+        )
+        await self._add(final)
+        await self._aired(final, _at(-10000), None)
+
+        (logged,) = await self._watch(self.logged)
+        (series,) = await self._watch(self.series)
+
+        self.assertEqual(
+            self._chapters(logged),
+            [("map", 600, 1, None, None), ("map", 2700, 2, None, None), ("map", 3600, 3, None, None)],
+        )
+        self.assertEqual(self._chapters(series), [("series", 6900, None, None, None)])
+
+    async def test_a_platform_nobody_polls_tells_the_times_once_obs_told_its_start(self) -> None:
+        await self._seed()
+        await self._link("https://twitch.tv/owtmain")
+        await self._official(None, T0, _at(180))
+        await self._aired(self.logged, _at(5), _at(30), T0)
+        await self._aired(self.logged, _at(50), _at(65), T0)
+        await self._moment(_at(15), "CryZz", 3)
+        # Twitch has not published the recording yet, and there is no other platform to send anyone to.
+        self.assertEqual(await self._watch(self.logged), [])
+
+        await self._link("https://www.youtube.com/@owt", "OWT", 1)
+        (vod,) = await self._watch(self.logged)
+
+        self.assertEqual(
+            (vod.vod_id, vod.url, vod.channel, vod.started_at, vod.ended_at, vod.player),
+            (None, "https://www.youtube.com/@owt", "OWT", T0, _at(65), None),
+        )
+        self.assertEqual(
+            self._chapters(vod),
+            [
+                ("air", 300, None, None, None),
+                ("map", 600, 1, None, None),
+                ("moment", 900, None, "CryZz", 3),
+                ("air", 3000, None, None, None),
+                ("map", 3600, 3, None, None),
+            ],
+        )
+
+    async def test_youtube_without_a_known_start_has_no_times_to_tell(self) -> None:
+        await self._seed()
+        await self._link("https://www.youtube.com/@owt")
+        await self._aired(self.logged, _at(5), _at(30))
+
+        self.assertEqual(await self._watch(self.logged), [])
+
+    async def test_a_hidden_tournaments_recording_is_404(self) -> None:
+        await self._seed()
+        await self._official("700", T0, _at(180))
+        await self._aired(self.logged, _at(5), _at(30))
+        self.tournament.is_hidden = True
+        await self.session.flush()
+
+        with self.assertRaises(BaseAPIException) as caught:
+            await self._watch(self.logged)
+        self.assertEqual(caught.exception.status_code, 404)
 
     async def test_swiss_participant_is_found_through_their_seat_membership(self) -> None:
         # individual_swiss writes no tournament.player / tournament.team rows: the encounter seats' members are

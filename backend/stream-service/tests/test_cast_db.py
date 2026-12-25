@@ -24,7 +24,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.models.identity.auth_user import AuthUser
 from shared.models.identity.rbac import role_permissions
 from shared.models.platform.notification import Notification
-from shared.models.stream.cast import CastMatch, CastState, CastStyle, CastTournamentStyle
+from shared.models.stream.cast import CastMatch, CastMoment, CastState, CastStyle, CastTournamentStyle
 from shared.rbac import ensure_workspace_system_roles
 from shared.repository.cast import CastRepository
 from shared.rpc.identity import MissingIdentityError
@@ -32,7 +32,14 @@ from shared.testing import create_test_async_engine, ensure_test_postgres
 from src.rpc import cast as rpc
 from src.schemas.stream import TournamentCastRead
 from src.services import cast as cast_module
-from src.services.cast import OBS_REPORT_LIMIT, OBS_REPORT_WINDOW_SECONDS, cast_service, obs_key
+from src.services.cast import (
+    OBS_TTL_SECONDS,
+    REPORT_LIMIT,
+    REPORT_WINDOW_SECONDS,
+    broadcast_key,
+    cast_service,
+    obs_key,
+)
 
 # The module, not the function of the same name its package exports.
 realtime_emit = importlib.import_module("shared.services.realtime.emit")
@@ -40,7 +47,7 @@ realtime_emit = importlib.import_module("shared.services.realtime.emit")
 DISCIPLINE = "overwatch"
 
 
-class CastDbTest(IsolatedAsyncioTestCase):
+class CastDbCase(IsolatedAsyncioTestCase):
     if sys.platform == "win32":
         loop_factory = asyncio.SelectorEventLoop  # psycopg async cannot run on the Proactor loop
 
@@ -170,7 +177,7 @@ class CastDbTest(IsolatedAsyncioTestCase):
         }
 
     async def _patch(self, **payload: Any) -> Any:
-        return await rpc.cast_update(self.session, self._request(**payload))
+        return await rpc.cast_update(self.session, self.redis, self._request(**payload))
 
     async def _public(self) -> Any:
         return await rpc.cast_state(self.session, {"workspace_id": str(self.ws.id)})
@@ -201,6 +208,12 @@ class CastDbTest(IsolatedAsyncioTestCase):
         )
         return list(rows.all())
 
+    async def _report(self, **changes: Any) -> None:
+        payload = {"scene": "match", "scenes": ["match", "pause"], "streaming": False, "level": 5, **changes}
+        await rpc.cast_obs(self.session, self.redis, {"workspace_id": str(self.ws.id), "payload": payload})
+
+
+class CastDbTest(CastDbCase):
     async def test_the_first_write_creates_the_row_and_every_write_bumps_the_revision(self) -> None:
         before = await self._public()
         self.assertEqual((before.revision, before.tournament_id, before.marks), (0, None, []))
@@ -386,6 +399,19 @@ class CastDbTest(IsolatedAsyncioTestCase):
                 late = {"encounter_id": self.first.id, "position": 1, "team_id": team_id}
                 await self._refused(409, "cast_match_changed", mark=late)
 
+    async def test_a_press_made_with_another_match_on_air_changes_nothing(self) -> None:
+        await self._patch(tournament_id=self.cup.id, encounter_id=self.first.id, seen_encounter_id=None)
+        for seen in (self.second.id, None):
+            await self._refused(409, "cast_match_changed", encounter_id=None, seen_encounter_id=seen)
+        self.assertEqual((await self._public()).encounter_id, self.first.id)
+        self.assertEqual((await self._patch(scene="match", seen_encounter_id=self.first.id)).scene, "match")
+
+        # A hidden tournament shows the panel no match, and the caster must still get out of it.
+        self.cup.is_hidden = True
+        await self.session.flush()
+        other = await self._tournament("other")
+        self.assertEqual((await self._patch(tournament_id=other.id, seen_encounter_id=None)).tournament_id, other.id)
+
     async def test_the_teams_are_told_once_per_match(self) -> None:
         await self._patch(tournament_id=self.cup.id, next_encounter_id=self.first.id)
         await self._patch(next_encounter_id=None)
@@ -424,12 +450,17 @@ class CastDbTest(IsolatedAsyncioTestCase):
     async def test_the_controls_need_cast_control(self) -> None:
         for permissions in ((), ("match.read",), ("cast.style",)):
             request = self._request(permissions=permissions, scene="match")
-            for call in (rpc.cast_update(self.session, request), rpc.cast_control(self.session, self.redis, request)):
+            for call in (
+                rpc.cast_update(self.session, self.redis, request),
+                rpc.cast_control(self.session, self.redis, request),
+            ):
                 with self.assertRaises(HTTPException) as ctx:
                     await call
                 self.assertEqual(ctx.exception.status_code, 403)
         with self.assertRaises(MissingIdentityError):
-            await rpc.cast_update(self.session, {"workspace_id": str(self.ws.id), "payload": {"scene": "match"}})
+            await rpc.cast_update(
+                self.session, self.redis, {"workspace_id": str(self.ws.id), "payload": {"scene": "match"}}
+            )
         self.assertIsNone(await CastRepository().get_for_workspace(self.session, self.ws.id))
 
     async def test_a_workspace_seeded_before_the_role_existed_gets_it(self) -> None:
@@ -445,7 +476,7 @@ class CastDbTest(IsolatedAsyncioTestCase):
             .where(role_permissions.c.role_id == caster.id)
         )
         request = self._request(permissions=tuple(granted.all()), scene="match")
-        self.assertEqual((await rpc.cast_update(self.session, request)).scene, "match")
+        self.assertEqual((await rpc.cast_update(self.session, self.redis, request)).scene, "match")
 
     async def test_touch_announces_a_running_broadcast_only(self) -> None:
         await cast_service.touch(self.session, self.ws.id)
@@ -455,10 +486,6 @@ class CastDbTest(IsolatedAsyncioTestCase):
         await self._patch(tournament_id=self.cup.id)
         await cast_service.touch(self.session, self.ws.id)
         self.assertEqual([event.payload["revision"] for _, event in self.emitted], [1, 2])
-
-    async def _report(self, **changes: Any) -> None:
-        payload = {"scene": "match", "scenes": ["match", "pause"], "streaming": False, "level": 5, **changes}
-        await rpc.cast_obs(self.session, self.redis, {"workspace_id": str(self.ws.id), "payload": payload})
 
     async def test_obs_set_up_before_the_first_tournament_counts_once_the_panel_was_opened(self) -> None:
         await self._report()
@@ -484,21 +511,21 @@ class CastDbTest(IsolatedAsyncioTestCase):
         await self._patch(scene="match")
         self.emitted.clear()
         now = datetime(2026, 12, 24, 18, 0, tzinfo=UTC)
-        with patch.object(cast_module, "datetime") as clock:
+        with patch.object(cast_module, "datetime", wraps=datetime) as clock:
             clock.now.return_value = now
-            for turn in range(OBS_REPORT_LIMIT + 5):
+            for turn in range(REPORT_LIMIT + 5):
                 await self._report(streaming=turn % 2 == 0)
-            self.assertEqual(len(self.emitted), OBS_REPORT_LIMIT)
+            self.assertEqual(len(self.emitted), REPORT_LIMIT)
             stored = await self.redis.get(obs_key(self.ws.id))
             await self._report(level=1)
             self.assertEqual(await self.redis.get(obs_key(self.ws.id)), stored)
 
             # The dropped report was not stored, so it is still news afterwards.
-            clock.now.return_value = now + timedelta(seconds=OBS_REPORT_WINDOW_SECONDS)
+            clock.now.return_value = now + timedelta(seconds=REPORT_WINDOW_SECONDS)
             await self._report(level=1)
-        self.assertEqual((len(self.emitted), self.emitted[-1][1].payload["level"]), (OBS_REPORT_LIMIT + 1, 1))
+        self.assertEqual((len(self.emitted), self.emitted[-1][1].payload["level"]), (REPORT_LIMIT + 1, 1))
         for key in await self.redis.keys(f"{obs_key(self.ws.id)}:*"):
-            self.assertTrue(0 < await self.redis.ttl(key) <= OBS_REPORT_WINDOW_SECONDS)
+            self.assertTrue(0 < await self.redis.ttl(key) <= REPORT_WINDOW_SECONDS)
 
     async def test_events_reach_redis_after_the_commit_and_never_after_a_rollback(self) -> None:
         """Through the session's real hooks; only the Redis publish itself is faked."""
@@ -544,7 +571,7 @@ class CastDbTest(IsolatedAsyncioTestCase):
             request = self._request(scene="pause")
             with patch.object(self.session, "commit", AsyncMock(side_effect=ConnectionError)):
                 with self.assertRaises(ConnectionError):
-                    await rpc.cast_update(self.session, request)
+                    await rpc.cast_update(self.session, self.redis, request)
             await self.session.rollback()
             # Not merely late: the next commit of the same session does not carry it either.
             await self.session.commit()
@@ -572,3 +599,129 @@ class CastDbTest(IsolatedAsyncioTestCase):
             sa.select(sa.func.count()).select_from(CastState).where(CastState.workspace_id == self.ws.id)
         )
         self.assertEqual(rows, 1)
+
+    async def test_the_caster_who_makes_the_lobby_reads_whom_to_invite(self) -> None:
+        async def players() -> list[tuple[int, str, str | None]]:
+            control = await rpc.cast_control(self.session, self.redis, self._request())
+            return [(player.team_id, player.name, player.battletag) for player in control.players]
+
+        accounts = {
+            "in": [("Smurf#1", False, False), ("Proven#2", False, True), ("main", True, False)],
+            "out": [("Typed#3", False, False)],
+        }
+        roster = list(
+            await self.session.scalars(
+                sa.select(models.Player).where(models.Player.team_id == self.alpha.id).order_by(models.Player.id)
+            )
+        )
+        for player in roster:
+            member = await self.session.get(models.WorkspaceMember, player.workspace_member_id)
+            await self._add(
+                *(
+                    models.SocialAccount(
+                        user_id=member.player_id,
+                        provider="battlenet",
+                        username=tag,
+                        is_primary=main,
+                        is_verified=proven,
+                    )
+                    for tag, main, proven in accounts[player.name]
+                )
+            )
+        await self._patch(tournament_id=self.cup.id, next_encounter_id=self.first.id)
+        self.assertEqual(await players(), [])
+
+        self.assertTrue((await self._patch(caster_hosts=True)).caster_hosts)
+        alpha, bravo = self.alpha.id, self.bravo.id
+        both = [(alpha, "in", "Proven#2"), (alpha, "out", None), (bravo, "in", None), (bravo, "out", None)]
+        self.assertEqual(await players(), both)
+
+        # A substitute takes the place of the one he replaced. The match on air goes before the next one.
+        roster[0].is_substitution, roster[0].related_player_id = True, roster[1].id
+        await self.session.flush()
+        await self._patch(encounter_id=self.second.id)
+        self.assertEqual(await players(), [*both[2:], both[0]])
+
+        self.cup.is_hidden = True
+        await self.session.flush()
+        self.assertEqual(await players(), [])
+        self.cup.is_hidden = False
+        other = await self._tournament("other")
+        self.assertTrue((await self._patch(tournament_id=other.id)).caster_hosts)
+
+    async def test_the_matches_shown_are_listed_once_in_their_order(self) -> None:
+        async def aired() -> list[int]:
+            return (await rpc.cast_control(self.session, self.redis, self._request())).aired
+
+        self.assertEqual(await aired(), [])
+        await self._patch(tournament_id=self.cup.id)
+        for encounter in (self.second, self.first, self.second):
+            await self._patch(encounter_id=encounter.id)
+        self.assertEqual(await aired(), [self.second.id, self.first.id])
+        other = await self._tournament("other")
+        await self._patch(tournament_id=other.id)
+        self.assertEqual(await aired(), [])
+
+    async def test_a_plate_is_about_a_team_on_air_and_goes_by_itself(self) -> None:
+        third = await self._team(self.cup, "Third")
+        await self._patch(tournament_id=self.cup.id)
+        await self._refused(422, "cast_banner_team", banner={"title": "x", "team_id": self.alpha.id})
+        await self._patch(encounter_id=self.first.id)
+        await self._refused(422, "cast_banner_team", banner={"title": "x", "team_id": third.id})
+
+        state = await self._patch(banner={"title": " 5 wins in a row ", "team_id": self.alpha.id})
+        plate = state.banner
+        self.assertEqual((plate.id, plate.title, plate.kills), (state.revision, "5 wins in a row", None))
+        self.assertEqual(plate.until - state.server_time < timedelta(seconds=10), True)
+        self.assertIsNone((await self._patch(banner=None)).banner)
+
+        await self._patch(banner={"title": "x"})
+        self.cup.is_hidden = True
+        await self.session.flush()
+        self.assertIsNone((await self._public()).banner)
+        self.cup.is_hidden = False
+        await self.session.flush()
+        self.assertIsNotNone((await self._public()).banner)
+        with patch.object(cast_module, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = datetime.now(UTC) + timedelta(seconds=10)
+            self.assertIsNone((await self._public()).banner)
+        other = await self._tournament("other")
+        self.assertIsNone((await self._patch(tournament_id=other.id)).banner)
+
+    async def test_a_moment_is_of_the_match_on_air(self) -> None:
+        await self._patch(tournament_id=self.cup.id, encounter_id=self.first.id)
+        first = await self._patch(moment={"encounter_id": self.first.id})
+        second = await self._patch(moment={"encounter_id": self.first.id})
+        self.assertEqual((first.replay_command, second.replay_command), (1, 2))
+        await self._refused(409, "cast_match_changed", moment={"encounter_id": self.second.id})
+        kinds = await self.session.scalars(
+            sa.select(CastMoment.kind).where(CastMoment.encounter_id.in_([self.first.id, self.second.id]))
+        )
+        self.assertEqual(kinds.all(), ["caster", "caster"])
+
+    async def test_the_log_on_air_knows_since_when_obs_is_live(self) -> None:
+        async def starts() -> list[datetime | None]:
+            rows = await self.session.scalars(
+                sa.select(CastMatch.broadcast_started_at)
+                .where(CastMatch.workspace_id == self.ws.id)
+                .order_by(CastMatch.id)
+            )
+            return list(rows)
+
+        live = datetime(2026, 12, 24, 18, 0, tzinfo=UTC)
+        await self._patch(tournament_id=self.cup.id, encounter_id=self.first.id)
+        await self._report()
+        self.assertEqual(await starts(), [None])
+        with patch.object(cast_module, "datetime", wraps=datetime) as clock:
+            clock.now.return_value = live
+            await self._report(streaming=True)
+            clock.now.return_value = live + timedelta(seconds=30)
+            await self._report(streaming=True)
+        self.assertEqual(await starts(), [live])
+        self.assertTrue(0 < await self.redis.ttl(broadcast_key(self.ws.id)) <= OBS_TTL_SECONDS)
+
+        await self._patch(encounter_id=self.second.id)
+        self.assertEqual(await starts(), [live, live])
+        await self._report(streaming=False)
+        await self._patch(encounter_id=self.first.id)
+        self.assertEqual(await starts(), [live, live, None])

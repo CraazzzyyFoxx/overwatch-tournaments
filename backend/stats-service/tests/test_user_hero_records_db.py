@@ -92,6 +92,7 @@ class UserHeroRecordsTest(IsolatedAsyncioTestCase):
                 (a, 1, hero_id, enums.LogStatsName.HeroTimePlayed, 600),
                 (a, 1, hero_id, enums.LogStatsName.DamageBlocked, blocked),
                 (b, 2, hero_id, enums.LogStatsName.HeroTimePlayed, b_seconds),
+                (a, 1, None, enums.LogStatsName.ImpactRank, position),
             ]
             await self.session.run_sync(
                 lambda sync, position=position, scores=scores, observations=observations: add_observed_game(
@@ -128,3 +129,11 @@ class UserHeroRecordsTest(IsolatedAsyncioTestCase):
         self.assertEqual((blocked.best.value, blocked.best.map_name), (5000.0, f"map {tag}"))
         self.assertIsNone(blocked.best.map_image_path)
         self.assertIsNone(row_b.record)
+
+        # What the draft card and the broadcast tell of a player says nothing about a tournament still being prepared.
+        reads, player_id = users.encounters, members["a"].player_id
+        self.assertEqual(await reads.count_user_mvp_maps(self.session, player_id), 1)
+        tournament.is_hidden = True
+        await self.session.flush()
+        self.assertEqual(await reads.count_user_mvp_maps(self.session, player_id), 0)
+        self.assertEqual(await reads.get_user_hero_records(self.session, player_id, visible_only=True), [])

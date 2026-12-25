@@ -7,7 +7,9 @@ from typing import Any
 from unittest import TestCase
 
 from shared.models.stream.cast import CastState
+from shared.repository.cast import CastAccountRow, CastGameRow
 from src.domain.cast import CASTER_WAIT, changed_columns, public_picks
+from src.domain.cast_live import RosterPlayer, killer, log_position, reported_team
 
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=UTC)
 
@@ -45,6 +47,8 @@ class ChangedColumnsTests(TestCase):
                 "wait_until": None,
                 "lobby": None,
                 "next_lobby": None,
+                "banner": None,
+                "live_logs": {},
             },
         )
 
@@ -131,11 +135,15 @@ class ChangedColumnsTests(TestCase):
         # JSONB does not track mutation: the stored dict must stay as it was.
         self.assertEqual(state.marks, {"1": 700})
 
+    def test_only_another_match_forgets_which_map_a_log_is(self) -> None:
+        self.assertNotIn("live_logs", self.change(encounter_id=70))
+        self.assertEqual(self.change(encounter_id=71)["live_logs"], {})
+
 
 class PublicPicksTests(TestCase):
     def test_a_hidden_tournament_reads_as_none_chosen(self) -> None:
         self.assertEqual(
-            public_picks(_state(), tournament_public=False),
+            public_picks(_state(banner={"until": "2100-01-01T00:00:00+00:00"}), tournament_public=False, now=NOW),
             {
                 "tournament_id": None,
                 "encounter_id": None,
@@ -145,16 +153,74 @@ class PublicPicksTests(TestCase):
                 "lobby": None,
                 "next_lobby": None,
                 "wait_until": None,
+                "banner": None,
             },
         )
 
     def test_the_public_never_reads_whom_to_invite(self) -> None:
         state = _state(lobby="released", next_lobby="joined", wait_until=NOW, invite_tag="Caster#1")
-        public = public_picks(state, tournament_public=True)
+        public = public_picks(state, tournament_public=True, now=NOW)
         self.assertEqual((public["lobby"], public["next_lobby"], public["wait_until"]), ("released", "joined", NOW))
         self.assertNotIn("Caster#1", str(public))
 
     def test_marks_come_in_map_order_and_leave_with_their_match(self) -> None:
         state = _state(marks={"10": 1, "2": 2})
-        self.assertEqual([m["position"] for m in public_picks(state, tournament_public=True)["marks"]], [2, 10])
-        self.assertEqual(public_picks(_state(encounter_id=None), tournament_public=True)["marks"], [])
+        self.assertEqual(
+            [m["position"] for m in public_picks(state, tournament_public=True, now=NOW)["marks"]], [2, 10]
+        )
+        self.assertEqual(public_picks(_state(encounter_id=None), tournament_public=True, now=NOW)["marks"], [])
+
+
+def _player(team_id: int, name: str, *tags: str) -> RosterPlayer:
+    return RosterPlayer(team_id, 1, name, name, [CastAccountRow(tag, False, False) for tag in tags], False)
+
+
+class LiveLogTests(TestCase):
+    ROSTER = [
+        _player(700, "Anna", "SoulMage#2130"),
+        _player(700, "Bob#11"),
+        _player(701, "Bob"),
+        _player(701, "Carl", "Имя#5"),
+    ]
+
+    def test_a_report_is_about_the_two_teams_of_the_match(self) -> None:
+        anna, bob, carl = "soulmage", "Bob", "ИМЯ"
+        for names, opponents, team_id in (
+            ([anna, bob], [bob, carl], 700),
+            ([bob, carl], [anna, bob], 701),
+            ([anna], [carl], 700),  # a duel
+            ([anna, "x", "y"], [bob, carl], None),  # one familiar name among strangers
+            ([anna, bob], ["x", carl], None),
+            ([anna, bob], ["x", "y"], None),
+            ([anna], ["Bob#11", "Anna"], None),  # a team that warms up against itself
+            ([bob], [carl], None),
+            ([anna, carl], [bob, carl], None),
+            (["#5"], [carl], None),
+        ):
+            with self.subTest(names=names, opponents=opponents):
+                self.assertEqual(reported_team(names, opponents, self.ROSTER), team_id)
+
+    def test_the_killer_is_one_player_of_the_team(self) -> None:
+        self.assertEqual(killer("SOULMAGE", 700, self.ROSTER), self.ROSTER[0])
+        self.assertIsNone(killer("SOULMAGE", 701, self.ROSTER))
+        self.assertIsNone(killer("bob", 700, [*self.ROSTER, _player(700, "Bob the second", "Bob#2")]))
+
+    def test_a_log_is_a_map_by_its_name_else_by_the_order(self) -> None:
+        def position(*, maps: tuple[int, ...] = (), games: Any = (), marks: Any = None, logs: Any = None) -> int | None:
+            return log_position("new", map_ids=maps, games=games, best_of=3, marks=marks or {}, live_logs=logs or {})
+
+        series = [CastGameRow(1, 10, True), CastGameRow(2, 11, False), CastGameRow(3, 12, False)]
+        self.assertEqual(position(maps=(12,), games=series), 3)
+        self.assertEqual(position(maps=(12,), games=series, logs={"new": 2}), 2)
+        # A map of the catalog that this series does not have, while the next one is known.
+        self.assertIsNone(position(maps=(99,), games=series))
+        self.assertEqual(position(maps=(99,), games=series[:1]), 2)
+        # The same map twice in a series.
+        twice = [CastGameRow(1, 10, True), CastGameRow(2, 11, False), CastGameRow(3, 10, False)]
+        self.assertEqual(position(maps=(10,), games=twice), 3)
+        # The caster marked the map before its log was heard of; a mark the log made itself is a map of its own.
+        self.assertEqual(position(marks={"1": 700}), 1)
+        self.assertEqual(position(marks={"1": 700}, logs={"old": 1}), 2)
+        # The official result has replaced his mark: that map is over.
+        self.assertEqual(position(games=series, marks={"1": 700}), 2)
+        self.assertIsNone(position(marks={"1": 7, "2": 7, "3": 7}, logs={"a": 1, "b": 2, "c": 3}))

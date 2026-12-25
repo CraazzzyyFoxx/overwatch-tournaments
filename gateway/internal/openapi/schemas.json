@@ -5347,7 +5347,7 @@
       "summary": "Log processing stats"
     },
     "rpc.stats.logs.upload": {
-      "description": "Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter may upload its logs with `encounter_id` alone), or \u2014 for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) \u2014 the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.",
+      "description": "Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter, or a holder of `cast.control` in the workspace, may upload its logs with `encounter_id` alone), or \u2014 for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) \u2014 the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.",
       "response": {
         "array": false,
         "ref": "stats.LogUploadResponse"
@@ -7747,7 +7747,7 @@
       "summary": "List broadcast files"
     },
     "rpc.stream.cast_control": {
-      "description": "Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, and the last OBS report; `obs` is null when no scene page has reported for 60 seconds.",
+      "description": "Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, the last OBS report (`obs` is null when no scene page has reported for 60 seconds) and the tournament's matches that have been on air, in that order. While `caster_hosts` is on, `players` lists both rosters of the match on air, else of the next one, with the BattleTags to invite.",
       "response": {
         "array": false,
         "ref": "stream.CastControlRead"
@@ -7780,6 +7780,14 @@
       },
       "summary": "Get whom to invite to the lobby"
     },
+    "rpc.stream.cast_live": {
+      "description": "Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: either a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, or a win, which marks the map. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air. Over 30 reports per match in 10 seconds the rest are ignored.",
+      "request": {
+        "array": false,
+        "ref": "stream.CastLiveReport"
+      },
+      "summary": "Report the game's log"
+    },
     "rpc.stream.cast_obs": {
       "description": "Permission: public. A scene page reports the OBS it runs in: the current scene, which of the five scenes exist, whether it is streaming and the page's permission level. The report is kept for 60 seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a community that has no broadcast or is switched off; none of these is an error.",
       "request": {
@@ -7789,7 +7797,7 @@
       "summary": "Report what OBS shows"
     },
     "rpc.stream.cast_state": {
-      "description": "Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster scored and the style. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.",
+      "description": "Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster or the game's log scored, the plate over the scenes and the style. `banner` is null once its `until` has passed; `replay_command` grows with every request to save OBS's replay buffer. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.",
       "response": {
         "array": false,
         "ref": "stream.CastStateRead"
@@ -7861,7 +7869,7 @@
       "summary": "Choose a tournament's broadcast style"
     },
     "rpc.stream.cast_update": {
-      "description": "Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag.",
+      "description": "Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag. `banner` puts a plate over the scenes for 10 seconds; its team must be one of the two on air (422 `cast_banner_team`). `moment` remembers this second of the match and raises `replay_command`; for a match no longer on air it is 409 `cast_match_changed`. With `seen_encounter_id`, the match the caster had on air when he pressed, any press is 409 `cast_match_changed` once another one is on air.",
       "request": {
         "array": false,
         "ref": "stream.CastUpdate"
@@ -7873,12 +7881,12 @@
       "summary": "Control the broadcast"
     },
     "rpc.stream.encounter_vods": {
-      "description": "Permission: public; no authentication required (identity is optional and only used for visibility). The tournament POV VOD list narrowed to one encounter: only VODs that show it, each with only that encounter's chapters, ordered by team name, player name and broadcast start, so both teams' perspectives of the match sit side by side. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter, which belongs to no tournament, answers an empty list.",
+      "description": "Permission: public; no authentication required (identity is optional and only used for visibility). First the tournament's own recordings that show the encounter (`player` is null): when it went on air, its maps and the moments marked in it. A platform that is not polled has no `vod_id`, only the channel and the times. Then the tournament POV VOD list narrowed to this encounter: only VODs that show it, each with only its chapters, ordered by team name, player name and broadcast start, so both teams' perspectives of the match sit side by side. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter, which belongs to no tournament, answers an empty list.",
       "response": {
         "array": false,
         "ref": "stream.StreamVodsRead"
       },
-      "summary": "Get encounter POV VODs"
+      "summary": "Get encounter VODs"
     },
     "rpc.stream.health": {
       "description": "Permission: global `stream.read`. Outcome of the last Twitch live-status poll tick next to the config that produced it: status, when it ran, how many tournaments and channels it covered, how many channels were live, and Twitch's remaining rate-limit budget. Exists because the tick swallows every Helix failure by design so an outage cannot kill the scheduler \u2014 without this a poller rejected by Twitch is indistinguishable from a working one. A null status means no tick has been recorded yet, which is not the same as a recorded failure. The grant is global rather than workspace-scoped because there is one poller for the whole platform, so the numbers carry no workspace dimension and a workspace-scoped grant is not enough.",
@@ -42137,6 +42145,247 @@
       "title": "CastAssetRead",
       "type": "object"
     },
+    "stream.CastBannerLayer": {
+      "additionalProperties": false,
+      "description": "The plate the caster or the log puts over a scene for a few seconds. Empty the rest of the time.",
+      "properties": {
+        "box": {
+          "$ref": "#/components/schemas/stream.CastBox"
+        },
+        "fill": {
+          "anyOf": [
+            {
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fill"
+        },
+        "h": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "opacity": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        },
+        "style": {
+          "$ref": "#/components/schemas/stream.CastTextStyle"
+        },
+        "type": {
+          "const": "banner",
+          "title": "Type",
+          "type": "string"
+        },
+        "w": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "x": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "type"
+      ],
+      "title": "CastBannerLayer",
+      "type": "object"
+    },
+    "stream.CastBannerRead": {
+      "description": "The plate over the scenes, on screen until ``until``.",
+      "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Detail"
+        },
+        "hero_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero Id"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "kills": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Kills"
+        },
+        "seconds": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Seconds"
+        },
+        "team_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Team Id"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "until": {
+          "format": "date-time",
+          "title": "Until",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "detail",
+        "kills",
+        "seconds",
+        "team_id",
+        "hero_id",
+        "until"
+      ],
+      "title": "CastBannerRead",
+      "type": "object"
+    },
+    "stream.CastBannerWrite": {
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "hero_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Hero Id"
+        },
+        "team_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Team Id"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "pattern": "^[^\\x00]*$",
+          "title": "Title",
+          "type": "string"
+        }
+      },
+      "required": [
+        "title"
+      ],
+      "title": "CastBannerWrite",
+      "type": "object"
+    },
     "stream.CastBansLayer": {
       "additionalProperties": false,
       "description": "Heroes one side banned on the current map.",
@@ -42146,7 +42395,7 @@
         },
         "color": {
           "default": "a",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Color",
           "type": "string"
         },
@@ -42380,7 +42629,7 @@
         "fill": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
               "type": "string"
             },
             {
@@ -42393,7 +42642,7 @@
         "fill_to": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
               "type": "string"
             },
             {
@@ -42434,7 +42683,7 @@
         },
         "card": {
           "default": "#14161e",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Card",
           "type": "string"
         },
@@ -42475,7 +42724,7 @@
         },
         "lines": {
           "default": "#ffffff5c",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Lines",
           "type": "string"
         },
@@ -42495,7 +42744,7 @@
         },
         "live_color": {
           "default": "#ffffff",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Live Color",
           "type": "string"
         },
@@ -42540,7 +42789,7 @@
         "rounds": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
               "type": "string"
             },
             {
@@ -42552,20 +42801,20 @@
         },
         "rounds_color": {
           "default": "#ffffff",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Rounds Color",
           "type": "string"
         },
         "score": {
           "default": "transparent",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Score",
           "type": "string"
         },
         "strip": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
               "type": "string"
             },
             {
@@ -42591,7 +42840,7 @@
         },
         "winner": {
           "default": "event",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Winner",
           "type": "string"
         },
@@ -42669,6 +42918,13 @@
     "stream.CastControlRead": {
       "description": "The caster's panel: the public state plus what OBS last reported.",
       "properties": {
+        "aired": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Aired",
+          "type": "array"
+        },
         "invite_tag": {
           "anyOf": [
             {
@@ -42690,6 +42946,13 @@
             }
           ]
         },
+        "players": {
+          "items": {
+            "$ref": "#/components/schemas/stream.CastLobbyPlayerRead"
+          },
+          "title": "Players",
+          "type": "array"
+        },
         "state": {
           "$ref": "#/components/schemas/stream.CastStateRead"
         }
@@ -42697,7 +42960,9 @@
       "required": [
         "state",
         "obs",
-        "invite_tag"
+        "invite_tag",
+        "aired",
+        "players"
       ],
       "title": "CastControlRead",
       "type": "object"
@@ -42721,6 +42986,165 @@
         "invite_tag"
       ],
       "title": "CastInviteRead",
+      "type": "object"
+    },
+    "stream.CastLiveKills": {
+      "additionalProperties": false,
+      "description": "Several kills in a row by one player.",
+      "properties": {
+        "at": {
+          "maximum": 36000,
+          "minimum": 0,
+          "title": "At",
+          "type": "number"
+        },
+        "count": {
+          "maximum": 30,
+          "minimum": 3,
+          "title": "Count",
+          "type": "integer"
+        },
+        "hero": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hero"
+        },
+        "player": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00]*$",
+          "title": "Player",
+          "type": "string"
+        },
+        "seconds": {
+          "minimum": 0,
+          "title": "Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "player",
+        "hero",
+        "at",
+        "count",
+        "seconds"
+      ],
+      "title": "CastLiveKills",
+      "type": "object"
+    },
+    "stream.CastLiveReport": {
+      "additionalProperties": false,
+      "description": "What the log of the map in play has just told, sent by a browser on the PC that made the game lobby.\n\nNames are as the game writes them: a BattleTag without its number. The server finds the team by its players.",
+      "properties": {
+        "kills": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastLiveKills"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "log": {
+          "maxLength": 120,
+          "minLength": 1,
+          "pattern": "^[^\\x00]*$",
+          "title": "Log",
+          "type": "string"
+        },
+        "map": {
+          "anyOf": [
+            {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Map"
+        },
+        "opponents": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Opponents",
+          "type": "array"
+        },
+        "team": {
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[^\\x00]*$",
+            "type": "string"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "title": "Team",
+          "type": "array"
+        },
+        "won": {
+          "default": false,
+          "title": "Won",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "log",
+        "map",
+        "team",
+        "opponents"
+      ],
+      "title": "CastLiveReport",
+      "type": "object"
+    },
+    "stream.CastLobbyPlayerRead": {
+      "description": "One player the caster invites to the lobby he makes.",
+      "properties": {
+        "battletag": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Battletag"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "team_id": {
+          "title": "Team Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "team_id",
+        "name",
+        "battletag"
+      ],
+      "title": "CastLobbyPlayerRead",
       "type": "object"
     },
     "stream.CastLobbyWrite": {
@@ -42929,6 +43353,120 @@
       "title": "CastMediaLayer",
       "type": "object"
     },
+    "stream.CastMomentWrite": {
+      "additionalProperties": false,
+      "properties": {
+        "encounter_id": {
+          "title": "Encounter Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "encounter_id"
+      ],
+      "title": "CastMomentWrite",
+      "type": "object"
+    },
+    "stream.CastMvpLayer": {
+      "additionalProperties": false,
+      "description": "The best player of the last map: a portrait and what he did. Nothing without the map's log.",
+      "properties": {
+        "box": {
+          "$ref": "#/components/schemas/stream.CastBox"
+        },
+        "fill": {
+          "anyOf": [
+            {
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fill"
+        },
+        "h": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "opacity": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        },
+        "style": {
+          "$ref": "#/components/schemas/stream.CastTextStyle"
+        },
+        "type": {
+          "const": "mvp",
+          "title": "Type",
+          "type": "string"
+        },
+        "w": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "x": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "type"
+      ],
+      "title": "CastMvpLayer",
+      "type": "object"
+    },
     "stream.CastObsRead": {
       "additionalProperties": false,
       "description": "The last report. Absent when no scene page has reported for a minute.",
@@ -42939,6 +43477,11 @@
           "title": "Level",
           "type": "integer"
         },
+        "replay": {
+          "default": false,
+          "title": "Replay",
+          "type": "boolean"
+        },
         "scene": {
           "anyOf": [
             {
@@ -42946,7 +43489,9 @@
                 "match",
                 "rosters",
                 "bans",
+                "result",
                 "bracket",
+                "draft",
                 "pause"
               ],
               "type": "string"
@@ -42963,12 +43508,14 @@
               "match",
               "rosters",
               "bans",
+              "result",
               "bracket",
+              "draft",
               "pause"
             ],
             "type": "string"
           },
-          "maxItems": 5,
+          "maxItems": 7,
           "title": "Scenes",
           "type": "array"
         },
@@ -43002,6 +43549,11 @@
           "title": "Level",
           "type": "integer"
         },
+        "replay": {
+          "default": false,
+          "title": "Replay",
+          "type": "boolean"
+        },
         "scene": {
           "anyOf": [
             {
@@ -43009,7 +43561,9 @@
                 "match",
                 "rosters",
                 "bans",
+                "result",
                 "bracket",
+                "draft",
                 "pause"
               ],
               "type": "string"
@@ -43026,12 +43580,14 @@
               "match",
               "rosters",
               "bans",
+              "result",
               "bracket",
+              "draft",
               "pause"
             ],
             "type": "string"
           },
-          "maxItems": 5,
+          "maxItems": 7,
           "title": "Scenes",
           "type": "array"
         },
@@ -43049,9 +43605,116 @@
       "title": "CastObsReport",
       "type": "object"
     },
+    "stream.CastPicksLayer": {
+      "additionalProperties": false,
+      "description": "The latest picks of the draft, the newest at the top.",
+      "properties": {
+        "box": {
+          "$ref": "#/components/schemas/stream.CastBox"
+        },
+        "gap": {
+          "default": 8,
+          "maximum": 200,
+          "minimum": -100,
+          "title": "Gap",
+          "type": "integer"
+        },
+        "h": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "opacity": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        },
+        "row": {
+          "default": "#171922",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "title": "Row",
+          "type": "string"
+        },
+        "rows": {
+          "default": 5,
+          "maximum": 12,
+          "minimum": 1,
+          "title": "Rows",
+          "type": "integer"
+        },
+        "style": {
+          "$ref": "#/components/schemas/stream.CastTextStyle"
+        },
+        "type": {
+          "const": "picks",
+          "title": "Type",
+          "type": "string"
+        },
+        "w": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "x": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "type"
+      ],
+      "title": "CastPicksLayer",
+      "type": "object"
+    },
     "stream.CastPictureLayer": {
       "additionalProperties": false,
-      "description": "A picture the platform already has. ``hero_*`` is the captain's most played hero.",
+      "description": "A picture the platform already has. ``hero_*`` is the captain's most played hero, ``result_map`` the map the\nresults are about, ``pick_hero_*`` the two most played heroes of the player just drafted and ``pick_role`` his\nrole.",
       "properties": {
         "box": {
           "$ref": "#/components/schemas/stream.CastBox"
@@ -43140,7 +43803,11 @@
             "hero_a",
             "hero_b",
             "team_a",
-            "team_b"
+            "team_b",
+            "result_map",
+            "pick_hero_1",
+            "pick_hero_2",
+            "pick_role"
           ],
           "title": "Source",
           "type": "string"
@@ -43181,6 +43848,106 @@
       "title": "CastPictureLayer",
       "type": "object"
     },
+    "stream.CastResultLayer": {
+      "additionalProperties": false,
+      "description": "The players of the last map, the winners first. Without its log, the maps of the series with their scores;\nafter the final, the champion's roster.",
+      "properties": {
+        "box": {
+          "$ref": "#/components/schemas/stream.CastBox"
+        },
+        "gap": {
+          "default": 6,
+          "maximum": 200,
+          "minimum": -100,
+          "title": "Gap",
+          "type": "integer"
+        },
+        "h": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "H",
+          "type": "integer"
+        },
+        "hidden": {
+          "default": false,
+          "title": "Hidden",
+          "type": "boolean"
+        },
+        "id": {
+          "pattern": "^[a-z0-9-]{1,40}$",
+          "title": "Id",
+          "type": "string"
+        },
+        "locked": {
+          "default": false,
+          "title": "Locked",
+          "type": "boolean"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "pattern": "^[^\\x00]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Name"
+        },
+        "opacity": {
+          "default": 1,
+          "maximum": 1,
+          "minimum": 0,
+          "title": "Opacity",
+          "type": "number"
+        },
+        "row": {
+          "default": "#171922",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "title": "Row",
+          "type": "string"
+        },
+        "style": {
+          "$ref": "#/components/schemas/stream.CastTextStyle"
+        },
+        "type": {
+          "const": "result",
+          "title": "Type",
+          "type": "string"
+        },
+        "w": {
+          "maximum": 3840,
+          "minimum": 1,
+          "title": "W",
+          "type": "integer"
+        },
+        "x": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "X",
+          "type": "integer"
+        },
+        "y": {
+          "maximum": 3840,
+          "minimum": -3840,
+          "title": "Y",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "x",
+        "y",
+        "w",
+        "h",
+        "type"
+      ],
+      "title": "CastResultLayer",
+      "type": "object"
+    },
     "stream.CastRosterLayer": {
       "additionalProperties": false,
       "properties": {
@@ -43189,7 +43956,7 @@
         },
         "captain_color": {
           "default": "a",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Captain Color",
           "type": "string"
         },
@@ -43303,7 +44070,7 @@
         "background": {
           "anyOf": [
             {
-              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+              "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
               "type": "string"
             },
             {
@@ -43345,6 +44112,18 @@
               },
               {
                 "$ref": "#/components/schemas/stream.CastSponsorsLayer"
+              },
+              {
+                "$ref": "#/components/schemas/stream.CastBannerLayer"
+              },
+              {
+                "$ref": "#/components/schemas/stream.CastResultLayer"
+              },
+              {
+                "$ref": "#/components/schemas/stream.CastMvpLayer"
+              },
+              {
+                "$ref": "#/components/schemas/stream.CastPicksLayer"
               }
             ]
           },
@@ -43368,11 +44147,33 @@
         "bracket": {
           "$ref": "#/components/schemas/stream.CastScene"
         },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "match": {
           "$ref": "#/components/schemas/stream.CastScene"
         },
         "pause": {
           "$ref": "#/components/schemas/stream.CastScene"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastScene"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "rosters": {
           "$ref": "#/components/schemas/stream.CastScene"
@@ -43673,6 +44474,20 @@
     "stream.CastStateRead": {
       "description": "What the scenes show. Public, and the payload of ``cast.updated`` on ``workspace:{id}:cast``.\n\nA client keeps the state with the highest ``revision``: a read that started\nbefore a change may land after the event that announced it.",
       "properties": {
+        "banner": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastBannerRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "caster_hosts": {
+          "title": "Caster Hosts",
+          "type": "boolean"
+        },
         "encounter_id": {
           "anyOf": [
             {
@@ -43744,6 +44559,10 @@
           ],
           "title": "Pause Until"
         },
+        "replay_command": {
+          "title": "Replay Command",
+          "type": "integer"
+        },
         "revision": {
           "title": "Revision",
           "type": "integer"
@@ -43755,7 +44574,9 @@
                 "match",
                 "rosters",
                 "bans",
+                "result",
                 "bracket",
+                "draft",
                 "pause"
               ],
               "type": "string"
@@ -43856,6 +44677,9 @@
         "lobby",
         "next_lobby",
         "wait_until",
+        "caster_hosts",
+        "banner",
+        "replay_command",
         "style_id",
         "style_revision",
         "server_time"
@@ -43889,6 +44713,11 @@
       "properties": {
         "colors": {
           "$ref": "#/components/schemas/stream.CastColors"
+        },
+        "motion": {
+          "default": true,
+          "title": "Motion",
+          "type": "boolean"
         },
         "scenes": {
           "$ref": "#/components/schemas/stream.CastScenes"
@@ -44142,7 +44971,7 @@
         },
         "color": {
           "default": "#ffffff",
-          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$",
           "title": "Color",
           "type": "string"
         },
@@ -44284,6 +45113,29 @@
       "additionalProperties": false,
       "description": "One press of a panel button. Only the fields that are sent change; ``null`` clears.",
       "properties": {
+        "banner": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastBannerWrite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "caster_hosts": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Caster Hosts"
+        },
         "encounter_id": {
           "anyOf": [
             {
@@ -44331,6 +45183,17 @@
           ],
           "default": null
         },
+        "moment": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.CastMomentWrite"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "next_encounter_id": {
           "anyOf": [
             {
@@ -44364,7 +45227,9 @@
                 "match",
                 "rosters",
                 "bans",
+                "result",
                 "bracket",
+                "draft",
                 "pause"
               ],
               "type": "string"
@@ -44375,6 +45240,18 @@
           ],
           "default": null,
           "title": "Scene"
+        },
+        "seen_encounter_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seen Encounter Id"
         },
         "swapped": {
           "anyOf": [
@@ -44433,10 +45310,24 @@
           "title": "Encounter Name",
           "type": "string"
         },
+        "kills": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Kills"
+        },
         "kind": {
           "enum": [
             "map",
-            "series"
+            "series",
+            "air",
+            "moment"
           ],
           "title": "Kind",
           "type": "string"
@@ -44468,6 +45359,18 @@
         "offset_s": {
           "title": "Offset S",
           "type": "integer"
+        },
+        "player": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Player"
         }
       },
       "required": [
@@ -44854,7 +45757,7 @@
       "type": "object"
     },
     "stream.StreamVodRead": {
-      "description": "One participant's past (or still running) POV broadcast with its chapters.",
+      "description": "One past (or still running) broadcast with its chapters: a participant's POV or the tournament's own.",
       "properties": {
         "channel": {
           "title": "Channel",
@@ -44873,7 +45776,14 @@
           "type": "string"
         },
         "player": {
-          "$ref": "#/components/schemas/stream.StreamPlayerRead"
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stream.StreamPlayerRead"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "started_at": {
           "format": "date-time",
@@ -44885,8 +45795,15 @@
           "type": "string"
         },
         "vod_id": {
-          "title": "Vod Id",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Vod Id"
         }
       },
       "required": [

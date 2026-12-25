@@ -777,6 +777,7 @@ class UserEncounterQueries(DisciplineQueries):
         tournament_id: int | None = None,
         *,
         min_seconds: float = 60,
+        visible_only: bool = False,
     ) -> typing.Sequence[tuple[models.CatalogEntity, int, int, int, int]]:
         """Every hero played as ``(hero, games, won, lost, drawn)``, most played first.
 
@@ -787,7 +788,7 @@ class UserEncounterQueries(DisciplineQueries):
         against the side the player played on — the rule
         ``HeroQueries.get_user_hero_stats_by_maps`` applies for the per-map hero
         popover; draws count as games, never as wins, and a game without a score is
-        a game but none of the three. ONE query, ranked in the database. Uncapped
+        a game but none of the three. ``visible_only`` leaves out hidden tournaments. ONE query, ranked in the database. Uncapped
         because the draft card's role tiles look up the heroes a player DECLARED,
         which need not be among their most played.
         """
@@ -802,6 +803,9 @@ class UserEncounterQueries(DisciplineQueries):
             # Mix stats live only inside the mix (mix encounters have no tournament).
             lines.c.tournament_id.is_not(None),
         )
+        if visible_only:
+            hidden = sa.select(models.Tournament.id).where(models.Tournament.is_hidden.is_(True))
+            hero_match_q = hero_match_q.where(lines.c.tournament_id.not_in(hidden))
         if user_id is not None:
             hero_match_q = hero_match_q.where(lines.c.player_id == user_id)
         if tournament_id is not None:
@@ -874,7 +878,7 @@ class UserEncounterQueries(DisciplineQueries):
 
         Same placement the dossier's "Avg MVP" averages (see
         ``get_roster_avg_mvp_bulk``): the ``ImpactRank`` fact per match, 1 = best. This counts the maps where
-        that placement is 1.
+        that placement is 1. A hidden tournament's maps never count.
         """
         lines = self._lines
         # A user has one total per match, so its lines count its maps.
@@ -883,18 +887,17 @@ class UserEncounterQueries(DisciplineQueries):
             .select_from(lines)
             .join(self._matches, self._matches.c.id == lines.c.match_id)
             .join(models.Encounter, models.Encounter.id == self._matches.c.encounter_id)
+            # Mix stats live only inside the mix (mix encounters have no tournament).
+            .join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
             .where(
                 lines.c.player_id == user_id,
                 lines.c.entity_id.is_(None),
                 stat_value(lines.c["values"], enums.LogStatsName.ImpactRank, discipline=self.discipline) == 1,
-                # Mix stats live only inside the mix (mix encounters have no tournament).
-                models.Encounter.tournament_id.is_not(None),
+                models.Tournament.is_hidden.is_(False),
             )
         )
         if workspace_id is not None:
-            query = query.join(models.Tournament, models.Tournament.id == models.Encounter.tournament_id).where(
-                models.Tournament.workspace_id == workspace_id
-            )
+            query = query.where(models.Tournament.workspace_id == workspace_id)
         result = await session.execute(query)
         return int(result.scalar_one() or 0)
 

@@ -1446,7 +1446,10 @@ class UserService(DisciplineQueries):
             if tournament_id in team_tournaments:
                 card.teams_count = teams_counts.get(tournament_id, 0)
 
-        hero_rows = await self.encounters.get_user_hero_records(session, user.id, workspace_id=workspace_id)
+        # The caster's panel puts these on air.
+        hero_rows = await self.encounters.get_user_hero_records(
+            session, user.id, workspace_id=workspace_id, visible_only=True
+        )
         mvp_maps = await self.encounters.count_user_mvp_maps(session, user.id, workspace_id=workspace_id)
 
         return schemas.UserDraftCard(

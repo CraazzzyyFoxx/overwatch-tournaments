@@ -1,6 +1,6 @@
 """The broadcast style document: what a community drew in the scene editor.
 
-A style is five scenes on a 1920x1080 canvas, each a stack of layers listed bottom to top. The frontend renders
+A style is a set of scenes on a 1920x1080 canvas, each a stack of layers listed bottom to top. The frontend renders
 the same document in OBS, in the editor and in the previews (``frontend/src/components/cast``); the hand-written
 mirror of these models is ``frontend/src/types/cast.types.ts``.
 
@@ -21,6 +21,7 @@ from src.schemas.base import BaseRead
 __all__ = (
     "CastAssetKind",
     "CastAssetRead",
+    "CastBannerLayer",
     "CastBansLayer",
     "CastBoardLayer",
     "CastBox",
@@ -28,7 +29,10 @@ __all__ = (
     "CastColors",
     "CastLayer",
     "CastMediaLayer",
+    "CastMvpLayer",
+    "CastPicksLayer",
     "CastPictureLayer",
+    "CastResultLayer",
     "CastRosterLayer",
     "CastScene",
     "CastSceneKey",
@@ -47,16 +51,17 @@ __all__ = (
     "CastTournamentStyleWrite",
 )
 
-#: The five scenes every style has, in the order the panel and the editor list them.
-CastSceneKey = Literal["match", "rosters", "bans", "bracket", "pause"]
+#: The scenes a style has, in the order the panel and the editor list them.
+CastSceneKey = Literal["match", "rosters", "bans", "result", "bracket", "draft", "pause"]
 #: Side of the screen, not a team: ``a`` is left, ``b`` is right. The caster may swap which team is where.
 CastSide = Literal["a", "b"]
 CastAssetKind = Literal["image", "video", "font"]
 
-#: ``#rrggbb``, ``#rrggbbaa`` or a shade of one of the document's three colours (``CastColors``).
+#: ``#rrggbb``, ``#rrggbbaa`` or a shade of one of the document's three colours (``CastColors``). ``focus`` is the team
+#: the scene is about: who won on "Results", who has just picked on "Draft"; elsewhere it is ``event``.
 CastColor = Annotated[
     str,
-    Field(pattern=r"^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event)(-(body|soft|fill|dark|plate))?|transparent)$"),
+    Field(pattern=r"^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$"),
 ]
 CastHex = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
 #: A font of the site or an uploaded one, by asset id.
@@ -147,10 +152,25 @@ class CastMediaLayer(_Image):
 
 
 class CastPictureLayer(_Image):
-    """A picture the platform already has. ``hero_*`` is the captain's most played hero."""
+    """A picture the platform already has. ``hero_*`` is the captain's most played hero, ``result_map`` the map the
+    results are about, ``pick_hero_*`` the two most played heroes of the player just drafted and ``pick_role`` his
+    role."""
 
     type: Literal["picture"]
-    source: Literal["cover", "tournament_logo", "community_logo", "map", "hero_a", "hero_b", "team_a", "team_b"]
+    source: Literal[
+        "cover",
+        "tournament_logo",
+        "community_logo",
+        "map",
+        "hero_a",
+        "hero_b",
+        "team_a",
+        "team_b",
+        "result_map",
+        "pick_hero_1",
+        "pick_hero_2",
+        "pick_role",
+    ]
 
 
 class CastBansLayer(_Layer):
@@ -233,6 +253,48 @@ class CastSponsorsLayer(_Layer):
     align: Literal["left", "center", "right"] = "center"
 
 
+class CastBannerLayer(_Layer):
+    """The plate the caster or the log puts over a scene for a few seconds. Empty the rest of the time."""
+
+    type: Literal["banner"]
+    #: The title; the line under it is a little over half its size.
+    style: CastTextStyle = Field(default_factory=lambda: CastTextStyle(size=68, weight=900))
+    #: ``None`` is the colour of the team the plate is about (``event`` without one), with the text dark or white by
+    #: itself. A fill of its own is written on in ``style.color``.
+    fill: CastColor | None = None
+
+
+class CastResultLayer(_Layer):
+    """The players of the last map, the winners first. Without its log, the maps of the series with their scores;
+    after the final, the champion's roster."""
+
+    type: Literal["result"]
+    gap: int = Field(default=6, ge=-100, le=200)
+    style: CastTextStyle = Field(default_factory=lambda: CastTextStyle(size=32, weight=600))
+    #: Behind a player; the best one stands on ``focus``.
+    row: CastColor = "#171922"
+
+
+class CastMvpLayer(_Layer):
+    """The best player of the last map: a portrait and what he did. Nothing without the map's log."""
+
+    type: Literal["mvp"]
+    #: The player's name; the lines under it are smaller.
+    style: CastTextStyle = Field(default_factory=lambda: CastTextStyle(size=64, weight=900))
+    #: ``None`` is the colour of his team, written on in dark or white by itself.
+    fill: CastColor | None = None
+
+
+class CastPicksLayer(_Layer):
+    """The latest picks of the draft, the newest at the top."""
+
+    type: Literal["picks"]
+    rows: int = Field(default=5, ge=1, le=12)
+    gap: int = Field(default=8, ge=-100, le=200)
+    style: CastTextStyle = Field(default_factory=lambda: CastTextStyle(size=34))
+    row: CastColor = "#171922"
+
+
 # A plain union, not ``Field(discriminator=...)``: the schema export prefixes ``$ref`` but not a discriminator's
 # mapping, so the manifest would carry dangling names.
 CastLayer = (
@@ -246,6 +308,10 @@ CastLayer = (
     | CastBoardLayer
     | CastBracketLayer
     | CastSponsorsLayer
+    | CastBannerLayer
+    | CastResultLayer
+    | CastMvpLayer
+    | CastPicksLayer
 )
 
 
@@ -266,7 +332,10 @@ class CastScenes(_Part):
     match: CastScene
     rosters: CastScene
     bans: CastScene
+    #: ``None`` in a style saved before the scene existed: the frontend draws the platform's own in its place.
+    result: CastScene | None = None
     bracket: CastScene
+    draft: CastScene | None = None
     pause: CastScene
 
 
@@ -282,6 +351,8 @@ class CastColors(_Part):
 class CastStyleDocument(_Part):
     version: Literal[1] = 1
     colors: CastColors = Field(default_factory=CastColors)
+    #: Whatever changes on a scene moves into place instead of being swapped at once.
+    motion: bool = True
     scenes: CastScenes
 
 
