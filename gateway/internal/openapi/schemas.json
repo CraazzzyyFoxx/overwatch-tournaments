@@ -6264,6 +6264,86 @@
       },
       "summary": "All-time records"
     },
+    "rpc.stats.statistics.season": {
+      "description": "Permission: public; no authentication required. Returns one season (the calendar year a tournament ended in) ranked by points, across every game or only the optional `discipline` (404 `discipline_not_installed` for an unknown code), optionally workspace-scoped. A place earns 100, 70, 50, 40, then 25 (5-8), 10 (9-16) and 5 points, x1.5 in a field of 20 or more and x0.5 below 10, a half rounded up; a player's `points` are the sum of their best six tournaments (`counted`, best first). Public finished tournaments with teams of two or more count, substitutes earn nothing. `year` defaults to the latest season with results (`years` lists them, newest first); before 2026 it is a 422. `rank` is the competition rank (1, 2, 3, 3, 5) over the whole season; the optional case-insensitive name search `query` filters the page without renumbering it, and `total` counts the filtered rows. Ties: titles, podiums, then id.",
+      "query_params": [
+        {
+          "name": "page",
+          "required": false,
+          "schema": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Page",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "per_page",
+          "required": false,
+          "schema": {
+            "default": 20,
+            "maximum": 100,
+            "minimum": 1,
+            "title": "Per Page",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "year",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "minimum": 2026,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Year"
+          }
+        },
+        {
+          "name": "query",
+          "required": false,
+          "schema": {
+            "default": "",
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        {
+          "name": "discipline",
+          "required": false,
+          "schema": {
+            "description": "Installed discipline code; absent or \"all\": every game",
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace_id",
+          "required": false,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "stats.SeasonResponse"
+      },
+      "summary": "Season table"
+    },
+    "rpc.stats.statistics.tournament_moments": {
+      "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every moment of the tournament's parsed maps: one player killing at least four different players of the enemy team within 12 seconds of one round. Overlapping bursts of a player are one moment, the one with the most victims, then the shortest. `kills` counts distinct victims, `t` is the match time of the first kill, `round` the round it happened in, `map_index` the map's position in the series (null for a match not bound to a game). Most kills first, then the shortest; empty for a tournament without kill events.",
+      "response": {
+        "array": false,
+        "ref": "stats.TournamentMoments"
+      },
+      "summary": "Tournament moments"
+    },
     "rpc.stats.statistics.tournament_player_stats": {
       "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` \u2014 the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats.",
       "response": {
@@ -6798,7 +6878,7 @@
       "summary": "User draft card"
     },
     "rpc.stats.users.encounters": {
-      "description": "Permission: public; no authentication required. Returns a player's paginated encounters \u2014 every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` \u2014 filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is resolved from the rosters, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.",
+      "description": "Permission: public; no authentication required. Returns a player's paginated encounters \u2014 every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` \u2014 filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. `sort=played_at` lists the completed encounters first in either order, then the unplayed ones by schedule. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is then the seat that names the player, else the team they are registered in, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.",
       "query_params": [
         {
           "name": "page",
@@ -7585,6 +7665,42 @@
         "ref": "stats.UserOverviewStats"
       },
       "summary": "Users overview stats"
+    },
+    "rpc.stats.users.rivals": {
+      "description": "Permission: public; no authentication required. Returns the enemies a player traded the most kills with in the required `discipline`, over the tournament maps with a kill feed: `kills` is how often the player killed the rival, `deaths` how often the rival killed the player, `maps` how many such maps they played on opposite sides. The top-level `maps` counts all the player's maps with a kill feed. `workspace_id` is required (`all` for every workspace, else 400); `limit` is 1-20, 6 by default. Most kills between the two first, then maps, then id; empty without parsed logs.",
+      "query_params": [
+        {
+          "name": "limit",
+          "required": false,
+          "schema": {
+            "default": 6,
+            "maximum": 20,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        {
+          "name": "discipline",
+          "required": true,
+          "schema": {
+            "description": "Installed discipline code",
+            "type": "string"
+          }
+        },
+        {
+          "name": "workspace_id",
+          "required": false,
+          "schema": {
+            "type": "integer"
+          }
+        }
+      ],
+      "response": {
+        "array": false,
+        "ref": "stats.UserRivals"
+      },
+      "summary": "User rivals"
     },
     "rpc.stats.users.teammates": {
       "description": "Permission: public; no authentication required. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.",
@@ -9679,6 +9795,22 @@
           }
         },
         {
+          "name": "player_id",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Player Id"
+          }
+        },
+        {
           "name": "discipline",
           "required": false,
           "schema": {
@@ -9984,6 +10116,22 @@
             ],
             "default": null,
             "title": "Slot Count"
+          }
+        },
+        {
+          "name": "player_id",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Player Id"
           }
         },
         {
@@ -10535,7 +10683,7 @@
       "summary": "List computation jobs"
     },
     "rpc.tournament.list_encounters": {
-      "description": "Permission: public; no authentication required \u2014 an explicit tournament_id filter is visibility-gated against the caller, and an unfiltered page is restricted to publicly visible tournaments. Returns a paginated list of encounters for the search filters, with viewer-scoped fields resolved from the optional identity.",
+      "description": "Permission: public; no authentication required \u2014 an explicit tournament_id filter is visibility-gated against the caller, and an unfiltered page is restricted to publicly visible tournaments. Returns a paginated list of encounters for the search filters, with viewer-scoped fields resolved from the optional identity. `player_id` (the id of `/users/{id}`) keeps the encounters with that player on the roster of a live seat.",
       "query_params": [
         {
           "name": "page",
@@ -10817,6 +10965,22 @@
             ],
             "default": null,
             "title": "Slot Count"
+          }
+        },
+        {
+          "name": "player_id",
+          "required": false,
+          "schema": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Player Id"
           }
         },
         {
@@ -38037,6 +38201,175 @@
       "title": "RoleRef",
       "type": "object"
     },
+    "stats.SeasonCountedTournament": {
+      "properties": {
+        "field_size": {
+          "title": "Field Size",
+          "type": "integer"
+        },
+        "placement": {
+          "title": "Placement",
+          "type": "integer"
+        },
+        "points": {
+          "title": "Points",
+          "type": "integer"
+        },
+        "tournament_id": {
+          "title": "Tournament Id",
+          "type": "integer"
+        },
+        "tournament_name": {
+          "title": "Tournament Name",
+          "type": "string"
+        },
+        "tournament_slug": {
+          "title": "Tournament Slug",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tournament_id",
+        "tournament_name",
+        "tournament_slug",
+        "placement",
+        "field_size",
+        "points"
+      ],
+      "title": "SeasonCountedTournament",
+      "type": "object"
+    },
+    "stats.SeasonQueryParams": {
+      "properties": {
+        "page": {
+          "default": 1,
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "per_page": {
+          "default": 20,
+          "maximum": 100,
+          "minimum": 1,
+          "title": "Per Page",
+          "type": "integer"
+        },
+        "query": {
+          "default": "",
+          "title": "Query",
+          "type": "string"
+        },
+        "year": {
+          "anyOf": [
+            {
+              "minimum": 2026,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Year"
+        }
+      },
+      "title": "SeasonQueryParams",
+      "type": "object"
+    },
+    "stats.SeasonResponse": {
+      "properties": {
+        "page": {
+          "title": "Page",
+          "type": "integer"
+        },
+        "per_page": {
+          "title": "Per Page",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/stats.SeasonRow"
+          },
+          "title": "Results",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "year": {
+          "title": "Year",
+          "type": "integer"
+        },
+        "years": {
+          "items": {
+            "type": "integer"
+          },
+          "title": "Years",
+          "type": "array"
+        }
+      },
+      "required": [
+        "page",
+        "per_page",
+        "total",
+        "results",
+        "year",
+        "years"
+      ],
+      "title": "SeasonResponse",
+      "type": "object"
+    },
+    "stats.SeasonRow": {
+      "properties": {
+        "counted": {
+          "items": {
+            "$ref": "#/components/schemas/stats.SeasonCountedTournament"
+          },
+          "title": "Counted",
+          "type": "array"
+        },
+        "display": {
+          "$ref": "#/components/schemas/stats.PersonDisplayRead"
+        },
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "podiums": {
+          "title": "Podiums",
+          "type": "integer"
+        },
+        "points": {
+          "title": "Points",
+          "type": "integer"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "titles": {
+          "title": "Titles",
+          "type": "integer"
+        },
+        "tournaments": {
+          "title": "Tournaments",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "rank",
+        "id",
+        "display",
+        "points",
+        "tournaments",
+        "titles",
+        "podiums",
+        "counted"
+      ],
+      "title": "SeasonRow",
+      "type": "object"
+    },
     "stats.SeedResultRead": {
       "properties": {
         "removed": {
@@ -38936,6 +39269,142 @@
         "state"
       ],
       "title": "SubscriptionUserCollectionRead",
+      "type": "object"
+    },
+    "stats.TournamentMoment": {
+      "description": "One player killing four or more different enemies of one round within 12 seconds.",
+      "properties": {
+        "character": {
+          "anyOf": [
+            {
+              "$ref": "#/components/schemas/stats.CatalogEntityRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duration_s": {
+          "title": "Duration S",
+          "type": "number"
+        },
+        "encounter_id": {
+          "title": "Encounter Id",
+          "type": "integer"
+        },
+        "kills": {
+          "title": "Kills",
+          "type": "integer"
+        },
+        "map": {
+          "$ref": "#/components/schemas/stats.CatalogEntityRef"
+        },
+        "map_index": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Map Index"
+        },
+        "match_id": {
+          "title": "Match Id",
+          "type": "integer"
+        },
+        "opponent": {
+          "$ref": "#/components/schemas/stats.TournamentMomentTeam"
+        },
+        "player": {
+          "$ref": "#/components/schemas/stats.TournamentMomentPlayer"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        },
+        "t": {
+          "title": "T",
+          "type": "number"
+        },
+        "team": {
+          "$ref": "#/components/schemas/stats.TournamentMomentTeam"
+        }
+      },
+      "required": [
+        "match_id",
+        "encounter_id",
+        "map_index",
+        "round",
+        "t",
+        "duration_s",
+        "kills",
+        "player",
+        "team",
+        "opponent",
+        "character",
+        "map"
+      ],
+      "title": "TournamentMoment",
+      "type": "object"
+    },
+    "stats.TournamentMomentPlayer": {
+      "properties": {
+        "display": {
+          "$ref": "#/components/schemas/stats.PersonDisplayRead"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user_id",
+        "display"
+      ],
+      "title": "TournamentMomentPlayer",
+      "type": "object"
+    },
+    "stats.TournamentMomentTeam": {
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Id"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "TournamentMomentTeam",
+      "type": "object"
+    },
+    "stats.TournamentMoments": {
+      "properties": {
+        "moments": {
+          "items": {
+            "$ref": "#/components/schemas/stats.TournamentMoment"
+          },
+          "title": "Moments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "moments"
+      ],
+      "title": "TournamentMoments",
       "type": "object"
     },
     "stats.TournamentPlayerStat": {
@@ -41495,6 +41964,84 @@
         "name"
       ],
       "title": "UserRead",
+      "type": "object"
+    },
+    "stats.UserRival": {
+      "properties": {
+        "avatar_url": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Avatar Url"
+        },
+        "deaths": {
+          "title": "Deaths",
+          "type": "integer"
+        },
+        "display": {
+          "$ref": "#/components/schemas/stats.PersonDisplayRead"
+        },
+        "kills": {
+          "title": "Kills",
+          "type": "integer"
+        },
+        "maps": {
+          "title": "Maps",
+          "type": "integer"
+        },
+        "user_id": {
+          "title": "User Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "user_id",
+        "display",
+        "avatar_url",
+        "maps",
+        "kills",
+        "deaths"
+      ],
+      "title": "UserRival",
+      "type": "object"
+    },
+    "stats.UserRivals": {
+      "properties": {
+        "maps": {
+          "title": "Maps",
+          "type": "integer"
+        },
+        "results": {
+          "items": {
+            "$ref": "#/components/schemas/stats.UserRival"
+          },
+          "title": "Results",
+          "type": "array"
+        }
+      },
+      "required": [
+        "maps",
+        "results"
+      ],
+      "title": "UserRivals",
+      "type": "object"
+    },
+    "stats.UserRivalsQueryParams": {
+      "properties": {
+        "limit": {
+          "default": 6,
+          "maximum": 20,
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        }
+      },
+      "title": "UserRivalsQueryParams",
       "type": "object"
     },
     "stats.UserRole": {
@@ -44325,9 +44872,41 @@
           "default": null,
           "title": "Map Position"
         },
+        "match_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Match Id"
+        },
         "offset_s": {
           "title": "Offset S",
           "type": "integer"
+        },
+        "pause_s": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pause S"
+        },
+        "rounds": {
+          "default": [],
+          "items": {
+            "$ref": "#/components/schemas/stream.StreamRoundRead"
+          },
+          "title": "Rounds",
+          "type": "array"
         }
       },
       "required": [
@@ -44692,6 +45271,25 @@
         "tournament_id"
       ],
       "title": "StreamRepollRead",
+      "type": "object"
+    },
+    "stream.StreamRoundRead": {
+      "description": "Where one round of a map lies in the VOD: its match time ``t`` is second ``offset_s + t``.",
+      "properties": {
+        "offset_s": {
+          "title": "Offset S",
+          "type": "integer"
+        },
+        "round": {
+          "title": "Round",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "round",
+        "offset_s"
+      ],
+      "title": "StreamRoundRead",
       "type": "object"
     },
     "stream.StreamTeamRead": {
@@ -53202,6 +53800,18 @@
           "minimum": -1,
           "title": "Per Page",
           "type": "integer"
+        },
+        "player_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Player Id"
         },
         "query": {
           "default": "",

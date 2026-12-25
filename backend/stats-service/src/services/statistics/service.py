@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable, Sequence
+from dataclasses import asdict
 from typing import Any
 
 import sqlalchemy as sa
@@ -11,6 +12,7 @@ from shared.services.person_display import load_person_displays
 from shared.services.user_cache import RECORDS_GENERATIONS
 from src import schemas
 from src.core import config
+from src.domain.season import FIRST_SEASON, SeasonPlayer, season_table
 
 from .queries import MAP_STAT_RECORDS, StatisticsQueries
 
@@ -150,6 +152,57 @@ class StatisticsService:
                 )
                 for row in rows
             ],
+        )
+
+    @versioned(
+        generations=RECORDS_GENERATIONS,
+        ttl=config.settings.records_cache_ttl,
+        key="backend:statistics_season_years:v1:{discipline}:{workspace_id}",
+    )
+    async def _season_years(
+        self, session: AsyncSession, *, discipline: str | None, workspace_id: int | None
+    ) -> list[int]:
+        return await StatisticsQueries.of(discipline).get_season_years(session, workspace_id)
+
+    @versioned(
+        generations=RECORDS_GENERATIONS,
+        ttl=config.settings.records_cache_ttl,
+        key="backend:statistics_season:v1:{discipline}:{workspace_id}:{year}",
+        lock=True,
+    )
+    async def _season_table(
+        self, session: AsyncSession, *, discipline: str | None, workspace_id: int | None, year: int
+    ) -> list[SeasonPlayer]:
+        return season_table(await StatisticsQueries.of(discipline).get_season_results(session, year, workspace_id))
+
+    async def get_season(
+        self,
+        session: AsyncSession,
+        params: schemas.SeasonQueryParams,
+        *,
+        discipline: str | None,
+        workspace_id: int | None = None,
+    ) -> schemas.SeasonResponse:
+        """One page of a season's table: the asked year, or the latest season with results when that one has none;
+        a search never renumbers it."""
+        years = await self._season_years(session, discipline=discipline, workspace_id=workspace_id)
+        year = params.year if params.year in years else (years[0] if years else FIRST_SEASON)
+        players = (
+            await self._season_table(session, discipline=discipline, workspace_id=workspace_id, year=year)
+            if years
+            else []
+        )
+        if search := params.query.strip().lower():
+            players = [player for player in players if search in player.name.lower()]
+        page = players[(params.page - 1) * params.per_page : params.page * params.per_page]
+        displays = await _displays(session, discipline, workspace_id, {player.id: player.name for player in page})
+        return schemas.SeasonResponse(
+            year=year,
+            years=years,
+            page=params.page,
+            per_page=params.per_page,
+            total=len(players),
+            results=[schemas.SeasonRow(**asdict(player), display=displays[player.id]) for player in page],
         )
 
     # The same records for every viewer, and a second to compute over the whole history.

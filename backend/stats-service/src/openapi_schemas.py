@@ -220,6 +220,7 @@ OPERATIONS: dict[str, Op] = {
         response=schemas.CharacterLeaderboardResponse, query=schemas.CharacterLeaderboardQueryParams
     ),
     "rpc.stats.statistics.tournament_player_stats": Op(response=schemas.TournamentPlayerStats),
+    "rpc.stats.statistics.tournament_moments": Op(response=schemas.TournamentMoments),
     "rpc.stats.statistics.champion": Op(
         response=Paginated[schemas.PlayerStatistics],
         query=PaginationSortQueryParams[_STAT_SORT],
@@ -233,6 +234,11 @@ OPERATIONS: dict[str, Op] = {
     "rpc.stats.statistics.players": Op(
         response=Paginated[schemas.PlayerLeaderboardRow],
         query=schemas.PlayerLeaderboardQueryParams,
+        query_params=(_OPTIONAL_DISCIPLINE, _WS),
+    ),
+    "rpc.stats.statistics.season": Op(
+        response=schemas.SeasonResponse,
+        query=schemas.SeasonQueryParams,
         query_params=(_OPTIONAL_DISCIPLINE, _WS),
     ),
     "rpc.stats.statistics.records": Op(response=schemas.StatRecords, query_params=(_OPTIONAL_DISCIPLINE, _WS)),
@@ -294,6 +300,9 @@ OPERATIONS: dict[str, Op] = {
         response=Paginated[schemas.UserBestTeammate],
         query=PaginationSortQueryParams[_MATE_SORT],
         query_params=(_DISCIPLINE,),
+    ),
+    "rpc.stats.users.rivals": Op(
+        response=schemas.UserRivals, query=schemas.UserRivalsQueryParams, query_params=(_DISCIPLINE, _WS)
     ),
     "rpc.stats.achievements.get": Op(response=schemas.AchievementRead),
     "rpc.stats.achievements.list": Op(

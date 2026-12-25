@@ -14,7 +14,9 @@ from shared.core.chrono import chrono_sort_key
 from shared.core.errors import BaseAPIException
 from shared.disciplines import DISCIPLINES, discipline
 from shared.division_grid import DivisionGrid
-from shared.repository import TournamentRepository
+from shared.repository import CatalogEntityRepository, TournamentRepository
+from shared.repository.stats_reads import get_match_reads
+from shared.schemas.catalog import CatalogEntityRef
 from shared.schemas.identity import PersonDisplayRead
 from shared.schemas.role import RoleRef
 from shared.services.cache_generations import versioned
@@ -43,6 +45,7 @@ from shared.services.user_cache import (
 from src import schemas
 from src.core import config
 from src.core.workspace import get_division_grid, get_division_grid_version
+from src.domain.moments import find_moments
 from src.services.discipline_queries import DisciplineQueries
 from src.services.hero.service import heroes as hero_service
 from src.services.statistics.queries import StatisticsQueries, TournamentRanks
@@ -1922,6 +1925,48 @@ class UserService(DisciplineQueries):
             ],
         )
 
+    @versioned(
+        generations=_TOURNAMENT_STATS_GENERATIONS,
+        ttl=config.settings.users_cache_ttl,
+        key="backend:tournament_moments:v1:{self.discipline}:{tournament_id}",
+    )
+    async def get_tournament_moments(self, session: AsyncSession, tournament_id: int) -> schemas.TournamentMoments:
+        """The tournament's multi-kill moments (``src.domain.moments``), best first; none without kill events."""
+        moments = find_moments(await self.statistics_queries.get_tournament_kills(session, tournament_id))
+        reads = await get_match_reads(session, match_ids=list({moment.match_id for moment in moments}))
+        teams = {
+            participant.seat.id: schemas.TournamentMomentTeam(id=participant.seat.team_id, name=participant.seat.name)
+            for read in reads.values()
+            for participant in read.participants
+        }
+        characters = {
+            entity.id: CatalogEntityRef.from_entity(entity)
+            for entity in await CatalogEntityRepository("character", discipline=self.discipline).bulk_get(
+                session, list({moment.character_id for moment in moments if moment.character_id is not None})
+            )
+        }
+        displays = await self._tournament_displays(session, tournament_id, {moment.player_id for moment in moments})
+        return schemas.TournamentMoments(
+            moments=[
+                schemas.TournamentMoment(
+                    match_id=moment.match_id,
+                    encounter_id=read.encounter.id,
+                    map_index=read.game.position if read.game is not None else None,
+                    round=moment.segment,
+                    t=moment.t,
+                    duration_s=moment.duration_s,
+                    kills=moment.kills,
+                    player=schemas.TournamentMomentPlayer(user_id=moment.player_id, display=displays[moment.player_id]),
+                    team=teams[moment.team_id],
+                    opponent=teams[moment.opponent_team_id],
+                    character=characters.get(moment.character_id),
+                    map=CatalogEntityRef.from_entity(read.map),
+                )
+                for moment in moments
+                for read in (reads[moment.match_id],)
+            ]
+        )
+
     async def get_heroes(
         self,
         session: AsyncSession,
@@ -2134,6 +2179,35 @@ class UserService(DisciplineQueries):
                     },
                 )
                 for teammate, winrate, tournaments, maps, impact_rank, kda in teammates
+            ],
+        )
+
+    @versioned(
+        generations=user_generations("{id}"),
+        ttl=config.settings.users_cache_ttl,
+        key="backend:user_rivals:v1:{id}:{self.discipline}:{workspace_id}:{limit}",
+    )
+    async def get_rivals(
+        self, session: AsyncSession, id: int, *, limit: int, workspace_id: int | None = None
+    ) -> schemas.UserRivals:
+        """The enemies a user traded the most kills with, over their maps with a kill feed."""
+        user = await self.get(session, id, [])
+        maps, rivals = await self.profile.get_rivals(session, user.id, limit=limit, workspace_id=workspace_id)
+        displays = await load_person_displays(
+            session, [rival.id for rival in rivals], discipline=self.discipline, workspace_id=workspace_id
+        )
+        return schemas.UserRivals(
+            maps=maps,
+            results=[
+                schemas.UserRival(
+                    user_id=rival.id,
+                    display=displays[rival.id],
+                    avatar_url=rival.avatar_url,
+                    maps=rival.maps,
+                    kills=rival.kills,
+                    deaths=rival.deaths,
+                )
+                for rival in rivals
             ],
         )
 

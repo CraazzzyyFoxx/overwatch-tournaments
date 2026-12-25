@@ -22,11 +22,12 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
 //     attacker-controlled query space, low anonymous re-hit rate per exact URL.
 var PublicCacheableReads = map[string]respcache.Rule{
 	// Home page: champions / top-winrate cards, plus the /statistics almanac
-	// (players table, records, maps). The statistics routes are AuthNone, so
+	// (players and season tables, records, maps). The statistics routes are AuthNone, so
 	// RegisterCached also serves signed-in viewers from these entries.
 	"/api/v1/statistics/champion":          {Extract: respcache.TTLOnly()},
 	"/api/v1/statistics/winrate":           {Extract: respcache.TTLOnly()},
 	"/api/v1/statistics/players":           {Extract: respcache.TTLOnly()},
+	"/api/v1/statistics/season":            {Extract: respcache.TTLOnly()},
 	"/api/v1/statistics/records":           {Extract: respcache.TTLOnly()},
 	"/api/v1/statistics/{discipline}/maps": {Extract: respcache.TTLOnly()},
 	// /users/[slug] page: every profile tab (slug resolution is app-service's
@@ -42,6 +43,7 @@ var PublicCacheableReads = map[string]respcache.Rule{
 	"/api/v1/users/{id}/matches/summary": {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/characters":      {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/teammates":       {Extract: respcache.TTLOnly()},
+	"/api/v1/users/{id}/rivals":          {Extract: respcache.TTLOnly()},
 	// Compare page: the most expensive anonymous reads (20-30s cold).
 	"/api/v1/users/{id}/compare":            {Extract: respcache.TTLOnly()},
 	"/api/v1/users/{id}/compare/characters": {Extract: respcache.TTLOnly()},
@@ -50,8 +52,9 @@ var PublicCacheableReads = map[string]respcache.Rule{
 	"/api/v1/users/{id}/tournaments/{tournament_id}":             {Extract: respcache.FromPathValue("tournament_id")},
 	"/api/v1/users/{id}/tournaments/{tournament_id}/encounters":  {Extract: respcache.FromPathValue("tournament_id")},
 	"/api/v1/users/{id}/tournaments/{tournament_id}/leaderboard": {Extract: respcache.FromPathValue("tournament_id")},
-	// The tournament page's per-player stat ranks: the same leaderboards, all
-	// players at once. AuthedRead: the viewer is used only in the visibility
-	// gate (rpc/statistics.py), so the body is the same for every viewer.
+	// The tournament page's per-player stat ranks (the same leaderboards, all
+	// players at once) and moments. AuthedRead: the viewer is used only in the
+	// visibility gate (rpc/statistics.py), so the body is the same for every viewer.
 	"/api/v1/tournaments/{id}/player-stats": {Extract: respcache.FromPathValue("id"), AuthedRead: true},
+	"/api/v1/tournaments/{id}/moments":      {Extract: respcache.FromPathValue("id"), AuthedRead: true},
 }

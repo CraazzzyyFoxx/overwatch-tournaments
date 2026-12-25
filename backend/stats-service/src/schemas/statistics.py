@@ -3,13 +3,18 @@ from datetime import datetime
 
 from pydantic import BaseModel, Field
 
-from shared.core.pagination import SortOrder
+from shared.core.pagination import Paginated, SortOrder
 from shared.schemas.identity import PersonDisplayRead
+from src.domain.season import FIRST_SEASON
 
 __all__ = (
     "PlayerStatistics",
     "PlayerLeaderboardQueryParams",
     "PlayerLeaderboardRow",
+    "SeasonQueryParams",
+    "SeasonCountedTournament",
+    "SeasonRow",
+    "SeasonResponse",
     "StatPlayerRef",
     "StatRef",
     "StatMapRef",
@@ -52,6 +57,45 @@ class PlayerLeaderboardRow(BaseModel):
     winrate: float | None
     #: Three tournaments or fewer: below the win-rate board's threshold.
     low_sample: bool
+
+
+class SeasonQueryParams(BaseModel):
+    page: int = Field(default=1, ge=1)
+    per_page: int = Field(default=20, ge=1, le=100)
+    #: The latest season with results when absent.
+    year: int | None = Field(default=None, ge=FIRST_SEASON)
+    #: Case-insensitive substring of the player's name; it filters the page, never renumbers ``rank``.
+    query: str = ""
+
+
+class SeasonCountedTournament(BaseModel):
+    tournament_id: int
+    tournament_name: str
+    tournament_slug: str
+    placement: int
+    field_size: int
+    points: int
+
+
+class SeasonRow(BaseModel):
+    #: Competition rank (1, 2, 3, 3, 5) by points over the whole season.
+    rank: int
+    id: int
+    display: PersonDisplayRead
+    #: The sum over ``counted``.
+    points: int
+    #: Every tournament of the season the table may count, ``titles`` and ``podiums`` among them.
+    tournaments: int
+    titles: int
+    podiums: int
+    #: The best six at most, best first.
+    counted: list[SeasonCountedTournament]
+
+
+class SeasonResponse(Paginated[SeasonRow]):
+    year: int
+    #: Every season with results in this scope, newest first.
+    years: list[int]
 
 
 class StatRef(BaseModel):

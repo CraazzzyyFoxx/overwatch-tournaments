@@ -1971,7 +1971,7 @@ export interface paths {
         };
         /**
          * List encounters
-         * @description Permission: public; no authentication required — an explicit tournament_id filter is visibility-gated against the caller, and an unfiltered page is restricted to publicly visible tournaments. Returns a paginated list of encounters for the search filters, with viewer-scoped fields resolved from the optional identity.
+         * @description Permission: public; no authentication required — an explicit tournament_id filter is visibility-gated against the caller, and an unfiltered page is restricted to publicly visible tournaments. Returns a paginated list of encounters for the search filters, with viewer-scoped fields resolved from the optional identity. `player_id` (the id of `/users/{id}`) keeps the encounters with that player on the roster of a live seat.
          *
          *     RPC subject: `rpc.tournament.list_encounters`
          */
@@ -3424,6 +3424,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/statistics/season": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Season table
+         * @description Permission: public; no authentication required. Returns one season (the calendar year a tournament ended in) ranked by points, across every game or only the optional `discipline` (404 `discipline_not_installed` for an unknown code), optionally workspace-scoped. A place earns 100, 70, 50, 40, then 25 (5-8), 10 (9-16) and 5 points, x1.5 in a field of 20 or more and x0.5 below 10, a half rounded up; a player's `points` are the sum of their best six tournaments (`counted`, best first). Public finished tournaments with teams of two or more count, substitutes earn nothing. `year` defaults to the latest season with results (`years` lists them, newest first); before 2026 it is a 422. `rank` is the competition rank (1, 2, 3, 3, 5) over the whole season; the optional case-insensitive name search `query` filters the page without renumbering it, and `total` counts the filtered rows. Ties: titles, podiums, then id.
+         *
+         *     RPC subject: `rpc.stats.statistics.season`
+         */
+        get: operations["get__api_v1_statistics_season"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/statistics/winrate": {
         parameters: {
             query?: never;
@@ -3902,6 +3924,28 @@ export interface paths {
          *     RPC subject: `rpc.tournament.get_flow`
          */
         get: operations["get__api_v1_tournaments__id__flow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tournaments/{id}/moments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tournament moments
+         * @description Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every moment of the tournament's parsed maps: one player killing at least four different players of the enemy team within 12 seconds of one round. Overlapping bursts of a player are one moment, the one with the most victims, then the shortest. `kills` counts distinct victims, `t` is the match time of the first kill, `round` the round it happened in, `map_index` the map's position in the series (null for a match not bound to a game). Most kills first, then the shortest; empty for a tournament without kill events.
+         *
+         *     RPC subject: `rpc.stats.statistics.tournament_moments`
+         */
+        get: operations["get__api_v1_tournaments__id__moments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4687,7 +4731,7 @@ export interface paths {
         };
         /**
          * User encounters
-         * @description Permission: public; no authentication required. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is resolved from the rosters, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.
+         * @description Permission: public; no authentication required. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. `sort=played_at` lists the completed encounters first in either order, then the unplayed ones by schedule. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is then the seat that names the player, else the team they are registered in, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.
          *
          *     RPC subject: `rpc.stats.users.encounters`
          */
@@ -4824,6 +4868,28 @@ export interface paths {
          *     RPC subject: `rpc.stats.rank.user_history`
          */
         get: operations["get__api_v1_users__id__rank_history"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{id}/rivals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * User rivals
+         * @description Permission: public; no authentication required. Returns the enemies a player traded the most kills with in the required `discipline`, over the tournament maps with a kill feed: `kills` is how often the player killed the rival, `deaths` how often the rival killed the player, `maps` how many such maps they played on opposite sides. The top-level `maps` counts all the player's maps with a kill feed. `workspace_id` is required (`all` for every workspace, else 400); `limit` is 1-20, 6 by default. Most kills between the two first, then maps, then id; empty without parsed logs.
+         *
+         *     RPC subject: `rpc.stats.users.rivals`
+         */
+        get: operations["get__api_v1_users__id__rivals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -19003,6 +19069,54 @@ export interface components {
             /** Role */
             role: string;
         };
+        /** SeasonCountedTournament */
+        "stats.SeasonCountedTournament": {
+            /** Field Size */
+            field_size: number;
+            /** Placement */
+            placement: number;
+            /** Points */
+            points: number;
+            /** Tournament Id */
+            tournament_id: number;
+            /** Tournament Name */
+            tournament_name: string;
+            /** Tournament Slug */
+            tournament_slug: string;
+        };
+        /** SeasonResponse */
+        "stats.SeasonResponse": {
+            /** Page */
+            page: number;
+            /** Per Page */
+            per_page: number;
+            /** Results */
+            results: components["schemas"]["stats.SeasonRow"][];
+            /** Total */
+            total: number;
+            /** Year */
+            year: number;
+            /** Years */
+            years: number[];
+        };
+        /** SeasonRow */
+        "stats.SeasonRow": {
+            /** Counted */
+            counted: components["schemas"]["stats.SeasonCountedTournament"][];
+            display: components["schemas"]["stats.PersonDisplayRead"];
+            /** Id */
+            id: number;
+            /** Podiums */
+            podiums: number;
+            /** Points */
+            points: number;
+            /** Rank */
+            rank: number;
+            /** Titles */
+            titles: number;
+            /** Tournaments */
+            tournaments: number;
+        };
         /**
          * SocialAccountRead
          * @description Unified player social identity (battlenet/discord/twitch/boosty/vk/youtube/…).
@@ -19140,6 +19254,49 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+        };
+        /**
+         * TournamentMoment
+         * @description One player killing four or more different enemies of one round within 12 seconds.
+         */
+        "stats.TournamentMoment": {
+            character: components["schemas"]["stats.CatalogEntityRef"] | null;
+            /** Duration S */
+            duration_s: number;
+            /** Encounter Id */
+            encounter_id: number;
+            /** Kills */
+            kills: number;
+            map: components["schemas"]["stats.CatalogEntityRef"];
+            /** Map Index */
+            map_index: number | null;
+            /** Match Id */
+            match_id: number;
+            opponent: components["schemas"]["stats.TournamentMomentTeam"];
+            player: components["schemas"]["stats.TournamentMomentPlayer"];
+            /** Round */
+            round: number;
+            /** T */
+            t: number;
+            team: components["schemas"]["stats.TournamentMomentTeam"];
+        };
+        /** TournamentMomentPlayer */
+        "stats.TournamentMomentPlayer": {
+            display: components["schemas"]["stats.PersonDisplayRead"];
+            /** User Id */
+            user_id: number;
+        };
+        /** TournamentMomentTeam */
+        "stats.TournamentMomentTeam": {
+            /** Id */
+            id: number | null;
+            /** Name */
+            name: string;
+        };
+        /** TournamentMoments */
+        "stats.TournamentMoments": {
+            /** Moments */
+            moments: components["schemas"]["stats.TournamentMoment"][];
         };
         /**
          * TournamentPlayerStat
@@ -19858,6 +20015,27 @@ export interface components {
              * @default true
              */
             stream_visible: boolean;
+        };
+        /** UserRival */
+        "stats.UserRival": {
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Deaths */
+            deaths: number;
+            display: components["schemas"]["stats.PersonDisplayRead"];
+            /** Kills */
+            kills: number;
+            /** Maps */
+            maps: number;
+            /** User Id */
+            user_id: number;
+        };
+        /** UserRivals */
+        "stats.UserRivals": {
+            /** Maps */
+            maps: number;
+            /** Results */
+            results: components["schemas"]["stats.UserRival"][];
         };
         /**
          * UserRole
@@ -20960,8 +21138,23 @@ export interface components {
              * @default null
              */
             map_position: number | null;
+            /**
+             * Match Id
+             * @default null
+             */
+            match_id: number | null;
             /** Offset S */
             offset_s: number;
+            /**
+             * Pause S
+             * @default null
+             */
+            pause_s: number | null;
+            /**
+             * Rounds
+             * @default []
+             */
+            rounds: components["schemas"]["stream.StreamRoundRead"][];
         };
         /**
          * StreamEntryRead
@@ -21023,6 +21216,16 @@ export interface components {
             name: string;
             /** @default null */
             team: components["schemas"]["stream.StreamTeamRead"] | null;
+        };
+        /**
+         * StreamRoundRead
+         * @description Where one round of a map lies in the VOD: its match time ``t`` is second ``offset_s + t``.
+         */
+        "stream.StreamRoundRead": {
+            /** Offset S */
+            offset_s: number;
+            /** Round */
+            round: number;
         };
         /**
          * StreamTeamRead
@@ -43301,6 +43504,7 @@ export interface operations {
                 closeness_max?: number | null;
                 scope?: PathsApiV1EncountersGetParametersQueryScope;
                 slot_count?: number | null;
+                player_id?: number | null;
                 discipline?: string | null;
             };
             header?: never;
@@ -43381,6 +43585,7 @@ export interface operations {
                 closeness_max?: number | null;
                 scope?: PathsApiV1EncountersInsightsGetParametersQueryScope;
                 slot_count?: number | null;
+                player_id?: number | null;
                 discipline?: string | null;
             };
             header?: never;
@@ -43461,6 +43666,7 @@ export interface operations {
                 closeness_max?: number | null;
                 scope?: PathsApiV1EncountersOverviewGetParametersQueryScope;
                 slot_count?: number | null;
+                player_id?: number | null;
                 discipline?: string | null;
             };
             header?: never;
@@ -48770,6 +48976,71 @@ export interface operations {
             };
         };
     };
+    get__api_v1_statistics_season: {
+        parameters: {
+            query?: {
+                page?: number;
+                per_page?: number;
+                year?: number | null;
+                query?: string;
+                discipline?: string;
+                workspace_id?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.SeasonResponse"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_statistics_winrate: {
         parameters: {
             query?: {
@@ -50143,6 +50414,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["tournament.FlowRead"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_tournaments__id__moments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.TournamentMoments"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
@@ -53166,6 +53497,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["stats.RankHistoryResponse"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_users__id__rivals: {
+        parameters: {
+            query: {
+                limit?: number;
+                discipline: string;
+                workspace_id?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stats.UserRivals"];
                 };
             };
             /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
