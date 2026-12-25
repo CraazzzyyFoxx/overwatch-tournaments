@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`finish01`** (216 revisions in `backend/migrations/versions/`).
+Alembic head: **`factdrop01`** (217 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -2857,7 +2857,8 @@ for official `encounter.game_team.score` results.
 The imported handle snapshot comes from the correctly scoped tournament roster, then the
 primary game-provider identity; a site display name is not a missing-handle fallback.
 
-`fact` stores one numeric observation per natural key, with NULL-equal uniqueness.
+`match_line` and `round_line` hold the numbers: one row per player and character, the stats in an
+array by their `stat_def.slot`. The view `fact_rows` shows them one number per row.
 Segment zero means the whole match; positive rounds have `segment` rows. Character and
 team facts retain their own grain. `event` preserves nullable endpoints, equal-time
 multiplicity and type-specific payloads, with discipline-local smallint vocabulary ids.

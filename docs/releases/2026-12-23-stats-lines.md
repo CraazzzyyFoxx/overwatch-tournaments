@@ -66,7 +66,7 @@ Then deploy the previous tag, which starts everything again, and run `make maint
 
 ## Afterwards
 
-Keep `stats.fact` for at least a week. A later release drops it and frees 5.6 GB; from then on there is no way back.
+The first release after 2026-12-30 drops `stats.fact` (`factdrop01`) and frees 5.6 GB; from then on there is no way back.
 
 To read the numbers by hand use `stats.fact_rows`, a view with the old columns plus the stat's code:
 
