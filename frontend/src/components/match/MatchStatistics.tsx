@@ -13,6 +13,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisciplineWidget } from "@/disciplines/DisciplineWidget";
 import { loadMatchUI } from "@/disciplines/registry/match";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { useLinkedTimeline } from "@/hooks/useLinkedTimeline";
 import { buildMatchTable, hasMemberFacts, matchSegments, memberEntities } from "@/lib/stats/table";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import type { MatchWithStats } from "@/types/encounter.types";
@@ -32,8 +33,9 @@ function GenericMatchStatistics({
   const t = useTranslations();
   const segments = matchSegments(match);
   const segmentLabel = useSegmentLabel(match.statistics.segments);
-  const [tab, setTab] = useState<"statistics" | "timeline">("statistics");
-  const [segment, setSegment] = useState(0);
+  const linkedRound = useLinkedTimeline();
+  const [tab, setTab] = useState<"statistics" | "timeline">(linkedRound === null ? "statistics" : "timeline");
+  const [segment, setSegment] = useState(linkedRound ?? 0);
   const [entity, setEntity] = useState<string>(TOTALS);
 
   const activeSegment = segments.includes(segment) ? segment : 0;

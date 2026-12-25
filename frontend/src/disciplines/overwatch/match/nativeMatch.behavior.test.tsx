@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type * as Navigation from "next/navigation";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,7 +17,12 @@ import messages from "@/i18n/messages/en.json";
 import { LogStatsName } from "../stat-names";
 import type { OwTeam } from "./view";
 
-const { getMatchKillFeed } = vi.hoisted(() => ({ getMatchKillFeed: vi.fn() }));
+const { getMatchKillFeed, address } = vi.hoisted(() => ({ getMatchKillFeed: vi.fn(), address: { search: "" } }));
+
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof Navigation>()),
+  useSearchParams: () => new URLSearchParams(address.search)
+}));
 
 // The series panel's contribution chart is lazy. Left lazy, recharts finished loading in
 // whichever test ran next and billed that test its import time (seconds under a
@@ -213,6 +219,7 @@ afterEach(async () => {
   if (root) await act(async () => root!.unmount());
   root = null;
   document.body.innerHTML = "";
+  address.search = "";
   vi.restoreAllMocks();
 });
 
@@ -301,6 +308,25 @@ describe("historical observed participations", () => {
     await act(async () => root!.unmount());
     root = null;
     expect((await settled([])).textContent).not.toContain(killsTitle);
+  });
+
+  it.each([
+    ["tab=timeline&round=2", messages.matches.tab.timeline, "2"],
+    ["tab=timeline&round=9", messages.matches.tab.timeline, "0"],
+    ["tab=heroes&round=2", messages.matches.tab.tables, "0"]
+  ])("opens ?%s on %s, round %s", async (search, tab, round) => {
+    address.search = search;
+    const value = historical();
+    const [fact] = value.statistics.facts;
+    value.statistics.facts.push({ ...fact, segment: 1 }, { ...fact, segment: 2 });
+    const container = await mountStats(value);
+
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(tab);
+    const { allMatch, round: roundName } = messages.matches;
+    const chosen = container.querySelector('[role="radio"][aria-checked="true"]');
+    expect(chosen?.getAttribute("aria-label") ?? chosen?.textContent).toBe(
+      round === "0" ? allMatch : roundName.replace("{round}", round)
+    );
   });
 
   it("renders nothing for a match that is not a duel", () => {

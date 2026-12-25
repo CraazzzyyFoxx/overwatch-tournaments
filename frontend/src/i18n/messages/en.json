@@ -8978,6 +8978,23 @@
       "open": "Open on Twitch from {time}: {chapter}",
       "watchVod": "Watch on Twitch: {name}’s broadcast",
       "playerLabel": "Past broadcast · {name}"
+    },
+    "moments": {
+      "title": "Best moments",
+      "lede": "Four or more opponents within 12 seconds",
+      "all": "All moments",
+      "feat": "{kills, plural, one {# kill} other {# kills}} in {seconds} s",
+      "against": "vs {team}",
+      "watch": "Watch {time}",
+      "watchOf": "Watch {time}: {moment}",
+      "timeline": "Map timeline",
+      "timelineOf": "Map timeline: {moment}",
+      "view": "{view, select, teammate {teammate {name}’s recording} opponent {opponent {name}’s recording} other {{name}’s recording}}",
+      "pause": "The game seems to have been paused. If the moment has not come yet, it is about {time} later",
+      "playLater": "Watch from {time}",
+      "showAll": "Show all {count}",
+      "showLess": "Show less",
+      "error": "Unable to load the moments"
     }
   },
   "admission": {

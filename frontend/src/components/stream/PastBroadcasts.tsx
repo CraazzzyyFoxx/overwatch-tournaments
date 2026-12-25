@@ -2,6 +2,7 @@
 
 import { ExternalLink } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 
 import { PlayerAvatar } from "@/components/PlayerAvatar";
 import { SocialIcon } from "@/components/social/SocialIcon";
@@ -13,12 +14,21 @@ import { useFormatter } from "@/lib/datetime/client";
 import { getSocialProviderConfig } from "@/lib/social/providers";
 import { formatStreamUptime, formatVodClock, twitchVodUrl } from "@/lib/social/stream-platform";
 import type { StreamChapter, StreamVod } from "@/types/stream.types";
+import type { TournamentMoment } from "@/types/tournament.types";
 
 /**
  * A chapter the viewer asked to watch. `take` counts the picks, so picking the
- * same chapter again remounts the player and seeks back to its start.
+ * same chapter again remounts the player and seeks back to its start. For a
+ * `moment` the chapter is its map, `offset_s` moved to where the moment starts;
+ * `pause_s` is set while the moment may still lie that much later.
  */
-export type VodPick = { vod: StreamVod; chapter: StreamChapter; take: number };
+export type VodPick = {
+  vod: StreamVod;
+  chapter: StreamChapter;
+  take: number;
+  moment?: TournamentMoment;
+  pause_s?: number | null;
+};
 
 const STARTED_AT = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 const TWITCH = getSocialProviderConfig("twitch").label;
@@ -51,8 +61,8 @@ export function StreamerName({ player }: Readonly<{ player: StreamVod["player"] 
   );
 }
 
-/** The theater's frame while a past broadcast plays, and what is on it. */
-export function VodTheater({ pick }: Readonly<{ pick: VodPick }>) {
+/** The theater's frame while a past broadcast plays, and what is on it; `children` is a note under that. */
+export function VodTheater({ pick, children }: Readonly<{ pick: VodPick; children?: ReactNode }>) {
   const t = useTranslations();
   const place = useChapterPlace();
   const { vod, chapter } = pick;
@@ -78,6 +88,7 @@ export function VodTheater({ pick }: Readonly<{ pick: VodPick }>) {
           <span className="aqt-tnum">{formatVodClock(chapter.offset_s)}</span>
           {` · ${chapter.encounter_name} · ${place(chapter)}`}
         </p>
+        {children}
         <Button asChild variant="outline" size="sm" className="w-fit">
           <a
             href={twitchVodUrl(vod.vod_id, chapter.offset_s)}

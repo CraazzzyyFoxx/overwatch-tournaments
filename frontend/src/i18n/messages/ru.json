@@ -8978,6 +8978,23 @@
       "open": "Открыть на Twitch с {time}: {chapter}",
       "watchVod": "Смотреть на Twitch: трансляция {name}",
       "playerLabel": "Запись трансляции · {name}"
+    },
+    "moments": {
+      "title": "Лучшие моменты",
+      "lede": "Четыре и больше соперников за 12 секунд",
+      "all": "Все моменты",
+      "feat": "{kills, plural, one {# убийство} few {# убийства} many {# убийств} other {# убийства}} за {seconds} с",
+      "against": "против {team}",
+      "watch": "Смотреть {time}",
+      "watchOf": "Смотреть {time}: {moment}",
+      "timeline": "Хронология карты",
+      "timelineOf": "Хронология карты: {moment}",
+      "view": "{view, select, teammate {запись тиммейта {name}} opponent {запись соперника {name}} other {запись {name}}}",
+      "pause": "Похоже, в игре была пауза. Если момента ещё нет, он примерно на {time} позже",
+      "playLater": "Смотреть с {time}",
+      "showAll": "Показать все {count}",
+      "showLess": "Свернуть",
+      "error": "Не удалось загрузить моменты"
     }
   },
   "admission": {

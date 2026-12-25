@@ -50,6 +50,7 @@ import {
 } from "../useTournamentRoster";
 import { AboutTournamentCard, CardColumns, OverviewSection, SectionLink } from "./OverviewCards";
 import { BansCard, TeamSeriesRow, useHeroCatalog } from "./OverviewInsightCards";
+import { OverviewMomentsCard } from "./OverviewMomentsCard";
 import { PredictionCard } from "./PredictionCard";
 import { ResultCard, type PodiumTeam } from "./ResultCard";
 
@@ -344,6 +345,7 @@ export function OverviewCompletedView({
               ontology={ontology}
               overviewHref={overviewHref}
             />
+            <OverviewMomentsCard tournament={tournament} />
             {miniBracket}
             {groupTable}
             <AboutTournamentCard

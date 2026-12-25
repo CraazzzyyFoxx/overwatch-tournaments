@@ -17,7 +17,8 @@ import type { MatchWithStats } from "@/types/encounter.types";
 import type { MatchEvents } from "@/types/killfeed.types";
 import type { MatchWithUserStats } from "@/types/user.types";
 
-const { getMatchKillFeed, getMetadata } = vi.hoisted(() => ({
+const { address, getMatchKillFeed, getMetadata } = vi.hoisted(() => ({
+  address: { search: "" },
   getMatchKillFeed: vi.fn(),
   getMetadata: vi.fn()
 }));
@@ -30,7 +31,10 @@ vi.mock("@/lib/datetime/client", () => ({
     number: (value: number, options?: Intl.NumberFormatOptions) => new Intl.NumberFormat("en", options).format(value)
   })
 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: () => undefined }),
+  useSearchParams: () => new URLSearchParams(address.search)
+}));
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -203,6 +207,7 @@ afterEach(async () => {
   client?.clear();
   root = null;
   client = null;
+  address.search = "";
   document.body.innerHTML = "";
 });
 beforeEach(() => {
@@ -313,6 +318,17 @@ describe("the generic statistics view", () => {
     expect(rows[1]).toContain("1:05");
     expect(rows[1]).toContain("Cy (Team 3)");
     expect(rows[1]).toContain("Ashe");
+  });
+
+  it("opens a link to the timeline on it", async () => {
+    address.search = "tab=timeline&round=1";
+    getMatchKillFeed.mockResolvedValue({ match_id: 7, discipline: "lol", entities: [], events: [] });
+    const container = await mount(<MatchStatistics match={lobby()} />);
+    await settle();
+    expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toBe(
+      en.matches.tab.timeline
+    );
+    expect(container.textContent).toContain(en.matches.native.timeline.empty);
   });
 
   it("says a timeline could not load and offers a retry; an empty one says so", async () => {

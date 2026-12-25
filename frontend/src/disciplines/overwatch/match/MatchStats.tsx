@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import type { SlotProps } from "@/disciplines/types";
+import { useLinkedTimeline } from "@/hooks/useLinkedTimeline";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import type { MatchWithStats } from "@/types/encounter.types";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -36,8 +37,9 @@ interface MatchStatsViewProps {
 
 const MatchStatsView = ({ match, metadata, home, away }: MatchStatsViewProps) => {
   const t = useTranslations();
-  const [tab, setTab] = useState<Tab>("tables");
-  const [round, setRound] = useState(0);
+  const linkedRound = useLinkedTimeline();
+  const [tab, setTab] = useState<Tab>(linkedRound === null ? "tables" : "timeline");
+  const [round, setRound] = useState(linkedRound ?? 0);
   const [focus, setFocus] = useState<FightFocus | null>(null);
 
   const rounds = availableRounds(home, away).filter((value) => value > 0);

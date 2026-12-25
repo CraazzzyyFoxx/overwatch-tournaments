@@ -88,6 +88,12 @@ export interface StreamChapter {
   map_name: string | null;
   /** Seconds into the VOD, the tournament's stream delay already applied. */
   offset_s: number;
+  /** The logged match; `null` for a map without a log and for a series chapter. */
+  match_id: number | null;
+  /** The VOD second at which each round's match time is zero, maybe negative; empty when the log has no clock. */
+  rounds: { round: number; offset_s: number }[];
+  /** The game may have been paused, which its log does not record: its moments may come up to this much later. */
+  pause_s: number | null;
 }
 
 /** A participant's past POV broadcast whose Twitch VOD still exists. */
