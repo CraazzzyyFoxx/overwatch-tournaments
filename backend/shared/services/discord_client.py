@@ -139,7 +139,8 @@ class DiscordClient:
         try:
             reply = await request_rpc(self._broker, payload, queue, timeout=self._rpc_timeout)
         except Exception as exc:  # noqa: BLE001 -- transport failure or timeout
-            raise DiscordUnavailable(str(exc)) from exc
+            # A bare ``TimeoutError`` has no text, and callers report the outage by this one.
+            raise DiscordUnavailable(str(exc) or "discord-service did not answer") from exc
         if reply is None:
             raise DiscordUnavailable("discord-service did not answer")
         if not reply.ok:
