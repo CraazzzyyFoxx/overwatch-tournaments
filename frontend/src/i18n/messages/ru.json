@@ -3250,7 +3250,9 @@
         "minKillsEach": "не менее {count, plural, one {# убийства} few {# убийств} many {# убийств} other {# убийств}} по каждому сопернику",
         "minDiff": "с перевесом не менее {count}",
         "perTimePlayed": "в пересчёте на время игры",
-        "dayTwoPosition": "место во второй день {amount}",
+        "dayTwoPosition": "итоговое место {amount}",
+        "playedOnly": "пропущенные турниры не считаются",
+        "playedOnlyDayTwo": "пропущенные турниры и турниры без второго дня не считаются",
         "rankRole": "роль {role}",
         "platform": "платформа {platform}",
         "season": "сезон {season}",
@@ -3302,6 +3304,7 @@
         "streakMetric": {
           "win": "Победа",
           "day_two": "Выход во второй день",
+          "no_day_two": "Без выхода во второй день",
           "playoffs": "Выход в плей-офф"
         },
         "stableField": {
@@ -12863,6 +12866,7 @@
       "rate": "Винрейт",
       "win": "Победа",
       "dayTwo": "Второй день",
+      "playedOnly": "Не считать пропущенные",
       "streak": "Серия",
       "position": "Позиция",
       "isNewcomer": "Новичок",

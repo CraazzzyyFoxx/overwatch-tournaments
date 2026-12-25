@@ -221,6 +221,13 @@ export function ConditionLeafFields({
               <NumberInput integer className="w-14" aria-label={controlName(t("fields.position"))} value={(params.position_value as number) ?? 7} onValueChange={(next) => setParam("position_value", next ?? 7)} />
             </div>
           )}
+          <FilterChip
+            active={params.played_only === true}
+            aria-label={controlName(t("fields.playedOnly"))}
+            onClick={() => setParam("played_only", params.played_only === true ? undefined : true)}
+          >
+            {t("fields.playedOnly")}
+          </FilterChip>
         </>
       )}
       {/* ── is_newcomer: bool or count mode ── */}

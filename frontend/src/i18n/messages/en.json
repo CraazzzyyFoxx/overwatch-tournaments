@@ -3250,7 +3250,9 @@
         "minKillsEach": "{count, plural, one {at least # kill} other {at least # kills}} against each opponent",
         "minDiff": "by a margin of at least {count}",
         "perTimePlayed": "measured per time played",
-        "dayTwoPosition": "day-two placement {amount}",
+        "dayTwoPosition": "final placement {amount}",
+        "playedOnly": "skipped tournaments don't count",
+        "playedOnlyDayTwo": "skipped tournaments and those without a day two don't count",
         "rankRole": "{role} role",
         "platform": "platform {platform}",
         "season": "season {season}",
@@ -3302,6 +3304,7 @@
         "streakMetric": {
           "win": "Won",
           "day_two": "Reached day two",
+          "no_day_two": "Missed day two",
           "playoffs": "Reached the playoffs"
         },
         "stableField": {
@@ -12863,6 +12866,7 @@
       "rate": "Rate",
       "win": "Win",
       "dayTwo": "Day two",
+      "playedOnly": "Ignore skipped",
       "streak": "Streak",
       "position": "Position",
       "isNewcomer": "Is newcomer",
