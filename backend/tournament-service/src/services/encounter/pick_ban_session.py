@@ -26,6 +26,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 import sqlalchemy as sa
@@ -242,6 +243,37 @@ def winner_of(rules: ScoringRules, lines: Sequence[GameLine]) -> int | None:
     still being written (``plan_dependent_rounds``) through one rule."""
     first = [team_id for team_id, place in resolve_placements(rules, lines).items() if place == 1]
     return first[0] if len(first) == 1 else None
+
+
+def round_actors(
+    pick_ban: PickBanSession, number: int, *, best_of: int, participants: list[int], winner: int | None
+) -> list[list[int | None]]:
+    """Who takes each step of the session's round ``number`` when ``winner`` won the map before it (``None``: a draw)."""
+    pool = dict(pick_ban.pool_json or {})
+    items = round_candidates(pool, number) or []
+    ruleset, kind = parse_ruleset(pick_ban.ruleset_json), str(pick_ban.kind)
+    return [
+        step.actors
+        for step in pbr.resolve_round(
+            ruleset,
+            kind=kind,
+            round=number,
+            start_index=0,
+            participants=participants,
+            opener=engine.resolve_round_opener(
+                rotation=round_rotation(pool, ruleset, number, kind=kind, best_of=best_of),
+                round_number=number,
+                participants=participants,
+                session_opener=pick_ban.first_team_id or participants[0],
+                previous_round_winner=winner,
+                previous_round_loser_choice=None,
+            ),
+            prev_winner=winner,
+            best_of=best_of,
+            pool_size=len(items),
+            candidate_count=len(items),
+        )
+    ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -1488,13 +1520,14 @@ class PickBanSessionService:
     ) -> DependentRounds:
         """What correcting ``game`` to ``results`` owes the rooms. Read-only.
 
-        A result rotation opened round ``position + 1`` off the OLD result (the
-        session's own rotation snapshot decides, never the config's). When the
-        correction changes who opens it, the round is rebuilt -- provided nobody
-        has used it yet. Once it was used (a live submission on one of its steps;
-        its game confirmed, claimed or given a side) the correction refuses with
-        409 ``dependent_round_started``, before anything is written: the captains
-        undo that round, or the organizer resets the room, first.
+        Round ``position + 1`` was opened off the OLD result where the session's
+        own snapshot says so: a result rotation, or steps the previous map's
+        winner or loser takes. When the correction changes who takes its steps,
+        the round is rebuilt -- provided nobody has used it yet. Once it was used
+        (a live submission on one of its steps; its game confirmed, claimed or
+        given a side) the correction refuses with 409 ``dependent_round_started``,
+        before anything is written: the captains undo that round, or the
+        organizer resets the room, first.
 
         Run by the caller under the encounter lock; :meth:`apply_dependent_rounds`
         is the write.
@@ -1505,8 +1538,7 @@ class PickBanSessionService:
             pick_ban = await self.get_pick_ban_session(session, encounter.id, kind, for_update=True)
             if pick_ban is None or pick_ban.status == MapVetoSessionStatus.CANCELLED:
                 continue
-            pool = dict(pick_ban.pool_json or {})
-            if pool.get("progressive") and pool_rotation(pool) in _RESULT_ROTATIONS:
+            if dict(pick_ban.pool_json or {}).get("progressive"):
                 rooms.append(pick_ban)
         if not rooms:
             return DependentRounds(round=next_round)
@@ -1515,31 +1547,21 @@ class PickBanSessionService:
         participants = [team.id for team in await self.teams_of(session, encounter.id)]
         old_winner = (await self.round_result(session, encounter, game.position))[1]
         new_winner = winner_of(rules, normalize_results(results, participants, rules))
+        if old_winner == new_winner:
+            return DependentRounds(round=next_round)
         drop: list[PickBanSession] = []
         rechoose: list[PickBanSession] = []
         for pick_ban in rooms:
-            rotation = pool_rotation(dict(pick_ban.pool_json or {}))
-            if rotation == FirstBanRotation.RESULT_LOSER_CHOICE:
-                # The loser elects: a different winner is a different elector.
-                changed = old_winner != new_winner
-            else:
-                changed = (
-                    len(
-                        {
-                            engine.resolve_round_opener(
-                                rotation=rotation,
-                                round_number=next_round,
-                                participants=participants,
-                                session_opener=pick_ban.first_team_id or participants[0],
-                                previous_round_winner=winner,
-                                previous_round_loser_choice=None,
-                            )
-                            for winner in (old_winner, new_winner)
-                        }
-                    )
-                    > 1
-                )
-            if not changed:
+            # The loser elects: a different winner is a different elector.
+            elected = FirstBanRotation.RESULT_LOSER_CHOICE == round_rotation(
+                dict(pick_ban.pool_json or {}),
+                parse_ruleset(pick_ban.ruleset_json),
+                next_round,
+                kind=str(pick_ban.kind),
+                best_of=encounter.best_of,
+            )
+            actors = partial(round_actors, pick_ban, next_round, best_of=encounter.best_of, participants=participants)
+            if not elected and actors(winner=old_winner) == actors(winner=new_winner):
                 continue
             highest = await self.highest_round_of(session, pick_ban) or 0
             if highest < next_round:
