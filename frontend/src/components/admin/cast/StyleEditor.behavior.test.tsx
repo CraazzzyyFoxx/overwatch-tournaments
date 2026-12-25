@@ -388,6 +388,66 @@ describe("work that ends after something else was opened", () => {
     });
   });
 
+  describe("the file of the transition", () => {
+    const IMAGES = "image/png,image/webp,image/jpeg,image/gif";
+    const transition = () => service.updateStyle.mock.lastCall![2].document.transition;
+
+    beforeEach(async () => {
+      await unmount();
+      dropDraft(3, 1);
+      service.listAssets.mockResolvedValue([asset("image", 8), asset("video", 9)]);
+      await open();
+    });
+
+    it("is a picture or a video in its place, and only a video has a moment to set", async () => {
+      await press("Picture in the middle: choose a picture");
+      await press("file-8");
+      expect(document.body.textContent).not.toContain("Scene change, ms");
+      await press("Own video: choose a video");
+      await press("file-9");
+      expect(document.body.textContent).toContain("Scene change, ms");
+      expect(control("Picture in the middle: choose a picture")).toBeDefined();
+      await press("Save");
+      expect(transition()).toEqual({ asset_id: 9, switch_ms: 750 });
+      await press("Own video: remove the video");
+      await press("Save");
+      expect(transition().asset_id).toBeNull();
+    });
+
+    it("still becomes the uploaded one when only the moment was changed meanwhile", async () => {
+      await press("Own video: choose a video");
+      await press("file-9");
+      const late = pending<CastAsset>();
+      service.uploadAsset.mockReturnValueOnce(late.promise);
+      await press("Own video: replace the video");
+      await chooseFile("video/webm", new File(["x"], "doors.webm", { type: "video/webm" }));
+      const label = [...document.querySelectorAll("label")].find((node) => node.textContent === "Scene change, ms");
+      const moment = document.getElementById(label!.htmlFor) as HTMLInputElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(moment, "900");
+        moment.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      late.resolve(asset("video"));
+      await settle();
+      await press("Save");
+      expect(transition()).toEqual({ asset_id: 7, switch_ms: 900 });
+    });
+
+    it("stays the one chosen last when an upload from before ends, whatever scene is open by then", async () => {
+      const late = pending<CastAsset>();
+      service.uploadAsset.mockReturnValueOnce(late.promise);
+      await press("Picture in the middle: choose a picture");
+      await chooseFile(IMAGES, new File(["x"], "logo.png", { type: "image/png" }));
+      await press("Bracket");
+      await press("Own video: choose a video");
+      await press("file-9");
+      late.resolve(asset("image"));
+      await settle();
+      await press("Save");
+      expect(transition().asset_id).toBe(9);
+    });
+  });
+
   it("does not put an uploaded font over one chosen after it", async () => {
     const upload = pending<CastAsset>();
     service.uploadAsset.mockReturnValue(upload.promise);

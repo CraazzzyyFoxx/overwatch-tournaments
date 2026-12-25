@@ -33,6 +33,8 @@ export interface CastCommunity {
   slug: string;
   name: string;
   iconUrl: string | null;
+  /** Its brand colour; `null` without one. */
+  color: string | null;
 }
 
 /** The caster's panel: a dock in OBS, a browser tab or a phone. */

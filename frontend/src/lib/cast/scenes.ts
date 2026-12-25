@@ -45,6 +45,9 @@ export const OBS_SCENE_NAMES: Record<"ru" | "en", Record<CastSceneKey, string>> 
   }
 };
 
+/** Our transition in that collection. The scene pages know it by its name too, so it is as fixed as theirs. */
+export const OBS_TRANSITION_NAMES = { ru: "Kacheli Переход", en: "Kacheli Transition" } as const;
+
 /** Which of our scenes an OBS scene name is; `null` for the caster's own. */
 export function castSceneOfObsName(name: string): CastSceneKey | null {
   for (const names of Object.values(OBS_SCENE_NAMES)) {

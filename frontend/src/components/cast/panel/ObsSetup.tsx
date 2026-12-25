@@ -1,12 +1,23 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useMutation } from "@tanstack/react-query";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
+import { useCastStyle, type CastSceneStyle } from "@/hooks/cast/useCastStyle";
+import { castPalette, type CastShades } from "@/lib/cast/palette";
 import { buildSceneCollection } from "@/lib/cast/scene-collection";
-import { CAST_SCENE_KEYS, castPanelPath, castScenePath, OBS_SCENE_NAMES } from "@/lib/cast/scenes";
+import {
+  CAST_SCENE_KEYS,
+  castPanelPath,
+  castScenePath,
+  OBS_SCENE_NAMES,
+  OBS_TRANSITION_NAMES
+} from "@/lib/cast/scenes";
+import { makeStinger, stingerFileName, stingerMoments } from "@/lib/cast/stinger";
+import { notify } from "@/lib/notify";
 import type { CastState } from "@/types/cast.types";
 
 import { targetClass } from "./CastButton";
@@ -30,23 +41,10 @@ export function ObsSetup({
   onBack: () => void;
 }>) {
   const t = useTranslations("cast.panel.setup");
-  const locale = useLocale() === "en" ? "en" : "ru";
+  const locale = useObsLocale();
   const { origin } = window.location;
-
-  const downloadScenes = () => {
-    const collection = buildSceneCollection({
-      origin,
-      workspaceId: community.id,
-      communityName: community.name,
-      locale
-    });
-    const url = URL.createObjectURL(new Blob([JSON.stringify(collection, null, 2)], { type: "application/json" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `owt-${community.slug}-obs.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
-  };
+  // The style hook holds the last style for the scenes: a file or an address of that one would be wrong here.
+  const styleKey = state && `${state.style_id}:${state.style_revision}`;
 
   return (
     <section className="space-y-5">
@@ -59,11 +57,16 @@ export function ObsSetup({
       </div>
       <ol className="list-decimal space-y-6 pl-5 marker:font-semibold marker:text-[color:var(--aqt-fg-muted)]">
         <Step title={t("file.title")} text={t("file.text")}>
-          <Button className={targetClass} onClick={downloadScenes}>
-            {t("file.action")}
-          </Button>
+          {state ? (
+            <SceneFiles key={styleKey} community={community} state={state} />
+          ) : (
+            <Skeleton className="h-10 w-full" />
+          )}
         </Step>
         <Step title={t("import.title")} text={t("import.text")} />
+        <Step title={t("transition.title")} text={t("transition.text")}>
+          {state ? <TransitionFields key={styleKey} state={state} /> : <Skeleton className="h-24 w-full" />}
+        </Step>
         <Step
           title={t("game.title")}
           text={t("game.text", { file: t("game.path"), section: OVERWATCH_SECTION })}
@@ -88,15 +91,82 @@ export function ObsSetup({
           </ul>
         </Step>
         <Step title={t("single.title")} text={t("single.text")}>
-          {state ? (
-            // The style hook holds the last style for the scenes. An address of a layer that is gone draws nothing.
-            <LayerAddresses key={`${state.style_id}:${state.style_revision}`} state={state} />
-          ) : (
-            <Skeleton className="h-52 w-full" />
-          )}
+          {state ? <LayerAddresses key={styleKey} state={state} /> : <Skeleton className="h-52 w-full" />}
         </Step>
       </ol>
     </section>
+  );
+}
+
+/** The language the names in OBS are in. */
+const useObsLocale = () => (useLocale() === "en" ? "en" : "ru");
+
+function save(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** The scenes, and the video of the transition between them: OBS looks for the second file beside the first. */
+function SceneFiles({ community, state }: Readonly<{ community: CastCommunity; state: CastState }>) {
+  const t = useTranslations("cast.panel.setup.file");
+  const locale = useObsLocale();
+  const style = useCastStyle(state);
+  const transition = useMutation({
+    mutationFn: ({ style, shades }: { style: CastSceneStyle; shades: CastShades; fileName: string }) =>
+      makeStinger(style, shades, community.iconUrl),
+    meta: { suppressErrorToast: true },
+    onSuccess: (file, { fileName }) => save(file, fileName),
+    onError: () => notify.error(t("transitionFailed"))
+  });
+  if (!style) return <Skeleton className="h-10 w-full" />;
+
+  const shades = castPalette(style.document.colors, { a: null, b: null, event: community.color }).event;
+  const fileName = stingerFileName(community.slug, style, shades, community.iconUrl);
+  const downloadScenes = () => {
+    const collection = buildSceneCollection({
+      origin: window.location.origin,
+      workspaceId: community.id,
+      communityName: community.name,
+      locale,
+      transition: { fileName, changeMs: stingerMoments(style).change }
+    });
+    save(
+      new Blob([JSON.stringify(collection, null, 2)], { type: "application/json" }),
+      `owt-${community.slug}-obs.json`
+    );
+  };
+
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button className={targetClass} onClick={downloadScenes}>
+        {t("scenes")}
+      </Button>
+      <Button
+        className={targetClass}
+        loading={transition.isPending}
+        onClick={() => transition.mutate({ style, shades, fileName })}
+      >
+        {t("transition")}
+      </Button>
+    </div>
+  );
+}
+
+/** What to type into OBS by hand, for whoever already has our scenes there. */
+function TransitionFields({ state }: Readonly<{ state: CastState }>) {
+  const t = useTranslations("cast.panel.setup.transition");
+  const locale = useObsLocale();
+  const style = useCastStyle(state);
+  if (!style) return <Skeleton className="h-24 w-full" />;
+  return (
+    <div className="space-y-3">
+      <CopyRow label={t("name")} value={OBS_TRANSITION_NAMES[locale]} what={t("name")} />
+      <CopyRow label={t("point")} value={String(stingerMoments(style).change)} what={t("point")} />
+    </div>
   );
 }
 

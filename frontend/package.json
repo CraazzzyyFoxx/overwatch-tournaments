@@ -36,6 +36,7 @@
     "html-to-image": "^1.11.13",
     "js-cookie": "^3.0.8",
     "lucide-react": "^1.72.0",
+    "mediabunny": "^1.66.8",
     "mermaid": "^12.3.0",
     "next": "^16.4.6",
     "next-intl": "^4.15.1",

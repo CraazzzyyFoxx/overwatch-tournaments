@@ -38,4 +38,8 @@ def used_assets(document: Mapping[str, Any]) -> UsedAssets:
             font = layer.get("style", {}).get("font", "")
             if font.startswith(_ASSET_FONT):
                 fonts.add(int(font.removeprefix(_ASSET_FONT)))
+    # A style saved before transitions existed has none.
+    transition = document.get("transition", {}).get("asset_id")
+    if transition is not None:
+        media.add(transition)
     return UsedAssets(frozenset(media), frozenset(pictures), frozenset(fonts))

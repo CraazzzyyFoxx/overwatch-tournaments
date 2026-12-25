@@ -21471,6 +21471,7 @@ export interface components {
              */
             motion: boolean;
             scenes: components["schemas"]["stream.CastScenes"];
+            transition?: components["schemas"]["stream.CastTransition"];
             /**
              * Version
              * @default 1
@@ -21597,6 +21598,22 @@ export interface components {
              * @enum {integer}
              */
             weight: StreamCastTextStyleWeight;
+        };
+        /**
+         * CastTransition
+         * @description How OBS gets from one scene to the next: two doors in the event's colour, or the community's own video.
+         */
+        "stream.CastTransition": {
+            /**
+             * Asset Id
+             * @default null
+             */
+            asset_id: number | null;
+            /**
+             * Switch Ms
+             * @default 750
+             */
+            switch_ms: number;
         };
         /**
          * StreamChapterRead

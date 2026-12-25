@@ -43,7 +43,8 @@ vi.mock("@/services/cast.service", () => ({
 vi.mock("@/lib/cast/obs", () => ({
   reportObs: page.reportObs,
   switchObsScene: page.switchObsScene,
-  saveObsReplay: page.saveObsReplay
+  saveObsReplay: page.saveObsReplay,
+  watchObsTransition: () => () => undefined
 }));
 // It reads the hero catalog, and has tests of its own.
 vi.mock("@/hooks/cast/useCastBanner", () => ({ useCastBanner: () => null }));
@@ -169,7 +170,7 @@ describe("a whole scene", () => {
     expect(drawn()?.size).toBeUndefined();
     expect(page.reportObs).toHaveBeenCalledTimes(1);
     press();
-    expect(page.switchObsScene).toHaveBeenCalledWith(window.obsstudio, "pause");
+    expect(page.switchObsScene).toHaveBeenCalledWith(window.obsstudio, "pause", expect.any(Number));
     expect(page.saveObsReplay).toHaveBeenCalledTimes(1);
   });
 

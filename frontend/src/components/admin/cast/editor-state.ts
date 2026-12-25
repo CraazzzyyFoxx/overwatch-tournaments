@@ -5,7 +5,8 @@ import type {
   CastLayer,
   CastScene,
   CastSceneKey,
-  CastStyleDocument
+  CastStyleDocument,
+  CastTransition
 } from "@/types/cast.types";
 
 /** `CastScene.layers` of the contract. */
@@ -46,6 +47,7 @@ export type EditorAction =
     }
   | { type: "colors"; colors: Partial<CastColors>; group?: string }
   | { type: "motion"; motion: boolean }
+  | { type: "transition"; transition: Partial<CastTransition> }
   /** Ends the step in progress: the mouse went up, the field lost focus. */
   | { type: "seal" }
   | { type: "undo" }
@@ -132,6 +134,12 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       );
     case "motion":
       return commit(state, { ...state.document, motion: action.motion }, null);
+    case "transition":
+      return commit(
+        state,
+        { ...state.document, transition: { ...state.document.transition, ...action.transition } },
+        "transition"
+      );
     case "seal":
       return state.group === null ? state : { ...state, group: null };
     case "undo": {

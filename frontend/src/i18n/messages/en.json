@@ -16913,13 +16913,21 @@
         "copied": "Copied",
         "copyFailed": "Could not copy. Select the text and copy it by hand.",
         "file": {
-          "title": "Download the scene file",
-          "text": "It holds all the broadcast scenes. If this panel is open inside OBS, download the file in a regular browser.",
-          "action": "Download the scene file"
+          "title": "Download two files",
+          "text": "Save both in one folder: OBS finds the transition there and puts it between the scenes. Do not delete or move the transition file later. If this panel is open inside OBS, download the files in a regular browser.",
+          "scenes": "Download the scene file",
+          "transition": "Download the transition",
+          "transitionFailed": "Could not make the transition. Open this page in Chrome or Edge and try again."
         },
         "import": {
-          "title": "Import it into OBS",
-          "text": "In the OBS menu open “Scene Collection → Import Scene Collection” and choose the downloaded file. Then pick the new collection in the same menu. Your own scenes stay as they are: OBS makes a separate collection."
+          "title": "Import the scene file into OBS",
+          "text": "In the OBS menu open “Scene Collection → Import Scene Collection” and choose the scene file. Then pick the new collection in the same menu. Your own scenes stay as they are: OBS makes a separate collection."
+        },
+        "transition": {
+          "title": "If the scenes are in OBS already, add only the transition",
+          "text": "Download the transition. In OBS press “+” in the “Scene Transitions” dock and choose “Stinger”. Paste the name, choose the file, set “Transition Point Type” to “Time” and type the point.",
+          "name": "Name",
+          "point": "Transition point, ms"
         },
         "game": {
           "title": "Overwatch only: move the game interface down",
@@ -17146,7 +17154,7 @@
         "upload": "Upload",
         "empty": {
           "image": "No pictures yet. Upload a PNG, WebP, JPG or GIF up to 10 MB.",
-          "video": "No videos yet. Upload a WebM up to 10 MB, it will play in a loop."
+          "video": "No videos yet. Upload a WebM up to 10 MB."
         }
       },
       "dataGroups": {
@@ -17224,7 +17232,33 @@
         "autoEvent": "From the community’s colour",
         "own": "Own",
         "motion": "Motion",
-        "motionHint": "Scores, maps and rosters change smoothly instead of jumping."
+        "motionHint": "Scores, maps and rosters change smoothly instead of jumping. After a change of scenes the parts come in one after another."
+      },
+      "transition": {
+        "title": "Transition between scenes",
+        "hint": "Covers the change of scenes in OBS. The caster downloads it in “OBS setup”. After an edit it has to be downloaded again.",
+        "play": "Play",
+        "picture": "Picture in the middle",
+        "pictureHint": "A PNG without a background works best. Without a picture it is the community’s logo.",
+        "video": "Own video",
+        "switch": "Scene change, ms",
+        "switchHint": "OBS changes the scene at the frame shown above. That frame has to cover the whole screen."
+      },
+      "fileRow": {
+        "choose": "Choose",
+        "replace": "Replace",
+        "chooseOf": {
+          "image": "{part}: choose a picture",
+          "video": "{part}: choose a video"
+        },
+        "replaceOf": {
+          "image": "{part}: replace the picture",
+          "video": "{part}: replace the video"
+        },
+        "removeOf": {
+          "image": "{part}: remove the picture",
+          "video": "{part}: remove the video"
+        }
       },
       "color": {
         "owner": {
@@ -17383,12 +17417,7 @@
         "lines": "Lines",
         "paths": "Way of the teams on air",
         "rounds": "Names of rounds",
-        "colorOf": "{part}, colour",
-        "choose": "Choose",
-        "replace": "Replace",
-        "choosePicture": "{part}: choose a picture",
-        "replacePicture": "{part}: replace the picture",
-        "removePicture": "{part}: remove the picture"
+        "colorOf": "{part}, colour"
       },
       "address": {
         "title": "Address of this layer alone, without the background",

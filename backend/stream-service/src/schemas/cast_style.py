@@ -49,6 +49,7 @@ __all__ = (
     "CastTextStyle",
     "CastTournamentStyleRead",
     "CastTournamentStyleWrite",
+    "CastTransition",
 )
 
 #: The scenes a style has, in the order the panel and the editor list them.
@@ -348,11 +349,21 @@ class CastColors(_Part):
     event: CastHex | None = None
 
 
+class CastTransition(_Part):
+    """How OBS gets from one scene to the next: two doors in the event's colour, or the community's own video."""
+
+    #: A picture for the middle of the doors, or a video that is the whole transition. ``None`` is the community's logo.
+    asset_id: int | None = Field(default=None, ge=1, le=_MAX_ID)
+    #: When OBS changes the scene under such a video, in milliseconds from its start.
+    switch_ms: int = Field(default=750, ge=0, le=10_000)
+
+
 class CastStyleDocument(_Part):
     version: Literal[1] = 1
     colors: CastColors = Field(default_factory=CastColors)
     #: Whatever changes on a scene moves into place instead of being swapped at once.
     motion: bool = True
+    transition: CastTransition = Field(default_factory=CastTransition)
     scenes: CastScenes
 
 

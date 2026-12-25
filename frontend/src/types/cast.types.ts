@@ -429,17 +429,27 @@ export interface CastColors {
   event: string | null;
 }
 
+/** How OBS gets from one scene to the next: two doors in the event's colour, or the community's own video. */
+export interface CastTransition {
+  /** A picture for the middle of the doors, or a video that is the whole transition; `null` is the community's logo. */
+  asset_id: number | null;
+  /** When OBS changes the scene under such a video, in milliseconds from its start. */
+  switch_ms: number;
+}
+
 export interface CastStyleDocument {
   version: 1;
   colors: CastColors;
   /** Whatever changes on a scene moves into place instead of being swapped at once. */
   motion: boolean;
+  transition: CastTransition;
   scenes: Record<CastSceneKey, CastScene>;
 }
 
 /** As the server keeps it: a style saved before a scene existed has none. `completeDocument` fills it in. */
-export type StoredCastStyleDocument = Omit<CastStyleDocument, "motion" | "scenes"> & {
+export type StoredCastStyleDocument = Omit<CastStyleDocument, "motion" | "transition" | "scenes"> & {
   motion?: boolean;
+  transition?: CastTransition;
   scenes: Record<Exclude<CastSceneKey, "result" | "draft">, CastScene> & {
     result?: CastScene | null;
     draft?: CastScene | null;
