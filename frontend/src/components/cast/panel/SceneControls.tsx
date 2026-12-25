@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import { useNow, useTranslations } from "next-intl";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Select,
   SelectContent,
@@ -10,13 +11,15 @@ import {
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 
-import { OBS_LEVEL } from "@/lib/cast/obs";
 import { CAST_SCENE_KEYS } from "@/lib/cast/scenes";
 import { clock } from "@/lib/format";
+import { notify } from "@/lib/notify";
+import { cn } from "@/lib/utils";
 import type { CastObs, CastSceneKey, CastState } from "@/types/cast.types";
 
-import { CastButton } from "./CastButton";
-import { sceneBlock } from "./model";
+import { CastButton, targetClass } from "./CastButton";
+import { useCastUpdate } from "./hooks";
+import { sceneBlock, shownScene } from "./model";
 
 const PAUSE_MINUTES = [3, 5, 10, 15, 20];
 
@@ -24,18 +27,19 @@ const PAUSE_MINUTES = [3, 5, 10, 15, 20];
 export function SceneControls({
   state,
   pauseUntil,
-  obs
-}: Readonly<{ state: CastState; pauseUntil: number | null; obs: CastObs | null }>) {
+  obs,
+  hasDraft
+}: Readonly<{ state: CastState; pauseUntil: number | null; obs: CastObs | null; hasDraft: boolean }>) {
   const t = useTranslations("cast.panel.scene");
   const tScene = useTranslations("cast.scenes");
   const [minutes, setMinutes] = useState(5);
   const headingId = useId();
   const reasonId = useId();
 
-  const blocks = new Map(CAST_SCENE_KEYS.map((scene) => [scene, sceneBlock(obs, scene)]));
-  // An OBS that keeps its scenes to itself cannot say which one is on.
-  const current = obs && obs.level >= OBS_LEVEL.readUser ? obs.scene : state.scene;
-  const missing = CAST_SCENE_KEYS.filter((scene) => blocks.get(scene) === "missing");
+  const scenes = CAST_SCENE_KEYS.filter((scene) => scene !== "draft" || hasDraft);
+  const blocks = new Map(scenes.map((scene) => [scene, sceneBlock(obs, scene)]));
+  const current = shownScene(obs, state);
+  const missing = scenes.filter((scene) => blocks.get(scene) === "missing");
   const block = blocks.get("match") ?? (missing.length > 0 ? "missing" : null);
 
   const button = (scene: CastSceneKey) => (
@@ -58,7 +62,7 @@ export function SceneControls({
         {t("title")}
       </h2>
       <div className="grid grid-cols-2 gap-2">
-        {CAST_SCENE_KEYS.filter((scene) => scene !== "pause" || blocks.get(scene) === null).map(button)}
+        {scenes.filter((scene) => scene !== "pause" || blocks.get(scene) === null).map(button)}
         {/* A caster who switches scenes in OBS by hand still needs the break's clock. */}
         {blocks.get("pause") === null ? null : (
           <CastButton workspaceId={state.workspace_id} update={{ pause_minutes: minutes }}>
@@ -87,7 +91,45 @@ export function SceneControls({
           {t(block, { count: missing.length, scenes: missing.map((scene) => tScene(scene)).join(", ") })}
         </p>
       )}
+      {state.encounter_id === null ? null : (
+        <Moment
+          workspaceId={state.workspace_id}
+          encounterId={state.encounter_id}
+          unsaved={obs !== null && obs.streaming && !obs.replay}
+        />
+      )}
     </section>
+  );
+}
+
+/** Remembers this second of the match for the recording. */
+function Moment({
+  workspaceId,
+  encounterId,
+  unsaved
+}: Readonly<{ workspaceId: number; encounterId: number; /** OBS is on air without its replay buffer. */ unsaved: boolean }>) {
+  const t = useTranslations("cast.panel.moment");
+  const { mutate, isPending } = useCastUpdate(workspaceId);
+  const hintId = useId();
+  return (
+    <div className="space-y-2 pt-2">
+      <Button
+        variant="outline"
+        loading={isPending}
+        aria-describedby={unsaved ? hintId : undefined}
+        className={cn(targetClass, "w-full")}
+        onClick={() =>
+          mutate({ moment: { encounter_id: encounterId } }, { onSuccess: () => notify.success(t("saved")) })
+        }
+      >
+        {t("action")}
+      </Button>
+      {unsaved ? (
+        <p id={hintId} className="text-caption text-[color:var(--aqt-fg-muted)]">
+          {t("noReplay")}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

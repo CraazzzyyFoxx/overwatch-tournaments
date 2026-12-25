@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, type ReactNode } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { useNow, useTranslations } from "next-intl";
@@ -12,6 +12,9 @@ import { airStateOf, OnAirContext } from "@/hooks/cast/useTournamentCast";
 import { ApiError } from "@/lib/api/error";
 import { casterCall } from "@/lib/cast/lobby";
 import { castQueryKeys } from "@/lib/cast/query-keys";
+import { canPickLogDirectory, directoryErrorCode } from "@/lib/logs/browser-directory";
+import { useLogAutoUploadStore } from "@/lib/logs/use-log-auto-upload";
+import { useLogDirectory } from "@/lib/logs/use-log-directory";
 import { notify } from "@/lib/notify";
 import castService from "@/services/cast.service";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
@@ -28,7 +31,16 @@ type Viewer = AuthProfile["id"];
  * to wait for the caster until he answers, so it speaks to anyone on the two
  * rosters; the room knows only its captains by itself.
  */
-export function AirNotice({ encounter, captain }: Readonly<{ encounter: Encounter; captain: boolean }>) {
+export function AirNotice({
+  encounter,
+  captain,
+  onConnectLogs
+}: Readonly<{
+  encounter: Encounter;
+  captain: boolean;
+  /** Opens the log dialog; absent for a viewer or a room without one. */
+  onConnectLogs?: () => void;
+}>) {
   const t = useTranslations("pickBan.room.air");
   const state = airStateOf(useContext(OnAirContext), encounter.id);
   const user = useAuthProfileStore((store) => store.user);
@@ -39,7 +51,15 @@ export function AirNotice({ encounter, captain }: Readonly<{ encounter: Encounte
         user?.linkedPlayers?.some((linked) => linked.playerId === player.user_id)
       )
     );
-  if (user && plays) return <PlayersNotice encounter={encounter} viewerId={user.id} />;
+  if (user && plays) {
+    return (
+      <PlayersNotice
+        encounter={encounter}
+        viewerId={user.id}
+        onConnectLogs={captain ? onConnectLogs : undefined}
+      />
+    );
+  }
   return state === null ? null : <Notice encounter={encounter} title={t(state)} />;
 }
 
@@ -64,7 +84,11 @@ function Notice({
 }
 
 /** Reads the broadcast itself: what the page knows of it comes from a cache and says nothing about the caster's answer. */
-function PlayersNotice({ encounter, viewerId }: Readonly<{ encounter: Encounter; viewerId: Viewer }>) {
+function PlayersNotice({
+  encounter,
+  viewerId,
+  onConnectLogs
+}: Readonly<{ encounter: Encounter; viewerId: Viewer; onConnectLogs?: () => void }>) {
   const t = useTranslations("pickBan.room.air");
   const now = useNow({ updateInterval: 5_000 }).getTime();
   const known = useContext(OnAirContext);
@@ -75,10 +99,65 @@ function PlayersNotice({ encounter, viewerId }: Readonly<{ encounter: Encounter;
   const told = cast ? casterCall(cast, encounter.id, now)?.told : undefined;
   // "Start without him" is news only until they have.
   const stale = told === "released" && encounter.games?.some((game) => game.state === "confirmed");
+  const hosts = cast?.caster_hosts;
+  // The game writes the log on the computer that made the lobby, and that may be the caster's.
+  const mayHost = cast && (!hosts || told === "released");
   return (
-    <Notice encounter={encounter} title={t(told && !stale ? told : state)}>
-      {told === "waiting" ? <Invite encounter={encounter} viewerId={viewerId} /> : null}
+    <Notice
+      encounter={encounter}
+      title={t(told && !stale ? (hosts ? (`hosts.${told}` as const) : told) : state)}
+    >
+      {told === "waiting" && !hosts ? <Invite encounter={encounter} viewerId={viewerId} /> : null}
+      {mayHost && onConnectLogs ? <ConnectLogs onConnect={onConnectLogs} /> : null}
     </Notice>
+  );
+}
+
+/** Without the folder nobody reads the score from the game, and without the uploaded log the match has no results on air. */
+function ConnectLogs({ onConnect }: Readonly<{ onConnect: () => void }>) {
+  const t = useTranslations("pickBan.room.air");
+  const logT = useTranslations("accountSettings.logDirectory");
+  const { handle, isLoading, autoUpload, access, setAutoUpload } = useLogDirectory();
+  // Only the tab that watches the folder has it, and only while the browser keeps the folder closed.
+  const grant = useLogAutoUploadStore((store) => store.grant);
+  const [failure, setFailure] = useState<unknown>(null);
+  if (isLoading || !canPickLogDirectory()) return null;
+  if (autoUpload) {
+    return grant ? (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <AlertDescription>{t("logsAccess")}</AlertDescription>
+        <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={grant}>
+          {t("grantLogs")}
+        </Button>
+      </div>
+    ) : null;
+  }
+
+  const turnOn = async () => {
+    setFailure(null);
+    try {
+      if (await access()) setAutoUpload(true);
+    } catch (cause) {
+      setFailure(cause);
+    }
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <AlertDescription>{t(handle ? "logsOff" : "logs")}</AlertDescription>
+      <Button
+        variant="outline"
+        size="sm"
+        className="pointer-coarse:min-h-11"
+        onClick={handle ? () => void turnOn() : onConnect}
+      >
+        {t(handle ? "turnOnLogs" : "connectLogs")}
+      </Button>
+      {failure ? (
+        <p role="alert" className="w-full text-caption text-danger">
+          {logT(`errors.${directoryErrorCode(failure)}`)}
+        </p>
+      ) : null}
+    </div>
   );
 }
 

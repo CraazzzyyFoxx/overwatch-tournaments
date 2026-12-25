@@ -16,6 +16,7 @@ import type * as MatchCharactersModule from "@/disciplines/overwatch/match/Match
 import { loadMatchUI } from "@/disciplines/registry/match";
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
+import * as browserDirectory from "@/lib/logs/browser-directory";
 import { canonicalDisplay } from "@/lib/player";
 import { notify } from "@/lib/notify";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
@@ -129,6 +130,12 @@ vi.mock("@/services/catalog.service", () => ({
 vi.mock("@/services/discipline.service", () => ({
   default: { list: async () => [], metadata: (...args: unknown[]) => getMetadata(...args) }
 }));
+vi.mock("@/lib/logs/browser-directory", { spy: true });
+// happy-dom has no workers, and nobody here waits a second for the next tick.
+vi.mock("@/lib/realtime/background-interval", async (original) => {
+  const actual = await original<typeof import("@/lib/realtime/background-interval")>();
+  return { ...actual, backgroundInterval: (_ms: number, callback: () => void) => actual.pageInterval(1, callback) };
+});
 const getInvite = vi.fn();
 const getCastState = vi.fn();
 vi.mock("@/services/cast.service", () => ({
@@ -3704,6 +3711,168 @@ describe("the broadcast's notice", () => {
     await settle();
     expect(roomText()).toContain(ROOM.air.waiting);
     expect(roomText()).not.toContain("Caster#2130");
+  });
+
+  it.each([
+    ["waiting", {}],
+    ["joined", { lobby: "joined" }],
+    ["released", { lobby: "released" }]
+  ] as const)("says who makes the lobby when the caster does: %s", async (told, cast) => {
+    gate();
+    captain();
+    getInvite.mockResolvedValue({ invite_tag: "Caster#2130" });
+    await show(ON_AIR, { caster_hosts: true, ...cast });
+    expect(roomText()).toContain(ROOM.air.hosts[told]);
+    // Nobody invites a caster who invites them himself.
+    expect(getInvite).not.toHaveBeenCalled();
+    expect(roomText()).not.toContain("Caster#2130");
+  });
+
+  describe("and the log folder", () => {
+    const LOGS = ROOM.air.logs;
+    beforeEach(() => {
+      vi.stubGlobal("isSecureContext", true);
+      vi.stubGlobal("showDirectoryPicker", vi.fn());
+      // happy-dom has none: another tab holds it here, so nothing watches the folder.
+      Object.defineProperty(navigator, "locks", { configurable: true, value: { request: () => new Promise(() => {}) } });
+      getEncounter.mockResolvedValue({ ...encounter(), workspace_id: 3, tournament_id: 3 });
+      getMetadata.mockImplementation(async (_axis: unknown, code: string) => ({
+        discipline: { code, character_classes: ["tank", "damage", "support"], capabilities: { log_upload: true } },
+        dimensions: [],
+        roles: []
+      }));
+      gate();
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, "locks");
+      localStorage.removeItem("aqt:log-auto-upload:7");
+    });
+
+    const SETTING = "aqt:log-auto-upload:7";
+    const press = async (name: string) => {
+      const target = Array.from(document.body.querySelectorAll("button")).find(
+        (button) => button.textContent?.trim() === name
+      );
+      await act(async () => target!.click());
+      await settle();
+    };
+    const folder = (answer: PermissionState) => ({
+      kind: "directory",
+      name: "Workshop",
+      queryPermission: async () => answer,
+      requestPermission: async () => answer,
+      getDirectoryHandle: async () => Promise.reject(new Error("none")),
+      async *values() {}
+    });
+
+    it.each([
+      ["next", NEXT],
+      ["on air", ON_AIR]
+    ])("asks the captain of a match that is %s to connect it, and then uploads by itself", async (_case, air) => {
+      vi.stubGlobal("showDirectoryPicker", vi.fn().mockResolvedValue(folder("granted")));
+      vi.mocked(browserDirectory.saveLogDirectory).mockResolvedValueOnce();
+      captain();
+      await show(air);
+      expect(roomText()).toContain(LOGS);
+      await press(ROOM.air.connectLogs);
+      expect(localStorage.getItem(SETTING)).toBeNull();
+      await press(en.accountSettings.logDirectory.select);
+      expect(localStorage.getItem(SETTING)).toBe("true");
+      expect(roomText()).not.toContain(LOGS);
+      expect(roomText()).not.toContain(ROOM.air.logsOff);
+    });
+
+    it("leaves the automatic upload off for a folder connected with the room's own button", async () => {
+      vi.stubGlobal("showDirectoryPicker", vi.fn().mockResolvedValue(folder("granted")));
+      const save = vi.mocked(browserDirectory.saveLogDirectory).mockResolvedValueOnce();
+      captain();
+      await show(ON_AIR);
+      await press(en.accountSettings.logDirectory.uploadAction);
+      await press(en.accountSettings.logDirectory.select);
+      expect(save).toHaveBeenLastCalledWith(7, expect.objectContaining({ name: "Workshop" }));
+      expect(localStorage.getItem(SETTING)).toBeNull();
+    });
+
+    it.each([
+      ["turns the upload on with one press when the folder is there", "granted", "true"],
+      ["leaves it off when the browser may not read the folder", "denied", null]
+    ] as const)("%s", async (_case, answer, setting) => {
+      captain();
+      await show(ON_AIR);
+      await act(async () => roomClient.setQueryData(["local-log-directory", 7], folder(answer)));
+      await settle();
+      expect(roomText()).toContain(ROOM.air.logsOff);
+      await press(ROOM.air.turnOnLogs);
+      expect(localStorage.getItem(SETTING)).toBe(setting);
+      expect(roomText().includes(ROOM.air.logsOff)).toBe(setting === null);
+      expect(roomText().includes(en.accountSettings.logDirectory.errors.permission)).toBe(setting === null);
+    });
+
+    describe("that a new browser session has closed again", () => {
+      let allowed: PermissionState;
+      const requestPermission = vi.fn(async () => (allowed = "granted"));
+      const open = async () => {
+        allowed = "prompt";
+        localStorage.setItem(SETTING, "true");
+        captain();
+        await show(ON_AIR);
+        await act(async () =>
+          roomClient.setQueryData(["local-log-directory", 7], {
+            ...folder("prompt"),
+            queryPermission: async () => allowed,
+            requestPermission
+          })
+        );
+        await settle();
+      };
+
+      it("asks to open it until it is open", async () => {
+        Object.assign(navigator.locks, { request: (_name: string, _options: unknown, hold: () => unknown) => hold() });
+        await open();
+        expect(roomText()).toContain(ROOM.air.logsAccess);
+        await press(ROOM.air.grantLogs);
+        expect(requestPermission).toHaveBeenCalledTimes(1);
+        await settle();
+        expect(roomText()).not.toContain(ROOM.air.logsAccess);
+      });
+
+      it("asks nothing while another tab reads the logs", async () => {
+        await open();
+        expect(roomText()).toContain(ROOM.air.waiting);
+        expect(roomText()).not.toContain(ROOM.air.logsAccess);
+      });
+    });
+
+    it("does not ask while the caster makes the lobby", async () => {
+      captain();
+      await show(ON_AIR, { caster_hosts: true });
+      expect(roomText()).not.toContain(LOGS);
+    });
+
+    it("does not ask in a browser that cannot read a folder", async () => {
+      vi.stubGlobal("showDirectoryPicker", undefined);
+      Reflect.deleteProperty(window, "showDirectoryPicker");
+      captain();
+      await show(ON_AIR);
+      expect(roomText()).toContain(ROOM.air.waiting);
+      expect(roomText()).not.toContain(LOGS);
+    });
+
+    it("does not ask a player who is not the captain", async () => {
+      const [home, away] = seats();
+      const players = [{ id: 1, user_id: 501, name: "Aria", display: canonicalDisplay("Aria"), role: null, rank: null }];
+      getEncounter.mockResolvedValue({
+        ...encounter(),
+        workspace_id: 3,
+        tournament_id: 3,
+        teams: [{ ...home, team: { ...home.team, players } }, away]
+      });
+      useAuthProfileStore.setState({ user: { id: 8, linkedPlayers: [{ playerId: 501 }] } as never });
+      await show(ON_AIR);
+      expect(roomText()).toContain(ROOM.air.waiting);
+      expect(roomText()).not.toContain(LOGS);
+    });
   });
 
   // What the page knows of the broadcast comes from a cached read, and an event may be missed.

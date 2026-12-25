@@ -22,7 +22,10 @@ import {
   directoryErrorCode, listLogFiles, LogDirectoryError,
   type LogDirectoryHandle, type LogFileEntry
 } from "@/lib/logs/browser-directory";
-import { useLogAutoUpload, useLogAutoUploadStore, type AutoUploadEntryState } from "@/lib/logs/use-log-auto-upload";
+import {
+  useLogAutoUpload, useLogAutoUploadStore,
+  type AutoUploadEntryState, type LiveMatch
+} from "@/lib/logs/use-log-auto-upload";
 import { useLogDirectory } from "@/lib/logs/use-log-directory";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
@@ -37,7 +40,8 @@ const LOG_FILE_ACCEPT = ".log,.txt,.csv";
 
 /** Opens the dialog without a trigger, e.g. from a table command. */
 export interface LogUploadHandle {
-  open: () => void;
+  /** `turnOnAuto`: the folder connected in this dialog is watched from then on, without a trip to the settings. */
+  open: (options?: { turnOnAuto?: boolean }) => void;
 }
 
 interface LogUploadDialogProps {
@@ -51,6 +55,8 @@ interface LogUploadDialogProps {
   onUploaded?: () => void;
   /** Watch the folder and offer the automatic tab. Only the encounter and lobby rooms opt in. */
   autoUpload?: boolean;
+  /** The match of this room while it is on air: its growing log feeds the broadcast. */
+  live?: LiveMatch | null;
 }
 
 const NO_ENCOUNTER_VALUE = "none";
@@ -72,16 +78,17 @@ export function LogUploadDialog(props: Readonly<LogUploadDialogProps>) {
 }
 
 function DirectoryUploadDialog({
-  scope, encounters = [], trigger, ref, onUploaded, autoUpload = false
+  scope, encounters = [], trigger, ref, onUploaded, autoUpload = false, live
 }: Readonly<LogUploadDialogProps>) {
   const t = useTranslations("accountSettings.logDirectory");
   const format = useFormatter();
   const directory = useLogDirectory();
   // Mounted with the trigger, not the open dialog: watching outlives the modal.
-  useLogAutoUpload({ enabled: autoUpload, scope, onUploaded });
+  useLogAutoUpload({ enabled: autoUpload, scope, live, onUploaded });
   const watcher = useLogAutoUploadStore();
   const encounterInputId = useId();
   const scanId = useRef(0);
+  const turnOnAuto = useRef(false);
   const [open, setOpen] = useState(false);
   const [tab, setTab] = useState("manual");
   const [busy, setBusy] = useState(false);
@@ -163,6 +170,7 @@ function DirectoryUploadDialog({
     try {
       const handle = await (replace ? directory.select() : directory.access());
       if (currentScanId !== scanId.current || !handle) return;
+      if (turnOnAuto.current) directory.setAutoUpload(true);
       const files = await listLogFiles(handle);
       if (currentScanId !== scanId.current) return;
       const at = Date.now();
@@ -199,9 +207,10 @@ function DirectoryUploadDialog({
   const canSubmit = selectedRows.length > 0 && duplicateNames.length === 0 && !locked;
   const visibleError = error ?? (directory.error ? t(`errors.${directoryErrorCode(directory.error)}`) : null);
 
-  function handleOpenChange(nextOpen: boolean) {
+  function handleOpenChange(nextOpen: boolean, options: { turnOnAuto?: boolean } = {}) {
     if (locked) return;
     if (nextOpen) {
+      turnOnAuto.current = options.turnOnAuto ?? false;
       setTab("manual");
       setError(null);
       setSelectedEncounterId(initialEncounterId != null ? initialEncounterId.toString() : NO_ENCOUNTER_VALUE);
@@ -219,8 +228,8 @@ function DirectoryUploadDialog({
   // Same path as the trigger, so the saved folder is still read inside the
   // click that grants any permission prompt.
   useImperativeHandle(ref, () => ({
-    open: () => {
-      if (!directory.isLoading) handleOpenChange(true);
+    open: (options) => {
+      if (!directory.isLoading) handleOpenChange(true, options);
     }
   }));
 
@@ -230,7 +239,7 @@ function DirectoryUploadDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
+    <Dialog open={open} onOpenChange={(nextOpen) => handleOpenChange(nextOpen)}>
       {trigger ? <DialogTrigger asChild disabled={directory.isLoading}>{trigger}</DialogTrigger> : null}
       <DialogContent className="max-w-xl gap-5">
         <DialogHeader>
