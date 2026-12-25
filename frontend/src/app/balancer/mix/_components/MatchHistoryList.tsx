@@ -360,7 +360,7 @@ function HeroLine({
           type="button"
           variant="link"
           size="inline"
-          aria-label={tHistory("heroes")}
+          aria-label={tHistory("whoPlayed")}
           aria-expanded={named}
           onClick={() => setNamed(!named)}
           className="flex-wrap justify-start gap-x-4 gap-y-1"

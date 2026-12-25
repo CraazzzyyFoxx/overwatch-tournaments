@@ -10131,7 +10131,7 @@
       "undoPoints": "Removes it from the history and moves every player's rank back by {points} points. Players pinned as must-play before it were already released to the pool and stay there.",
       "undoNoPoints": "Removes it from the history. No rank points were applied.",
       "undoConfirm": "Undo match",
-      "heroes": "Who played whom"
+      "whoPlayed": "Who played whom"
     },
     "toast": {
       "hintsApplied": "{count, plural, one {Applied # hint} other {Applied # hints}}",
