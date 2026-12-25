@@ -155,6 +155,8 @@ def test_visible_tournaments_predicate_excludes_hidden_workspace_for_anonymous()
     sql = str(visible_tournaments_predicate(None).compile(compile_kwargs={"literal_binds": True})).lower()
     assert "workspace" in sql
     assert "is_hidden" in sql
+    # Slow only on production volumes, so no other test would notice: see the comment in the predicate.
+    assert "not in" not in sql
 
 
 def test_visible_tournaments_predicate_lets_a_member_back_in():

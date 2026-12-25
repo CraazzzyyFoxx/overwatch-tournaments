@@ -217,7 +217,9 @@ def visible_tournaments_predicate(user: AuthUser | None) -> sa.ColumnElement[boo
     member_workspace_ids = user.get_workspace_ids() if user is not None else []
     if member_workspace_ids:
         hidden_workspaces = hidden_workspaces.where(Workspace.id.notin_(member_workspace_ids))
-    workspace_visible = Tournament.workspace_id.notin_(hidden_workspaces)
+    # An array, not NOT IN (subquery): PostgreSQL 19 plans that as an anti join it expects to return one row, and the
+    # nested loops it then picks turn a 0.3 s statistics read into 44 s.
+    workspace_visible = Tournament.workspace_id != sa.all_(sa.func.array(hidden_workspaces.scalar_subquery()))
 
     return sa.and_(tournament_visible, workspace_visible)
 
