@@ -4539,6 +4539,23 @@
     "metaDescription": "View statistics on {siteName}.",
     "title": "Statistics",
     "encountersLink": "Encounter analytics",
+    "season": {
+      "title": "Season {year}",
+      "titleNoYear": "Season ranking",
+      "sub": "Points for your place in a tournament. Your six best tournaments of the year count.",
+      "howCounted": "How points work",
+      "what": "the season ranking",
+      "search": "Search players in the season",
+      "years": "Season year",
+      "countedOf": "Counted tournaments: {name}",
+      "placement": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {size}",
+      "points": "{count, plural, one {# point} other {# points}}",
+      "col": {
+        "points": "Points",
+        "podiums": "Podiums",
+        "counted": "Counted tournaments"
+      }
+    },
     "players": {
       "title": "Players",
       "sub": "Titles, tournaments and maps played, all time.",

@@ -1,4 +1,5 @@
 import type { Schema } from "@/types/api";
+import type { PaginatedResponse } from "@/types/pagination.types";
 
 export interface TournamentStatistics {
   id: number;
@@ -23,6 +24,13 @@ export type PlayerSort = (typeof PLAYER_SORTS)[number];
 
 /** One row of the all-time players table. `rank` is over the whole population; a search never renumbers it. */
 export type PlayerLeaderboardRow = Schema<"stats.PlayerLeaderboardRow">;
+
+/** One row of a season's ranking; only the `counted` tournaments bring points. `rank` survives a search. */
+export type SeasonLeaderboardRow = Schema<"stats.SeasonRow">;
+
+/** `years`: every year with a season in this scope, newest first. */
+export type SeasonLeaderboard = PaginatedResponse<SeasonLeaderboardRow> &
+  Pick<Schema<"stats.SeasonResponse">, "year" | "years">;
 
 /** The generated enum, as the literal union every caller already spells. */
 export type StatRecordCode = `${Schema<"stats.StatRecord">["code"]}`;
