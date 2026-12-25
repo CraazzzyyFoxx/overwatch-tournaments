@@ -158,9 +158,9 @@ async function mount(node: ReactNode) {
   return container;
 }
 
-/** The scoreboard inside its query client, with an empty kill feed for the tabs that read one. */
-async function mountStats(value: MatchWithStats) {
-  getMatchKillFeed.mockResolvedValue({ match_id: value.id, discipline: "overwatch", events: [], entities: [] });
+/** The scoreboard inside its query client, with a kill feed (empty by default) for the tabs that read one. */
+async function mountStats(value: MatchWithStats, events: MatchEvent[] = []) {
+  getMatchKillFeed.mockResolvedValue({ match_id: value.id, discipline: "overwatch", events, entities: [] });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return mount(
     <QueryClientProvider client={client}>
@@ -275,6 +275,32 @@ describe("historical observed participations", () => {
     const hrefs = new Set(links(panel).map(([, href]) => href));
     expect(hrefs).toEqual(new Set(["/users/Canonical 101"]));
     expect(panel.textContent).toContain(messages.matches.breakdown.playerOfMap);
+  });
+
+  it("tells who killed whom in the breakdown, and only when the feed has kills", async () => {
+    const { killsTitle } = messages.matches.breakdown;
+    const settled = async (events: MatchEvent[]) => {
+      const container = await mountStats(historical(), events);
+      const panel = await openTab(container, messages.matches.tab.breakdown);
+      for (let turn = 0; turn < 20 && panel.querySelector("[aria-busy]"); turn++) {
+        await act(async () => {
+          await sleep(10);
+        });
+      }
+      return panel;
+    };
+    const home = { actor_team_id: 101, actor_member_id: 1010, target_team_id: 102, target_member_id: 1020 };
+    const away = { actor_team_id: 102, actor_member_id: 1020, target_team_id: 101, target_member_id: 1010 };
+
+    const panel = await settled([event(home), event({ ...away, id: 2 }), event({ ...away, id: 3 })]);
+    const cells = Array.from(panel.querySelectorAll(`table[aria-label="${killsTitle}"] tbody td [role="img"]`));
+    expect(cells.map((cell) => [cell.textContent, cell.getAttribute("aria-label")])).toEqual([
+      ["1:2", "Observed 101 killed Observed 102 1 time, died 2 times"]
+    ]);
+
+    await act(async () => root!.unmount());
+    root = null;
+    expect((await settled([])).textContent).not.toContain(killsTitle);
   });
 
   it("renders nothing for a match that is not a duel", () => {

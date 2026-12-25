@@ -2718,6 +2718,10 @@
       "swap": "Смена: {from} → {to}",
       "duelsTitle": "Дуэли по ролям",
       "duelsHint": "Счёт роли: сколько показателей выиграно",
+      "killsTitle": "Кто кого",
+      "killsHint": "Слева убийства {home}, справа {away}",
+      "killsScroll": "Кто кого, прокручивается по горизонтали",
+      "killsCell": "{row} убил {column} {kills, plural, one {# раз} few {# раза} many {# раз} other {# раза}}, погиб {deaths, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
       "carryTitle": "Кто тащил",
       "carryHint": "Доля игрока в сумме команды",
       "noData": "Нет данных"
@@ -6607,6 +6611,12 @@
           "mvp": "MVP"
         },
         "searchLabel": "Поиск тиммейтов"
+      },
+      "rivals": {
+        "title": "Главные соперники",
+        "maps": "{maps, plural, one {# карта} few {# карты} many {# карт} other {# карты}}",
+        "score": "Убил соперника {kills, plural, one {# раз} few {# раза} many {# раз} other {# раза}}, погиб от него {deaths, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
+        "hint": "Убийства : смерти, только карты с загруженным логом"
       },
       "leaderboard": {
         "open": "Открыть таблицу лобби · {stat}",

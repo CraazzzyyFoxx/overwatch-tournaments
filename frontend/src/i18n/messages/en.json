@@ -2718,6 +2718,10 @@
       "swap": "Swap: {from} → {to}",
       "duelsTitle": "Role duels",
       "duelsHint": "Role score: stats won",
+      "killsTitle": "Who killed whom",
+      "killsHint": "Left: kills by {home}, right: by {away}",
+      "killsScroll": "Who killed whom, scrolls sideways",
+      "killsCell": "{row} killed {column} {kills, plural, one {# time} other {# times}}, died {deaths, plural, one {# time} other {# times}}",
       "carryTitle": "Who carried",
       "carryHint": "A player's share of the team total",
       "noData": "No data"
@@ -6607,6 +6611,12 @@
           "mvp": "MVP"
         },
         "searchLabel": "Search teammates"
+      },
+      "rivals": {
+        "title": "Main rivals",
+        "maps": "{maps, plural, one {# map} other {# maps}}",
+        "score": "Killed this rival {kills, plural, one {# time} other {# times}}, died to them {deaths, plural, one {# time} other {# times}}",
+        "hint": "Kills : deaths, only maps with an uploaded log"
       },
       "leaderboard": {
         "open": "Open lobby leaderboard · {stat}",

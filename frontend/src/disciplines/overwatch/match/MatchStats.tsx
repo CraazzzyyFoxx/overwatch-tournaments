@@ -118,8 +118,8 @@ const MatchStatsView = ({ match, metadata, home, away }: MatchStatsViewProps) =>
 
 /**
  * The Overwatch scoreboard of a duel: the per-player table, the breakdown (team totals, player of the map, map
- * flow, lineups, role duels, shares) and the kill timeline, all read for the whole map or one round. The host renders
- * it only for a match with exactly two participants.
+ * flow, lineups, role duels, who killed whom, shares) and the kill timeline, all read for the whole map or one round.
+ * The host renders it only for a match with exactly two participants.
  */
 export default function MatchStats({ match, metadata }: Readonly<SlotProps["matchStats"]>) {
   const view = owMatchView(match);
