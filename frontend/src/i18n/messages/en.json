@@ -16626,7 +16626,7 @@
         "titles": "{name}: {count, plural, one {# {community} tournament win} other {# {community} tournament wins}}",
         "titlesDetail": "Tournaments played: {count}",
         "mvp": "{name}: map MVP {count, plural, one {# time} other {# times}}",
-        "hero": "{name} on {hero}: {wins, plural, one {# win} other {# wins}} on {maps, plural, one {# map} other {# maps}}",
+        "goodHero": "{name} on {hero}: {wins, plural, one {# win} other {# wins}} on {maps, plural, one {# map} other {# maps}}",
         "badHero": "{name} on {hero}: {wins, plural, =0 {no wins} one {# win} other {# wins}} on {maps, plural, one {# map} other {# maps}} so far",
         "first": "{name}: first {community} tournament",
         "firstDetail": "Plays for {name}",

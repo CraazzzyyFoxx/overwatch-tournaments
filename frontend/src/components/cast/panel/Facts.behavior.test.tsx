@@ -29,7 +29,7 @@ vi.mock("@/services/workspace.service", () => ({ default: { getById: vi.fn() } }
 const SERVER = Date.parse("2026-01-01T00:00:00Z");
 const iso = (ms: number) => new Date(ms).toISOString();
 const MVP = "TeYzee: 4 раза MVP карты";
-const mvpBanner = { title: MVP, detail: "За 2 турнира GNC", team_id: 71, hero_id: null };
+const mvpBanner = { title: MVP, detail: "За 2 турнира GNC", team_id: 71, character_id: null };
 
 const seat = (slot: number, teamId: number, name: string, players: object[]) => ({
   id: slot,
@@ -79,7 +79,7 @@ const plate = (over: Partial<CastBanner>): CastBanner => ({
   kills: null,
   seconds: null,
   team_id: null,
-  hero_id: null,
+  character_id: null,
   until: iso(SERVER + 10_000),
   ...over
 });

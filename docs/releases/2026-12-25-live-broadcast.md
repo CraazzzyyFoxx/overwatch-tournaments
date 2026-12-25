@@ -31,8 +31,6 @@ folder works in Chrome and Edge. Without a log everything works as before: the c
 - Recordings of the tournament's own channel come first in `GET /api/v1/streams/encounter/{encounter_id}/vods`, with
   `player: null` and the chapter kinds `air` and `moment`.
 - `cast.control` now allows uploading the log of a match.
-- The heroes and MVP maps of `GET /api/v1/users/{id}/draft-card` no longer count hidden tournaments: the panel puts them
-  on air.
 
 ## Styles saved before this release
 

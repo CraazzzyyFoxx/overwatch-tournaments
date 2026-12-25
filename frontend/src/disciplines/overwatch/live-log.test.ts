@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { LiveLogReader } from "./live-log";
+import WorkshopLogReader from "./live-log";
 
 const SAMPLE = readFileSync(
   resolve(process.cwd(), "../backend/stats-service/tests/fixtures/ow_decoder_reference/workshop.csv"),
@@ -21,7 +21,7 @@ const START =
   row("player_joined", 0, "A1", "Away");
 
 const read = (text: string) => {
-  const reader = new LiveLogReader();
+  const reader = new WorkshopLogReader();
   return { reader, events: reader.push(text) };
 };
 const counts = (text: string) => read(START + text).events.map(({ report }) => report.kills?.count);
@@ -50,7 +50,7 @@ describe("a sample log", () => {
   });
 
   it.each([1, 7, 64, 1000])("tells the same in pieces of %i characters", (size) => {
-    const reader = new LiveLogReader();
+    const reader = new WorkshopLogReader();
     const pieces = played.match(new RegExp(`[^]{1,${size}}`, "g"))!;
     expect(pieces.flatMap((piece) => reader.push(piece))).toEqual(read(played).events);
   });

@@ -69,7 +69,7 @@ export function useCastBanner(state: ReceivedCastState | null): CastPlate | null
   }, [id, until]);
 
   const shown = id === gone ? null : banner;
-  const heroUrl = heroes?.results.find((hero) => hero.id === shown?.hero_id)?.image_path ?? null;
+  const heroUrl = heroes?.results.find((hero) => hero.id === shown?.character_id)?.image_path ?? null;
   return useMemo(
     () =>
       shown && {

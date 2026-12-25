@@ -16626,7 +16626,7 @@
         "titles": "{name}: {count, plural, one {# победа} few {# победы} many {# побед} other {# победы}} в турнирах {community}",
         "titlesDetail": "Всего турниров: {count}",
         "mvp": "{name}: {count, plural, one {# раз} few {# раза} many {# раз} other {# раза}} MVP карты",
-        "hero": "{name} на {hero}: {wins, plural, one {# победа} few {# победы} many {# побед} other {# победы}} на {maps, plural, one {# карте} few {# картах} many {# картах} other {# картах}}",
+        "goodHero": "{name} на {hero}: {wins, plural, one {# победа} few {# победы} many {# побед} other {# победы}} на {maps, plural, one {# карте} few {# картах} many {# картах} other {# картах}}",
         "badHero": "{name} на {hero}: пока {wins, plural, =0 {без побед} one {# победа} few {# победы} many {# побед} other {# победы}} на {maps, plural, one {# карте} few {# картах} many {# картах} other {# картах}}",
         "first": "{name}: первый турнир {community}",
         "firstDetail": "Команда {name}",

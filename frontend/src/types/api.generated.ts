@@ -20180,10 +20180,10 @@ export interface components {
          * @description The plate over the scenes, on screen until ``until``.
          */
         "stream.CastBannerRead": {
+            /** Character Id */
+            character_id: number | null;
             /** Detail */
             detail: string | null;
-            /** Hero Id */
-            hero_id: number | null;
             /** Id */
             id: number;
             /** Kills */
@@ -29980,15 +29980,15 @@ export interface components {
         /** CastBannerWrite */
         "stream.CastBannerWrite": {
             /**
+             * Character Id
+             * @default null
+             */
+            character_id: number | null;
+            /**
              * Detail
              * @default null
              */
             detail: string | null;
-            /**
-             * Hero Id
-             * @default null
-             */
-            hero_id: number | null;
             /**
              * Team Id
              * @default null

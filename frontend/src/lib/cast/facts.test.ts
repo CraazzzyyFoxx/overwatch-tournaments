@@ -202,11 +202,11 @@ describe("the list", () => {
       `meeting:${RED}`,
       "titles:1",
       "titles:2",
-      "hero:1",
-      "hero:2",
+      "goodHero:1",
+      "goodHero:2",
       "mvp:3"
     ]);
-    expect(about(strong).map(({ id }) => id)).toEqual(["titles:1", "hero:1"]);
+    expect(about(strong).map(({ id }) => id)).toEqual(["titles:1", "goodHero:1"]);
   });
 
   it("keeps a place for the other team when it has anything to tell", () => {

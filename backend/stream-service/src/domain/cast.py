@@ -102,7 +102,7 @@ def changed_columns(state: CastState, change: Mapping[str, Any], *, now: datetim
             "kills": None,
             "seconds": None,
             "team_id": banner.get("team_id"),
-            "hero_id": banner.get("hero_id"),
+            "character_id": banner.get("character_id"),
             "until": (now + BANNER_TIME).isoformat(),
         }
     if change.get("moment"):

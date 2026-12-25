@@ -176,7 +176,7 @@ class CastLiveService:
                 kills=told.count,
                 seconds=told.seconds,
                 team_id=player.team_id,
-                hero_id=heroes[0] if heroes else None,
+                character_id=heroes[0] if heroes else None,
                 now=now,
             )
         }

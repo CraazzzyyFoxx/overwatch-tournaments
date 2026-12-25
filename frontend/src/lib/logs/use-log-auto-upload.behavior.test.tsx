@@ -132,7 +132,7 @@ it("targets a mix lobby and keeps watching when the host re-renders with an equa
 });
 
 describe("while the match is on air", () => {
-  const LIVE = { workspaceId: 3, encounterId: 7 };
+  const LIVE = { workspaceId: 3, encounterId: 7, discipline: "overwatch" };
   const row = (...fields: (string | number)[]) => `[00:00:00],${fields.join(",")}\n`;
   const START =
     row("match_start", 0, "Ilios", "Control", "Red", "Blue") +

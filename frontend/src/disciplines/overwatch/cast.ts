@@ -17,7 +17,18 @@ const STATS = [
   ["healing", LogStatsName.HealingDealt]
 ] as const satisfies readonly (readonly [CastStat, LogStatsName])[];
 
-const isBest = (player: Parameters<typeof resolveMatchMvpPlacement>[0]) => resolveMatchMvpPlacement(player, MAP) === 1;
+type Player = Parameters<typeof playerStat>[0];
+
+const isBest = (player: Player) => resolveMatchMvpPlacement(player, MAP) === 1;
+
+const valuesOf = (player: Player): Partial<Record<CastStat, number>> =>
+  Object.fromEntries(
+    STATS.flatMap(([stat, name]) => {
+      const value = hasStat(player, MAP, name) ? playerStat(player, MAP, name) : undefined;
+      // Whoever does not heal has no zero to show for it.
+      return value === undefined || (stat === "healing" && Math.round(value) === 0) ? [] : [[stat, value]];
+    })
+  );
 
 /** The scoreboard of the match page, cut down to what a viewer takes in at a glance. */
 export default function castMapPlayers(match: MatchWithStats): CastMapPlayers | null {
@@ -31,16 +42,18 @@ export default function castMapPlayers(match: MatchWithStats): CastMapPlayers | 
       // The scene tells of the best player from this very list.
       const cut = ordered.slice(TEAM_SHOWN).find(isBest);
       if (cut) shown[TEAM_SHOWN - 1] = cut;
-      return shown.map((player) => ({
-        id: player.workspace_member_id,
-        encounterTeamId: team.id,
-        name: player.display.name,
-        heroUrl: player.heroTimes[MAP]?.[0]?.entity.image_path ?? null,
-        best: isBest(player),
-        values: Object.fromEntries(
-          STATS.flatMap(([stat, name]) => (hasStat(player, MAP, name) ? [[stat, playerStat(player, MAP, name)]] : []))
-        )
-      }));
+      return shown.map((player) => {
+        const values = valuesOf(player);
+        return {
+          id: player.workspace_member_id,
+          encounterTeamId: team.id,
+          name: player.display.name,
+          heroUrl: player.heroTimes[MAP]?.[0]?.entity.image_path ?? null,
+          best: isBest(player),
+          told: ["eliminations", "deaths", (values.healing ?? 0) > (values.damage ?? 0) ? "healing" : "damage"],
+          values
+        };
+      });
     })
   };
 }

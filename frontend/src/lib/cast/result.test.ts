@@ -197,30 +197,30 @@ describe("decidesTournament", () => {
 });
 
 describe("resultPlayers", () => {
-  const player = (id: number, encounterTeamId: number, values: object, best = false) => ({
+  const player = (id: number, encounterTeamId: number, values: object, best = false): CastMapPlayers["players"][number] => ({
     id,
     encounterTeamId,
     name: `P${id}`,
     heroUrl: null,
     best,
+    told: ["deaths", "healing"],
     values
   });
   const read = (players: CastMapPlayers["players"]) =>
     resultPlayers({ columns: ["eliminations", "healing"], players }, { a: { id: 502 }, b: { id: 501 } }, t);
 
-  it("seats the players by their participation and leaves healing empty for who has none", () => {
+  it("seats the players by their participation, leaves empty what they have nothing of, and tells of the best one", () => {
     const { stats, mvp } = read([
-      player(1, 501, { eliminations: 21, healing: 0 }),
+      player(1, 501, { eliminations: 21 }),
       player(2, 502, { eliminations: 28, deaths: 0, damage: 6593.4, healing: 8452 }, true)
     ]);
     expect(stats?.rows.b).toMatchObject([{ id: 1, values: ["21", ""], best: false }]);
     expect(stats?.rows.a).toMatchObject([{ id: 2, values: ["28", "8\u00a0452"], best: true }]);
-    expect(mvp).toMatchObject({ side: "a", lines: ["28 устранений", "0 смертей", "8\u00a0452 лечения"] });
+    expect(mvp).toMatchObject({ side: "a", lines: ["0 смертей", "8\u00a0452 лечения"] });
   });
 
-  it("tells of damage when that is what the best player did, and of nobody when the site names nobody", () => {
-    const hitscan = { eliminations: 1, deaths: 2, damage: 13366, healing: 300 };
-    expect(read([player(1, 501, hitscan, true)]).mvp?.lines).toEqual(["1 устранение", "2 смерти", "13\u00a0366 урона"]);
+  it("tells of nobody when the site names nobody, or somebody of another match", () => {
+    const hitscan = { eliminations: 1, deaths: 2, damage: 13366 };
     expect(read([player(1, 501, hitscan)])).toMatchObject({ mvp: null, stats: { rows: { a: [] } } });
     expect(read([player(1, 777, hitscan, true)])).toEqual({ mvp: null, stats: null });
   });

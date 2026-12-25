@@ -42248,6 +42248,17 @@
     "stream.CastBannerRead": {
       "description": "The plate over the scenes, on screen until ``until``.",
       "properties": {
+        "character_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Character Id"
+        },
         "detail": {
           "anyOf": [
             {
@@ -42258,17 +42269,6 @@
             }
           ],
           "title": "Detail"
-        },
-        "hero_id": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "title": "Hero Id"
         },
         "id": {
           "title": "Id",
@@ -42324,7 +42324,7 @@
         "kills",
         "seconds",
         "team_id",
-        "hero_id",
+        "character_id",
         "until"
       ],
       "title": "CastBannerRead",
@@ -42333,6 +42333,18 @@
     "stream.CastBannerWrite": {
       "additionalProperties": false,
       "properties": {
+        "character_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Character Id"
+        },
         "detail": {
           "anyOf": [
             {
@@ -42347,18 +42359,6 @@
           ],
           "default": null,
           "title": "Detail"
-        },
-        "hero_id": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Hero Id"
         },
         "team_id": {
           "anyOf": [

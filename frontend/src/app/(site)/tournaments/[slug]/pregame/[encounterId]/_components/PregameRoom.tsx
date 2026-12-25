@@ -553,7 +553,11 @@ function RoomLogs({
       scope={{ tournamentId, encounterId }}
       encounters={[encounter]}
       autoUpload
-      live={workspaceId != null && cast?.encounter_id === encounterId ? { workspaceId, encounterId } : null}
+      live={
+        workspaceId != null && cast?.encounter_id === encounterId
+          ? { workspaceId, encounterId, discipline: encounter.discipline }
+          : null
+      }
       onUploaded={onUploaded}
       trigger={
         <Button type="button" variant="outline">

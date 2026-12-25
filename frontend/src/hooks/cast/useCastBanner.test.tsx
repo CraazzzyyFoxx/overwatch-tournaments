@@ -33,7 +33,7 @@ const state = (banner: Partial<CastBanner> = {}, seenAt = 0) =>
       kills: null,
       seconds: null,
       team_id: 11,
-      hero_id: 7,
+      character_id: 7,
       until: server(8),
       ...banner
     },

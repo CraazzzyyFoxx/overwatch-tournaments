@@ -133,7 +133,7 @@ def kills_banner(
     kills: int,
     seconds: float,
     team_id: int,
-    hero_id: int | None,
+    character_id: int | None,
     now: datetime,
 ) -> dict[str, Any]:
     """The plate as ``cast_state`` keeps it."""
@@ -144,6 +144,6 @@ def kills_banner(
         "kills": kills,
         "seconds": seconds,
         "team_id": team_id,
-        "hero_id": hero_id,
+        "character_id": character_id,
         "until": (now + KILLS_BANNER_TIME).isoformat(),
     }

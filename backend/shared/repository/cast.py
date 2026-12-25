@@ -317,6 +317,12 @@ class CastRepository(BaseRepository[models.CastState]):
         )
         return list(rows)
 
+    async def add_moment(self, session: AsyncSession, workspace_id: int, *, encounter_id: int, at: datetime) -> None:
+        """The caster pressed the button."""
+        await session.execute(
+            insert(models.CastMoment).values(workspace_id=workspace_id, encounter_id=encounter_id, at=at, kind="caster")
+        )
+
     async def keep_streak(
         self,
         session: AsyncSession,

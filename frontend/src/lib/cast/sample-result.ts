@@ -1,23 +1,24 @@
+import type { CastStat } from "@/disciplines/types";
 import type { CastData } from "@/hooks/cast/useCastData";
 import type { CastTranslator } from "@/lib/cast/placeholders";
 import { resultPlayers, type CastResult } from "@/lib/cast/result";
 import type { CastSide } from "@/types/cast.types";
 
-/** Eliminations, deaths, damage, healing: a tank, two damage and two support players a side. */
-const PLAYED: Record<CastSide, [number, number, number, number][]> = {
+/** A tank, two damage and two support players a side. */
+const PLAYED: Record<CastSide, Partial<Record<CastStat, number>>[]> = {
   a: [
-    [11, 7, 11_711, 0],
-    [10, 6, 8_024, 0],
-    [10, 11, 6_123, 0],
-    [6, 7, 2_509, 3_725],
-    [3, 5, 1_460, 6_579]
+    { eliminations: 11, deaths: 7, damage: 11_711 },
+    { eliminations: 10, deaths: 6, damage: 8_024 },
+    { eliminations: 10, deaths: 11, damage: 6_123 },
+    { eliminations: 6, deaths: 7, damage: 2_509, healing: 3_725 },
+    { eliminations: 3, deaths: 5, damage: 1_460, healing: 6_579 }
   ],
   b: [
-    [20, 7, 7_036, 0],
-    [21, 5, 13_366, 0],
-    [21, 5, 8_646, 0],
-    [28, 0, 6_593, 8_452],
-    [9, 4, 5_050, 7_907]
+    { eliminations: 20, deaths: 7, damage: 7_036 },
+    { eliminations: 21, deaths: 5, damage: 13_366 },
+    { eliminations: 21, deaths: 5, damage: 8_646 },
+    { eliminations: 28, deaths: 0, damage: 6_593, healing: 8_452 },
+    { eliminations: 9, deaths: 4, damage: 5_050, healing: 7_907 }
   ]
 };
 /** The support with 28 eliminations. */
@@ -28,23 +29,21 @@ export function sampleResult(match: NonNullable<CastData["match"]>, t: CastTrans
   const game = match.games.findLast(({ state }) => state === "done");
   if (!game) return null;
   const players = (["a", "b"] as const).flatMap((side) =>
-    match.teams[side].players.map((player, index) => {
-      const [eliminations, deaths, damage, healing] = PLAYED[side][index];
-      return {
-        id: player.id,
-        encounterTeamId: match.teams[side].id,
-        name: player.name,
-        heroUrl: player.heroUrls.at(0) ?? null,
-        best: side === BEST.side && index === BEST.index,
-        values: { eliminations, deaths, damage, healing }
-      };
-    })
+    match.teams[side].players.map((player, index) => ({
+      id: player.id,
+      encounterTeamId: match.teams[side].id,
+      name: player.name,
+      heroUrl: player.heroUrls.at(0) ?? null,
+      best: side === BEST.side && index === BEST.index,
+      told: ["eliminations", "deaths", "healing"] satisfies CastStat[],
+      values: PLAYED[side][index]
+    }))
   );
   return {
     kind: "map",
     game,
     winner: game.winner,
     score: game.score,
-    ...resultPlayers({ columns: ["eliminations", "deaths", "damage", "healing"], players }, match.teams, t)
+    ...resultPlayers({ columns: Object.keys(PLAYED.b[BEST.index]) as CastStat[], players }, match.teams, t)
   };
 }

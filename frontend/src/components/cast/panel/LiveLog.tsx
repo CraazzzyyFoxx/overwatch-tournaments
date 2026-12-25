@@ -14,7 +14,11 @@ import { targetClass } from "./CastButton";
 const HINT = "text-caption text-[color:var(--aqt-fg-muted)] wrap-anywhere";
 
 /** Follows the log of the map in play when this computer has made the game lobby: the score and the kill streaks come by themselves. */
-export function LiveLog({ state, encounterId }: Readonly<{ state: ReceivedCastState; encounterId: number }>) {
+export function LiveLog({
+  state,
+  encounterId,
+  discipline
+}: Readonly<{ state: ReceivedCastState; encounterId: number; discipline: string | undefined }>) {
   const t = useTranslations("cast.panel.live");
   if (!state.caster_hosts || state.tournament_id === null) return null;
   return (
@@ -25,6 +29,7 @@ export function LiveLog({ state, encounterId }: Readonly<{ state: ReceivedCastSt
           workspaceId={state.workspace_id}
           tournamentId={state.tournament_id}
           encounterId={encounterId}
+          discipline={discipline}
         />
       ) : (
         <p className="text-body">{t("unsupported")}</p>
@@ -36,8 +41,9 @@ export function LiveLog({ state, encounterId }: Readonly<{ state: ReceivedCastSt
 function FolderLog({
   workspaceId,
   tournamentId,
-  encounterId
-}: Readonly<{ workspaceId: number; tournamentId: number; encounterId: number }>) {
+  encounterId,
+  discipline
+}: Readonly<{ workspaceId: number; tournamentId: number; encounterId: number; discipline: string | undefined }>) {
   const t = useTranslations("cast.panel.live");
   const logT = useTranslations("accountSettings.logDirectory");
   const directory = useLogDirectory();
@@ -45,7 +51,7 @@ function FolderLog({
   useLogAutoUpload({
     enabled: directory.autoUpload,
     scope: { tournamentId, encounterId },
-    live: { workspaceId, encounterId }
+    live: discipline ? { workspaceId, encounterId, discipline } : null
   });
 
   if (directory.isLoading) return null;

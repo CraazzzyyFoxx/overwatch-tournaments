@@ -216,7 +216,7 @@ class CastLiveDbTest(CastDbCase):
         await self._tell(self.alpha, kills=self._streak(name, hero=self.hero.aliases[0]))
         plate = (await self._public()).banner
         self.assertEqual(
-            (plate.title, plate.kills, plate.seconds, plate.team_id, plate.hero_id, plate.until),
+            (plate.title, plate.kills, plate.seconds, plate.team_id, plate.character_id, plate.until),
             ("in", 3, 4, self.alpha.id, self.hero.id, self.now + timedelta(seconds=8)),
         )
 
@@ -226,7 +226,7 @@ class CastLiveDbTest(CastDbCase):
         self.now += timedelta(seconds=3)
         await self._tell(self.alpha, kills=self._streak(name, 4, 9, hero="?"))
         grown = (await self._public()).banner
-        self.assertEqual((grown.kills, grown.hero_id, grown.id != plate.id), (4, None, True))
+        self.assertEqual((grown.kills, grown.character_id, grown.id != plate.id), (4, None, True))
         self.assertEqual(await self._moments(), [("kills", "in", 4, start)])
 
         # Another triple ten seconds later is another moment, however quickly it is told.

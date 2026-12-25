@@ -1,12 +1,6 @@
 import type { CastLiveReport } from "@/types/cast.types";
 
-type WithoutLog<T> = T extends unknown ? Omit<T, "log"> : never;
-
-export interface LiveLogEvent {
-  /** Match time, in seconds. */
-  time: number;
-  report: WithoutLog<CastLiveReport>;
-}
+import type { LiveLogEvent, LiveLogReader } from "../types";
 
 /** Each kill of a streak comes at most this long after the one before it. */
 const STREAK_GAP_S = 6;
@@ -36,12 +30,10 @@ function fieldsOf(line: string): string[] {
 const secondsBetween = (from: number, to: number) => Math.round((to - from) * 100) / 100;
 
 /** Reads a Workshop log while the game is still writing it. The columns are those of `ingest.py` and `event_models.py`. */
-export class LiveLogReader {
-  /** The map as the game names it. */
+export default class WorkshopLogReader implements LiveLogReader {
   map: string | null = null;
   /** The log has its `match_end`. */
   finished = false;
-  /** Match time of the last row. */
   time = 0;
   /** An unfinished last line: the game writes the rest of it later. */
   private rest = "";

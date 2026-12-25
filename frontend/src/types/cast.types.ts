@@ -37,7 +37,7 @@ export interface CastBanner {
   /** Tournament team id of the team it is about. */
   team_id: number | null;
   /** Catalog id of the hero on the portrait. */
-  hero_id: number | null;
+  character_id: number | null;
   until: string;
 }
 
@@ -128,7 +128,7 @@ export interface CastUpdate {
   invite_tag?: string | null;
   caster_hosts?: boolean;
   /** Puts a plate over the scenes for a few seconds; `null` takes it off at once. */
-  banner?: Partial<Pick<CastBanner, "detail" | "team_id" | "hero_id">> & Pick<CastBanner, "title"> | null;
+  banner?: Partial<Pick<CastBanner, "detail" | "team_id" | "character_id">> & Pick<CastBanner, "title"> | null;
   /** Remembers this second of the match on air and has OBS save its replay buffer. */
   moment?: { encounter_id: number };
 }

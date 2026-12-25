@@ -276,9 +276,9 @@ function playerFacts(
       if (best && best.rate >= GOOD_HERO) {
         const { character, wins, maps } = best;
         add(
-          "hero",
+          "goodHero",
           50 + (best.rate - GOOD_HERO) * 60 + Math.min(maps, 20) / 2,
-          (name) => t("hero", { name, hero: character.name, wins, maps }),
+          (name) => t("goodHero", { name, hero: character.name, wins, maps }),
           career,
           character.id
         );

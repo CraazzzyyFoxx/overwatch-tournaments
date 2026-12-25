@@ -1,4 +1,4 @@
-import type { CastMapPlayers, CastStat } from "@/disciplines/types";
+import type { CastMapPlayers } from "@/disciplines/types";
 import type { CastData } from "@/hooks/cast/useCastData";
 import { BRACKET_STAGE_TYPES } from "@/lib/bracket/projection";
 import type { CastTranslator } from "@/lib/cast/placeholders";
@@ -120,10 +120,8 @@ export function resultPlayers(
   t: CastTranslator
 ): Pick<CastResult, "mvp" | "stats"> {
   const best = players.find((player) => player.best);
-  const cell = (stat: CastStat, value: number | undefined) => {
-    const whole = Math.round(value ?? 0);
-    return value === undefined || (stat === "healing" && whole === 0) ? "" : t("result.number", { value: whole });
-  };
+  const cell = (value: number | undefined) =>
+    value === undefined ? "" : t("result.number", { value: Math.round(value) });
   const rowsOf = (side: CastSide) =>
     players
       .filter(({ encounterTeamId }) => encounterTeamId === teams[side].id)
@@ -132,7 +130,7 @@ export function resultPlayers(
           id: player.id,
           name: player.name,
           heroUrl: player.heroUrl,
-          values: columns.map((stat) => cell(stat, player.values[stat])),
+          values: columns.map((stat) => cell(player.values[stat])),
           best: player === best
         })
       );
@@ -141,10 +139,8 @@ export function resultPlayers(
 
   let mvp: CastMvp | null = null;
   if (best && side) {
-    const { values } = best;
-    const main = (values.healing ?? 0) > (values.damage ?? 0) ? "healing" : "damage";
-    const lines = (["eliminations", "deaths", main] as const).flatMap((stat) => {
-      const value = values[stat];
+    const lines = best.told.flatMap((stat) => {
+      const value = best.values[stat];
       return value === undefined ? [] : t("result.did", { stat, value: Math.round(value) });
     });
     mvp = { name: best.name, side, heroUrl: best.heroUrl, lines };

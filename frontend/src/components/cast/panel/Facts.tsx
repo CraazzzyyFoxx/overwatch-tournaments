@@ -93,7 +93,7 @@ const bannerOf = (fact: CastFact, onAir: boolean) => ({
   title: fact.title,
   detail: fact.detail,
   team_id: onAir ? fact.teamId : null,
-  hero_id: fact.heroId
+  character_id: fact.heroId
 });
 
 /** Puts a plate on the screen, or takes it off with `null`: one button, so the focus stays where the caster pressed. */

@@ -124,7 +124,7 @@ function Players({
                 ))
               : null}
           </div>
-          {stats.rows[side].map(line)}
+          {stats.rows[side].map((row, index) => line(row, index))}
         </div>
       ))}
     </LayerFrame>

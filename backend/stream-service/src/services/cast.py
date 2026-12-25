@@ -21,7 +21,7 @@ from shared.core import http_status as status
 from shared.core.errors import ApiExc, ApiHTTPException
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.models.identity.auth_user import AuthUser
-from shared.models.stream.cast import CastMoment, CastState
+from shared.models.stream.cast import CastState
 from shared.repository.cast import CastEncounterRow, CastRepository, CastTournamentRow
 from shared.repository.cast_style import CastStyleRepository
 from shared.repository.notification_recipients import NotificationRecipientRepository
@@ -265,7 +265,7 @@ class CastService:
                     broadcast_started_at=None if since is None else datetime.fromisoformat(since),
                 )
         if change.get("moment"):
-            session.add(CastMoment(workspace_id=workspace_id, encounter_id=on_air, at=now, kind="caster"))
+            await self._casts.add_moment(session, workspace_id, encounter_id=on_air, at=now)
         await self._casts.update_fields(session, state, {**columns, "revision": state.revision + 1})
         # What the write left as next, not what was sent: a match put on air by the same request is no longer next.
         if (upcoming := columns.get("next_encounter_id")) is not None:

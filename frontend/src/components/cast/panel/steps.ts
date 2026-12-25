@@ -3,6 +3,7 @@ import { castEnding } from "@/lib/cast/result";
 import type { CastGame } from "@/lib/cast/series";
 import type { CastObs, CastSceneKey, CastState, CastUpdate } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
+import type { PickBanKind } from "@/types/tournament.types";
 
 import { sceneBlock, shownScene, type AirMatch, type MatchGroup, type MatchOption, type MatchStage } from "./model";
 
@@ -17,7 +18,7 @@ export interface StepText {
     | `offer.${StageKind}`
     | `warned.${WaitingKind}`
     | `before.${WaitingKind}`
-    | `choosing.${"map" | "hero"}`
+    | `choosing.${PickBanKind}`
     | `none.${"shown" | "unknown"}`
     | "unseen"
     | "unseenBoth"

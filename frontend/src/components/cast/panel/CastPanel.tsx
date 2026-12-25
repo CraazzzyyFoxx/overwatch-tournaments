@@ -174,7 +174,7 @@ function Controls({
               finished={matches.finished.some((finished) => finished.id === onAirId)}
               step={step}
             />
-            <LiveLog state={state} encounterId={onAirId} />
+            <LiveLog state={state} encounterId={onAirId} discipline={encounter?.discipline} />
           </>
         )}
         <SceneControls state={state} pauseUntil={source.pauseUntil} obs={obs} hasDraft={hasDraft} />

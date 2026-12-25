@@ -36,7 +36,7 @@ const factsOf = (team: typeof TEAM) => team.flatMap(([heroId, rank, seconds], in
     ...(rank === null ? [] : [fact("impact_rank", rank)])
   ];
 });
-const matchOf = (team: typeof TEAM) => ({
+const matchOf = (team: typeof TEAM, more: object[] = []) => ({
   participants: [501, 502].map((encounter_team_id, index) => ({ encounter_team_id, slot: index + 1, name: "" })),
   statistics: {
     members: team.map((_, index) => ({
@@ -45,7 +45,7 @@ const matchOf = (team: typeof TEAM) => ({
       player_id: index + 1,
       display: { name: `P${index + 1}` }
     })),
-    facts: factsOf(team),
+    facts: [...factsOf(team), ...more],
     entities: HEROES
   }
 }) as unknown as MatchWithStats;
@@ -65,6 +65,30 @@ it("keeps the best player when the cut would lose him", () => {
   const { players } = castMapPlayers(matchOf([[2, 2, 600], [2, 3, 600], [3, 4, 600], [3, 5, 600], [3, 6, 600], [3, 7, 600], [1, 1, 600]]))!;
   expect(players.map(({ name }) => name)).toEqual(["P1", "P2", "P3", "P4", "P5", "P7"]);
   expect(players.at(-1)!.best).toBe(true);
+});
+
+it("tells of the healing of who heals and of the damage of the others, who have no zero to show", () => {
+  const fact = (workspace_member_id: number, stat_code: string, value: number) => ({
+    encounter_team_id: 501,
+    workspace_member_id,
+    entity_id: null,
+    segment: 0,
+    stat_code,
+    value
+  });
+  const { players } = castMapPlayers(
+    matchOf(TEAM.slice(0, 2), [
+      fact(1, "hero_damage_dealt", 900),
+      fact(1, "healing_dealt", 8000),
+      fact(2, "hero_damage_dealt", 5000),
+      fact(2, "healing_dealt", 0)
+    ])
+  )!;
+  expect(players).toMatchObject([
+    { name: "P2", told: ["eliminations", "deaths", "damage"], values: { damage: 5000 } },
+    { name: "P1", told: ["eliminations", "deaths", "healing"], values: { damage: 900, healing: 8000 } }
+  ]);
+  expect(players[0].values).not.toHaveProperty("healing");
 });
 
 it("has no table for a match that is not a duel", () => {

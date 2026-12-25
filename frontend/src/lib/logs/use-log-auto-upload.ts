@@ -3,6 +3,8 @@
 import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { create } from "zustand";
+import { liveLogReader } from "@/disciplines/registry/live-log";
+import type { LiveLogEvent, LiveLogReader } from "@/disciplines/types";
 import { ApiError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
 import { backgroundInterval } from "@/lib/realtime/background-interval";
@@ -12,7 +14,6 @@ import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { LogUploadScope } from "@/types/admin.types";
 import type { CastLiveReport } from "@/types/cast.types";
 import { directoryErrorCode, listLogFiles, type LogDirectoryHandle, type LogFileEntry } from "./browser-directory";
-import { LiveLogReader, type LiveLogEvent } from "./live-log";
 import { useLogDirectory } from "./use-log-directory";
 
 export type AutoUploadEntryState = "waiting" | "uploading" | "uploaded" | "rejected" | "failed";
@@ -51,6 +52,8 @@ export const useLogAutoUploadStore = create<AutoUploadState>(() => ({
 export interface LiveMatch {
   workspaceId: number;
   encounterId: number;
+  /** The game that writes the log. */
+  discipline: string;
 }
 
 /** A file that appeared or changed after watching began. */
@@ -66,6 +69,7 @@ interface TrackedLog {
 }
 
 interface LiveReading {
+  discipline: string;
   reader: LiveLogReader;
   decoder: TextDecoder;
   offset: number;
@@ -196,14 +200,16 @@ export function useLogAutoUpload({
       }
 
       /** What the game has written since the last look. */
-      async function read(log: TrackedLog, entry: LogFileEntry): Promise<LiveLogEvent[]> {
+      async function read(log: TrackedLog, entry: LogFileEntry, discipline: string): Promise<LiveLogEvent[]> {
         // Shorter than what was seen of it: another file under the same name.
         if (entry.size < (log.live?.offset ?? log.firstSize)) {
           log.live = null;
           log.firstSize = entry.size;
         }
         const events: LiveLogEvent[] = [];
-        const live = log.live ?? { reader: new LiveLogReader(), decoder: new TextDecoder(), offset: 0, old: false };
+        const reader = log.live?.reader ?? liveLogReader(discipline);
+        if (!reader) return events;
+        const live = log.live ?? { discipline, reader, decoder: new TextDecoder(), offset: 0, old: false };
         if (live.old || live.offset === entry.size) return events;
         try {
           const file = await entry.handle.getFile();
@@ -226,7 +232,7 @@ export function useLogAutoUpload({
       }
 
       async function follow(log: TrackedLog, entry: LogFileEntry, match: LiveMatch) {
-        for (const { time, report } of await read(log, entry)) {
+        for (const { time, report } of await read(log, entry, match.discipline)) {
           if (log.live!.reader.time - time <= LIVE_NEWS_S) await tell(match, { ...report, log: entry.name });
         }
       }
@@ -328,7 +334,7 @@ export function useLogAutoUpload({
             const log = tracked.get(entry.name);
             // Only a log that was followed on air is known to have ended.
             if (!log?.live || log.tried) continue;
-            await read(log, entry);
+            await read(log, entry, log.live.discipline);
             if (!log.live?.reader.finished || log.live.old) continue;
             let last = entry;
             for (let left = LIVE_POLL_TICKS; left > 0; left -= 1) {

@@ -61,7 +61,7 @@ class CastBannerRead(BaseModel):
     #: Tournament team id of the team it is about.
     team_id: int | None
     #: Catalog id of the hero on the portrait.
-    hero_id: int | None
+    character_id: int | None
     until: datetime
 
 
@@ -179,7 +179,7 @@ class CastBannerWrite(BaseModel):
     detail: Annotated[_Line, Field(max_length=120)] | None = None
     #: One of the two teams on air (422 ``cast_banner_team``): the plate wears its colour.
     team_id: int | None = None
-    hero_id: int | None = None
+    character_id: int | None = None
 
 
 class CastMomentWrite(BaseModel):
