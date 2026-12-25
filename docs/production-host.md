@@ -1,7 +1,7 @@
 # Production host: sizing and bundled Postgres
 
 What machine the production stack needs, and how to run it on a host with no database of
-its own: `docker-compose.production.yml` ships PostgreSQL 18 + pgBouncer behind the `db`
+its own: `docker-compose.production.yml` ships PostgreSQL 19 + pgBouncer behind the `db`
 profile. A host with an external Postgres leaves the profile off and points `POSTGRES_*` at it.
 
 ## Host requirements
@@ -48,7 +48,7 @@ the stack, in front of it. See the `nginx` service comment in `docker-compose.pr
 
 | Service     | Image                          | Reached as                    |
 | ----------- | ------------------------------ | ----------------------------- |
-| `postgres`  | `postgres:18`                  | `postgres:5432` — migrations, backups, the metrics exporter |
+| `postgres`  | `postgres:19`                  | `postgres:5432` — migrations, backups, the metrics exporter |
 | `pgbouncer` | `edoburu/pgbouncer:v1.25.2-p0` | `pgbouncer:6432`, transaction pooling — every service and the gateway |
 
 Neither is published to the host. Data lives in the `owt_postgres-data` volume.
@@ -192,8 +192,9 @@ docker exec -i owt-postgres-1 pg_restore -U owt -d owt --no-owner --no-acl < <du
   `make maint-on MIN=<minutes>` / `maint-eta` / `maint-off` (nginx answers 503 with an ETA countdown, `/health`
   stays live). Runbook: [`releases/2026-10-23-prod-cutover.md`](./releases/2026-10-23-prod-cutover.md).
 - psql: `docker compose -f docker-compose.production.yml exec postgres psql -U owt -d owt`.
-- The image tag pins the major version on purpose. The volume holds a PostgreSQL 18
-  cluster; moving to 19 is a dump and restore into a fresh volume, not a tag bump.
+- The image tag pins the major version on purpose. A volume made by PostgreSQL 18 does not
+  start on 19: the container stops with an error and the data stays as it was. Before you
+  deploy the release that brings 19, dump the database, then restore it into a fresh volume.
 
 ## Files in S3
 
