@@ -164,22 +164,28 @@ class ChronologyDbTest(IsolatedAsyncioTestCase):
             encounter_id=self.logged.id, position=4, state=enums.EncounterGameState.CANCELLED
         )
         await self._add(*games, cancelled)
-        await self._add(
-            *(
-                models.StatsMatch(
-                    workspace_id=self.ws.id,
-                    discipline=DISCIPLINE,
-                    encounter_id=self.logged.id,
-                    encounter_game_id=game.id,
-                    ingest_job_id=ingest.id,
-                    map_entity_id=entity.id,
-                    played_at=played_at,
-                    duration_s=600.0,
-                )
-                for game, entity, ingest, played_at in zip(
-                    games, maps, (job, job, named_job), (_at(10), _at(40), None), strict=True
-                )
+        matches = [
+            models.StatsMatch(
+                workspace_id=self.ws.id,
+                discipline=DISCIPLINE,
+                encounter_id=self.logged.id,
+                encounter_game_id=game.id,
+                ingest_job_id=ingest.id,
+                map_entity_id=entity.id,
+                played_at=played_at,
+                duration_s=600.0,
             )
+            for game, entity, ingest, played_at in zip(
+                games, maps, (job, job, named_job), (_at(10), _at(40), None), strict=True
+            )
+        ]
+        await self._add(*matches)
+        self.match_ids = {"kings": matches[0].id, "busan": matches[2].id}
+        # Only Busan's log has a clock, and only for its first round; King's Row keeps something else under the name.
+        await self._add(
+            models.StatsSegment(match_id=matches[0].id, segment=1, kind="round", attrs={"clock_s": "12:00"}),
+            models.StatsSegment(match_id=matches[2].id, segment=1, kind="round", attrs={"clock_s": 66.4}),
+            models.StatsSegment(match_id=matches[2].id, segment=2, kind="round"),
         )
 
         def event(enc: models.Encounter, action: str, minutes: float, **data: object) -> models.EncounterRoomEvent:
@@ -296,7 +302,9 @@ class ChronologyDbTest(IsolatedAsyncioTestCase):
         def player(user: models.User, team: models.Team) -> dict:
             return {"id": user.id, "name": user.name, "avatar_url": None, "team": {"id": team.id, "name": team.name}}
 
-        def chapter(enc: models.Encounter, offset_s: int, *, position: int | None = None, name: str = "") -> dict:
+        def chapter(
+            enc: models.Encounter, offset_s: int, *, position: int | None = None, name: str = "", clock: bool = False
+        ) -> dict:
             return {
                 "encounter_id": enc.id,
                 "encounter_name": enc.name,
@@ -304,15 +312,19 @@ class ChronologyDbTest(IsolatedAsyncioTestCase):
                 "map_position": position,
                 "map_name": None if position is None else f"{name} {self.tag}",
                 "offset_s": offset_s,
+                "match_id": self.match_ids.get(name),
+                "rounds": [{"round": 1, "offset_s": offset_s}] if clock else [],
+                "pause_s": None,
             }
 
         # Delay 60 s, so Ann's window opens at T0 - 1 min. King's Row by its log time (T0 + 10 min); Ilios at round
         # 2's last reveal (T0 + 45), named by its game; Busan's 21:00 on a UTC+3 host is T0 + 60, a minute after
-        # round 3's bans; the series at the room's opening (T0 + 115), not the organizer's T0 + 120.
+        # round 3's bans, and its play began 17 s of loading and 66 s of its log later; the series at the room's
+        # opening (T0 + 115), not the organizer's T0 + 120.
         logged = [
             chapter(self.logged, 660, position=1, name="kings"),
             chapter(self.logged, 2760, position=2, name="ilios"),
-            chapter(self.logged, 3660, position=3, name="busan"),
+            chapter(self.logged, 3743, position=3, name="busan", clock=True),
         ]
         ann_vod = {
             "vod_id": "900",
@@ -326,7 +338,7 @@ class ChronologyDbTest(IsolatedAsyncioTestCase):
         # Bob's window opens at T0 + 29 min, after King's Row ended.
         bob_logged = [
             chapter(self.logged, 960, position=2, name="ilios"),
-            chapter(self.logged, 1860, position=3, name="busan"),
+            chapter(self.logged, 1943, position=3, name="busan", clock=True),
         ]
         bob_vod = {
             "vod_id": "901",

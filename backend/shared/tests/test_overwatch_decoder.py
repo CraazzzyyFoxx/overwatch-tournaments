@@ -257,6 +257,36 @@ def test_played_at_is_the_first_timestamp_or_the_producers_receipt_time():
     assert ingest.decode(log().decode().replace(STAMP, "0").encode(), CTX).played_at == RECEIVED
 
 
+def test_a_round_knows_when_its_play_began_by_the_logs_own_clock():
+    def assist(clock: str, t: float) -> str:
+        return row("offensive_assist", t, "Home", "A", "Ana", stamp=f"[{clock}] ")
+
+    rows = [
+        row("match_start", 0, "Ilios", "Control", "Home", "Away", stamp="[00:00:00] "),
+        row("player_joined", 0, "A", "Home", stamp="[00:00:01] "),
+        row("player_joined", 0, "B", "Away", stamp="[00:00:01] "),
+        row("round_start", 0, 1, stamp="[00:00:49] "),
+        # Setup: the match time stands still, the clock does not.
+        row("setup_complete", 0, 1, 29.99, stamp="[00:01:19] "),
+        assist("00:01:29", 10.2),
+        assist("00:02:00", 41),
+        row("round_end", 242.8, 1, 0, 1, 0, stamp="[00:05:21] "),
+        row("round_start", 242.8, 2, 0, stamp="[00:05:32] "),
+        row("setup_complete", 242.8, 2, 29.99, stamp="[00:06:02] "),
+        assist("01:06:12", 3852.8),
+        # A row with no stamp says nothing.
+        row("offensive_assist", 3900, "Home", "A", "Ana", stamp=""),
+        row("match_end", 3910, "x", 1, 1, stamp="[01:07:09] "),
+    ]
+
+    doc = ingest.decode("\n".join(rows).encode(), CTX)
+
+    assert [(s.index, s.attrs) for s in doc.segments] == [(1, {"clock_s": 78.8}), (2, {"clock_s": 119.1})]
+    assert ingest.round_clocks("\n".join(rows).encode(), "log") == {1: 78.8, 2: 119.1}
+    # Stamped with a date, as other collectors do: no clock, and nothing claimed.
+    assert ingest.decode(log(row("offensive_assist", 50, "Home", "A", "Ana")), CTX).segments[0].attrs == {}
+
+
 def test_events_after_the_match_end_are_kept_as_p4_kept_them():
     doc = ingest.decode(log(row("offensive_assist", 500, "Home", "A", "Ana")), CTX)
     assert doc.duration_s == 100.0

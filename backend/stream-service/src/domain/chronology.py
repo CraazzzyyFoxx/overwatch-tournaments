@@ -13,6 +13,11 @@ A map's start, first source that answers:
 3. no usable log: the moment the pre-game room finished the bans of the map's round — a little before the map
    actually starts, which is the safe side for a viewer.
 
+A Workshop log also says how long after its start each round's play began (``rounds``), so its chapter starts at the
+first round's play instead of the lobby, and a match time of any round has its second of the VOD. The log stands still
+while the game is paused and keeps no trace of it: a moment is never earlier than its second, and may be up to
+``pause_s`` later.
+
 An encounter with no map timed that way gets one series chapter: the pre-game phase's start (the room opening, else
 the last team confirming it is ready), else the organizer's start. Its end is the organizer's end, else the result
 confirmation. ``scheduled_at`` is never used: it says when a match was planned, not when anybody played.
@@ -29,7 +34,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
-__all__ = ("Chapter", "EncounterTiming", "LoggedMap", "PlayedGame", "chapters")
+__all__ = ("Chapter", "EncounterTiming", "LoggedMap", "PlayedGame", "RoundOffset", "chapters")
 
 _LOG_CLOCK = re.compile(r"Log-(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})")
 #: UTC-12 .. UTC+14 in whole hours. ponytail: a :30/:45 zone (India, Nepal) lands its remainder off; try quarter
@@ -37,6 +42,13 @@ _LOG_CLOCK = re.compile(r"Log-(\d{4})-(\d{2})-(\d{2})-(\d{2})-(\d{2})-(\d{2})")
 _UTC_OFFSETS = tuple(timedelta(hours=hours) for hours in range(-12, 15))
 #: How far a host PC's clock may run ahead of the server's and its map still count as ended before an anchor.
 _CLOCK_SKEW = timedelta(minutes=5)
+#: A Workshop log is named as the map starts loading and its clock starts when it has: 17 to 24 s on six maps
+#: checked against a VOD. The least of them, so that a moment is never missed.
+_LOADING = timedelta(seconds=17)
+#: Captains usually report a map about this long after it ends; the rest of the wait was a pause. Below the first
+#: bound it is only a slow report, above the second it says nothing.
+_REPORTING_S = 25
+_PAUSED_FROM_S, _PAUSED_TO_S = 65, 300
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +64,9 @@ class LoggedMap:
     #: When the log was handed over (its ingest job's creation); ``None`` once the job is gone.
     uploaded_at: datetime | None
     filename: str | None
+    #: Round -> seconds from the log's start to where its match time would read zero; empty when the log has no clock.
+    round_clocks: Mapping[int, float] = field(default_factory=dict)
+    match_id: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,6 +98,13 @@ class EncounterTiming:
 
 
 @dataclass(frozen=True, slots=True)
+class RoundOffset:
+    round: int
+    #: The VOD second at which the round's match time would read zero; below zero when that was before the broadcast.
+    offset_s: int
+
+
+@dataclass(frozen=True, slots=True)
 class Chapter:
     encounter_id: int
     encounter_name: str
@@ -91,6 +113,11 @@ class Chapter:
     map_name: str | None
     #: Seconds into the VOD, delay applied; 0 for a match already running when the stream began.
     offset_s: int
+    #: The logged match the chapter was timed by; ``None`` for a map without a log and for a whole series.
+    match_id: int | None = None
+    rounds: tuple[RoundOffset, ...] = ()
+    #: How much later than its second a moment may be, when the game seems to have been paused.
+    pause_s: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,6 +126,10 @@ class _MapWindow:
     map_name: str | None
     start: datetime
     end: datetime
+    match_id: int | None = None
+    #: Round -> when its match time would have read zero.
+    rounds: Mapping[int, datetime] = field(default_factory=dict)
+    pause_s: int | None = None
 
 
 def _log_clock(filename: str | None) -> datetime | None:
@@ -128,6 +159,23 @@ def _from_log_clock(
     return None
 
 
+def _window(log: LoggedMap, start: datetime, duration: timedelta, game: PlayedGame | None) -> _MapWindow:
+    if not log.round_clocks:
+        return _MapWindow(log.position, log.map_name, start, start + duration, log.match_id)
+    rounds = {number: start + _LOADING + timedelta(seconds=clock) for number, clock in sorted(log.round_clocks.items())}
+    end = rounds[max(rounds)] + duration
+    waited = (game.confirmed_at - end).total_seconds() if game and game.confirmed_at else 0
+    return _MapWindow(
+        log.position,
+        log.map_name,
+        rounds[min(rounds)],
+        end,
+        log.match_id,
+        rounds,
+        int(waited) - _REPORTING_S if _PAUSED_FROM_S <= waited <= _PAUSED_TO_S else None,
+    )
+
+
 def _map_windows(encounter: EncounterTiming) -> list[_MapWindow]:
     games = {game.position: game for game in encounter.games}
     windows: list[_MapWindow] = []
@@ -147,7 +195,8 @@ def _map_windows(encounter: EncounterTiming) -> list[_MapWindow]:
         else:
             start = None
         if start is not None:
-            windows.append(_MapWindow(log.position, log.map_name, start, start + duration))
+            game = games.get(log.position) if log.position is not None else None
+            windows.append(_window(log, start, duration, game))
 
     timed = {window.position for window in windows}
     for game in encounter.games:
@@ -173,6 +222,9 @@ def chapters(
     window_start = started_at - timedelta(seconds=delay_s)
     window_end = last_seen_at - timedelta(seconds=delay_s)
 
+    def seconds(moment: datetime) -> int:
+        return int((moment - window_start).total_seconds())
+
     def chapter(encounter: EncounterTiming, start: datetime, game: _MapWindow | None) -> Chapter:
         return Chapter(
             encounter_id=encounter.encounter_id,
@@ -180,7 +232,10 @@ def chapters(
             kind="map" if game is not None else "series",
             map_position=game.position if game is not None else None,
             map_name=game.map_name if game is not None else None,
-            offset_s=int(max(timedelta(0), start - window_start).total_seconds()),
+            offset_s=max(0, seconds(start)),
+            match_id=game.match_id if game else None,
+            rounds=tuple(RoundOffset(number, seconds(zero)) for number, zero in game.rounds.items()) if game else (),
+            pause_s=game.pause_s if game else None,
         )
 
     found: list[Chapter] = []
