@@ -3,8 +3,9 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { loadCastMap } from "@/disciplines/registry/cast";
 import { TEMPLATE_DOCUMENT } from "@/lib/cast/template";
 import ru from "@/i18n/messages/ru.json";
 
@@ -323,6 +324,8 @@ describe("useCastData", () => {
 });
 
 describe("the result", () => {
+  // Loaded on demand, and the first load takes a busy machine longer than any `flush` waits.
+  beforeAll(async () => void (await loadCastMap("overwatch")));
   const official = (position: number, one: number, two: number) => ({
     position,
     state: "confirmed",
