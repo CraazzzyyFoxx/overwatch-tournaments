@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { CastSceneView } from "@/components/cast/CastSceneView";
 import { useCastBanner, type CastPlate } from "@/hooks/cast/useCastBanner";
@@ -8,6 +8,7 @@ import { castNeeds, castSourceOf, useCastData, type CastData } from "@/hooks/cas
 import { pinCastState, useCastState, type ReceivedCastState } from "@/hooks/cast/useCastState";
 import { useCastStyle, type CastSceneStyle } from "@/hooks/cast/useCastStyle";
 import { useHeldMatch } from "@/hooks/cast/useHeldMatch";
+import { useSceneEntrance } from "@/hooks/cast/useSceneEntrance";
 import { smallestBracketBox } from "@/lib/cast/bracket-window";
 import { findCastLayer, placeCastLayer, type CastPageQuery, type Size } from "@/lib/cast/layer-page";
 import { reportObs, saveObsReplay, switchObsScene } from "@/lib/cast/obs";
@@ -32,8 +33,10 @@ export function SceneScreen({ workspaceId, ...view }: Readonly<{ workspaceId: nu
   }, [workspaceId, isScene]);
 
   const state = useCastState(workspaceId, {
-    onCommand: ({ scene: wanted }) => {
-      if (isScene && window.obsstudio && wanted) void switchObsScene(window.obsstudio, wanted);
+    onCommand: ({ scene: wanted, scene_at }) => {
+      if (isScene && window.obsstudio && wanted && scene_at) {
+        void switchObsScene(window.obsstudio, wanted, Date.parse(scene_at));
+      }
     },
     onReplay: () => {
       if (isScene && window.obsstudio) saveObsReplay(window.obsstudio);
@@ -81,8 +84,13 @@ function Picture({
 
 function WholeScene(props: Readonly<Omit<Parameters<typeof CastSceneView>[0], "size">>) {
   const scale = useWindowWidth() / CAST_WIDTH;
+  const scene = useRef<HTMLDivElement>(null);
+  useSceneEntrance(scene, props);
   return (
-    <div style={{ position: "fixed", top: 0, left: 0, transform: `scale(${scale})`, transformOrigin: "0 0" }}>
+    <div
+      ref={scene}
+      style={{ position: "fixed", top: 0, left: 0, transform: `scale(${scale})`, transformOrigin: "0 0" }}
+    >
       <CastSceneView {...props} />
     </div>
   );

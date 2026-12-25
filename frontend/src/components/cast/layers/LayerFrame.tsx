@@ -6,6 +6,24 @@ import { boxStyle, useCastRender } from "./render-context";
 
 const SIDE_COLOR = /^[ab](-|$)/;
 
+/**
+ * How a layer comes in with its scene (`useSceneEntrance`): as one, or row by
+ * row. The others are the ground these stand on, there from the start; the
+ * plate over a scene has a way in of its own.
+ */
+const ENTRANCES: Partial<Record<CastLayer["type"], "whole" | "rows">> = {
+  text: "whole",
+  bans: "whole",
+  bracket: "whole",
+  sponsors: "whole",
+  mvp: "whole",
+  series: "rows",
+  roster: "rows",
+  board: "rows",
+  result: "rows",
+  picks: "rows"
+};
+
 /** The colours a layer is made of, when it is nothing but a colour. */
 function ownColors(layer: CastLayer) {
   if (layer.type === "shape") return [layer.box.fill, layer.box.fill_to];
@@ -22,6 +40,7 @@ export function LayerFrame({ layer, children }: Readonly<{ layer: CastLayer; chi
   if (!data?.match && ownColors(layer).some((color) => color && SIDE_COLOR.test(color))) return null;
   return (
     <div
+      data-enter={ENTRANCES[layer.type]}
       style={{
         position: "absolute",
         left: layer.x,

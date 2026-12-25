@@ -54,6 +54,14 @@ def test_media_and_fonts_are_collected_from_every_scene_and_layer_type() -> None
     assert used.ids == {1, 2, 3, 4, 20, 21, 22, 23, 24}
 
 
+def test_the_file_of_the_transition_is_used_and_an_older_style_has_none() -> None:
+    document = _document()
+    document["transition"]["asset_id"] = 5
+    assert used_assets(document).media == {5}
+    del document["transition"]
+    assert used_assets(document).ids == frozenset()
+
+
 def test_a_style_saved_before_the_bracket_had_pictures_still_reads() -> None:
     document = _document(bracket=[{"id": "a", "type": "bracket", **_BOX}])
     for key in ("card_asset_id", "live_asset_id"):

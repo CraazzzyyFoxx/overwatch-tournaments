@@ -33,8 +33,8 @@ To open the panel, go to the page of any tournament of the community and press *
 ## Set up OBS once
 
 1. Open the panel in a regular browser and press **OBS setup**. Everything you need below is there.
-2. Press **Download the scene file**.
-3. In the OBS menu open **Scene Collection → Import Scene Collection** and choose this file. Then pick the new collection in the same menu. Your old scenes stay in their own collection.
+2. Press **Download the scene file** and **Download the transition**. Save both files in one folder.
+3. In the OBS menu open **Scene Collection → Import Scene Collection** and choose the scene file. Then pick the new collection in the same menu. Your old scenes stay in their own collection.
 4. If you show Overwatch, move the game interface down. How to do it is described below.
 5. Add the panel to OBS. Open **Docks → Custom Browser Docks...**, type any name and paste the address from **OBS setup**.
 6. Sign in to the site inside this panel. OBS does not know that you are signed in in your regular browser.
@@ -44,6 +44,19 @@ To open the panel, go to the page of any tournament of the community and press *
 Do not rename the scenes in OBS. The panel finds them by name: **Kacheli Match**, **Kacheli Rosters**, **Kacheli Maps and bans**, **Kacheli Results**, **Kacheli Bracket**, **Kacheli Draft**, **Kacheli Break**.
 
 If you downloaded the scene file earlier and it has no **Results** and **Draft** scenes, download and import it again. The old scenes keep working too.
+
+### The transition between scenes
+
+When the scene changes, two doors in the colour of your style cover the screen for a second, with the community's logo between them. This is a video on your computer. Do not delete or move it, OBS opens it at every start.
+
+If you have our scenes in OBS already, you do not need to import them again. Add only the transition:
+
+1. In the panel open **OBS setup** and press **Download the transition**.
+2. In OBS press **+** in the **Scene Transitions** dock and choose **Stinger**.
+3. Paste the name from **OBS setup**. The scenes know our transition by it.
+4. Choose the file. Set **Transition Point Type** to **Time** and take the transition point from **OBS setup**.
+
+The transition in OBS does not update by itself. If you changed the style, its colour, the logo or the moment the scene changes, download the transition again. Then choose the new file in OBS and set the transition point from **OBS setup**.
 
 ### The Overwatch interface
 
@@ -224,7 +237,18 @@ Team colours come from the captains' heroes by default. You can set your own ins
 
 Facts, kill streaks and your own text appear in the **Pop-up banner** layer. Every scene of the platform’s sample has one. Add it yourself to empty scenes and to styles saved earlier: **Data → Pop-up banner**. Without this layer the scene shows no banners. Put it where it covers nothing important.
 
-The score, the maps and the rosters change smoothly. To make them change at once, deselect the layer and turn off **Motion** on the right.
+The score, the maps and the rosters change smoothly, and after a change of scenes the parts come in one after another. To have everything in place at once, deselect the layer and turn off **Motion** on the right.
+
+### Make your own transition
+
+Deselect the layer. The block **Transition between scenes** is at the bottom on the right.
+
+- **Picture in the middle** takes the place of the community's logo. A PNG without a background works best.
+- **Own video** replaces the doors altogether. It has to be a WebM with a transparent background, 1920x1080. If it has sound, OBS plays it.
+
+For a video of your own set **Scene change**: at which millisecond OBS switches the scene. At that moment the video has to cover the whole screen. This frame is shown above the settings.
+
+**Play** shows the transition. Once you save the style, the caster can download the new transition in **OBS setup**.
 
 ### Restyle the bracket
 
@@ -266,7 +290,7 @@ If this style is on air, viewers see the changes as soon as you save. The editor
 | What | Formats |
 | --- | --- |
 | Pictures | PNG, WebP, JPG, GIF |
-| Videos | WebM, played in a loop |
+| Videos | WebM. Loops on a scene, plays once as a transition |
 | Fonts | WOFF2, TTF, OTF |
 
 One file can be up to 10 MB, all files of the community together up to 500 MB. A file that a style uses cannot be deleted. The site names the styles that use it. Take it out of them first.
@@ -362,6 +386,9 @@ A hidden tournament, or one of a hidden community, is not visible at this addres
 | **OBS does not let this panel switch scenes** | Open the properties of the Browser source with our scene. Choose **Advanced access to OBS**. |
 | The panel says your OBS does not have a scene | Give the scene its old name back, or import the scene file again. |
 | The scene buttons do not work and you are live | Switch scenes in OBS itself. The score and the match in the panel keep working. |
+| OBS shows **Missing Files** | OBS did not find the video of the transition. Show it in that window where the file is, or download it again in **OBS setup**. On a Mac OBS asks about it after the import. |
+| Scenes change without the doors | In OBS choose **Kacheli Transition** in the **Scene Transitions** dock. |
+| The transition does not download | Open the panel on a computer in Chrome or Edge. |
 | **Match**, **Rosters** or **Maps and bans** is empty | Check that a match is on air and the tournament is not hidden. These scenes are empty until you put the first match on air. They are also empty after a restart of OBS when no match is on air. |
 | The game is not visible on the **Match** scene | Run the game full screen. The **Game capture** source in our scene takes only that. |
 | A part of a scene is empty at its own address | Parts of **Match**, **Rosters** and **Maps and bans** are visible while a match is on air. Check that the whole address was pasted. |

@@ -102,8 +102,10 @@ what was on air and, as `broadcast_started_at`, since when OBS had been live. A 
 **Broadcast styles.** A style is one JSON document (at most 256 KB) that draws a community's seven OBS
 scenes. A tournament renders its own choice, else that of the nearest previous tournament of the
 community that has one, else the platform's template, which lives in the frontend. The document names
-uploaded files by id: `asset_id` of a media layer is a picture or a video, `card_asset_id` and
-`live_asset_id` of the bracket layer are pictures only, a font is `asset:{id}`. A save names the
+uploaded files by id: `asset_id` of a media layer and of the `transition` between the scenes is a
+picture or a video, `card_asset_id` and `live_asset_id` of the bracket layer are pictures only, a font
+is `asset:{id}`. The transition itself is a video file OBS plays from the caster's disk: the browser
+makes it from the style in the panel's "OBS setup" (`frontend/src/lib/cast/stinger.ts`). A save names the
 revision it started from and answers 409 `cast_style_changed` when the stored one has moved on; a
 write that changes what the tournament on air renders re-announces the broadcast.
 

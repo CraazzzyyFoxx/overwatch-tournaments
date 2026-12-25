@@ -45752,6 +45752,9 @@
         "scenes": {
           "$ref": "#/components/schemas/stream.CastScenes"
         },
+        "transition": {
+          "$ref": "#/components/schemas/stream.CastTransition"
+        },
         "version": {
           "const": 1,
           "default": 1,
@@ -46137,6 +46140,35 @@
         "choice"
       ],
       "title": "CastTournamentStyleWrite",
+      "type": "object"
+    },
+    "stream.CastTransition": {
+      "additionalProperties": false,
+      "description": "How OBS gets from one scene to the next: two doors in the event's colour, or the community's own video.",
+      "properties": {
+        "asset_id": {
+          "anyOf": [
+            {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asset Id"
+        },
+        "switch_ms": {
+          "default": 750,
+          "maximum": 10000,
+          "minimum": 0,
+          "title": "Switch Ms",
+          "type": "integer"
+        }
+      },
+      "title": "CastTransition",
       "type": "object"
     },
     "stream.CastUpdate": {

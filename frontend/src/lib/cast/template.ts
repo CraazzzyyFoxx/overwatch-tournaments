@@ -173,12 +173,14 @@ const PAUSE: CastScene = {
 };
 
 const AUTO_COLORS = { a: null, b: null, event: null };
+const LOGO_DOORS = { asset_id: null, switch_ms: 750 };
 
 /** What a community without a style of its own broadcasts, and the sample new styles start from. */
 export const TEMPLATE_DOCUMENT: CastStyleDocument = {
   version: 1,
   colors: AUTO_COLORS,
   motion: true,
+  transition: LOGO_DOORS,
   scenes: {
     match: MATCH,
     rosters: ROSTERS,
@@ -191,11 +193,17 @@ export const TEMPLATE_DOCUMENT: CastStyleDocument = {
 };
 
 /** A stored style with what it was saved without: a scene added since then wears the platform's own look. */
-export function completeDocument({ motion = true, scenes, ...document }: StoredCastStyleDocument): CastStyleDocument {
+export function completeDocument({
+  motion = true,
+  transition = LOGO_DOORS,
+  scenes,
+  ...document
+}: StoredCastStyleDocument): CastStyleDocument {
   const { result, draft } = TEMPLATE_DOCUMENT.scenes;
   return {
     ...document,
     motion,
+    transition,
     scenes: { ...scenes, result: scenes.result ?? result, draft: scenes.draft ?? draft }
   };
 }
@@ -206,6 +214,7 @@ export const BLANK_DOCUMENT: CastStyleDocument = {
   version: 1,
   colors: AUTO_COLORS,
   motion: true,
+  transition: LOGO_DOORS,
   scenes: {
     match: blank(null),
     rosters: blank("event-plate"),
