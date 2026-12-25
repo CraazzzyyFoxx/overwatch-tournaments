@@ -45,6 +45,7 @@ export type EditorAction =
       group?: string;
     }
   | { type: "colors"; colors: Partial<CastColors>; group?: string }
+  | { type: "motion"; motion: boolean }
   /** Ends the step in progress: the mouse went up, the field lost focus. */
   | { type: "seal" }
   | { type: "undo" }
@@ -129,6 +130,8 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
         { ...state.document, colors: { ...state.document.colors, ...action.colors } },
         action.group ?? null
       );
+    case "motion":
+      return commit(state, { ...state.document, motion: action.motion }, null);
     case "seal":
       return state.group === null ? state : { ...state, group: null };
     case "undo": {

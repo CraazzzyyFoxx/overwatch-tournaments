@@ -47,6 +47,12 @@ const state = (revision: number, overrides: Partial<CastState> = {}): CastState 
   pause_until: null,
   swapped: false,
   marks: [],
+  lobby: null,
+  next_lobby: null,
+  wait_until: null,
+  caster_hosts: false,
+  banner: null,
+  replay_command: 0,
   style_id: null,
   style_revision: null,
   server_time: at(0),
@@ -56,10 +62,11 @@ const state = (revision: number, overrides: Partial<CastState> = {}): CastState 
 let client: QueryClient;
 let root: Root;
 const onCommand = vi.fn();
+const onReplay = vi.fn();
 const seen = { state: undefined as ReceivedCastState | undefined, style: null as CastSceneStyle | null };
 
 function Live() {
-  const { data } = useCastState(5, { onCommand });
+  const { data } = useCastState(5, { onCommand, onReplay });
   return <output ref={() => void Object.assign(seen, { state: data })} />;
 }
 function Styled() {
@@ -92,6 +99,7 @@ function pending<T>(mock: ReturnType<typeof vi.fn>) {
 
 beforeEach(() => {
   onCommand.mockReset();
+  onReplay.mockReset();
   api.getState.mockReset();
   api.getCurrentStyle.mockReset();
   Object.assign(seen, { state: undefined, style: null });
@@ -145,6 +153,44 @@ describe("scene commands", () => {
     // The next real press still works.
     await publish(state(10, command(9, 301, 301)));
     expect(onCommand).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("replay commands", () => {
+  const replay = (revision: number, number: number, seenAt: number) =>
+    state(revision, { replay_command: number, server_time: at(seenAt) });
+
+  it("runs each request once, however long nothing had happened before it", async () => {
+    api.getState.mockResolvedValue(replay(4, 2, 0));
+    await mount(<Live />);
+    expect(onReplay).not.toHaveBeenCalled();
+    await publish(replay(5, 3, 45));
+    await publish(replay(5, 3, 45));
+    expect(onReplay).toHaveBeenCalledTimes(1);
+    await publish(replay(6, 4, 47));
+    await publish(replay(7, 4, 49));
+    expect(onReplay).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not run what the first news of the state brings, a read or an event", async () => {
+    const answer = pending<CastState>(api.getState);
+    await mount(<Live />);
+    await publish(replay(5, 3, 1));
+    await answer(replay(5, 3, 2));
+    expect(onReplay).not.toHaveBeenCalled();
+  });
+
+  it("runs one a break in the line held back for seconds, and not one that may be older", async () => {
+    api.getState.mockResolvedValue(replay(4, 2, 0));
+    await mount(<Live />);
+    api.getState.mockResolvedValue(replay(6, 3, 9));
+    act(() => api.confirm());
+    await flush();
+    expect(onReplay).toHaveBeenCalledTimes(1);
+
+    // An unrelated change after a long break: the request in it is of nobody knows when.
+    await publish(replay(9, 4, 300));
+    expect(onReplay).toHaveBeenCalledTimes(1);
   });
 });
 

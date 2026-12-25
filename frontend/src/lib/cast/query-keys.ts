@@ -11,9 +11,9 @@ export const castQueryKeys = {
   pinnedStyle: (workspaceId: KeyPart, tournamentId: KeyPart) =>
     ["cast", workspaceId, "pinned-style", tournamentId] as const,
   obs: (workspaceId: KeyPart) => ["cast", workspaceId, "obs"] as const,
-  /** Whom the teams invite, as the panel's own read brings it. */
-  inviteTag: (workspaceId: KeyPart) => ["cast", workspaceId, "invite-tag"] as const,
-  /** The same for one player of that match: nobody who signs in after him may find it here. */
+  /** What only the panel may know, as its own read brings it. */
+  crew: (workspaceId: KeyPart) => ["cast", workspaceId, "crew"] as const,
+  /** Whom the teams invite, for one player of that match: nobody who signs in after him may find it here. */
   invite: (workspaceId: KeyPart, encounterId: KeyPart, viewerId: KeyPart) =>
     ["cast", workspaceId, "invite", encounterId, viewerId] as const,
   /** One player's most played characters in the community. */

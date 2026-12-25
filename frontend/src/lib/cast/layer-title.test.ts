@@ -4,7 +4,8 @@ import en from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
 import { dataLayersByScene, layerTitle, type LayerWords } from "@/lib/cast/layer-title";
 import { CAST_PLACEHOLDERS } from "@/lib/cast/placeholders";
-import { BLANK_DOCUMENT, createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
+import { BLANK_DOCUMENT } from "@/lib/cast/template";
 import type { CastAsset } from "@/types/cast.types";
 
 const file = { id: 4, kind: "image", name: "Frame.png" } as CastAsset;

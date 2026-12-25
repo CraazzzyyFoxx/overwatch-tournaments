@@ -1,7 +1,14 @@
 import { DATA_SOURCES, DATA_TEXTS, type DataKey } from "@/lib/cast/layer-title";
 import { CAST_WIDTH } from "@/lib/cast/scenes";
-import { createLayer } from "@/lib/cast/template";
-import type { CastAsset, CastLayer, CastSide, CastTextLayer } from "@/types/cast.types";
+import { createLayer, place } from "@/lib/cast/layer-factory";
+import { createBanner } from "@/lib/cast/template";
+import type {
+  CastAsset,
+  CastLayer,
+  CastSceneKey,
+  CastSide,
+  CastTextLayer
+} from "@/types/cast.types";
 import { newLayerId } from "./layer-ids";
 
 /** What «Data» offers, in the order of the menu. The words are `cast.layers.data.<key>`. */
@@ -29,7 +36,24 @@ export const DATA_GROUPS = [
     key: "tournament",
     items: ["tournament_name", "bracket", "cover", "tournament_logo", "community_logo", "sponsors"]
   },
-  { key: "other", items: ["timer", "next_match", "shape"] }
+  {
+    key: "result",
+    items: ["winner", "result_title", "result_score", "result", "mvp", "result_map"]
+  },
+  {
+    key: "draft",
+    items: [
+      "draft_title",
+      "draft_player",
+      "draft_turn",
+      "draft_timer",
+      "picks",
+      "pick_hero_1",
+      "pick_hero_2",
+      "pick_role"
+    ]
+  },
+  { key: "other", items: ["timer", "next_match", "banner", "shape"] }
 ] as const satisfies readonly { key: string; items: readonly DataKey[] }[];
 
 const MARGIN = 80;
@@ -39,8 +63,12 @@ const onSide = (side: CastSide, w: number) => ({
   x: side === "a" ? MARGIN : CAST_WIDTH - MARGIN - w
 });
 
-/** A layer of the right kind, big enough to see and close to where such a thing usually stands. */
-export function createDataLayer(key: DataKey): CastLayer {
+/**
+ * A layer of the right kind, big enough to see and close to where such a thing
+ * usually stands. The parts of “Results” and “Draft” stand side by side as on
+ * the platform's own scenes, so several added in a row do not cover each other.
+ */
+export function createDataLayer(key: DataKey, scene: CastSceneKey): CastLayer {
   const id = newLayerId(key.replaceAll("_", "-"));
   const text = (
     value: string,
@@ -85,6 +113,36 @@ export function createDataLayer(key: DataKey): CastLayer {
         { w: 1200, h: 90 },
         { size: 64, weight: 900, color: "event", align: "center" }
       );
+    case "result_title":
+      return text(DATA_TEXTS[key], place([60, 50, 780, 56]), {
+        size: 40,
+        weight: 600,
+        color: "focus-body"
+      });
+    case "winner":
+      return text(DATA_TEXTS[key], place([60, 110, 780, 130]), {
+        size: 110,
+        weight: 900,
+        color: "focus"
+      });
+    case "result_score":
+      return text(DATA_TEXTS[key], place([60, 240, 780, 220]), {
+        size: 180,
+        weight: 900,
+        color: "focus"
+      });
+    case "draft_player":
+      return text(DATA_TEXTS[key], place([60, 680, 1080, 170]), {
+        size: 140,
+        weight: 900,
+        color: "focus"
+      });
+    case "draft_title":
+      return text(DATA_TEXTS[key], place([1260, 60, 600, 56]), { size: 40, weight: 900 });
+    case "draft_turn":
+      return text(DATA_TEXTS[key], place([1260, 780, 600, 50]), { size: 34 });
+    case "draft_timer":
+      return text(DATA_TEXTS[key], place([1260, 840, 600, 170]), { size: 140, weight: 900 });
     case "timer":
       return text(
         DATA_TEXTS[key],
@@ -114,6 +172,8 @@ export function createDataLayer(key: DataKey): CastLayer {
     case "tournament_logo":
     case "community_logo":
       return createLayer("picture", { id, source: key, fit: "contain", w: 200, h: 200 });
+    case "result_map":
+      return createLayer("picture", { id, source: key, ...place([0, 0, 900, 590]) });
     case "map_picture":
     case "cover":
       return createLayer("picture", { id, source: DATA_SOURCES[key], w: 960, h: 540 });
@@ -128,6 +188,20 @@ export function createDataLayer(key: DataKey): CastLayer {
       const layer = createLayer("roster", { id, side, captain_color: side, ...onSide(side, 760) });
       return { ...layer, style: { ...layer.style, color: `${side}-body` } };
     }
+    case "pick_hero_1":
+      return createLayer("picture", { id, source: key, ...place([0, 0, 600, 640]) });
+    case "pick_hero_2":
+      return createLayer("picture", { id, source: key, ...place([600, 0, 600, 640]) });
+    case "pick_role":
+      return createLayer("picture", { id, source: key, fit: "contain", ...place([60, 884, 60, 60]) });
+    case "result":
+      return createLayer(key, { id, ...place([900, 60, 960, 960]) });
+    case "mvp":
+      return createLayer(key, { id, ...place([60, 600, 780, 420]) });
+    case "picks":
+      return createLayer(key, { id, ...place([1260, 190, 600, 520]) });
+    case "banner":
+      return createBanner(id, scene);
     case "series":
     case "board":
     case "bracket":

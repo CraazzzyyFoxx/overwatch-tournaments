@@ -4,6 +4,8 @@ import type { BracketRoundLabelFormatter } from "@/hooks/useBracketRoundLabel";
 import type { BracketMatch } from "@/lib/bracket/view";
 import { castColorsClash } from "@/lib/cast/palette";
 import type { CastTranslator } from "@/lib/cast/placeholders";
+import { sampleDraft } from "@/lib/cast/sample-draft";
+import { sampleResult } from "@/lib/cast/sample-result";
 import type { CastGame, CastHero } from "@/lib/cast/series";
 import { characterClass } from "@/lib/catalog/attrs";
 import { getTierForRank } from "@/lib/divisions/grid";
@@ -134,6 +136,26 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
   const cover = games[4].mapUrl;
   const turnText = t("turn", { action: "hero_ban", team: teams.a.name });
   const lastBan = games[4].bans.b.at(0);
+  const match: NonNullable<CastData["match"]> = {
+    encounterId: ON_AIR_ID,
+    upNext: false,
+    round,
+    bestOf: 5,
+    teams,
+    score: { a: 2, b: 2 },
+    games,
+    turn: {
+      side: "a",
+      sides: ["a"],
+      kind: "hero",
+      text: turnText,
+      deadline: new Date(until).toISOString()
+    },
+    actions: {
+      a: turnText,
+      b: lastBan ? t("last", { action: "ban", team: teams.b.name, item: lastBan.name }) : null
+    }
+  };
   return {
     workspace: {
       id: workspace?.id ?? 0,
@@ -149,26 +171,7 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
       sponsors: []
     },
     stage: t("sample.stage"),
-    match: {
-      encounterId: ON_AIR_ID,
-      upNext: false,
-      round,
-      bestOf: 5,
-      teams,
-      score: { a: 2, b: 2 },
-      games,
-      turn: {
-        side: "a",
-        sides: ["a"],
-        kind: "hero",
-        text: turnText,
-        deadline: new Date(until).toISOString()
-      },
-      actions: {
-        a: turnText,
-        b: lastBan ? t("last", { action: "ban", team: teams.b.name, item: lastBan.name }) : null
-      }
-    },
+    match,
     next: { round, bestOf: 5, teams: { a: { name: TEAMS[2], logoUrl: null }, b: { name: TEAMS[4], logoUrl: null } } },
     bracket: {
       air: { encounterId: ON_AIR_ID, nextEncounterId: null },
@@ -176,6 +179,8 @@ export function buildSampleCastData({ workspace, maps, heroes, metadata, grid, u
       layout,
       groups: []
     },
+    result: sampleResult(match, t),
+    draft: sampleDraft(match, until, t),
     pauseUntil: until
   };
 }

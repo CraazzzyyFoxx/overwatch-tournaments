@@ -9,7 +9,8 @@ import type { CastSource } from "@/hooks/cast/useCastData";
 import ru from "@/i18n/messages/ru.json";
 import { ApiError } from "@/lib/api/error";
 import type { CastPageQuery, Size } from "@/lib/cast/layer-page";
-import { BLANK_DOCUMENT, createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
+import { BLANK_DOCUMENT } from "@/lib/cast/template";
 import type { CastLayer, CastScene, CastSceneKey, CastState } from "@/types/cast.types";
 
 import { SceneScreen } from "./SceneScreen";
@@ -22,6 +23,7 @@ const page = vi.hoisted(() => ({
   getCurrentStyle: vi.fn(),
   reportObs: vi.fn(() => () => undefined),
   switchObsScene: vi.fn(),
+  saveObsReplay: vi.fn(),
   source: null as unknown,
   drawn: null as unknown,
   match: true
@@ -38,7 +40,13 @@ vi.mock("@/services/realtime.service", () => ({
 vi.mock("@/services/cast.service", () => ({
   default: { getState: page.getState, getCurrentStyle: page.getCurrentStyle, reportObs: vi.fn() }
 }));
-vi.mock("@/lib/cast/obs", () => ({ reportObs: page.reportObs, switchObsScene: page.switchObsScene }));
+vi.mock("@/lib/cast/obs", () => ({
+  reportObs: page.reportObs,
+  switchObsScene: page.switchObsScene,
+  saveObsReplay: page.saveObsReplay
+}));
+// It reads the hero catalog, and has tests of its own.
+vi.mock("@/hooks/cast/useCastBanner", () => ({ useCastBanner: () => null }));
 // The renderer and its reads have tests of their own; here it matters what they are asked for.
 vi.mock("@/hooks/cast/useCastData", async (original) => ({
   ...(await original<object>()),
@@ -67,6 +75,12 @@ const state = (overrides: Partial<CastState> = {}): CastState => ({
   pause_until: null,
   swapped: false,
   marks: [{ position: 1, team_id: 11 }],
+  lobby: null,
+  next_lobby: null,
+  wait_until: null,
+  caster_hosts: false,
+  banner: null,
+  replay_command: 0,
   style_id: 3,
   style_revision: 1,
   server_time: new Date().toISOString(),
@@ -98,7 +112,12 @@ let root: Root;
 const drawn = () => page.drawn as { scene: CastScene; size?: Size } | null;
 const source = () => page.source as CastSource;
 const isDrawn = () => host.querySelector("[data-scene]") !== null;
-const flush = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+/** One read starts the next: in rounds, so that a busy machine does not cut them short. */
+async function flush() {
+  for (let round = 0; round < 5; round += 1) {
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
+  }
+}
 
 async function open(view: Partial<CastPageQuery> = {}, scene: CastSceneKey = "bracket") {
   act(() =>
@@ -119,6 +138,7 @@ beforeEach(() => {
   page.getCurrentStyle.mockReset().mockResolvedValue(style(3));
   page.reportObs.mockClear();
   page.switchObsScene.mockClear();
+  page.saveObsReplay.mockClear();
   Object.assign(window, { obsstudio: {} });
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(1000);
   vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(600);
@@ -138,7 +158,7 @@ const press = () =>
     const now = new Date().toISOString();
     page.event({
       event_type: "cast.updated",
-      data: state({ revision: 2, scene: "pause", scene_command: 1, scene_at: now, server_time: now })
+      data: state({ revision: 2, scene: "pause", scene_command: 1, scene_at: now, replay_command: 1, server_time: now })
     });
   });
 
@@ -150,6 +170,7 @@ describe("a whole scene", () => {
     expect(page.reportObs).toHaveBeenCalledTimes(1);
     press();
     expect(page.switchObsScene).toHaveBeenCalledWith(window.obsstudio, "pause");
+    expect(page.saveObsReplay).toHaveBeenCalledTimes(1);
   });
 
   it("says nothing without a match when it is about one", async () => {
@@ -189,6 +210,7 @@ describe("one layer", () => {
     press();
     expect(page.reportObs).not.toHaveBeenCalled();
     expect(page.switchObsScene).not.toHaveBeenCalled();
+    expect(page.saveObsReplay).not.toHaveBeenCalled();
     expect(host.querySelector<HTMLElement>("[data-scene]")?.closest<HTMLElement>('[style*="fixed"]')?.style.overflowX).toBe("hidden");
   });
 

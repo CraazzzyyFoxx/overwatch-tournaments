@@ -2,7 +2,8 @@
 import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-import { TEMPLATE_DOCUMENT, createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
+import { TEMPLATE_DOCUMENT } from "@/lib/cast/template";
 import type { CastData } from "@/hooks/cast/useCastData";
 import { mount, unmount } from "./__fixtures__/dom";
 
@@ -12,7 +13,10 @@ import { EditorCanvas } from "./EditorCanvas";
 
 const onPlace = vi.fn();
 const onDragEnd = vi.fn();
+const onSelect = vi.fn();
 const plate = createLayer("shape", { id: "plate", x: 100, y: 100, w: 200, h: 200 });
+const banner = createLayer("banner", { id: "banner", x: 300, y: 100, w: 400, h: 200 });
+const under = createLayer("shape", { id: "under", x: 300, y: 100, w: 400, h: 200 });
 
 beforeEach(async () => {
   vi.clearAllMocks();
@@ -31,7 +35,10 @@ beforeEach(async () => {
     <EditorCanvas
       document={{
         ...TEMPLATE_DOCUMENT,
-        scenes: { ...TEMPLATE_DOCUMENT.scenes, match: { background: null, layers: [plate] } }
+        scenes: {
+          ...TEMPLATE_DOCUMENT.scenes,
+          match: { background: null, layers: [plate, under, banner] }
+        }
       }}
       scene="match"
       assets={[]}
@@ -39,7 +46,7 @@ beforeEach(async () => {
       mapUrl={null}
       showHud={false}
       selectedId="plate"
-      onSelect={vi.fn()}
+      onSelect={onSelect}
       onPlace={onPlace}
       onDragEnd={onDragEnd}
     />
@@ -85,4 +92,9 @@ it("lets go when the browser takes the pointer away", async () => {
   expect(onDragEnd).toHaveBeenCalledOnce();
   await pointer("pointermove", 1, 400);
   expect(onPlace).toHaveBeenCalledOnce();
+});
+
+it("takes the layer one sees, not the empty plate over it", async () => {
+  await pointer("pointerdown", 1, 400);
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith("under");
 });

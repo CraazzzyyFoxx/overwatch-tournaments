@@ -243,6 +243,25 @@ export type PregameSlot = "pregameCharacterBans";
 export type AdminSlot = "nativeRankEditor";
 export type AnalyticsSlot = "analytics";
 
+export type CastStat = "eliminations" | "deaths" | "damage" | "healing";
+
+/** The players of one finished map, as a broadcast tells them: each team in the order of the match page. */
+export interface CastMapPlayers {
+  columns: CastStat[];
+  players: {
+    id: number;
+    /** The participation (`EncounterTeam.id`) he played for. */
+    encounterTeamId: number;
+    name: string;
+    /** The hero he spent the most of the map on. */
+    heroUrl: string | null;
+    /** The site's own best player of the map. */
+    best: boolean;
+    /** A stat the log says nothing about is absent. */
+    values: Partial<Record<CastStat, number>>;
+  }[];
+}
+
 /** One module's lazy renderers for the slots of family `S`. */
 export interface DisciplineUI<S extends DisciplineSlot = DisciplineSlot> {
   code: string;

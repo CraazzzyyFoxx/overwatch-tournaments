@@ -5,16 +5,20 @@ import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tans
 import { useTranslations } from "next-intl";
 
 import { buildLayout, type BracketLayout } from "@/components/bracket/layout";
+import { activePlayers, encounterQuery, heroCardQuery, inTime, MINUTE, ON_AIR, settled } from "@/hooks/cast/reads";
+import { useCastDraft } from "@/hooks/cast/useCastDraft";
+import { useCastResult } from "@/hooks/cast/useCastResult";
+import type { ReceivedCastState } from "@/hooks/cast/useCastState";
 import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
-import type { ReceivedCastState } from "@/hooks/cast/useCastState";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { isNotFoundError } from "@/lib/api/error";
 import { BRACKET_STAGE_TYPES, GROUP_STAGE_TYPES } from "@/lib/bracket/projection";
 import { UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
 import { bracketRoundShape } from "@/lib/bracket/view";
+import type { CastDraft } from "@/lib/cast/draft";
 import { castQueryKeys } from "@/lib/cast/query-keys";
+import { decidesTournament, type CastResult } from "@/lib/cast/result";
 import { buildSampleCastData } from "@/lib/cast/sample";
 import { buildCastSeries, castSeats, shownCastGame, withLatestResult, type CastGame } from "@/lib/cast/series";
 import { shownGroups } from "@/lib/cast/table";
@@ -35,7 +39,6 @@ import disciplineService from "@/services/discipline.service";
 import encounterService from "@/services/encounter.service";
 import pickBanService from "@/services/pickBan.service";
 import tournamentService from "@/services/tournament.service";
-import userService from "@/services/user.service";
 import workspaceService from "@/services/workspace.service";
 import type { CastMark, CastScene, CastSide } from "@/types/cast.types";
 import type { CatalogEntityRead } from "@/types/catalog.types";
@@ -141,6 +144,10 @@ export interface CastData {
     teams: Record<CastSide, { name: string; logoUrl: string | null }>;
   } | null;
   bracket: CastBracketData | null;
+  /** How the last map, the series or the whole tournament ended; `null` before the first map is over. */
+  result: CastResult | null;
+  /** `null` for a tournament without a draft. */
+  draft: CastDraft | null;
   /** Milliseconds, already in this computer's clock. */
   pauseUntil: number | null;
 }
@@ -179,12 +186,15 @@ export function castSourceOf(state: ReceivedCastState): CastSource {
  * The reads only some layers draw. `series`: the pick/ban rooms (picked maps,
  * bans, whose turn). `rosters`: every player's heroes and the role dictionary.
  * `bracket`: the stage's matches or table. `next`: the match after this one.
+ * `result`: the players of the last map. `draft`: the tournament's draft.
  */
-export type CastNeed = "series" | "rosters" | "bracket" | "next";
-export const ALL_CAST_NEEDS: readonly CastNeed[] = ["series", "rosters", "bracket", "next"];
+export type CastNeed = "series" | "rosters" | "bracket" | "next" | "result" | "draft";
+export const ALL_CAST_NEEDS: readonly CastNeed[] = ["series", "rosters", "bracket", "next", "result", "draft"];
 
 const SERIES_TEXT = /\{(map|map_number|mode|score_[ab]|turn(_time)?(_[ab])?|last_[ab])\}/;
 const NEXT_TEXT = /\{next_/;
+const RESULT_TEXT = /\{(winner|result_[a-z]+)\}/;
+const DRAFT_TEXT = /\{draft_/;
 
 /** What a scene has to read to draw its visible layers. */
 export function castNeeds(scene: CastScene): readonly CastNeed[] {
@@ -194,44 +204,30 @@ export function castNeeds(scene: CastScene): readonly CastNeed[] {
     if (layer.type === "text") {
       if (SERIES_TEXT.test(layer.text)) needs.add("series");
       if (NEXT_TEXT.test(layer.text)) needs.add("next");
+      if (RESULT_TEXT.test(layer.text)) needs.add("result");
+      if (DRAFT_TEXT.test(layer.text)) needs.add("draft");
     } else if (layer.type === "bans" || layer.type === "series" || layer.type === "board") needs.add("series");
     else if (layer.type === "picture" && layer.source === "map") needs.add("series");
     else if (layer.type === "roster") needs.add("rosters");
     else if (layer.type === "bracket") needs.add("bracket");
+    // After the final it is the champion's roster with its heroes.
+    else if (layer.type === "result") needs.add("result").add("rosters");
+    else if (layer.type === "mvp") needs.add("result");
+    else if (layer.type === "picture" && layer.source === "result_map") needs.add("result");
+    else if (layer.type === "picks") needs.add("draft");
+    else if (layer.type === "picture" && layer.source.startsWith("pick_")) needs.add("draft");
   }
+  // The maps of the series and their pictures are what a result is told with.
+  if (needs.has("result")) needs.add("series");
   return ALL_CAST_NEEDS.filter((need) => needs.has(need));
 }
 
 // ── reading it ──────────────────────────────────────────────────────────────
 
-const MINUTE = 60_000;
-/** A connection that hangs is a failure too: the browser itself would wait for minutes. */
-const READ_TIMEOUT_MS = 15_000;
 const HEROES_SHOWN = 3;
-
-function inTime<T>(read: () => Promise<T>): () => Promise<T> {
-  return () =>
-    new Promise<T>((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error("The read took too long")), READ_TIMEOUT_MS);
-      read()
-        .then(resolve, reject)
-        .finally(() => clearTimeout(timer));
-    });
-}
-
-/** Nobody watches a broadcast page to press "retry", and a toast on air is worse than any stale number. */
-const ON_AIR = {
-  retry: (_: number, error: unknown) => !isNotFoundError(error),
-  retryDelay: (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000),
-  meta: { suppressErrorToast: true }
-};
 
 /** An older page may hear of a resource it does not know. */
 const isResource = (name: string): name is RealtimeResource => name in RESOURCE_QUERY_KEYS;
-
-/** Read, or tried at least once: a picture may be drawn without it. */
-const settled = (query: Pick<UseQueryResult, "data" | "failureCount" | "isError">) =>
-  query.data !== undefined || query.failureCount > 0 || query.isError;
 
 const isOpenRoom = (state: PickBanState | undefined) =>
   state?.session != null && !state.is_complete && state.session.paused_at == null;
@@ -252,25 +248,6 @@ function roomQuery(kind: PickBanKind, encounterId: number | null, enabled: boole
   };
 }
 
-function encounterQuery(encounterId: number | null) {
-  return {
-    ...ON_AIR,
-    queryKey: encounterQueryKeys.detail(encounterId),
-    queryFn: inTime(() => encounterService.getEncounter(encounterId!)),
-    enabled: encounterId !== null,
-    refetchInterval: MINUTE / 2
-  };
-}
-
-function heroCardQuery(workspaceId: number, discipline: string, userId: number) {
-  return {
-    ...ON_AIR,
-    queryKey: castQueryKeys.characters(workspaceId, discipline, userId),
-    queryFn: inTime(async () => ({ userId, card: await userService.getDraftCard(userId, discipline, workspaceId) })),
-    staleTime: 30 * MINUTE
-  };
-}
-
 type HeroCards = Record<number, { url: string | null; color: string | null }[]>;
 
 /** Module-level: `useQueries` re-runs an inline `combine` on every render. */
@@ -288,13 +265,6 @@ function combineCards(results: UseQueryResult<{ userId: number; card: UserDraftC
 
 const byId = (page: { results: CatalogEntityRead[] } | undefined) =>
   new Map((page?.results ?? []).map((entity) => [entity.id, entity]));
-
-/** The players on the field: whoever was replaced has left it. */
-function activePlayers(seat: EncounterTeam) {
-  const players = seat.team?.players ?? [];
-  const replaced = new Set(players.flatMap((player) => (player.is_substitution ? (player.related_player_id ?? []) : [])));
-  return players.filter((player) => !replaced.has(player.id));
-}
 
 function toTeam(
   seat: EncounterTeam,
@@ -376,14 +346,16 @@ export function useCastData(
   needs: readonly CastNeed[] = ALL_CAST_NEEDS
 ): { data: CastData | null } {
   const { workspaceId, tournamentId, encounterId, upNext = false, swapped, marks, pauseUntil, clockOffset = 0 } = source;
-  const [needSeries, needRosters, needBracket, needNext] = ALL_CAST_NEEDS.map((need) => needs.includes(need));
+  const [needSeries, needRosters, needBracket, needNext, needResult, needDraft] = ALL_CAST_NEEDS.map((need) =>
+    needs.includes(need)
+  );
   // Neither read nor waited for by a scene that does not name it: a slow read of it must not hold the score back.
   const chosenNextId = source.nextEncounterId;
   const nextEncounterId = needNext ? chosenNextId : null;
   const t = useTranslations("cast.render");
   const tBracket = useTranslations("bracket");
   const groupWord = useTranslations("common")("group");
-  const roundLabel = useBracketRoundLabel();
+  const roundLabel = useBracketRoundLabel({ spoken: true });
   // Over the tree itself the upper rounds are a row of columns and need no "UB", as on the site.
   const columnLabel = useBracketRoundLabel({ bareUpper: true });
   const queryClient = useQueryClient();
@@ -516,7 +488,11 @@ export function useCastData(
     for (const queryKey of resourceQueryKeys(resources, tournamentId!, { workspaceId })) {
       void readAfresh(queryClient, queryKey);
     }
-    if (resources.includes("tournament.encounters") || resources.includes("tournament.structure")) refreshMatches();
+    if (resources.includes("tournament.encounters") || resources.includes("tournament.structure")) {
+      refreshMatches();
+      // The champion waits for the last of these to end.
+      if (needResult) void readAfresh(queryClient, castQueryKeys.rounds(workspaceId, tournamentId));
+    }
   };
   // After a (re)connect whatever happened before it is unknown, to a read already on its way too.
   useRealtimeTopic<{ resources?: string[] }>(
@@ -553,7 +529,7 @@ export function useCastData(
     (!encounters.isEnabled || settled(encounters)) &&
     (!hasTable || settled(standings));
 
-  const fresh = useMemo((): CastData | null => {
+  const drawn = useMemo((): Omit<CastData, "result" | "draft"> | null => {
     if (!complete || !workspace) return null;
 
     const stageMatches = (id: number | null) => (encounters.data?.results ?? []).filter((match) => match.stage_id === id);
@@ -717,6 +693,27 @@ export function useCastData(
     t,
     tBracket
   ]);
+
+  const { result, settled: resultSettled } = useCastResult({
+    enabled: needResult,
+    encounter,
+    match: drawn?.match ?? null
+  });
+  const { draft, settled: draftSettled } = useCastDraft({
+    enabled: needDraft,
+    workspaceId,
+    tournamentId,
+    clockOffset
+  });
+  const fresh = useMemo((): CastData | null => {
+    if (!drawn || !resultSettled || !draftSettled) return null;
+    const winner = result?.kind === "series" && result.winner ? drawn.match?.teams[result.winner] : undefined;
+    const champion =
+      encounter !== undefined &&
+      winner !== undefined &&
+      decidesTournament(encounter, winner.id, tournament?.stages ?? [], encounters.data?.results ?? []);
+    return { ...drawn, result: result && champion ? { ...result, kind: "champion" } : result, draft };
+  }, [drawn, result, resultSettled, draft, draftSettled, encounter, tournament, encounters.data]);
 
   const [last, setLast] = useState(fresh);
   if (fresh !== null && fresh !== last) setLast(fresh);

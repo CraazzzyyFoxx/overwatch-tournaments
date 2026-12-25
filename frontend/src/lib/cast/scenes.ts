@@ -9,7 +9,9 @@ export const CAST_SCENE_KEYS = [
   "match",
   "rosters",
   "bans",
+  "result",
   "bracket",
+  "draft",
   "pause"
 ] as const satisfies readonly CastSceneKey[];
 
@@ -27,14 +29,18 @@ export const OBS_SCENE_NAMES: Record<"ru" | "en", Record<CastSceneKey, string>> 
     match: "Kacheli Матч",
     rosters: "Kacheli Составы",
     bans: "Kacheli Карты и баны",
+    result: "Kacheli Итоги",
     bracket: "Kacheli Сетка",
+    draft: "Kacheli Драфт",
     pause: "Kacheli Пауза"
   },
   en: {
     match: "Kacheli Match",
     rosters: "Kacheli Rosters",
     bans: "Kacheli Maps and bans",
+    result: "Kacheli Results",
     bracket: "Kacheli Bracket",
+    draft: "Kacheli Draft",
     pause: "Kacheli Break"
   }
 };

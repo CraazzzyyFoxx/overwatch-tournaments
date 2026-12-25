@@ -1,10 +1,18 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode
+} from "react";
 import { useTranslations } from "next-intl";
 
 import { CastSceneView } from "@/components/cast/CastSceneView";
 import Image from "@/components/ui/image";
+import type { CastPlate } from "@/hooks/cast/useCastBanner";
 import type { CastData } from "@/hooks/cast/useCastData";
 import { CAST_HEIGHT, CAST_WIDTH } from "@/lib/cast/scenes";
 import { cn } from "@/lib/utils";
@@ -107,6 +115,23 @@ export function EditorCanvas({
 
   const scene = document.scenes[sceneKey];
   const selected = scene.layers.find((layer) => layer.id === selectedId);
+  const showPlate = selected?.type === "banner";
+  const team = data.match?.teams.a;
+  // On air the plate is there for a few seconds; here for as long as somebody works on it.
+  const plate = useMemo(
+    (): CastPlate | null =>
+      showPlate
+        ? {
+            id: 0,
+            title: t("plate.title", { team: team?.name ?? t("plate.team") }),
+            detail: t("plate.detail"),
+            teamId: team?.teamId ?? null,
+            heroUrl: team?.captainHeroUrl ?? null,
+            until: Infinity
+          }
+        : null,
+    [showPlate, team, t]
+  );
 
   useLayoutEffect(() => {
     const frame = frameRef.current;
@@ -127,7 +152,9 @@ export function EditorCanvas({
   const begin = (event: PointerEvent, handle: Handle | null) => {
     if (event.button !== 0 || dragRef.current) return;
     const from = point(event);
-    const top = hitTest(scene.layers, from.x, from.y);
+    // An empty plate lies unseen over other layers: it is picked in the list, not hit by accident.
+    const seen = scene.layers.filter((layer) => layer.type !== "banner" || layer === selected);
+    const top = hitTest(seen, from.x, from.y);
     // A layer picked in the list is dragged even from under another one; a plain click still takes the top one.
     const held =
       selected && !selected.locked && (handle || contains(selected, from.x, from.y))
@@ -212,7 +239,14 @@ export function EditorCanvas({
                     />
                   ))
                 : null}
-              <CastSceneView scene={scene} document={document} assets={assets} data={data} />
+              <CastSceneView
+                scene={scene}
+                document={document}
+                assets={assets}
+                data={data}
+                plate={plate}
+                still
+              />
             </div>
           </div>
           {guides.map(({ axis, at }) => (
@@ -261,7 +295,7 @@ export function EditorCanvas({
           ) : null}
         </div>
         <div className="flex justify-between gap-4 text-caption text-[color:var(--aqt-fg-muted)]">
-          <div>{note ?? (showHud ? t("canvas.hudNote") : null)}</div>
+          <div>{note ?? (showPlate ? t("plate.note") : showHud ? t("canvas.hudNote") : null)}</div>
           <p className="aqt-tnum shrink-0">
             {t("canvas.size", {
               width: String(CAST_WIDTH),
