@@ -28,9 +28,11 @@ DOCS: dict[str, dict] = {
         "description": (
             "Permission: public. What the community's OBS scenes show right now: the tournament, the match on air "
             "and the next one, the scene last asked for, the break, the sides, the maps the caster scored and the "
-            "style. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was "
-            "chosen. An unknown or switched-off community is a 404. Every change is also sent whole as "
-            "`cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision."
+            "style. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` "
+            "passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has "
+            "run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off "
+            "community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic "
+            "`workspace:{id}:cast`; keep the state with the highest revision."
         ),
     },
     "rpc.stream.cast_obs": {
@@ -46,8 +48,16 @@ DOCS: dict[str, dict] = {
     "rpc.stream.cast_control": {
         "summary": "Get the caster's panel",
         "description": (
-            "Permission: workspace `cast.control`. The public broadcast state plus the last OBS report; `obs` is "
-            "null when no scene page has reported for 60 seconds."
+            "Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, "
+            "and the last OBS report; `obs` is null when no scene page has reported for 60 seconds."
+        ),
+    },
+    "rpc.stream.cast_invite": {
+        "summary": "Get whom to invite to the lobby",
+        "description": (
+            "Permission: a signed-in player of either team of the match (403 for anyone else). The BattleTag, or "
+            "whatever the caster typed instead, that the teams invite to their game lobby; null when he has not "
+            "said. 404 when the community's broadcast neither shows this match nor shows it next."
         ),
     },
     "rpc.stream.cast_update": {
@@ -60,7 +70,9 @@ DOCS: dict[str, dict] = {
             "`cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match "
             "notifies both teams, once per match. A map's winner must be one of the two teams on air (422 "
             "`cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never "
-            "touch the official result."
+            "touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or "
+            "they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first "
+            "match picked fills an empty `invite_tag` with the caster's own BattleTag."
         ),
     },
     "rpc.stream.tournament_vods": {

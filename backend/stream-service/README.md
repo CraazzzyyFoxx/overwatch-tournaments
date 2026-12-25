@@ -70,6 +70,7 @@ One RPC namespace, `rpc.stream.*`:
 | `rpc.stream.cast_obs` | `POST /api/v1/streams/cast/{workspace_id}/obs` | Public; the heartbeat of the scene pages. At most 30 reports per community in 10 seconds count, the rest are dropped |
 | `rpc.stream.cast_control` | `GET /api/v1/streams/cast/{workspace_id}/control` | `cast.control` on the workspace |
 | `rpc.stream.cast_update` | `PATCH /api/v1/streams/cast/{workspace_id}/control` | `cast.control` on the workspace |
+| `rpc.stream.cast_invite` | `GET /api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/invite` | A player of either team; whom they invite to the game lobby |
 | `rpc.stream.cast_current_style` | `GET /api/v1/streams/cast/{workspace_id}/style` | Public; `null` is the platform's template. `?tournament_id=` reads the style that tournament renders; a hidden or foreign one answers 404 |
 | `rpc.stream.cast_styles`, `cast_style_create`, `cast_style`, `cast_style_update`, `cast_style_delete` | `/api/v1/streams/cast/{workspace_id}/styles[/{style_id}]` | `cast.style` on the workspace |
 | `rpc.stream.cast_assets`, `cast_asset_upload`, `cast_asset_delete` | `/api/v1/streams/cast/{workspace_id}/assets[/{asset_id}]` | `cast.style` on the workspace |

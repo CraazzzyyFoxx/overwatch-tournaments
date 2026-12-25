@@ -21,6 +21,9 @@ export interface CastMark {
   team_id: number;
 }
 
+/** What the caster tells the teams of a picked match: he is in their game lobby, or they start without him. */
+export type CastLobbyState = "joined" | "released";
+
 /** Public, and the payload of `cast.updated` on `workspace:{id}:cast`. */
 export interface CastState {
   workspace_id: number;
@@ -36,6 +39,11 @@ export interface CastState {
   pause_until: string | null;
   swapped: boolean;
   marks: CastMark[];
+  /** The caster's answer to the teams on air, and to the next ones; `null`: they wait for him. `casterCall` reads it. */
+  lobby: CastLobbyState | null;
+  next_lobby: CastLobbyState | null;
+  /** When they stop waiting by themselves; for the next match it counts only while nothing is on air. */
+  wait_until: string | null;
   /** `null` is the platform's template. */
   style_id: number | null;
   style_revision: number | null;
@@ -62,6 +70,8 @@ export interface CastControl {
   state: CastState;
   /** `null` when no scene page has reported for a minute. */
   obs: CastObs | null;
+  /** Whom the teams of a picked match are told to invite. */
+  invite_tag: string | null;
 }
 
 /** One press of a panel button: only the fields that are sent change, `null` clears. */
@@ -75,6 +85,9 @@ export interface CastUpdate {
   swapped?: boolean;
   /** `team_id: null` takes the mark back. `encounter_id` is the match the caster sees: a late press answers 409. */
   mark?: { encounter_id: number; position: number; team_id: number | null };
+  /** The answer to the teams of a picked match; `state: null` takes it back. */
+  lobby?: { encounter_id: number; state: CastLobbyState | null };
+  invite_tag?: string | null;
 }
 
 /** `cast` on the tournament's streams block: what the site marks as on air. */

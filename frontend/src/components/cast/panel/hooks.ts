@@ -28,7 +28,10 @@ export function useCastObs(workspaceId: number) {
     queryFn: async () => {
       const updates = queryClient.getQueryState(queryKey)?.dataUpdateCount;
       const control = await castService.getControl(workspaceId);
-      applyCastState(queryClient, control.state);
+      // A read that started before a press must not bring back the tag that press replaced.
+      if (applyCastState(queryClient, control.state).revision === control.state.revision) {
+        queryClient.setQueryData(castQueryKeys.inviteTag(workspaceId), control.invite_tag);
+      }
       // An event that came while this read was on its way knows better than an answer given before it.
       const known = queryClient.getQueryData<CastObs | null>(queryKey) ?? null;
       const overtaken =
@@ -46,6 +49,16 @@ export function useCastObs(workspaceId: number) {
   return { obs: silent ? null : (query.data ?? null), isError: query.isError, refetch: query.refetch };
 }
 
+/** Whom the teams invite to their lobby. Not public, so no event carries it: the panel's poll brings it. */
+export function useInviteTag(workspaceId: number): string | null {
+  const { data } = useQuery({
+    queryKey: castQueryKeys.inviteTag(workspaceId),
+    queryFn: async () => (await castService.getControl(workspaceId)).invite_tag,
+    enabled: false
+  });
+  return data ?? null;
+}
+
 const REFUSALS = [
   "cast_no_tournament",
   "cast_match_not_ready",
@@ -59,8 +72,13 @@ export function useCastUpdate(workspaceId: number) {
   const t = useTranslations("cast.panel.errors");
   return useMutation({
     mutationFn: (update: CastUpdate) => castService.update(workspaceId, update),
-    onSuccess: (state) => {
+    onSuccess: (state, update) => {
       applyCastState(queryClient, state);
+      // The first match picked fills in the caster's own tag, which the public answer leaves out.
+      if ("invite_tag" in update) queryClient.setQueryData(castQueryKeys.inviteTag(workspaceId), update.invite_tag);
+      else if (update.encounter_id || update.next_encounter_id) {
+        void queryClient.invalidateQueries({ queryKey: castQueryKeys.obs(workspaceId) });
+      }
     },
     onError: (error) => {
       const refusal =

@@ -17,12 +17,14 @@ import {
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import type { ReceivedCastState } from "@/hooks/cast/useCastState";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { cn } from "@/lib/utils";
 import tournamentService from "@/services/tournament.service";
 import type { CastState } from "@/types/cast.types";
 
 import { CastButton, targetClass } from "./CastButton";
+import { LobbyCall } from "./LobbyCall";
 import { useCastUpdate } from "./hooks";
 import { selectableTournaments, type MatchOption } from "./model";
 import type { CastMatches } from "./useCastMatches";
@@ -30,7 +32,7 @@ import type { CastMatches } from "./useCastMatches";
 const HEADING = "text-caption font-semibold text-[color:var(--aqt-fg-muted)]";
 const HINT = "text-caption text-[color:var(--aqt-fg-muted)] wrap-anywhere";
 
-type PickerProps = Readonly<{ state: CastState; matches: CastMatches }>;
+type PickerProps = Readonly<{ state: ReceivedCastState; matches: CastMatches }>;
 
 /** Nothing on air: a tournament, a match of it, and the button that puts it on air. */
 export function MatchPicker({ state, matches }: PickerProps) {
@@ -200,7 +202,7 @@ function MatchRows({
   );
 }
 
-function NextMatch({ state, match }: Readonly<{ state: CastState; match: MatchOption }>) {
+function NextMatch({ state, match }: Readonly<{ state: ReceivedCastState; match: MatchOption }>) {
   const t = useTranslations("cast.panel");
   const { kind, ...details } = match.stage;
   const stageId = useId();
@@ -226,6 +228,7 @@ function NextMatch({ state, match }: Readonly<{ state: CastState; match: MatchOp
           {t("cancel")}
         </CastButton>
       </div>
+      {kind === "done" ? null : <LobbyCall state={state} encounterId={match.id} />}
     </div>
   );
 }

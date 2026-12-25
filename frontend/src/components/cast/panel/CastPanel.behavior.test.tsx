@@ -60,6 +60,9 @@ const state: CastState = {
   pause_until: null,
   swapped: false,
   marks: [],
+  lobby: null,
+  next_lobby: null,
+  wait_until: null,
   style_id: null,
   style_revision: null,
   server_time: "2026-01-01T00:00:00Z"
@@ -89,7 +92,7 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 
 async function render(control: Partial<CastControl> = {}) {
   vi.mocked(castService.getState).mockResolvedValue(control.state ?? state);
-  vi.mocked(castService.getControl).mockResolvedValue({ state, obs, ...control });
+  vi.mocked(castService.getControl).mockResolvedValue({ state, obs, invite_tag: null, ...control });
   await mount();
 }
 
@@ -217,7 +220,7 @@ describe("an OBS report from a read", () => {
         data: { ...obs, scene: "bracket", seen_at: "2026-01-01T00:01:00Z" }
       })
     );
-    await act(async () => answer({ state, obs: late }));
+    await act(async () => answer({ state, obs: late, invite_tag: null }));
     await settle();
   };
 
@@ -232,7 +235,7 @@ describe("an OBS report from a read", () => {
 
   it("is believed when it was asked for after the last event", async () => {
     await answerLate(null);
-    vi.mocked(castService.getControl).mockResolvedValue({ state, obs: null });
+    vi.mocked(castService.getControl).mockResolvedValue({ state, obs: null, invite_tag: null });
     await act(async () => client.refetchQueries());
     await settle();
     expect(host.textContent).toContain("OBS не на связи");
@@ -291,6 +294,84 @@ describe("the match on air", () => {
     expect(castService.update).toHaveBeenLastCalledWith(3, { mark: { encounter_id: 9, position: 1, team_id: null } });
     expect(notify.error).toHaveBeenCalledWith(ru.cast.panel.errors.cast_match_changed);
     expect(vi.mocked(castService.getState).mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  describe("and the teams in the lobby", () => {
+    const LOBBY = ru.cast.panel.lobby;
+    const fresh = () => {
+      const match = onAirData.match as { games: { state: string }[] };
+      onAirData.match = { ...match, games: [{ position: 1, state: "current", marked: false }] };
+    };
+    const waiting = { ...onAir, wait_until: "2026-01-01T00:07:30Z" };
+    const saveTag = async (tag: string) => {
+      const input = host.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, tag);
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => button(LOBBY.save)?.click());
+      await settle();
+    };
+
+    it("answers them with one press, and takes it back", async () => {
+      fresh();
+      let revision = 1;
+      vi.mocked(castService.update).mockImplementation(async (_id, update) => ({
+        ...waiting,
+        revision: (revision += 1),
+        lobby: update.lobby?.state ?? null
+      }));
+      await render({ state: waiting, invite_tag: "Caster#2130" });
+      expect(host.textContent).toContain(LOBBY.title);
+      expect(host.textContent).toContain("Через 7:30 начнут без вас");
+      expect(host.textContent).toContain("Команды пригласят Caster#2130");
+
+      await act(async () => button(LOBBY.join)?.click());
+      expect(castService.update).toHaveBeenLastCalledWith(3, { lobby: { encounter_id: 9, state: "joined" } });
+      await settle();
+      expect(host.textContent).toContain(LOBBY.joined);
+      await act(async () => button(LOBBY.undo)?.click());
+      expect(castService.update).toHaveBeenLastCalledWith(3, { lobby: { encounter_id: 9, state: null } });
+      await settle();
+      expect(host.textContent).toContain(LOBBY.title);
+    });
+
+    it("lets him say whom they should invite", async () => {
+      fresh();
+      vi.mocked(castService.update).mockResolvedValue({ ...waiting, revision: 2 });
+      await render({ state: waiting });
+      expect(host.textContent).toContain(LOBBY.noTag);
+      await act(async () => button(LOBBY.add)?.click());
+      await saveTag(" Observer#77 ");
+      expect(castService.update).toHaveBeenLastCalledWith(3, { invite_tag: "Observer#77" });
+      expect(host.textContent).toContain("Команды пригласят Observer#77");
+    });
+
+    it("keeps the tag he typed when an older read arrives late", async () => {
+      fresh();
+      let arrive: (control: never) => void = () => {};
+      await render({ state: waiting, invite_tag: "Old#1" });
+      vi.mocked(castService.getControl).mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
+      void client.refetchQueries({ queryKey: ["cast", 3, "obs"] });
+      vi.mocked(castService.update).mockResolvedValue({ ...waiting, revision: 2 });
+      await act(async () => button(LOBBY.change)?.click());
+      await saveTag("New#2");
+      await act(async () => arrive({ state: waiting, obs: null, invite_tag: "Old#1" } as never));
+      await settle();
+      expect(host.textContent).toContain("Команды пригласят New#2");
+    });
+
+    // The match may be picked in the middle of its series: its teams still have to invite him.
+    it("asks after a map too", async () => {
+      await render({ state: waiting });
+      expect(host.textContent).toContain(LOBBY.title);
+    });
+
+    it("leaves a started series alone once the time is out", async () => {
+      await render({ state: { ...waiting, wait_until: "2025-12-31T23:59:00Z" } });
+      expect(host.textContent).not.toContain(LOBBY.title);
+      expect(host.textContent).not.toContain(LOBBY.released);
+    });
   });
 });
 
