@@ -114,13 +114,21 @@ const TournamentsClient = ({
   const [debouncedSearch] = useDebounce(searchInput, 300);
   const query = debouncedSearch.trim();
 
+  // The site search and Back change the address under the open page: their text wins, the field's own echo does not.
+  const [syncedParam, setSyncedParam] = useState(searchParam);
+  if (searchParam !== syncedParam) {
+    setSyncedParam(searchParam);
+    if (searchParam.trim() !== query) setSearchInput(searchParam);
+  }
+
   useEffect(() => {
-    if (query === searchParam.trim()) return;
+    // Until the field settles its debounced text is the previous one: written now, it would undo a new address.
+    if (debouncedSearch !== searchInput || query === searchParam.trim()) return;
     setParams({ q: query || null });
     // `setParams` is recreated whenever the query string changes, and
     // `searchParam` is read from it; depending on either would re-run this on
     // every unrelated filter change and fight the writer that caused it.
-  }, [query]);
+  }, [debouncedSearch, searchInput, query]);
 
   const hasActiveFilters = statusFilter !== "all" || query !== "";
   const clearFilters = () => {
