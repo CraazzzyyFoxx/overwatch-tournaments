@@ -53,6 +53,7 @@ def rules_load(phase: Any) -> int:
     steps = [step for step in _listed(phase.get("steps")) if isinstance(step, Mapping)]
     return (
         1
+        + len(_listed(phase.get("playable"))) // 10
         + _condition_load(phase.get("when"))
         + _condition_load(phase.get("pool_filter"))
         + sum(1 + _condition_load(step.get("eligible")) + len(_listed(step.get("constraints"))) for step in steps)
@@ -217,6 +218,14 @@ def _validate_phase(
         phase.pool_filter, f"{path}.pool_filter", issues, context="pool", kind=kind, known_groups=known_groups
     )
 
+    if phase.playable is not None:
+        if kind != "hero":
+            issues.append(_error(f"{path}.playable", "playable_hero_only", "only a hero phase names playable heroes"))
+        elif not phase.playable or len(set(phase.playable)) != len(phase.playable):
+            issues.append(
+                _error(f"{path}.playable", "playable_invalid", "playable heroes are a non-empty list without repeats")
+            )
+
     if phase.generator is not None:
         if kind != "map":
             issues.append(_error(f"{path}.generator", "generator_map_only", "generators exist for map veto only"))
@@ -238,7 +247,8 @@ def _validate_phase(
         return
 
     if not phase.steps:
-        issues.append(_error(f"{path}.steps", "phase_without_steps", "a phase needs at least one step"))
+        if kind != "hero" or phase.playable is None:
+            issues.append(_error(f"{path}.steps", "phase_without_steps", "a phase needs at least one step"))
     elif kind == "map" and not any(step.action in ("pick", "decider") for step in phase.steps):
         issues.append(
             _error(f"{path}.steps", "map_phase_without_pick", "a map phase must settle a map with a pick or a decider")

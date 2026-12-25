@@ -24,7 +24,7 @@ and they are deliberately the same gates the writes themselves apply.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -202,6 +202,16 @@ def pool_rotation(pool: dict[str, Any]) -> FirstBanRotation:
     return FirstBanRotation(str(pool.get("rotation") or FirstBanRotation.FIXED.value))
 
 
+def round_rotation(
+    pool: dict[str, Any], ruleset: pbr.Ruleset, number: int, *, kind: str, best_of: int
+) -> FirstBanRotation:
+    """How round ``number`` finds its opener. On a map nobody bans on nobody opens, so no captain is asked who does."""
+    phase = pbr.select_phase(ruleset, pbr.RoundCtx(round=number, best_of=best_of, kind=kind))
+    if phase is not None and phase.playable is not None and not phase.steps:
+        return FirstBanRotation.FIXED
+    return pool_rotation(pool)
+
+
 def round_candidates(pool: dict[str, Any], round_number: int | None) -> list[int] | None:
     """The candidates the snapshot offers for ``round_number``.
 
@@ -261,6 +271,22 @@ def parse_ruleset(data: object) -> pbr.Ruleset:
             status_code=422,
             detail=f"This pick-ban ruleset cannot be played: {exc}",
         ) from exc
+
+
+def playable_heroes(
+    ruleset_json: Any,
+    *,
+    best_of: int,
+    steps: Sequence[pbr.ResolvedStep] = (),
+    submissions: Sequence[pbr.SubmissionLike] = (),
+) -> list[dict[str, Any]]:
+    """The room's ``playable`` block: the maps of the series only the named heroes are played on, and whether the
+    captains ban on them. A hero the room's bans (``steps`` and their ``submissions``) keep off a map is left out."""
+    # Hardly any rules name them, and every state read asks.
+    if not any(phase.get("playable") for phase in (ruleset_json or {}).get("phases") or ()):
+        return []
+    limited = pbr.limited_maps(parse_ruleset(ruleset_json), best_of=best_of, steps=steps, submissions=submissions)
+    return [asdict(one) for one in limited]
 
 
 def resolved_steps(pick_ban: PickBanSession, teams: Sequence[EncounterTeam]) -> list[pbr.ResolvedStep]:
@@ -432,6 +458,8 @@ class CreationPlan:
     #: The snapshot the session will own, pool and rotation together.
     pool: dict[str, Any]
     slot_reserves: dict[str, int] | None
+    #: ``False``: a hero room that only takes its rules now; the map veto has not settled the map round 1 is for.
+    opens_round: bool
 
 
 class PickBanSessionService:
@@ -754,6 +782,7 @@ class PickBanSessionService:
         kind: PickBanKind,
         *,
         teams: Sequence[EncounterTeam] | None = None,
+        config: PickBanConfig | None = _UNREAD,
     ) -> str:
         """Why ``ensure_pick_ban_session`` returned ``None`` for this
         encounter/kind.
@@ -764,9 +793,11 @@ class PickBanSessionService:
         cost correctness. The map-phase fact is read only when it can change
         the answer: asking the map session for a hero room that is blocked on
         its seats or its readiness anyway would be a query with no effect.
-        ``teams`` are the live seats when the caller already loaded them.
+        ``teams`` are the live seats and ``config`` the room's config (``None``:
+        it has none) when the caller already loaded them.
         """
-        config = await self.resolve_config(session, encounter, kind)
+        if config is _UNREAD:
+            config = await self.resolve_config(session, encounter, kind)
         live = await is_encounter_live(session, encounter)
         if teams is None:
             teams = await self.teams_of(session, encounter.id)
@@ -810,6 +841,11 @@ class PickBanSessionService:
         bans cannot be taken before round 1's map has been played. A flat
         ``kind=map`` config is untouched: one round (``round IS NULL``) whose
         sequence settles the whole series, because that IS the classic veto.
+
+        A hero room whose rules name the heroes of a map opens with NO round,
+        along with the map veto: captains pick maps knowing those heroes, so an
+        edit made meanwhile must not change them. Round 1 is then appended like
+        every later one, once its map is settled.
         """
         return await self._ensure_pick_ban_session(session, encounter, kind, commit=commit)
 
@@ -871,18 +907,23 @@ class PickBanSessionService:
         if not await self.all_ready(session, encounter.id, teams=teams):
             return None
 
-        # Heroes are banned FOR a map, so a hero session cannot open before the map
+        # Heroes are banned FOR a map, so a hero round cannot open before the map
         # pick-ban has settled round 1's map. `_sync_rounds` keeps every later hero
         # round behind the same gate.
-        if kind == PickBanKind.HERO and not await self.map_round_settled(
+        opens_round = kind != PickBanKind.HERO or await self.map_round_settled(
             session, encounter, 1, map_session=map_session
-        ):
-            return None
+        )
+        if not opens_round:
+            if map_session is _UNREAD:
+                map_session = await self.get_pick_ban_session(session, encounter.id, PickBanKind.MAP)
+            if map_session is None or not playable_heroes(config.ruleset_json, best_of=encounter.best_of):
+                return None
         return CreationPlan(
             config=config,
             teams=teams,
             pool=pool_snapshot(config, kind, best_of=encounter.best_of),
             slot_reserves=slot_reserves_of(config, best_of=encounter.best_of),
+            opens_round=opens_round,
         )
 
     async def _ensure_pick_ban_session(
@@ -922,18 +963,20 @@ class PickBanSessionService:
         round_one_item_ids = round_candidates(pool, round_number) or []
 
         ruleset = parse_ruleset(config.ruleset_json)
-        opened = pbr.open_round(
-            ruleset,
-            kind=kind.value,
-            mode=str(pool["mode"]),
-            round=round_number,
-            best_of=encounter.best_of,
-            items=round_one_item_ids,
-            groups=await load_item_groups(session, kind, round_one_item_ids, encounter.discipline),
-            participants=participants,
-            opener=seeds.opener,
-            members=members_by_team(seats),
-        )
+        opened = pbr.OpenedRound(candidates=[], carried=[], steps=[])
+        if plan.opens_round:
+            opened = pbr.open_round(
+                ruleset,
+                kind=kind.value,
+                mode=str(pool["mode"]),
+                round=round_number,
+                best_of=encounter.best_of,
+                items=round_one_item_ids,
+                groups=await load_item_groups(session, kind, round_one_item_ids, encounter.discipline),
+                participants=participants,
+                opener=seeds.opener,
+                members=members_by_team(seats),
+            )
         steps = opened.steps
 
         pick_ban = PickBanSession(
@@ -1182,7 +1225,8 @@ class PickBanSessionService:
             return pick_ban  # the series is longer than the snapshot's slots
 
         participants = [team.id for team in teams]
-        rotation = pool_rotation(pool)
+        ruleset = parse_ruleset(pick_ban.ruleset_json)
+        rotation = round_rotation(pool, ruleset, next_round, kind=str(pick_ban.kind), best_of=encounter.best_of)
         # PENDING, not drawn: a confirmed draw names no winner and falls back to
         # the session's opener (``resolve_round_opener``), while a position with
         # no accepted result yet owes the round until it has one. Collapsing the
@@ -1199,7 +1243,7 @@ class PickBanSessionService:
         )
 
         opened = pbr.open_round(
-            parse_ruleset(pick_ban.ruleset_json),
+            ruleset,
             kind=str(pick_ban.kind),
             mode=str(pool.get("mode")),
             round=next_round,

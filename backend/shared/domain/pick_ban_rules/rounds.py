@@ -13,7 +13,7 @@ from shared.core.enums import MapVetoMode
 
 from .compile import resolve_round, select_phase
 from .registry import RoundCtx
-from .runtime import CarriedBan, RuntimeCtx, SubmissionLike, carried_bans, filter_pool, history_of
+from .runtime import CarriedBan, RuntimeCtx, SubmissionLike, applied_items, carried_bans, filter_pool, history_of
 from .schema import ResolvedStep, Ruleset
 
 #: Fewer candidates than this and a slot has nothing to ban from.
@@ -27,6 +27,44 @@ class OpenedRound:
     #: Bans of earlier rounds whose ``lifetime`` still covers this one.
     carried: list[CarriedBan]
     steps: list[ResolvedStep]
+
+
+@dataclass(frozen=True, slots=True)
+class LimitedMap:
+    """A map of the series only the named heroes are played on."""
+
+    round: int
+    item_ids: list[int]
+    #: Whether the captains still ban on it.
+    bans: bool
+
+
+def limited_maps(
+    ruleset: Ruleset,
+    *,
+    best_of: int,
+    steps: Sequence[ResolvedStep] = (),
+    submissions: Iterable[SubmissionLike] = (),
+) -> list[LimitedMap]:
+    """The maps of a ``best_of`` series a hero ruleset names the playable heroes of, in play order, less the heroes
+    the bans in ``submissions`` keep off each of them."""
+    rows = list(submissions)
+    bans = [applied for applied in applied_items(steps, rows) if applied.action == "ban"]
+    limited: list[LimitedMap] = []
+    for number in range(1, best_of + 1):
+        phase = select_phase(ruleset, RoundCtx(round=number, best_of=best_of, kind="hero"))
+        if phase is None or phase.playable is None:
+            continue
+        off = {ban.item_id for ban in carried_bans(steps, rows, number)}
+        off.update(ban.item_id for ban in bans if ban.round == number)
+        limited.append(
+            LimitedMap(
+                round=number,
+                item_ids=[item_id for item_id in phase.playable if item_id not in off],
+                bans=bool(phase.steps),
+            )
+        )
+    return limited
 
 
 def open_round(
@@ -52,6 +90,11 @@ def open_round(
     settled. ``groups`` covers the history's items too: ``group_picked_by`` compares a candidate's group with theirs.
     """
     rows = list(submissions)
+    carried = carried_bans(steps, rows, round) if round is not None else []
+    out = {ban.item_id for ban in carried}
+    if mode == MapVetoMode.PROGRESSIVE:
+        # The shared pool loses every map an earlier round already settled: a map is played once per series.
+        out.update(played)
     phase = select_phase(ruleset, RoundCtx(round=round or 1, best_of=max(best_of, 1), kind=kind))
     candidates = list(items)
     if phase is not None:
@@ -61,11 +104,11 @@ def open_round(
             candidates,
             RuntimeCtx(kind=kind, round=round, best_of=best_of, groups=groups, history=history),
         )
-    carried = carried_bans(steps, rows, round) if round is not None else []
-    out = {ban.item_id for ban in carried}
-    if mode == MapVetoMode.PROGRESSIVE:
-        # The shared pool loses every map an earlier round already settled: a map is played once per series.
-        out.update(played)
+        if phase.playable is not None:
+            # The pool names who may be banned. A map nobody bans on still offers its heroes: a round without steps is
+            # told from one never opened by its entries. So does a map whose steps would find nobody in the pool.
+            bannable = [item_id for item_id in candidates if item_id in phase.playable and item_id not in out]
+            candidates = bannable if phase.steps and bannable else phase.playable
     candidates = [item_id for item_id in candidates if item_id not in out]
     return OpenedRound(
         candidates=candidates,

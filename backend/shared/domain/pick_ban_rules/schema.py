@@ -140,6 +140,9 @@ class Phase(BaseModel):
     #: Map kind only; when set, ``steps`` must be empty.
     generator: Generator | None = None
     steps: list[Step] = Field(default_factory=list)
+    #: Hero kind only: the heroes the map is played with, every other being off it without a ban; ``None`` = every
+    #: hero. A phase that sets it may have no steps: a map nobody bans on. Stored only when set, like ``Step.member``.
+    playable: list[int] | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class Ruleset(BaseModel):
