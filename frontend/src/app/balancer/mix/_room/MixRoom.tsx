@@ -9,7 +9,14 @@ import { LobbyCodeStrip } from "@/app/balancer/mix/_components/LobbyCodeStrip";
 import { MixIngestGuide } from "@/app/balancer/mix/_components/MixIngestGuide";
 import { useMixBanRoom } from "@/app/balancer/mix/_hooks/useMixBanRoom";
 import { useMixIngest } from "@/app/balancer/mix/_hooks/useMixIngest";
-import { lobbyCandidateCount, buildMixOwner, canWriteMix, parseVariants, teamNamesByIndex } from "@/app/balancer/mix/pickup-lineup";
+import {
+  buildMixOwner,
+  canWriteMix,
+  lobbyCandidates,
+  parseVariants,
+  summarizeLineup,
+  teamNamesByIndex
+} from "@/app/balancer/mix/pickup-lineup";
 import { botLobbyOptions } from "@/app/balancer/mix/pickup-bot-lobby";
 import { lobbyLetter } from "@/app/balancer/mix/pickup-chrome";
 import { usePickupMix } from "@/app/balancer/mix/usePickupMix";
@@ -211,8 +218,14 @@ export function MixRoom({ initialGame, lobbyIndex }: Readonly<{ initialGame: Cus
     (row) => row.participation !== "benched" && !row.away && row.current_lobby == null
   );
   const need = owner.lobbySize;
-  const candidates = lobbyCandidateCount(game.players ?? [], lobbyIndex);
-  const shortSeats = need != null && candidates < need ? tRoom("shortSeats", { count: candidates, need }) : null;
+  const candidates = lobbyCandidates(game.players ?? [], lobbyIndex);
+  const { blocking } = summarizeLineup(candidates, owner.roles);
+  const cannotForm =
+    need != null && candidates.length < need
+      ? tRoom("shortSeats", { count: candidates.length, need })
+      : canWrite && blocking > 0
+        ? tMixes("lineup.unranked", { count: blocking })
+        : null;
   const heroQueryKey = heroRoom.queryKey;
   const chatRoom =
     shown.phase === "draft" && board != null
@@ -288,7 +301,7 @@ export function MixRoom({ initialGame, lobbyIndex }: Readonly<{ initialGame: Cus
         canWrite={canWrite}
         teamNames={[teams[0]?.name ?? teamNames[0], teams[1]?.name ?? teamNames[1]]}
         awayNames={awayNames}
-        shortSeats={shortSeats}
+        cannotForm={cannotForm}
         maps={mapsQuery.data ?? []}
         mixMatches={mix.matchesQuery.data ?? []}
         voiceUrl={mySeat != null && !mySeat.away && mySeat.current_lobby === lobbyIndex ? (mySeat.voice_url ?? null) : null}

@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 
 import { buildSceneCollection } from "./scene-collection";
-import { CAST_SCENE_KEYS, castSceneOfObsName } from "./scenes";
+import { CAST_SCENE_KEYS, castSceneOfObsName, OBS_TRANSITION_NAMES } from "./scenes";
 
 describe.each(["ru", "en"] as const)("the OBS scene collection (%s)", (locale) => {
   const collection = buildSceneCollection({
     origin: "https://owt.example",
     workspaceId: 3,
     communityName: "GNC",
-    locale
+    locale,
+    transition: { fileName: "owt-gnc-transition-1a.webm", changeMs: 750 }
   });
   const byName = new Map(collection.sources.map((source) => [source.name, source]));
   const itemsOf = (scene: string) => {
@@ -42,6 +43,17 @@ describe.each(["ru", "en"] as const)("the OBS scene collection (%s)", (locale) =
       return settings.url;
     });
     expect(urls).toEqual(CAST_SCENE_KEYS.map((scene) => `https://owt.example/cast/3/${scene}`));
+  });
+
+  it("changes scenes with our transition, whose video lies beside the file", () => {
+    expect(collection.transitions).toEqual([
+      {
+        id: "obs_stinger_transition",
+        name: collection.current_transition,
+        settings: { path: "./owt-gnc-transition-1a.webm", tp_type: 0, transition_point: 750 }
+      }
+    ]);
+    expect(collection.current_transition).toBe(OBS_TRANSITION_NAMES[locale]);
   });
 
   it("puts the game under the match graphics", () => {

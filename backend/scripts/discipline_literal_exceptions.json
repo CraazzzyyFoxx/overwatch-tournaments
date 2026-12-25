@@ -3515,7 +3515,7 @@
       "path": "frontend/src/app/balancer/mix/_components/VariantView.tsx",
       "rule": "stat-code",
       "token": "lane",
-      "context": "<Eyebrow>{t(\"lane\", { number: lane })}</Eyebrow>",
+      "context": "? t(\"lane\", { number: group.lane })",
       "count": 1,
       "reason": "i18n message key of the mix variant's lane heading (Deadlock lane matchup rule), not a stat read",
       "owner": "P9",

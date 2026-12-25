@@ -1,5 +1,12 @@
 import { ApiError } from "@/lib/api/error";
-import type { CustomGame, MixVoiceOptions, MixVoicePatch } from "@/services/custom-game.service";
+import type {
+  CustomGame,
+  CustomGameLobby,
+  MixVoiceOptions,
+  MixVoicePatch,
+  MixVoiceReport,
+  MixVoiceStatus,
+} from "@/services/custom-game.service";
 import type { DiscordVoicePermission } from "@/types/discord.types";
 
 /** A mix still being played holds its voices; a finished one frees them. */
@@ -35,6 +42,38 @@ export function voiceBlocker(
     }
   }
   return [...missing];
+}
+
+type LobbyVoice = {
+  /** Both teams have a voice: half a lobby split is not a split, the other team stays in the general one. */
+  picked: boolean;
+  /** What the bot lacks on this lobby's voices, the general one or the category. */
+  missing: DiscordVoicePermission[];
+  canMove: boolean;
+  canReturn: boolean;
+};
+
+/** Whether one lobby's players can be moved into their team voices and back, and what stands in the way. */
+export function lobbyVoice(options: MixVoiceOptions, game: CustomGame, lobby: CustomGameLobby): LobbyVoice {
+  const teams = [lobby.team1_voice_channel_id, lobby.team2_voice_channel_id];
+  const general = game.general_voice_channel_id;
+  const picked = teams.every((id) => id != null);
+  const missing = voiceBlocker(options, [general, ...teams]);
+  return {
+    picked,
+    missing,
+    canMove: picked && voiceBlocker(options, teams).length === 0,
+    canReturn: picked && general != null && missing.length === 0,
+  };
+}
+
+/** Who a move or a return left where they were, by the reason: who moved is only a count. */
+export function voiceFailures(report: MixVoiceReport): { status: Exclude<MixVoiceStatus, "moved">; names: string[] }[] {
+  const names = new Map<Exclude<MixVoiceStatus, "moved">, string[]>();
+  for (const { status, name } of report.results) {
+    if (status !== "moved") names.set(status, [...(names.get(status) ?? []), name]);
+  }
+  return [...names].map(([status, list]) => ({ status, names: list }));
 }
 
 /** The mix's whole voice setup with one pick changed: the endpoint replaces it at once. */

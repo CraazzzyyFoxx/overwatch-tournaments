@@ -44,12 +44,18 @@ vi.mock("@/services/cast.service", () => ({
 vi.mock("@/services/tournament.service", () => ({
   default: { getAll: vi.fn().mockResolvedValue({ results: [] }), getPublicOverview: vi.fn().mockResolvedValue({}) }
 }));
+const { makeStinger } = vi.hoisted(() => ({ makeStinger: vi.fn() }));
+// Only a real browser can encode a video.
+vi.mock("@/lib/cast/stinger", async (original) => ({
+  ...(await original<typeof import("@/lib/cast/stinger")>()),
+  makeStinger
+}));
 const { notify } = vi.hoisted(() => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/lib/notify", () => ({ notify }));
 
-const community = { id: 3, slug: "gnc", name: "GNC", iconUrl: null };
+const community = { id: 3, slug: "gnc", name: "GNC", iconUrl: null, color: "#18597c" };
 const state: CastState = {
   workspace_id: 3,
   revision: 1,
@@ -567,6 +573,55 @@ describe("the keyboard's place when the match on air changes", () => {
     setup.blur();
     await announce({ ...on, revision: 3 });
     expect(document.activeElement).toBe(document.body);
+  });
+});
+
+describe("the files for OBS", () => {
+  const files = ru.cast.panel.setup.file;
+  /** What the browser was asked to save, by name. */
+  const saved = new Map<string, Blob>();
+  beforeEach(() => {
+    saved.clear();
+    let last: Blob;
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      last = blob as Blob;
+      return "blob:file";
+    });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      saved.set(this.download, last);
+    });
+  });
+  afterEach(() => vi.restoreAllMocks());
+
+  const openSetup = async () => {
+    await render();
+    await act(async () => button("Настройка OBS")?.click());
+  };
+  const download = async (name: string) => {
+    await act(async () => button(name)?.click());
+    await settle();
+  };
+
+  it("name each other: the scenes look for the transition under the name it is saved with", async () => {
+    const video = new Blob(["webm"]);
+    makeStinger.mockResolvedValue(video);
+    await openSetup();
+    await download(files.scenes);
+    await download(files.transition);
+    const scenes = JSON.parse(await saved.get("owt-gnc-obs.json")!.text());
+    const name = scenes.transitions[0].settings.path.replace("./", "");
+    expect(saved.get(name)).toBe(video);
+    // The same moment and name for whoever types them into OBS by hand.
+    expect(host.textContent).toContain(String(scenes.transitions[0].settings.transition_point));
+    expect(host.textContent).toContain(scenes.current_transition);
+  });
+
+  it("say so when the browser cannot make the transition, and save nothing", async () => {
+    makeStinger.mockRejectedValue(new Error("no encoder"));
+    await openSetup();
+    await download(files.transition);
+    expect(notify.error).toHaveBeenCalledWith(files.transitionFailed);
+    expect(saved.size).toBe(0);
   });
 });
 

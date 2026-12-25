@@ -9,6 +9,10 @@
 //
 // The same goes for the match history: it is written by recording an outcome
 // and by undoing one, so every write that returns a game has to drop it.
+//
+// A tick is optimistic: it shows at once, no answer or read that does not know
+// it puts it back, a refused one takes back its own row alone, and the mix is
+// read again once the last write of a run is done.
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
@@ -17,6 +21,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
 import type * as CustomGameModule from "@/services/custom-game.service";
+import type { CustomGame, CustomGamePlayerPatch } from "@/services/custom-game.service";
 
 import { usePickupMix } from "./usePickupMix";
 
@@ -126,10 +131,13 @@ vi.mock("@/hooks/useRealtimeCoalescedRefetch", () => ({
 }));
 
 vi.mock("@/lib/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() },
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() },
 }));
-// Echoes the key under `voice.`, so the voice refusals read as their own message keys.
-vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => `voice.${key}` }));
+// Echoes the key under `voice.` with its values, so the voice refusals and reports read as their own message keys.
+vi.mock("next-intl", () => ({
+  useTranslations: () => (key: string, values?: Record<string, unknown>) =>
+    values ? `voice.${key}:${Object.values(values).join(",")}` : `voice.${key}`,
+}));
 
 const WORKSPACE_ID = 7;
 const GAME_ID = 11;
@@ -180,7 +188,37 @@ function tick() {
   return promise;
 }
 
+/** A roster row; the fields a tick never touches stay at their defaults. */
+function player(memberId: number, overrides: Record<string, unknown> = {}) {
+  return {
+    id: memberId,
+    workspace_member_id: memberId,
+    display_name: null,
+    identity: null,
+    sort_order: memberId,
+    participation: "pool",
+    role_selection_mode: "all_ranked",
+    is_flex: false,
+    roles: null,
+    ranks: {},
+    rank_sources: {},
+    author_ranks: {},
+    away: false,
+    lobby_pin: null,
+    current_lobby: null,
+    ...overrides,
+  };
+}
+
+/** Who is in play as the page shows it, by member: the cached mix. */
+function shownParticipation(client: QueryClient) {
+  const cached = client.getQueryData<CustomGame>(["custom-games", WORKSPACE_ID, GAME_ID]);
+  return Object.fromEntries((cached?.players ?? []).map((row) => [row.workspace_member_id, row.participation]));
+}
+
 type HarnessApi = {
+  patchPlayer: (workspaceMemberId: number, patch: CustomGamePlayerPatch) => void;
+  tickAll: () => void;
   setRoster: (ids: number[]) => void;
   applyRotationHints: () => void;
   undoMatch: (matchId: number) => void;
@@ -205,6 +243,8 @@ function Harness({
 }) {
   const client = useQueryClient();
   const {
+    patchPlayer,
+    tickAll,
     setRoster,
     applyRotationHints,
     undoMatch: undo,
@@ -216,6 +256,8 @@ function Harness({
     myQueuePosition,
   } = usePickupMix(WORKSPACE_ID, GAME_ID, { initialLobby, seatEnabled });
   onReady({
+    patchPlayer: (workspaceMemberId, patch) => patchPlayer.mutate({ workspaceMemberId, patch }),
+    tickAll: () => tickAll.mutate(),
     setRoster: (ids) => setRoster.mutate(ids),
     applyRotationHints: () => applyRotationHints.mutate(),
     undoMatch: (matchId) => undo.mutate(matchId),
@@ -429,6 +471,37 @@ describe("usePickupMix", () => {
     expect(listMatches.mock.calls.length).toBe(matchesBefore);
   });
 
+  it("does not show an option before the server takes it when it seats somebody another lobby has", async () => {
+    const option = (...ids: number[]) => ({ teams: [{ roster: { damage: ids.map(String) } }] });
+    getGame.mockResolvedValue(
+      game({
+        lobby_count: 2,
+        lobbies: [
+          { ...game().lobbies[0], balance_result: { variants: [option(1), option(1, 2), option(1, 3)] } },
+          { ...game().lobbies[0], lobby_index: 1 },
+        ],
+        players: [player(1, { current_lobby: 0 }), player(2), player(3, { current_lobby: 1 })],
+      }),
+    );
+    setVariantIndex.mockReturnValue(Promise.withResolvers<unknown>().promise);
+    const { setVariantIndex: page, client } = await mount();
+    const shownOption = () =>
+      client.getQueryData<CustomGame>(["custom-games", WORKSPACE_ID, GAME_ID])?.lobbies[0].selected_variant_index;
+
+    await act(async () => {
+      page(1);
+      await tick();
+    });
+    expect(shownOption()).toBe(1);
+
+    await act(async () => {
+      page(2);
+      await tick();
+    });
+    expect(setVariantIndex).toHaveBeenLastCalledWith(WORKSPACE_ID, GAME_ID, 0, 2);
+    expect(shownOption()).toBe(1);
+  });
+
   it("subscribes to this workspace's invalidation topic and refetches both caches on pickup_mix", async () => {
     const { client } = await mount();
     const playerKey = ["workspace-players", WORKSPACE_ID];
@@ -546,23 +619,6 @@ describe("usePickupMix", () => {
   // Each lobby's rotation leaves out whoever is pinned to another lobby, so lobby A's read alone -- the overview's --
   // would rank a player pinned to B as if they had never sat out.
   it("ranks a waiting player pinned to lobby B by their real sit-out while the overview shows lobby A", async () => {
-    const player = (memberId: number, sortOrder: number, lobbyPin: number | null) => ({
-      id: memberId,
-      workspace_member_id: memberId,
-      display_name: null,
-      identity: null,
-      sort_order: sortOrder,
-      participation: "pool",
-      role_selection_mode: "all_ranked",
-      is_flex: false,
-      roles: null,
-      ranks: {},
-      rank_sources: {},
-      author_ranks: {},
-      away: false,
-      lobby_pin: lobbyPin,
-      current_lobby: null,
-    });
     const lobby = (lobbyIndex: number) => ({
       lobby_index: lobbyIndex,
       balance_result: null,
@@ -582,7 +638,7 @@ describe("usePickupMix", () => {
     });
     // The newcomer (2) comes first in host order; the player pinned to B (1) has sat out three maps.
     getGame.mockResolvedValue(
-      game({ lobby_count: 2, lobbies: [lobby(0), lobby(1)], players: [player(2, 0, null), player(1, 1, 1)] }),
+      game({ lobby_count: 2, lobbies: [lobby(0), lobby(1)], players: [player(2, { sort_order: 0 }), player(1, { sort_order: 1, lobby_pin: 1 })] }),
     );
     rotation.mockImplementation((_workspaceId: number, _gameId: number, lobbyIndex: number) =>
       Promise.resolve(lobbyIndex === 1 ? [history(1, 3), history(2, 0)] : [history(2, 0)]),
@@ -641,5 +697,222 @@ describe("usePickupMix", () => {
 
     expect(notify.error).toHaveBeenCalledTimes(1);
     expect(notify.apiError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("usePickupMix voice report", () => {
+  async function moveWith(report: unknown) {
+    voiceMove.mockResolvedValueOnce(report);
+    const { voiceMove: move } = await mount();
+    await act(async () => {
+      move(0);
+      await tick();
+    });
+  }
+  const result = (name: string, status: string) => ({ workspace_member_id: null, name, status, channel_id: null });
+
+  it("names whoever was not moved, by the reason", async () => {
+    await moveWith({
+      moved: 1,
+      results: [
+        result("Aria", "not_in_voice"),
+        result("Bolt", "moved"),
+        result("Cleo", "no_discord_link"),
+        result("Dax", "not_in_voice"),
+      ],
+    });
+
+    expect(notify.success).not.toHaveBeenCalled();
+    expect(notify.warning).toHaveBeenCalledTimes(1);
+    expect(notify.warning).toHaveBeenCalledWith(
+      "voice.report.moved:1",
+      expect.objectContaining({
+        description: "voice.status.not_in_voice: Aria, Dax\nvoice.status.no_discord_link: Cleo",
+      }),
+    );
+  });
+
+  it("is a plain success when everybody moved", async () => {
+    await moveWith({ moved: 1, results: [result("Bolt", "moved")] });
+
+    expect(notify.success).toHaveBeenCalledWith("voice.report.moved:1");
+    expect(notify.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe("usePickupMix ticks", () => {
+  const BENCH: CustomGamePlayerPatch = { participation: "benched" };
+  const answer = (first: string, second: string, name = "Tonight") =>
+    game({ name, players: [player(1, { participation: first }), player(2, { participation: second })] });
+
+  /** Two players in play, both unticked in a row; the server's two answers are held. */
+  async function untickBoth() {
+    getGame.mockResolvedValue(answer("pool", "pool"));
+    const first = Promise.withResolvers<unknown>();
+    const second = Promise.withResolvers<unknown>();
+    updatePlayer.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { patchPlayer, client } = await mount();
+    await act(async () => {
+      patchPlayer(1, BENCH);
+      patchPlayer(2, BENCH);
+      await tick();
+    });
+    const settle = (land: () => void) =>
+      act(async () => {
+        land();
+        await tick();
+        await tick();
+      });
+    return { client, first, second, settle };
+  }
+
+  it("shows a tick before the server answers, on its row alone", async () => {
+    getGame.mockResolvedValue(answer("pool", "pool"));
+    updatePlayer.mockReturnValueOnce(Promise.withResolvers<unknown>().promise);
+    const { patchPlayer, client } = await mount();
+
+    await act(async () => {
+      patchPlayer(1, BENCH);
+      await tick();
+    });
+
+    expect(updatePlayer).toHaveBeenCalledWith(WORKSPACE_ID, GAME_ID, 1, BENCH);
+    expect(shownParticipation(client)).toEqual({ 1: "benched", 2: "pool" });
+  });
+
+  /** The mix's realtime echo, which reads it again. */
+  function echo() {
+    const latest = realtimeCalls[realtimeCalls.length - 1];
+    latest.onEvent({ data: { resources: ["workspace.pickup_mix"] } }, () => {});
+    latest.onFlush();
+  }
+  const cachedName = (client: QueryClient) =>
+    client.getQueryData<CustomGame>(["custom-games", WORKSPACE_ID, GAME_ID])?.name;
+  const both = { 1: "benched", 2: "benched" };
+
+  it.each(["in order", "out of order"])("keeps two quick ticks when their answers land %s", async (order) => {
+    const { client, first, second, settle } = await untickBoth();
+    const seen: unknown[] = [];
+    const unsubscribe = client.getQueryCache().subscribe(() => seen.push(shownParticipation(client)));
+    const readsBefore = getGame.mock.calls.length;
+    getGame.mockResolvedValue(answer("benched", "benched", "Read again"));
+    // Each answer is as old as its write: neither knows of the other tick.
+    const lands = [
+      () => first.resolve(answer("benched", "pool", "First")),
+      () => second.resolve(answer("pool", "benched", "Second")),
+    ];
+    if (order === "out of order") lands.reverse();
+
+    await settle(lands[0]);
+    // The other one is still on its way: too early to read.
+    expect(getGame.mock.calls.length).toBe(readsBefore);
+    await settle(lands[1]);
+    unsubscribe();
+
+    expect(getGame.mock.calls.length).toBe(readsBefore + 1);
+    expect(cachedName(client)).toBe("Read again");
+    expect(shownParticipation(client)).toEqual(both);
+    expect(seen.filter((state) => JSON.stringify(state) !== JSON.stringify(both))).toEqual([]);
+  });
+
+  it("keeps a tick still on its way when the mix is read again without it", async () => {
+    const { client, first, second, settle } = await untickBoth();
+    // The first tick's own echo: the server has not written the second one yet.
+    getGame.mockResolvedValue(answer("benched", "pool", "Echo"));
+
+    await settle(() => {
+      first.resolve(answer("benched", "pool"));
+      echo();
+    });
+    // The read did land; only the pending tick is laid over it.
+    expect(cachedName(client)).toBe("Echo");
+    expect(shownParticipation(client)).toEqual(both);
+
+    getGame.mockResolvedValue(answer("benched", "benched"));
+    await settle(() => second.resolve(answer("benched", "benched")));
+    expect(shownParticipation(client)).toEqual(both);
+  });
+
+  it("drops a read that began before the last write was done", async () => {
+    const { client, first, second, settle } = await untickBoth();
+    const early = Promise.withResolvers<unknown>();
+    getGame.mockReturnValueOnce(early.promise);
+    await settle(() => {
+      first.resolve(answer("benched", "pool"));
+      echo();
+    });
+    getGame.mockResolvedValue(answer("benched", "benched", "Read again"));
+    await settle(() => second.resolve(answer("benched", "benched")));
+
+    await settle(() => early.resolve(answer("benched", "pool", "Early")));
+
+    expect(cachedName(client)).toBe("Read again");
+    expect(shownParticipation(client)).toEqual(both);
+  });
+
+  it("ends on the server's row when two quick edits of one player are both refused", async () => {
+    getGame.mockResolvedValue(answer("pool", "pool"));
+    const first = Promise.withResolvers<unknown>();
+    const second = Promise.withResolvers<unknown>();
+    updatePlayer.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    const { patchPlayer, client } = await mount();
+    await act(async () => {
+      patchPlayer(1, BENCH);
+      await tick();
+      patchPlayer(1, { participation: "must_play" });
+      await tick();
+    });
+    expect(shownParticipation(client)).toEqual({ 1: "must_play", 2: "pool" });
+    // A read is never as quick as a bare resolved mock: that one lands before the refused write stops counting.
+    getGame.mockImplementation(async () => {
+      await tick();
+      return answer("pool", "pool");
+    });
+
+    for (const write of [first, second]) {
+      await act(async () => {
+        write.reject(new ApiError(409, [{ msg: "mix_closed", code: "conflict" }]));
+        await tick();
+        await tick();
+        await tick();
+      });
+    }
+
+    // The second edit's own "before" is the first one, which the server never took.
+    expect(shownParticipation(client)).toEqual({ 1: "pool", 2: "pool" });
+  });
+
+  it("takes back a refused tick alone", async () => {
+    const { client, first, settle } = await untickBoth();
+
+    await settle(() => first.reject(new ApiError(409, [{ msg: "mix_closed", code: "conflict" }])));
+
+    expect(shownParticipation(client)).toEqual({ 1: "pool", 2: "benched" });
+    expect(notify.apiError).toHaveBeenCalledTimes(1);
+  });
+
+  it("ticks everybody present at once and leaves whoever stepped away", async () => {
+    getGame.mockResolvedValue(
+      game({
+        players: [
+          player(1, { participation: "benched" }),
+          player(2, { participation: "benched", away: true }),
+          player(3, { participation: "must_play" }),
+          player(4),
+        ],
+      }),
+    );
+    setParticipation.mockResolvedValue(game({ players: [] }));
+    const { tickAll } = await mount();
+
+    await act(async () => {
+      tickAll();
+      await tick();
+    });
+
+    expect(setParticipation).toHaveBeenCalledTimes(1);
+    expect(setParticipation).toHaveBeenCalledWith(WORKSPACE_ID, GAME_ID, [
+      { workspace_member_id: 1, participation: "pool" },
+    ]);
   });
 });

@@ -1,18 +1,14 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { CastPalette } from "@/lib/cast/palette";
 import { createLayer } from "@/lib/cast/layer-factory";
 import type { CastAsset, CastBracketLayer, CastColor } from "@/types/cast.types";
-import { AssetPicker } from "./AssetPicker";
-import { AssetPreview } from "./AssetPreview";
-import { ColorField, FieldGroup, NumberField } from "./fields";
+import { ColorField, FieldGroup, FieldRow, NumberField } from "./fields";
+import { FileRow } from "./FileRow";
 
 /** Twice a card as it is drawn at its largest: sharp, and cut nowhere. */
 const CARD_PICTURE = { width: "944", height: "336" };
@@ -50,16 +46,18 @@ export function BracketCardFields({
         palette={palette}
         onChange={(card) => onChange({ card })}
       />
-      <PictureRow
+      <FileRow
         label={t("picture")}
+        kind="image"
         workspaceId={workspaceId}
         assets={assets}
         assetId={layer.card_asset_id}
         onChange={(card_asset_id) => onChange({ card_asset_id })}
         onUpload={() => onUpload("card_asset_id")}
       />
-      <PictureRow
+      <FileRow
         label={t("livePicture")}
+        kind="image"
         workspaceId={workspaceId}
         assets={assets}
         assetId={layer.live_asset_id}
@@ -147,27 +145,6 @@ export function BracketAroundFields({ layer, palette, onChange }: Readonly<Group
   );
 }
 
-function Row({
-  label,
-  htmlFor,
-  children
-}: Readonly<{ label: string; htmlFor?: string; children: ReactNode }>) {
-  return (
-    <div className="flex min-h-8 items-center gap-2">
-      {htmlFor ? (
-        <Label htmlFor={htmlFor} className="min-w-0 flex-1 text-caption font-normal">
-          {label}
-        </Label>
-      ) : (
-        <span aria-hidden className="min-w-0 flex-1 text-caption">
-          {label}
-        </span>
-      )}
-      {children}
-    </div>
-  );
-}
-
 function ColorRow({
   label,
   ...field
@@ -178,9 +155,9 @@ function ColorRow({
   onChange: (color: CastColor) => void;
 }>) {
   return (
-    <Row label={label}>
+    <FieldRow label={label}>
       <ColorField compact label={label} {...field} />
-    </Row>
+    </FieldRow>
   );
 }
 
@@ -197,10 +174,10 @@ function SwitchRow({
 }>) {
   const id = useId();
   return (
-    <Row label={label} htmlFor={id}>
+    <FieldRow label={label} htmlFor={id}>
       {children}
       <Switch id={id} size="sm" checked={checked} onCheckedChange={onChange} />
-    </Row>
+    </FieldRow>
   );
 }
 
@@ -235,64 +212,5 @@ function PartRow({
         />
       ) : null}
     </SwitchRow>
-  );
-}
-
-function PictureRow({
-  label,
-  workspaceId,
-  assets,
-  assetId,
-  onChange,
-  onUpload
-}: Readonly<{
-  label: string;
-  workspaceId: number;
-  assets: readonly CastAsset[];
-  assetId: number | null;
-  onChange: (assetId: number | null) => void;
-  onUpload: () => (picture: CastAsset) => void;
-}>) {
-  const t = useTranslations("cast.editor.bracket");
-  const asset = assets.find((candidate) => candidate.id === assetId);
-  return (
-    <Row label={label}>
-      {asset ? (
-        <span
-          title={asset.name}
-          className="relative h-6 w-10 shrink-0 overflow-hidden rounded-sm bg-[color:var(--aqt-bg)]"
-        >
-          <AssetPreview asset={asset} />
-        </span>
-      ) : null}
-      <AssetPicker
-        workspaceId={workspaceId}
-        kind="image"
-        assets={assets}
-        side="left"
-        onPick={(picked) => onChange(picked.id)}
-        onUpload={onUpload}
-      >
-        <Button
-          variant="outline"
-          size="sm"
-          className="px-2"
-          aria-label={t(assetId === null ? "choosePicture" : "replacePicture", { part: label })}
-        >
-          {t(assetId === null ? "choose" : "replace")}
-        </Button>
-      </AssetPicker>
-      {assetId !== null ? (
-        <Button
-          variant="ghost-destructive"
-          size="icon-sm"
-          aria-label={t("removePicture", { part: label })}
-          title={t("removePicture", { part: label })}
-          onClick={() => onChange(null)}
-        >
-          <X aria-hidden />
-        </Button>
-      ) : null}
-    </Row>
   );
 }

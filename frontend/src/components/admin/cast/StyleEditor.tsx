@@ -39,7 +39,8 @@ import type {
   CastLayer,
   CastSceneKey,
   CastStyle,
-  CastStyleDocument
+  CastStyleDocument,
+  CastTransition
 } from "@/types/cast.types";
 import type { Workspace } from "@/types/workspace.types";
 import { AddPanel } from "./AddPanel";
@@ -73,6 +74,7 @@ import {
 import { RecoveryDialog, type Recovery } from "./RecoveryDialog";
 import { SceneProperties } from "./SceneProperties";
 import { shortcutOf } from "./shortcuts";
+import { TransitionProperties } from "./TransitionProperties";
 import { hasErrorCode, useStyleAssets } from "./useCastAssets";
 import { SAMPLE, usePreview } from "./usePreview";
 
@@ -241,20 +243,30 @@ export function StyleEditor({
       ),
       group
     });
-  // Who changed a field of a layer last. An upload counts from its start, not from its end.
+  // Who changed a field last. An upload counts from its start, not from its end.
   const latest = useRef(new Map<string, symbol>());
   const claim = (field: string) => {
-    const key = `${sceneKey}:${field}`;
     const mine = Symbol(field);
-    latest.current.set(key, mine);
-    return () => latest.current.get(key) === mine;
+    latest.current.set(field, mine);
+    return () => latest.current.get(field) === mine;
+  };
+  const changeTransition = (transition: Partial<CastTransition>) => {
+    // Only another file: a new moment does not take back the video that is still on its way.
+    if ("asset_id" in transition) claim("transition");
+    dispatch({ type: "transition", transition });
+  };
+  const changeTransitionLater = () => {
+    const isLast = claim("transition");
+    return ({ id }: CastAsset) => {
+      if (isLast()) dispatch({ type: "transition", transition: { asset_id: id } });
+    };
   };
   const changeField = (id: string, patch: LayerPatch, field: string) => {
-    claim(`${id}:${field}`);
+    claim(`${sceneKey}:${id}:${field}`);
     change(id, patch, `${id}:${field}`);
   };
   const changeLater = (id: string, field: string) => {
-    const isLast = claim(`${id}:${field}`);
+    const isLast = claim(`${sceneKey}:${id}:${field}`);
     return (patch: LayerPatch) => {
       if (isLast()) change(id, patch, `${id}:${field}`);
     };
@@ -581,24 +593,35 @@ export function StyleEditor({
               onDelete={() => remove(selected.id)}
             />
           ) : (
-            <SceneProperties
-              title={tScenes(state.scene)}
-              background={scene.background}
-              colors={document.colors}
-              motion={document.motion}
-              palette={palette}
-              onBackground={(background) =>
-                dispatch({
-                  type: "edit",
-                  edit: (current) => ({ ...current, background }),
-                  group: "background"
-                })
-              }
-              onColors={(colors, field) =>
-                dispatch({ type: "colors", colors, group: `colors:${field}` })
-              }
-              onMotion={(motion) => dispatch({ type: "motion", motion })}
-            />
+            <>
+              <SceneProperties
+                title={tScenes(state.scene)}
+                background={scene.background}
+                colors={document.colors}
+                motion={document.motion}
+                palette={palette}
+                onBackground={(background) =>
+                  dispatch({
+                    type: "edit",
+                    edit: (current) => ({ ...current, background }),
+                    group: "background"
+                  })
+                }
+                onColors={(colors, field) =>
+                  dispatch({ type: "colors", colors, group: `colors:${field}` })
+                }
+                onMotion={(motion) => dispatch({ type: "motion", motion })}
+              />
+              <TransitionProperties
+                workspaceId={workspaceId}
+                logoUrl={workspace?.icon_url ?? null}
+                document={document}
+                assets={assets}
+                shades={palette.event}
+                onChange={changeTransition}
+                onUpload={changeTransitionLater}
+              />
+            </>
           )}
         </aside>
       </div>

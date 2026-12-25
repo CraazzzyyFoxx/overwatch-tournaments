@@ -36,7 +36,13 @@ export default async function CastPanelPage({ params }: PageProps) {
   if (!workspace) return <MissingPage skeleton={null} />;
   return (
     <CastPanel
-      community={{ id: workspace.id, slug: workspace.slug, name: workspace.name, iconUrl: workspace.icon_url }}
+      community={{
+        id: workspace.id,
+        slug: workspace.slug,
+        name: workspace.name,
+        iconUrl: workspace.icon_url,
+        color: workspace.branding_enabled ? workspace.brand_primary : null
+      }}
     />
   );
 }
