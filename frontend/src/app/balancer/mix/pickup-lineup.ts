@@ -693,16 +693,16 @@ export function seatedUuids(lobby: CustomGameLobby): string[] {
 }
 
 /**
- * How many players one lobby's next balance can seat: in the lineup (not benched), present (not away), not on another
- * lobby's floor and not pinned to another lobby -- the server's `_lobby_candidates`, read off the board.
+ * Whom one lobby's next balance can seat: in the lineup (not benched), present (not away), not on another lobby's floor
+ * and not pinned to another lobby -- the server's `_lobby_candidates`, read off the board.
  */
-export function lobbyCandidateCount(rows: readonly CustomGamePlayer[], lobbyIndex: number): number {
+export function lobbyCandidates(rows: readonly CustomGamePlayer[], lobbyIndex: number): CustomGamePlayer[] {
   return rows.filter(
     (row) =>
       inBalance(row) &&
       (row.current_lobby == null || row.current_lobby === lobbyIndex) &&
       (row.lobby_pin == null || row.lobby_pin === lobbyIndex),
-  ).length;
+  );
 }
 
 /**

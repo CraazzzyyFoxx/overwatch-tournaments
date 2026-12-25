@@ -2,32 +2,37 @@
 
 import { useDraggable, useDroppable } from "@dnd-kit/core";
 import { useTranslations } from "next-intl";
-import { AlertCircle, Crown } from "lucide-react";
+import { Crown } from "lucide-react";
 
 import { lineupSeatKey, playerTransitionName } from "@/app/balancer/mix/_room/room-model";
 import { AWAY_TEXT_CLASS } from "@/app/balancer/mix/pickup-chrome";
 import { PersonLabel } from "@/components/PlayerName";
+import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
+import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { cn } from "@/lib/utils";
 
 import type { MixOwner, PickupSeat } from "../pickup-lineup";
 
 export type ActiveSeatDrag = { uuid: string; role: string; teamIndex: number; seat: PickupSeat };
 
+/** The block of a seat, tall enough to be read across a desk. A phone keeps both teams side by side: the rank goes under the name. */
+const SEAT_CLASS = cn(
+  "flex h-13 min-w-0 items-center gap-2 rounded-lg border px-2.5 @3xl/lobby:h-14 @3xl/lobby:gap-3 @3xl/lobby:px-3.5",
+  "@max-xl/lobby:grid @max-xl/lobby:grid-cols-[auto_auto_auto_minmax(0,1fr)] @max-xl/lobby:content-center",
+  "@max-xl/lobby:gap-x-2 @max-xl/lobby:gap-y-0 @max-xl/lobby:px-2"
+);
+
 /** A free place at the table, before the lobby has teams. */
 export function EmptySeat() {
-  return (
-    <li aria-hidden="true" className="flex h-8 items-center px-2">
-      <span className="h-6 flex-1 rounded-md border border-dashed border-[color:var(--aqt-border-3)]" />
-    </li>
-  );
+  return <li aria-hidden="true" className="h-9 rounded-lg border border-dashed border-[color:var(--aqt-border-3)]" />;
 }
 
 /**
- * One seat, its rank turned to the opponent across the table: the second team's rows are mirrored.
+ * One seat as a block of its own: the role, the crest, the name, the rank the solver balanced on.
  *
  * Wired as both drag source and drop target under the same id (dnd-kit tracks the two registries independently, so
  * this is safe): drag it onto another team's seat of the same role to swap them. Cross-role or same-team drops are
@@ -65,7 +70,7 @@ export function SeatRow({
   const dragData: ActiveSeatDrag = { uuid: seat.uuid, role: seat.role, teamIndex, seat };
   const draggable = useDraggable({ id: seat.uuid, data: dragData, disabled: !canDrag });
   const droppable = useDroppable({ id: seat.uuid, data: dragData, disabled: !canDrag });
-  const mirrored = teamIndex === 1;
+  const slotLabel = useSlotLabel(owner.ontology);
   const isDropReady =
     droppable.isOver &&
     activeDrag != null &&
@@ -75,10 +80,10 @@ export function SeatRow({
   const name = (
     <PersonLabel
       display={seat.display}
-      tag="hidden"
+      tagClassName="@max-3xl/lobby:hidden"
       className={cn(
-        "text-body",
-        mine ? "font-semibold text-[color:var(--aqt-teal)]" : "font-medium text-[color:var(--aqt-fg)]"
+        "text-ui font-semibold @3xl/lobby:text-base @max-xl/lobby:text-body",
+        mine ? "text-[color:var(--aqt-teal)]" : "text-[color:var(--aqt-fg)]"
       )}
     />
   );
@@ -95,18 +100,43 @@ export function SeatRow({
       // entering the room all fly them from one place to the next.
       style={{ viewTransitionName: playerTransitionName(lineupSeatKey(seat.uuid)) }}
       className={cn(
-        "group/seat flex h-8 min-w-0 items-center gap-2 rounded-lg px-2 transition-colors",
-        mirrored && "flex-row-reverse",
-        // The two teams face each other, so a swap is a sideways drag: up and down stays the page's scroll.
+        SEAT_CLASS,
+        "group/seat transition-colors",
+        // Up and down stays the page's scroll: a swap is a sideways drag.
         canDrag && "touch-pan-y active:cursor-grabbing",
         draggable.isDragging
-          ? "opacity-40"
+          ? "border-[color:var(--aqt-border)] opacity-40"
           : isDropReady
-            ? "bg-[color:color-mix(in_srgb,var(--aqt-teal)_14%,transparent)]"
-            : onOpen && "hover:bg-[color:var(--aqt-overlay-2)]"
+            ? "border-[color:var(--aqt-teal)] bg-[color:color-mix(in_srgb,var(--aqt-teal)_10%,transparent)]"
+            : "border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)]",
+        onOpen && !isDropReady && "hover:bg-[color:var(--aqt-overlay-3)]"
       )}
     >
-      <span className={cn("flex min-w-0 flex-1", mirrored && "justify-end")}>
+      {owner.showsRoles ? (
+        <IconTooltip
+          label={`${slotLabel(seat.role)}${seat.subRole ? ` \u00B7 ${seat.subRole}` : ""}${seat.offRole ? ` \u00B7 ${tTeams("offRole")}` : ""}`}
+          hint={seat.offRole ? tTeams("offRoleHint") : undefined}
+          className="relative shrink-0 items-center justify-center @max-xl/lobby:col-start-2 @max-xl/lobby:row-start-2 @max-xl/lobby:[zoom:0.65]"
+        >
+          <PlayerRoleIcon role={seat.role} ontology={owner.ontology} size={22} decorative />
+          {seat.offRole ? (
+            // On the role it is about, not among the marks of the player.
+            <span
+              data-off-role=""
+              aria-hidden="true"
+              className="absolute -right-1 -top-1 size-2.5 rounded-full border-2 border-[color:var(--aqt-card)] bg-[color:var(--aqt-amber)]"
+            />
+          ) : null}
+        </IconTooltip>
+      ) : null}
+      <RankCrest
+        rank={seat.rating}
+        grid={owner.grid}
+        size={30}
+        // The narrowest phones have room for the rank or its crest, not for both.
+        className="@max-[18rem]/lobby:hidden @max-xl/lobby:col-start-1 @max-xl/lobby:row-span-2 @max-xl/lobby:row-start-1"
+      />
+      <span className="flex min-w-0 flex-1 @max-xl/lobby:col-span-3 @max-xl/lobby:col-start-2 @max-xl/lobby:row-start-1">
         {onOpen ? (
           <Button
             type="button"
@@ -122,90 +152,84 @@ export function SeatRow({
           name
         )}
       </span>
-      {away ? <span className={AWAY_TEXT_CLASS}>{tRoom("away")}</span> : null}
-      {seat.offRole ? (
-        <IconTooltip
-          label={tTeams("offRole")}
-          hint={tTeams("offRoleHint")}
-          className="size-4 shrink-0 items-center justify-center text-[color:var(--aqt-amber)]"
-        >
-          <AlertCircle className="size-3.5" aria-hidden="true" />
-        </IconTooltip>
-      ) : null}
-      {seat.isCaptain ? (
-        <IconTooltip label={tRoom("captain")} className="flex shrink-0 items-center">
-          <Crown aria-hidden className="size-3.5 text-[color:var(--aqt-amber)]" />
-        </IconTooltip>
-      ) : onMakeCaptain ? (
-        // Quiet until the row is under the pointer or its name has focus: twelve grey crowns say nothing. A finger
-        // makes a captain from the player's sheet.
-        <IconTooltip
-          control
-          label={tRoom("makeCaptain")}
-          className="hidden shrink-0 group-focus-within/seat:inline-flex group-hover/seat:inline-flex"
-        >
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={tRoom("makeCaptain")}
-            onClick={onMakeCaptain}
-            className="text-[color:var(--aqt-fg-faint)] hover:text-[color:var(--aqt-amber)]"
+      <span className="flex shrink-0 items-center gap-1.5 empty:hidden @max-xl/lobby:col-start-4 @max-xl/lobby:row-start-2">
+        {away ? <span className={AWAY_TEXT_CLASS}>{tRoom("away")}</span> : null}
+        {seat.isCaptain ? (
+          <IconTooltip label={tRoom("captain")} className="flex items-center">
+            <Crown aria-hidden className="size-4 text-[color:var(--aqt-amber)]" />
+          </IconTooltip>
+        ) : onMakeCaptain ? (
+          // Quiet until the row is under the pointer or its name has focus: twelve grey crowns say nothing. A finger
+          // makes a captain from the player's sheet.
+          <IconTooltip
+            control
+            label={tRoom("makeCaptain")}
+            className="hidden group-focus-within/seat:inline-flex group-hover/seat:inline-flex"
           >
-            <Crown aria-hidden />
-          </Button>
-        </IconTooltip>
-      ) : null}
-      <SeatRank seat={seat} owner={owner} mirrored={mirrored} />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={tRoom("makeCaptain")}
+              onClick={onMakeCaptain}
+              className="text-[color:var(--aqt-fg-faint)] hover:text-[color:var(--aqt-amber)]"
+            >
+              <Crown aria-hidden />
+            </Button>
+          </IconTooltip>
+        ) : null}
+      </span>
+      <SeatRating
+        seat={seat}
+        className={cn("@max-xl/lobby:row-start-2", owner.showsRoles ? "@max-xl/lobby:col-start-3" : "@max-xl/lobby:col-start-2")}
+      />
     </li>
   );
 }
 
-/** The dragged seat's own row, detached from the list, following the pointer. */
+/** The dragged seat's own block, detached from the list, following the pointer. */
 export function SeatDragPreview({ seat, owner }: Readonly<{ seat: PickupSeat; owner: MixOwner }>) {
   const tRoom = useTranslations("mixes.room");
   return (
-    <Card className="flex h-8 cursor-grabbing items-center gap-2 rounded-lg border-[color:var(--aqt-teal)] px-2">
+    <Card className="flex h-13 cursor-grabbing items-center gap-2.5 rounded-lg border-[color:var(--aqt-teal)] px-3">
+      <RankCrest rank={seat.rating} grid={owner.grid} size={30} tooltip={false} />
       <PersonLabel
         display={seat.display}
         tag="hidden"
-        className="flex-1 text-body font-medium text-[color:var(--aqt-fg)]"
+        className="flex-1 text-ui font-semibold text-[color:var(--aqt-fg)]"
       />
       {/* No tooltip: the pointer sits on this ghost for the whole drag. */}
       {seat.isCaptain ? (
         <span role="img" aria-label={tRoom("captain")} className="flex shrink-0 items-center">
-          <Crown aria-hidden className="size-3.5 text-[color:var(--aqt-amber)]" />
+          <Crown aria-hidden className="size-4 text-[color:var(--aqt-amber)]" />
         </span>
       ) : null}
-      <SeatRank seat={seat} owner={owner} mirrored={false} />
+      <SeatRating seat={seat} />
     </Card>
   );
 }
 
 /**
- * The number the solver balanced on, behind its crest. In ranker mode that is the effective rating, so the host's own
- * open rating is a hover away -- only when the correction actually moved it.
+ * The number the solver balanced on. In ranker mode that is the effective rating, so the host's own open rating is a
+ * hover away -- only when the correction actually moved it.
  */
-function SeatRank({ seat, owner, mirrored }: Readonly<{ seat: PickupSeat; owner: MixOwner; mirrored: boolean }>) {
+function SeatRating({ seat, className }: Readonly<{ seat: PickupSeat; className?: string }>) {
   const t = useTranslations("mixes.teams");
   const effective = seat.rating == null ? null : Math.round(seat.rating);
   const open = seat.openRating == null ? null : Math.round(seat.openRating);
   return (
-    <span className="flex shrink-0 items-center gap-1.5">
-      <RankCrest rank={seat.rating} grid={owner.grid} className="@max-md/lobby:hidden" />
-      <span
-        title={
-          open != null && effective != null && open !== effective
-            ? t("openRatingHint", { open: String(open), effective: String(effective) })
-            : undefined
-        }
-        className={cn(
-          "aqt-tnum min-w-9 text-body font-semibold text-[color:var(--aqt-fg)]",
-          mirrored ? "text-left" : "text-right"
-        )}
-      >
-        {effective ?? "\u2014"}
-      </span>
+    <span
+      title={
+        open != null && effective != null && open !== effective
+          ? t("openRatingHint", { open: String(open), effective: String(effective) })
+          : undefined
+      }
+      className={cn(
+        "aqt-tnum shrink-0 text-base font-bold text-[color:var(--aqt-fg)] @3xl/lobby:text-lg @max-xl/lobby:text-caption",
+        className
+      )}
+    >
+      {effective ?? "\u2014"}
     </span>
   );
 }

@@ -21,15 +21,11 @@ interface InlineEditTextProps {
   canEdit?: boolean;
   /** `false` lets a blank draft save as `""` (a clear) instead of erroring. */
   required?: boolean;
-  /** Shown in the input and, muted, in place of an empty value. */
+  /** Shown in the input and, as the button that opens it, in place of an empty value. */
   placeholder?: string;
   maxLength?: number;
   /** The pencil waits for the pointer or for focus (a finger always sees it): for a name repeated across the page. */
   quiet?: boolean;
-  /** Mounts in the editor: the caller showed the field because the reader asked to fill it. */
-  startEditing?: boolean;
-  /** The editor closed, saved or not. */
-  onClose?: () => void;
   /** What belongs to the value while it is read, between it and the pencil (a copy button). */
   children?: ReactNode;
   className?: string;
@@ -47,22 +43,19 @@ export function InlineEditText({
   placeholder,
   maxLength,
   quiet = false,
-  startEditing = false,
-  onClose,
   children,
   className,
   textClassName,
   inputClassName
 }: Readonly<InlineEditTextProps>) {
   const t = useTranslations("kit.inlineEdit");
-  const [draft, setDraft] = useState<string | null>(startEditing ? value : null);
+  const [draft, setDraft] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const close = () => {
     setDraft(null);
     setError(null);
-    onClose?.();
   };
 
   const commit = async () => {
@@ -96,6 +89,23 @@ export function InlineEditText({
       close();
     }
   };
+
+  if (draft === null && canEdit && !value && placeholder) {
+    // Nothing to read yet: the invitation itself opens the editor.
+    return (
+      <div className={cn("flex min-w-0 items-center", className)}>
+        <Button
+          size="inline"
+          variant="link"
+          className="h-7 min-w-0 max-w-full gap-1.5 text-muted-foreground hover:text-foreground"
+          onClick={() => setDraft(value)}
+        >
+          <span className={cn("truncate", textClassName, "text-inherit")}>{placeholder}</span>
+          <Pencil aria-hidden />
+        </Button>
+      </div>
+    );
+  }
 
   if (draft === null) {
     return (

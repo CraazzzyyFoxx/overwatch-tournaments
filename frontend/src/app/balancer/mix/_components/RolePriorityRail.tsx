@@ -45,12 +45,14 @@ export function RolePriorityRail({
   // has no priority, so placing them at all would imply one.
   const off = owner.roles.filter((role) => !order.includes(role));
   const dimension = owner.dimension;
+  // League of Legends has five: at full size they leave no room for the name beside them.
+  const many = owner.roles.length > 3;
 
   return (
     <div
       role="group"
       aria-label={t("label", { name: label })}
-      className="flex shrink-0 items-center justify-end gap-1"
+      className={cn("flex shrink-0 items-center justify-end", !many && "gap-0.5")}
     >
       {[...order, ...off].map((role) => {
         const position = order.indexOf(role);
@@ -71,7 +73,7 @@ export function RolePriorityRail({
             <Button
               type="button"
               variant="ghost"
-              size="icon-xs"
+              size="icon-sm"
               disabled={!canWrite || dimension == null}
               aria-pressed={isOn}
               aria-label={t("button", { role: name, name: label, state, rank })}
@@ -81,12 +83,13 @@ export function RolePriorityRail({
               className={cn(
                 // A dead glyph lets the click through to the row it sits in: a disabled button would swallow it.
                 "transition-opacity disabled:pointer-events-none",
+                many && "size-6",
                 // A viewer still reads which roles are on: the dim marks "off", not "disabled".
                 isOn ? "opacity-100 disabled:opacity-100" : "opacity-30 disabled:opacity-30",
                 isOn && roleRank == null && "ring-1 ring-[color:color-mix(in_srgb,var(--aqt-amber)_70%,transparent)]"
               )}
             >
-              <PlayerRoleIcon role={role} ontology={owner.ontology} size={15} decorative />
+              <PlayerRoleIcon role={role} ontology={owner.ontology} size={many ? 16 : 18} decorative />
             </Button>
           </IconTooltip>
         );

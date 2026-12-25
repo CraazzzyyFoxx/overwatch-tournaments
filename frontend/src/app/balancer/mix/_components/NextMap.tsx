@@ -3,9 +3,10 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 
-import { Dices } from "lucide-react";
+import { ChevronDown, Dices } from "lucide-react";
 
 import { rollNextMap, rollableModes, soleMap } from "@/app/balancer/mix/pickup-map-roll";
+import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Combobox, ComboboxCheck } from "@craazzzyyfoxx/admin-kit/ui/combobox";
 import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
@@ -59,9 +60,9 @@ function useMapRoll({
 }
 
 /**
- * The map a lobby's next match is on, said in the lobby's own header: its name, and for a host the dice beside it. The
- * name opens the rest -- the mode to roll in and the list to pick from. The verdict is the lobby's `next_map_id`, so
- * every viewer reads the same map and the next recorded result carries it.
+ * The map a lobby's next match is on: its picture, its name and mode, and for a host the roll and the list to pick
+ * from. The verdict is the lobby's `next_map_id`, so every viewer reads the same map and the next recorded result
+ * carries it.
  *
  * A game with one competitive map plays every match on it, which is news to nobody: nothing is shown.
  */
@@ -74,48 +75,58 @@ export function LobbyMap({
   const { nextMapId, maps, saving } = roll;
   const mapRoll = useMapRoll(roll);
   const nextMap = nextMapId == null ? null : (maps.find((map) => map.id === nextMapId) ?? null);
-  if (soleMap(maps) != null) return null;
+  const editable = canWrite && !capturing;
+  if (soleMap(maps) != null || (nextMap == null && !editable)) return null;
 
-  if (!canWrite || capturing) {
-    return nextMap == null ? null : (
-      <span className="min-w-0 truncate text-caption font-semibold text-[color:var(--aqt-fg)]">{nextMap.name}</span>
-    );
-  }
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
-      <Popover>
-        <PopoverTrigger asChild>
+    <div className="flex min-w-0 flex-1 items-center gap-3 @max-xl/lobby:basis-full">
+      <CatalogEntityImage
+        entity={{ name: nextMap?.name ?? "", image_path: nextMap?.image_path ?? null }}
+        size={44}
+        shape="wide"
+        decorative
+      />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-label text-[color:var(--aqt-fg-dim)]">
+          {[t("mapLabel"), nextMap?.parent?.name].filter(Boolean).join(" · ")}
+        </p>
+        <p
+          className={cn(
+            "truncate text-ui font-semibold",
+            nextMap == null ? "text-[color:var(--aqt-fg-dim)]" : "text-[color:var(--aqt-fg)]"
+          )}
+        >
+          {nextMap?.name ?? t("notRolled")}
+        </p>
+      </div>
+      {editable ? (
+        <div className="flex shrink-0 items-center gap-1.5">
           <Button
             type="button"
-            variant="link"
-            size="inline"
-            aria-label={t("nextMap", { map: nextMap?.name ?? t("noMap") })}
-            className={cn(
-              "min-w-0 shrink text-caption",
-              nextMap == null
-                ? "font-normal text-[color:var(--aqt-fg-dim)]"
-                : "font-semibold text-[color:var(--aqt-fg)]"
-            )}
+            variant="outline"
+            size="sm"
+            disabled={saving || maps.length === 0}
+            aria-label={t(nextMap == null ? "roll" : "rollAnother")}
+            onClick={mapRoll.roll}
+            className="@max-xl/lobby:px-2"
           >
-            <span className="truncate">{nextMap?.name ?? t("noMap")}</span>
+            {saving ? <Spinner /> : <Dices aria-hidden="true" />}
+            <span className="@max-xl/lobby:hidden">{t(nextMap == null ? "roll" : "rollAnother")}</span>
           </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-[22rem] p-3">
-          <MapRollControls {...roll} {...mapRoll} />
-        </PopoverContent>
-      </Popover>
-      <IconTooltip control label={t(nextMap == null ? "roll" : "rollAnother")}>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          disabled={saving || maps.length === 0}
-          aria-label={t(nextMap == null ? "roll" : "rollAnother")}
-          onClick={mapRoll.roll}
-        >
-          {saving ? <Spinner className="size-3.5" /> : <Dices aria-hidden="true" />}
-        </Button>
-      </IconTooltip>
+          <Popover>
+            <IconTooltip control label={t("pickMap")}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" size="icon-toolbar" aria-label={t("pickMap")}>
+                  <ChevronDown aria-hidden="true" />
+                </Button>
+              </PopoverTrigger>
+            </IconTooltip>
+            <PopoverContent align="end" className="w-[22rem] p-3">
+              <MapRollControls {...roll} {...mapRoll} />
+            </PopoverContent>
+          </Popover>
+        </div>
+      ) : null}
     </div>
   );
 }

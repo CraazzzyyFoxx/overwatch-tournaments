@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { LogIn, SlidersHorizontal, Trash2 } from "lucide-react";
+import { ChevronRight, LogIn, SlidersHorizontal, Trash2 } from "lucide-react";
 
 import { DeleteMixDialog } from "@/app/balancer/mix/_components/DeleteMixDialog";
 import { PICKUP_TERMINAL_STATUSES } from "@/app/balancer/mix/pickup-lineup";
@@ -46,8 +46,8 @@ type PickupMixHeaderProps = {
 
 /**
  * The mix as an object, like a tournament or a community (DESIGN §6, "Page head, one object"), one step smaller: the
- * page under it is a tool. The community's mark, the name, one line of facts, and what there is to do -- join, or open
- * the settings, where everything set once an evening lives.
+ * page under it is a tool. The community's mark, the name, one line of facts -- a host's own are chips into the settings,
+ * where everything set once an evening lives -- and what there is to do: join, or open those settings.
  */
 export function PickupMixHeader({
   canWrite,
@@ -88,34 +88,41 @@ export function PickupMixHeader({
             <span className="[overflow-wrap:anywhere]">{game.name}</span>
           )}
         </h1>
-        <div className="mt-1 flex flex-wrap items-center gap-y-0.5 text-caption text-[color:var(--aqt-fg-muted)] md:text-body">
-          {community ? <Fact className="max-sm:hidden">{community.name}</Fact> : null}
-          {game.host_display_name ? (
-            <Fact>{tStage("hostedBy", { name: game.host_display_name })}</Fact>
-          ) : null}
-          {/* The last fact a phone shows. */}
-          {over ? (
-            <Fact className="max-sm:after:content-none">{t(game.status === "cancelled" ? "cancelled" : "over")}</Fact>
-          ) : (
-            <Fact onOpen={onOpen} className="max-sm:after:content-none">
+        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-caption text-[color:var(--aqt-fg-muted)] md:text-body">
+          <span className="inline-flex min-w-0 flex-wrap items-center max-sm:w-full sm:mr-1">
+            {community ? <Fact className="max-sm:hidden">{community.name}</Fact> : null}
+            {game.host_display_name ? (
+              <Fact className={cn(!over && "max-sm:after:content-none")}>
+                {tStage("hostedBy", { name: game.host_display_name })}
+              </Fact>
+            ) : null}
+            {over ? (
+              <Fact className="max-sm:after:content-none">{t(game.status === "cancelled" ? "cancelled" : "over")}</Fact>
+            ) : null}
+            {onOpen ? null : <Fact className="max-sm:hidden">{rules}</Fact>}
+          </span>
+          {over ? null : (
+            <Setting onOpen={onOpen}>
               <StatusDot className={cn("size-1.5", SIGNUP_DOT[game.self_signup])} />
               {t(game.self_signup === "closed" ? "signupClosed" : "signupOpen")}
-            </Fact>
+            </Setting>
           )}
-          {canWrite ? (
-            <Fact
-              onOpen={onOpen}
-              className={cn(
-                "max-sm:hidden",
-                (post === "failed" || post === "lost") && "text-[color:var(--aqt-rose-text)]"
-              )}
-            >
-              {t(`discord.${post ?? "none"}`)}
-            </Fact>
+          {onOpen ? (
+            <>
+              <Setting
+                onOpen={onOpen}
+                className={cn(
+                  "max-sm:hidden",
+                  (post === "failed" || post === "lost") && "text-[color:var(--aqt-rose-text)]"
+                )}
+              >
+                {t(`discord.${post ?? "none"}`)}
+              </Setting>
+              <Setting onOpen={onOpen} className="max-sm:hidden">
+                {rules}
+              </Setting>
+            </>
           ) : null}
-          <Fact onOpen={onOpen} className="max-sm:hidden">
-            {rules}
-          </Fact>
         </div>
       </div>
       <div className={cn("flex items-center gap-2 empty:hidden", join && !canWrite && "max-sm:w-full")}>
@@ -165,12 +172,8 @@ export function PickupMixHeader({
   );
 }
 
-/** One fact of the line, a dot after every fact but the last; a host presses it to change it. */
-function Fact({
-  onOpen,
-  className,
-  children
-}: Readonly<{ onOpen?: () => void; className?: string; children: ReactNode }>) {
+/** One fact of the line, a dot after every fact but the last. */
+function Fact({ className, children }: Readonly<{ className?: string; children: ReactNode }>) {
   return (
     <span
       className={cn(
@@ -178,20 +181,24 @@ function Fact({
         className
       )}
     >
-      {onOpen ? (
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          onClick={onOpen}
-          className="min-w-0 shrink gap-1.5 font-normal text-inherit hover:text-[color:var(--aqt-fg)] hover:no-underline"
-        >
-          {children}
-        </Button>
-      ) : (
-        <span className="inline-flex min-w-0 items-center gap-1.5">{children}</span>
-      )}
+      {children}
     </span>
+  );
+}
+
+/** What the evening runs by: a host's chip opens the settings, everybody else reads it. */
+function Setting({
+  onOpen,
+  className,
+  children
+}: Readonly<{ onOpen?: () => void; className?: string; children: ReactNode }>) {
+  return onOpen ? (
+    <Button type="button" variant="outline" size="sm" onClick={onOpen} className={cn("font-normal", className)}>
+      {children}
+      <ChevronRight aria-hidden="true" className="text-[color:var(--aqt-fg-dim)]" />
+    </Button>
+  ) : (
+    <span className={cn("inline-flex min-w-0 items-center gap-1.5", className)}>{children}</span>
   );
 }
 

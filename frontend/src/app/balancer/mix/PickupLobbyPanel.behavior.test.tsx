@@ -186,8 +186,9 @@ function reads(scope: ParentNode, text: string) {
 }
 
 const title = (scope: ParentNode) => scope.querySelector("h2")?.textContent;
+// The roles on hand are a list too.
 const names = (scope: ParentNode) =>
-  [...scope.querySelectorAll("li")].map((item) => item.textContent?.match(/P\d+/)?.[0]);
+  [...scope.querySelectorAll("li")].flatMap((item) => item.textContent?.match(/P\d+/)?.[0] ?? []);
 const dialog = () => document.querySelector('[role="alertdialog"]');
 
 async function openMenu(scope: ParentNode) {
@@ -243,19 +244,27 @@ describe("PickupLobbyPanel list", () => {
 
 describe("PickupLobbyPanel forming teams", () => {
   it.each([
-    ["balance", false, "Build teams"],
-    ["balance", true, "Rebuild"],
-    ["draft", false, "Draft"],
-    ["draft", true, "New draft"],
-    ["shuffle", false, "Shuffle into lobbies"],
-    ["split", false, "Split into lobbies"],
-  ] as const)("forms by %s (formed: %s) under the name %s, without asking", async (kind, formed, name) => {
-    const scope = await mount(members(10), { forming: { kind, formed } });
+    ["balance", 1, false, "Build teams"],
+    ["draft", 1, false, "Draft"],
+    ["shuffle", 2, false, "Shuffle into lobbies"],
+    ["shuffle", 2, true, "Shuffle into lobbies"],
+    ["split", 2, true, "Split into lobbies"],
+  ] as const)("forms by %s in %i lobbies (formed: %s) under the name %s", async (kind, lobbyCount, formed, name) => {
+    const scope = await mount(members(lobbyCount * 10), { lobbyCount, forming: { kind, formed } });
 
     await click(button(scope, name));
 
     expect(dialog()).toBeNull();
     expect(onForm).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the only lobby's teams to its own card once they are formed", async () => {
+    for (const kind of ["balance", "draft"] as const) {
+      const scope = await mount(members(10), { forming: { kind, formed: true, liveLetters: [] } });
+      for (const name of ["Build teams", "Rebuild", "Draft", "New draft"]) expect(button(scope, name)).toBeNull();
+    }
+    const live = await mount(members(10), { forming: { formed: true, liveLetters: ["A"] } });
+    expect(live.textContent).not.toContain("Match is on");
   });
 
   it("waits for enough ticks, counting neither the bench nor the away", async () => {
@@ -285,40 +294,26 @@ describe("PickupLobbyPanel forming teams", () => {
     const seated = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
     const enough = await mount(members(12), { seated, forming: { formed: true } });
     expect(enough.textContent).not.toMatch(/\d playing/);
-    expect(button(enough, "Rebuild")?.disabled).toBe(false);
 
     const tooFew = await mount(members(9), { seated: seated.slice(0, 8), forming: { formed: true } });
     expect(reads(tooFew, "9 of 10 playing")).toBe(true);
-    expect(button(tooFew, "Rebuild")?.disabled).toBe(true);
   });
 
-  it("waits for a match to end, naming the lobbies when there are several", async () => {
-    const one = await mount(members(10), { forming: { formed: true, liveLetters: ["A"] } });
-    expect(reads(one, "Match is on")).toBe(true);
-    expect(button(one, "Rebuild")?.disabled).toBe(true);
-
-    const several = await mount(members(30), {
+  it("waits for the matches to end, naming their lobbies", async () => {
+    const scope = await mount(members(30), {
       lobbyCount: 3,
       forming: { kind: "shuffle", formed: true, liveLetters: ["A", "C"] },
     });
-    expect(reads(several, "Match is on in lobby A, C")).toBe(true);
-    expect(button(several, "Shuffle into lobbies")?.disabled).toBe(true);
-  });
 
-  it("waits for the only lobby's draft to end", async () => {
-    const scope = await mount(members(10), { forming: { kind: "draft", formed: true, drafting: true } });
-
-    expect(reads(scope, "Draft")).toBe(true);
-    expect(button(scope, "New draft")?.disabled).toBe(true);
+    expect(reads(scope, "Match is on in lobby A, C")).toBe(true);
+    expect(button(scope, "Shuffle into lobbies")?.disabled).toBe(true);
   });
 
   it.each([
-    ["balance", "Rebuild", "Rebuild this lobby?", "Rebuild anyway"],
-    ["draft", "New draft", "Draft this lobby again?", "Draft anyway"],
     ["shuffle", "Shuffle into lobbies", "Shuffle all lobbies?", "Shuffle anyway"],
     ["split", "Split into lobbies", "Split the players again?", "Split anyway"],
   ] as const)("asks before %s replaces a lineup nobody recorded", async (kind, name, question, confirm) => {
-    const scope = await mount(members(10), { forming: { kind, formed: true, atRisk: true } });
+    const scope = await mount(members(20), { lobbyCount: 2, forming: { kind, formed: true, atRisk: true } });
 
     await click(button(scope, name));
     expect(dialog()?.textContent).toContain(question);
@@ -329,9 +324,12 @@ describe("PickupLobbyPanel forming teams", () => {
   });
 
   it("keeps the unrecorded lineup when the host backs out", async () => {
-    const scope = await mount(members(10), { forming: { formed: true, atRisk: true } });
+    const scope = await mount(members(20), {
+      lobbyCount: 2,
+      forming: { kind: "shuffle", formed: true, atRisk: true },
+    });
 
-    await click(button(scope, "Rebuild"));
+    await click(button(scope, "Shuffle into lobbies"));
     await click(button(document, "Cancel"));
 
     expect(dialog()).toBeNull();
@@ -393,8 +391,8 @@ describe("PickupLobbyPanel role supply", () => {
       member(2, { roles: roleRefs("damage"), ranks: { damage: 2500 } }),
     ]);
 
-    expect(reads(scope, "Tank: 2 short")).toBe(true);
-    expect(reads(scope, "Damage: 2 short")).toBe(true);
+    expect(reads(scope, "Tank0 / 2")).toBe(true);
+    expect(reads(scope, "Damage2 / 4")).toBe(true);
   });
 
   it("reads League's five positions and their two-seat demand from the mix's own roster shape", async () => {
@@ -403,9 +401,9 @@ describe("PickupLobbyPanel role supply", () => {
       { owner: LOL_OWNER },
     );
 
-    expect(reads(scope, "Jungle: 1 short")).toBe(true);
-    expect(reads(scope, "Top: 2 short")).toBe(true);
-    expect(scope.textContent?.match(/: \d short/g)).toHaveLength(5);
+    expect(reads(scope, "Jungle1 / 2")).toBe(true);
+    expect(reads(scope, "Top0 / 2")).toBe(true);
+    expect(scope.textContent?.match(/\d \/ 2/g)).toHaveLength(5);
   });
 
   it("has none in a one-role game", async () => {
@@ -413,7 +411,7 @@ describe("PickupLobbyPanel role supply", () => {
       owner: DEADLOCK_OWNER,
     });
 
-    expect(scope.textContent).not.toMatch(/\d short/);
+    expect(scope.textContent).not.toMatch(/\d \/ \d/);
     expect(scope.querySelector('[aria-label^="Roles for"]')).toBeNull();
     expect(scope.textContent).toContain("2900");
   });
@@ -422,24 +420,19 @@ describe("PickupLobbyPanel role supply", () => {
     const tanks = [1, 2, 3].map((n) => member(n, { roles: roleRefs("tank"), ranks: { tank: 2400 } }));
 
     // One lobby needs 2 tanks, two lobbies need 4 -- three volunteers are short one.
-    expect((await mount(tanks)).textContent).not.toContain("Tank:");
-    expect(reads(await mount(tanks, { lobbyCount: 2 }), "Tank: 1 short")).toBe(true);
+    expect(reads(await mount(tanks), "Tank3")).toBe(true);
+    expect(reads(await mount(tanks, { lobbyCount: 2 }), "Tank3 / 4")).toBe(true);
   });
 
-  it("warns once every selected role of a playing member is unranked", async () => {
+  it("forms no teams with somebody the server would refuse them all for, and says why", async () => {
     const unranked = { roles: roleRefs("tank"), ranks: { damage: 2600 } };
 
-    expect((await mount([member(1, unranked)])).textContent).toContain("1 player has no ranked role");
-    expect((await mount([member(1, { ...unranked, participation: "benched" })])).textContent).not.toContain(
-      "no ranked role",
-    );
-  });
+    const refused = await mount([...members(10), member(11, unranked)]);
+    expect(reads(refused, "No ranked role: 1")).toBe(true);
+    expect(button(refused, "Build teams")?.disabled).toBe(true);
 
-  it("forms no teams with somebody the server would refuse them all for", async () => {
-    const unranked = { roles: roleRefs("tank"), ranks: { damage: 2600 } };
-
-    expect(button(await mount([...members(10), member(11, unranked)]), "Build teams")?.disabled).toBe(true);
     const rested = await mount([...members(10), member(11, { ...unranked, participation: "benched" })]);
+    expect(rested.textContent).not.toContain("No rank");
     expect(button(rested, "Build teams")?.disabled).toBe(false);
   });
 });
@@ -530,7 +523,7 @@ describe("PickupLobbyPanel for a viewer", () => {
     expect(names(scope)).toEqual(["P1", "P2"]);
     expect(reads(scope, "1 of 10 playing")).toBe(true);
     expect(scope.querySelector('[role="checkbox"], button:not([disabled])')).toBeNull();
-    expect(scope.textContent).not.toMatch(/\d short/);
+    expect(scope.textContent).not.toMatch(/\d \/ \d/);
   });
 });
 

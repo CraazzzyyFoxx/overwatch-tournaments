@@ -18,15 +18,14 @@ export function StartMatchButton({
   opener,
   starting,
   onStart,
-  variant = "default",
+  className,
 }: Readonly<{
   awayNames: readonly string[];
   /** The two lineup team names and the index of the one that bans first; null without bans. */
   opener: { names: readonly [string, string]; index: number } | null;
   starting: boolean;
   onStart: (flipOpener: boolean) => void;
-  /** `accent` where it is one card's next step among several (the multi-lobby overview); `default` in the room. */
-  variant?: "default" | "accent";
+  className?: string;
 }>) {
   const t = useTranslations("mixes.room");
   const [open, setOpen] = useState(false);
@@ -36,9 +35,9 @@ export function StartMatchButton({
     <>
       <Button
         type="button"
-        variant={variant}
         size="sm"
         disabled={starting}
+        className={className}
         onClick={() => (opener != null || awayNames.length > 0 ? setOpen(true) : onStart(false))}
       >
         {starting ? <Spinner className="mr-1.5 size-3.5" /> : <Play className="mr-1.5 size-3.5" aria-hidden="true" />}

@@ -15,7 +15,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
-import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { cn } from "@/lib/utils";
 import type { CustomGame, CustomGameLobby, MixVoiceOptions } from "@/services/custom-game.service";
@@ -89,13 +88,12 @@ export function LobbyVoiceMenu({
   return (
     <>
       <DropdownMenu>
-        <IconTooltip control label={t("title")}>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon-toolbar" aria-label={t("title")}>
-              {running ? <Spinner /> : <Headphones aria-hidden="true" />}
-            </Button>
-          </DropdownMenuTrigger>
-        </IconTooltip>
+        <DropdownMenuTrigger asChild>
+          <Button type="button" variant="outline" size="sm" aria-label={t("title")}>
+            {running ? <Spinner /> : <Headphones aria-hidden="true" />}
+            {t("short")}
+          </Button>
+        </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="max-w-72">
           {channels.length > 0 ? <p className={cn(CAPTION_CLASS, "px-2 pb-1 pt-1.5")}>{channels.join(", ")}</p> : null}
           {problem ? (

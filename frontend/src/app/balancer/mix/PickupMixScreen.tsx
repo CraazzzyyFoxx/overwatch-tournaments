@@ -68,18 +68,18 @@ const PickupVoiceSettings = dynamic(
   { ssr: false }
 );
 
-/** Two cards side by side once each has room for two teams face to face; the page's own width decides, not the window's. */
-const TABLES_CLASS = "grid gap-4 @min-[62rem]/mix:grid-cols-2";
+/** Two lobbies side by side once each has the 36rem its blocks need; the page's own width decides, not the window's. */
+const TABLES_CLASS = "grid gap-4 @min-[73rem]/mix:grid-cols-2";
 /**
  * One lobby keeps the right column to itself, the people and the history share the left one: whoever signs up late or
  * a recorded match lengthens the left, and the buttons of the lobby stay under the pointer.
  */
 const ONE_LOBBY = {
-  grid: "@min-[62rem]/mix:grid-rows-[auto_1fr]",
-  left: "@min-[62rem]/mix:col-start-1 @min-[62rem]/mix:self-start",
+  grid: "grid gap-4 @min-[64rem]/mix:grid-cols-[minmax(0,27rem)_minmax(0,1fr)] @min-[64rem]/mix:grid-rows-[auto_1fr]",
+  left: "@min-[64rem]/mix:col-start-1 @min-[64rem]/mix:self-start",
   right:
-    "@min-[62rem]/mix:col-start-2 @min-[62rem]/mix:row-span-2 @min-[62rem]/mix:row-start-1 @min-[62rem]/mix:self-start",
-  alone: "@min-[62rem]/mix:col-span-2"
+    "@min-[64rem]/mix:col-start-2 @min-[64rem]/mix:row-span-2 @min-[64rem]/mix:row-start-1 @min-[64rem]/mix:self-start",
+  alone: "@min-[64rem]/mix:col-span-2"
 };
 
 /**
@@ -468,7 +468,7 @@ function PickupMixDetail({ initialGame }: Readonly<{ initialGame: CustomGame }>)
         ) : null}
 
         {oneLobby ? (
-          <div className={cn(TABLES_CLASS, ONE_LOBBY.grid)}>
+          <div className={ONE_LOBBY.grid}>
             {people}
             {tables}
             {history}

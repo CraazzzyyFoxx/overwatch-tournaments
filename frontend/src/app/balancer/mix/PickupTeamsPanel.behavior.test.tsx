@@ -217,7 +217,9 @@ function player(memberId: number, overrides: Partial<CustomGamePlayer> = {}): Cu
   };
 }
 
-const people = (count: number) => Array.from({ length: count }, (_, index) => player(index + 7));
+// Ranked: one ticked player without a ranked role holds every re-form.
+const people = (count: number) =>
+  Array.from({ length: count }, (_, index) => player(index + 7, { ranks: { tank: 3000 } }));
 
 function playedMap(mapId: number): CustomGameMatch {
   return {
@@ -378,7 +380,7 @@ describe("the table", () => {
 
   it("shows the option the lobby has selected, clamped when the result got shorter", async () => {
     const third = await mount(game({ lobbies: [lobbyRow({ selected_variant_index: 2 })] }));
-    expect(pagerLabel(third)).toBe("3 / 3");
+    expect(pagerLabel(third)).toBe("Option 3 of 3");
     expect(side(third, "Team 1, Damage")?.textContent).toContain("karin");
     expect(side(third, "Team 1, Damage")?.textContent).toContain("3100");
 
@@ -451,8 +453,9 @@ describe("the table", () => {
   it("marks the one player seated off their first-choice role", async () => {
     const scope = await mount(game());
 
-    expect(scope.querySelectorAll('[aria-label="Off-role"]')).toHaveLength(1);
-    expect(side(scope, "Team 1, Damage")?.querySelector('[aria-label="Off-role"]')).not.toBeNull();
+    expect(scope.querySelectorAll("[data-off-role]")).toHaveLength(1);
+    const role = side(scope, "Team 1, Damage")?.querySelector("[data-off-role]")?.closest('[role="img"]');
+    expect(role?.getAttribute("aria-label")).toBe("Damage · Off-role");
   });
 
   it("crowns each team's captain and lets the host hand the crown to another seat", async () => {
@@ -525,11 +528,30 @@ describe("team names", () => {
 });
 
 describe("forming teams", () => {
-  it("leaves forming to the people card while the mix has one lobby", async () => {
-    const scope = await mount(game({ players: people(10) }));
+  it("leaves the first teams of a one-lobby mix to the people card, and rebuilds them from its own", async () => {
+    const empty = await mount(game({ players: people(10), lobbies: [lobbyRow(EMPTY)] }));
+    expect(byName(empty, "Rebuild")).toBeNull();
+    expect(byName(empty, "Build lobby A")).toBeNull();
 
-    expect(byName(scope, "Rebuild")).toBeNull();
-    expect(byName(scope, "Start match")).not.toBeNull();
+    const formed = await mount(game({ players: people(10) }));
+    await click(byName(formed, "Rebuild"));
+    expect(handlers.onBalance).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds every way to re-form while a ticked player has no ranked role, and says so", async () => {
+    const drafting = (unranked: CustomGamePlayer) =>
+      twoLobbies({}, { team_formation: "draft", players: [...people(10), unranked] });
+
+    const single = await mount(game({ players: [...people(10), player(40)] }));
+    expect(byName(single, "Rebuild")?.disabled).toBe(true);
+    expect(byName(single, "Rebuild")?.title).toBe("No ranked role: 1");
+
+    const held = await mount(drafting(player(40)), { lobbyIndex: 1 });
+    expect(byName(held, "New draft")?.disabled).toBe(true);
+    expect((await menuOf(held)).get("Build with balancer")?.getAttribute("aria-disabled")).toBe("true");
+
+    const benched = await mount(drafting(player(40, { participation: "benched" })), { lobbyIndex: 1 });
+    expect(byName(benched, "New draft")?.disabled).toBe(false);
   });
 
   it("rebuilds one lobby of several at once when its last lineup was recorded", async () => {
@@ -631,7 +653,7 @@ describe("weighing the options", () => {
   it("reports a pager move instead of keeping its own index", async () => {
     const scope = await mount(game());
 
-    expect(pagerLabel(scope)).toBe("1 / 3");
+    expect(pagerLabel(scope)).toBe("Option 1 of 3");
     expect(byName(scope, "Previous balance option")?.disabled).toBe(true);
     await click(byName(scope, "Next balance option"));
 
@@ -686,12 +708,14 @@ describe("the next map", () => {
   it("rolls inside the chosen mode and hands the verdict to the page", async () => {
     const scope = await mount(game(), { maps: MAPS });
 
-    await click(byName(scope, "Next map: No map"));
+    await click(byName(scope, "Pick a map"));
     await click(byName(document, "Hybrid"));
+    // The popover's own roll first: a press on the card closes the popover.
+    await click(buttons(document, "Roll").find((node) => !scope.contains(node)));
     await click(byName(scope, "Roll"));
 
     // Hybrid has exactly one competitive map, so the roll is deterministic.
-    expect(handlers.onNextMapChange).toHaveBeenCalledWith(5);
+    expect(handlers.onNextMapChange.mock.calls).toEqual([[5], [5]]);
   });
 
   it("rolls past a map another lobby played while the mode still has an unplayed one", async () => {
@@ -699,7 +723,7 @@ describe("the next map", () => {
     const random = vi.spyOn(Math, "random").mockReturnValue(0);
     const scope = await mount(twoLobbies({}), { lobbyIndex: 1, maps: MAPS, mixMatches: [playedMap(6)] });
 
-    await click(byName(scope, "Next map: No map"));
+    await click(byName(scope, "Pick a map"));
     await click(byName(document, "Control"));
     await click(byName(scope, "Roll"));
     random.mockRestore();
@@ -710,7 +734,7 @@ describe("the next map", () => {
   it("lets the host pick the map by hand", async () => {
     const scope = await mount(game(), { maps: MAPS });
 
-    await click(byName(scope, "Next map: No map"));
+    await click(byName(scope, "Pick a map"));
     await click(document.querySelector('[role="combobox"]'));
     await click([...document.querySelectorAll("[cmdk-item]")].find((node) => node.textContent?.trim() === "Ilios"));
 
@@ -722,10 +746,19 @@ describe("the next map", () => {
     const live = await mount(game({ lobbies: [lobbyRow({ next_map_id: 6, ...LIVE })] }), { maps: MAPS });
 
     for (const scope of [viewer, live]) {
+      expect(scope.textContent).toContain("Map · Control");
       expect(scope.textContent).toContain("Ilios");
-      expect(byName(scope, "Next map: Ilios")).toBeNull();
+      expect(byName(scope, "Pick a map")).toBeNull();
       expect(byName(scope, "Another map")).toBeNull();
     }
+  });
+
+  it("says nothing is rolled yet to a host, and nothing at all to a viewer", async () => {
+    const host = await mount(game(), { maps: MAPS });
+    expect(host.textContent).toContain("Not rolled yet");
+
+    const viewer = await mount(game(), { maps: MAPS, canWrite: false });
+    expect(viewer.textContent).not.toContain("Not rolled yet");
   });
 
   it("goes unsaid in a game with one competitive map", async () => {
@@ -733,7 +766,7 @@ describe("the next map", () => {
     const scope = await mount(game({ lobbies: [lobbyRow({ next_map_id: 5 })] }), { maps });
 
     expect(scope.textContent).not.toContain("King's Row");
-    expect(byName(scope, "Roll")).toBeNull();
+    expect(byName(scope, "Pick a map")).toBeNull();
     expect(byName(scope, "Another map")).toBeNull();
   });
 });
@@ -834,24 +867,27 @@ describe("a started match", () => {
     expect(byName(scope, "Draw")).toBeNull();
   });
 
-  it("cancels only after the host confirms", async () => {
-    for (const state of [PREGAME, LIVE]) {
-      handlers.onCancelMatch.mockClear();
-      const scope = await mount(game({ lobbies: [lobbyRow(state)] }));
+  it.each([
+    ["pregame", PREGAME, "Hero bans and picks are on in the room"],
+    ["live", LIVE, "The lineup is frozen while the match is on"]
+  ] as const)("cancels a %s match from the card, only after the host confirms", async (_, state, line) => {
+    const scope = await mount(game({ lobbies: [lobbyRow(state)] }));
+    expect(scope.textContent).toContain(line);
 
-      await click((await menuOf(scope)).get("Cancel match"));
-      expect(handlers.onCancelMatch).not.toHaveBeenCalled();
-      await click(byName(document, "Yes, cancel the match"));
-      expect(handlers.onCancelMatch).toHaveBeenCalledTimes(1);
-    }
+    await click(byName(scope, "Cancel match"));
+    expect(dialogText()).not.toBeNull();
+    expect(handlers.onCancelMatch).not.toHaveBeenCalled();
+
+    await click(byName(document, "Yes, cancel the match"));
+    expect(handlers.onCancelMatch).toHaveBeenCalledTimes(1);
   });
 
   it("gives a viewer neither the result nor the cancel", async () => {
-    const scope = await mount(game({ lobbies: [lobbyRow(LIVE)] }), { canWrite: false });
+    for (const state of [PREGAME, LIVE]) {
+      const scope = await mount(game({ lobbies: [lobbyRow(state)] }), { canWrite: false });
 
-    expect(byName(scope, "Team 1 win")).toBeNull();
-    expect(byName(scope, "Draw")).toBeNull();
-    expect((await menuOf(scope)).has("Cancel match")).toBe(false);
+      for (const name of ["Team 1 win", "Draw", "Cancel match"]) expect(byName(scope, name)).toBeNull();
+    }
   });
 
   it("offers the bot lobby only while the match is live", async () => {
@@ -907,10 +943,14 @@ describe("the card's menu", () => {
     writeText.mockRestore();
   });
 
-  it("has no handles to copy before there are teams", async () => {
-    const scope = await mount(game({ lobbies: [lobbyRow(EMPTY)] }));
+  it("has nothing to copy before there are teams, and no menu when that leaves it empty", async () => {
+    const single = await mount(game({ lobbies: [lobbyRow(EMPTY)] }));
+    expect(byName(single, "More lobby actions")).toBeNull();
 
-    expect((await menuOf(scope)).has("Copy handles")).toBe(false);
+    const drafting = await mount(twoLobbies(EMPTY, { team_formation: "draft", players: people(10) }), {
+      lobbyIndex: 1
+    });
+    expect([...(await menuOf(drafting)).keys()]).toEqual(["Build with balancer"]);
   });
 
   it("keeps the voice menu within reach in every state", async () => {
@@ -922,29 +962,23 @@ describe("the card's menu", () => {
     }
   });
 
-  it("opens the code field ready to type in, and closes it again unsaved", async () => {
+});
+
+describe("the lobby code", () => {
+  it("lets a host type a missing code straight on the card, even while the match is live", async () => {
     const scope = await mount(game({ lobbies: [lobbyRow(LIVE)] }));
     const field = () => scope.querySelector<HTMLInputElement>('input[aria-label="Lobby code"]');
-    expect(field()).toBeNull();
 
-    await click((await menuOf(scope)).get("Add the lobby code"));
-    expect(field()).not.toBeNull();
-    // The closing menu lets go of the focus on a timer of its own.
-    await vi.waitFor(() => expect(document.activeElement).toBe(field()));
+    await click(byName(scope, "Add the lobby code"));
+    expect(document.activeElement).toBe(field());
     await click(byName(scope, "Cancel Lobby code edit"));
     expect(field()).toBeNull();
+    expect(handlers.onLobbyCodeChange).not.toHaveBeenCalled();
 
-    await click((await menuOf(scope)).get("Add the lobby code"));
+    await click(byName(scope, "Add the lobby code"));
     await typeInto(scope, "Lobby code", " ABC123 ");
     await click(byName(scope, "Save Lobby code"));
-    expect(handlers.onLobbyCodeChange).toHaveBeenCalledTimes(1);
-    expect(handlers.onLobbyCodeChange).toHaveBeenCalledWith("ABC123");
-  });
-
-  it("does not offer to add a code the lobby already has", async () => {
-    const scope = await mount(game({ lobbies: [lobbyRow({ lobby_code: "ABC123" })] }));
-
-    expect((await menuOf(scope)).has("Add the lobby code")).toBe(false);
+    expect(handlers.onLobbyCodeChange.mock.calls).toEqual([["ABC123"]]);
   });
 });
 
@@ -964,7 +998,7 @@ describe("the screenshot", () => {
       "Edit team name",
       "Advanced settings for karin",
       "Make captain",
-      "Next map: King's Row",
+      "Pick a map",
       "Another map",
       "Copy lobby code",
       "Edit Lobby code",

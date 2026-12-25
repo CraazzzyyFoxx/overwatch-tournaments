@@ -104,8 +104,9 @@ const FORM_ICON = { balance: Shuffle, shuffle: Shuffle, draft: Users, split: Use
  * tick away from playing the next one. Who a lobby seats is read in that lobby and nowhere else, so nobody stands on
  * the page twice.
  *
- * The one solid button of the page lives here while there are no teams: it forms them out of the ticked. When it
- * cannot, the words beside it say why -- too few people, or a match that has to end first.
+ * The button that forms the first teams out of the ticked lives here, and with several lobbies the one that shuffles
+ * them all. When it cannot, the words beside it say why: too few people, somebody without a rank, a match that has to
+ * end first. A single lobby re-forms its teams from its own card.
  */
 export function PickupLobbyPanel({
   canWrite,
@@ -139,7 +140,7 @@ export function PickupLobbyPanel({
   const { kind, pending, formed, liveLetters, drafting } = forming;
   const list = byArrival(rows.filter((row) => !seated.has(row.workspace_member_id)));
   const summary = summarizeLineup(rows, owner.roles);
-  const shortRoles = summarizeRoleSupply(rows, owner, lobbyCount).filter((entry) => entry.short > 0);
+  const supply = summarizeRoleSupply(rows, owner, lobbyCount);
   const hints = new Map(rotation.map((entry) => [entry.workspace_member_id, entry]));
   // Some of them play right now and stand in a lobby, not here: the question before applying names everybody it moves.
   const hintPatches = computeRotationHintPatches(rows, rotation);
@@ -156,18 +157,13 @@ export function PickupLobbyPanel({
   const need = owner.lobbySize == null ? null : owner.lobbySize * lobbyCount;
   const live = liveLetters.length > 0;
   const short = summary.active < (need ?? 1);
-  // One player without a ranked role fails the whole run on the server; the line under the list says so.
+  // One player without a ranked role fails the whole run on the server.
   const cannotForm = pending || live || drafting || short || summary.blocking > 0;
+  // Once a single lobby has teams, its own card re-forms them.
+  const formsHere = canWrite && !(formed && lobbyCount === 1);
   const canTickAll = !formed && list.some((row) => !row.away && row.participation === "benched");
   const FormIcon = FORM_ICON[kind];
   const bold = (chunks: ReactNode) => <b className="font-semibold text-[color:var(--aqt-fg)]">{chunks}</b>;
-  const formLabel =
-    formed && kind === "balance"
-      ? t("form.balanceAgain")
-      : formed && kind === "draft"
-        ? t("form.draftAgain")
-        : t(`form.${kind}`);
-
   const title = t(!formed ? "title" : over ? "titleRest" : "titleLeft");
 
   // The count matters until the teams are formed, and after that only when it stops the next ones.
@@ -179,21 +175,25 @@ export function PickupLobbyPanel({
         : summary.active === need
           ? t.rich("status.exact", { count: summary.active, b: bold })
           : t.rich("status.over", { count: summary.active, need, b: bold });
-  // A match or a draft is why the button waits; a viewer has no button, and reads it on the lobby's card.
+  // What keeps the button closed stands beside it: a match, somebody without a rank, too few people. One lobby says its
+  // own match or draft on its own card, and so it is for a viewer, who has no button.
   const status =
-    canWrite && live
-      ? lobbyCount > 1
-        ? t("status.liveIn", { letters: liveLetters.join(", ") })
-        : t("status.live")
-      : canWrite && drafting
-        ? tRoom("state.draft_live")
-        : live || drafting
-          ? null
-          : count;
+    live || drafting ? (
+      formsHere ? (
+        t("status.liveIn", { letters: liveLetters.join(", ") })
+      ) : null
+    ) : canWrite && summary.blocking > 0 ? (
+      <span className="inline-flex items-center gap-1.5 text-[color:var(--aqt-amber)]">
+        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+        {t("unranked", { count: summary.blocking })}
+      </span>
+    ) : (
+      count
+    );
 
   return (
     <Card className={cn("@container/people flex min-w-0 flex-col", className)}>
-      <div className="flex min-h-13 flex-wrap items-center gap-x-1 gap-y-1.5 py-2.5 pl-4 pr-3">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-1.5 gap-y-1.5 py-2.5 pl-4 pr-3">
         <h2 className={CARD_TITLE_CLASS}>{title}</h2>
         {rows.length > 0 ? (
           <span className="aqt-tnum mr-1 pl-1 text-body text-[color:var(--aqt-fg-dim)]">{list.length}</span>
@@ -258,26 +258,50 @@ export function PickupLobbyPanel({
           </>
         ) : null}
 
-        {rows.length > 0 && (canWrite || status != null) ? (
-          <div className="ml-auto flex items-center gap-3 max-sm:w-full max-sm:justify-between">
+        {rows.length > 0 && (formsHere || status != null) ? (
+          <div className="ml-auto flex items-center gap-3 @max-[34rem]/people:w-full @max-[34rem]/people:justify-between">
             {status == null ? null : (
               <span className="aqt-tnum text-caption text-[color:var(--aqt-fg-muted)]">{status}</span>
             )}
-            {canWrite ? (
+            {formsHere ? (
               <Button
                 type="button"
                 variant={formed ? "outline" : "default"}
                 size="sm"
+                className={formed ? undefined : "h-10 text-ui"}
                 disabled={cannotForm}
                 onClick={() => form(kind, forming.onForm)}
               >
                 {pending ? <Spinner /> : <FormIcon aria-hidden="true" />}
-                {formLabel}
+                {t(`form.${kind}`)}
               </Button>
             ) : null}
           </div>
         ) : null}
       </div>
+
+      {canWrite && supply.length > 0 && rows.length > 0 ? (
+        // How many of the ticked can stand on each role: what the host counts before pressing the button.
+        <ul className="flex flex-wrap gap-1.5 px-4 pb-2.5">
+          {supply.map((entry) => (
+            <li
+              key={entry.role}
+              className={cn(
+                "inline-flex h-7 items-center gap-1.5 rounded-md border px-2 text-caption",
+                entry.short > 0
+                  ? "border-[color:color-mix(in_srgb,var(--aqt-amber)_45%,transparent)] text-[color:var(--aqt-amber)]"
+                  : "border-[color:var(--aqt-border)] text-[color:var(--aqt-fg-muted)]"
+              )}
+            >
+              <PlayerRoleIcon role={entry.role} ontology={owner.ontology} size={16} decorative />
+              {slotLabel(entry.role)}
+              <b className="aqt-tnum font-bold text-[color:var(--aqt-fg)]">
+                {entry.short > 0 ? `${entry.supply} / ${entry.need}` : entry.supply}
+              </b>
+            </li>
+          ))}
+        </ul>
+      ) : null}
 
       {rows.length === 0 ? (
         <div className="flex flex-1 flex-col items-start gap-3 px-4 pb-4 pt-1">
@@ -323,24 +347,6 @@ export function PickupLobbyPanel({
           ))}
         </LineupList>
       )}
-
-      {canWrite && (shortRoles.length > 0 || summary.blocking > 0) ? (
-        // Under the list, not over it: it comes and goes with the ticks, and the rows must not move under the pointer.
-        <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-3 text-caption text-[color:var(--aqt-amber)]">
-          {shortRoles.map((entry) => (
-            <span key={entry.role} className="inline-flex items-center gap-1.5">
-              <PlayerRoleIcon role={entry.role} ontology={owner.ontology} size={14} decorative />
-              {t("roleShort", { role: slotLabel(entry.role), short: entry.short })}
-            </span>
-          ))}
-          {summary.blocking > 0 ? (
-            <span className="inline-flex items-center gap-1.5">
-              <AlertTriangle className="size-3.5 shrink-0" aria-hidden="true" />
-              {t("blocking", { count: summary.blocking })}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
 
       {dialog}
       <ConfirmDialog

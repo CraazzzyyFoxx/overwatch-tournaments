@@ -10,7 +10,6 @@ import {
   ClipboardCopy,
   DoorOpen,
   Image as ImageIcon,
-  KeyRound,
   MoreHorizontal,
   Send,
   Shuffle,
@@ -33,11 +32,9 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
-import Image from "@/components/ui/image";
 import { useNodeCapture } from "@/hooks/useNodeCapture";
 import { notify } from "@/lib/notify";
 import { slotCodeOrder } from "@/lib/roster/ontology";
@@ -55,19 +52,22 @@ import { StartMatchButton } from "./_components/StartMatchButton";
 import { useFormTeams } from "./_components/useFormTeams";
 import { VariantView } from "./_components/VariantView";
 import type { BotLobbyOptions } from "./pickup-bot-lobby";
-import { soleMap } from "./pickup-map-roll";
 import {
   PICKUP_TERMINAL_STATUSES,
   byArrival,
   emptyMatchupGroups,
-  lobbyCandidateCount,
+  lobbyCandidates,
   matchupGroups,
   parseVariants,
+  summarizeLineup,
   teamNamesByIndex,
   type MixOwner,
   type PickupRecordOutcomeInput,
   type PickupVariant
 } from "./pickup-lineup";
+
+/** The lobby's next step is read from across the desk. */
+const ACTION_CLASS = "h-10 text-ui";
 
 /** Which of this lobby's writes are in flight, so only its own buttons spin. */
 export type LobbyBusy = {
@@ -130,8 +130,8 @@ type PickupTeamsPanelProps = {
 };
 
 /**
- * One lobby of the mix as a card: what it plays (stage, map, code), its two teams face to face, and one row with the
- * next thing to do -- form the teams, start the match, record who won. Every lobby shows its teams at once; what is
+ * One lobby of the mix as a card: its stage, what it plays and how to get in, its two teams as blocks side by side, and
+ * the next thing to do -- form the teams, start the match, record who won. Every lobby shows its teams at once; what is
  * done to them once an evening waits in the card's `⋯`.
  *
  * What plays out in the lobby's room (spec §7.5) -- the captains' draft, the hero bans and picks -- is a link to that
@@ -139,8 +139,7 @@ type PickupTeamsPanelProps = {
  * so every write that re-forms, re-seats or re-maps it is gone meanwhile (the server answers 409 `match_live`).
  *
  * Teams are read from the lobby's stored `balance_result` document, because only it knows which *seat* each player got
- * and at what rating. With one lobby its teams are formed from the people card beside it; with several each card
- * re-forms its own.
+ * and at what rating. The people card forms the first ones, each lobby re-forms its own.
  */
 export function PickupTeamsPanel({
   canWrite,
@@ -178,7 +177,6 @@ export function PickupTeamsPanel({
   // The matchup card is a self-contained graphic, so "share the teams" here needs no detour through another page.
   const { ref: captureRef, capturing, capture } = useNodeCapture();
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [addingCode, setAddingCode] = useState(false);
   const { form, dialog } = useFormTeams(lobby.lineup_recorded === false);
 
   const lobbyIndex = lobby.lobby_index;
@@ -226,25 +224,29 @@ export function PickupTeamsPanel({
       .then(() => notify.success(tTeams("copied", { count: handles.length })))
       .catch(() => notify.error(tTeams("clipboardError")));
   };
-  const mapImage =
-    soleMap(maps) == null && lobby.next_map_id != null
-      ? maps.find((map) => map.id === lobby.next_map_id)?.image_path
-      : null;
-
-  const candidates = lobbyCandidateCount(game.players ?? [], lobbyIndex);
+  const candidates = lobbyCandidates(game.players ?? [], lobbyIndex);
   const need = owner.lobbySize;
-  const short = candidates < (need ?? 1);
+  const short = candidates.length < (need ?? 1);
+  // One player without a ranked role fails the whole run on the server; the people card names how many there are.
+  const { blocking } = summarizeLineup(candidates, owner.roles);
   const byDraft = game.team_formation === "draft";
-  // One lobby is formed from the people card beside it; several, each from its own card as well. An empty lobby offers
-  // it only once it can fill its seats: until then the people card already counts who is missing.
+  // The first teams of one lobby are formed from the people card beside it. An empty lobby among several offers its own
+  // once it can fill its seats: until then the people card already counts who is missing.
   const reform =
-    reshape && several && (variant != null || !short) ? (
+    reshape && (variant != null || (several && !short)) ? (
       <Button
         type="button"
         variant={variant == null ? "accent" : "outline"}
         size="sm"
-        disabled={short || busy.balancing || busy.drafting}
-        title={short && need != null ? tRoom("shortSeats", { count: candidates, need }) : undefined}
+        className={cn(ACTION_CLASS, "@max-[19rem]/lobby:w-full")}
+        disabled={short || blocking > 0 || busy.balancing || busy.drafting}
+        title={
+          short && need != null
+            ? tRoom("shortSeats", { count: candidates.length, need })
+            : blocking > 0
+              ? tLineup("unranked", { count: blocking })
+              : undefined
+        }
         onClick={() => (byDraft ? form("draft", onDraft) : form("balance", onBalance))}
       >
         {(byDraft ? busy.drafting : busy.balancing) ? (
@@ -279,72 +281,74 @@ export function PickupTeamsPanel({
         {tTeams("copyHandles")}
       </DropdownMenuItem>
     ) : null,
-    canWrite && lobby.lobby_code == null ? (
-      <DropdownMenuItem key="code" onSelect={() => setAddingCode(true)}>
-        <KeyRound aria-hidden="true" />
-        {tRoom("lobbyCodeAdd")}
-      </DropdownMenuItem>
-    ) : null,
     reshape && several && byDraft ? (
       <DropdownMenuItem
         key="balance"
-        disabled={short || busy.balancing}
+        disabled={short || blocking > 0 || busy.balancing}
         onSelect={() => form("balance", onBalance)}
       >
         <Shuffle aria-hidden="true" />
         {tRoom("buildWithBalancer")}
       </DropdownMenuItem>
-    ) : null,
-    canWrite && onFloor ? (
-      <DropdownMenuSeparator key="rule" className="first:hidden" />
-    ) : null,
-    canWrite && onFloor ? (
-      <DropdownMenuItem
-        key="cancel"
-        variant="destructive"
-        disabled={busy.cancelling}
-        onSelect={() => setCancelOpen(true)}
-      >
-        <CircleX aria-hidden="true" />
-        {tRoom("cancelMatch")}
-      </DropdownMenuItem>
     ) : null
   ].filter((item) => item != null);
 
   const footer =
-    live && variant != null && canWrite ? (
+    onFloor ? (
       <>
-        {botLobby != null ? <BotLobbyControl options={botLobby} botLobby={lobby.bot_lobby} /> : null}
-        <PickupResultControls
-          compact
-          teamCount={variant.teams.length}
-          teamNames={teamNames}
-          saving={busy.recording}
-          pointsPerWin={game.settings.points_per_win}
-          onRecord={(outcome) => onRecordOutcome({ outcome, lobbyIndex })}
-        />
-      </>
-    ) : state === "pregame" ? (
-      <p className={CAPTION_CLASS}>{tRoom("bansInRoom")}</p>
-    ) : state === "ready" && variant != null ? (
-      <div className="flex flex-wrap items-center gap-2">
-        {canWrite ? (
-          <StartMatchButton
-            awayNames={awayNames}
-            opener={lobby.opener_index != null ? { names: teamNames, index: lobby.opener_index } : null}
-            starting={busy.starting}
-            onStart={onStartMatch}
-            variant="accent"
-          />
-        ) : over ? null : (
-          <p className={CAPTION_CLASS}>{tRoom("readyViewer")}</p>
-        )}
-        {reform}
-        {reshape && variants.length > 1 ? (
-          <VariantPager index={index} count={variants.length} onChange={onVariantIndexChange} />
+        {live && canWrite && variant != null ? (
+          <>
+            {botLobby != null ? <BotLobbyControl options={botLobby} botLobby={lobby.bot_lobby} /> : null}
+            <PickupResultControls
+              teamCount={variant.teams.length}
+              teamNames={teamNames}
+              saving={busy.recording}
+              pointsPerWin={game.settings.points_per_win}
+              onRecord={(outcome) => onRecordOutcome({ outcome, lobbyIndex })}
+            />
+          </>
         ) : null}
-        <VariantNote stats={variant.stats} className="ml-auto" />
-      </div>
+        <div className="flex min-h-8 items-center justify-between gap-3">
+          <p className="text-caption text-[color:var(--aqt-fg-muted)]">{tRoom(live ? "frozen" : "bansInRoom")}</p>
+          {canWrite ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy.cancelling}
+              onClick={() => setCancelOpen(true)}
+              className="shrink-0 text-[color:var(--aqt-fg-muted)]"
+            >
+              {busy.cancelling ? <Spinner /> : <CircleX aria-hidden="true" />}
+              {tRoom("cancelMatch")}
+            </Button>
+          ) : null}
+        </div>
+      </>
+    ) : state === "ready" && variant != null ? (
+      <>
+        {canWrite ? (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <StartMatchButton
+              awayNames={awayNames}
+              opener={lobby.opener_index != null ? { names: teamNames, index: lobby.opener_index } : null}
+              starting={busy.starting}
+              onStart={onStartMatch}
+              className={cn(ACTION_CLASS, "flex-1")}
+            />
+            {reform}
+          </div>
+        ) : null}
+        <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">
+          {canWrite || over ? null : (
+            <p className="text-caption text-[color:var(--aqt-fg-muted)]">{tRoom("readyViewer")}</p>
+          )}
+          {reshape && variants.length > 1 ? (
+            <VariantPager index={index} count={variants.length} onChange={onVariantIndexChange} />
+          ) : null}
+          <VariantNote stats={variant.stats} className="ml-auto text-caption @max-xl/lobby:ml-0" />
+        </div>
+      </>
     ) : (
       reform
     );
@@ -356,48 +360,14 @@ export function PickupTeamsPanel({
             are we playing" and "how do I get in" together, which is what a lobby asks in one breath. Its controls drop
             out of the picture, and the fill keeps it opaque. */}
         <div ref={captureRef} data-testid="teams-capture" className="bg-[color:var(--aqt-card)]">
-          <div
-            data-over-art={mapImage ? "" : undefined}
-            className="relative isolate flex min-h-13 items-start gap-x-2.5 gap-y-1 border-b border-[color:var(--aqt-border)] py-2 pl-4 pr-2.5 @max-md/lobby:flex-wrap"
-          >
-            {mapImage ? (
-              // The map across the header's right half, clear of the title: the room wears the same still, full size.
-              <span
-                aria-hidden="true"
-                className="absolute inset-0 -z-10 overflow-hidden opacity-45 [mask-image:linear-gradient(90deg,transparent_22%,black_60%,rgb(0_0_0/0.4))]"
-              >
-                <Image src={mapImage} alt="" fill sizes="640px" className="object-cover object-center" />
-              </span>
-            ) : null}
-            <h2 id={titleId} className={cn(CARD_TITLE_CLASS, "flex min-h-9 shrink-0 items-center")}>
+          <div className="flex min-h-14 items-center gap-x-3 gap-y-1.5 py-2 pl-4 pr-3 @max-xl/lobby:flex-wrap">
+            <h2 id={titleId} className={cn(CARD_TITLE_CLASS, "shrink-0")}>
               {several ? t("tab", { letter: lobbyLetter(lobbyIndex) }) : t("only")}
             </h2>
-            {/* Wraps inside its own cell, so the actions keep their corner; on a phone it is the line under both. */}
-            <div className="flex min-h-9 min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5 empty:hidden @max-md/lobby:order-1 @max-md/lobby:min-h-8 @max-md/lobby:basis-full">
-              {state === "idle" || over ? null : <LobbyStage state={state} startedAt={lobby.live_started_at} />}
-              {drafts ? null : (
-                <LobbyMap
-                  nextMapId={lobby.next_map_id}
-                  maps={maps}
-                  matches={mixMatches}
-                  canWrite={reshape}
-                  saving={busy.settingNextMap}
-                  capturing={capturing}
-                  onNextMapChange={onNextMapChange}
-                />
-              )}
-              <LobbyCodeInline
-                lobbyCode={lobby.lobby_code}
-                canWrite={canWrite}
-                capturing={capturing}
-                adding={addingCode}
-                onAddingEnd={() => setAddingCode(false)}
-                onLobbyCodeChange={onLobbyCodeChange}
-              />
-            </div>
-            <div className={cn("ml-auto flex min-h-9 shrink-0 items-center gap-0.5", capturing && "hidden")}>
+            {state === "idle" || over ? null : <LobbyStage state={state} startedAt={lobby.live_started_at} />}
+            <div className={cn("ml-auto flex shrink-0 items-center gap-1.5", capturing && "hidden")}>
               {voiceMenu}
-              <Button asChild variant={playsInRoom(state) ? "accent" : "ghost"} size="sm">
+              <Button asChild variant={playsInRoom(state) ? "accent" : "outline"} size="sm">
                 <RoomLink href={mixRoomHref(game.id, lobbyIndex)}>
                   <DoorOpen aria-hidden="true" />
                   {tRoom("room")}
@@ -408,68 +378,81 @@ export function PickupTeamsPanel({
                   <IconTooltip control label={tRoom("moreActions")}>
                     <DropdownMenuTrigger asChild>
                       <Button type="button" variant="ghost" size="icon-toolbar" aria-label={tRoom("moreActions")}>
-                        {busy.posting || busy.cancelling ? <Spinner /> : <MoreHorizontal aria-hidden="true" />}
+                        {busy.posting ? <Spinner /> : <MoreHorizontal aria-hidden="true" />}
                       </Button>
                     </DropdownMenuTrigger>
                   </IconTooltip>
-                  <DropdownMenuContent
-                    align="end"
-                    onCloseAutoFocus={(event) => {
-                      // The menu hands focus back to its button; the field it just opened is where the host types.
-                      if (!addingCode) return;
-                      event.preventDefault();
-                      captureRef.current?.querySelector("input")?.focus();
-                    }}
-                  >
-                    {menu}
-                  </DropdownMenuContent>
+                  <DropdownMenuContent align="end">{menu}</DropdownMenuContent>
                 </DropdownMenu>
               ) : null}
             </div>
           </div>
 
-          {drafts ? (
-            <>
-              <div className="px-4 pb-2 pt-3">
-                <p className="text-body font-medium text-[color:var(--aqt-fg)]">{tRoom("draftInRoom")}</p>
-                <p className="text-caption text-[color:var(--aqt-fg-dim)]">{tRoom("draftInRoomHint")}</p>
-              </div>
-              {/* Who the draft holds: they stand nowhere else on the page until it seats them. */}
-              <LineupList owner={owner} label={tDraft("poolTitle")}>
-                {byArrival([...players.values()].filter((row) => row.current_lobby === lobbyIndex)).map((row) => (
-                  <LineupRow
-                    key={row.workspace_member_id}
-                    row={row}
-                    owner={owner}
-                    canWrite={canWrite}
-                    mine={row.workspace_member_id === myMemberId}
-                    onOpen={() => onOpenPlayer(row.workspace_member_id)}
-                  />
-                ))}
-              </LineupList>
-            </>
-          ) : (
-            <VariantView
-              teams={teams}
-              groups={variant ? matchupGroups(variant, owner) : emptyMatchupGroups(game.roster_shape, owner)}
-              owner={owner}
+          {/* What is played and how to get in, one line of blocks under the title; gone when it has nothing to say. */}
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-[color:var(--aqt-border)] px-4 py-3 empty:hidden">
+            {drafts ? null : (
+              <LobbyMap
+                nextMapId={lobby.next_map_id}
+                maps={maps}
+                matches={mixMatches}
+                canWrite={reshape}
+                saving={busy.settingNextMap}
+                capturing={capturing}
+                onNextMapChange={onNextMapChange}
+              />
+            )}
+            <LobbyCodeInline
+              lobbyCode={lobby.lobby_code}
               canWrite={canWrite}
               capturing={capturing}
-              onRenameTeam={(teamIndex, name) => onRenameTeam(lobbyIndex * 2 + teamIndex, name)}
-              onSwapSeats={
-                reshape ? (firstUuid, secondUuid) => onSwapSeats(index, firstUuid, secondUuid) : undefined
-              }
-              onMakeCaptain={reshape ? (uuid) => onMakeCaptain(Number(uuid)) : undefined}
-              openableUuids={new Set(players.keys())}
-              onOpenPlayer={canWrite ? (uuid) => onOpenPlayer(Number(uuid)) : undefined}
-              awayUuids={awayUuids}
-              myUuid={myMemberId == null ? null : String(myMemberId)}
+              onLobbyCodeChange={onLobbyCodeChange}
             />
-          )}
+          </div>
+
+          <div className="@container/people border-t border-[color:var(--aqt-border)]">
+            {drafts ? (
+              <>
+                <div className="px-4 pb-2 pt-3">
+                  <p className="text-ui font-semibold text-[color:var(--aqt-fg)]">{tRoom("draftInRoom")}</p>
+                  <p className="text-caption text-[color:var(--aqt-fg-dim)]">{tRoom("draftInRoomHint")}</p>
+                </div>
+                {/* Who the draft holds: they stand nowhere else on the page until it seats them. */}
+                <LineupList owner={owner} label={tDraft("poolTitle")}>
+                  {byArrival([...players.values()].filter((row) => row.current_lobby === lobbyIndex)).map((row) => (
+                    <LineupRow
+                      key={row.workspace_member_id}
+                      row={row}
+                      owner={owner}
+                      canWrite={canWrite}
+                      mine={row.workspace_member_id === myMemberId}
+                      onOpen={() => onOpenPlayer(row.workspace_member_id)}
+                    />
+                  ))}
+                </LineupList>
+              </>
+            ) : (
+              <VariantView
+                teams={teams}
+                groups={variant ? matchupGroups(variant, owner) : emptyMatchupGroups(game.roster_shape, owner)}
+                owner={owner}
+                canWrite={canWrite}
+                capturing={capturing}
+                onRenameTeam={(teamIndex, name) => onRenameTeam(lobbyIndex * 2 + teamIndex, name)}
+                onSwapSeats={
+                  reshape ? (firstUuid, secondUuid) => onSwapSeats(index, firstUuid, secondUuid) : undefined
+                }
+                onMakeCaptain={reshape ? (uuid) => onMakeCaptain(Number(uuid)) : undefined}
+                openableUuids={new Set(players.keys())}
+                onOpenPlayer={canWrite ? (uuid) => onOpenPlayer(Number(uuid)) : undefined}
+                awayUuids={awayUuids}
+                myUuid={myMemberId == null ? null : String(myMemberId)}
+              />
+            )}
+          </div>
         </div>
 
         {footer ? (
-          <div className="mt-auto flex flex-col gap-2.5 border-t border-[color:var(--aqt-border)] px-3 py-2.5">
+          <div className="mt-auto flex flex-col gap-3 border-t border-[color:var(--aqt-border)] p-4 @max-xl/lobby:p-3">
             {footer}
           </div>
         ) : null}
@@ -503,7 +486,7 @@ function VariantPager({
 }: Readonly<{ index: number; count: number; onChange: (index: number) => void }>) {
   const t = useTranslations("mixes.teams");
   return (
-    <div className="flex items-center">
+    <div className="-ml-1.5 flex items-center">
       <IconTooltip control label={t("previousOption")}>
         <Button
           type="button"
@@ -519,9 +502,9 @@ function VariantPager({
       <span
         role="status"
         aria-live="polite"
-        className="aqt-tnum min-w-12 text-center text-caption text-[color:var(--aqt-fg-muted)]"
+        className="aqt-tnum min-w-32 px-1 text-center text-caption text-[color:var(--aqt-fg-muted)]"
       >
-        {`${index + 1} / ${count}`}
+        {t("option", { index: index + 1, count })}
       </span>
       <IconTooltip control label={t("nextOption")}>
         <Button

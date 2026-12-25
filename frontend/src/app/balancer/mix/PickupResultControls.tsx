@@ -16,8 +16,6 @@ type PickupResultControlsProps = {
   saving: boolean;
   /** The host's configured rank-adjustment-per-win, shown on the win buttons; `null`/`0` hides it. */
   pointsPerWin?: number | null;
-  /** The 32px row of a lobby's card (its container is `lobby`); the room gives the result its full height. */
-  compact?: boolean;
   onRecord: (outcome: CustomGameOutcome) => void;
 };
 
@@ -42,11 +40,9 @@ export function PickupResultControls({
   teamNames,
   saving,
   pointsPerWin,
-  compact = false,
   onRecord
 }: Readonly<PickupResultControlsProps>) {
   const t = useTranslations("mixes.room");
-  const size = compact ? "sm" : "lg";
   // A recorded match is always two-sided (`record_outcome` refuses anything
   // else, and the mix solver only ever produces two teams), so the winner is
   // exactly 1, 2 or a draw -- the same shape the server stores.
@@ -56,8 +52,9 @@ export function PickupResultControls({
     winner: (index === 0 ? 1 : 2) as 1 | 2
   }));
 
-  // On a phone-wide card the two names need the whole button: the dot and the points give way, and Draw drops a line.
-  const roomy = compact && "@max-md/lobby:hidden";
+  // Where the row is narrow, on the card and in the room alike, the two names need the whole button: the dot and the
+  // points give way first, then Draw drops a line.
+  const roomy = "@max-md/result:hidden";
   const points = pointsPerWin ? (
     <span className={cn("text-[0.9em] tabular-nums opacity-70", roomy)}> +{pointsPerWin}</span>
   ) : null;
@@ -69,13 +66,14 @@ export function PickupResultControls({
         key={team.index}
         type="button"
         variant="outline"
-        size={size}
+        size="lg"
         disabled={saving}
         onClick={() => onRecord({ winner: team.winner })}
-        className={cn("w-full px-3", compact && "@max-md/lobby:h-10", accent.win)}
+        // Two teams differ by the end of their names, so on a phone the name takes a second line instead of an ellipsis.
+        className={cn("h-auto min-h-10 w-full px-3 py-1.5 whitespace-normal", accent.win)}
       >
         <StatusDot className={cn("inline-block size-2", accent.bar, roomy)} />
-        <span className="truncate">{team.label}</span>
+        <span className="line-clamp-2 min-w-0 break-words">{team.label}</span>
         {/* A draw never adjusts ranks, so it never earns the hint. The leading
             space is collapsed by flex but keeps the accessible name readable. */}
         {points}
@@ -85,25 +83,22 @@ export function PickupResultControls({
 
   return (
     // Draw sits on the seam between the two teams, each win under its own team.
-    <div
-      className={cn(
-        "grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center",
-        compact ? "gap-2 @max-md/lobby:grid-cols-2" : "gap-3"
-      )}
-    >
-      {teams[0] ? teamButton(teams[0]) : <span />}
-      {/* Draw: the neutral `subtle` fill, as solid as the two win buttons, so the row reads as one control. */}
-      <Button
-        type="button"
-        variant="outline"
-        size={size}
-        disabled={saving}
-        onClick={() => onRecord({ winner: null })}
-        className={cn("min-w-16 px-3", compact && "@max-md/lobby:order-last @max-md/lobby:col-span-2")}
-      >
-        {t("draw")}
-      </Button>
-      {teams[1] ? teamButton(teams[1]) : <span />}
+    <div className="@container/result w-full">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-3 @max-sm/result:grid-cols-2 @max-sm/result:gap-2">
+        {teams[0] ? teamButton(teams[0]) : <span />}
+        {/* Draw: the neutral `subtle` fill, as solid as the two win buttons, so the row reads as one control. */}
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          disabled={saving}
+          onClick={() => onRecord({ winner: null })}
+          className="h-auto min-h-10 min-w-16 px-3 @max-sm/result:order-last @max-sm/result:col-span-2"
+        >
+          {t("draw")}
+        </Button>
+        {teams[1] ? teamButton(teams[1]) : <span />}
+      </div>
     </div>
   );
 }

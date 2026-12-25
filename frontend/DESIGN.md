@@ -742,26 +742,30 @@ guest watches here too.
 
 1. **The head**: one object's page head (§6) with the community's mark, one
    step smaller (`text-headline`), because the page under it is a tool. A
-   host's facts are buttons into Settings, which holds everything set once an
-   evening: signup, Discord, the match rules, the lobbies, the voices, the
-   hosts, closing the mix.
+   host's signup, Discord and rules are outline chips into Settings, which
+   holds everything set once an evening: those three, the lobbies, the
+   voices, the hosts, closing the mix.
 2. **Your seat** (`PickupMySeatPanel`): one line for whoever is in the mix.
 3. **The people** (`PickupLobbyPanel`): only those no lobby seats, so nobody
-   stands on the page twice. A tick is "plays the next match"; ticking never
-   re-sorts the list or moves a row, and what comes and goes with the ticks
-   (a role short, a missing rank) is said under the list. The page's one
-   solid button is here while there are no teams.
-4. **A card per lobby** (`PickupTeamsPanel`): the two teams face to face, by
-   lane or by role, and one row with the next thing to do. Its seats stand
-   empty before there are teams, so forming them moves nothing.
+   stands on the page twice. 44px rows, over them a chip per role with how
+   many of the ticked can play it, amber when it is short. A tick is "plays
+   the next match"; ticking never re-sorts the list or moves a row, and what
+   keeps the button closed stands beside it.
+4. **A card per lobby** (`PickupTeamsPanel`): its stage, then the map and the
+   join code as one strip, the two teams side by side with "VS" or the lane
+   between them, and the next thing to do as a 40px button. The page is read
+   from across a desk, so a seat is a block of its own (`SeatRow`): role,
+   crest, name, rank, 52px high and 56px on a card over 48rem. Do not fold
+   the teams back into table rows. On a phone the teams stay side by side and
+   the rank goes under the name.
 5. **The history** (`MatchHistoryList`).
 
-One lobby keeps the right column, the people and the history share the left
-one: a late signup or a recorded match never moves the lobby's buttons. From
-two on, the people take the row above, the lobbies pair up and the history runs
-under them. A closed mix with nobody left out has no people card. On a phone
-the reader's own lobby comes first while there are teams, then the other
-lobbies, the people and the history.
+One lobby keeps the right two thirds, the people and the history share the
+left one: a late signup or a recorded match never moves the lobby's buttons.
+From two on, the people take the row above, the lobbies pair up once each has
+36rem and the history runs under them. A closed mix with nobody left out has
+no people card. On a phone the reader's own lobby comes first while there are
+teams, then the other lobbies, the people and the history.
 
 `/get-workspace` is the landing for organizers. `SectionStack` sets its rhythm
 (`--section-gap`), `HeroFrame` frames its hero and closing banner. In order:

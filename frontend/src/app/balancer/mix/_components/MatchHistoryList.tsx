@@ -54,7 +54,7 @@ export function MatchHistoryList({
   /** The mix's game, whose heroes name the bans. */
   discipline: string | null;
   /**
-   * Its own card on the mix page: a card title over one-line rows, side by side where they fit. Default: an eyebrow, a
+   * Its own card on the mix page: a card title over large rows, side by side where they fit. Default: an eyebrow, a
    * section under the room's matchup.
    */
   standalone?: boolean;
@@ -87,7 +87,7 @@ export function MatchHistoryList({
   const showLobby = lobbyCount > 1 || [...seenLobbies].some((index) => index > 0);
 
   return (
-    <div className={cn("flex flex-col gap-2", className)}>
+    <div className={cn("@container/history flex flex-col gap-2", className)}>
       {standalone ? (
         <h2 className={CARD_TITLE_CLASS}>{t("title")}</h2>
       ) : (
@@ -99,7 +99,7 @@ export function MatchHistoryList({
       <ul
         className={
           standalone
-            ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,31rem),1fr))] items-start gap-x-8"
+            ? "grid grid-cols-[repeat(auto-fill,minmax(min(100%,30rem),1fr))] items-start gap-x-8"
             : "flex flex-col divide-y divide-[color:var(--aqt-border)]"
         }
       >
@@ -107,7 +107,7 @@ export function MatchHistoryList({
           <MatchHistoryRow
             key={match.id}
             match={match}
-            inline={standalone}
+            large={standalone}
             showMap={showMap}
             showLobby={showLobby}
             canUndo={newestPerLobby.has(match.id) && canWrite && onUndoMatch != null}
@@ -124,7 +124,7 @@ export function MatchHistoryList({
 
 function MatchHistoryRow({
   match,
-  inline,
+  large,
   showMap,
   showLobby,
   canUndo,
@@ -134,8 +134,8 @@ function MatchHistoryRow({
   logUpload
 }: Readonly<{
   match: CustomGameMatch;
-  /** Result and when on one line, the actions as icons. */
-  inline: boolean;
+  /** On the mix page, read from across a desk; the room's log is a smaller strip. */
+  large: boolean;
   showMap: boolean;
   /** More than one lobby now, or one past the first somewhere in the log: say which one played it. */
   showLobby: boolean;
@@ -158,7 +158,7 @@ function MatchHistoryRow({
   const [undoOpen, setUndoOpen] = useState(false);
 
   return (
-    <li className={cn("flex min-w-0 items-center gap-3", inline ? "min-h-11 py-1" : "py-2")}>
+    <li className={cn("flex min-w-0 items-center gap-3", large ? "min-h-14 py-1.5" : "py-2")}>
       {showLobby ? (
         <IconTooltip label={t("tab", { letter })} className="shrink-0">
           {/* No colour: teal and amber are the two teams, a lobby is only its letter. */}
@@ -174,14 +174,21 @@ function MatchHistoryRow({
       {showMap ? (
         <CatalogEntityImage
           entity={{ name: match.map_name ?? "", image_path: match.map_image_path ?? null }}
-          size={32}
+          size={large ? 40 : 32}
           shape="wide"
           decorative
+          // A phone gives the picture's width to the teams; the map's name stays under them.
+          className={cn(large && "@max-[22rem]/history:hidden")}
         />
       ) : null}
-      <div className={cn("min-w-0 flex-1", inline && "flex flex-wrap items-center gap-x-3 gap-y-0.5")}>
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 text-caption font-semibold leading-tight">
-          {inline ? null : <StatusDot className={cn("inline-block", teamAccent(0).bar)} />}
+      <div className="min-w-0 flex-1">
+        <div
+          className={cn(
+            "flex min-w-0 flex-wrap items-baseline gap-x-1.5 font-semibold leading-tight",
+            large ? "text-ui" : "text-caption"
+          )}
+        >
+          {large ? null : <StatusDot className={cn("inline-block", teamAccent(0).bar)} />}
           <span
             className={cn(
               "truncate",
@@ -201,12 +208,12 @@ function MatchHistoryRow({
           >
             {second?.name}
           </span>
-          {inline ? null : <StatusDot className={cn("inline-block", teamAccent(1).bar)} />}
+          {large ? null : <StatusDot className={cn("inline-block", teamAccent(1).bar)} />}
         </div>
         <div
           className={cn(
-            "flex min-w-0 items-center gap-1.5 truncate text-label text-[color:var(--aqt-fg-dim)]",
-            inline ? "ml-auto max-sm:ml-0 max-sm:w-full" : "mt-0.5"
+            "mt-0.5 flex min-w-0 items-center gap-1.5 truncate text-[color:var(--aqt-fg-dim)]",
+            large ? "text-caption" : "text-label"
           )}
         >
           {showMap ? (
@@ -225,7 +232,7 @@ function MatchHistoryRow({
             </>
           ) : null}
         </div>
-        {inline ? (
+        {large ? (
           <HeroLine match={match} heroById={heroById} />
         ) : (
           <>
@@ -243,12 +250,12 @@ function MatchHistoryRow({
             <Button
               type="button"
               variant="ghost"
-              size={inline ? "icon-sm" : "sm"}
+              size="sm"
               aria-label={tHistory("statistics")}
-              title={inline ? tHistory("statistics") : undefined}
+              className={cn(large && "@max-md/history:px-2")}
             >
               <BarChart3 aria-hidden="true" />
-              {inline ? null : <span className="hidden md:inline">{tHistory("statistics")}</span>}
+              <span className={large ? "@max-md/history:hidden" : "hidden md:inline"}>{tHistory("statistics")}</span>
             </Button>
           }
         />

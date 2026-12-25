@@ -9672,6 +9672,7 @@
       "change": "Change"
     },
     "voice": {
+      "short": "Voice",
       "title": "Voice channels",
       "notConfigured": "No voice category is picked in the workspace settings (Settings → Discord).",
       "unreachable": "Could not read the Discord channels.",
@@ -9747,6 +9748,7 @@
       "yourTurnTitle": "● Your turn to ban",
       "picksTitle": "Hero bans and picks",
       "yourPickTitle": "● Your turn to pick",
+      "frozen": "The lineup is frozen while the match is on",
       "cancelMatch": "Cancel match",
       "cancelTitle": "Cancel this match?",
       "cancelDescription": "Nothing is recorded and no rank moves. The lineup stays, ready to start again.",
@@ -9772,7 +9774,6 @@
       "bansInRoom": "Hero bans and picks are on in the room",
       "notFound": "This mix has no such lobby.",
       "you": "You",
-      "nextMap": "Next map: {map}",
       "noMap": "No map",
       "searchMaps": "Search maps…",
       "noMapsMatch": "No maps match that search.",
@@ -9782,6 +9783,9 @@
       "awayStatus": "You are away, no team takes you",
       "queue": "number {position} in line",
       "noMapsToRoll": "No competitive maps to roll from",
+      "mapLabel": "Map",
+      "pickMap": "Pick a map",
+      "notRolled": "Not rolled yet",
       "nextMapLabel": "Next map",
       "rollMode": "Roll within mode",
       "roll": "Roll",
@@ -9791,7 +9795,6 @@
       "lobbyCodeCopied": "Lobby code copied",
       "lobbyCodeCopyFailed": "Could not reach the clipboard",
       "room": "Room",
-      "lobbyCodeShort": "Code",
       "lobbyCodeAdd": "Add the lobby code",
       "readyViewer": "The host starts the match soon",
       "rollAnother": "Another map"
@@ -10000,7 +10003,7 @@
       "emptyLobbyTitle": "Remove everyone from the mix?",
       "emptyLobbyDescription": "This removes all {count} players from this mix, along with their role order. Ranks are not affected — they live in your own book and the workspace roster.",
       "emptyLobbyConfirm": "Remove everyone",
-      "blocking": "{count, plural, one {# player has no ranked role, so teams cannot be built.} other {# players have no ranked role, so teams cannot be built.}}",
+      "unranked": "No ranked role: {count}",
       "emptyLineupHost": "Nobody yet. Add players, or open signup so they join on their own.",
       "emptyLineupViewer": "No players have been added to this mix.",
       "listLabel": "Mix players",
@@ -10039,13 +10042,11 @@
         "split": "Split into lobbies"
       },
       "status": {
-        "live": "Match is on",
         "liveIn": "Match is on in lobby {letters}",
         "short": "<b>{count}</b> of {need} playing",
         "exact": "<b>{count}</b> playing, every seat taken",
         "over": "<b>{count}</b> playing, {need} seats"
       },
-      "roleShort": "{role}: {short} short",
       "everyonePlays": "Everyone is playing.",
       "playsNamed": "{name}: playing",
       "benched": "bench",
@@ -10091,6 +10092,7 @@
     },
     "teams": {
       "balance": "Build teams",
+      "option": "Option {index} of {count}",
       "previousOption": "Previous balance option",
       "nextOption": "Next balance option",
       "copyImage": "Copy image",

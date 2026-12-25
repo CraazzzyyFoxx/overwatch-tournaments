@@ -34,62 +34,55 @@ function CopyLobbyCodeButton({ code }: Readonly<{ code: string }>) {
 }
 
 /**
- * The lobby's in-game join code (`lobby.lobby_code`) in its card's header: every viewer copies it, a host rewrites or
- * clears it in place. Kept across matches and writable while one is live. A host with no code yet opens the field from
- * the card's menu (`adding`); until then there is nothing to show.
+ * The lobby's in-game join code (`lobby.lobby_code`) on its card: every viewer copies it, a host fills it in, rewrites
+ * or clears it in place. Kept across matches and writable while one is live. A viewer with no code yet sees nothing.
  */
 export function LobbyCodeInline({
   lobbyCode,
   canWrite,
   capturing,
-  adding,
-  onAddingEnd,
   onLobbyCodeChange
 }: Readonly<{
   lobbyCode: string | null;
   canWrite: boolean;
   capturing: boolean;
-  /** The host asked to fill in a code: the field mounts in its editor. */
-  adding: boolean;
-  onAddingEnd: () => void;
   /** Trimmed; `null` clears. A rejected promise keeps the editor open with the draft. */
   onLobbyCodeChange: (lobbyCode: string | null) => Promise<unknown>;
 }>) {
   const t = useTranslations("mixes.room");
-  if (lobbyCode == null && !adding) return null;
-  const editing = canWrite && !capturing;
+  const editable = canWrite && !capturing;
+  if (lobbyCode == null && !editable) return null;
   const copy = lobbyCode == null ? null : <CopyLobbyCodeButton code={lobbyCode} />;
 
   return (
-    <div className="flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
-      <span className="shrink-0">{t("lobbyCodeShort")}</span>
-      {editing ? (
-        <InlineEditText
-          quiet
-          startEditing={adding}
-          onClose={onAddingEnd}
-          value={lobbyCode ?? ""}
-          label={t("lobbyCodeLabel")}
-          required={false}
-          placeholder={t("lobbyCodePlaceholder")}
-          maxLength={MAX_CODE_LENGTH}
-          textClassName="max-w-40 font-mono font-bold text-[color:var(--aqt-fg)]"
-          inputClassName="w-40 font-mono"
-          onSave={(next) => onLobbyCodeChange(next || null)}
-        >
-          {copy}
-        </InlineEditText>
-      ) : (
-        <>
-          <span
-            className="max-w-40 truncate font-mono font-bold text-[color:var(--aqt-fg)]"
-            title={lobbyCode ?? undefined}
+    <div className="min-w-0">
+      <p className="text-label text-[color:var(--aqt-fg-dim)]">{t("lobbyCodeLabel")}</p>
+      <div className="flex h-7 min-w-0 items-center gap-1">
+        {editable ? (
+          <InlineEditText
+            value={lobbyCode ?? ""}
+            label={t("lobbyCodeLabel")}
+            required={false}
+            placeholder={t("lobbyCodeAdd")}
+            maxLength={MAX_CODE_LENGTH}
+            textClassName={cn("max-w-44 text-ui font-semibold", lobbyCode != null && "font-mono")}
+            inputClassName="w-44 font-mono"
+            onSave={(next) => onLobbyCodeChange(next || null)}
           >
-            {lobbyCode}
-          </span>
-          {capturing ? null : copy}
-        </>
-      )}
+            {copy}
+          </InlineEditText>
+        ) : (
+          <>
+            <span
+              className="max-w-44 truncate font-mono text-ui font-bold text-[color:var(--aqt-fg)]"
+              title={lobbyCode ?? undefined}
+            >
+              {lobbyCode}
+            </span>
+            {capturing ? null : copy}
+          </>
+        )}
+      </div>
     </div>
   );
 }

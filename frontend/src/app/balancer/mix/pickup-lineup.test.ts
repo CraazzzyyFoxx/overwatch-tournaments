@@ -14,7 +14,7 @@ import {
   emptyMatchupGroups,
   getLineupIssue,
   isMixHost,
-  lobbyCandidateCount,
+  lobbyCandidates,
   matchupGroups,
   myLobbyTeam,
   parseVariants as parseVariantsOrdered,
@@ -883,8 +883,8 @@ describe("lineup captains", () => {
   });
 });
 
-describe("lobbyCandidateCount", () => {
-  it("counts who a lobby can seat: in the lineup, present, not on another lobby's floor or pin", () => {
+describe("lobbyCandidates", () => {
+  it("names whom a lobby can seat: in the lineup, present, not on another lobby's floor or pin", () => {
     const rows = [
       row({ workspace_member_id: 1 }),
       row({ workspace_member_id: 2, current_lobby: 1 }),
@@ -893,7 +893,7 @@ describe("lobbyCandidateCount", () => {
       row({ workspace_member_id: 5, away: true }),
       row({ workspace_member_id: 6, participation: "benched" }),
     ];
-    expect(lobbyCandidateCount(rows, 1)).toBe(2);
+    expect(lobbyCandidates(rows, 1).map((entry) => entry.workspace_member_id)).toEqual([1, 2]);
   });
 });
 

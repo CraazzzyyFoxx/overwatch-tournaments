@@ -56,7 +56,7 @@ function RotationHintBadge({ hint }: Readonly<{ hint: RotationRecommendation }>)
       label={label}
       className={cn("shrink-0", isOwed ? "text-[color:var(--aqt-amber)]" : "text-[color:var(--aqt-fg-faint)]")}
     >
-      <Icon className="size-3.5" aria-hidden="true" />
+      <Icon className="size-4" aria-hidden="true" />
     </IconTooltip>
   );
 }
@@ -66,8 +66,8 @@ export function LineupList({ owner, label, children }: Readonly<{ owner: MixOwne
   return (
     <ul
       aria-label={label}
-      style={{ "--person": `${owner.showsRoles ? 13 + owner.roles.length * 1.5 : 16}rem` } as CSSProperties}
-      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--person)),1fr))] gap-x-3 px-2 pb-2.5"
+      style={{ "--person": `${owner.showsRoles ? 16 + owner.roles.length * 2 : 19}rem` } as CSSProperties}
+      className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,var(--person)),1fr))] gap-x-4 gap-y-0.5 px-2 pb-3"
     >
       {children}
     </ul>
@@ -121,9 +121,9 @@ export function LineupRow({
   const label = (
     <PersonLabel
       display={row.display}
-      tag="hidden"
+      tagClassName="@max-[26rem]/people:hidden"
       className={cn(
-        "text-body",
+        "text-ui",
         mine
           ? "font-semibold text-[color:var(--aqt-teal)]"
           : playing
@@ -132,6 +132,9 @@ export function LineupRow({
       )}
     />
   );
+
+  // On a phone the five roles of League of Legends take a line of their own, or the name would be left with nothing.
+  const twoLines = owner.showsRoles && owner.roles.length > 3;
 
   return (
     <li
@@ -145,7 +148,8 @@ export function LineupRow({
       // The name the player wears at a lobby's table too, so forming teams flies them from here to their seat.
       style={{ viewTransitionName: playerTransitionName(lineupSeatKey(String(row.workspace_member_id))) }}
       className={cn(
-        "group/row flex h-9 min-w-0 items-center gap-2 rounded-lg px-2 transition-colors pointer-coarse:h-11",
+        "group/row flex h-11 min-w-0 items-center gap-2.5 rounded-lg px-2 transition-colors",
+        twoLines && "@max-[26rem]/people:h-auto @max-[26rem]/people:flex-wrap @max-[26rem]/people:gap-y-1 @max-[26rem]/people:py-1.5",
         ticks && "cursor-pointer hover:bg-[color:var(--aqt-overlay-2)]"
       )}
     >
@@ -185,7 +189,7 @@ export function LineupRow({
       ) : null}
       {canWrite && issue ? (
         <IconTooltip label={t(`issue.${issue}`)} className="shrink-0 text-[color:var(--aqt-amber)]">
-          <AlertTriangle className="size-3.5" aria-hidden="true" />
+          <AlertTriangle className="size-4" aria-hidden="true" />
         </IconTooltip>
       ) : null}
       {canWrite && rotationHint && rotationHint.status !== "neutral" && !pinned ? (
@@ -220,7 +224,13 @@ export function LineupRow({
         </span>
       ) : null}
 
-      <span className={cn("flex shrink-0 items-center gap-2.5", !playing && "opacity-60")}>
+      <span
+        className={cn(
+          "flex shrink-0 items-center gap-2.5",
+          twoLines && "@max-[26rem]/people:basis-full @max-[26rem]/people:justify-end",
+          !playing && "opacity-60"
+        )}
+      >
         {owner.showsRoles ? (
           // On the bench the glyphs only show, so a click on them is the row's tick like anywhere else on it.
           <span data-card-action={ticks && playing ? "" : undefined} className="flex items-center">
@@ -233,13 +243,13 @@ export function LineupRow({
             />
           </span>
         ) : null}
-        <span className="flex items-center gap-1.5">
-          <RankCrest rank={rank} grid={owner.grid} />
+        <span className="flex items-center gap-2">
+          <RankCrest rank={rank} grid={owner.grid} size={26} className="@max-[26rem]/people:hidden" />
           {/* One number, one meaning: the mean of the effective ranks the balancer will use. Which layer each role
               resolved from is named in the sheet. */}
           <span
             title={t("meanRank")}
-            className="aqt-tnum min-w-9 text-right text-body font-semibold text-[color:var(--aqt-fg)]"
+            className="aqt-tnum min-w-10 text-right text-ui font-bold text-[color:var(--aqt-fg)]"
           >
             {rank ?? "\u2014"}
           </span>

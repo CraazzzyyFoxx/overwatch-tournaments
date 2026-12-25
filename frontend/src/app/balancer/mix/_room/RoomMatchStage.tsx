@@ -55,7 +55,7 @@ export function RoomMatchStage({
   canWrite,
   teamNames,
   awayNames,
-  shortSeats,
+  cannotForm,
   maps,
   mixMatches,
   voiceUrl,
@@ -72,7 +72,7 @@ export function RoomMatchStage({
   /** Seated players who stepped away (the start dialog names them). */
   awayNames: readonly string[];
   /** "{count} of {need} players" while the lobby cannot fill its seats; null when it can. */
-  shortSeats: string | null;
+  cannotForm: string | null;
   maps: CatalogEntityRead[];
   mixMatches: CustomGameMatch[];
   /** The viewer's own team voice channel while they play here. */
@@ -105,7 +105,7 @@ export function RoomMatchStage({
           type="button"
           variant={phase === "idle" ? "default" : "outline"}
           size="sm"
-          disabled={actions.drafting || shortSeats != null}
+          disabled={actions.drafting || cannotForm != null}
           onClick={() => reform("draft")}
         >
           {actions.drafting ? <Spinner className="mr-1.5 size-3.5" /> : <Users className="mr-1.5 size-3.5" aria-hidden />}
@@ -116,7 +116,7 @@ export function RoomMatchStage({
         type="button"
         variant={!draftMode && phase === "idle" ? "default" : "outline"}
         size="sm"
-        disabled={actions.balancing || shortSeats != null}
+        disabled={actions.balancing || cannotForm != null}
         onClick={() => reform("balance")}
       >
         {actions.balancing ? <Spinner className="mr-1.5 size-3.5" /> : <Shuffle className="mr-1.5 size-3.5" aria-hidden />}
@@ -156,7 +156,7 @@ export function RoomMatchStage({
       <Card className="flex flex-col items-start gap-3 px-5 py-6">
         <h2 className={CARD_TITLE_CLASS}>{t("idleTitle")}</h2>
         <p className="text-body text-[color:var(--aqt-fg-muted)]">{canWrite ? t("idleHost") : t("idleViewer")}</p>
-        {shortSeats != null ? <p className={CAPTION_CLASS}>{shortSeats}</p> : null}
+        {cannotForm != null ? <p className={CAPTION_CLASS}>{cannotForm}</p> : null}
         {formButtons}
       </Card>
     );
@@ -227,6 +227,7 @@ export function RoomMatchStage({
                   onStart={actions.onStartMatch}
                 />
                 {formButtons}
+                {cannotForm != null ? <p className={CAPTION_CLASS}>{cannotForm}</p> : null}
               </>
             ) : (
               <p className={CAPTION_CLASS}>{t("readyViewer")}</p>
