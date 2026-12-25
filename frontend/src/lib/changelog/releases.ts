@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.22.0",
+    date: "2026-12-25",
+    title: {
+      ru: "Поиск знает все ники игрока",
+      en: "Search knows every nickname of a player"
+    }
+  },
+  {
     version: "2.21.0",
     date: "2026-12-25",
     title: {
