@@ -41,7 +41,14 @@ from shared.services.settings_provider import settings_provider
 from shared.services.stats_owner_delete import capture_owner_delete, stage_owner_delete
 from shared.tenancy.hostnames import RESERVED_SUBDOMAINS, normalize_custom_domain
 
-__all__ = ["MEMBERS_SORT_FIELDS", "RESERVED_SLUGS", "WorkspaceService", "reject_reserved_slug", "workspaces"]
+__all__ = [
+    "MEMBERS_SORT_FIELDS",
+    "RESERVED_SLUGS",
+    "WorkspaceService",
+    "reject_reserved_slug",
+    "workspaces",
+    "workspaces_visible_to",
+]
 
 # Prefix for the generated per-workspace DNS verification token (the required
 # TXT value at ``_owt-verify.<custom_domain>``). Namespaced so the string is
@@ -94,7 +101,7 @@ def _listed() -> sa.ColumnElement[bool]:
 ListScope = typing.Literal["public", "admin", "all"]
 
 
-def _visible_to(user: AuthUser | None, scope: ListScope) -> tuple[sa.ColumnElement[bool], ...]:
+def workspaces_visible_to(user: AuthUser | None, scope: ListScope) -> tuple[sa.ColumnElement[bool], ...]:
     """The WHERE clause of ``scope`` for ``user`` (see ``WorkspaceService.get_all``); empty = every workspace."""
     if scope == "public" or user is None:
         return (sa.false(),) if scope == "admin" else (_listed(),)
@@ -141,7 +148,7 @@ class WorkspaceService:
         The community page's lookup: listed, a membership, or a superuser -- a hidden or ``unverified``
         workspace never opens to anyone else by its slug.
         """
-        return await self.workspace_repo.get_by_slug(session, slug, *_visible_to(user, "all"))
+        return await self.workspace_repo.get_by_slug(session, slug, *workspaces_visible_to(user, "all"))
 
     async def get_by_subdomain(self, session: AsyncSession, subdomain: str) -> models.Workspace | None:
         return await self.workspace_repo.get_by_subdomain(session, subdomain)
@@ -188,7 +195,7 @@ class WorkspaceService:
 
         List rows carry no effective grids: read one workspace for those.
         """
-        return await self.workspace_repo.list_ordered(session, *_visible_to(user, scope))
+        return await self.workspace_repo.list_ordered(session, *workspaces_visible_to(user, scope))
 
     # --- custom domain (white-label) ----------------------------------------
 

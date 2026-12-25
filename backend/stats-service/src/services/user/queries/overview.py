@@ -34,6 +34,7 @@ from ._scope import (
     _compare_player_scope_filters,
     _compare_tournament_scope_exists,
     apply_has_logs_filter,
+    apply_player_search,
     player_role_filter,
     user_has_logs,
 )
@@ -465,9 +466,8 @@ class UserOverviewQueries(DisciplineQueries):
         query = _apply_workspace_member_filter(query, workspace_id)
         total_query = _apply_workspace_member_filter(total_query, workspace_id)
 
-        if params.query:
-            query = params.apply_search(query, models.User)
-            total_query = params.apply_search(total_query, models.User)
+        query = apply_player_search(query, params.query, workspace_id)
+        total_query = apply_player_search(total_query, params.query, workspace_id)
 
         if params.has_logs:
             query = apply_has_logs_filter(query, discipline=self._discipline)
@@ -987,8 +987,7 @@ class UserOverviewQueries(DisciplineQueries):
         base_query = sa.select(models.User.id).select_from(models.User)
         base_query = _apply_workspace_member_filter(base_query, workspace_id)
 
-        if query:
-            base_query = pagination.apply_search(models.User, base_query, query, ["name"])
+        base_query = apply_player_search(base_query, query, workspace_id)
 
         if has_logs:
             base_query = apply_has_logs_filter(base_query, discipline=self._discipline)
@@ -1229,8 +1228,7 @@ class UserOverviewQueries(DisciplineQueries):
         )
         base_query = _apply_workspace_member_filter(base_query, workspace_id)
 
-        if query:
-            base_query = pagination.apply_search(models.User, base_query, query, ["name"])
+        base_query = apply_player_search(base_query, query, workspace_id)
 
         if has_logs:
             base_query = apply_has_logs_filter(base_query, discipline=self._discipline)

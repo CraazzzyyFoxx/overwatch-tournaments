@@ -34,6 +34,7 @@ from shared.models.tournament.player_role import assignment_of
 from shared.schemas.role import RoleRef
 from shared.services.ontology import rated_leaf
 from shared.services.participant_result import write_participant_results
+from shared.services.social_identity import social_identity_service
 from src import schemas
 from src.core import db as app_db
 from src.services.user.queries.overview import UserOverviewQueries
@@ -524,6 +525,26 @@ async def _assertions(session: Any, seed: _Seed) -> None:
         workspace_id=None,
     )
     assert scoped_div_five.total_players == 3  # bravo, delta, foxtrot
+
+    # ---- search by an account -------------------------------------------
+    # Every read of the directory finds whom the site search finds: by an account the profile shows, not by a hidden one.
+    twitch = f"tv{seed.suffix}"
+    for key, public in (("alpha", True), ("bravo", False)):
+        await social_identity_service.upsert(
+            session,
+            user_id=seed.users[key],
+            provider="twitch",
+            username=f"{twitch}{key}",
+            ensure_global_visibility=public,
+        )
+    assert set(await _rows(session, seed, workspace_id=scope, query=twitch.upper())) == {"alpha"}
+    by_account = schemas.UserOverviewStatsQueryParams(query=twitch)
+    found = await user_service.get_overview_stats(session, by_account, grid=DEFAULT_GRID, workspace_id=scope)
+    assert found.total_players == 1
+    found = await user_service.get_catalog(
+        session, schemas.UserCatalogParams(query=twitch), grid=DEFAULT_GRID, workspace_id=scope
+    )
+    assert found.total == 1
 
 
 def test_overview_values_and_orderings_on_postgres(db_session) -> None:

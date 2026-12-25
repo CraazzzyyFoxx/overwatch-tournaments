@@ -30,8 +30,9 @@ layering every backend service follows.
   descriptors and metadata, generic discipline-and-kind admin CRUD, and the alias-miss worklist that
   closes the loop when the parser meets a name it cannot resolve.
 - **Player identity** — the domain player, social accounts and their visibility, favourites, the
-  destructive profile merge that collapses two players into one, and the public player directory,
-  search and name lookup (`rpc.app.users.{list,search,by_name}`). Profile and identity edits made
+  destructive profile merge that collapses two players into one, the public player directory,
+  search and name lookup (`rpc.app.users.{list,search,by_name}`), and the site search
+  (`rpc.app.search`). Profile and identity edits made
   here bump the `shared.services.user_cache` generations that stats-service's `/users/*` and
   achievement read caches are keyed by, so those caches miss as soon as the edit commits.
 - **Tenancy** — workspaces, membership and roles, custom domains, and Discord guild claim. Granting
@@ -58,7 +59,8 @@ list with request/response schemas is published at `/api/docs`, generated from
 | Group | Subject shape | What it covers | Module |
 | --- | --- | --- | --- |
 | Catalog reads | `rpc.app.catalog.{list,get}`, `rpc.app.disciplines.{list,metadata}` | Native `/api/v1/catalog/{discipline}/{kind}[/{id}]` reads over `catalog.entity`, installed disciplines and their metadata | `catalog`, `disciplines` |
-| Users | `rpc.app.users.{list,search,by_name}` | The player directory (`/api/v1/users`), name search (`/api/v1/users/search`) and the bare-name lookup (`/api/v1/users/{name}`). The overview grid and every `/users/{id}/…` statistics read are stats-service's (`rpc.stats.users.*`) | `users` |
+| Users | `rpc.app.users.{list,search,by_name}` | The player directory (`/api/v1/users`), the pickers' player search (`/api/v1/users/search`) and the bare-name lookup (`/api/v1/users/{name}`). The overview grid and every `/users/{id}/…` statistics read are stats-service's (`rpc.stats.users.*`) | `users` |
+| Site search | `rpc.app.search` | One read for everything the search box finds (`/api/v1/search`): players, tournaments, teams with a name of their own and communities, the closest match first, filtered to what the viewer may see and, with `workspace_id`, to one community. The matching rules (the other keyboard layout, Cyrillic by ear, look-alike letters) are `shared.services.search`; the player directory (stats-service) and the tournaments list (tournament-service) apply the same ones | `search` |
 | Workspaces | `rpc.app.workspaces.*`, `rpc.app.admin.{update,delete}` | Workspace read plus self-service create (any active user, capped at one owned workspace, reserved slugs rejected), member roster and roles, custom domain lifecycle, Discord guild claim, and the superuser-only `verification_set` trust tier; update/delete via the shared engine | `workspaces`, `admin_crud` |
 | Binary assets | `rpc.app.{workspaces.icon_*,assets.*,matches.log}` | Workspace icon and platform-asset upload/delete to S3, match-log download; base64 in the envelope | `binary` |
 | User & identity admin | `rpc.app.users.{admin_*,merge_*,social_*,avatar_*,me_*}` | Player CRUD, destructive profile merge, social-account management and visibility, avatar, and the `account.social` self-service subset | `users_admin` |

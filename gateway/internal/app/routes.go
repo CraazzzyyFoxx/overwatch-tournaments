@@ -33,6 +33,8 @@ var ReadRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/workspaces/by-slug", Queue: "rpc.app.workspaces.by_slug", Query: []string{"slug"}, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/workspaces/{id}", Queue: "rpc.app.workspaces.get", IDParam: "id", Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/workspaces/{workspace_id}/staff", Queue: "rpc.app.workspaces.staff", Path: []string{"workspace_id"}, Auth: edge.AuthNone},
+	// --- the site search: AuthOptional, because a hidden tournament is found by those who may open it ---
+	{Method: "GET", Pattern: "/api/v1/search", Queue: "rpc.app.search", Query: []string{"query", "workspace_id"}, NoWorkspaceFill: true, Auth: edge.AuthOptional},
 	// --- users directory + bare /{name} slug resolution (the /overview* and /{id}/... player reads are
 	// stats.PublicReadRoutes; ServeMux specificity keeps those literals ahead of /{name}) ---
 	{Method: "GET", Pattern: "/api/v1/users", Queue: "rpc.app.users.list", AllQuery: true, Auth: edge.AuthNone},

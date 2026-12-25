@@ -129,22 +129,6 @@ class TournamentPaginationSortSearchParams(pagination.PaginationSortSearchParams
     # far fewer.
     MAX_UNLIMITED_RESULTS: typing.ClassVar[int] = 500
 
-    @classmethod
-    def from_query_params(cls, query_params: pagination.PaginationQueryParams):
-        """Same as the base, except ``fields`` is the SERVER's decision.
-
-        ``PaginationSortSearchParams.apply_search`` (shared/core/pagination.py)
-        feeds each entry of ``fields`` straight into
-        ``model.depth_get_column(...)`` and ILIKEs it, and 400s when ``query`` is
-        given without any. A client-supplied list is therefore both an arbitrary
-        column read through ILIKE and a 500 on the first typo, while an empty one
-        turns every public search into an error page. Tournament search means
-        searching the name, so the name is what the server searches.
-        """
-        data = query_params.model_dump()
-        data["fields"] = ["name"]
-        return cls(**data)
-
 
 class TournamentFacetsQueryParams(BaseModel):
     """Query model for ``rpc.tournament.tournaments_facets``.

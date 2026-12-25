@@ -3,6 +3,7 @@ from .base import *
 from .division_grid import *
 from .user_base import *
 from .user import *
+from .search import *
 from .announcement import *
 from .notification import *
 from .workspace import *

@@ -10,9 +10,9 @@ Five properties that only exist at the SQL level:
 1. ``status`` (any of a list) must reach the **count** query as well as the page
    query — a filter missing from the total makes ``total`` describe a different
    set than ``results``, and "load more" is decided by comparing exactly those two;
-2. the client's ``fields`` must be ignored, because ``apply_search`` splices each
+2. the client's ``fields`` must be ignored: the shared ``apply_search`` splices each
    entry into ``depth_get_column`` and ILIKEs it (arbitrary column read, 500 on a
-   typo) — and because an empty list 400s any search at all;
+   typo), and 400s any search with an empty list;
 3. ``participants_count`` (admitted registrations; player rows for a tournament with no registrations)
    is an aggregate, not a column, so it needs its own ORDER BY, and a tournament with nobody admitted
    must sort as 0, not float to the top of a ``desc``;
@@ -47,6 +47,7 @@ from shared.models.tournament import FlowNode, Player, Team, Tournament  # noqa:
 from shared.testing import real_db_sessionmaker as _db_sessions  # noqa: E402
 from src import schemas  # noqa: E402
 from src.services.registration.service import registration_service  # noqa: E402
+from src.services.tournament.flows import flows_service  # noqa: E402
 from src.services.tournament.service import tournament_service  # noqa: E402
 
 
@@ -251,13 +252,13 @@ def test_sql_caps_every_row_at_500() -> None:
     assert "LIMIT 500" in str(page.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
 
 
-def test_sql_searches_name_even_when_the_client_names_another_column() -> None:
-    page_sql, count_sql = asyncio.run(_compiled(query="x", fields=["description", "slug"], per_page=10))
+def test_sql_searches_its_own_columns_even_when_the_client_names_another() -> None:
+    page_sql, count_sql = asyncio.run(_compiled(query="x", fields=["description"], per_page=10))
 
     for sql in (page_sql, count_sql):
-        assert "tournament.name ILIKE" in sql
-        assert "description ILIKE" not in sql
-        assert "slug ILIKE" not in sql
+        where = sql.split("WHERE", 1)[1]
+        assert "tournament.name" in where
+        assert "description" not in where
 
 
 def test_sql_orders_participants_count_by_the_admitted_count() -> None:
@@ -348,7 +349,7 @@ def test_status_filter_applies_to_page_and_count() -> None:
     assert either == (3, 3)
 
 
-def test_search_ignores_client_fields_and_matches_name_only() -> None:
+def test_search_reads_the_name_like_the_site_search_whatever_fields_the_client_names() -> None:
     marker = uuid.uuid4().hex[:10]
 
     async def _run():
@@ -381,6 +382,14 @@ def test_search_ignores_client_fields_and_matches_name_only() -> None:
                             fields=["description"],
                         ),
                     )
+                    # "needle" typed on the Russian layout, words the other way round: the chips count the same row.
+                    typed = f"{marker} туувду"
+                    by_words, _ = await tournament_service.get_all(
+                        session, _params(workspace_id=workspace_id, per_page=50, query=typed)
+                    )
+                    facets = await flows_service.get_facets(session, query=typed, workspace_id=workspace_id)
+                assert [r.id for r in by_words] == [target_id]
+                assert sum(facets.by_status.values()) == 1
                 return target_id, [r.id for r in by_name], by_name_total, [r.id for r in by_desc], by_desc_total
             finally:
                 await _cleanup(session_maker, workspace_id=workspace_id, user_ids=[])
