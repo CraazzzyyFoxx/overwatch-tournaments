@@ -19,6 +19,8 @@ from sqlalchemy.dialects.sqlite import dialect as SQLiteDialect
 from sqlalchemy.dialects.sqlite.base import JSON as SQLiteJSON
 from sqlalchemy.dialects.sqlite.base import SQLiteCompiler
 from sqlalchemy.ext.compiler import compiles
+from sqlalchemy.sql.compiler import OPERATORS
+from sqlalchemy.sql.elements import CollectionAggregate
 
 _installed = False
 
@@ -43,6 +45,15 @@ def install_postgres_type_shims() -> None:
         return f"json_extract({array}, '$[' || ({place} - 1) || ']')"
 
     SQLiteCompiler.visit_getitem_binary = _visit_getitem_binary
+
+    # Nor ``x != ALL (array(<select>))``, the hidden-workspace filter: there it is NOT IN.
+    def _visit_ne_binary(self, binary, operator, **kw):  # noqa: ANN001, ANN003, ANN202
+        if not isinstance(binary.right, CollectionAggregate):
+            return self._generate_generic_binary(binary, OPERATORS[operator], **kw)
+        (select,) = binary.right.element.clauses
+        return f"{self.process(binary.left, **kw)} NOT IN {self.process(select, **kw)}"
+
+    SQLiteCompiler.visit_ne_binary = _visit_ne_binary
 
     @compiles(JSONB, "sqlite")
     def _compile_jsonb_sqlite(type_, compiler, **kw):  # noqa: ANN001, ANN003, ANN202
