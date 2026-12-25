@@ -75,9 +75,9 @@ docker exec -i <container> pg_restore -U <superuser> -d <db>_restore --no-owner 
 ## Restore a dump locally
 
 `make backup-restore-local DUMP=<object path>` copies one dump (`make backup-ls` lists them, e.g.
-`pg/moscow/2026-11-05/owt-20261105-043000.dump`) and restores it into a throwaway `postgres:18` container
-`owt-restore-pg` on `127.0.0.1:55433`, database `owt_restore` (dropped and re-created on every run; the dev
-`postgres:16` cannot read pg_dump 18 files). It needs `ops/backup/s3.env` and prints the `POSTGRES_*` environment to use
+`pg/moscow/2026-11-05/owt-20261105-043000.dump`) and restores it into a throwaway `postgres:19` container
+`owt-restore-pg19` on `127.0.0.1:55433`, database `owt_restore` (dropped and re-created on every run; the dev
+`postgres:16` cannot read pg_dump 19 files). It needs `ops/backup/s3.env` and prints the `POSTGRES_*` environment to use
 against it.
 
 League-merge rehearsal (spec 15.6; the merge itself is `backend/scripts/league_merge.py`, runbook in its docstring):

@@ -95,7 +95,7 @@ help:
 	@echo "  make backup-run     - Run a backup now (pg_dump -> Timeweb S3)"
 	@echo "  make cleanup-run    - Run disk cleanup now (see docs/disk-cleanup.md)"
 	@echo "  make backup-ls      - List objects in the backup bucket"
-	@echo "  make backup-restore-local DUMP=... - Restore a backup into a local postgres:18 (127.0.0.1:55433, db owt_restore)"
+	@echo "  make backup-restore-local DUMP=... - Restore a backup into a local postgres:19 (127.0.0.1:55433, db owt_restore)"
 	@echo "  make backup-up      - Start local rustfs (optional, unused on Moscow)"
 	@echo "  make backup-down    - Stop local rustfs"
 	@echo "  make backup-logs    - Follow local rustfs logs"
