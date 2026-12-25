@@ -20,9 +20,6 @@ const SHELL_STYLE = {
   "--sidebar-width-icon": "var(--aqt-sidebar-rail-w)"
 } as CSSProperties;
 
-/** Boards and tables that use every pixel; everything else keeps the 1440px measure. */
-const WIDE_PAGES = /^\/tournaments\/[^/]+\/(bracket|table|ranking|stats)(\/|$)/;
-
 interface SiteShellProps {
   tenantMode?: boolean;
   /** The host community on a tenant host, resolved server-side. */
@@ -60,7 +57,7 @@ export function SiteShell({
   const tenant = tenantMode ? tenantWorkspace : undefined;
   const measure = cn(
     "mx-auto w-full px-4 md:px-6 xl:px-10",
-    room ? "xl:px-6" : !WIDE_PAGES.test(pathname) && "max-w-site"
+    room ? "xl:px-6" : "max-w-site"
   );
 
   // shortcut: a first visit from a wide screen paints the rail, then opens; the cookie fixes every later load.

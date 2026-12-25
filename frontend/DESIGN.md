@@ -447,8 +447,10 @@ section menu of their own.
 ### Measure
 
 - Content is `max-w-site` (1520px = 1440px content + `xl:px-10`), gutters
-  `px-4 md:px-6 xl:px-10`. A bracket, a season table, a ranking and a
-  tournament's statistics (`WIDE_PAGES`) and the rooms use every pixel.
+  `px-4 md:px-6 xl:px-10`. Only the rooms use every pixel. The tabs of one page
+  share one width: a wider tab moves the header under the reader, and on a
+  2560px screen its rows are too long to follow. A bracket wider than the page
+  pans, zooms and opens full screen.
 - Breakpoints (`--breakpoint-*` in `globals.css`): `xs` 320, `xs1` 540,
   `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1520, `3xl` 1720.
 - A breakpoint counts the window, and the rail takes 92px of it: at 768 the
