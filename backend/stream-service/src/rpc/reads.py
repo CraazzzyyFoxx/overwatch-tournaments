@@ -2,9 +2,10 @@
 ``rpc.stream.encounter_vods``.
 
 Serve ``GET /api/v1/streams/tournament/{tournament_id}`` — the "who is on air" block
-of a tournament page — and the POV VOD chronology at
-``GET /api/v1/streams/tournament/{tournament_id}/vods`` and
-``GET /api/v1/streams/encounter/{encounter_id}/vods``, for anonymous viewers.
+of a tournament page — and the VOD chronology at
+``GET /api/v1/streams/tournament/{tournament_id}/vods`` (participants' POVs) and
+``GET /api/v1/streams/encounter/{encounter_id}/vods`` (the tournament's own
+recording, then the POVs), for anonymous viewers.
 """
 
 from __future__ import annotations
@@ -51,7 +52,7 @@ async def encounter_vods(session: Any, data: dict[str, Any]) -> StreamVodsRead:
 
     The owner lookup is the only read before the gate, and it reveals nothing a
     404 would not: an unknown encounter answers 404 like a hidden tournament. A
-    mix's encounter has no tournament and therefore no POV streams.
+    mix's encounter has no tournament and therefore no broadcasts.
     """
     encounter_id = c.require_path_int(data, "encounter_id")
     tournament_id = await stream_chronology_reader.encounter_tournament_id(session, encounter_id)

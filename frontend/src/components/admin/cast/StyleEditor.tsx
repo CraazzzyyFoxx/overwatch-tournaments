@@ -30,7 +30,7 @@ import { castPalette } from "@/lib/cast/palette";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { CAST_HEIGHT, CAST_SCENE_KEYS, CAST_WIDTH } from "@/lib/cast/scenes";
 import { shownCastGame } from "@/lib/cast/series";
-import { createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
 import { isNotFoundError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
 import castService from "@/services/cast.service";
@@ -63,11 +63,18 @@ import { newLayerId } from "./layer-ids";
 import { LayerAddress } from "./LayerAddress";
 import { LayerList } from "./LayerList";
 import { LayerProperties, type LayerPatch } from "./LayerProperties";
+import {
+  PREVIEW_PHASES,
+  isPhasedScene,
+  useSceneData,
+  type PhasedScene,
+  type PreviewPhase
+} from "./preview-data";
 import { RecoveryDialog, type Recovery } from "./RecoveryDialog";
 import { SceneProperties } from "./SceneProperties";
 import { shortcutOf } from "./shortcuts";
 import { hasErrorCode, useStyleAssets } from "./useCastAssets";
-import { PREVIEW_PHASES, SAMPLE, usePreview, type PreviewPhase } from "./usePreview";
+import { SAMPLE, usePreview } from "./usePreview";
 
 /** Three columns and a canvas worth drawing on do not fit below this. */
 const WIDE = "(min-width: 1100px)";
@@ -115,7 +122,11 @@ export function StyleEditor({
   const [revision, setRevision] = useState(draft?.revision ?? style.revision);
   const [longNames, setLongNames] = useState(false);
   const [showHud, setShowHud] = useState(true);
-  const [phase, setPhase] = useState<PreviewPhase>("onAir");
+  const [phases, setPhases] = useState<Record<PhasedScene, PreviewPhase>>({
+    bracket: "onAir",
+    result: "map",
+    draft: "pick"
+  });
   const [confirming, setConfirming] = useState<Recovery | "onAir" | { leaveTo: string } | null>(
     deleted ? "deleted" : draft && draft.revision !== style.revision ? "conflict" : null
   );
@@ -128,24 +139,25 @@ export function StyleEditor({
 
   const assets = useStyleAssets(workspaceId, style.assets);
   const titleOf = useLayerTitle(assets);
-  const preview = usePreview(
-    workspaceId,
-    workspace,
-    longNames,
-    state.scene === "bracket" ? phase : "onAir"
-  );
-  const { data } = preview;
+  const phased = isPhasedScene(state.scene) ? state.scene : null;
+  const preview = usePreview(workspaceId, workspace, longNames, phased ? phases[phased] : "onAir");
+  const data = useSceneData(scene, preview.data);
   const cast = useCastState(workspaceId).data;
   const onAir = cast?.style_id === style.id;
   // Until the broadcast is known this style may be the one viewers see.
   const mayBeOnAir = cast === undefined || onAir;
   const palette = useMemo(
     () =>
-      castPalette(document.colors, {
-        a: data?.match?.teams.a.captainHeroColor ?? null,
-        b: data?.match?.teams.b.captainHeroColor ?? null,
-        event: data?.workspace.color ?? null
-      }),
+      castPalette(
+        document.colors,
+        {
+          a: data?.match?.teams.a.captainHeroColor ?? null,
+          b: data?.match?.teams.b.captainHeroColor ?? null,
+          event: data?.workspace.color ?? null
+        },
+        // As `CastSceneView` finds it.
+        data?.result?.winner ?? data?.draft?.made.at(0)?.teamColor ?? null
+      ),
     [document.colors, data]
   );
 
@@ -293,7 +305,9 @@ export function StyleEditor({
       : // An older revision is only news on its way: a save answers before the broadcast hears of it.
         (cast?.style_revision ?? 0) > revision
         ? "newer"
-        : saved !== selected || state.saved.colors !== document.colors
+        : saved !== selected ||
+            state.saved.colors !== document.colors ||
+            state.saved.motion !== document.motion
           ? "unsaved"
           : null;
   const previewNote = preview.failed ? (
@@ -303,6 +317,8 @@ export function StyleEditor({
         {t("preview.retry")}
       </Button>
     </p>
+  ) : preview.lacking && selected?.type !== "banner" ? (
+    <p role="status">{t("preview.lacking")}</p>
   ) : undefined;
   const intent: ConfirmIntent =
     confirming !== null && typeof confirming === "object"
@@ -394,8 +410,9 @@ export function StyleEditor({
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
-        <div className="ml-auto flex min-w-0 items-center gap-2">
-          <p role="status" className="truncate text-body text-[color:var(--aqt-fg-muted)]">
+        {/* Seven scenes leave little room at 1100 pixels: the style's name is what gives way. */}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <p role="status" className="whitespace-nowrap text-body text-[color:var(--aqt-fg-muted)]">
             {dirty ? t("dirty") : null}
           </p>
           <Button
@@ -441,7 +458,7 @@ export function StyleEditor({
             onAddText={() =>
               add(createLayer("text", { id: newLayerId("text"), text: t("add.newText") }))
             }
-            onAddData={(key) => add(createDataLayer(key))}
+            onAddData={(key) => add(createDataLayer(key, state.scene))}
           />
           <LayerList
             layers={scene.layers}
@@ -497,14 +514,17 @@ export function StyleEditor({
             {state.scene === "match" ? (
               <SwitchField label={t("preview.hud")} checked={showHud} onChange={setShowHud} />
             ) : null}
-            {state.scene === "bracket" ? (
+            {phased ? (
               <ToggleGroup
                 size="sm"
-                value={phase}
-                onValueChange={(next) => setPhase(next as PreviewPhase)}
-                aria-label={t("preview.phase.title")}
+                value={phases[phased]}
+                onValueChange={(next) =>
+                  setPhases((current) => ({ ...current, [phased]: next as PreviewPhase }))
+                }
+                aria-label={t(`preview.phaseTitle.${phased}`)}
+                className="whitespace-nowrap"
               >
-                {PREVIEW_PHASES.map((key) => (
+                {PREVIEW_PHASES[phased].map((key) => (
                   <ToggleGroupItem key={key} value={key}>
                     {t(`preview.phase.${key}`)}
                   </ToggleGroupItem>
@@ -565,6 +585,7 @@ export function StyleEditor({
               title={tScenes(state.scene)}
               background={scene.background}
               colors={document.colors}
+              motion={document.motion}
               palette={palette}
               onBackground={(background) =>
                 dispatch({
@@ -576,6 +597,7 @@ export function StyleEditor({
               onColors={(colors, field) =>
                 dispatch({ type: "colors", colors, group: `colors:${field}` })
               }
+              onMotion={(motion) => dispatch({ type: "motion", motion })}
             />
           )}
         </aside>

@@ -19,6 +19,7 @@ function fakeObs(level: number, names: string[], current: string) {
     getStatus: (callback) => void (level >= 1 && callback({ streaming: state.streaming })),
     getCurrentScene: (callback) => void (level >= 2 && callback({ name: state.current })),
     getScenes: (callback) => void (level >= 2 && callback(names)),
+    saveReplayBuffer: vi.fn(),
     setCurrentScene: vi.fn((name: string) => {
       if (level >= 4) state.current = name;
     })
@@ -48,7 +49,13 @@ describe("switchObsScene", () => {
 describe("readObs", () => {
   it("names only our scenes", async () => {
     const { obs } = fakeObs(4, ["Kacheli Пауза", "Моя сцена", "Kacheli Матч"], "Моя сцена");
-    expect(await readObs(obs)).toEqual({ scene: null, scenes: ["match", "pause"], streaming: false, level: 4 });
+    expect(await readObs(obs)).toEqual({
+      scene: null,
+      scenes: ["match", "pause"],
+      streaming: false,
+      replay: false,
+      level: 4
+    });
   });
 
   it("still answers when the page may read nothing", async () => {
@@ -56,6 +63,7 @@ describe("readObs", () => {
       scene: null,
       scenes: [],
       streaming: false,
+      replay: false,
       level: 0
     });
   });
@@ -97,6 +105,27 @@ describe("reportObs", () => {
     await settle();
     expect([first.mock.calls.length, second.mock.calls.length]).toEqual([2, 2]);
     stopSecond();
+  });
+
+  it("saves the replay buffer from the reporting page alone, and from the next one when it closes", async () => {
+    const { obs } = fakeObs(4, [], "Camera");
+    const send = async () => undefined;
+    // Every scene page is a window of its own.
+    const pages = [];
+    for (let index = 0; index < 7; index += 1) {
+      vi.resetModules();
+      const page = await import("./obs");
+      pages.push({ save: () => page.saveObsReplay(obs), stop: page.reportObs(obs, 9, send) });
+    }
+    await settle();
+    pages.forEach((page) => page.save());
+    expect(obs.saveReplayBuffer).toHaveBeenCalledTimes(1);
+
+    pages[0].stop();
+    await settle();
+    pages.forEach((page) => page.save());
+    expect(obs.saveReplayBuffer).toHaveBeenCalledTimes(2);
+    pages.forEach((page) => page.stop());
   });
 
   it("goes on after a report that failed", async () => {

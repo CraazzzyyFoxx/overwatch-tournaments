@@ -17,11 +17,14 @@ const scene = (...ids: string[]): CastScene => ({ background: null, layers: ids.
 const documentOf = (): CastStyleDocument => ({
   version: 1,
   colors: { a: null, b: null, event: null },
+  motion: true,
   scenes: {
     match: scene("back", "middle", "front"),
     rosters: scene(),
     bans: scene(),
+    result: scene(),
     bracket: scene(),
+    draft: scene(),
     pause: scene("timer")
   }
 });
@@ -77,6 +80,14 @@ describe("history", () => {
   it("opens the scene whose edit it undoes", () => {
     const state = run(moveTo("front", 1), { type: "scene", scene: "pause" }, { type: "undo" });
     expect(state.scene).toBe("match");
+  });
+
+  it("takes the motion switch back and brings it again", () => {
+    const state = run({ type: "motion", motion: false });
+    const undone = editorReducer(state, { type: "undo" });
+    expect(undone.document).toBe(undone.saved);
+    expect(undone.document.motion).toBe(true);
+    expect(editorReducer(undone, { type: "redo" }).document.motion).toBe(false);
   });
 
   it("does not make a step of an edit that changed nothing", () => {

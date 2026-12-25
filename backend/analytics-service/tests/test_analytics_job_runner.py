@@ -113,6 +113,31 @@ class AnalyticsJobRunnerFailureTests(IsolatedAsyncioTestCase):
 
             self.assertEqual(runs, run_compute.await_count, status)
 
+    async def test_a_job_is_listed_as_running_only_while_it_runs(self) -> None:
+        # The list is what keeps the sweep from closing a job this process is still writing for.
+        runner = job_runner.runner_service
+        for outcome in (None, RuntimeError("boom")):
+            seen: list[set[int]] = []
+
+            async def compute(*_args, seen=seen, outcome=outcome) -> None:
+                seen.append(set(runner.running))
+                if outcome is not None:
+                    raise outcome
+
+            job = _job()
+            with (
+                patch.object(runner.runtime, "get", AsyncMock(return_value=job)),
+                patch.object(runner.runtime, "mark_running", AsyncMock()),
+                patch.object(runner.runtime, "mark_succeeded", AsyncMock()),
+                patch.object(runner.runtime, "mark_failed", AsyncMock()),
+                patch.object(runner, "_emit", AsyncMock()),
+                patch.object(runner, "_run_compute", compute),
+            ):
+                await runner.run_job(SimpleNamespace(commit=AsyncMock(), rollback=AsyncMock()), job.id)
+
+            self.assertEqual([{job.id}], seen)
+            self.assertEqual(set(), runner.running)
+
     async def test_compute_stage_rolls_back_before_failed_progress_update(self) -> None:
         job = _job()
         session = SimpleNamespace(rollback=AsyncMock())

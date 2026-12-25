@@ -9,8 +9,8 @@ import asyncio
 import sqlalchemy as sa
 
 from shared import models
+from shared.rbac.workspace_lookup import captains_tournament_encounter
 from shared.rpc.identity import rehydrate_user
-from src.core import auth
 from tests.test_stats_ingest_db import environment
 
 
@@ -28,7 +28,7 @@ async def _account(env, player_id: int, tag: str) -> int:
 async def _captains(env, account_id: int, *, tournament_id: int | None = None) -> bool:
     user = rehydrate_user({"sub": account_id, "username": "captain", "is_superuser": False, "workspaces": []})
     async with env.sf() as session:
-        return await auth.captains_tournament_encounter(
+        return await captains_tournament_encounter(
             session, user, tournament_id=tournament_id or env.tournament, encounter_id=env.encounter
         )
 

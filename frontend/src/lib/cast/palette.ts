@@ -14,7 +14,7 @@ export interface CastShades {
   plate: string;
 }
 
-export type CastPalette = Record<CastSide | "event", CastShades>;
+export type CastPalette = Record<CastSide | "event" | "focus", CastShades>;
 
 /** What the match and the community bring in; `null` is "nobody knows". */
 export interface CastColorHints {
@@ -109,19 +109,30 @@ const known = (hex: string | null) => (hex !== null && HEX.test(hex) ? hex : nul
  * The document's colours where it names them, else the match's. A side the
  * document left on auto steps aside when both would look the same (`b` first);
  * two colours the organizer picked are left as they are.
+ *
+ * `focus` is whom the scene is about: a side, somebody else's own `#rrggbb`
+ * (a team of the draft), or nobody, and then it is the event.
  */
-export function castPalette(colors: CastColors, hints: CastColorHints): CastPalette {
+export function castPalette(
+  colors: CastColors,
+  hints: CastColorHints,
+  focus: CastSide | (string & {}) | null = null
+): CastPalette {
   let a = colors.a ?? known(hints.a) ?? FALLBACK.a;
   let b = colors.b ?? known(hints.b) ?? FALLBACK.b;
   if (castColorsClash(a, b)) {
     if (colors.b === null) b = apart(a);
     else if (colors.a === null) a = apart(b);
   }
-  return {
+  const shades = {
     a: castShades(a),
     b: castShades(b),
     event: castShades(colors.event ?? known(hints.event) ?? FALLBACK.event)
   };
+  if (focus === "a") return { ...shades, focus: shades.a };
+  if (focus === "b") return { ...shades, focus: shades.b };
+  const other = known(focus);
+  return { ...shades, focus: other === null ? shades.event : castShades(other) };
 }
 
 const DARK_INK = "#0d0d13";

@@ -66,17 +66,20 @@ export function AddPanel({
               {t("add.data")}
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-160 columns-3 gap-2">
-            {DATA_GROUPS.map((group) => (
-              <DropdownMenuGroup key={group.key} className="mb-2 break-inside-avoid">
-                <DropdownMenuLabel>{t(`dataGroups.${group.key}`)}</DropdownMenuLabel>
-                {group.items.map((key) => (
-                  <DropdownMenuItem key={key} onSelect={() => onAddData(key)}>
-                    {tData(key)}
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuGroup>
-            ))}
+          <DropdownMenuContent align="start" className="w-190">
+            {/* Columns of their own: under the menu's height limit they would run out sideways, not scroll. */}
+            <div className="columns-4 gap-2">
+              {DATA_GROUPS.map((group) => (
+                <DropdownMenuGroup key={group.key} className="mb-2 break-inside-avoid">
+                  <DropdownMenuLabel>{t(`dataGroups.${group.key}`)}</DropdownMenuLabel>
+                  {group.items.map((key) => (
+                    <DropdownMenuItem key={key} onSelect={() => onAddData(key)}>
+                      {tData(key)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
+              ))}
+            </div>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

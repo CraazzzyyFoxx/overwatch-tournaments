@@ -11,10 +11,17 @@ from typing import Any
 
 from shared.models.stream.cast import CastState
 
-__all__ = ("CASTER_WAIT", "changed_columns", "public_picks")
+__all__ = ("BANNER_TIME", "CASTER_WAIT", "banner_on_screen", "changed_columns", "public_picks")
 
 #: How long the teams of a picked match are asked to wait for the caster, once he is free to come.
 CASTER_WAIT = timedelta(minutes=10)
+#: How long a plate the caster put up stays on screen.
+BANNER_TIME = timedelta(seconds=10)
+
+
+def banner_on_screen(state: CastState, now: datetime) -> dict[str, Any] | None:
+    banner = state.banner
+    return banner if banner and datetime.fromisoformat(banner["until"]) > now else None
 
 
 def _fresh_match() -> dict[str, Any]:
@@ -40,12 +47,17 @@ def changed_columns(state: CastState, change: Mapping[str, Any], *, now: datetim
             "encounter_id": None,
             "next_encounter_id": None,
             "pause_until": None,
+            "banner": None,
+            "live_logs": {},
             **_fresh_match(),
         }
     if "next_encounter_id" in change:
         columns["next_encounter_id"] = change["next_encounter_id"]
     if "encounter_id" in change:
         columns |= {"encounter_id": change["encounter_id"], **_fresh_match()}
+        # The same match again keeps them: a log stays the map it was.
+        if change["encounter_id"] != state.encounter_id:
+            columns["live_logs"] = {}
         if columns.get("next_encounter_id", state.next_encounter_id) == change["encounter_id"]:
             columns["next_encounter_id"] = None
     on_air = columns.get("encounter_id", state.encounter_id)
@@ -79,10 +91,26 @@ def changed_columns(state: CastState, change: Mapping[str, Any], *, now: datetim
         elif mark:
             marks.pop(str(mark["position"]), None)
         columns["marks"] = marks
+    if "caster_hosts" in change:
+        columns["caster_hosts"] = bool(change["caster_hosts"])
+    if "banner" in change:
+        banner = change["banner"]
+        columns["banner"] = banner and {
+            "id": state.revision + 1,
+            "title": banner["title"],
+            "detail": banner.get("detail"),
+            "kills": None,
+            "seconds": None,
+            "team_id": banner.get("team_id"),
+            "character_id": banner.get("character_id"),
+            "until": (now + BANNER_TIME).isoformat(),
+        }
+    if change.get("moment"):
+        columns["replay_command"] = state.replay_command + 1
     return columns
 
 
-def public_picks(state: CastState, *, tournament_public: bool) -> dict[str, Any]:
+def public_picks(state: CastState, *, tournament_public: bool, now: datetime) -> dict[str, Any]:
     """The part of the state that names a tournament, as anyone may read it.
 
     A hidden tournament reads as if none was chosen. Marks need their match: a deleted encounter empties the
@@ -98,6 +126,7 @@ def public_picks(state: CastState, *, tournament_public: bool) -> dict[str, Any]
             "lobby": None,
             "next_lobby": None,
             "wait_until": None,
+            "banner": None,
         }
     marks = state.marks if state.encounter_id is not None else {}
     return {
@@ -112,4 +141,5 @@ def public_picks(state: CastState, *, tournament_public: bool) -> dict[str, Any]
         "lobby": state.lobby,
         "next_lobby": state.next_lobby,
         "wait_until": state.wait_until,
+        "banner": banner_on_screen(state, now),
     }

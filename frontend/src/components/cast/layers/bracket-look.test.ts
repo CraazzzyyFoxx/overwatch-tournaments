@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { castPalette } from "@/lib/cast/palette";
-import { createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
 import type { CastBracketLayer } from "@/types/cast.types";
 
 import { bracketLook } from "./bracket-look";

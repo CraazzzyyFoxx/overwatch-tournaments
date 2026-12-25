@@ -5,16 +5,18 @@ import { ExternalLink } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { SectionHead } from "@/components/match/EncounterAtoms";
+import { BroadcastRecording } from "@/components/stream/BroadcastRecording";
 import { StreamerName, useChapterPlace } from "@/components/stream/PastBroadcasts";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { formatVodClock, twitchVodUrl } from "@/lib/social/stream-platform";
 import streamService from "@/services/stream.service";
+import type { StreamVod } from "@/types/stream.types";
 
 /**
- * Participants' POV broadcasts of this match, each moment a link into the
- * Twitch VOD (new tab).
+ * The recording of the tournament's own broadcast of this match, then the
+ * participants' POV broadcasts, each moment a link into the Twitch VOD (new tab).
  *
  * Read on the client and absent until there is something to watch: no
  * skeleton, no empty state, no error note. Most matches have no broadcast, and
@@ -22,17 +24,27 @@ import streamService from "@/services/stream.service";
  * realtime resource carries it; the staleTime is the freshness.
  */
 export default function EncounterWatch({ encounterId }: Readonly<{ encounterId: number }>) {
-  const t = useTranslations();
-  const place = useChapterPlace();
   const vodsQuery = useQuery({
     queryKey: encounterQueryKeys.vods(encounterId),
     queryFn: () => streamService.getEncounterVods(encounterId),
     staleTime: 60_000,
     meta: { suppressErrorToast: true }
   });
-  const vods = vodsQuery.data?.vods ?? [];
+  const all = vodsQuery.data?.vods ?? [];
+  const official = all.filter((vod) => vod.player === null);
+  const vods = all.filter((vod) => vod.player !== null);
 
-  if (vods.length === 0) return null;
+  return (
+    <>
+      {official.length > 0 ? <BroadcastRecording vods={official} /> : null}
+      {vods.length > 0 ? <ParticipantVods vods={vods} /> : null}
+    </>
+  );
+}
+
+function ParticipantVods({ vods }: Readonly<{ vods: StreamVod[] }>) {
+  const t = useTranslations();
+  const place = useChapterPlace();
 
   return (
     <section aria-labelledby="encounter-watch-heading">

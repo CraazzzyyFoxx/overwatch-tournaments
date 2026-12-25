@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState, type CSSProperties } from "react";
 
+import type { CastPlate } from "@/hooks/cast/useCastBanner";
 import type { CastData } from "@/hooks/cast/useCastData";
 import { resolveCastColor, type CastPalette } from "@/lib/cast/palette";
 import type { CastAsset, CastBox, CastFont, CastTextStyle } from "@/types/cast.types";
@@ -11,6 +12,12 @@ export interface CastRender {
   assets: ReadonlyMap<number, CastAsset>;
   /** Goes up whenever a font has arrived: texts measure themselves again. */
   fontsVersion: number;
+  /** The plate over the scene; `null` most of the time. */
+  plate: CastPlate | null;
+  /** Pictures fade into each other. Off in a still picture, and where the style or this computer wants no motion. */
+  fades: boolean;
+  /** What changes now moves into place: `fades`, and the change is news (`useSettled`). */
+  motion: boolean;
 }
 
 export const CastRenderContext = createContext<CastRender | null>(null);

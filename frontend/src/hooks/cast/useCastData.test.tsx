@@ -21,6 +21,7 @@ const api = vi.hoisted(() => ({
   room: vi.fn(),
   card: vi.fn(),
   encounters: vi.fn(),
+  match: vi.fn(),
   standings: vi.fn(),
   stages: [] as object[]
 }));
@@ -39,7 +40,7 @@ vi.mock("@/services/workspace.service", () => ({
 vi.mock("@/services/tournament.service", () => ({
   default: { getPublicOverview: async (id: number) => ({ id, name: "Winter", discipline: "overwatch", stages: api.stages, sponsors: [], status: "live" }), getStandings: api.standings }
 }));
-vi.mock("@/services/encounter.service", () => ({ default: { getEncounter: api.encounter, getAll: api.encounters } }));
+vi.mock("@/services/encounter.service", () => ({ default: { getEncounter: api.encounter, getAll: api.encounters, getMatch: api.match } }));
 vi.mock("@/services/pickBan.service", () => ({ default: { getPickBanState: api.room } }));
 vi.mock("@/services/user.service", () => ({ default: { getDraftCard: api.card } }));
 vi.mock("@/services/discipline.service", () => ({ default: { metadata: async () => null } }));
@@ -321,6 +322,111 @@ describe("useCastData", () => {
   });
 });
 
+describe("the result", () => {
+  const official = (position: number, one: number, two: number) => ({
+    position,
+    state: "confirmed",
+    result_version: 1,
+    map_id: null,
+    teams: [
+      { encounter_team_id: 11, score: one },
+      { encounter_team_id: 12, score: two }
+    ]
+  });
+  const log = (position: number) => ({ id: 900 + position, map_index: position, map_id: position, map: null, participants: [] });
+  /** `/matches/{id}` with one player a side, named after the map; the one of slot 2 is the best. */
+  const parsed = (id: number) => ({
+    participants: [11, 12].map((encounter_team_id, index) => ({ encounter_team_id, slot: index + 1, name: "" })),
+    statistics: {
+      members: [11, 12].map((encounter_team_id) => ({
+        encounter_team_id,
+        workspace_member_id: encounter_team_id,
+        player_id: encounter_team_id,
+        display: { name: `P${encounter_team_id} of ${id}` }
+      })),
+      facts: [11, 12].flatMap((encounter_team_id) =>
+        [
+          ["eliminations", encounter_team_id],
+          ["impact_rank", 13 - encounter_team_id]
+        ].map(([stat_code, value]) => ({
+          encounter_team_id,
+          workspace_member_id: encounter_team_id,
+          entity_id: null,
+          segment: 0,
+          stat_code,
+          value
+        }))
+      ),
+      entities: []
+    }
+  });
+  const played = (games: object[], logs: object[], rest: object = {}) => ({ ...encounter(1), best_of: 5, games, matches: logs, ...rest });
+  const names = () => {
+    const rows = drawn.data?.result?.stats?.rows;
+    return rows && [rows.a, rows.b].map((side) => side.map(({ name }) => name));
+  };
+  const changed = async () => {
+    act(() => api.topics.get("tournament:72:invalidation")!({ data: { resources: ["tournament.encounters"] } }));
+    await flush();
+  };
+
+  beforeEach(() => {
+    api.match.mockReset().mockImplementation(async (id: number) => parsed(id));
+    api.encounters.mockReset().mockResolvedValue({ results: [] });
+  });
+
+  it("shows the players of the last map alone, and nobody until its log is read", async () => {
+    api.encounter.mockResolvedValue(played([official(1, 3, 1)], [log(1)]));
+    await show({ ...source(1), swapped: true }, ["series", "result"]);
+    await flush();
+    expect(names()).toEqual([["P12 of 901"], ["P11 of 901"]]);
+    expect(drawn.data?.result).toMatchObject({ kind: "map", winner: "b", mvp: { name: "P12 of 901", side: "a" } });
+
+    api.encounter.mockResolvedValue(played([official(1, 3, 1), official(2, 0, 2)], [log(1)]));
+    await changed();
+    expect(drawn.data?.result).toMatchObject({ game: { position: 2 }, winner: "a", mvp: null, stats: null });
+
+    api.encounter.mockResolvedValue(played([official(1, 3, 1), official(2, 0, 2)], [log(1), log(2)]));
+    await changed();
+    await flush();
+    expect(names()).toEqual([["P12 of 902"], ["P11 of 902"]]);
+  });
+
+  it("draws the result without players when their read hangs, and for a game that has no module", async () => {
+    api.match.mockReturnValue(new Promise(() => {}));
+    api.encounter.mockResolvedValue(played([official(1, 3, 1)], [log(1)]));
+    await show(source(1), ["series", "result"]);
+    expect(drawn.data?.result).toMatchObject({ winner: "a", score: { a: 3, b: 1 }, stats: null });
+
+    api.match.mockClear();
+    api.encounter.mockImplementation(async (id: number) => ({ ...played([official(1, 3, 1)], [log(1)]), id, discipline: "lol" }));
+    await show(source(2), ["series", "result"]);
+    expect(drawn.data).toMatchObject({ match: { encounterId: 2 }, result: { winner: "a", stats: null } });
+    expect(api.match).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing about players for a scene that shows no result", async () => {
+    api.encounter.mockResolvedValue(played([official(1, 3, 1)], [log(1)]));
+    await show(source(1), ["series"]);
+    expect(drawn.data?.result).toBeNull();
+    expect(api.match).not.toHaveBeenCalled();
+  });
+
+  it("names the champion as soon as the last other match of the bracket is over", async () => {
+    api.stages = [{ id: 9, name: "Плей-офф", stage_type: "single_elimination", status: "live", is_published: true, order: 1 }];
+    const row = (id: number, round: number, status: string) => ({ ...encounter(id), stage_id: 9, round, status });
+    const stage = { stage_type: "single_elimination", name: "Плей-офф" };
+    api.encounter.mockResolvedValue(played([], [], { stage_id: 9, stage, round: 2, status: "completed", teams: encounter(1, 3).teams }));
+    api.encounters.mockResolvedValue({ results: [row(1, 2, "completed"), row(3, 1, "open")] });
+    await show(source(1), ["series", "result"]);
+    expect(drawn.data?.result).toMatchObject({ kind: "series", winner: "a", score: { a: 3, b: 0 } });
+
+    api.encounters.mockResolvedValue({ results: [row(1, 2, "completed"), row(3, 1, "completed")] });
+    await changed();
+    expect(drawn.data?.result).toMatchObject({ kind: "champion", winner: "a" });
+  });
+});
+
 describe("useHeldMatch", () => {
   const held = { state: null as ReceivedCastState | null };
   function Held({ state }: Readonly<{ state: ReceivedCastState }>) {
@@ -349,11 +455,12 @@ describe("useHeldMatch", () => {
 });
 
 it("tells what each scene of the template reads", () => {
-  const { match, rosters, bans, bracket, pause } = TEMPLATE_DOCUMENT.scenes;
-  expect([match, rosters, bans, bracket, pause].map(castNeeds)).toEqual([
+  const { match, rosters, bans, result, bracket, pause } = TEMPLATE_DOCUMENT.scenes;
+  expect([match, rosters, bans, result, bracket, pause].map(castNeeds)).toEqual([
     ["series"],
     ["series", "rosters"],
     ["series"],
+    ["series", "rosters", "result"],
     ["series", "bracket"],
     ["next"]
   ]);

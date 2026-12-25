@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ComponentProps, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, ChevronDown, FileUp, ShieldAlert, ShieldCheck, Users } from "lucide-react";
@@ -16,10 +16,12 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { EncounterRostersModal } from "@/components/EncounterRostersModal";
 import { MatchImport } from "@/components/pick-ban/MatchImport";
-import { LogUploadDialog } from "@/components/logs/LogUploadDialog";
+import { LogUploadDialog, type LogUploadHandle } from "@/components/logs/LogUploadDialog";
+import { useCastState } from "@/hooks/cast/useCastState";
 import { usePermissions } from "@/hooks/usePermissions";
 import { RETURN_TO_PARAM, safeReturnPath } from "@/lib/auth/return-to";
 import encounterService from "@/services/encounter.service";
+import type { Encounter } from "@/types/encounter.types";
 import type { PickBanKind } from "@/types/tournament.types";
 
 import { RoomChat } from "@/components/chat/RoomChat";
@@ -133,12 +135,12 @@ export function PregameRoom(props: Readonly<PregameRoomProps>) {
  */
 function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameRoomProps>) {
   const t = useTranslations("pickBan.room");
-  const logT = useTranslations("accountSettings.logDirectory");
   const { isSuperuser, isWorkspaceAdmin, hasWorkspacePermission } = usePermissions();
   const searchParams = useSearchParams();
   const returnTo = safeReturnPath(searchParams?.get(RETURN_TO_PARAM), `/encounters/${encounterId}`);
   const room = usePregameRoomData(encounterId);
   const [adminOpen, setAdminOpen] = useState(false);
+  const logDialog = useRef<LogUploadHandle>(null);
   const sideLabelOf = useSideLabel();
 
   if (room.isPending) {
@@ -296,25 +298,24 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
               />
             ) : null}
             {canUploadLog ? (
-              <LogUploadDialog
-                scope={{ tournamentId: encounter.tournament_id, encounterId }}
-                encounters={[encounter]}
-                autoUpload
+              <RoomLogs
+                ref={logDialog}
+                encounter={encounter}
+                tournamentId={encounter.tournament_id}
                 onUploaded={room.invalidateRoom}
-                trigger={
-                  <Button type="button" variant="outline">
-                    <FileUp aria-hidden />
-                    {/* A phone's row has no room for both words beside the tournament's name. */}
-                    <span className="max-sm:sr-only">{logT("uploadAction")}</span>
-                  </Button>
-                }
               />
             ) : null}
           </>
         }
       />
       {/* A finished series has nobody left to wait for a caster. */}
-      {loop.phase === "done" ? null : airNotice}
+      {loop.phase === "done" ? null : (
+        <AirNotice
+          encounter={encounter}
+          captain={viewerTeamId != null}
+          onConnectLogs={canUploadLog ? () => logDialog.current?.open({ turnOnAuto: true }) : undefined}
+        />
+      )}
       {/* A cancelled kind leaves no phase behind, so without this line the
           room simply looks like one that never had a veto — and the captains
           naming their own map have no idea why. */}
@@ -528,5 +529,43 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
       previousMatchId={previousMatchId}
     />,
     { playing }
+  );
+}
+
+/** The log dialog and, behind it, the watcher: while this match is on air the watcher also tells the broadcast the score. */
+function RoomLogs({
+  ref,
+  encounter,
+  tournamentId,
+  onUploaded
+}: Readonly<{
+  ref: Ref<LogUploadHandle>;
+  encounter: Encounter;
+  tournamentId: number;
+  onUploaded: () => void;
+}>) {
+  const t = useTranslations("accountSettings.logDirectory");
+  const { id: encounterId, workspace_id: workspaceId } = encounter;
+  const { data: cast } = useCastState(workspaceId);
+  return (
+    <LogUploadDialog
+      ref={ref}
+      scope={{ tournamentId, encounterId }}
+      encounters={[encounter]}
+      autoUpload
+      live={
+        workspaceId != null && cast?.encounter_id === encounterId
+          ? { workspaceId, encounterId, discipline: encounter.discipline }
+          : null
+      }
+      onUploaded={onUploaded}
+      trigger={
+        <Button type="button" variant="outline">
+          <FileUp aria-hidden />
+          {/* A phone's row has no room for both words beside the tournament's name. */}
+          <span className="max-sm:sr-only">{t("uploadAction")}</span>
+        </Button>
+      }
+    />
   );
 }

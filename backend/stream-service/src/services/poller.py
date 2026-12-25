@@ -20,9 +20,9 @@ Shape of the tick, and why:
 - **The target set is resolved in FOUR queries total, not four per tournament.**
   ``StreamTargetsService`` batches every active tournament's channels and
   official links into one pair of queries each — see ``_build_plans``.
-- **Every live POV broadcast is recorded, then its VOD is chased.** After the
-  live set is stored, each participant channel on air (never an official cast)
-  upserts a ``stream.session`` row; the VOD sync that follows every tick — active
+- **Every live broadcast is recorded, then its VOD is chased.** After the
+  live set is stored, each channel on air upserts a ``stream.session`` row,
+  without a streamer for an official one; the VOD sync that follows every tick — active
   tournaments or not, since completed tournaments' VODs still expire — resolves
   pending broadcasts to their Twitch VOD and re-checks resolved VODs once a day.
   The VOD sync shares the tick's slot but not its outcome: its Helix failures are
@@ -427,18 +427,16 @@ class StreamPollTick:
 
     @staticmethod
     def _observations(plan: _Plan, live_by_login: dict[str, StreamSnapshot]) -> Iterator[StreamSessionObservation]:
-        """The plan's live POV broadcasts worth recording: a participant's own
-        channel (an official cast is out of scope, even when a player runs it)
-        carrying everything a VOD is later matched by."""
+        """The plan's live broadcasts worth recording: those carrying everything
+        a VOD is later matched by. An official channel is nobody's POV, even
+        when a player runs it: one session, without a streamer."""
         for login, channel in plan.channels.items():
             found = live_by_login.get(login)
-            if found is None or channel.player_id is None or channel.source == "official":
-                continue
-            if not (found.stream_id and found.user_id and found.started_at):
+            if found is None or not (found.stream_id and found.user_id and found.started_at):
                 continue
             yield StreamSessionObservation(
                 tournament_id=plan.tournament.tournament_id,
-                user_id=channel.player_id,
+                user_id=None if channel.source == "official" else channel.player_id,
                 channel=login,
                 broadcaster_id=found.user_id,
                 stream_id=found.stream_id,

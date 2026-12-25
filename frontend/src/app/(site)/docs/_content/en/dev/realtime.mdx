@@ -104,13 +104,14 @@ There is deliberately no global invalidation topic: which tournaments exist and 
 
 | `event_type` | `data` | When |
 | --- | --- | --- |
-| `cast.updated` | The whole public state, the same object `GET /api/v1/streams/cast/{workspace_id}` returns | After every change in the panel, and when the style on air changes |
-| `cast.obs` | What OBS reports: `scene`, `scenes`, `streaming`, `level`, `seen_at` | When anything but `seen_at` changed |
+| `cast.updated` | The whole public state, the same object `GET /api/v1/streams/cast/{workspace_id}` returns | After every change in the panel, after a kill streak or the end of a map in the game log, and when the style on air changes |
+| `cast.obs` | What OBS reports: `scene`, `scenes`, `streaming`, `replay`, `level`, `seen_at` | When anything but `seen_at` changed |
 
 - **The highest `revision` wins.** Every change raises it, and `cast.updated` never needs a refetch. A client drops a state with a lower `revision` than the one it holds, whether it came from a request or an event.
 - **There is no history.** Both events are ephemeral, so after a reconnect the client reads the state with a request.
 - **A hidden tournament reads as none chosen.** Its id and its matches are in neither the event nor the response.
-- **`scene_command` grows with every press of a scene button.** Act on it only when an event raises it, not after a read, or a reconnect replays an old switch.
+- **`scene_command` grows with every press of a scene button.** Act on it only when an event raises it, not after a read, or a reconnect replays an old switch. `replay_command` works the same way: it grows when the caster presses **Save the moment**.
+- **`banner` lives until `until`.** That is server time, and no event tells that it is gone. A client corrects its own clock by `server_time`. A new `id` is a new banner.
 
 ## Durable and ephemeral topics, and replay
 

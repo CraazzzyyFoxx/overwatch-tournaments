@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import type { CastData } from "@/hooks/cast/useCastData";
 import ru from "@/i18n/messages/ru.json";
 
-import { CAST_PLACEHOLDERS, castClock, castFormat, castTextValues, fillCastText, type CastTranslator } from "./placeholders";
+import { castClock } from "./clock";
+import { CAST_PLACEHOLDERS, castFormat, castTextValues, fillCastText, type CastTranslator } from "./placeholders";
 
 const t = createTranslator({ locale: "ru", messages: ru, namespace: "cast.render" }) as unknown as CastTranslator;
 const NOW = Date.parse("2026-01-01T12:00:00Z");

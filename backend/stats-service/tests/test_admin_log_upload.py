@@ -175,12 +175,15 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
         )
         self.assertEqual(["done.log"], [call.kwargs["filename"] for call in store_mock.await_args_list])
 
-    async def _upload_without_log_create(self, *, captain: bool) -> tuple[dict, AsyncMock]:
+    async def _upload_without_log_create(
+        self, *, captain: bool = False, caster_of: int | None = None, encounter_id: int | None = 9
+    ) -> tuple[dict, AsyncMock]:
         rpc_logs._SF = _session_factory(SimpleNamespace(add=lambda row: None, rollback=AsyncMock()))
         refused = AsyncMock(side_effect=HTTPException(status_code=403, detail="Permission denied"))
         with (
             patch.object(rpc_logs.auth, "require_tournament_id_permission", refused),
-            patch.object(rpc_logs.auth, "captains_tournament_encounter", AsyncMock(return_value=captain)) as check,
+            patch.object(rpc_logs.auth, "_get_tournament_workspace_id", AsyncMock(return_value=CUP.workspace_id)),
+            patch.object(rpc_logs, "captains_tournament_encounter", AsyncMock(return_value=captain)) as check,
             patch.object(uploads.upload_service._tournaments, "get", AsyncMock(return_value=CUP)),
             patch.object(uploads, "_validate_attached_encounter", AsyncMock(return_value=SimpleNamespace(id=9))),
             patch.object(uploads.upload_service, "validate_log_filename", side_effect=lambda name: name),
@@ -196,9 +199,9 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
         ):
             envelope = await self.broker.handlers["rpc.stats.logs.upload"](
                 {
-                    "identity": _active_identity(),
+                    "identity": _member_identity(caster_of, "cast", "control"),
                     "tournament_id": 42,
-                    "encounter_id": 9,
+                    "encounter_id": encounter_id,
                     "files": [{"filename": "m.log", "content_b64": FINISHED_B64}],
                 },
                 msg=None,
@@ -212,9 +215,17 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
         self.assertEqual({"tournament_id": 42, "encounter_id": 9}, check.await_args.kwargs)
 
     async def test_non_captain_without_log_create_is_refused(self) -> None:
-        envelope, _check = await self._upload_without_log_create(captain=False)
+        envelope, _check = await self._upload_without_log_create()
         self.assertFalse(envelope["ok"], envelope)
         self.assertEqual("forbidden", envelope["error"]["code"])
+
+    async def test_a_caster_uploads_a_match_of_his_community_and_nothing_wider(self) -> None:
+        envelope, _check = await self._upload_without_log_create(caster_of=CUP.workspace_id)
+        self.assertTrue(envelope["ok"], envelope)
+        for refused in ({"caster_of": 6}, {"caster_of": CUP.workspace_id, "encounter_id": None}):
+            with self.subTest(refused):
+                envelope, _check = await self._upload_without_log_create(**refused)
+                self.assertEqual("forbidden", envelope["error"]["code"])
 
     async def test_history_rejects_unknown_status(self) -> None:
         rpc_logs._SF = _session_factory(SimpleNamespace())
@@ -256,8 +267,8 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
 MIX = SimpleNamespace(id=77, name="Friday mix", workspace_id=5, discipline="overwatch")
 
 
-def _mix_identity(*, log_create: bool = False) -> dict:
-    """A signed-in non-superuser; ``log_create`` grants workspace ``log.create`` on the mix's workspace (5)."""
+def _member_identity(workspace_id: int | None, resource: str, action: str) -> dict:
+    """A signed-in non-superuser with one permission in ``workspace_id``, or none at all."""
     return {
         "user_id": 9,
         "sub": "9",
@@ -266,11 +277,20 @@ def _mix_identity(*, log_create: bool = False) -> dict:
         "roles": [],
         "permissions": [],
         "workspaces": [
-            {"workspace_id": 5, "rbac_roles": [], "rbac_permissions": [{"resource": "log", "action": "create"}]}
+            {
+                "workspace_id": workspace_id,
+                "rbac_roles": [],
+                "rbac_permissions": [{"resource": resource, "action": action}],
+            }
         ]
-        if log_create
+        if workspace_id is not None
         else [],
     }
+
+
+def _mix_identity(*, log_create: bool = False) -> dict:
+    """``log_create`` grants workspace ``log.create`` on the mix's workspace."""
+    return _member_identity(MIX.workspace_id if log_create else None, "log", "create")
 
 
 class MixUploadRpcTests(IsolatedAsyncioTestCase):

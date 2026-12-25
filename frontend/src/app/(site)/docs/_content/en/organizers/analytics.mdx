@@ -27,7 +27,7 @@ For every team the model names an expected place, and after the games the actual
 
 Inside a team card you also see **Predicted standings distribution** — the team's chance of finishing in the top 1, top 3 and top 8. That block is for organizers only.
 
-None of this is final: the figures are computed when the tournament completes, and again whenever an organizer recalculates.
+None of this is final. The figures are computed when the tournament completes, and again when new logs arrive or a result is corrected later, or when an organizer recalculates.
 
 ## A player's numbers
 
@@ -65,6 +65,8 @@ Once you have reviewed a flag you can close it: **Confirm — true positive** or
 
 ## Recomputing
 
+A finished tournament recomputes on its own when it gets new logs or an encounter result is corrected. The run starts 10–15 minutes after the last change, so that a whole batch of logs is counted at once. A log you attached to an encounter by hand counts as new too.
+
 The **Organizer tools** panel above the standings is collapsed by default and only visible to people allowed to change analytics. **Run analytics** recomputes the tournament: ratings, place forecasts, player impact and match quality.
 
 While a run is in progress its state and stages are shown under the button, and the button itself is unavailable.
@@ -73,11 +75,11 @@ While a run is in progress its state and stages are shown under the button, and 
 Only one run at a time can be in progress per workspace. Wait for the current one to finish before starting another.
 </Callout>
 
-Recompute when:
+Use the button when:
 
-- every log from the tournament has been processed — before that, some maps are missing from the calculation;
-- you have corrected an encounter result or a roster;
-- you are about to announce new divisions to players.
+- you have corrected a roster: that alone does not start a run;
+- the tournament is still going and you need the figures now;
+- you do not want to wait for the automatic run.
 
 Training the models is a separate action, available only to platform administrators. Organizers do not need it: **Run analytics** computes from models that are already trained.
 
@@ -89,7 +91,8 @@ Training the models is a separate action, available only to platform administrat
 | "No teams" | The selected tournament has no registered teams yet |
 | **Run analytics** is unavailable | A run is already in progress in this workspace — wait for it to finish |
 | Match quality is empty | Press **Run analytics**: the block is filled from the results of a run |
-| Everyone's confidence is low | The players have little history or few processed maps; once more logs are processed, recalculate |
+| Everyone's confidence is low | The players have little history or few processed maps. Upload the missing logs: once the tournament is over, the figures update on their own |
+| You added logs and the figures are the same | Wait 10–15 minutes after the last log. A log that is not attached to an encounter is not counted: [attach it](/docs/organizers/logs) |
 | No **Organizer tools** panel | Your role cannot change analytics — see [Roles and permissions](/docs/organizers/roles) |
 
 ## See also

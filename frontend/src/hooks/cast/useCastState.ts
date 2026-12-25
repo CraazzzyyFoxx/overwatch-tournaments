@@ -12,7 +12,7 @@ import type { CastMark, CastObs, CastState } from "@/types/cast.types";
 
 const isId = (id: number | null | undefined): id is number => typeof id === "number" && id > 0;
 
-/** An older scene command is history: the caster may have switched by hand since. */
+/** An older command is history: the caster may have switched by hand since, and the replay buffer has moved on. */
 const COMMAND_FRESH_MS = 10_000;
 
 export interface ReceivedCastState extends CastState {
@@ -69,6 +69,17 @@ function isFreshCommand({ scene_at, server_time, receivedAt }: ReceivedCastState
 }
 
 /**
+ * Whether the replay asked for between two states was asked for just now. The state does not say when, only that it
+ * was after `before`. But every change is one revision: an event with the very next one is the request itself.
+ */
+function isFreshReplay(before: ReceivedCastState, after: ReceivedCastState, live: boolean): boolean {
+  return (
+    (live && after.revision === before.revision + 1) ||
+    Date.parse(after.server_time) - Date.parse(before.server_time) <= COMMAND_FRESH_MS
+  );
+}
+
+/**
  * What a community has on air, live: one read, then `workspace:{id}:cast`.
  * The caster's panel and every scene page read this one key.
  *
@@ -76,10 +87,11 @@ function isFreshCommand({ scene_at, server_time, receivedAt }: ReceivedCastState
  * seconds, whether an event or a read brought it. What a page missed for longer
  * is never replayed, and what its first read finds is the past: a source that
  * was just reloaded must not take the caster back to a scene he already left.
+ * `onReplay` does the same for every request to save the replay buffer.
  */
 export function useCastState(
   workspaceId: number | null | undefined,
-  { onCommand }: { onCommand?: (state: CastState) => void } = {}
+  { onCommand, onReplay }: { onCommand?: (state: CastState) => void; onReplay?: () => void } = {}
 ) {
   const queryClient = useQueryClient();
   const enabled = isId(workspaceId);
@@ -89,7 +101,9 @@ export function useCastState(
 
   // Run here and not from an effect: a hidden OBS source renders late, and it is the one that has to switch.
   const accept = (state: CastState, live: boolean) => {
+    const before = queryClient.getQueryData<ReceivedCastState>(key);
     const accepted = applyCastState(queryClient, state);
+    if (before && accepted.replay_command > before.replay_command && isFreshReplay(before, accepted, live)) onReplay?.();
     const seen = command.current;
     if (accepted.scene_command > (seen ?? -1)) {
       command.current = accepted.scene_command;

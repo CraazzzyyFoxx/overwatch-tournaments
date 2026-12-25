@@ -3,20 +3,21 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import { CastSceneView } from "@/components/cast/CastSceneView";
+import { useCastBanner, type CastPlate } from "@/hooks/cast/useCastBanner";
 import { castNeeds, castSourceOf, useCastData, type CastData } from "@/hooks/cast/useCastData";
 import { pinCastState, useCastState, type ReceivedCastState } from "@/hooks/cast/useCastState";
 import { useCastStyle, type CastSceneStyle } from "@/hooks/cast/useCastStyle";
 import { useHeldMatch } from "@/hooks/cast/useHeldMatch";
 import { smallestBracketBox } from "@/lib/cast/bracket-window";
 import { findCastLayer, placeCastLayer, type CastPageQuery, type Size } from "@/lib/cast/layer-page";
-import { reportObs, switchObsScene } from "@/lib/cast/obs";
+import { reportObs, saveObsReplay, switchObsScene } from "@/lib/cast/obs";
 import { CAST_WIDTH } from "@/lib/cast/scenes";
 import castService from "@/services/cast.service";
 import { realtimeClient } from "@/services/realtime.service";
 import type { CastLayer, CastSceneKey } from "@/types/cast.types";
 
 /** Scenes that are about one match and say nothing without it. */
-const MATCH_SCENES: readonly CastSceneKey[] = ["match", "rosters", "bans"];
+const MATCH_SCENES: readonly CastSceneKey[] = ["match", "rosters", "bans", "result"];
 
 type SceneProps = Readonly<{ scene: CastSceneKey } & CastPageQuery>;
 
@@ -33,6 +34,9 @@ export function SceneScreen({ workspaceId, ...view }: Readonly<{ workspaceId: nu
   const state = useCastState(workspaceId, {
     onCommand: ({ scene: wanted }) => {
       if (isScene && window.obsstudio && wanted) void switchObsScene(window.obsstudio, wanted);
+    },
+    onReplay: () => {
+      if (isScene && window.obsstudio) saveObsReplay(window.obsstudio);
     }
   });
   if (!state.data) return null;
@@ -64,10 +68,15 @@ function Picture({
     layout ? castNeeds(layout) : []
   );
 
+  // On somebody's page the picture belongs to the tournament, not to what is being said on air.
+  const plate = useCastBanner(tournamentId === null ? onAir : null);
+
   if (!style || !layout || !data) return null;
-  if (layer) return <SingleLayer layer={layer} style={style} data={data} scrolls={tournamentId !== null} />;
+  if (layer) {
+    return <SingleLayer layer={layer} style={style} data={data} plate={plate} scrolls={tournamentId !== null} />;
+  }
   if (isMatchScene && !data.match) return null;
-  return <WholeScene scene={layout} document={style.document} assets={style.assets} data={data} />;
+  return <WholeScene scene={layout} document={style.document} assets={style.assets} data={data} plate={plate} />;
 }
 
 function WholeScene(props: Readonly<Omit<Parameters<typeof CastSceneView>[0], "size">>) {
@@ -84,8 +93,15 @@ function SingleLayer({
   layer,
   style,
   data,
+  plate,
   scrolls
-}: Readonly<{ layer: CastLayer; style: CastSceneStyle; data: CastData; scrolls: boolean }>) {
+}: Readonly<{
+  layer: CastLayer;
+  style: CastSceneStyle;
+  data: CastData;
+  plate: CastPlate | null;
+  scrolls: boolean;
+}>) {
   const [frame, setFrame] = useState<Size>({ w: 0, h: 0 });
   // Without the scrollbars, which take their place only once the picture is there.
   const measure = useCallback((element: HTMLDivElement | null) => {
@@ -127,6 +143,7 @@ function SingleLayer({
             document={style.document}
             assets={style.assets}
             data={data}
+            plate={plate}
           />
         </div>
       ) : null}

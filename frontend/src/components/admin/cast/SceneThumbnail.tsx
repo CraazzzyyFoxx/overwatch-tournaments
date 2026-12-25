@@ -8,6 +8,7 @@ import type { CastData } from "@/hooks/cast/useCastData";
 import { CAST_HEIGHT, CAST_WIDTH } from "@/lib/cast/scenes";
 import { shownCastGame } from "@/lib/cast/series";
 import type { CastAsset, CastStyleDocument } from "@/types/cast.types";
+import { useSceneData } from "./preview-data";
 
 /** A style's match scene over a map, as wide as the box it is put in. Decorative: the card says the name. */
 export function SceneThumbnail({
@@ -26,6 +27,7 @@ export function SceneThumbnail({
   }, []);
 
   const scene = document.scenes.match;
+  const shown = useSceneData(scene, data);
   const mapUrl = data.match ? shownCastGame(data.match.games)?.mapUrl : null;
   return (
     <div ref={ref} aria-hidden inert className="absolute inset-0 overflow-hidden">
@@ -42,7 +44,7 @@ export function SceneThumbnail({
         className="absolute left-0 top-0 origin-top-left"
         style={{ width: CAST_WIDTH, height: CAST_HEIGHT, transform: `scale(${scale})` }}
       >
-        <CastSceneView scene={scene} document={document} assets={assets} data={data} />
+        <CastSceneView scene={scene} document={document} assets={assets} data={shown} still />
       </div>
     </div>
   );
