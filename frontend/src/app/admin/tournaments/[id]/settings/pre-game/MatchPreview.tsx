@@ -224,6 +224,10 @@ function MapStory({
   const roleName = useRoleCodeName();
   const winnerId = useId();
   const item = map.mapId == null ? undefined : maps.get(map.mapId);
+  const catalog = [...heroes.keys()];
+  const only = map.playable?.item_ids.toSorted(
+    (left, right) => catalog.indexOf(left) - catalog.indexOf(right)
+  );
   if (!map.needed) {
     return (
       <p className="text-body text-[color:var(--aqt-fg-dim)]">
@@ -274,6 +278,15 @@ function MapStory({
           />
           {t("plays", { map: item?.name ?? `#${map.mapId}` })}
         </p>
+      ) : null}
+      {only != null ? (
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-body text-[color:var(--aqt-fg-muted)]">
+          {t("only", {
+            bans: String(map.playable?.bans),
+            roles: countByRole(only, heroes, roleName)
+          })}
+          <Faces kind={CHARACTER_PICK_BAN_KIND} ids={only} items={heroes} />
+        </div>
       ) : null}
       <Turns
         discipline={discipline}

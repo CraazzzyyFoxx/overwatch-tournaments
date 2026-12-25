@@ -9,6 +9,7 @@ import type {
   PickBanRuleset,
   PickBanRulesIssue
 } from "@/types/tournament.types";
+import type { CatalogueItem } from "../ItemToggles";
 import { OwnOrderEditor } from "./OwnOrderEditor";
 
 /** The games' ready orders and the distinct ones tournaments have saved. */
@@ -38,7 +39,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 async function mount(
   name: string,
   issues: PickBanRulesIssue[] = [],
-  [discipline, kind, mode, initial] = orders[name]
+  [discipline, kind, mode, initial] = orders[name],
+  catalogue: CatalogueItem[] = []
 ) {
   const changes = vi.fn<(next: PickBanRuleset) => void>();
   const root = document.createElement("div");
@@ -51,7 +53,7 @@ async function mount(
         kind={kind}
         mode={mode}
         ruleset={ruleset}
-        catalogue={[]}
+        catalogue={catalogue}
         issues={issues}
         onChange={(next) => {
           changes(next);
@@ -167,6 +169,28 @@ it("inserts a specific order before the catch-all and keeps its identity while d
   expect(copy.steps[0].id).not.toEqual(initial.phases[0].steps[0].id);
   await menuAction(root, "Settings: Last map", "Remove order");
   expect(current().phases).toEqual([initial.phases[0], copy]);
+});
+
+it("names the heroes an order is played with, and lets every hero back in", async () => {
+  const heroes = ["Ana", "Echo"].map((name, index) => ({
+    id: index + 1,
+    name,
+    group: null,
+    imageSrc: null
+  }));
+  const { current, root, initial } = await mount("saved_16", [], undefined, heroes);
+  await menuAction(root, "Settings: Every map", "Which heroes are played");
+  await click(
+    [...document.querySelectorAll("button[aria-pressed]")].find((tile) =>
+      tile.textContent?.includes("Echo")
+    )
+  );
+  await click(button("Choose 1"));
+  expect(current().phases[0]).toEqual({ ...initial.phases[0], playable: [2] });
+  expect(root.textContent).toContain("Only these are played: Echo");
+
+  await menuAction(root, "Settings: Every map", "Allow every hero");
+  expect(current()).toEqual(initial);
 });
 
 it("starts the later maps from a full copy and drops the first map's name on merge", async () => {

@@ -7,6 +7,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { CHARACTER_PICK_BAN_KIND } from "@/components/pick-ban/pick-ban-model";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { useRoleCodeName } from "@/hooks/useRoleName";
 import { actorsMessageKey } from "@/lib/tournament/pick-ban-config";
 import type { HeroRules, MapRules, RulesCore } from "@/lib/tournament/pre-game-rules";
 import { notify } from "@/lib/notify";
@@ -49,7 +50,18 @@ export function RulesInWords({
   const t = useTranslations("pickBan.admin.words");
   const tRules = useTranslations("pickBan.rules");
   const timerLabel = useTimerLabel();
+  const roleName = useRoleCodeName();
 
+  /** Named heroes by role: "Tank: D.Va, Winston. Support: Ana." */
+  function named(ids: readonly number[]): string {
+    const roles = new Map<string, string[]>();
+    for (const { id, name, group } of heroItems) {
+      if (ids.includes(id)) roles.set(group ?? "", [...(roles.get(group ?? "") ?? []), name]);
+    }
+    return [...roles]
+      .map(([role, names]) => `${role ? `${roleName(role)}: ` : ""}${names.join(", ")}.`)
+      .join(" ");
+  }
   const timer = (seconds: number | null) =>
     seconds == null ? t("noTimer") : t("timer", { time: timerLabel(seconds) });
   const opener = (value: PickBanFirstBanRotation) => t("opener", { opener: value });
@@ -65,9 +77,11 @@ export function RulesInWords({
           })
         );
         const when = describeCondition(phase.when, tRules, "round", kind, [...catalogue]);
-        return phase.generator == null
-          ? `${when}: ${turns.join(", ")}.`
-          : `${when}: ${tRules(`lane.generator.${phase.generator}`)}`;
+        if (phase.generator != null)
+          return `${when}: ${tRules(`lane.generator.${phase.generator}`)}`;
+        if (phase.playable == null) return `${when}: ${turns.join(", ")}.`;
+        const only = `${t("heroes.only")} ${named(phase.playable)}`;
+        return `${when}: ${turns.length > 0 ? turns.join(", ") : t("heroes.noBans")}. ${only}`;
       })
       .join("\n");
 
@@ -101,27 +115,45 @@ export function RulesInWords({
 
   function heroWords(rules: HeroRules): string[] {
     const count = rules.bans;
+    const opensWith = rules.firstMap?.from === null ? "named" : "bans";
     const shared = [
       ...(rules.roleLimit ? [t(count > 1 ? "heroes.oneOfRole" : "heroes.otherRole")] : []),
       ...(rules.noRepeat ? [t("heroes.noRepeat")] : [])
     ];
+    const firstMap =
+      rules.firstMap == null
+        ? []
+        : [
+            t("heroes.firstMap", { from: rules.firstMap.from ?? 0 }),
+            t("heroes.only"),
+            named(rules.firstMap.heroes)
+          ];
     switch (rules.format) {
       case "none":
         return [t("heroes.none")];
       case "turns":
       case "protect":
         return [
-          t(`heroes.${rules.format}`, { count }),
-          opener(rules.opener),
+          t(`heroes.${rules.format}`, { count, firstMap: opensWith }),
+          opensWith === "named"
+            ? t("heroes.openerLater", { opener: rules.opener })
+            : opener(rules.opener),
           ...shared,
+          ...firstMap,
           timer(rules.timer)
         ];
       case "blind":
-        return [t("heroes.blind", { count }), ...shared, timer(rules.timer)];
+        return [
+          t("heroes.blind", { count, firstMap: opensWith }),
+          ...shared,
+          ...firstMap,
+          timer(rules.timer)
+        ];
       case "anti":
         return [
-          t("heroes.anti"),
+          t("heroes.anti", { firstMap: opensWith }),
           ...(rules.freshBans ? [t("heroes.freshBans")] : []),
+          ...firstMap,
           timer(rules.timer)
         ];
       case "own":

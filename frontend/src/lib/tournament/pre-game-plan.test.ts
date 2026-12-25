@@ -87,6 +87,7 @@ const turns = (values: Partial<HeroRules> = {}): HeroRules => ({
   roleLimit: false,
   noRepeat: false,
   freshBans: false,
+  firstMap: null,
   items: null,
   own: null,
   ...values

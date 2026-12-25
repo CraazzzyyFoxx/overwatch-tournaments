@@ -327,6 +327,8 @@ export function PreGameRules({
               discipline={tournament.discipline}
               scope={scopeKey(scope)}
               rules={heroes.rules}
+              rounds={reachedBy(plan, CHARACTER_PICK_BAN_KIND, scope, rounds)}
+              layout={layout}
               follow={follow(CHARACTER_PICK_BAN_KIND)}
               presets={presets}
               catalogue={items.heroItems}

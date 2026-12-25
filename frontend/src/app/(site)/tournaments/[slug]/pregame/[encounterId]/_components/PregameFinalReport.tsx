@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -32,6 +33,8 @@ interface PregameFinalReportProps {
   series: PregameSeriesMap[];
   /** What each map was played without; one round-less set when the bans covered the whole series. */
   heroRounds: PregameCharacterRound[];
+  /** The only heroes a map was played with; null when every one was. */
+  playableOf: (round: number) => ReactNode;
   /**
    * The room's game's metadata, as the bans' module slot needs it: loading, failed (with a retry) or ready.
    */
@@ -59,6 +62,7 @@ export function PregameFinalReport({
   reportable = true,
   series,
   heroRounds,
+  playableOf,
   metadata,
   returnTo
 }: Readonly<PregameFinalReportProps>) {
@@ -68,11 +72,19 @@ export function PregameFinalReport({
   const maps = [
     ...series.map((map) => ({
       ...map,
+      playable: playableOf(map.round),
       board: heroRounds.find((block) => block.round === map.round) ?? null
     })),
     ...heroRounds
       .filter((block) => !series.some((map) => map.round === block.round))
-      .map((block) => ({ round: null, name: null, item: undefined, score: null, board: block }))
+      .map((block) => ({
+        round: null,
+        name: null,
+        item: undefined,
+        score: null,
+        playable: null,
+        board: block
+      }))
   ];
 
   // Captains may still file reports after the official result is confirmed.
@@ -110,7 +122,7 @@ export function PregameFinalReport({
 
       {/* Below the report, not above it: the report is what the captain came to file. */}
       <ol aria-label={t("series.label")} data-hero-record className="flex flex-wrap gap-4">
-        {maps.map(({ round, name, item, score, board }) => (
+        {maps.map(({ round, name, item, score, playable, board }) => (
           <li
             key={round ?? "series"}
             className="min-w-0 max-w-3xl flex-[1_1_min(100%,24rem)] overflow-hidden rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-card)]"
@@ -141,15 +153,18 @@ export function PregameFinalReport({
                 ) : null}
               </div>
             )}
-            {board != null ? (
-              <div className="p-5">
-                <PregameCharacterBans
-                  encounterId={encounter.id}
-                  metadata={metadata}
-                  board={board}
-                  teams={encounter.teams}
-                  record
-                />
+            {board != null || playable != null ? (
+              <div className="flex flex-col gap-5 p-5">
+                {playable}
+                {board != null ? (
+                  <PregameCharacterBans
+                    encounterId={encounter.id}
+                    metadata={metadata}
+                    board={board}
+                    teams={encounter.teams}
+                    record
+                  />
+                ) : null}
               </div>
             ) : null}
           </li>

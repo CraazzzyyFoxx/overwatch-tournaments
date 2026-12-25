@@ -119,6 +119,18 @@ describe("matchStory", () => {
     expect(maps[1]).toMatchObject({ bannedCount: 2, carried: [101], left: [103, 104] });
   });
 
+  it("tells the maps only some heroes are played on, and counts what is left out of those", () => {
+    const { maps } = story(
+      room([], won([1, 2], false)),
+      room([], {
+        pool: [hero(2, 101, "banned"), hero(2, 103, "available")],
+        playable: [{ round: 2, item_ids: [101, 102], bans: true }]
+      })
+    );
+    expect(maps.map((map) => map.playable?.item_ids ?? null)).toEqual([null, [101, 102], null]);
+    expect(maps[1].left).toEqual([102]);
+  });
+
   it("names the side a team chose, not its number", () => {
     const { maps } = story(
       room([]),

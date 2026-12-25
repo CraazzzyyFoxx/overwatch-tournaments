@@ -1,4 +1,5 @@
 import type {
+  PickBanPlayableHeroes,
   PickBanResolvedStep,
   PickBanState,
   PickBanStepAction,
@@ -25,6 +26,8 @@ export interface StoryMap {
   /** How the map was settled; empty when the whole order was settled before the first map. */
   mapTurns: StoryTurn[];
   mapId: number | null;
+  /** The only heroes this map is played with; null = every one. */
+  playable: PickBanPlayableHeroes | null;
   heroTurns: StoryTurn[];
   /** Heroes still banned from earlier maps. */
   carried: number[];
@@ -101,12 +104,14 @@ export function matchStory({ map, hero, dead_end }: PickBanTrial, bestOf: number
       (entry) => entry.round === position && entry.status === "banned"
     );
     const off = new Set(banned.map((entry) => entry.item_id));
+    const playable = hero.playable?.find((one) => one.round === position) ?? null;
     return {
       position,
       needed: winner != null || map.series?.ended !== true,
       winner: isTeam(winner) ? winner : null,
       mapTurns,
       mapId: mapTurns.find(settlesMap)?.items[0] ?? order[index] ?? null,
+      playable,
       heroTurns: turnsOf(
         hero,
         hero.sequence.filter((step) => step.round === position)
@@ -115,7 +120,7 @@ export function matchStory({ map, hero, dead_end }: PickBanTrial, bestOf: number
         .filter((entry) => entry.carried_from_round != null)
         .map((entry) => entry.item_id),
       bannedCount: off.size,
-      left: heroes.filter((id) => !off.has(id))
+      left: (playable?.item_ids ?? heroes).filter((id) => !off.has(id))
     };
   });
   return { before, maps, seconds: thinkingTime([...map.sequence, ...hero.sequence]) };

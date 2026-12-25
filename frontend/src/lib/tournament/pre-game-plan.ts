@@ -781,7 +781,7 @@ export interface PlanLayout {
 /**
  * Another tournament's plan laid over this one: stages match by their place in the order, rounds by their place in
  * the stage. What has no counterpart is dropped, what finds none stays empty. A pool that left heroes out is not
- * copied: it named the heroes of its day.
+ * copied: it named the heroes of its day. The heroes of the first map are: the rules name them.
  */
 export function copyPlan(
   source: PreGamePlan,
