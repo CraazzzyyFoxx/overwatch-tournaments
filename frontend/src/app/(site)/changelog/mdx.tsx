@@ -30,7 +30,7 @@ function More({ href, children }: Readonly<{ href: string; children: ReactNode }
       href={href}
       prefetch={false}
       className={cn(
-        "group mt-3.5 inline-flex items-center gap-1.5 rounded-sm text-caption font-semibold text-[color:var(--aqt-teal)] underline-offset-3 hover:underline",
+        "group mt-3.5 flex w-fit items-center gap-1.5 rounded-sm text-caption font-semibold text-[color:var(--aqt-teal)] underline-offset-3 hover:underline",
         FOCUS
       )}
     >
