@@ -24,10 +24,10 @@ export interface Release {
 export const RELEASES: readonly Release[] = [
   {
     version: "2.20.0",
-    date: "2026-12-25",
+    date: "2026-12-28",
     title: {
-      ru: "Аналитика сама учитывает новые логи",
-      en: "Analytics count new logs on their own"
+      ru: "Лучшие моменты турниров и рейтинг сезона",
+      en: "Best moments of tournaments and a season ranking"
     }
   },
   {
