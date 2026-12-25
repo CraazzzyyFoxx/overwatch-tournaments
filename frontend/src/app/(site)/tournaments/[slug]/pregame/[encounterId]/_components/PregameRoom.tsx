@@ -44,6 +44,7 @@ import { PregameAdminPanel } from "./PregameAdminPanel";
 import { PregameFinalReport } from "./PregameFinalReport";
 import { PregameMapResult } from "./PregameMapResult";
 import { PregameReadiness } from "./PregameReadiness";
+import { PlayableHeroes } from "@/components/pick-ban/PlayableHeroes";
 import { PregameStage } from "@/components/pick-ban/PregameStage";
 import { RoomSkeleton } from "./RoomSkeleton";
 import { EmptyRoomCard, UNAVAILABLE_ICON } from "./EmptyRoomCard";
@@ -55,7 +56,8 @@ import {
   buildHeroRounds,
   buildSeriesMaps,
   derivePregameLoop,
-  heroBoardForRound
+  heroBoardForRound,
+  playableOn
 } from "@/components/pick-ban/pregameRoom.model";
 
 interface PregameRoomProps {
@@ -252,6 +254,27 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
       ).banned.flatMap((group) => group.items)
     ])
   );
+  const playableHeroes = (round: number | null, record = false) => {
+    const limit = playableOn(heroState, round);
+    return limit == null ? null : (
+      <PlayableHeroes
+        limit={limit}
+        heroesById={room.heroesById}
+        characterClasses={room.characterClasses}
+        draft={loop.waitingOnReadiness}
+        record={record}
+      />
+    );
+  };
+  // Without a round of bans on this map, the last ban belongs to a played one: nothing left to take back.
+  const undoneRound = heroState.sequence.find((step) => step.index === heroState.undo.step_index)?.round;
+  const playable = playableHeroes(loop.round);
+  const playableCard =
+    playable == null ? null : (
+      <Card>
+        <CardContent className="pt-6">{playable}</CardContent>
+      </Card>
+    );
   /** Every screen of the room stands under the same stage; it only says what the room waits for. */
   const screen = (
     children: ReactNode,
@@ -370,6 +393,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     const viewerReady = viewerTeamId != null && mapState.readiness[String(viewerTeamId)] === true;
     return screen(
       <>
+        {playableCard}
         <PregameReadiness encounter={encounter} />
         {adminPanel()}
       </>,
@@ -443,17 +467,20 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
               />
             ) : null
           }
+          playable={playable}
           heroUndo={
-            <PickBanUndoControl
-              kind="hero"
-              encounterId={encounterId}
-              undo={heroState.undo}
-              viewerTeamId={heroState.viewer_team_id}
-              itemsById={room.heroesById}
-              sideLabels={sideLabels}
-              seats={seats}
-              invalidateKeys={[room.mapKey, room.heroKey]}
-            />
+            undoneRound === loop.reportRound ? (
+              <PickBanUndoControl
+                kind="hero"
+                encounterId={encounterId}
+                undo={heroState.undo}
+                viewerTeamId={heroState.viewer_team_id}
+                itemsById={room.heroesById}
+                sideLabels={sideLabels}
+                seats={seats}
+                invalidateKeys={[room.mapKey, room.heroKey]}
+              />
+            ) : null
           }
           invalidateKeys={[room.mapKey, room.heroKey, ["encounter-detail", encounterId]]}
           mapChoices={
@@ -490,6 +517,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
           reportable={seriesReport}
           series={series}
           heroRounds={buildHeroRounds(heroState, series, room.heroesById, heroName, room.characterClasses)}
+          playableOf={(round) => playableHeroes(round, true)}
           metadata={room.metadata}
           returnTo={returnTo}
         />
@@ -502,10 +530,13 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
 
   if (activeState.session == null) {
     const copy = PICK_BAN_UNAVAILABLE_COPY[activeState.reason ?? "not_configured"];
-    return screen(adminPanel(), {
-      playing,
-      notice: { title: t(copy.titleKey), hint: t(copy.hintKey) }
-    });
+    return screen(
+      <>
+        {playableCard}
+        {adminPanel()}
+      </>,
+      { playing, notice: { title: t(copy.titleKey), hint: t(copy.hintKey) } }
+    );
   }
 
   // A per-player ban looks back at the previous map's parsed match; only the tournament room has one to read.
@@ -515,19 +546,22 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     : ((encounter.matches ?? []).find((match) => match.map_index === previousRound)?.id ?? null);
 
   return screen(
-    <PickBanPanel
-      key={activeKind}
-      kind={activeKind}
-      encounterId={encounterId}
-      encounter={encounter}
-      state={activeState}
-      session={activeState.session}
-      queryKey={activeKind === "map" ? room.mapKey : room.heroKey}
-      itemsById={room.itemsByKind[activeKind]}
-      isAdmin={isAdmin && adminOpen}
-      adminPanel={adminPanel}
-      previousMatchId={previousMatchId}
-    />,
+    <>
+      <PickBanPanel
+        key={activeKind}
+        kind={activeKind}
+        encounterId={encounterId}
+        encounter={encounter}
+        state={activeState}
+        session={activeState.session}
+        queryKey={activeKind === "map" ? room.mapKey : room.heroKey}
+        itemsById={room.itemsByKind[activeKind]}
+        isAdmin={isAdmin && adminOpen}
+        adminPanel={adminPanel}
+        previousMatchId={previousMatchId}
+      />
+      {playableCard}
+    </>,
     { playing }
   );
 }

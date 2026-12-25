@@ -37,7 +37,7 @@ jobs:
       # fakeredis and in-memory brokers, and the live smoke tests that need the
       # real ones only run when P5_SMOKE_* is set.
       postgres:
-        image: postgres:18.7-alpine
+        image: postgres:19.0-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres

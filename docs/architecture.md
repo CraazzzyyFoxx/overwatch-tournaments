@@ -427,7 +427,7 @@ and [`monitoring/README.md`](../monitoring/README.md)):
 - `docker-compose.yml` — dev/base (hot reload, local Postgres via the `db` profile, gateway
   published for direct testing). Profiles: `db`, `workers`, `monitoring`.
 - `docker-compose.production.yml` — GHCR images (`ghcr.io/craazzzyyfoxx/owt-*`, tag
-  `${IMAGE_TAG:-latest}`), external Postgres or the bundled Postgres 18 + pgBouncer via the
+  `${IMAGE_TAG:-latest}`), external Postgres or the bundled Postgres 19 + pgBouncer via the
   `db` profile ([`production-host.md`](./production-host.md)), `restart: always`, resource
   limits, gateway reachable only through nginx.
 - `docker-compose.monitoring.yml` — a separate `owt-monitoring` project (Prometheus,

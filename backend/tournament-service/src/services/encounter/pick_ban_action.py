@@ -28,7 +28,7 @@ queue every spectator behind the captains and behind each other.
 from __future__ import annotations
 
 import secrets
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -64,6 +64,8 @@ from src.services.bracket.usability import is_encounter_live
 from src.services.encounter import pick_ban_undo
 from src.services.encounter.games import OPEN_STATES, EncounterGameService, encounter_game_service
 from src.services.encounter.pick_ban_session import (
+    REASON_NOT_READY,
+    REASON_WAITING_MAP,
     MemberSeat,
     PickBanSessionService,
     assert_not_paused,
@@ -71,6 +73,7 @@ from src.services.encounter.pick_ban_session import (
     load_member_seats,
     members_by_team,
     pick_ban_session_service,
+    playable_heroes,
     resolved_steps,
     step_clock,
 )
@@ -207,7 +210,9 @@ def serialize_series(standing: EncounterOutcome) -> dict[str, Any]:
     }
 
 
-def build_unavailable_state(reason: str, *, readiness: dict[str, bool]) -> dict[str, Any]:
+def build_unavailable_state(
+    reason: str, *, readiness: dict[str, bool], playable: Sequence[dict[str, Any]] = ()
+) -> dict[str, Any]:
     return {
         "session": None,
         "reason": reason,
@@ -234,6 +239,7 @@ def build_unavailable_state(reason: str, *, readiness: dict[str, bool]) -> dict[
         "draft_issues": [],
         "targets": None,
         "sides": [],
+        "playable": list(playable),
         "dispute": pbr.DisputeState(False, None, 0, 0).to_json(),
         "games": [],
         "series": None,
@@ -1575,8 +1581,16 @@ class PickBanActionService:
             # pick_ban_session.unavailable_reason. A room whose gates have all
             # opened but whose session the reconciler has not created yet reads
             # as `not_ready` for that moment -- the screen the captains are on.
-            reason = await self.sessions.unavailable_reason(session, encounter, kind, teams=teams)
-            state = build_unavailable_state(reason, readiness=readiness)
+            config = await self.sessions.resolve_config(session, encounter, kind)
+            reason = await self.sessions.unavailable_reason(session, encounter, kind, teams=teams, config=config)
+            state = build_unavailable_state(
+                reason,
+                readiness=readiness,
+                # Still the organizer's: a later edit changes them until the map veto opens and the room keeps its own.
+                playable=playable_heroes(config.ruleset_json, best_of=encounter.best_of)
+                if config is not None and reason in (REASON_NOT_READY, REASON_WAITING_MAP)
+                else (),
+            )
             if kind == PickBanKind.MAP:
                 games, claims = await self._game_snapshot(session, encounter)
                 lines = await self.games.lines_by_game(session, games)
@@ -1774,6 +1788,13 @@ class PickBanActionService:
             #: The discipline's side codes, in the order a ``side_pick`` indexes
             #: them; empty when the game has no sides.
             "sides": list(side_codes(rt.encounter)),
+            #: The maps of the series only the named heroes are played on: ``{round, item_ids, bans}``.
+            "playable": playable_heroes(
+                rt.pick_ban.ruleset_json,
+                best_of=rt.encounter.best_of,
+                steps=rt.steps,
+                submissions=rt.submissions,
+            ),
             "dispute": (
                 pbr.dispute_target(rt.steps, rt.submissions, actor=viewer, blocked_rounds=blocked_rounds)
                 if live

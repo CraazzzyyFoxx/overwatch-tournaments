@@ -25,7 +25,7 @@ services:
   # ==========================================================================
   postgres:
     profiles: ["db"]
-    image: postgres:18
+    image: postgres:19
     logging: *log-rotate
     restart: unless-stopped
     env_file:
@@ -65,9 +65,9 @@ services:
           cpus: '0.50'
           memory: 768M
     volumes:
-      # PG 18 images keep PGDATA at /var/lib/postgresql/18/docker under a
-      # VOLUME at /var/lib/postgresql. A volume on the pre-18 .../data path
-      # would leave the real data in an anonymous volume.
+      # Since PG 18 the images keep PGDATA at /var/lib/postgresql/<major>/docker
+      # under a VOLUME at /var/lib/postgresql. A volume on the pre-18 .../data
+      # path would leave the real data in an anonymous volume.
       - postgres-data:/var/lib/postgresql
     healthcheck:
       # -h 127.0.0.1: the entrypoint's initdb-time server listens on the unix

@@ -13,10 +13,12 @@ import {
   DialogHeader,
   DialogTitle
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
+import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
+import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { notify } from "@/lib/notify";
 import pickBanService from "@/services/pickBan.service";
 import type {
@@ -30,8 +32,14 @@ import { PickBanApiContext, type PickBanApi } from "./pick-ban-api";
 import type { PickBanItemLike } from "./PickBanGrid";
 import { CHARACTER_PICK_BAN_KIND } from "./pick-ban-model";
 import { PickBanPanel } from "./PickBanPanel";
+import { PlayableHeroes } from "./PlayableHeroes";
 import { PregameStage } from "./PregameStage";
-import { buildSeriesMaps, derivePregameLoop, heroBoardForRound } from "./pregameRoom.model";
+import {
+  buildSeriesMaps,
+  derivePregameLoop,
+  heroBoardForRound,
+  playableOn
+} from "./pregameRoom.model";
 import { useSideLabel } from "./useSideLabel";
 
 /** What scrolls in the dialog. The commit control stands in the footer below, so making a choice never changes its height. */
@@ -130,6 +138,7 @@ function TrialRoom({
   const key = ["pick-ban-trial", tournamentId, seed];
   const maps = useCatalogEntities(discipline, "map");
   const heroes = useCatalogEntities(discipline, "character");
+  const metadata = useDisciplineMetadata(workspaceId, discipline);
   const mapsById = useMemo(() => catalogIndex(maps.data), [maps.data]);
   const heroesById = useMemo(() => catalogIndex(heroes.data), [heroes.data]);
   async function preview(moves: PickBanTrialMove[]) {
@@ -230,6 +239,7 @@ function TrialRoom({
     ])
   );
   const playing = series.find((map) => map.round === loop.round);
+  const limit = loop.phase === "done" ? null : playableOn(trial.hero, loop.round);
   const active =
     !trial.dead_end && (loop.phase === "map" || loop.phase === CHARACTER_PICK_BAN_KIND);
   const play = (command: PickBanTrialMove) => replay.mutateAsync({ command, generation });
@@ -353,6 +363,17 @@ function TrialRoom({
                     previousMatchId={null}
                   />
                 </PickBanApiContext.Provider>
+              )}
+              {limit && (
+                <Card>
+                  <CardContent className="pt-6">
+                    <PlayableHeroes
+                      limit={limit}
+                      heroesById={heroesById}
+                      characterClasses={metadata.data?.discipline.character_classes}
+                    />
+                  </CardContent>
+                </Card>
               )}
             </>
           )}
