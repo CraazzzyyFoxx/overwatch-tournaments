@@ -7,8 +7,8 @@ import { useTranslations } from "next-intl";
 import { loadCastMap } from "@/disciplines/registry/cast";
 import { inTime, MINUTE, ON_AIR } from "@/hooks/cast/reads";
 import type { CastData } from "@/hooks/cast/useCastData";
+import { castQueryKeys } from "@/lib/cast/query-keys";
 import { castEnding, resultPlayers, type CastResult } from "@/lib/cast/result";
-import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import encounterService from "@/services/encounter.service";
 import type { Encounter } from "@/types/encounter.types";
 
@@ -42,7 +42,7 @@ export function useCastResult({
   // One entry per log: the players of another map are never at hand under this one.
   const players = useQuery({
     ...ON_AIR,
-    queryKey: [...encounterQueryKeys.matchDetail(logId), "cast"],
+    queryKey: castQueryKeys.result(logId),
     queryFn: inTime(async () => {
       const read = await loadCastMap(discipline);
       return read && read(await encounterService.getMatch(logId!));

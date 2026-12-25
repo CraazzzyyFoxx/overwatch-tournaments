@@ -51,7 +51,8 @@ vi.mock("@/services/user.service", () => ({
     getUserCharacters: async () => null,
     getUserEncounters: async () => ({ results: [], total: 0 }),
     getUserAchievements: async () => [],
-    getUserBestTeammates: async () => ({ results: [], total: 0 })
+    getUserBestTeammates: async () => ({ results: [], total: 0 }),
+    getUserRivals: async () => ({ maps: 0, results: [] })
   }
 }));
 vi.mock("@/app/(site)/users/components/header/UserHeader", () => ({ default: () => null }));

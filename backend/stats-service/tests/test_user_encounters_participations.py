@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import re
 import uuid
+from datetime import UTC, datetime, timedelta
 from inspect import unwrap
 from typing import Any
 
@@ -21,8 +22,9 @@ from sqlalchemy.orm import joinedload
 
 from shared.core import enums, pagination
 from shared.disciplines import DISCIPLINES
+from shared.models import CatalogEntity, StatsMatch
 from shared.models.catalog.role import CatalogRole, RoleDimension
-from shared.models.encounter import Encounter, EncounterTeamMember, EncounterTeamMemberRole
+from shared.models.encounter import Encounter, EncounterTeam, EncounterTeamMember, EncounterTeamMemberRole
 from shared.models.identity.user import User
 from shared.models.tenancy.workspace import Workspace, WorkspaceMember
 from shared.models.tournament import Player, Stage, Team, Tournament
@@ -236,6 +238,139 @@ def test_the_encounter_list_sorts_by_closeness_and_by_round(db_session) -> None:
     assert sorted(found["round"]) == sorted(seed.encounters.values())
 
 
+def test_series_order_by_play_date_not_by_the_moment_of_confirmation(db_session) -> None:
+    async def body(seed: _Seed) -> dict[str, list[int]]:
+        ids = seed.encounters
+        aug = datetime(2026, 8, 1, tzinfo=UTC)
+        team = await db_session.get(Team, seed.teams["X"])
+        summer = await db_session.get(Tournament, team.tournament_id)
+        summer.start_date, summer.end_date = aug, aug + timedelta(days=1)
+        autumn = Tournament(
+            workspace_id=seed.workspace_id,
+            name=f"Autumn {summer.name}",
+            slug=f"autumn-{summer.slug}",
+            status=enums.TournamentStatus.COMPLETED,
+            start_date=aug + timedelta(days=90),
+            end_date=aug + timedelta(days=91),
+        )
+        arena = CatalogEntity(discipline="overwatch", kind="map", slug=summer.slug, name="Arena", image_path="x")
+        db_session.add_all([autumn, arena])
+        await db_session.flush()
+        teams = [Team(tournament_id=autumn.id, name=name, balancer_name=name) for name in ("Mine", "Theirs")]
+        db_session.add_all(teams)
+        await db_session.flush()
+        member_id = await db_session.scalar(
+            sa.select(WorkspaceMember.id).where(WorkspaceMember.player_id == seed.users["alice"])
+        )
+        db_session.add(
+            Player(name="alice", tournament_id=autumn.id, team_id=teams[0].id, workspace_member_id=member_id)
+        )
+        rule_id = await db_session.scalar(sa.select(Encounter.scoring_rule_id).where(Encounter.id == ids["E1"]))
+        late = await seed_encounter(db_session, autumn, rule_id, [(teams[0], 2), (teams[1], 0)], name="AUTUMN")
+        ids["AUTUMN"] = late.id
+        # E2 was confirmed four months late and E4 never: both sit at the tournament's end, the newer id first.
+        for name, confirmed_at in (
+            ("AUTUMN", autumn.start_date),
+            ("E1", aug + timedelta(hours=18)),
+            ("E2", aug + timedelta(days=120)),
+            ("LOBBY", aug + timedelta(hours=12)),
+        ):
+            await db_session.execute(
+                sa.update(Encounter).where(Encounter.id == ids[name]).values(confirmed_at=confirmed_at)
+            )
+        # The lobby's log was uploaded again the next day; E1's map ended before its confirmation.
+        for name, played_at in (("LOBBY", aug + timedelta(hours=36)), ("E1", aug + timedelta(hours=17))):
+            db_session.add(
+                StatsMatch(
+                    workspace_id=seed.workspace_id,
+                    discipline="overwatch",
+                    encounter_id=ids[name],
+                    map_entity_id=arena.id,
+                    played_at=played_at,
+                )
+            )
+        await db_session.commit()
+
+        async def page(workspace_id: int | None, number: int, per_page: int) -> list[int]:
+            rows, _ = await encounter_queries.get_user_encounters_paginated(
+                db_session,
+                seed.users["alice"],
+                _params(sort="played_at", order="desc", page=number, per_page=per_page),
+                workspace_id,
+                entities=frozenset(),
+            )
+            return [row[0].id for row in rows]
+
+        dossier = await encounter_queries.get_user_encounter_matches_unpaginated(
+            db_session, seed.users["alice"], tournament_id=summer.id
+        )
+        try:
+            return {
+                "all": await page(None, 1, 50),
+                "paged": [id for number in (1, 2, 3) for id in await page(seed.workspace_id, number, 2)],
+                "dossier": list(dict.fromkeys(row[1].id for row in dossier)),
+            }
+        finally:
+            await db_session.execute(sa.delete(StatsMatch).where(StatsMatch.map_entity_id == arena.id))
+            await db_session.execute(sa.delete(CatalogEntity).where(CatalogEntity.id == arena.id))
+            await db_session.commit()
+
+    seed, found = _run(db_session, body)
+    newest_first = [seed.encounters[name] for name in ("AUTUMN", "E4", "E2", "E1", "LOBBY")]
+    assert found["all"] == found["paged"] == newest_first
+    assert found["dossier"] == newest_first[:0:-1]
+
+
+def test_unplayed_fixtures_follow_the_completed_series(db_session) -> None:
+    async def body(seed: _Seed) -> tuple[list[int], dict[str, list[int]]]:
+        mine = await db_session.get(Team, seed.teams["X"])
+        rival = await db_session.get(Team, seed.teams["Y"])
+        tournament = await db_session.get(Tournament, mine.tournament_id)
+        rule_id = await db_session.scalar(
+            sa.select(Encounter.scoring_rule_id).where(Encounter.id == seed.encounters["E1"])
+        )
+        ahead = datetime.now(UTC) + timedelta(days=1)
+        fixtures = [
+            await seed_encounter(
+                db_session,
+                tournament,
+                rule_id,
+                [(mine, 0), (rival, 0)],
+                name=f"Round {number}",
+                completed=False,
+                round_=None,
+                scheduled_at=ahead + timedelta(days=7 * number),
+            )
+            for number in range(10)
+        ]
+        fixture_ids = [fixture.id for fixture in fixtures]
+        await db_session.commit()
+
+        async def page(order: str, number: int, per_page: int) -> list[int]:
+            rows, total = await encounter_queries.get_user_encounters_paginated(
+                db_session,
+                seed.users["alice"],
+                _params(sort="played_at", order=order, page=number, per_page=per_page),
+                seed.workspace_id,
+                entities=frozenset(),
+            )
+            assert total == 14
+            return [row[0].id for row in rows]
+
+        return fixture_ids, {
+            "desc": await page("desc", 1, 50),
+            "asc": await page("asc", 1, 50),
+            "paged": [id for number in range(1, 6) for id in await page("desc", number, 3)],
+        }
+
+    seed, (fixtures, found) = _run(db_session, body)
+    played = set(seed.encounters.values())
+    assert set(found["desc"][:4]) == set(found["asc"][:4]) == played
+    assert found["desc"][4:] == fixtures[::-1]
+    assert found["asc"][4:] == fixtures
+    assert found["paged"] == found["desc"]
+
+
 def test_opponents_and_stage_records_are_read_off_placements(db_session) -> None:
     async def body(seed: _Seed):
         opponents = await encounter_queries.get_user_opponents(db_session, seed.users["alice"], seed.workspace_id)
@@ -261,7 +396,10 @@ def test_the_dossier_context_carries_the_live_seats_roster_and_bracket_position(
             )
         ).scalar_one()
         read = _mappers.to_encounter_with_user_stats(
-            orm, contexts[seed.encounters["E1"]], [], viewer_user_id=seed.users["alice"]
+            orm,
+            contexts[seed.encounters["E1"]],
+            [],
+            user_team_id=_mappers.user_seat(contexts[seed.encounters["E1"]], seed.users["alice"]).team_id,
         )
         assert [seat.slot for seat in contexts[seed.encounters["LOBBY"]].participations] == [1, 2, 3]
         assert read.slot_count == 2 and read.round == 3
@@ -370,7 +508,8 @@ def test_the_encounter_list_ships_and_reads_only_the_requested_entities(db_sessi
         assert not re.search(table, sql), table
 
     rows, sql = found["streak"]
-    assert rows[e1].user_team_id == seed.teams["X"]
+    # E1's roster names alice; the other series have empty rosters and take her team from the tournament.
+    assert {row.user_team_id for row in rows.values()} == {seed.teams["X"]}
     assert [player.user_id for player in rows[e1].teams[0].players] == [seed.users["alice"]]
     assert (rows[e1].tournament, rows[e1].stage, rows[e1].matches) == (None, None, [])
     assert re.search(r"encounter\.team_member_role\b", sql) and not re.search(r"tournament\.stage\b", sql)
@@ -378,6 +517,44 @@ def test_the_encounter_list_ships_and_reads_only_the_requested_entities(db_sessi
     rows, _sql = found["everything"]
     assert rows[e1].tournament is not None and rows[e1].stage is not None and rows[e1].stage.name == seed.stage_name
     assert rows[e1].teams == found["streak"][0][e1].teams
+
+
+def test_the_fallback_team_is_never_the_opponents(db_session) -> None:
+    """A substitute registration names no side, and a seat that names the player rules the fallback out."""
+    service = UserService.of("overwatch")
+    read = unwrap(UserService.get_encounters_by_user)
+
+    async def teams_of(seed: _Seed, user: str) -> dict[int, int | None]:
+        params = _params(entities=["teams", "teams.players"])
+        page = await read(service, db_session, seed.users[user], params, seed.workspace_id)
+        return {row.id: row.user_team_id for row in page.results}
+
+    async def body(seed: _Seed) -> tuple[dict[int, int | None], ...]:
+        e1 = seed.encounters["E1"]
+        alice = await db_session.scalar(
+            sa.select(WorkspaceMember.id).where(WorkspaceMember.player_id == seed.users["alice"])
+        )
+        rival = await db_session.get(Team, seed.teams["Y"])
+        registered = Player(
+            name="alice", tournament_id=rival.tournament_id, team_id=rival.id, workspace_member_id=alice
+        )
+        registered.is_substitution = True
+        db_session.add(registered)
+        await db_session.commit()
+        as_substitute = await teams_of(seed, "alice")
+        # Her own seat in E1 loses its team; even a full registration in the rival team must not answer for it.
+        registered.is_substitution = False
+        await db_session.execute(
+            sa.update(EncounterTeam)
+            .where(EncounterTeam.encounter_id == e1, EncounterTeam.team_id == seed.teams["X"])
+            .values(team_id=None)
+        )
+        await db_session.commit()
+        return as_substitute, await teams_of(seed, "alice")
+
+    seed, (as_substitute, teamless) = _run(db_session, body)
+    assert set(as_substitute.values()) == {seed.teams["X"]} and len(as_substitute) == len(seed.encounters)
+    assert teamless[seed.encounters["E1"]] is None
 
 
 def test_map_records_count_duels_only(db_session) -> None:

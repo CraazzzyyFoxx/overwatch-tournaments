@@ -55,4 +55,6 @@ export const encounterQueryKeys = {
   bracket: () => ["bracket"] as const,
   /** The signed-in player's next or last series, on the home page. */
   mine: (status: "upcoming" | "completed") => ["encounters", "mine", status] as const,
+  /** What a player's stream overlay chooses their match from. */
+  ofPlayer: (playerId: KeyPart) => ["encounters", "player", playerId] as const,
 };

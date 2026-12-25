@@ -112,6 +112,14 @@ class TournamentStreamsRead(BaseModel):
     cast: TournamentCastRead | None
 
 
+class StreamRoundRead(BaseModel):
+    """Where one round of a map lies in the VOD: its match time ``t`` is second ``offset_s + t``."""
+
+    round: int
+    #: May be negative: the round began before the broadcast did.
+    offset_s: int
+
+
 class StreamChapterRead(BaseModel):
     """One match inside a POV VOD, and where it starts."""
 
@@ -132,6 +140,13 @@ class StreamChapterRead(BaseModel):
     #: Seconds into the VOD, the tournament's stream delay already applied. 0 when the match was already running
     #: as the broadcast began.
     offset_s: int
+    #: The logged match (``stats.match``); null for a map without a log and for a series chapter.
+    match_id: int | None = None
+    #: Empty unless the map's log carries its own clock.
+    rounds: list[StreamRoundRead] = []
+    #: The game seems to have been paused, which its log does not record: a moment of this map may come up to this
+    #: many seconds after ``offset_s + t``, never before it.
+    pause_s: int | None = None
 
 
 class StreamVodRead(BaseModel):

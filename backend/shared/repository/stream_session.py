@@ -146,6 +146,7 @@ class ChronologyMemberSeatRow(NamedTuple):
 class ChronologyMapRow(NamedTuple):
     """One logged map, as observed: whether its times are trustworthy is the reader's call."""
 
+    match_id: int
     encounter_id: int
     map_position: int | None
     map_name: str
@@ -154,6 +155,8 @@ class ChronologyMapRow(NamedTuple):
     #: The ingest job's creation — what the decoder writes as ``played_at`` when the log had no usable timestamp.
     uploaded_at: datetime | None
     filename: str | None
+    #: Round (as JSON keys are, a string) -> its ``clock_s``; null when no round of the log has one.
+    round_clocks: dict[str, float] | None
 
 
 class ChronologyGameRow(NamedTuple):
@@ -432,8 +435,16 @@ class StreamChronologyRepository:
         if not encounter_ids:
             return []
         match, game, entity, job = models.StatsMatch, models.EncounterGame, models.CatalogEntity, models.IngestJob
+        segment = models.StatsSegment
+        round_clocks = (
+            sa.select(sa.func.jsonb_object_agg(segment.segment, segment.attrs["clock_s"]))
+            # Another game's own document may keep anything under that name.
+            .where(segment.match_id == match.id, sa.func.jsonb_typeof(segment.attrs["clock_s"]) == "number")
+            .scalar_subquery()
+        )
         stmt = (
             sa.select(
+                match.id,
                 match.encounter_id,
                 game.position,
                 entity.name,
@@ -441,6 +452,7 @@ class StreamChronologyRepository:
                 match.duration_s,
                 job.created_at,
                 job.filename,
+                round_clocks,
             )
             .select_from(match)
             .join(entity, entity.id == match.map_entity_id)

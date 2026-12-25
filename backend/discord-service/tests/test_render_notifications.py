@@ -121,6 +121,7 @@ class RenderDiscordTests(TestCase):
             "player_names": ["Ana#1234"],
             "count": 1,
             "channel": "ana",
+            "champion": "T",
         }
 
         for locale in ("ru", "en"):
@@ -264,6 +265,22 @@ class RenderDiscordTests(TestCase):
             self.assertIn("**Cup**", card.text)
             self.assertEqual(line, card.details)
 
+    def test_the_finish_post_names_the_champion_and_what_it_knows(self) -> None:
+        bare = {"tournament_id": 3, "tournament_name": "Cup", "champion": "A*"}
+        full = {**bare, "runner_up": "[B](https://evil)", "score": "3:2", "mvp": "Zed_", "mvp_place": 2.5}
+
+        ru = render_discord("tournament.finished", full, locale="ru", site_url=SITE)
+        self.assertIn("Турнир завершён\n**Cup**\nЧемпион — **A\\***.", ru.text)
+        self.assertEqual(
+            "В финале 3:2 против **\\[B\\](https://evil)**.\nMVP — **Zed\\_**, среднее место по импакту 2,50",
+            ru.details,
+        )
+        self.assertRegex(ru.image_url, rf"^{SITE}/tournaments/3/og\?v=[0-9a-f]{{12}}$")
+        en = render_discord("tournament.finished", full, locale="en", site_url=SITE)
+        self.assertIn("average impact place 2.50", en.details)
+
+        self.assertIsNone(render_discord("tournament.finished", bare, locale="ru", site_url=SITE).details)
+
     def test_links_land_where_the_inbox_lands(self) -> None:
         """The paths are duplicated from ``lib/notifications/href.ts`` by hand.
 
@@ -287,6 +304,7 @@ class RenderDiscordTests(TestCase):
             "registration.opened": "/tournaments/3",
             "check_in.opened": "/tournaments/3",
             "predictions.opened": "/tournaments/3",
+            "tournament.finished": "/tournaments/3",
             "team_invite.answered": None,
         }
         payload = {"tournament_id": 3, "encounter_id": 5}

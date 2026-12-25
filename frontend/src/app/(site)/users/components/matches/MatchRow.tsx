@@ -33,7 +33,7 @@ const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
   const format = useFormatter();
   const { opponent, userScore, oppScore, kind: scoreKind } = encounterPerspective(enc, selfUserId);
   const resKind = scoreKind === "win" ? "w" : scoreKind === "loss" ? "l" : "d";
-  const opponentName = opponent?.name;
+  const title = scoreKind ? `${t("common.vs")} ${opponent?.name ?? ""}` : enc.name;
   const tournamentName = enc.tournament?.name ?? `#${enc.tournament_id}`;
   // `viewer.characters` is already the viewer's characters for each match (the module's eligibility rule is
   // applied server-side from native character facts).
@@ -61,19 +61,19 @@ const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
       </TableCell>
       <TableCell className="px-3.5 py-3">
         <span className="flex max-w-[14rem] items-center gap-2">
-          <ResTag kind={resKind} />
+          {scoreKind ? <ResTag kind={resKind} /> : null}
           <HoverPrefetchLink
             href={`/encounters/${enc.id}`}
             onClick={(e) => e.stopPropagation()}
-            title={opponentName}
+            title={opponent?.name ?? enc.name}
             className="truncate font-medium hover:text-[color:var(--aqt-teal)]"
           >
-            {t("common.vs")} {opponentName}
+            {title}
           </HoverPrefetchLink>
         </span>
       </TableCell>
       <TableCell className="px-3.5 py-3">
-        <ScoreCell kind={scoreKind} value={`${userScore}–${oppScore}`} />
+        <ScoreCell kind={scoreKind} value={scoreKind ? `${userScore}–${oppScore}` : "—"} />
       </TableCell>
       <TableCell className="px-3.5 py-3">
         <CatalogEntityStrip entities={heroList} size="sm" limit={4} />

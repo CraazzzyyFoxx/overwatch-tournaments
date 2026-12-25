@@ -40,7 +40,9 @@ const OverviewRecentEncounters = async ({ encounters, userId, userName, tourname
       {encounters.map((enc) => {
         const userTeamId = enc.tournament ? teamIdByTournament.get(enc.tournament.id) : undefined;
         const perspective = encounterPerspective(enc, userId, userTeamId);
-        const opponent = perspective.opponent?.name ?? t("common.tbd");
+        const title = perspective.own
+          ? `${t("common.vs")} ${perspective.opponent?.name ?? t("common.tbd")}`
+          : enc.name;
         const stage = enc.stage_item?.name ?? enc.stage?.name;
         const scoreKind = perspective.kind;
         const mapCount = enc.matches?.length ?? 0;
@@ -69,7 +71,7 @@ const OverviewRecentEncounters = async ({ encounters, userId, userName, tourname
           >
             <div className="flex min-w-0 flex-col gap-0.5 leading-tight">
               <div className="truncate text-body font-semibold text-[color:var(--aqt-fg)]">
-                {t("common.vs")} {opponent}
+                {title}
               </div>
               <div className="truncate text-label text-[color:var(--aqt-fg-dim)]" title={context}>
                 {context}
@@ -80,7 +82,7 @@ const OverviewRecentEncounters = async ({ encounters, userId, userName, tourname
             </span>
             <ScoreCell
               kind={scoreKind}
-              value={`${perspective.userScore}–${perspective.oppScore}`}
+              value={scoreKind ? `${perspective.userScore}–${perspective.oppScore}` : "—"}
               className="min-w-[42px] text-right"
             />
             <MatchLogIndicator hasLogs={enc.has_logs} size={13} className="h-6 w-6" />

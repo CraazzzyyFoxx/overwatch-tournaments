@@ -1,4 +1,4 @@
-"""Play-order helpers for user encounter / map-result assembly."""
+"""Map order and the match mapper of user encounter assembly."""
 
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -7,7 +7,6 @@ from shared.schemas.match import NativeFact
 from src.schemas.user import UserMatchViewer
 from src.services.user._mappers import (
     UserMatchStats,
-    encounter_play_key,
     sort_user_matches,
     to_match_with_user_stats,
 )
@@ -15,42 +14,6 @@ from src.services.user._mappers import (
 
 def _match(id_: int, map_id: int, map_index: int):
     return SimpleNamespace(id=id_, map_id=map_id, map_index=map_index)
-
-
-def test_encounter_play_key_prefers_ended_at_over_id():
-    earlier = SimpleNamespace(
-        id=99,
-        ended_at=datetime(2026, 8, 1, tzinfo=UTC),
-        started_at=None,
-        scheduled_at=None,
-        created_at=datetime(2026, 8, 10, tzinfo=UTC),
-    )
-    later = SimpleNamespace(
-        id=1,
-        ended_at=datetime(2026, 8, 16, tzinfo=UTC),
-        started_at=None,
-        scheduled_at=None,
-        created_at=datetime(2026, 8, 1, tzinfo=UTC),
-    )
-    assert encounter_play_key(earlier) < encounter_play_key(later)
-
-
-def test_encounter_play_key_uses_confirmed_at_not_insert_order():
-    group = SimpleNamespace(
-        id=6136,
-        ended_at=None,
-        confirmed_at=datetime(2026, 8, 15, 18, 0, tzinfo=UTC),
-        started_at=None,
-        created_at=datetime(2026, 8, 16, 10, 0, tzinfo=UTC),
-    )
-    playoff = SimpleNamespace(
-        id=6104,
-        ended_at=None,
-        confirmed_at=datetime(2026, 8, 16, 18, 32, tzinfo=UTC),
-        started_at=None,
-        created_at=datetime(2026, 8, 14, 10, 0, tzinfo=UTC),
-    )
-    assert encounter_play_key(group) < encounter_play_key(playoff)
 
 
 def test_sort_user_matches_uses_map_index():

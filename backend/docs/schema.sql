@@ -2091,7 +2091,7 @@ CREATE TABLE notification_workspace_config (
 	discord_channel_id BIGINT,
 	discord_channels JSONB DEFAULT '{}' NOT NULL,
 	locale VARCHAR(2) DEFAULT 'ru' NOT NULL,
-	broadcast_kinds JSONB DEFAULT '["registration.opened", "check_in.opened", "predictions.opened"]' NOT NULL,
+	broadcast_kinds JSONB DEFAULT '["registration.opened", "check_in.opened", "predictions.opened", "tournament.finished"]' NOT NULL,
 	updated_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL,
 	PRIMARY KEY (workspace_id),
 	FOREIGN KEY(workspace_id) REFERENCES workspace (id) ON DELETE CASCADE

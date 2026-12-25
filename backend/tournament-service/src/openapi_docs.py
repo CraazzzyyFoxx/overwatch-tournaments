@@ -133,7 +133,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.list_encounters": {
         "summary": "List encounters",
-        "description": "Permission: public; no authentication required — an explicit tournament_id filter is visibility-gated against the caller, and an unfiltered page is restricted to publicly visible tournaments. Returns a paginated list of encounters for the search filters, with viewer-scoped fields resolved from the optional identity.",
+        "description": "Permission: public; no authentication required — an explicit tournament_id filter is visibility-gated against the caller, and an unfiltered page is restricted to publicly visible tournaments. Returns a paginated list of encounters for the search filters, with viewer-scoped fields resolved from the optional identity. `player_id` (the id of `/users/{id}`) keeps the encounters with that player on the roster of a live seat.",
     },
     "rpc.tournament.list_matches": {
         "summary": "List matches",

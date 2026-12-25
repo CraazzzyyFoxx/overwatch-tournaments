@@ -235,6 +235,15 @@ export function tournamentPickBanOutcomesQueryOptions(
   });
 }
 
+export function tournamentMomentsQueryOptions(tournament: Pick<Tournament, "id" | "status">) {
+  return queryOptions({
+    queryKey: tournamentQueryKeys.moments(tournament.id),
+    queryFn: () => tournamentService.getMoments(tournament.id),
+    meta: QUIET,
+    ...freshness(tournament.status, PLAYING)
+  });
+}
+
 /** The draft board under the draft room's own key, refetched while the captains draft. */
 export function tournamentDraftQueryOptions(
   tournament: Pick<Tournament, "id" | "status" | "flow_nodes">

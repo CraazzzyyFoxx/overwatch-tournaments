@@ -12,7 +12,8 @@ import UserHeader from "./UserHeader";
 
 const reads = vi.hoisted(() => ({
   metadata: [] as unknown[][],
-  card: null as { role: string | null; roleColor: string | null } | null
+  card: null as { role: string | null; roleColor: string | null; form: string[] } | null,
+  encounters: [] as unknown[]
 }));
 
 vi.mock("next-intl/server", () => ({
@@ -29,12 +30,12 @@ vi.mock("@/services/discipline.service", () => ({
 }));
 vi.mock("@/services/user.service", () => ({
   default: {
-    getUserEncounters: async () => ({ results: [], total: 0 }),
+    getUserEncounters: async () => ({ results: reads.encounters, total: reads.encounters.length }),
     getUserTournament: async () => null
   }
 }));
 vi.mock("@/app/(site)/users/components/header/ProfileToolbar", () => ({
-  default: ({ card }: { card: { role: string | null; roleColor: string | null } }) => {
+  default: ({ card }: { card: { role: string | null; roleColor: string | null; form: string[] } }) => {
     reads.card = card;
     return null;
   }
@@ -132,4 +133,42 @@ it("leads the accounts with the game's own handle on a single-game profile only"
   // The verified account is the one the game's pages name the person by.
   expect(await accounts("overwatch")).toEqual(["InGame#9999", "Primary#1111"]);
   expect(await accounts(null)).toEqual(["Primary#1111", "InGame#9999"]);
+});
+
+it("builds the form from played series with a known own side, oldest first", async () => {
+  const series = (status: string, userTeamId: number | null, scores: [number, number]) => ({
+    status,
+    user_team_id: userTeamId,
+    teams: scores.map((score, index) => ({ id: index + 1, slot: index + 1, team_id: index + 1, score, players: [] }))
+  });
+  // Newest first and the unplayed last, as the server sends them.
+  reads.encounters = [
+    series("completed", 1, [1, 1]),
+    series("completed", null, [0, 2]),
+    series("completed", 1, [0, 2]),
+    series("completed", 2, [0, 2]),
+    series("open", 1, [0, 0])
+  ];
+  const profile = {
+    roles: [],
+    tournaments: [],
+    maps_total: 0,
+    maps_won: 0,
+    tournaments_count: 0,
+    tournaments_won: 0,
+    avg_placement: null,
+    avg_playoff_placement: null,
+    most_played_character: null
+  } as unknown as UserProfile;
+  const user = { id: 1, name: "Player#1234", avatar_url: null, social_accounts: [] } as unknown as User;
+
+  await UserHeader({ profile, user, scope: "workspace", discipline: null, axis: WORKSPACE_ID }).then((node) =>
+    renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={messages}>
+        {node}
+      </NextIntlClientProvider>
+    )
+  );
+
+  expect(reads.card?.form).toEqual(["w", "l", "d"]);
 });

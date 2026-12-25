@@ -86,6 +86,7 @@ __all__ = (
     "TeamInviteReceivedPayload",
     "TeamRejectedPayload",
     "TeamRosterEventPayload",
+    "TournamentFinishedPayload",
     "TournamentPhaseOpenedPayload",
     "TournamentTomorrowPayload",
     "broadcast",
@@ -320,6 +321,21 @@ class PredictionsSettledPayload(_Payload):
     total: int
 
 
+class TournamentFinishedPayload(_Payload):
+    """``tournament.finished``: the channel post of who won. ``champion`` is a team, or a person where the final table
+    ranks people. ``runner_up`` and ``score`` (the champion's side first) are absent without a final, the MVP pair
+    while too few logs are in."""
+
+    tournament_id: int
+    tournament_name: str
+    champion: str
+    runner_up: str | None = None
+    score: str | None = None
+    mvp: str | None = None
+    #: Their average place on a map, two decimals.
+    mvp_place: float | None = None
+
+
 class RecapReadyPayload(_Payload):
     """``recap.ready``: the player's annual recap is open. In-app only -- the kind is in no DM group, so it is never
     DMed. The counts are the player's own all-communities totals when the notice was written; the link is
@@ -419,13 +435,14 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "recap.ready": RecapReadyPayload,
     "predictions.opened": PredictionsOpenedPayload,
     "predictions.settled": PredictionsSettledPayload,
+    "tournament.finished": TournamentFinishedPayload,
 }
 
 #: Kinds ``broadcast()`` may post to a workspace channel. Everything else is
 #: either personal (a channel post would name one person's business) or an
 #: announcement (operator text that already has its own banner).
 BROADCASTABLE_KINDS: frozenset[str] = frozenset(
-    {"registration.opened", "check_in.opened", "encounter.scheduled", "predictions.opened"}
+    {"registration.opened", "check_in.opened", "encounter.scheduled", "predictions.opened", "tournament.finished"}
 )
 
 #: The switches a user sees for Discord DMs. Groups rather than one toggle per
@@ -439,9 +456,10 @@ NOTIFICATION_GROUPS: tuple[NotificationGroup, ...] = get_args(NotificationGroup)
 _OPT_IN_GROUPS: frozenset[NotificationGroup] = frozenset({"favorites"})
 
 #: Every personal kind -> its DM group. ``registration.opened`` and
-#: ``announcement.published`` are never personal (``predictions.opened`` is not
-#: even a row), and ``recap.ready`` and ``predictions.settled`` are personal but
-#: in-app only, so they are absent: a kind missing here is never DMed.
+#: ``announcement.published`` are never personal (``predictions.opened`` and
+#: ``tournament.finished`` are not even a row), and ``recap.ready`` and
+#: ``predictions.settled`` are personal but in-app only, so they are absent: a
+#: kind missing here is never DMed.
 NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "tournament.tomorrow": "tournament",
     "check_in.opened": "tournament",

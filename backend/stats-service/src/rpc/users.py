@@ -337,3 +337,11 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             )
 
         return await c.envelope(logger, "users.teammates", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.stats.users.rivals", channel=channel)
+    async def _rivals(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            qp = build_query_model(schemas.UserRivalsQueryParams, data.get("query"))
+            return await _stats(data).get_rivals(session, c.require_id(data), limit=qp.limit, workspace_id=_ws_id(data))
+
+        return await c.envelope(logger, "users.rivals", op, session_factory=_SF)

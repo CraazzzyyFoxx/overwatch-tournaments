@@ -439,8 +439,7 @@ export function useCastData(
   const hasTable = needBracket && stage !== null && !BRACKET_STAGE_TYPES.includes(stage.stage_type);
   const standings = useQuery({
     ...ON_AIR,
-    // Under the shared prefix for its invalidation, but its own entry: the site keeps the match history in there too.
-    queryKey: [...tournamentQueryKeys.standings(tournamentId ?? 0, workspaceId), "cast"],
+    queryKey: castQueryKeys.standings(tournamentId ?? 0, workspaceId),
     queryFn: inTime(() =>
       tournamentService.getStandings(tournamentId!, {
         workspaceId,

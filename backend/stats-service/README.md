@@ -124,8 +124,8 @@ RPC namespace: `rpc.stats.*` (single namespace, registered in `src/rpc/`).
 | `rpc.stats.impact.*` | Superuser recompute of the impact-scoring baselines |
 | `rpc.stats.catalog.sync`, `rpc.stats.catalog.sync_status` | Superuser `POST`/`GET /api/v1/admin/catalog-sync/{discipline}`: POST starts a background sync through `shared.disciplines` from that module's source (OverFast, Data Dragon, deadlock-api, valorant-api.com or marvelrivalsapi.com) and returns its first snapshot, 409 `catalog_sync_running` while one runs; GET reads the snapshot from Redis (`catalog_sync:{discipline}`, `null` when none). Stage changes are published to the starter's `user:{id}:catalog-sync` topic (`src/services/catalog_sync.py`) |
 | `rpc.stats.settings.*` | Superuser global settings CRUD (`public.settings`) |
-| `rpc.stats.statistics.*` | Public statistics: `character_playtime`, `character_leaderboard`, `maps`, `champion`, `winrate`, `players`, `records` (see [Public reads](#public-reads)) |
-| `rpc.stats.users.*` | Public `/users/*` player statistics: `overview`, `overview_stats`, `overview_catalog`, `compare`, `compare_characters`, `get_profile`, `draft_card`, `tournaments`, `tournament`, `tournament_encounters`, `tournament_leaderboard`, `maps`, `maps_summary`, `encounters`, `matches_summary`, `characters`, `teammates`. The player directory, search and name lookup stay app-service's (`rpc.app.users.{list,search,by_name}`) |
+| `rpc.stats.statistics.*` | Public statistics: `character_playtime`, `character_leaderboard`, `maps`, `champion`, `winrate`, `players`, `season`, `records`, `tournament_player_stats`, `tournament_moments` (see [Public reads](#public-reads)) |
+| `rpc.stats.users.*` | Public `/users/*` player statistics: `overview`, `overview_stats`, `overview_catalog`, `compare`, `compare_characters`, `get_profile`, `draft_card`, `tournaments`, `tournament`, `tournament_encounters`, `tournament_leaderboard`, `maps`, `maps_summary`, `encounters`, `matches_summary`, `characters`, `teammates`, `rivals`. The player directory, search and name lookup stay app-service's (`rpc.app.users.{list,search,by_name}`) |
 | `rpc.stats.achievements.*` | Public achievement reads: `list`, `get`, `user` (a user's earned/locked achievements), `users` (the earner list of one achievement). Not to be confused with the `rpc.stats.ach.*` rules admin |
 
 The full method list with request/response schemas is published at `/api/docs`, generated from
@@ -136,12 +136,13 @@ The full method list with request/response schemas is published at `/api/docs`, 
 | HTTP (`GET /api/v1/…`) | Subject |
 | --- | --- |
 | `statistics/{discipline}/characters/playtime`, `statistics/{discipline}/characters/{entity_id}/leaderboard`, `statistics/{discipline}/maps` | `rpc.stats.statistics.{character_playtime,character_leaderboard,maps}` |
-| `statistics/champion`, `statistics/winrate`, `statistics/players`, `statistics/records` | `rpc.stats.statistics.{champion,winrate,players,records}` |
+| `statistics/champion`, `statistics/winrate`, `statistics/players`, `statistics/season`, `statistics/records` | `rpc.stats.statistics.{champion,winrate,players,season,records}` |
+| `tournaments/{id}/player-stats`, `tournaments/{id}/moments` | `rpc.stats.statistics.{tournament_player_stats,tournament_moments}` |
 | `users/overview`, `users/overview/stats`, `users/overview/catalog` | `rpc.stats.users.{overview,overview_stats,overview_catalog}` |
 | `users/{id}/profile`, `users/{id}/draft-card` | `rpc.stats.users.{get_profile,draft_card}` |
 | `users/{id}/compare`, `users/{id}/compare/characters` | `rpc.stats.users.{compare,compare_characters}` |
 | `users/{id}/tournaments`, `users/{id}/tournaments/{tournament_id}`, `…/encounters`, `…/leaderboard` | `rpc.stats.users.{tournaments,tournament,tournament_encounters,tournament_leaderboard}` |
-| `users/{id}/maps`, `users/{id}/maps/summary`, `users/{id}/encounters`, `users/{id}/matches/summary`, `users/{id}/characters`, `users/{id}/teammates` | `rpc.stats.users.{maps,maps_summary,encounters,matches_summary,characters,teammates}` |
+| `users/{id}/maps`, `users/{id}/maps/summary`, `users/{id}/encounters`, `users/{id}/matches/summary`, `users/{id}/characters`, `users/{id}/teammates`, `users/{id}/rivals` | `rpc.stats.users.{maps,maps_summary,encounters,matches_summary,characters,teammates,rivals}` |
 | `achievements`, `achievements/{id}`, `achievements/{id}/users`, `achievements/user/{user_id}` | `rpc.stats.achievements.{list,get,users,user}` |
 
 Gateway route tables: `gateway/internal/stats/routes.go` (`PublicReadRoutes`, `AchievementsSubtreeRoutes`); the

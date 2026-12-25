@@ -25,6 +25,7 @@ const RESERVED_SLUGS: Record<string, true> = {
   mail: true,
   ws: true,
   docs: true,
+  player: true,
   status: true,
   support: true
 };

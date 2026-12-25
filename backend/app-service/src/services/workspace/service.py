@@ -78,9 +78,10 @@ MEMBERS_SORT_FIELDS = ("username", "role")
 # Slugs the platform keeps for itself, rejected by self-service create. Built
 # on the reserved subdomain labels because a slug is the natural
 # candidate for a workspace's ``subdomain``, plus the platform's own top-level
-# route names. Superusers are not exempt: the collision is with the platform,
-# not with a permission.
-RESERVED_SLUGS = RESERVED_SUBDOMAINS | {"docs", "status", "support"}
+# route names and ``player`` (``/cast/player/{id}`` sits beside ``/cast/{slug}``).
+# Superusers are not exempt: the collision is with the platform, not with a
+# permission.
+RESERVED_SLUGS = RESERVED_SUBDOMAINS | {"docs", "player", "status", "support"}
 
 
 def reject_reserved_slug(slug: str) -> None:

@@ -971,6 +971,21 @@ class TournamentRecalculationStateRepository(BaseRepository[models.TournamentRec
         await session.execute(statement)
         return await session.scalar(self.select().where(state.tournament_id == tournament_id).with_for_update())
 
+    async def is_outstanding(self, session: AsyncSession, tournament_id: int, *, settled_generation: int = 0) -> bool:
+        """Whether a recalculation was requested that has not completed; ``settled_generation`` is one the caller has
+        just computed and not recorded yet."""
+        state = models.TournamentRecalculationState
+        return bool(
+            await session.scalar(
+                sa.select(
+                    sa.exists().where(
+                        state.tournament_id == tournament_id,
+                        state.requested_generation > sa.func.greatest(state.completed_generation, settled_generation),
+                    )
+                )
+            )
+        )
+
     async def get_by_tournament(
         self, session: AsyncSession, tournament_id: int
     ) -> models.TournamentRecalculationState | None:

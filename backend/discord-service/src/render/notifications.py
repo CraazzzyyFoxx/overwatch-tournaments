@@ -70,6 +70,7 @@ _COLORS: dict[str, int] = {
     "encounter.scheduled": BLUE,
     "encounter.on_air": AMBER,
     "predictions.opened": TEAL,
+    "tournament.finished": GREEN,
     "mix.ban_room_opened": AMBER,
     "mix.draft_started": AMBER,
     "tournament.tomorrow": TEAL,
@@ -246,6 +247,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Угадайте призёров **{tournament_name}**, пока не начался первый матч.",
             ("**Команд:** {teams}",),
         ),
+        "tournament.finished": (
+            "Турнир завершён",
+            "**{tournament_name}**\nЧемпион — **{champion}**.",
+            ("В финале {score} против **{runner_up}**.", "MVP — **{mvp}**, среднее место по импакту {mvp_place}"),
+        ),
         "mix.ban_room_opened": (
             "Пик-бан в миксе",
             "Вы капитан в лобби {lobby} микса **{mix_name}**: открыта комната пик-бана.",
@@ -335,6 +341,11 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Predict the top teams of **{tournament_name}** before the first match starts.",
             ("**Teams:** {teams}",),
         ),
+        "tournament.finished": (
+            "Tournament finished",
+            "**{tournament_name}**\nChampion — **{champion}**.",
+            ("Won the final {score} against **{runner_up}**.", "MVP — **{mvp}**, average impact place {mvp_place}"),
+        ),
         "mix.ban_room_opened": (
             "Mix pick-ban",
             "You captain lobby {lobby} of **{mix_name}**: the pick-ban room is open.",
@@ -368,6 +379,7 @@ _HEADING_EMOJI: dict[str, str] = {
     "encounter.scheduled": "vs",
     "encounter.on_air": "live",
     "predictions.opened": "trophy",
+    "tournament.finished": "trophy",
     "mix.ban_room_opened": "lock",
     "mix.draft_started": "players",
     "tournament.tomorrow": "clock",
@@ -477,6 +489,7 @@ _TOURNAMENT_KINDS = _FAVORITE_KINDS | {
     "check_in.closing",
     "predictions.opened",
     "tournament.tomorrow",
+    "tournament.finished",
 }
 #: The two cards about one match: its room, its page and its picture.
 _MATCH_KINDS = frozenset({"encounter.scheduled", "encounter.soon"})
@@ -589,6 +602,9 @@ def _fields(kind: str, payload: Mapping[str, Any], locale: str, look: Discipline
         fields["answer_word"] = _ANSWER_WORDS[locale].get(answer, _ANSWER_FALLBACK[locale])
     if kind == "team_invite.received":
         fields["slot"] = _slot(payload, locale, look)
+    if "mvp_place" in payload:
+        place = f"{payload['mvp_place']:.2f}"
+        fields["mvp_place"] = place.replace(".", ",") if locale == "ru" else place
     if kind == "encounter.dispute_review":
         position = payload.get("position") or 0
         fields["disputed_scope"] = (
@@ -699,7 +715,7 @@ def _og_image_url(kind: str, payload: Mapping[str, Any], base: str) -> str | Non
         url = f"{base}/encounters/{encounter_id}/og?star={players}&"
     elif kind in _FAVORITE_KINDS:
         url = f"{base}/tournaments/{tournament_id}/og/favorites?players={players}&event={kind.partition('.')[2]}&"
-    elif kind == "tournament.tomorrow":
+    elif kind in ("tournament.tomorrow", "tournament.finished"):
         url = f"{base}/tournaments/{tournament_id}/og?"
     else:
         return None

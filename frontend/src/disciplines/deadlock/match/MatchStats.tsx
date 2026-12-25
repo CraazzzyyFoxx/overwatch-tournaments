@@ -9,6 +9,7 @@ import { fetchItems, Language } from "@deadlock-api/ui-core/dist/components/inde
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SlotProps } from "@/disciplines/types";
+import { useLinkedTimeline } from "@/hooks/useLinkedTimeline";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { cn } from "@/lib/utils";
 import encounterService from "@/services/encounter.service";
@@ -35,7 +36,8 @@ const NO_ASSETS: ItemAssets = { byId: new Map(), byClass: new Map() };
 export default function MatchStats({ match, metadata }: Readonly<SlotProps["matchStats"]>) {
   const t_ = useTranslations();
   const language = useLocale() === "ru" ? Language.RU : Language.EN;
-  const [tab, setTab] = useState<Tab>("rosters");
+  // A Deadlock match is one round: the link's round says nothing here.
+  const [tab, setTab] = useState<Tab>(useLinkedTimeline() === null ? "rosters" : "timeline");
   const [preset, setPreset] = useState<PresetKey>("overview");
   const [moment, setMoment] = useState<number | null>(null);
 

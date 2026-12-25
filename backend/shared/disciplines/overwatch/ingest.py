@@ -18,6 +18,9 @@ from __future__ import annotations
 
 import asyncio
 import csv
+import re
+import statistics
+from collections import defaultdict
 from collections.abc import Callable
 from datetime import datetime
 
@@ -37,9 +40,11 @@ from shared.disciplines.overwatch.rank_quintiles import match_quintiles
 from shared.disciplines.overwatch.settings import settings
 from shared.schemas.match_doc import IngestIssue, MatchDoc, MatchDocError
 
-__all__ = ("decode", "decode_objectives", "derive_match", "placements")
+__all__ = ("decode", "decode_objectives", "derive_match", "placements", "round_clocks")
 
 _COLUMNS = ["event_type", "time", "data", "round_number"]
+#: The time since the log began, which the game writes before every row of a log saved to a file.
+_ROW_STAMP = re.compile(r"\s*\[(\d+):(\d\d):(\d\d)\]")
 _LOG_EVENT_TYPE_BY_VALUE = {member.value: member for member in LogEventType}
 #: Log row types that become typed events (everything but kills, which carry their own payload).
 _EVENT_TYPES = {LogEventType[name.name]: name for name in MatchEvent}
@@ -81,6 +86,8 @@ class _Log:
     def __init__(self, lines: list[str], label: str) -> None:
         self.label = label
         self.started_at: datetime | None = None
+        #: Round -> the seconds since the log began at which its match time would read zero.
+        self.round_clocks: dict[int, float] = {}
         self.df = self._parse(lines)
         self._by_type = {} if self.df.empty else dict(iter(self.df.groupby("event_type", sort=False)))
 
@@ -94,6 +101,7 @@ class _Log:
             return _empty()
 
         parsed: list[tuple[LogEventType, float, list[str]]] = []
+        stamps: list[int | None] = []
         for line, row_parts in zip(valid_lines, csv.reader(valid_lines), strict=True):
             if len(row_parts) < 3:
                 logger.warning(f"Skipping malformed row in {self.label}: {line}")
@@ -118,12 +126,14 @@ class _Log:
             if event_type == LogEventType.MatchStart and self.started_at is None:
                 self.started_at = _aware(row_parts[0])
             parsed.append((event_type, time, row_parts[3:]))
+            stamps.append(_stamp(row_parts[0]))
 
         if not parsed:
             logger.warning(f"Match log {self.label} resulted in an empty DataFrame.")
             return _empty()
         df = pd.DataFrame(parsed, columns=["event_type", "time", "data"])
         df["round_number"] = (df["event_type"] == LogEventType.RoundStart).cumsum()
+        self.round_clocks = _round_clocks(df, stamps)
         return df
 
     def rows(self, event_type: LogEventType) -> pd.DataFrame:
@@ -184,6 +194,31 @@ class _Log:
     def score_and_time(self) -> tuple[float, int, int]:
         end = self.rows(LogEventType.MatchEnd).iloc[0]
         return float(end["time"]), int(end["data"][1]), int(end["data"][2])
+
+
+def _stamp(text: str) -> int | None:
+    found = _ROW_STAMP.match(text)
+    if found is None:
+        return None
+    hours, minutes, seconds = map(int, found.groups())
+    return hours * 3600 + minutes * 60 + seconds
+
+
+def _round_clocks(df: pd.DataFrame, stamps: list[int | None]) -> dict[int, float]:
+    """Match time stands still in a round's setup, so it falls further behind the log's clock with every round and
+    never inside one. Rows of the setup itself say nothing about the round's play. A log whose clock runs backwards
+    has none."""
+    opened: dict[int, float] = {}
+    behind: dict[int, list[float]] = defaultdict(list)
+    for kind, time, number, stamp in zip(df["event_type"], df["time"], df["round_number"], stamps, strict=True):
+        if kind == LogEventType.RoundStart:
+            opened[int(number)] = time
+        elif stamp is not None and number and time > opened[int(number)]:
+            behind[int(number)].append(stamp - time)
+        if kind == LogEventType.MatchEnd:
+            break
+    clocks = {number: round(statistics.median(gaps), 1) for number, gaps in behind.items()}
+    return clocks if list(clocks.values()) == sorted(clocks.values()) else {}
 
 
 def _aware(text: str) -> datetime | None:
@@ -409,6 +444,11 @@ def decode_objectives(raw: bytes, mode: str | None, label: str) -> list[dict]:
     return _objectives(log, mode)
 
 
+def round_clocks(raw: bytes, label: str) -> dict[int, float]:
+    """The ``clock_s`` of each round ``decode`` would give a stored log, without its statistics."""
+    return _Log(raw.decode("utf-8").splitlines(), label).round_clocks
+
+
 def decode(raw: bytes, ctx: DecodeContext) -> MatchDoc:
     """One finished Workshop log -> its canonical document."""
     label = ctx.source.external_id or ctx.source.kind
@@ -510,7 +550,14 @@ def decode(raw: bytes, ctx: DecodeContext) -> MatchDoc:
             }
             for name, team in handles
         ],
-        "segments": [{"index": number, "kind": "round"} for number in segments],
+        "segments": [
+            {
+                "index": number,
+                "kind": "round",
+                "attrs": {"clock_s": log.round_clocks[number]} if number in log.round_clocks else {},
+            }
+            for number in segments
+        ],
         "facts": facts,
         "events": events,
     }

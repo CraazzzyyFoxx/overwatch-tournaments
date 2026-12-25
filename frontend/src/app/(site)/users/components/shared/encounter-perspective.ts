@@ -15,13 +15,16 @@ export const USER_ENCOUNTER_ENTITIES = ["tournament", "stage", "stage_item", "te
 
 type Seat = EncounterWithUserStats["teams"][number];
 
-/** An encounter read from the profile owner's seat; `own` is null when no seat is theirs. */
+/**
+ * An encounter read from the profile owner's seat. When no seat is known to be theirs, `own`, `opponent` and `kind`
+ * are null: there is no side to read the score from, which is not a draw.
+ */
 export interface EncounterPerspective {
   own: Seat | null;
   opponent: Seat | null;
   userScore: number;
   oppScore: number;
-  kind: ScoreKind;
+  kind: ScoreKind | null;
 }
 
 const kindOf = (user: number, opp: number): ScoreKind =>
@@ -43,8 +46,9 @@ export function encounterPerspective(
     seats.find((seat) => ownTeamId != null && seat.team_id === ownTeamId) ??
     seats.find((seat) => seat.players.some((player) => player.user_id === selfUserId)) ??
     null;
+  if (!own) return { own, opponent: null, userScore: 0, oppScore: 0, kind: null };
   const opponent = seats.find((seat) => seat !== own) ?? null;
-  const userScore = own?.score ?? 0;
+  const userScore = own.score ?? 0;
   const oppScore = opponent?.score ?? 0;
   return { own, opponent, userScore, oppScore, kind: kindOf(userScore, oppScore) };
 }

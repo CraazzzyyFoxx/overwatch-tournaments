@@ -45,7 +45,7 @@ const EncounterRow = ({
   const opponent = opponentSeat?.name;
 
   // Per-map result pips (from the user's team perspective).
-  const mapPips: ScoreKind[] = (enc.matches ?? []).map((m) => mapKind(m, own));
+  const mapPips: ScoreKind[] = own ? (enc.matches ?? []).map((m) => mapKind(m, own)) : [];
   const mapsWon = mapPips.filter((k) => k === "win").length;
   const mapsLost = mapPips.filter((k) => k === "loss").length;
 
@@ -108,7 +108,7 @@ const EncounterRow = ({
       )}
 
       {/* Score */}
-      <ScoreCell kind={scoreKind} value={`${userScore} – ${oppScore}`} className="min-w-[52px] text-right" />
+      <ScoreCell kind={scoreKind} value={scoreKind ? `${userScore} – ${oppScore}` : "—"} className="min-w-[52px] text-right" />
 
       {/* Logs — click shield, not a control: the whole row is one link, so a
           click on the log badge must not navigate. No keyboard twin by design:

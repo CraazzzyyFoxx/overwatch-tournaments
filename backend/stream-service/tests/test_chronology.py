@@ -7,6 +7,8 @@ The rules are pure (``src.domain.chronology``), so every case is a few datetimes
 - the tournament's stream delay shifts the window AND the offsets — a delayed stream shows a match late;
 - a map's start: the log's own time, else its file name on the host clock with the UTC offset the server-side
   events agree with, else the end of its round's bans; the decoder's upload-time fallback is never a start;
+- a log with a clock places every round's match time in the VOD and starts its chapter at the first round's play;
+  a wait for the result far longer than reporting takes is told as a possible pause;
 - a series chapter only stands in when no map is timed, starting at the pre-game room before the organizer's
   start, ending at the confirmation when the organizer set no end; an open one counts only if it started on air;
 - the encounter read answers a mix's encounter with nothing and an unknown one with 404, before any gate or read.
@@ -14,13 +16,21 @@ The rules are pure (``src.domain.chronology``), so every case is a few datetimes
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, patch
 
 from shared.core.errors import BaseAPIException as HTTPException  # noqa: E402
 from shared.repository.stream_session import EncounterOwnerRow  # noqa: E402
-from src.domain.chronology import EncounterTiming, LoggedMap, PlayedGame, chapters  # noqa: E402
+from src.domain.chronology import (  # noqa: E402
+    Chapter,
+    EncounterTiming,
+    LoggedMap,
+    PlayedGame,
+    RoundOffset,
+    chapters,
+)
 from src.rpc import reads  # noqa: E402
 from src.services.chronology import stream_chronology_reader  # noqa: E402
 
@@ -175,6 +185,39 @@ class TimingSourceTests(TestCase):
             _chapters(room, ready, confirmed),
             [(3, "series", None, 0), (1, "series", None, 600), (2, "series", None, 1200)],
         )
+
+
+class RoundClockTests(TestCase):
+    #: 17:20 UTC on a UTC+5 host; play began 66 s and 107 s after the log's clock did, on 463 s of match time.
+    LOG = replace(_log("2026-10-25-22-20-00", duration_min=463 / 60), round_clocks={2: 107.0, 1: 66.0})
+
+    def _chapter(self, *, confirmed: float | None, start: float = 0) -> Chapter:
+        games = (PlayedGame(1, "map1", None if confirmed is None else _min(20) + timedelta(seconds=confirmed)),)
+        encounter = EncounterTiming(1, "A vs B", None, None, maps=(self.LOG,), games=games, round_ends={1: _min(19)})
+        (found,) = chapters([encounter], started_at=_min(start), last_seen_at=_min(180), delay_s=0)
+        return found
+
+    def test_a_chapter_starts_at_the_first_rounds_play_and_places_every_round(self) -> None:
+        found = self._chapter(confirmed=None)
+
+        # 20 min, 17 s of loading, then the round's own clock.
+        self.assertEqual(found.offset_s, 1200 + 17 + 66)
+        self.assertEqual(found.rounds, (RoundOffset(1, 1283), RoundOffset(2, 1324)))
+        self.assertIsNone(found.pause_s)
+
+    def test_a_round_that_began_before_the_broadcast_keeps_its_place(self) -> None:
+        found = self._chapter(confirmed=None, start=25)
+
+        self.assertEqual(found.offset_s, 0)
+        self.assertEqual(found.rounds, (RoundOffset(1, -217), RoundOffset(2, -176)))
+
+    def test_a_long_wait_for_the_result_is_a_possible_pause(self) -> None:
+        end = 17 + 107 + 463  # seconds after the log's start
+
+        self.assertIsNone(self._chapter(confirmed=end + 60).pause_s)
+        self.assertEqual(self._chapter(confirmed=end + 95).pause_s, 70)
+        # Nobody was in a hurry to report it: the wait says nothing.
+        self.assertIsNone(self._chapter(confirmed=end + 900).pause_s)
 
 
 class EncounterRoutingTests(IsolatedAsyncioTestCase):

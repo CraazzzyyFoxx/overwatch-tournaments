@@ -13,6 +13,7 @@ from src.services.computation.jobs import failure_message, is_refusal, jobs_serv
 from src.services.flow.engine import flow_engine
 from src.services.flow.lifecycle import flow_node_service
 from src.services.individual_swiss import individual_swiss_rounds_service
+from src.services.notifications.lifecycle import lifecycle_notifier
 from src.services.standings.service import standings_service
 from src.services.standings.swiss_auto_round import swiss_rounds_service
 from src.services.tournament.events import (
@@ -127,7 +128,7 @@ async def process_standings_job(job_id: int) -> None:
                     lambda: flow_node_service.sync_stage_completion(session, tournament_id, run.completed_stage_ids),
                 )
                 # The flow reads the standings and the stages they just moved; the stages seated off its results follow.
-                await _isolated(
+                recomputed = await _isolated(
                     session, "Flow recompute", tournament_id, lambda: flow_engine.recompute(session, tournament_id)
                 )
                 # A ready stage was seated from results that just moved: re-seat it, in this transaction, before
@@ -160,6 +161,12 @@ async def process_standings_job(job_id: int) -> None:
                     lambda: individual_swiss_rounds_service.generate_ready_rounds(session, tournament_id),
                 )
                 generated = [*(generated or []), *(individual or [])]
+                # The finish stays silent while this job is due, so the post is made here even for an unchanged table;
+                # not after a failed recompute, whose final table is the old one.
+                if recomputed is not None:
+                    # Re-read: a rolled-back savepoint above may have expired ``run.tournament``.
+                    tournament = await session.get_one(models.Tournament, tournament_id)
+                    await lifecycle_notifier.post_finished(session, tournament, settled_generation=generation)
             # Nothing moved, nothing to announce: no refetch storm and no achievement run for an identical table.
             if generated:
                 # A generated round is a new bracket section, not just new numbers.

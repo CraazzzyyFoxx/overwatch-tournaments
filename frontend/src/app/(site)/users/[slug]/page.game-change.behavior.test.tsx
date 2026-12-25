@@ -95,6 +95,7 @@ vi.mock("@/services/user.service", () => ({
     getUserEncounters: async () => ({ results: [], total: 0 }),
     getUserAchievements: async () => [],
     getUserBestTeammates: async () => ({ results: [], total: 0 }),
+    getUserRivals: async () => ({ maps: 0, results: [] }),
     getUserCareer: async () => ({ accounts: [] })
   }
 }));

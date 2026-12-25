@@ -19,19 +19,21 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 // /user/{user_id}); the achievements *list* stays here.
 var PublicReadRoutes = []edge.RouteSpec{
 	// --- one discipline's character and map statistics (the catalog reads are app-service's native /api/v1/catalog routes).
-	// Four to six segments: no clash with the three-segment /statistics/{champion,winrate,players,records} literals. ---
+	// Four to six segments: no clash with the three-segment /statistics/{champion,winrate,players,season,records} literals. ---
 	{Method: "GET", Pattern: "/api/v1/statistics/{discipline}/characters/playtime", Queue: "rpc.stats.statistics.character_playtime", Path: []string{"discipline"}, AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/statistics/{discipline}/characters/{entity_id}/leaderboard", Queue: "rpc.stats.statistics.character_leaderboard", IDParam: "entity_id", Path: []string{"discipline"}, AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/statistics/{discipline}/maps", Queue: "rpc.stats.statistics.maps", Path: []string{"discipline"}, Query: []string{"workspace_id"}, Auth: edge.AuthNone},
-	// --- one tournament's per-player stat ranks (the tournament page); no clash with tournament-service's
+	// --- one tournament's per-player stat ranks and moments (the tournament page); no clash with tournament-service's
 	// literal /api/v1/tournaments/{id}/* reads. AuthOptional: the worker 404s a hidden tournament. ---
 	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/player-stats", Queue: "rpc.stats.statistics.tournament_player_stats", IDParam: "id", Auth: edge.AuthOptional},
+	{Method: "GET", Pattern: "/api/v1/tournaments/{id}/moments", Queue: "rpc.stats.statistics.tournament_moments", IDParam: "id", Auth: edge.AuthOptional},
 	// --- achievements (list only; get surface is the subtree) ---------------
 	{Method: "GET", Pattern: "/api/v1/achievements", Queue: "rpc.stats.achievements.list", AllQuery: true, Auth: edge.AuthNone},
 	// --- statistics ---------------------------------------------------------
 	{Method: "GET", Pattern: "/api/v1/statistics/champion", Queue: "rpc.stats.statistics.champion", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/statistics/winrate", Queue: "rpc.stats.statistics.winrate", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/statistics/players", Queue: "rpc.stats.statistics.players", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/statistics/season", Queue: "rpc.stats.statistics.season", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/statistics/records", Queue: "rpc.stats.statistics.records", Query: []string{"discipline", "workspace_id"}, Auth: edge.AuthNone},
 	// --- users (literals + /{id}/...; the directory and the bare /{name} slug resolution are app-service's
 	// app.ReadRoutes, whose /{name} the /overview literals out-rank by ServeMux specificity) ---
@@ -52,6 +54,7 @@ var PublicReadRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/users/{id}/matches/summary", Queue: "rpc.stats.users.matches_summary", IDParam: "id", Query: []string{"workspace_id", "discipline"}, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/characters", Queue: "rpc.stats.users.characters", IDParam: "id", AllQuery: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/users/{id}/teammates", Queue: "rpc.stats.users.teammates", IDParam: "id", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/users/{id}/rivals", Queue: "rpc.stats.users.rivals", IDParam: "id", Query: []string{"discipline", "workspace_id", "limit"}, Auth: edge.AuthNone},
 }
 
 // AchievementsSubtreeRoutes is mounted at /api/v1/achievements/ via the

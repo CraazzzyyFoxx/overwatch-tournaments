@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import type { SlotProps } from "@/disciplines/types";
+import { useLinkedTimeline } from "@/hooks/useLinkedTimeline";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import type { MatchWithStats } from "@/types/encounter.types";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -36,8 +37,9 @@ interface MatchStatsViewProps {
 
 const MatchStatsView = ({ match, metadata, home, away }: MatchStatsViewProps) => {
   const t = useTranslations();
-  const [tab, setTab] = useState<Tab>("tables");
-  const [round, setRound] = useState(0);
+  const linkedRound = useLinkedTimeline();
+  const [tab, setTab] = useState<Tab>(linkedRound === null ? "tables" : "timeline");
+  const [round, setRound] = useState(linkedRound ?? 0);
   const [focus, setFocus] = useState<FightFocus | null>(null);
 
   const rounds = availableRounds(home, away).filter((value) => value > 0);
@@ -118,8 +120,8 @@ const MatchStatsView = ({ match, metadata, home, away }: MatchStatsViewProps) =>
 
 /**
  * The Overwatch scoreboard of a duel: the per-player table, the breakdown (team totals, player of the map, map
- * flow, lineups, role duels, shares) and the kill timeline, all read for the whole map or one round. The host renders
- * it only for a match with exactly two participants.
+ * flow, lineups, role duels, who killed whom, shares) and the kill timeline, all read for the whole map or one round.
+ * The host renders it only for a match with exactly two participants.
  */
 export default function MatchStats({ match, metadata }: Readonly<SlotProps["matchStats"]>) {
   const view = owMatchView(match);

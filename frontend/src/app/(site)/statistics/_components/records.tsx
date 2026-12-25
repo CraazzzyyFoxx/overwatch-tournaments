@@ -13,7 +13,7 @@ import type { StatRecord } from "@/types/statistics.types";
 // landing (its leaders block and its hero's results feed), so a record reads
 // the same wherever it shows.
 
-const LINK_CLASS =
+export const LINK_CLASS =
   "rounded-sm text-[color:var(--aqt-fg)] transition-colors hover:text-[color:var(--aqt-teal)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]";
 
 /** A record's figure as text, and the dim words saying what it counts (or `null`). */

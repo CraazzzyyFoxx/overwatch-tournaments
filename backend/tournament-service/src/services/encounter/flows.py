@@ -48,7 +48,7 @@ _ENCOUNTER_QUERY_KEY = (
     "{workspace_id}:{params.tournament_id}:{params.page}:{params.per_page}:{params.sort}:{params.order}:"
     "{params.entities}:{params.only_count}:{params.query}:{params.fields}:{params.stage_id}:{params.stage_item_id}:"
     "{params.best_of}:{params.status}:{params.has_logs}:{params.is_final}:{params.is_upset}:{params.closeness_min}:"
-    "{params.closeness_max}:{params.scope}:{params.discipline}:{params.slot_count}:{viewer_auth_user_id}"
+    "{params.closeness_max}:{params.scope}:{params.discipline}:{params.slot_count}:{params.player_id}:{viewer_auth_user_id}"
 )
 ENCOUNTERS_CACHE_KEY = f"native_encounters:v7:{_ENCOUNTER_QUERY_KEY}"
 ENCOUNTERS_OVERVIEW_CACHE_KEY = f"native_encounters_overview:v7:{_ENCOUNTER_QUERY_KEY}"

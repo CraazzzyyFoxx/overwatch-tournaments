@@ -263,13 +263,15 @@ export interface EncounterFilters {
   closeness_min?: number | null;
   closeness_max?: number | null;
   scope?: EncounterScope;
+  /** Only series with this player on the roster of a live seat. */
+  player_id?: number | null;
   sort?: string | null;
   /** One installed game's encounters; absent is every game. */
   discipline?: string | null;
 }
 
 /** A saved view's filter set (`EncounterFiltersRead`): `sort` is the page's own key, not a column. */
-export interface EncounterSavedFilters extends Omit<EncounterFilters, "sort" | "discipline"> {
+export interface EncounterSavedFilters extends Omit<EncounterFilters, "sort" | "discipline" | "player_id"> {
   query?: string | null;
   sort?: "date" | "closeness" | null;
 }
