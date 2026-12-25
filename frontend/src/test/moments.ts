@@ -29,6 +29,8 @@ export function makeChapter(overrides: Partial<StreamChapter> = {}): StreamChapt
     kind: "map",
     map_position: 2,
     map_name: "Ilios",
+    player: null,
+    kills: null,
     offset_s: 1000,
     match_id: 50,
     rounds: [{ round: 1, offset_s: 1000 }],

@@ -29,7 +29,8 @@ def used_assets(document: Mapping[str, Any]) -> UsedAssets:
     media: set[int] = set()
     pictures: set[int] = set()
     fonts: set[int] = set()
-    for scene in document["scenes"].values():
+    # ``None`` is a scene the style was saved without: it draws the platform's own, which has no uploaded file.
+    for scene in filter(None, document["scenes"].values()):
         for layer in scene["layers"]:
             if layer["type"] == "media":
                 media.add(layer["asset_id"])

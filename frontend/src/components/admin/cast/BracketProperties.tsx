@@ -8,7 +8,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Switch } from "@/components/ui/switch";
 import type { CastPalette } from "@/lib/cast/palette";
-import { createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
 import type { CastAsset, CastBracketLayer, CastColor } from "@/types/cast.types";
 import { AssetPicker } from "./AssetPicker";
 import { AssetPreview } from "./AssetPreview";

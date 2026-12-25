@@ -127,12 +127,16 @@ class StreamChapterRead(BaseModel):
     #: ``encounter.encounter.name``, e.g. "Team A vs Team B".
     encounter_name: str
     #: ``map`` — one series position (timed from its log, its log's file name or its round's bans); ``series`` — the
-    #: whole encounter, when no map of it could be timed.
-    kind: Literal["map", "series"]
+    #: whole encounter, when no map of it could be timed. Only in the tournament's own recording: ``air`` — the caster
+    #: put the match on air; ``moment`` — a moment he marked or the log told of (``player``, ``kills``).
+    kind: Literal["map", "series", "air", "moment"]
     #: The game's position in the encounter; null for a log bound to no game.
     map_position: int | None = None
     #: Catalog name of the map (the log's, else the game's decided map); null for a series chapter or an undecided map.
     map_name: str | None = None
+    #: Of a kill streak; null for a moment the caster marked himself.
+    player: str | None = None
+    kills: int | None = None
     #: Seconds into the VOD, the tournament's stream delay already applied. 0 when the match was already running
     #: as the broadcast began.
     offset_s: int
@@ -146,17 +150,19 @@ class StreamChapterRead(BaseModel):
 
 
 class StreamVodRead(BaseModel):
-    """One participant's past (or still running) POV broadcast with its chapters."""
+    """One past (or still running) broadcast with its chapters: a participant's POV or the tournament's own."""
 
-    #: Twitch video id, without the ``v`` prefix the embedded player needs.
-    vod_id: str
+    #: Twitch video id, without the ``v`` prefix the embedded player needs. Null for a recording on a platform nobody
+    #: polls: ``url`` is then the channel, and the offsets are only told.
+    vod_id: str | None
     url: str
     channel: str
-    #: When the broadcast started (Helix).
+    #: When the broadcast started (Helix, or OBS itself where Helix does not reach).
     started_at: datetime
     #: The last time the poller saw it live: about the end, or about now while it is still on air.
     ended_at: datetime
-    player: StreamPlayerRead
+    #: Null for the tournament's own broadcast.
+    player: StreamPlayerRead | None
     chapters: list[StreamChapterRead]
 
 

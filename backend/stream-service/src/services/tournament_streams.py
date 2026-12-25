@@ -48,7 +48,7 @@ from src.services import targets
 from src.services.state import StreamStateStore
 from src.services.targets import StreamTargetsService
 
-__all__ = ("TournamentStreamsReader", "publishable_players", "tournament_streams_reader")
+__all__ = ("TournamentStreamsReader", "display_channel", "publishable_players", "tournament_streams_reader")
 
 _PLATFORMS: frozenset[str] = frozenset({"twitch", "youtube", "other"})
 
@@ -58,7 +58,7 @@ def _platform(url: str) -> StreamPlatform:
     return cast(StreamPlatform, targets.platform_from_url(url))
 
 
-def _display_channel(url: str, label: str | None) -> str:
+def display_channel(url: str, label: str | None) -> str:
     """Channel caption for a link with no pollable login (YouTube, custom hosts).
 
     The organizer's own label wins; the host is the fallback so the entry never
@@ -144,7 +144,7 @@ def _official_entry(link: TournamentLink, live: dict[str, dict[str, Any]]) -> St
         )
     return StreamEntryRead(
         platform=platform,
-        channel=channel or _display_channel(url, link.label),
+        channel=channel or display_channel(url, link.label),
         url=url,
         # False only where a poll actually happens; otherwise unknown. See
         # ``StreamEntryRead.live``.

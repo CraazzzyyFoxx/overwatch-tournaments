@@ -12,6 +12,8 @@ Each module exposes ``register(broker, logger)``, wired from ``serve.py``.
 | ``rpc.stream.cast_obs`` | none | ``POST /api/v1/streams/cast/{workspace_id}/obs`` |
 | ``rpc.stream.cast_control`` | ``cast.control`` | ``GET /api/v1/streams/cast/{workspace_id}/control`` |
 | ``rpc.stream.cast_update`` | ``cast.control`` | ``PATCH /api/v1/streams/cast/{workspace_id}/control`` |
+| ``rpc.stream.cast_invite`` | a player of the match | ``GET /api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/invite`` |
+| ``rpc.stream.cast_live`` | a captain of the match, ``log.create`` or ``cast.control`` | ``POST /api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/live`` |
 | ``rpc.stream.cast_current_style`` | none | ``GET /api/v1/streams/cast/{workspace_id}/style`` |
 | ``rpc.stream.cast_style*``, ``cast_styles`` | ``cast.style`` | ``/api/v1/streams/cast/{workspace_id}/styles[/{style_id}]`` |
 | ``rpc.stream.cast_asset*`` | ``cast.style`` | ``/api/v1/streams/cast/{workspace_id}/assets[/{asset_id}]`` |

@@ -5510,6 +5510,26 @@
       "reason": "Overwatch annual recap: an Overwatch-only season review over Overwatch stat codes, roles and heroes",
       "owner": "recap",
       "remove_when": "the recap moves into the Overwatch discipline modules (shared/disciplines/overwatch, frontend/src/disciplines/overwatch)"
+    },
+    {
+      "path": "frontend/src/components/cast/panel/steps.ts",
+      "rule": "catalog-label",
+      "token": "hero",
+      "context": "return show(\"bans\", \"bans\", { key: `choosing.${match.turn?.kind ?? (stage?.kind === \"maps\" ? \"map\" : \"hero\")}` });",
+      "count": 1,
+      "reason": "persisted identifier: PickBanKind 'hero' (DB enum value, realtime domain pick-ban:hero, pregame wire)",
+      "owner": "P9",
+      "remove_when": "pick-ban kind is migrated to 'character'"
+    },
+    {
+      "path": "frontend/src/lib/cast/sample-result.ts",
+      "rule": "stat-code",
+      "token": "eliminations",
+      "context": "told: [\"eliminations\", \"deaths\", \"healing\"] satisfies CastStat[],",
+      "count": 1,
+      "reason": "the scene editor's built-in example is one real Overwatch map",
+      "owner": "P9",
+      "remove_when": "the example comes from the discipline's module"
     }
   ]
 }

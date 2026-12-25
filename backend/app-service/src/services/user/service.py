@@ -127,8 +127,8 @@ class UserService:
         profile slug by -- not the matched account's handle, which another player's name could collide with.
         Several matching accounts of one player collapse into one row.
         """
-        rows = await self.queries.search_by_name(session, name)
-        return [schemas.UserSearch(id=user_id, name=user_name) for user_id, user_name in rows]
+        rows = await self.queries.search(session, name, limit=10)
+        return [schemas.UserSearch(id=row.id, name=row.name) for row in rows]
 
 
 users = UserService()

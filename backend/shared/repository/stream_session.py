@@ -11,7 +11,7 @@ stream or per encounter.
 from __future__ import annotations
 
 from collections.abc import Collection, Mapping, Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import NamedTuple
 
 import sqlalchemy as sa
@@ -22,13 +22,18 @@ from shared import models
 from shared.core import enums
 
 __all__ = (
+    "ON_AIR_LIMIT",
     "ChronologyEncounterRow",
     "ChronologyGameRow",
     "ChronologyMapRow",
     "ChronologyMemberSeatRow",
+    "ChronologyMomentRow",
+    "ChronologyOnAirRow",
     "ChronologyPregameRow",
     "ChronologyRoundEndRow",
+    "ChronologySeriesRow",
     "EncounterOwnerRow",
+    "OfficialVodSessionRow",
     "PendingVodRow",
     "ResolvedVodRow",
     "StreamChronologyRepository",
@@ -37,12 +42,16 @@ __all__ = (
     "StreamVodSessionRow",
 )
 
+#: The longest a match counts as on air. Nobody has to take the last one off, and it must not claim the next day.
+ON_AIR_LIMIT = timedelta(hours=6)
+
 
 class StreamSessionObservation(NamedTuple):
-    """One live POV channel as one tournament's poll tick saw it."""
+    """One live channel as one tournament's poll tick saw it."""
 
     tournament_id: int
-    user_id: int
+    #: ``None`` for the tournament's official channel, a participant's own or not.
+    user_id: int | None
     channel: str
     broadcaster_id: str
     stream_id: str
@@ -61,7 +70,7 @@ class ResolvedVodRow(NamedTuple):
 
 
 class StreamVodSessionRow(NamedTuple):
-    """A session with an alive VOD, as the public chronology reads it."""
+    """A participant's session with an alive VOD, as the public chronology reads it."""
 
     id: int
     user_id: int
@@ -69,6 +78,41 @@ class StreamVodSessionRow(NamedTuple):
     vod_id: str
     started_at: datetime
     last_seen_at: datetime
+
+
+class OfficialVodSessionRow(NamedTuple):
+    """A session of the tournament's own channel with an alive VOD."""
+
+    channel: str
+    vod_id: str
+    started_at: datetime
+    last_seen_at: datetime
+    #: The community's scenes ran during it, so ``stream.cast_match`` says which match it showed.
+    with_scenes: bool
+
+
+class ChronologyOnAirRow(NamedTuple):
+    """One stretch the community's scenes had the encounter on air."""
+
+    started_at: datetime
+    ended_at: datetime | None
+    broadcast_started_at: datetime | None
+
+
+class ChronologyMomentRow(NamedTuple):
+    at: datetime
+    player: str | None
+    kills: int | None
+
+
+class ChronologySeriesRow(NamedTuple):
+    """One encounter with the series timing, whoever plays it."""
+
+    encounter_id: int
+    name: str
+    started_at: datetime | None
+    ended_at: datetime | None
+    confirmed_at: datetime | None
 
 
 class EncounterOwnerRow(NamedTuple):
@@ -149,7 +193,7 @@ class StreamSessionRepository:
         self, session: AsyncSession, observations: Sequence[StreamSessionObservation], *, seen_at: datetime
     ) -> None:
         """Upsert one row per ``(tournament_id, stream_id)``: a new broadcast inserts, a known one moves its
-        ``last_seen_at`` (and follows a channel rename)."""
+        ``last_seen_at`` (and follows a channel rename, or an official link added while a player was live)."""
         if not observations:
             return
         stmt = insert(self.model).values(
@@ -161,6 +205,7 @@ class StreamSessionRepository:
                 set_={
                     "last_seen_at": stmt.excluded.last_seen_at,
                     "channel": stmt.excluded.channel,
+                    "user_id": stmt.excluded.user_id,
                     "updated_at": sa.func.now(),
                 },
             )
@@ -226,18 +271,47 @@ class StreamSessionRepository:
             )
 
     async def list_alive_vods(self, session: AsyncSession, tournament_id: int) -> Sequence[StreamVodSessionRow]:
-        """Every session of ``tournament_id`` with a resolved VOD that has not vanished, newest first."""
+        """Every participant's session of ``tournament_id`` with a resolved VOD that has not vanished, newest first.
+        The official channel's are ``list_official_vods``: nobody consented to those, so they never mix."""
         row = self.model
         stmt = (
             sa.select(row.id, row.user_id, row.channel, row.vod_id, row.started_at, row.last_seen_at)
             .where(
                 row.tournament_id == tournament_id,
+                row.user_id.isnot(None),
                 row.vod_id.isnot(None),
                 row.vod_gone_at.is_(None),
             )
             .order_by(row.started_at.desc(), row.id)
         )
         return [StreamVodSessionRow(*values) for values in (await session.execute(stmt)).all()]
+
+    async def list_official_vods(self, session: AsyncSession, tournament_id: int) -> Sequence[OfficialVodSessionRow]:
+        """The official channels' sessions of ``tournament_id`` with an alive VOD, oldest first."""
+        row, aired = self.model, models.CastMatch
+        with_scenes = sa.exists().where(
+            # The workspace, not the tournament: one channel may carry two of its tournaments in an evening.
+            aired.workspace_id
+            == sa.select(models.Tournament.workspace_id).where(models.Tournament.id == tournament_id).scalar_subquery(),
+            aired.started_at <= row.last_seen_at,
+            aired.started_at + ON_AIR_LIMIT >= row.started_at,
+            sa.or_(
+                aired.ended_at >= row.started_at,
+                # Nobody has to take the last match off air: a row left open says nothing about later tournaments.
+                sa.and_(aired.ended_at.is_(None), aired.tournament_id == tournament_id),
+            ),
+        )
+        stmt = (
+            sa.select(row.channel, row.vod_id, row.started_at, row.last_seen_at, with_scenes)
+            .where(
+                row.tournament_id == tournament_id,
+                row.user_id.is_(None),
+                row.vod_id.isnot(None),
+                row.vod_gone_at.is_(None),
+            )
+            .order_by(row.started_at, row.id)
+        )
+        return [OfficialVodSessionRow(*values) for values in (await session.execute(stmt)).all()]
 
 
 class StreamChronologyRepository:
@@ -255,6 +329,28 @@ class StreamChronologyRepository:
             sa.select(models.Tournament.pov_stream_delay_s).where(models.Tournament.id == tournament_id)
         )
         return int(delay or 0)
+
+    async def series(self, session: AsyncSession, encounter_id: int) -> ChronologySeriesRow:
+        encounter = models.Encounter
+        stmt = sa.select(
+            encounter.id, encounter.name, encounter.started_at, encounter.ended_at, encounter.confirmed_at
+        ).where(encounter.id == encounter_id)
+        return ChronologySeriesRow(*(await session.execute(stmt)).one())
+
+    async def on_air(self, session: AsyncSession, encounter_id: int) -> Sequence[ChronologyOnAirRow]:
+        """Every stretch the encounter was on air, oldest first."""
+        row = models.CastMatch
+        stmt = (
+            sa.select(row.started_at, row.ended_at, row.broadcast_started_at)
+            .where(row.encounter_id == encounter_id)
+            .order_by(row.started_at, row.id)
+        )
+        return [ChronologyOnAirRow(*values) for values in (await session.execute(stmt)).all()]
+
+    async def moments(self, session: AsyncSession, encounter_id: int) -> Sequence[ChronologyMomentRow]:
+        row = models.CastMoment
+        stmt = sa.select(row.at, row.player, row.kills).where(row.encounter_id == encounter_id).order_by(row.at, row.id)
+        return [ChronologyMomentRow(*values) for values in (await session.execute(stmt)).all()]
 
     async def team_encounters(
         self,

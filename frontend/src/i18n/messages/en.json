@@ -4704,6 +4704,13 @@
     "grandFinal": "Grand Final",
     "thirdPlace": "Third place",
     "grandFinalReset": "Grand Final Reset",
+    "spoken": {
+      "upperRound": "Upper bracket, round {n}",
+      "upperSemifinal": "Upper bracket semifinal",
+      "upperFinal": "Upper bracket final",
+      "lowerRound": "Lower bracket, round {n}",
+      "lowerFinal": "Lower bracket final"
+    },
     "viewMatch": "View match",
     "pregameRoom": "Open pre-game room",
     "viewRosters": "Team rosters",
@@ -5351,9 +5358,26 @@
       "cancelledNotice": "{phase} — cancelled by the organizer.",
       "air": {
         "onAir": "This match is on air",
-        "yours": "Your match will be on air",
-        "wait": "Wait for the caster in the lobby, then start the map",
-        "next": "This match goes on air next",
+        "nextOnAir": "This match goes on air next",
+        "waiting": "Waiting for the caster, don't start the map",
+        "joined": "The caster is in the lobby, you can start",
+        "released": "Start without the caster",
+        "hosts": {
+          "waiting": "The caster makes the lobby, wait for an invitation",
+          "joined": "The caster has made the lobby, join it",
+          "released": "Start without the caster and make the lobby yourselves"
+        },
+        "logs": "Did you make the lobby? Connect your log folder, and the score on air will update by itself. The log is uploaded after the map.",
+        "connectLogs": "Connect the folder",
+        "logsOff": "Did you make the lobby? Turn on automatic upload, and the log is uploaded after the map.",
+        "turnOnLogs": "Turn on automatic upload",
+        "logsAccess": "The browser needs access to your log folder again. Without it the score on air will not update.",
+        "grantLogs": "Allow access",
+        "invite": "Invite them to the lobby: <strong>{tag}</strong>",
+        "watch": "We'll tell you here as soon as they join the lobby.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Couldn't copy. Select the BattleTag and copy it by hand.",
         "community": "{name} broadcast"
       },
       "captain": {
@@ -7370,17 +7394,27 @@
       "registrations": "{count, plural, one {# entry} other {# entries}}"
     },
     "search": {
-      "searching": "Searching players…",
-      "empty": "No players found."
+      "placeholderTenant": "Nickname, tournament or team",
+      "searching": "Searching…",
+      "found": "{count, plural, =0 {Nothing found for “{query}”} one {# result} other {# results}}",
+      "failed": "Search failed",
+      "similar": "No exact match, similar players",
+      "teams": "Teams",
+      "via": "<handle></handle> on {provider}",
+      "allPlayers": "{count, plural, one {All # player} other {All # players}}",
+      "allTournaments": "{count, plural, one {All # tournament} other {All # tournaments}}",
+      "latest": "Latest tournaments",
+      "forget": "Clear",
+      "clear": "Clear the query"
     },
     "label": "Site navigation",
     "app": {
       "home": "Home",
       "search": "Search",
-      "searchPlaceholder": "Players, tournaments, pages",
+      "searchPlaceholder": "Nickname, tournament, team or community",
       "more": "More",
       "sections": "Pages",
-      "recent": "Recent players",
+      "recent": "Recent",
       "favorites": "Favourites",
       "back": "Back to {section}",
       "mine": "My matches",
@@ -8978,6 +9012,12 @@
       "open": "Open on Twitch from {time}: {chapter}",
       "watchVod": "Watch on Twitch: {name}’s broadcast",
       "playerLabel": "Past broadcast · {name}"
+    },
+    "recording": {
+      "heading": "Broadcast recording",
+      "air": "Match on air",
+      "moment": "Highlight",
+      "kills": "Highlight: {count, plural, one {# kill} other {# kills}}, {player}"
     },
     "moments": {
       "title": "Best moments",
@@ -16501,7 +16541,9 @@
       "match": "Match",
       "rosters": "Rosters",
       "bans": "Maps and bans",
+      "result": "Results",
       "bracket": "Bracket",
+      "draft": "Draft",
       "pause": "Break"
     },
     "render": {
@@ -16515,6 +16557,9 @@
       "turn": "{action, select, hero_ban {{team} is banning a hero} hero_pick {{team} is picking a hero} hero_protect {{team} is protecting a hero} map_ban {{team} is banning a map} map_pick {{team} is picking a map} side {{team} is picking a side} other {{team} is choosing}}",
       "turnBoth": "{action, select, hero_ban {Both teams are banning heroes} hero_pick {Both teams are picking heroes} hero_protect {Both teams are protecting heroes} map_ban {Both teams are banning maps} map_pick {Both teams are picking maps} other {Both teams are choosing}}",
       "last": "{action, select, ban {{team}: banned {item}} pick {{team}: picked {item}} other {{team}: protected {item}}}",
+      "plate": {
+        "kills": "{count, plural, one {# kill} other {# kills}} in {seconds, plural, one {# second} other {# seconds}}"
+      },
       "table": {
         "team": "Team",
         "record": "W–D–L",
@@ -16523,6 +16568,37 @@
       "sample": {
         "tournament": "Sample tournament",
         "stage": "Playoffs"
+      },
+      "draft": {
+        "title": "Round {round}, pick {pick} of {picks}",
+        "list": "Latest picks",
+        "by": "{team} picks",
+        "first": "First pick: {team}",
+        "to": "to {team}",
+        "roleRank": "{role}, rank {rank}",
+        "rank": "Rank {rank}",
+        "titles": "{count, plural, one {# title} other {# titles}}",
+        "mvp": "{count, plural, one {# map MVP} other {# map MVPs}}",
+        "wins": "{won, plural, one {# win} other {# wins}} on {maps, plural, one {# map} other {# maps}}",
+        "waiting": "The draft starts soon",
+        "picking": "Now picking: {team}",
+        "paused": "The draft is paused",
+        "done": "The draft is over",
+        "sampleRole": "{role, select, tank {Tank} damage {Damage} support {Support} other {}}"
+      },
+      "result": {
+        "series": "Series",
+        "champion": "{tournament} champion",
+        "draw": "draw",
+        "mvp": "Map MVP",
+        "columns": {
+          "eliminations": "Eliminations",
+          "deaths": "Deaths",
+          "damage": "Damage",
+          "healing": "Healing"
+        },
+        "number": "{value, number}",
+        "did": "{stat, select, eliminations {{value, plural, one {# elimination} other {# eliminations}}} deaths {{value, plural, one {# death} other {# deaths}}} damage {{value, number} damage} other {{value, number} healing}}"
       },
       "placeholders": {
         "tournament": "Tournament name",
@@ -16549,7 +16625,19 @@
         "next_up": "What is next: round and format",
         "next_team_a": "Next match: left team",
         "next_team_b": "Next match: right team",
-        "next_round": "Next match: round"
+        "next_round": "Next match: round",
+        "winner": "Winner",
+        "result_title": "What has just ended: a map or the series",
+        "result_score": "Final score",
+        "draft_title": "Draft: round and pick",
+        "draft_by": "Draft: who took the player",
+        "draft_player": "Draft: the player",
+        "draft_role": "Draft: the player's role and rank",
+        "draft_fact": "Draft: a fact about the player",
+        "draft_turn": "Draft: who picks",
+        "draft_time": "Draft: time to pick",
+        "draft_first": "Draft: who picks first",
+        "draft_list": "Draft: heading of the picks"
       }
     },
     "strip": {
@@ -16589,8 +16677,84 @@
         "failed": "That did not work. Try again",
         "cast_no_tournament": "Choose a tournament first.",
         "cast_match_not_ready": "Both teams of this match are not known yet. Choose another one.",
-        "cast_match_changed": "Another match is on air now. Check the score and press again.",
+        "cast_match_changed": "The broadcast has changed. Check what is on air now and press again if you still need to.",
         "cast_tournament_hidden": "This tournament is hidden, so it can't go on air. Make it public or choose another one."
+      },
+      "facts": {
+        "title": "What to talk about",
+        "air": "Show",
+        "airFor": "Show: {title}",
+        "remove": "Remove",
+        "removeFor": "Remove: {title}",
+        "own": "Your own text",
+        "ownExample": "Technical break, five minutes",
+        "onScreen": "On screen: {title}",
+        "streak": "{name}, {count, plural, one {# kill} other {# kills}} in a row",
+        "meeting": "{name} won their last meeting {score}",
+        "meetingDraw": "Their last meeting was a {score} draw",
+        "flawless": "{name} have not lost a map",
+        "flawlessDetail": "{maps, plural, one {# map} other {# maps}} won in {matches, plural, one {# match} other {# matches}} of this tournament",
+        "lower": "{name} reached the final through the lower bracket",
+        "lowerDetail": "Lower bracket wins: {count}",
+        "distance": "{name}: last match went to the final map",
+        "distanceDetail": "{score} against {name}",
+        "career": "Over {count, plural, one {# {community} tournament} other {# {community} tournaments}}",
+        "titles": "{name}: {count, plural, one {# {community} tournament win} other {# {community} tournament wins}}",
+        "titlesDetail": "Tournaments played: {count}",
+        "mvp": "{name}: map MVP {count, plural, one {# time} other {# times}}",
+        "goodHero": "{name} on {hero}: {wins, plural, one {# win} other {# wins}} on {maps, plural, one {# map} other {# maps}}",
+        "badHero": "{name} on {hero}: {wins, plural, =0 {no wins} one {# win} other {# wins}} on {maps, plural, one {# map} other {# maps}} so far",
+        "first": "{name}: first {community} tournament",
+        "firstDetail": "Plays for {name}",
+        "firstFinal": "And already in the final"
+      },
+      "lobby": {
+        "title": "The teams are waiting for you in the lobby",
+        "left": "They start without you in {time}",
+        "join": "I'm in the lobby",
+        "release": "Let them start without me",
+        "joined": "The teams know you are in the lobby",
+        "released": "The teams start without you",
+        "undo": "Undo",
+        "invited": "The teams will invite {tag}",
+        "noTag": "The teams don't know whom to invite",
+        "change": "Change",
+        "changeTag": "Change whom they invite",
+        "add": "Add",
+        "addTag": "Add whom to invite",
+        "tagLabel": "BattleTag of whoever joins the lobby",
+        "save": "Save",
+        "hosts": {
+          "switch": "I make the lobby",
+          "title": "The teams are waiting for your lobby invitation",
+          "join": "The lobby is ready",
+          "joined": "The teams know the lobby is ready",
+          "released": "The teams make the lobby without you",
+          "noTag": "No BattleTag",
+          "later": "The players appear here once the match is on air."
+        }
+      },
+      "live": {
+        "title": "Game log",
+        "unsupported": "Only Chrome and Edge can read the log. Open this panel there.",
+        "connect": "Connect your log folder. The score and the kill streaks will go on air by themselves, and the log will be uploaded after the map.",
+        "turnOn": "Read the logs in {folder}",
+        "noLog": "Waiting for the map to start.",
+        "otherTab": "Another tab of this site is reading the logs. If the score does not update, close that tab.",
+        "map": {
+          "waiting": "Following {map}.",
+          "uploading": "{map} is over, uploading the log.",
+          "uploaded": "The log of {map} is uploaded.",
+          "rejected": "The site did not accept the log of {map}. Ask an organizer to upload it.",
+          "failed": "The log of {map} was not sent. Check your connection, we will try again."
+        },
+        "log": {
+          "waiting": "Following the map.",
+          "uploading": "The map is over, uploading the log.",
+          "uploaded": "The log is uploaded.",
+          "rejected": "The site did not accept the log. Ask an organizer to upload it.",
+          "failed": "The log was not sent. Check your connection, we will try again."
+        }
       },
       "picker": {
         "tournament": "Tournament",
@@ -16622,7 +16786,7 @@
           "upcoming": "The teams have been told. The match has not started",
           "waitingBoth": "The teams have been told but are not ready yet",
           "waiting": "The teams have been told. Waiting for {team} to get ready",
-          "ready": "Both teams have been told and are waiting for you in the lobby",
+          "ready": "Both teams have been told and are ready",
           "maps": "Both teams are ready and picking maps",
           "bans": "Both teams are ready, bans for map {map} are on",
           "playing": "The match is on, map {map} is being played",
@@ -16641,6 +16805,73 @@
         "swap": "Swap sides",
         "end": "End the match",
         "undo": "Undo"
+      },
+      "step": {
+        "next": "Next match. {facts}",
+        "other": "Choose another match",
+        "offer": {
+          "upcoming": "The match has not started. Tell the teams, so they wait for you.",
+          "waitingBoth": "The teams are not ready yet. Tell them, so they wait for you.",
+          "waiting": "Waiting for {team} to get ready. Tell the teams, so they wait for you.",
+          "ready": "Both teams are ready.",
+          "maps": "Both teams are ready and picking maps.",
+          "bans": "The match is on, bans for map {map}.",
+          "playing": "The match is on, map {map} is being played.",
+          "disputed": "The match is on, the teams dispute a map score.",
+          "score": "The match is on, the score is {score}.",
+          "done": "The match is already over, {score}."
+        },
+        "unseen": "{team} has not been on stream today.",
+        "unseenBoth": "These teams have not been on stream today.",
+        "warned": {
+          "upcoming": "The teams have been told. Waiting for the match to start.",
+          "waitingBoth": "The teams have been told. Waiting for them to get ready.",
+          "waiting": "The teams have been told. Waiting for {team} to get ready."
+        },
+        "none": {
+          "shown": "Every match with both teams known has already been on air. Choose one from the list.",
+          "unknown": "No match has both teams known yet."
+        },
+        "before": {
+          "upcoming": "The match starts soon.",
+          "waitingBoth": "Waiting for the teams to get ready.",
+          "waiting": "Waiting for {team} to get ready."
+        },
+        "choosing": {
+          "map": "The captains are picking maps.",
+          "hero": "The captains are banning heroes."
+        },
+        "playing": "Map {map} is being played.",
+        "disputed": "The teams dispute the score of map {map}.",
+        "mapWon": "{team} won map {map}.",
+        "mapDrawn": "Map {map} ended in a draw.",
+        "awaitBans": "The results are on screen. Waiting for the bans for map {map}.",
+        "waitBans": "Waiting for the bans for map {map}.",
+        "backToGame": "Go back to the game when map {map} starts.",
+        "won": "{team} won the series.",
+        "drawn": "The series ended in a draw.",
+        "thenBracket": "The bracket comes after the results.",
+        "mayEnd": "You can end the match.",
+        "byHand": "Show the results and the bracket in OBS, then end the match.",
+        "onScreen": "The right scene is already on screen.",
+        "action": {
+          "onAirRosters": "Put on air and show the rosters",
+          "onAir": "Put on air",
+          "warn": "Tell the teams",
+          "rosters": "Show the rosters",
+          "bans": "Show maps and bans",
+          "match": "Show the game",
+          "mapResult": "Show the map results",
+          "result": "Show the results",
+          "bracket": "Show the bracket",
+          "endPause": "End the match and go to a break",
+          "endTimer": "End the match and start the break timer"
+        }
+      },
+      "moment": {
+        "action": "Save the moment",
+        "saved": "Moment saved",
+        "noReplay": "OBS will not save the replay: turn on its replay buffer."
       },
       "scene": {
         "title": "Scene in OBS",
@@ -16662,7 +16893,7 @@
         "copyFailed": "Could not copy. Select the text and copy it by hand.",
         "file": {
           "title": "Download the scene file",
-          "text": "It holds the five broadcast scenes. If this panel is open inside OBS, download the file in a regular browser.",
+          "text": "It holds all the broadcast scenes. If this panel is open inside OBS, download the file in a regular browser.",
           "action": "Download the scene file"
         },
         "import": {
@@ -16797,7 +17028,22 @@
         "sponsors": "Sponsors",
         "timer": "Break timer",
         "next_match": "Next match",
-        "shape": "Plate"
+        "shape": "Plate",
+        "winner": "Winner",
+        "result_title": "What has ended",
+        "result_score": "Final score",
+        "result": "Players table",
+        "mvp": "Best player",
+        "result_map": "Played map",
+        "draft_title": "Draft round and pick",
+        "draft_player": "Drafted player",
+        "draft_turn": "Who picks",
+        "draft_timer": "Time to pick",
+        "picks": "Latest picks",
+        "pick_hero_1": "Player’s hero 1",
+        "pick_hero_2": "Player’s hero 2",
+        "pick_role": "Role icon",
+        "banner": "Pop-up banner"
       },
       "parts": {
         "tournament": "Tournament name",
@@ -16824,7 +17070,19 @@
         "next_up": "Next: round",
         "next_team_a": "Next: left",
         "next_team_b": "Next: right",
-        "next_round": "Following round"
+        "next_round": "Following round",
+        "winner": "Winner",
+        "result_title": "What has ended",
+        "result_score": "Final score",
+        "draft_title": "Draft round and pick",
+        "draft_by": "Who took the player",
+        "draft_player": "Drafted player",
+        "draft_role": "Role and rank",
+        "draft_fact": "Player fact",
+        "draft_turn": "Who picks",
+        "draft_time": "Time to pick",
+        "draft_first": "Who picks first",
+        "draft_list": "Picks heading"
       },
       "text": "Text",
       "file": "File"
@@ -16874,7 +17132,9 @@
         "teams": "Teams",
         "match": "Match",
         "tournament": "Tournament",
-        "other": "Break and backdrop"
+        "other": "Break and plates",
+        "result": "Results",
+        "draft": "Draft"
       },
       "layers": {
         "title": "Layers",
@@ -16891,6 +17151,12 @@
         "hudNote": "Grey blocks show where the game draws player cards",
         "size": "{width}×{height}, scale {scale}%"
       },
+      "plate": {
+        "title": "{team}: 5 wins in a row",
+        "team": "Team",
+        "detail": "Their last loss was in round one",
+        "note": "Viewers see this banner only for a few seconds"
+      },
       "preview": {
         "title": "Match to check with",
         "picked": "Match: {match}",
@@ -16906,11 +17172,23 @@
         "hud": "Game interface",
         "failed": "This match did not load, the platform’s example is shown instead.",
         "retry": "Try again",
+        "lacking": "This match has none, so the example is shown.",
+        "phaseTitle": {
+          "bracket": "What the match is doing",
+          "result": "What has ended",
+          "draft": "How far the draft is"
+        },
         "phase": {
-          "title": "What the match is doing",
           "onAir": "On air",
           "next": "Next match",
-          "none": "No match"
+          "none": "No match",
+          "map": "Map with players",
+          "mapOnly": "Map without a log",
+          "series": "Series",
+          "champion": "Champion",
+          "pick": "A pick",
+          "waiting": "Before the start",
+          "done": "Finished"
         }
       },
       "scene": {
@@ -16920,16 +17198,19 @@
         "none": "See-through, the game shows",
         "color": "Colour",
         "colors": "Style colours",
-        "colorsHint": "Every shade is made of these, on all five scenes at once.",
+        "colorsHint": "Every shade is made of these, on all scenes at once.",
         "autoSide": "From the captain’s hero",
         "autoEvent": "From the community’s colour",
-        "own": "Own"
+        "own": "Own",
+        "motion": "Motion",
+        "motionHint": "Scores, maps and rosters change smoothly instead of jumping."
       },
       "color": {
         "owner": {
           "a": "Left side",
           "b": "Right side",
-          "event": "Event"
+          "event": "Event",
+          "focus": "Winner or drafting team"
         },
         "shade": {
           "main": "bright",
@@ -16972,6 +17253,10 @@
         "flip": "Mirror",
         "side": "Side",
         "gap": "Gap",
+        "rows": "Rows",
+        "row": "Row colour",
+        "plate": "Plate colour",
+        "autoColor": "The text turns dark or white by itself to stay readable.",
         "leanItems": "Slanted",
         "strike": "Strike colour",
         "captain": "Captain colour",
@@ -16999,6 +17284,10 @@
         "fade": "Soft edge",
         "fadeSize": "How far, %",
         "tooLong": "It will not fit: a text holds at most {max} characters."
+      },
+      "plateFill": {
+        "team": "Team colour",
+        "own": "Own colour"
       },
       "imageFit": {
         "cover": "Fill the frame",

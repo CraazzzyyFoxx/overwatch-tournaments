@@ -1,7 +1,9 @@
 import { apiFetch } from "@/lib/api/fetch";
+import { completeDocument } from "@/lib/cast/template";
 import type {
   CastAsset,
   CastControl,
+  CastLiveReport,
   CastObsReport,
   CastState,
   CastStyle,
@@ -9,10 +11,19 @@ import type {
   CastStyleSummary,
   CastTournamentStyle,
   CastTournamentStyleWrite,
-  CastUpdate
+  CastUpdate,
+  StoredCastStyleDocument
 } from "@/types/cast.types";
 
 const base = (workspaceId: number) => `/api/v1/streams/cast/${workspaceId}`;
+
+type StoredCastStyle = Omit<CastStyle, "document"> & { document: StoredCastStyleDocument };
+
+/** A style with the scenes it was saved without; `null` stays `null`. */
+async function readStyle<T extends CastStyle | null = CastStyle>(response: Response): Promise<T> {
+  const style = (await response.json()) as StoredCastStyle | null;
+  return (style && { ...style, document: completeDocument(style.document) }) as T;
+}
 
 /** A community's broadcast (`rpc.stream.cast_*`). The path names the workspace, so no call injects one. */
 const castService = {
@@ -29,12 +40,33 @@ const castService = {
     return apiFetch(`${base(workspaceId)}/style`, {
       query: { tournament_id: tournamentId },
       skipWorkspace: true
-    }).then((response) => response.json());
+    }).then(readStyle<CastStyle | null>);
   },
 
   /** A scene page tells the panel what it sees in its OBS. Public. */
   async reportObs(workspaceId: number, report: CastObsReport): Promise<void> {
     await apiFetch(`${base(workspaceId)}/obs`, { method: "POST", body: report, skipWorkspace: true });
+  },
+
+  /** Whom to invite to the game lobby. For the players of a match on air or next; 403 for anyone else. */
+  async getInvite(workspaceId: number, encounterId: number): Promise<{ invite_tag: string | null }> {
+    return apiFetch(`${base(workspaceId)}/matches/${encounterId}/invite`, { skipWorkspace: true }).then((response) =>
+      response.json()
+    );
+  },
+
+  /**
+   * The log of the map in play, told by whoever made the game lobby: a captain
+   * of the match on air, or the caster. 409 once another match is on air.
+   */
+  async reportLive(workspaceId: number, encounterId: number, report: CastLiveReport): Promise<void> {
+    await apiFetch(`${base(workspaceId)}/matches/${encounterId}/live`, {
+      method: "POST",
+      body: report,
+      skipWorkspace: true,
+      // The log is not read on until this one is answered.
+      signal: AbortSignal.timeout(10_000)
+    });
   },
 
   // ── the caster's panel: `cast.control` ──────────────────────────────────
@@ -58,9 +90,7 @@ const castService = {
   },
 
   async getStyle(workspaceId: number, styleId: number): Promise<CastStyle> {
-    return apiFetch(`${base(workspaceId)}/styles/${styleId}`, { skipWorkspace: true }).then((response) =>
-      response.json()
-    );
+    return apiFetch(`${base(workspaceId)}/styles/${styleId}`, { skipWorkspace: true }).then(readStyle);
   },
 
   async createStyle(
@@ -71,7 +101,7 @@ const castService = {
       method: "POST",
       body: style,
       skipWorkspace: true
-    }).then((response) => response.json());
+    }).then(readStyle);
   },
 
   /** `revision` is the one the edit started from; 409 when the stored style is newer. */
@@ -84,7 +114,7 @@ const castService = {
       method: "PUT",
       body: update,
       skipWorkspace: true
-    }).then((response) => response.json());
+    }).then(readStyle);
   },
 
   async deleteStyle(workspaceId: number, styleId: number): Promise<void> {

@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from "react";
 
-/** Keyframes of the cross-fade; `CastSceneView` declares them. */
-export const FADE_IN = "owt-cast-fade-in";
+import { FADE_IN } from "./motion";
+import { useCastRender } from "./render-context";
+
 const FADE_MS = 220;
 const RETRY_MS = 10_000;
 
@@ -26,8 +27,10 @@ export function Picture({
   /** Repaints the picture in one colour, keeping its light and shade. */
   tint?: string;
 }>) {
+  const { fades } = useCastRender();
   /** Bottom to top: what is shown, and what is fading in over it. */
   const [shown, setShown] = useState<string[]>([]);
+  if (!fades && shown.length > 1) setShown(shown.slice(-1));
 
   useEffect(() => {
     let live = true;

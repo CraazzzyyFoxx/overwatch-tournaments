@@ -1,13 +1,13 @@
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, text
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, String, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from shared.core import db
 
-__all__ = ("CastAsset", "CastMatch", "CastState", "CastStyle", "CastTournamentStyle")
+__all__ = ("CastAsset", "CastMatch", "CastMoment", "CastState", "CastStyle", "CastTournamentStyle")
 
 
 class CastState(db.TimeStampIntegerMixin):
@@ -20,7 +20,11 @@ class CastState(db.TimeStampIntegerMixin):
     """
 
     __tablename__ = "cast_state"
-    __table_args__ = ({"schema": "stream"},)
+    __table_args__ = (
+        CheckConstraint("lobby IN ('joined', 'released')", name="ck_stream_cast_state_lobby"),
+        CheckConstraint("next_lobby IN ('joined', 'released')", name="ck_stream_cast_state_next_lobby"),
+        {"schema": "stream"},
+    )
 
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id", ondelete="CASCADE"), unique=True)
     tournament_id: Mapped[int | None] = mapped_column(
@@ -46,6 +50,23 @@ class CastState(db.TimeStampIntegerMixin):
     #: ``{"<map position>": <tournament team id>}``: maps the caster scored before the captains confirmed them.
     #: Shown only until the official result of that map exists. JSONB does not track mutation: always reassign.
     marks: Mapped[dict[str, int]] = mapped_column(JSONB(), server_default=text("'{}'::jsonb"), default=dict)
+    #: What the caster told the teams of the match on air, and those of the next one: ``joined`` (he is in their game
+    #: lobby) or ``released`` (start without him). ``None``: they wait for him.
+    lobby: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    next_lobby: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    #: When the teams stop waiting by themselves; ``src.domain.cast`` says for which match.
+    wait_until: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True), nullable=True)
+    #: Whom the teams invite to the game lobby. Only the two rosters read it: never part of the public state.
+    invite_tag: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    #: The caster makes the game lobby himself and invites the teams. The game writes its log only on the PC of
+    #: whoever made the lobby, so this also says whose browser can follow the map.
+    caster_hosts: Mapped[bool] = mapped_column(Boolean(), server_default="false", default=False)
+    #: The plate over the scenes (``CastBannerRead``), on screen until its own ``until``; ``None`` once taken off.
+    banner: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    #: ``{"<log file>": <map position>}`` of the match on air: a log reported twice is still the same map.
+    live_logs: Mapped[dict[str, int]] = mapped_column(JSONB(), server_default=text("'{}'::jsonb"), default=dict)
+    #: Bumped by every moment: tells the scene pages to have OBS save its replay buffer.
+    replay_command: Mapped[int] = mapped_column(Integer(), server_default="0", default=0)
     revision: Mapped[int] = mapped_column(Integer(), server_default="0", default=0)
 
 
@@ -70,10 +91,34 @@ class CastMatch(db.TimeStampIntegerMixin):
     encounter_id: Mapped[int] = mapped_column(ForeignKey("encounter.encounter.id", ondelete="CASCADE"), index=True)
     started_at: Mapped[datetime] = mapped_column(db.DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True), nullable=True)
+    #: When OBS went live, as its scene pages told: the zero of a recording nobody polls (YouTube).
+    broadcast_started_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True), nullable=True)
+
+
+class CastMoment(db.TimeStampIntegerMixin):
+    """A second worth watching again: the caster pressed the button, or the log told of a kill streak."""
+
+    __tablename__ = "cast_moment"
+    __table_args__ = (
+        CheckConstraint("kind IN ('caster', 'kills')", name="ck_stream_cast_moment_kind"),
+        UniqueConstraint("encounter_id", "streak", name="uq_stream_cast_moment_streak"),
+        Index("ix_stream_cast_moment_encounter_at", "encounter_id", "at"),
+        {"schema": "stream"},
+    )
+
+    workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id", ondelete="CASCADE"), index=True)
+    encounter_id: Mapped[int] = mapped_column(ForeignKey("encounter.encounter.id", ondelete="CASCADE"))
+    at: Mapped[datetime] = mapped_column(db.DateTime(timezone=True))
+    kind: Mapped[str] = mapped_column(String(8))
+    #: The player of a kill streak, and how many he killed.
+    player: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    kills: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+    #: Which streak it is (``src.domain.cast_live.streak_key``): told again, or grown, it is still the same moment.
+    streak: Mapped[str | None] = mapped_column(String(200), nullable=True)
 
 
 class CastStyle(db.TimeStampIntegerMixin):
-    """A community's own look for all five scenes, drawn in the editor.
+    """A community's own look for all the scenes, drawn in the editor.
 
     ``document`` is a ``CastStyleDocument`` (stream-service ``schemas/cast_style.py``),
     validated on write and stored whole. The platform's default look is not a

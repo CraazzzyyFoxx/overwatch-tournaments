@@ -29,10 +29,12 @@ is in the release notes, so a `feat` commit alone does not move the minor.
 
 - **Major** — a new era of the platform or a change that breaks how people use it (`v2.0.0`: four
   games).
-- **Minor** — a release that gets a [`/changelog`](./frontend/src/lib/changelog/releases.ts) entry:
-  a feature announced to players or organizers. Bump the minor and write the entry (`RELEASES` plus
-  `_content/{ru,en}/<version>.mdx`) together; a minor without an entry is a patch.
-- **Patch** — every other release, small `feat`s included.
+- **Minor** — a big feature only: something players or organizers could not do at all before. It is
+  announced with a [`/changelog`](./frontend/src/lib/changelog/releases.ts) entry: bump the minor and
+  write the entry (`RELEASES` plus `_content/{ru,en}/<version>.mdx`) together.
+- **Patch** — every other release. Quality-of-life work is a patch however many `feat`s it takes and
+  however visible it is (a search that also finds tournaments and teams), and gets no entry. In doubt,
+  it is a patch.
 
 ## Commit messages
 

@@ -5,6 +5,7 @@ Written only by stream-service. The tournament and encounter lookups are read-on
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from datetime import datetime
 from typing import NamedTuple
 
@@ -14,10 +15,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums
+from shared.core.social import SocialProvider
 from shared.repository.base import BaseRepository
 from shared.services.tournament.visibility import visible_tournaments_predicate
 
-__all__ = ("CastEncounterRow", "CastPicksRow", "CastRepository", "CastSeatRow", "CastTournamentRow")
+__all__ = (
+    "CastAccountRow",
+    "CastEncounterRow",
+    "CastGameRow",
+    "CastPicksRow",
+    "CastPlayerRow",
+    "CastRepository",
+    "CastSeatRow",
+    "CastTournamentRow",
+)
 
 
 class CastTournamentRow(NamedTuple):
@@ -36,10 +47,36 @@ class CastSeatRow(NamedTuple):
 class CastEncounterRow(NamedTuple):
     #: ``None`` for a mix's encounter, which no tournament owns.
     tournament_id: int | None
+    discipline: str
     slot_count: int
+    best_of: int
     status: enums.EncounterStatus
     #: Active seats in slot order.
     seats: list[CastSeatRow]
+
+
+class CastGameRow(NamedTuple):
+    position: int
+    map_id: int | None
+    #: The official result of this map exists.
+    confirmed: bool
+
+
+class CastAccountRow(NamedTuple):
+    username: str
+    is_primary: bool
+    is_verified: bool
+
+
+class CastPlayerRow(NamedTuple):
+    team_id: int
+    user_id: int
+    #: The name in the tournament.
+    name: str
+    #: A substitute plays instead of him.
+    replaced: bool
+    #: Linked Battle.net accounts, the primary one first, then the verified ones.
+    accounts: list[CastAccountRow]
 
 
 class CastPicksRow(NamedTuple):
@@ -108,7 +145,9 @@ class CastRepository(BaseRepository[models.CastState]):
             await session.execute(
                 sa.select(
                     models.Encounter.tournament_id,
+                    models.Encounter.discipline,
                     models.Encounter.slot_count,
+                    models.Encounter.best_of,
                     models.Encounter.status,
                     seat.id.label("seat_id"),
                     seat.team_id,
@@ -126,10 +165,69 @@ class CastRepository(BaseRepository[models.CastState]):
             return None
         return CastEncounterRow(
             tournament_id=rows[0].tournament_id,
+            discipline=rows[0].discipline,
             slot_count=rows[0].slot_count,
+            best_of=rows[0].best_of,
             status=rows[0].status,
             seats=[CastSeatRow(row.team_id, row.name) for row in rows if row.seat_id is not None],
         )
+
+    async def games(self, session: AsyncSession, encounter_id: int) -> list[CastGameRow]:
+        """The maps of a match in series order, without the cancelled ones."""
+        game, state = models.EncounterGame, enums.EncounterGameState
+        rows = await session.execute(
+            sa.select(game.position, game.map_id, game.state == state.CONFIRMED)
+            .where(game.encounter_id == encounter_id, game.state != state.CANCELLED)
+            .order_by(game.position)
+        )
+        return [CastGameRow(*row) for row in rows]
+
+    async def players(self, session: AsyncSession, team_ids: Collection[int]) -> list[CastPlayerRow]:
+        """Everybody on these teams' rosters, whoever was replaced included."""
+        player, account = models.Player, models.SocialAccount
+        substitute = sa.orm.aliased(player)
+        rows = (
+            await session.execute(
+                sa.select(
+                    player.team_id,
+                    models.WorkspaceMember.player_id.label("user_id"),
+                    player.name,
+                    sa.exists()
+                    .where(substitute.related_player_id == player.id, substitute.is_substitution.is_(True))
+                    .label("replaced"),
+                )
+                .join(models.WorkspaceMember, models.WorkspaceMember.id == player.workspace_member_id)
+                .where(player.team_id.in_(team_ids))
+                .order_by(player.id)
+            )
+        ).all()
+        linked = await session.execute(
+            sa.select(account.user_id, account.username, account.is_primary, account.is_verified)
+            .where(account.user_id.in_({row.user_id for row in rows}), account.provider == SocialProvider.BATTLENET)
+            .order_by(account.is_primary.desc(), account.is_verified.desc(), account.id)
+        )
+        accounts: dict[int, list[CastAccountRow]] = {}
+        for user_id, *columns in linked:
+            accounts.setdefault(user_id, []).append(CastAccountRow(*columns))
+        return [CastPlayerRow(*row, accounts=accounts.get(row.user_id, [])) for row in rows]
+
+    async def catalog_ids(self, session: AsyncSession, *, discipline: str, kind: str, name: str) -> list[int]:
+        """The heroes or maps a match log calls ``name``: the one of that name, else those with that alias."""
+        entity = models.CatalogEntity
+        named = entity.name == name
+        rows = (
+            await session.execute(
+                sa.select(entity.id, named.label("named"))
+                .where(
+                    entity.discipline == discipline,
+                    entity.kind == kind,
+                    entity.active.is_(True),
+                    sa.or_(named, entity.aliases.contains([name])),
+                )
+                .order_by(entity.id)
+            )
+        ).all()
+        return [row.id for row in rows if row.named] or [row.id for row in rows]
 
     async def public_picks(self, session: AsyncSession, tournament_id: int) -> CastPicksRow | None:
         """The matches picked in the broadcast that shows this tournament.
@@ -155,6 +253,22 @@ class CastRepository(BaseRepository[models.CastState]):
         ).one_or_none()
         return None if row is None else CastPicksRow(*row)
 
+    async def battletag(self, session: AsyncSession, auth_user_id: int) -> str | None:
+        """The BattleTag linked to an account: the primary one, else a proven one."""
+        account = models.SocialAccount
+        return await session.scalar(
+            sa.select(account.username)
+            .join(models.User, models.User.id == account.user_id)
+            .where(
+                models.User.auth_user_id == auth_user_id,
+                account.provider == SocialProvider.BATTLENET,
+                # A handle typed by hand may be longer than a BattleTag can be; it must not fail the pick.
+                sa.func.length(account.username) <= models.CastState.invite_tag.type.length,
+            )
+            .order_by(account.is_primary.desc(), account.is_verified.desc(), account.id)
+            .limit(1)
+        )
+
     async def close_match(self, session: AsyncSession, workspace_id: int, *, at: datetime) -> None:
         await session.execute(
             sa.update(models.CastMatch)
@@ -163,11 +277,80 @@ class CastRepository(BaseRepository[models.CastState]):
         )
 
     async def open_match(
-        self, session: AsyncSession, workspace_id: int, *, tournament_id: int, encounter_id: int, at: datetime
+        self,
+        session: AsyncSession,
+        workspace_id: int,
+        *,
+        tournament_id: int,
+        encounter_id: int,
+        at: datetime,
+        broadcast_started_at: datetime | None,
     ) -> None:
         """Close the open one first: a workspace has one match on air (partial unique index)."""
         await session.execute(
             insert(models.CastMatch).values(
-                workspace_id=workspace_id, tournament_id=tournament_id, encounter_id=encounter_id, started_at=at
+                workspace_id=workspace_id,
+                tournament_id=tournament_id,
+                encounter_id=encounter_id,
+                started_at=at,
+                broadcast_started_at=broadcast_started_at,
             )
         )
+
+    async def start_broadcast(self, session: AsyncSession, workspace_id: int, *, at: datetime) -> None:
+        """OBS went live at ``at``: the match on air learns it unless it already knows of a broadcast."""
+        match = models.CastMatch
+        await session.execute(
+            sa.update(match)
+            .where(match.workspace_id == workspace_id, match.ended_at.is_(None), match.broadcast_started_at.is_(None))
+            .values(broadcast_started_at=at)
+        )
+
+    async def aired(self, session: AsyncSession, workspace_id: int, tournament_id: int) -> list[int]:
+        """The matches of a tournament this community has shown, by when each first went on air."""
+        match = models.CastMatch
+        rows = await session.scalars(
+            sa.select(match.encounter_id)
+            .where(match.workspace_id == workspace_id, match.tournament_id == tournament_id)
+            .group_by(match.encounter_id)
+            .order_by(sa.func.min(match.started_at), sa.func.min(match.id))
+        )
+        return list(rows)
+
+    async def add_moment(self, session: AsyncSession, workspace_id: int, *, encounter_id: int, at: datetime) -> None:
+        """The caster pressed the button."""
+        await session.execute(
+            insert(models.CastMoment).values(workspace_id=workspace_id, encounter_id=encounter_id, at=at, kind="caster")
+        )
+
+    async def keep_streak(
+        self,
+        session: AsyncSession,
+        workspace_id: int,
+        *,
+        encounter_id: int,
+        streak: str,
+        at: datetime,
+        player: str,
+        kills: int,
+    ) -> bool:
+        """Store a kill streak, or the kills it has grown by; ``False`` when it is told again and nothing is new."""
+        moment = models.CastMoment
+        told = insert(moment).values(
+            workspace_id=workspace_id,
+            encounter_id=encounter_id,
+            at=at,
+            kind="kills",
+            player=player,
+            kills=kills,
+            streak=streak,
+        )
+        return (
+            await session.scalar(
+                told.on_conflict_do_update(
+                    index_elements=[moment.encounter_id, moment.streak],
+                    set_={"kills": told.excluded.kills, "updated_at": sa.func.now()},
+                    where=told.excluded.kills > moment.kills,
+                ).returning(moment.id)
+            )
+        ) is not None

@@ -1,5 +1,6 @@
 import type { CastHero } from "@/lib/cast/series";
 
+import { DROP, move, useEntrance, WIPE } from "./motion";
 import { Picture } from "./Picture";
 import { LEAN, leanPath } from "./render-context";
 
@@ -30,6 +31,35 @@ function banGrid(count: number, box: { width: number; height: number; gap: numbe
     if (best === null || visible(grid) > visible(best)) best = grid;
   }
   return best!;
+}
+
+/** A new ban drops into its place, and then its strike is drawn. */
+function BanTile({
+  hero,
+  color,
+  style
+}: Readonly<{ hero: CastHero; color: string; style: { left: number; top: number; width: number; height: number; clipPath?: string } }>) {
+  const entering = useEntrance();
+  return (
+    <div
+      style={{
+        position: "absolute",
+        ...style,
+        background: "#15171e",
+        animation: entering ? move(DROP, 280) : undefined
+      }}
+    >
+      <Picture src={hero.imageUrl} position="50% 18%" filter="grayscale(1) contrast(1.05) brightness(0.78)" />
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: `linear-gradient(to bottom right, transparent 46.5%, ${color} 46.5%, ${color} 53.5%, transparent 53.5%)`,
+          animation: entering ? move(WIPE, 280, 280) : undefined
+        }}
+      />
+    </div>
+  );
 }
 
 /** Banned heroes, struck through, as large as the box allows. */
@@ -67,26 +97,17 @@ export function BanTiles({
   return (
     <>
       {heroes.map((hero, index) => (
-        <div
+        <BanTile
           key={`${hero.id}-${index}`}
+          hero={hero}
+          color={color}
           style={{
-            position: "absolute",
             ...place(index),
             width: tileWidth,
             height: tileHeight,
-            background: "#15171e",
             clipPath: leanPath(tileWidth, tileHeight, lean ? "both" : "none")
           }}
-        >
-          <Picture src={hero.imageUrl} position="50% 18%" filter="grayscale(1) contrast(1.05) brightness(0.78)" />
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: `linear-gradient(to bottom right, transparent 46.5%, ${color} 46.5%, ${color} 53.5%, transparent 53.5%)`
-            }}
-          />
-        </div>
+        />
       ))}
       {open ? (
         <svg

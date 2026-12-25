@@ -1,6 +1,9 @@
 import type { useTranslations } from "next-intl";
 
 import type { CastData } from "@/hooks/cast/useCastData";
+import { castClock } from "@/lib/cast/clock";
+import { DRAFT_PLACEHOLDERS, draftWords } from "@/lib/cast/draft";
+import { RESULT_PLACEHOLDERS, resultWords } from "@/lib/cast/result";
 import { shownCastGame } from "@/lib/cast/series";
 import type { CastSide } from "@/types/cast.types";
 
@@ -34,7 +37,9 @@ export const CAST_PLACEHOLDERS = [
   "next_up",
   "next_team_a",
   "next_team_b",
-  "next_round"
+  "next_round",
+  ...RESULT_PLACEHOLDERS,
+  ...DRAFT_PLACEHOLDERS
 ] as const;
 
 export type CastPlaceholder = (typeof CAST_PLACEHOLDERS)[number];
@@ -43,16 +48,10 @@ export type CastTranslator = ReturnType<typeof useTranslations<"cast.render">>;
 const TOKEN = /\{([a-z_]+)\}/g;
 
 /** Texts that count down: the only ones that need a clock. */
-export const hasCastTimer = (text: string) => /\{(timer|back_in|turn_time(_[ab])?)\}/.test(text);
+export const hasCastTimer = (text: string) => /\{(timer|back_in|turn_time(_[ab])?|draft_time)\}/.test(text);
 
 /** Texts whose digits change in place and must not make the line jump. */
-export const hasCastDigits = (text: string) => /\{(timer|turn_time(_[ab])?|score_[ab])\}/.test(text);
-
-/** `m:ss`, never below zero. */
-export function castClock(ms: number): string {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
+export const hasCastDigits = (text: string) => /\{(timer|turn_time(_[ab])?|score_[ab]|result_score|draft_time)\}/.test(text);
 
 /** "first to 3 wins"; an even series has no such number, so it is told in maps. */
 export const castFormat = (bestOf: number, t: CastTranslator) =>
@@ -92,7 +91,9 @@ export function castTextValues(data: CastData, t: CastTranslator, now: number): 
     next_up: next ? t("nextUp", { round: next.round, format: nextFormat! }) : "",
     next_team_a: next?.teams.a.name ?? "",
     next_team_b: next?.teams.b.name ?? "",
-    next_round: next?.round ?? ""
+    next_round: next?.round ?? "",
+    ...resultWords(data, t),
+    ...draftWords(data.draft, t, now)
   };
 }
 

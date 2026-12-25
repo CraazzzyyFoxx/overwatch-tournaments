@@ -21,12 +21,12 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/users",
   useSearchParams: () => new URLSearchParams(window.location.search),
-  useRouter: () => ({ push, replace: vi.fn(), refresh: vi.fn() })
+  useRouter: () => ({ push, replace, refresh: vi.fn() })
 }));
 vi.mock("@/hooks/useCurrentWorkspace", () => ({
   useCurrentWorkspaceId: () => 1,
@@ -124,6 +124,7 @@ beforeEach(() => {
   useWorkspaceStore.setState({ gameScope: "all" });
   fetchMock.mockClear();
   push.mockClear();
+  replace.mockClear();
   vi.stubGlobal("fetch", fetchMock);
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -145,6 +146,21 @@ it("reads every game: no discipline and no game-bound filter on the wire", async
   expect(query.has("discipline")).toBe(false);
   expect(query.has("role")).toBe(false);
   expect(query.has("divisions")).toBe(false);
+});
+
+it("takes a search that changes the address under the open page and writes nothing back", async () => {
+  await render();
+  window.history.replaceState(null, "", "/users?query=ana");
+  await render();
+  await act(async () => {
+    const { promise, resolve } = Promise.withResolvers<void>();
+    setTimeout(resolve, 350);
+    await promise;
+  });
+
+  expect(container.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe("ana");
+  expect(new URL(overviewReads().at(-1)!, "http://local").searchParams.get("query")).toBe("ana");
+  expect(replace).not.toHaveBeenCalled();
 });
 
 it("swaps the role chips and the division facet for the scope hint", async () => {

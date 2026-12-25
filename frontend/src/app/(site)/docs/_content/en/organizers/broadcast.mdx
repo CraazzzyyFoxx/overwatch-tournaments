@@ -2,17 +2,19 @@ A community can broadcast its tournament from OBS with ready-made scenes. The sc
 
 ## What you get
 
-Five scenes appear in OBS:
+Seven scenes appear in OBS:
 
 | Scene | What is on it |
 | --- | --- |
 | **Match** | The game, with the team names, the score, the maps of the series and the bans over it. |
 | **Rosters** | The players of both teams, their roles, ranks and heroes. |
 | **Maps and bans** | Every map of the match, the bans and whose turn it is. |
+| **Results** | Who won the map or the series, the best player and the statistics. |
 | **Bracket** | The tournament bracket, the same as on the site, with the match on air at the top. In groups and Swiss it is a table instead. |
+| **Draft** | Who has just been picked, the latest picks and whose turn is next. |
 | **Break** | A timer and the next match. |
 
-One panel controls the scenes. Open it inside OBS, in a browser or on a phone.
+One panel controls the scenes. It suggests which scene to show next. Open it inside OBS, in a browser or on a phone.
 
 You can change how the scenes look. If you do not, the platform's own scenes go on air.
 
@@ -39,7 +41,9 @@ To open the panel, go to the page of any tournament of the community and press *
 7. Wait about 20 seconds. **OBS is connected** appears at the top of the panel.
 8. Add your webcam and the commentators' names. These are ordinary OBS sources, put them over our scenes.
 
-Do not rename the scenes in OBS. The panel finds them by name: **Kacheli Match**, **Kacheli Rosters**, **Kacheli Maps and bans**, **Kacheli Bracket**, **Kacheli Break**.
+Do not rename the scenes in OBS. The panel finds them by name: **Kacheli Match**, **Kacheli Rosters**, **Kacheli Maps and bans**, **Kacheli Results**, **Kacheli Bracket**, **Kacheli Draft**, **Kacheli Break**.
+
+If you downloaded the scene file earlier and it has no **Results** and **Draft** scenes, download and import it again. The old scenes keep working too.
 
 ### The Overwatch interface
 
@@ -70,12 +74,33 @@ If you need only the score or only the bracket and not a whole scene, see “One
 ## Run a match
 
 1. **Choose the tournament.** A hidden tournament is not on the list.
-2. **Choose the next match.** Rounds where matches are being played or both teams are ready come first. A match can be chosen once both teams are known.
-3. **Wait for the teams.** The line under the match says what is going on in it.
-4. **Press “Put on air”.** The scenes show this match.
-5. **Switch scenes** with the **Match**, **Rosters**, **Maps and bans**, **Bracket** and **Break** buttons. Scenes never switch by themselves.
-6. **Score maps** with **+1 map** under the team that won.
-7. **Press “End the match”.** The **Match**, **Rosters** and **Maps and bans** scenes keep the last picture until you put another match on air or change the tournament.
+2. **Press the big button at the top.** The panel offers a match, and then every next step.
+3. **Join the game lobby and press “I'm in the lobby”.** Until then the teams wait for you and do not start the map.
+
+This is what the big button offers:
+
+| What is going on | What the button says |
+| --- | --- |
+| The teams are not ready yet | **Tell the teams** |
+| Both teams are ready | **Put on air and show the rosters** |
+| The captains choose maps or ban heroes | **Show maps and bans** |
+| A map has started | **Show the game** |
+| A map is over | **Show the map results** |
+| The series is over | **Show the results**, then **Show the bracket**, then **End the match and go to a break** |
+
+Scenes never switch by themselves: until you press, the screen stays as it was. If the right scene is already on, there is no button.
+
+You do not have to follow the hint. The buttons under **Scene in OBS** turn on any scene. **Choose another match** opens the list of matches. The panel first offers teams that have not been on air today.
+
+You can choose the next match in advance, while the current one is on. Open **Next match** in the panel.
+
+After you end the match, the **Match**, **Rosters**, **Maps and bans** and **Results** scenes keep the last picture until you put another match on air or change the tournament.
+
+### The “Results” scene
+
+After a map it shows the winner, the score of the map, the best player and the statistics of everyone. After a series it shows the score of the series and its best player. After the final it names the champion of the tournament.
+
+The statistics come from the log of the map. Until there is a log, the scene shows the winner and the score. Once the log is uploaded, the scene fills in by itself.
 
 ### The “Bracket” scene
 
@@ -89,15 +114,52 @@ In groups you see two tables side by side: the group of this match and the one n
 
 ### What the teams see
 
-When you choose the next match, the players of both teams get a notification. It says: “Wait for the caster in the lobby, then start the map”. The match room on the site says the same. The notification comes once per match, and only to players with an account on the site.
+When you choose the next match, the players of both teams get a notification that asks them to wait for you in the lobby. It comes once per match, and only to players with an account on the site.
+
+The match room on the site tells the players whether they can start:
+
+| What is going on | What the room says |
+| --- | --- |
+| The match is chosen as next, or already on air | “Waiting for the caster, don't start the map”, and the BattleTag to invite to the lobby. |
+| You pressed **I'm in the lobby** | “The caster is in the lobby, you can start”. |
+| You pressed **Let them start without me** | “Start without the caster”. |
+
+If you press nothing, the teams start without you after 10 minutes. The time runs from the moment you put the match on air. For the next match it runs only while nothing is on air: as long as you cast another match, the next teams wait.
+
+This is a request, not a lock: the site does not stop teams that start earlier.
+
+**Whom they invite.** The site fills in the BattleTag linked to your account. If someone else joins the lobby, press **Change** under **I'm in the lobby** and type their BattleTag. Only the players of this match see it.
 
 In the bracket the match is marked **next on air**, and then **on air**.
 
-You can choose the next match in advance, while the current one is on. Open **Next match** in the panel.
+### If you make the lobby
+
+1. Turn on **I make the lobby**. The teams are told “The caster makes the lobby, wait for an invitation”.
+2. The BattleTags of all players appear under the switch. Copy them and invite the players.
+3. Press **The lobby is ready**. The teams see “The caster has made the lobby, join it”.
+
+**No BattleTag** means that the player has not linked one to their profile. Ask the captain for it. Only people who can run the broadcast see these lists.
+
+### The game log during a map
+
+Overwatch writes the log of a map only on the computer of the person who made the lobby. The other players and the spectators do not have it. So the person who made the lobby connects the log folder:
+
+- **A team made the lobby.** Its captain opens the match room on the site and presses **Connect the folder**.
+- **You made the lobby.** Turn on **I make the lobby** and press **Select folder** under **Game log**.
+
+The page has to be open in Chrome or Edge, on the same computer that runs the game. Other browsers and the panel inside OBS cannot read the folder. Do not close the page during a map.
+
+What it gives you:
+
+- When the map ends, the score on air changes by itself. You do not need to press **+1 map**.
+- When a player kills three or more in a row, a banner with their name appears on screen for 8 seconds.
+- After the map the log is uploaded to the site by itself, and the **Results** scene shows the statistics.
+
+The log does not report a draw: it has no winner. A draw appears once the captains send the result.
 
 ### The score and “+1 map”
 
-**+1 map** changes the score on air at once. You do not have to wait for the captains to send the result.
+If the game log is not connected, score the maps yourself. **+1 map** under a team changes the score on air at once. You do not have to wait for the captains to send the result.
 
 When the result of the map becomes official, it replaces your mark. So the score on air always ends up the same as on the site. Your mark does not affect the bracket or the results.
 
@@ -106,6 +168,27 @@ If you made a mistake, press **Undo**. It takes back your last mark that no offi
 ### Sides
 
 If the teams stand the other way round in the game, press **Swap sides**. The teams change places on every scene.
+
+### What to talk about
+
+**What to talk about** lists up to six facts about the teams of the match: how their last meeting ended, who has won tournaments, on which hero a player wins. The site takes them from the results of your community's tournaments.
+
+Press **Show** next to a fact, and it appears on screen as a banner for 10 seconds. **Remove** takes it away sooner.
+
+**Your own text** is right below. Use it to tell viewers anything, for example about a technical break.
+
+### The “Save the moment” button
+
+Press **Save the moment** when something interesting has happened. Two things follow:
+
+- The moment appears in the broadcast recording on the page of the match.
+- OBS saves the last seconds to a video file, if its replay buffer is on.
+
+You turn the replay buffer on once: in OBS open **Settings → Output → Replay Buffer**. Before every broadcast press **Start Replay Buffer** in OBS.
+
+### Broadcast recording
+
+Add the community's channel to the links of the tournament. Then the page of every match you have shown gets a **Broadcast recording** block. It lists when the match went on air, when each map started, the kill streaks and your moments. On Twitch every line opens the recording at that second. For other platforms only the time is shown.
 
 ### Break
 
@@ -119,7 +202,7 @@ You can end the match and put another one on air during the break, the timer kee
 
 ## Make your own style
 
-A style sets the look of all five scenes. You can have as many styles as you like. The owner, the admins and anyone you gave this permission with a custom role can change them. A caster cannot.
+A style sets the look of all seven scenes. You can have as many styles as you like. The owner, the admins and anyone you gave this permission with a custom role can change them. A caster cannot.
 
 ### Create a style
 
@@ -133,11 +216,15 @@ The editor works only on a computer, in a window wider than 1100 pixels.
 ### Change the scenes
 
 - Switch scenes at the top.
-- On the left, **Add** offers **Picture**, **Video**, **Text** and **Data**. The site fills data in by itself: team names, the score, bans, rosters, the bracket, sponsors.
+- On the left, **Add** offers **Picture**, **Video**, **Text** and **Data**. The site fills data in by itself: team names, the score, bans, rosters, map results, the best player, the latest draft picks, the bracket, sponsors.
 - Move and resize layers with the mouse. Any layer can be hidden or deleted.
 - The properties of the selected layer are on the right. With no layer selected, the scene background and the style colours are there.
 
 Team colours come from the captains' heroes by default. You can set your own instead.
+
+Facts, kill streaks and your own text appear in the **Pop-up banner** layer. Every scene of the platform’s sample has one. Add it yourself to empty scenes and to styles saved earlier: **Data → Pop-up banner**. Without this layer the scene shows no banners. Put it where it covers nothing important.
+
+The score, the maps and the rosters change smoothly. To make them change at once, deselect the layer and turn off **Motion** on the right.
 
 ### Restyle the bracket
 
@@ -167,7 +254,7 @@ The group table takes the card colour, the pictures, the score background, the t
 1. Pick a match in the list above the scene.
 2. Turn on **Long names** to see whether they fit.
 3. On the **Match** scene turn on **Game interface**. Grey blocks show where the game draws player cards.
-4. On the **Bracket** scene press **On air**, **Next match** and **No match** in turn. You see how the scene looks in each case.
+4. On the **Results**, **Bracket** and **Draft** scenes press the buttons above the scene in turn. You see how it looks in each case: for example, with no log yet or when a team has become the champion.
 5. Press **Save**.
 
 <Callout type="warning">
@@ -281,13 +368,19 @@ A hidden tournament, or one of a hidden community, is not visible at this addres
 | The bracket on your site is empty | Check that the tournament is not hidden. |
 | A match is on air and the scene is still empty | In the properties of the Browser source press **Refresh cache of current page**. |
 | The internet dropped | Do not touch anything. The last picture stays on the scene. When the connection is back, the scene updates by itself. Do not restart OBS without internet: the scenes will be empty. |
+| The game log is not read | Open the page in Chrome or Edge on the computer where the lobby was made. If the page asks for access to the folder, press **Allow access**: the browser may ask again every time. If it says that another tab is reading the logs, close the extra tab. |
+| The score does not change after a map | Score the map yourself with **+1 map**. A log that arrives later does not change your mark. |
+| The **Results** scene has no statistics | The log of this map has not been uploaded yet. Upload it: [Match logs](/docs/organizers/logs). |
+| The **Draft** scene is empty | This tournament has no draft, or it has not started yet. |
+| The panel says the replay will not be saved | Turn on the replay buffer in OBS: **Settings → Output → Replay Buffer**, then **Start Replay Buffer**. |
 | The score is wrong | Take your mark back with **Undo**. If the official result is wrong, an organizer corrects it: [Running matches](/docs/organizers/matches). |
 | The match you need is not on the list | Check that the right tournament is chosen and at least one team of the match is known. |
 | The panel says **You can't run this broadcast** | Ask the owner or an admin to give you the **Caster** role. |
 
 ## What the broadcast does not show
 
-- Ultimates, eliminations and player health. The site does not have this data during a match.
+- Ultimates and player health. The game log does not have them during a map.
+- Every single kill. Only streaks of three or more are shown, and only when the game log is connected.
 - Matches with more than two teams.
 - Two broadcasts at once. A community has one broadcast: two casters who open the panel control the same one.
 - Your webcam and the commentators' names. You add them in OBS yourself.

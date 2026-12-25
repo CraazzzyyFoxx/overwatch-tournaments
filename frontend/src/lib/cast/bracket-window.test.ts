@@ -9,7 +9,7 @@ import {
   type BracketLayout
 } from "@/components/bracket/layout";
 import type { BracketMatch } from "@/lib/bracket/view";
-import { createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
 import type { CastBracketLayer } from "@/types/cast.types";
 
 import { bracketWindow, smallestBracketBox } from "./bracket-window";

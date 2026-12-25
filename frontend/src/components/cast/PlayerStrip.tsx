@@ -4,7 +4,8 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
-import { inTime, ON_AIR, useCastData, type CastNeed } from "@/hooks/cast/useCastData";
+import { inTime, ON_AIR } from "@/hooks/cast/reads";
+import { useCastData, type CastNeed } from "@/hooks/cast/useCastData";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";

@@ -75,6 +75,8 @@ func TestCastRoutes(t *testing.T) {
 		{"POST", "/obs", "rpc.stream.cast_obs", true, 204},
 		{"GET", "/control", "rpc.stream.cast_control", false, 200},
 		{"PATCH", "/control", "rpc.stream.cast_update", false, 200},
+		{"GET", "/matches/70/invite", "rpc.stream.cast_invite", false, 200},
+		{"POST", "/matches/70/live", "rpc.stream.cast_live", false, 204},
 		{"GET", "/styles", "rpc.stream.cast_styles", false, 200},
 		{"POST", "/styles", "rpc.stream.cast_style_create", false, 201},
 		{"GET", "/styles/7", "rpc.stream.cast_style", false, 200},
@@ -144,6 +146,7 @@ func TestCastBodyLimits(t *testing.T) {
 	}{
 		{"POST", "/obs", 4 << 10},
 		{"PATCH", "/control", 4 << 10},
+		{"POST", "/matches/70/live", 4 << 10},
 		{"PUT", "/tournaments/7/style", 4 << 10},
 		{"POST", "/styles", 512 << 10},
 		{"PUT", "/styles/7", 512 << 10},

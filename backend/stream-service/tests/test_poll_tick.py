@@ -528,9 +528,9 @@ class PollStatusTests(_TickCase):
 
 
 class SessionRecordingTests(_TickCase):
-    """Every live POV broadcast becomes a ``stream.session`` row; an official cast never does."""
+    """Every live broadcast becomes a ``stream.session`` row, an official one without a streamer."""
 
-    async def test_a_live_pov_channel_is_recorded_and_an_official_one_is_not(self) -> None:
+    async def test_an_official_channel_is_recorded_next_to_a_participants(self) -> None:
         self._tournament(7)
         self._participant(7, "caster", player_id=99, source="verified")
         self.targets.links[7] = [_Link(url="https://twitch.tv/owtmain")]
@@ -552,7 +552,15 @@ class SessionRecordingTests(_TickCase):
                     broadcaster_id="id-caster",
                     stream_id="41",
                     started_at=datetime(2026, 8, 16, 12, tzinfo=UTC),
-                )
+                ),
+                StreamSessionObservation(
+                    tournament_id=7,
+                    user_id=None,
+                    channel="owtmain",
+                    broadcaster_id="id-owtmain",
+                    stream_id="42",
+                    started_at=datetime(2026, 8, 16, 12, tzinfo=UTC),
+                ),
             ],
         )
         # The live sets' commit (which publishes), then the sessions'.

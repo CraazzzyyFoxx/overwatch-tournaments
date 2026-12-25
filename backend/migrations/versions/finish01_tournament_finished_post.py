@@ -1,7 +1,7 @@
 """Post ``tournament.finished`` where registration openings are posted.
 
 Revision ID: finish01
-Revises: cast01
+Revises: cast03
 
 A community that already posts ``registration.opened`` to Discord gets the new kind too; one that switched the
 registration posts off keeps its channel quiet.
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "finish01"
-down_revision: str | Sequence[str] | None = "cast01"
+down_revision: str | Sequence[str] | None = "cast03"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

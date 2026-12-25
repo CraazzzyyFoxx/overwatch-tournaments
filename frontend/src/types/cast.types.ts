@@ -9,7 +9,7 @@
  */
 
 /** In the order the panel and the editor list them. */
-export type CastSceneKey = "match" | "rosters" | "bans" | "bracket" | "pause";
+export type CastSceneKey = "match" | "rosters" | "bans" | "result" | "bracket" | "draft" | "pause";
 
 /** Side of the screen, not a team: `a` is left, `b` is right. */
 export type CastSide = "a" | "b";
@@ -19,6 +19,26 @@ export interface CastMark {
   position: number;
   /** Tournament team id (`EncounterTeam.team_id`) of the map's winner. */
   team_id: number;
+}
+
+/** What the caster tells the teams of a picked match: he is in their game lobby, or they start without him. */
+export type CastLobbyState = "joined" | "released";
+
+/** The plate over the scenes, on screen until `until`. */
+export interface CastBanner {
+  /** Another plate is another id, even with the same words. */
+  id: number;
+  /** What the caster put there, or the player of a kill streak. */
+  title: string;
+  detail: string | null;
+  /** A kill streak: the scene writes the line about it itself, in its own language. */
+  kills: number | null;
+  seconds: number | null;
+  /** Tournament team id of the team it is about. */
+  team_id: number | null;
+  /** Catalog id of the hero on the portrait. */
+  character_id: number | null;
+  until: string;
 }
 
 /** Public, and the payload of `cast.updated` on `workspace:{id}:cast`. */
@@ -36,6 +56,16 @@ export interface CastState {
   pause_until: string | null;
   swapped: boolean;
   marks: CastMark[];
+  /** The caster's answer to the teams on air, and to the next ones; `null`: they wait for him. `casterCall` reads it. */
+  lobby: CastLobbyState | null;
+  next_lobby: CastLobbyState | null;
+  /** When they stop waiting by themselves; for the next match it counts only while nothing is on air. */
+  wait_until: string | null;
+  /** The caster makes the game lobby and invites the teams, not the other way round. */
+  caster_hosts: boolean;
+  banner: CastBanner | null;
+  /** Grows with every request to save OBS's replay buffer. */
+  replay_command: number;
   /** `null` is the platform's template. */
   style_id: number | null;
   style_revision: number | null;
@@ -49,6 +79,8 @@ export interface CastObsReport {
   /** Which of our scenes this OBS has. */
   scenes: CastSceneKey[];
   streaming: boolean;
+  /** The replay buffer is on, so a moment is saved on the caster's disk. */
+  replay: boolean;
   /** Page permission level obs-browser granted (0..5); switching scenes needs 4. */
   level: number;
 }
@@ -58,10 +90,24 @@ export interface CastObs extends CastObsReport {
   seen_at: string;
 }
 
+/** One player the caster invites to the lobby he makes. */
+export interface CastLobbyPlayer {
+  team_id: number;
+  name: string;
+  /** `null` when the player has linked no Battle.net account. */
+  battletag: string | null;
+}
+
 export interface CastControl {
   state: CastState;
   /** `null` when no scene page has reported for a minute. */
   obs: CastObs | null;
+  /** Whom the teams of a picked match are told to invite. */
+  invite_tag: string | null;
+  /** The matches of this tournament that have been on air, in that order. */
+  aired: number[];
+  /** Both rosters of the match on air, else of the next one; empty unless the caster makes the lobby himself. */
+  players: CastLobbyPlayer[];
 }
 
 /** One press of a panel button: only the fields that are sent change, `null` clears. */
@@ -69,13 +115,54 @@ export interface CastUpdate {
   tournament_id?: number | null;
   next_encounter_id?: number | null;
   encounter_id?: number | null;
+  /** The match that was on air when the caster pressed: another one there by now answers 409. */
+  seen_encounter_id?: number | null;
   scene?: CastSceneKey;
   /** 0 ends the break. */
   pause_minutes?: number;
   swapped?: boolean;
   /** `team_id: null` takes the mark back. `encounter_id` is the match the caster sees: a late press answers 409. */
   mark?: { encounter_id: number; position: number; team_id: number | null };
+  /** The answer to the teams of a picked match; `state: null` takes it back. */
+  lobby?: { encounter_id: number; state: CastLobbyState | null };
+  invite_tag?: string | null;
+  caster_hosts?: boolean;
+  /** Puts a plate over the scenes for a few seconds; `null` takes it off at once. */
+  banner?: Partial<Pick<CastBanner, "detail" | "team_id" | "character_id">> & Pick<CastBanner, "title"> | null;
+  /** Remembers this second of the match on air and has OBS save its replay buffer. */
+  moment?: { encounter_id: number };
 }
+
+/**
+ * What the log of the map in play has just told, sent by the browser on the PC
+ * that made the game lobby. Names are as the game writes them: a BattleTag
+ * without its number. The server finds the team by its players.
+ */
+export type CastLiveReport = {
+  /** The log's file name: one file is one map. */
+  log: string;
+  /** The map as the game names it: it says which map of the series this is. */
+  map: string | null;
+  /** Everybody on the side the report is about: the killer's team, or the winners. */
+  team: string[];
+  /** Everybody on the other side. */
+  opponents: string[];
+} & (
+  | {
+      kills: {
+        player: string;
+        hero: string | null;
+        count: number;
+        /** Match time of the first kill, in seconds: what tells one streak from another. */
+        at: number;
+        /** From the first kill to the last. */
+        seconds: number;
+      };
+      won?: false;
+    }
+  /** The map is over. A draw is not reported: a mark cannot say it. */
+  | { won: true; kills?: undefined }
+);
 
 /** `cast` on the tournament's streams block: what the site marks as on air. */
 export interface TournamentCast {
@@ -87,8 +174,12 @@ export interface TournamentCast {
 
 type CastShade = "" | "-body" | "-soft" | "-fill" | "-dark" | "-plate";
 
-/** `#rrggbb`, `#rrggbbaa` or a shade of one of the document's three colours. */
-export type CastColor = `#${string}` | `${"a" | "b" | "event"}${CastShade}` | "transparent";
+/**
+ * `#rrggbb`, `#rrggbbaa` or a shade of one of the document's three colours.
+ * `focus` is the team the scene is about: who won on "Results", who has just
+ * picked on "Draft"; elsewhere it is `event`.
+ */
+export type CastColor = `#${string}` | `${"a" | "b" | "event" | "focus"}${CastShade}` | "transparent";
 
 /** `onest`, `inter` or an uploaded font by asset id. */
 export type CastFont = "onest" | "inter" | `asset:${number}`;
@@ -161,7 +252,11 @@ export interface CastMediaLayer extends CastImageBase {
   asset_id: number;
 }
 
-/** A picture the platform already has. `hero_*` is the captain's most played hero. */
+/**
+ * A picture the platform already has. `hero_*` is the captain's most played
+ * hero, `result_map` the map the results are about, `pick_hero_*` the two most
+ * played heroes of the player just drafted and `pick_role` his role.
+ */
 export type CastPictureSource =
   | "cover"
   | "tournament_logo"
@@ -170,7 +265,11 @@ export type CastPictureSource =
   | "hero_a"
   | "hero_b"
   | "team_a"
-  | "team_b";
+  | "team_b"
+  | "result_map"
+  | "pick_hero_1"
+  | "pick_hero_2"
+  | "pick_role";
 
 export interface CastPictureLayer extends CastImageBase {
   type: "picture";
@@ -253,6 +352,49 @@ export interface CastSponsorsLayer extends CastLayerBase {
   align: "left" | "center" | "right";
 }
 
+/** The plate the caster or the log puts over a scene for a few seconds. Empty the rest of the time. */
+export interface CastBannerLayer extends CastLayerBase {
+  type: "banner";
+  /** The title; the line under it is a little over half its size. */
+  style: CastTextStyle;
+  /**
+   * `null` is the colour of the team the plate is about (`event` without one),
+   * with the text dark or white by itself. A fill of its own is written on in
+   * `style.color`.
+   */
+  fill: CastColor | null;
+}
+
+/**
+ * The players of the last map, the winners first. Without its log, the maps of
+ * the series with their scores; after the final, the champion's roster.
+ */
+export interface CastResultLayer extends CastLayerBase {
+  type: "result";
+  gap: number;
+  style: CastTextStyle;
+  /** Behind a player; the best one stands on `focus`. */
+  row: CastColor;
+}
+
+/** The best player of the last map: a portrait and what he did. Nothing without the map's log. */
+export interface CastMvpLayer extends CastLayerBase {
+  type: "mvp";
+  /** The player's name; the lines under it are smaller. */
+  style: CastTextStyle;
+  /** `null` is the colour of his team, written on in dark or white by itself. */
+  fill: CastColor | null;
+}
+
+/** The latest picks of the draft, the newest at the top. */
+export interface CastPicksLayer extends CastLayerBase {
+  type: "picks";
+  rows: number;
+  gap: number;
+  style: CastTextStyle;
+  row: CastColor;
+}
+
 export type CastLayer =
   | CastTextLayer
   | CastShapeLayer
@@ -263,7 +405,11 @@ export type CastLayer =
   | CastRosterLayer
   | CastBoardLayer
   | CastBracketLayer
-  | CastSponsorsLayer;
+  | CastSponsorsLayer
+  | CastBannerLayer
+  | CastResultLayer
+  | CastMvpLayer
+  | CastPicksLayer;
 
 export interface CastScene {
   /** `null` leaves the scene see-through, so the game stays visible under it. */
@@ -286,8 +432,19 @@ export interface CastColors {
 export interface CastStyleDocument {
   version: 1;
   colors: CastColors;
+  /** Whatever changes on a scene moves into place instead of being swapped at once. */
+  motion: boolean;
   scenes: Record<CastSceneKey, CastScene>;
 }
+
+/** As the server keeps it: a style saved before a scene existed has none. `completeDocument` fills it in. */
+export type StoredCastStyleDocument = Omit<CastStyleDocument, "motion" | "scenes"> & {
+  motion?: boolean;
+  scenes: Record<Exclude<CastSceneKey, "result" | "draft">, CastScene> & {
+    result?: CastScene | null;
+    draft?: CastScene | null;
+  };
+};
 
 export type CastAssetKind = "image" | "video" | "font";
 

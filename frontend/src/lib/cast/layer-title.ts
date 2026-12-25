@@ -22,7 +22,14 @@ export const DATA_TEXTS = {
   stage: "{round}, {format}",
   tournament_name: "{tournament}",
   timer: "{timer}",
-  next_match: "{next_team_a} – {next_team_b}"
+  next_match: "{next_team_a} – {next_team_b}",
+  winner: "{winner}",
+  result_title: "{result_title}",
+  result_score: "{result_score}",
+  draft_title: "{draft_title}",
+  draft_player: "{draft_player}",
+  draft_turn: "{draft_turn}",
+  draft_timer: "{draft_time}"
 } as const;
 
 export const DATA_SOURCES = {
@@ -33,7 +40,11 @@ export const DATA_SOURCES = {
   map_picture: "map",
   cover: "cover",
   tournament_logo: "tournament_logo",
-  community_logo: "community_logo"
+  community_logo: "community_logo",
+  result_map: "result_map",
+  pick_hero_1: "pick_hero_1",
+  pick_hero_2: "pick_hero_2",
+  pick_role: "pick_role"
 } as const satisfies Record<string, CastPictureLayer["source"]>;
 
 /** The things a layer can show. The words are `cast.layers.data.<key>`. */
@@ -48,7 +59,11 @@ export type DataKey =
   | "board"
   | "bracket"
   | "sponsors"
-  | "shape";
+  | "shape"
+  | "banner"
+  | "result"
+  | "mvp"
+  | "picks";
 
 const keyOf = <K extends string, V>(table: Record<K, V>, value: V) =>
   (Object.keys(table) as K[]).find((key) => table[key] === value);

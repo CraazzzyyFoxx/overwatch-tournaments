@@ -5,8 +5,9 @@ import type { CastGame } from "@/lib/cast/series";
 import type { CastBoardLayer } from "@/types/cast.types";
 
 import { BanTiles } from "./BanTiles";
-import { FitText } from "./FitText";
+import { FitText, LiveText } from "./FitText";
 import { LayerFrame } from "./LayerFrame";
+import { WinFill } from "./motion";
 import { Picture } from "./Picture";
 import { LEAN, leanPath, textStyle, useCastRender } from "./render-context";
 import { layoutStrip } from "./strip";
@@ -38,7 +39,6 @@ function MapStrip({
   const k = layer.h / DESIGN_HEIGHT;
   const current = game.state === "current";
   const winner = game.winner && palette[game.winner];
-  const shades = winner ?? palette.event;
   const style = useMemo(() => {
     const base = textStyle(layer.style, palette);
     return winner ? { ...base, color: winner.main } : base;
@@ -81,25 +81,36 @@ function MapStrip({
         width: w,
         height: layer.h,
         overflow: "hidden",
-        background: shades.plate,
         clipPath: leanPath(w, layer.h, layer.lean ? "both" : "none")
       }}
     >
-      <Picture
-        src={game.mapUrl}
-        tint={winner?.fill}
-        filter={winner ? "brightness(0.8)" : current ? undefined : "grayscale(1) brightness(0.55)"}
-      />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: `linear-gradient(180deg, transparent 34%, ${shades.plate}e0 74%, ${shades.plate})`
+      <WinFill
+        winner={game.winner}
+        look={(side) => {
+          const { plate } = palette[side ?? "event"];
+          // A map that has just been won was the one in play.
+          const plain = current || game.winner ? undefined : "grayscale(1) brightness(0.55)";
+          return (
+            <div style={{ position: "absolute", inset: 0, background: plate }}>
+              <Picture
+                src={game.mapUrl}
+                tint={side ? palette[side].fill : undefined}
+                filter={side ? "brightness(0.8)" : plain}
+              />
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  background: `linear-gradient(180deg, transparent 34%, ${plate}e0 74%, ${plate})`
+                }}
+              />
+            </div>
+          );
         }}
       />
       {game.score ? (
         <div style={line(172, 84)}>
-          <FitText text={`${game.score.a}:${game.score.b}`} size={size * 2.47} style={digits} />
+          <LiveText text={`${game.score.a}:${game.score.b}`} size={size * 2.47} style={digits} />
         </div>
       ) : winner ? null : (
         <div style={line(game.mapName ? (current ? 212 : 172) : 128, 41)}>
@@ -108,7 +119,7 @@ function MapStrip({
       )}
       {game.mapName ? (
         <div style={line(128, current ? 82 : 43)}>
-          <FitText text={game.mapName} size={nameSize} style={style} />
+          <LiveText text={game.mapName} size={nameSize} style={style} />
         </div>
       ) : null}
       {(["a", "b"] as const).map((side) => (

@@ -16,9 +16,11 @@ import type * as MatchCharactersModule from "@/disciplines/overwatch/match/Match
 import { loadMatchUI } from "@/disciplines/registry/match";
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
+import * as browserDirectory from "@/lib/logs/browser-directory";
 import { canonicalDisplay } from "@/lib/player";
 import { notify } from "@/lib/notify";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
+import type { CastState } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
 import type {
   PickBanEntry,
@@ -127,6 +129,20 @@ vi.mock("@/services/catalog.service", () => ({
 // The room names its game's module through native metadata; only the declared classes and capabilities matter here.
 vi.mock("@/services/discipline.service", () => ({
   default: { list: async () => [], metadata: (...args: unknown[]) => getMetadata(...args) }
+}));
+vi.mock("@/lib/logs/browser-directory", { spy: true });
+// happy-dom has no workers, and nobody here waits a second for the next tick.
+vi.mock("@/lib/realtime/background-interval", async (original) => {
+  const actual = await original<typeof import("@/lib/realtime/background-interval")>();
+  return { ...actual, backgroundInterval: (_ms: number, callback: () => void) => actual.pageInterval(1, callback) };
+});
+const getInvite = vi.fn();
+const getCastState = vi.fn();
+vi.mock("@/services/cast.service", () => ({
+  default: {
+    getInvite: (...args: unknown[]) => getInvite(...args),
+    getState: (...args: unknown[]) => getCastState(...args)
+  }
 }));
 // The room now mounts `RoomChat` beside every phase. These cases are about the
 // phases, so the viewer is a spectator here (403 -> `null`) and the panel keeps
@@ -517,15 +533,14 @@ async function debounce() {
   await settle();
 }
 
-async function render(props: { seriesReport?: boolean; air?: OnAirMatches } = {}) {
-  const { air = { encounterId: null, nextEncounterId: null }, ...room } = props;
+async function render({ air, ...room }: { seriesReport?: boolean; air?: Partial<OnAirMatches> } = {}) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   roomClient = client;
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en}>
-          <OnAirContext.Provider value={air}>
+          <OnAirContext.Provider value={{ encounterId: null, nextEncounterId: null, ...air }}>
             <PregameRoom encounterId={4242} {...room} />
           </OnAirContext.Provider>
         </NextIntlClientProvider>
@@ -3621,43 +3636,300 @@ describe("room history", () => {
 });
 
 describe("the broadcast's notice", () => {
-  const NEXT = { encounterId: null, nextEncounterId: 4242 };
+  const NEXT = { nextEncounterId: 4242 };
+  const ON_AIR = { encounterId: 4242 };
   const gate = () => mockStates(unavailableState("not_ready"), unavailableState("not_ready"));
+  const captain = () => {
+    useAuthProfileStore.setState({ user: { id: 7, linkedPlayers: [] } as never });
+    getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
+  };
   const roomText = () => document.body.textContent ?? "";
+  const show = async (air: Partial<OnAirMatches>, cast: Partial<CastState> = {}) => {
+    getCastState.mockResolvedValue({
+      workspace_id: 3,
+      revision: 1,
+      scene_command: 0,
+      encounter_id: air.encounterId ?? null,
+      next_encounter_id: air.nextEncounterId ?? null,
+      lobby: null,
+      next_lobby: null,
+      server_time: "2026-01-01T00:00:00Z",
+      wait_until: "2026-01-01T00:10:00Z",
+      ...cast
+    });
+    await render({ air });
+  };
 
+  beforeEach(() => {
+    getInvite.mockResolvedValue({ invite_tag: null });
+    getEncounter.mockResolvedValue({ ...encounter(), workspace_id: 3 });
+  });
   afterEach(() => useAuthProfileStore.setState({ user: undefined }));
 
-  it("asks a captain of the next match to wait for the caster", async () => {
+  // The request used to vanish the moment the caster put the match on air, before he was in the lobby.
+  it.each([
+    ["next", NEXT],
+    ["already on air", ON_AIR]
+  ])("asks a captain to wait for the caster while the match is %s", async (_case, air) => {
     gate();
-    getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
-    await render({ air: NEXT });
+    captain();
+    await show(air);
 
-    expect(roomText()).toContain(ROOM.air.yours);
-    expect(roomText()).toContain(ROOM.air.wait);
+    expect(roomText()).toContain(ROOM.air.waiting);
+    expect(roomText()).toContain(ROOM.air.watch);
+  });
+
+  it("says whom to invite, copies it, and forgets it with the session", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    gate();
+    captain();
+    getInvite.mockResolvedValue({ invite_tag: "Caster#2130" });
+    await show(ON_AIR);
+
+    expect(getInvite).toHaveBeenCalledWith(3, 4242);
+    expect(roomText()).toContain("Caster#2130");
+    const copy = Array.from(document.body.querySelectorAll("button")).find(
+      (button) => button.textContent?.trim() === ROOM.air.copy
+    );
+    await act(async () => copy!.click());
+    expect(writeText).toHaveBeenCalledWith("Caster#2130");
+    vi.unstubAllGlobals();
+
+    await act(async () => useAuthProfileStore.setState({ user: undefined }));
+    expect(roomText()).toContain(ROOM.air.onAir);
+    expect(roomText()).not.toContain("Caster#2130");
+  });
+
+  it("shows no tag to a player who is refused it later", async () => {
+    gate();
+    captain();
+    getInvite.mockResolvedValueOnce({ invite_tag: "Caster#2130" }).mockRejectedValue(new ApiError(403, []));
+    await show(ON_AIR);
+    expect(roomText()).toContain("Caster#2130");
+    await act(async () => void (await roomClient.refetchQueries({ queryKey: ["cast", 3, "invite"] })));
+    await settle();
+    expect(roomText()).toContain(ROOM.air.waiting);
+    expect(roomText()).not.toContain("Caster#2130");
+  });
+
+  it.each([
+    ["waiting", {}],
+    ["joined", { lobby: "joined" }],
+    ["released", { lobby: "released" }]
+  ] as const)("says who makes the lobby when the caster does: %s", async (told, cast) => {
+    gate();
+    captain();
+    getInvite.mockResolvedValue({ invite_tag: "Caster#2130" });
+    await show(ON_AIR, { caster_hosts: true, ...cast });
+    expect(roomText()).toContain(ROOM.air.hosts[told]);
+    // Nobody invites a caster who invites them himself.
+    expect(getInvite).not.toHaveBeenCalled();
+    expect(roomText()).not.toContain("Caster#2130");
+  });
+
+  describe("and the log folder", () => {
+    const LOGS = ROOM.air.logs;
+    beforeEach(() => {
+      vi.stubGlobal("isSecureContext", true);
+      vi.stubGlobal("showDirectoryPicker", vi.fn());
+      // happy-dom has none: another tab holds it here, so nothing watches the folder.
+      Object.defineProperty(navigator, "locks", { configurable: true, value: { request: () => new Promise(() => {}) } });
+      getEncounter.mockResolvedValue({ ...encounter(), workspace_id: 3, tournament_id: 3 });
+      getMetadata.mockImplementation(async (_axis: unknown, code: string) => ({
+        discipline: { code, character_classes: ["tank", "damage", "support"], capabilities: { log_upload: true } },
+        dimensions: [],
+        roles: []
+      }));
+      gate();
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(navigator, "locks");
+      localStorage.removeItem("aqt:log-auto-upload:7");
+    });
+
+    const SETTING = "aqt:log-auto-upload:7";
+    const press = async (name: string) => {
+      const target = Array.from(document.body.querySelectorAll("button")).find(
+        (button) => button.textContent?.trim() === name
+      );
+      await act(async () => target!.click());
+      await settle();
+    };
+    const folder = (answer: PermissionState) => ({
+      kind: "directory",
+      name: "Workshop",
+      queryPermission: async () => answer,
+      requestPermission: async () => answer,
+      getDirectoryHandle: async () => Promise.reject(new Error("none")),
+      async *values() {}
+    });
+
+    it.each([
+      ["next", NEXT],
+      ["on air", ON_AIR]
+    ])("asks the captain of a match that is %s to connect it, and then uploads by itself", async (_case, air) => {
+      vi.stubGlobal("showDirectoryPicker", vi.fn().mockResolvedValue(folder("granted")));
+      vi.mocked(browserDirectory.saveLogDirectory).mockResolvedValueOnce();
+      captain();
+      await show(air);
+      expect(roomText()).toContain(LOGS);
+      await press(ROOM.air.connectLogs);
+      expect(localStorage.getItem(SETTING)).toBeNull();
+      await press(en.accountSettings.logDirectory.select);
+      expect(localStorage.getItem(SETTING)).toBe("true");
+      expect(roomText()).not.toContain(LOGS);
+      expect(roomText()).not.toContain(ROOM.air.logsOff);
+    });
+
+    it("leaves the automatic upload off for a folder connected with the room's own button", async () => {
+      vi.stubGlobal("showDirectoryPicker", vi.fn().mockResolvedValue(folder("granted")));
+      const save = vi.mocked(browserDirectory.saveLogDirectory).mockResolvedValueOnce();
+      captain();
+      await show(ON_AIR);
+      await press(en.accountSettings.logDirectory.uploadAction);
+      await press(en.accountSettings.logDirectory.select);
+      expect(save).toHaveBeenLastCalledWith(7, expect.objectContaining({ name: "Workshop" }));
+      expect(localStorage.getItem(SETTING)).toBeNull();
+    });
+
+    it.each([
+      ["turns the upload on with one press when the folder is there", "granted", "true"],
+      ["leaves it off when the browser may not read the folder", "denied", null]
+    ] as const)("%s", async (_case, answer, setting) => {
+      captain();
+      await show(ON_AIR);
+      await act(async () => roomClient.setQueryData(["local-log-directory", 7], folder(answer)));
+      await settle();
+      expect(roomText()).toContain(ROOM.air.logsOff);
+      await press(ROOM.air.turnOnLogs);
+      expect(localStorage.getItem(SETTING)).toBe(setting);
+      expect(roomText().includes(ROOM.air.logsOff)).toBe(setting === null);
+      expect(roomText().includes(en.accountSettings.logDirectory.errors.permission)).toBe(setting === null);
+    });
+
+    describe("that a new browser session has closed again", () => {
+      let allowed: PermissionState;
+      const requestPermission = vi.fn(async () => (allowed = "granted"));
+      const open = async () => {
+        allowed = "prompt";
+        localStorage.setItem(SETTING, "true");
+        captain();
+        await show(ON_AIR);
+        await act(async () =>
+          roomClient.setQueryData(["local-log-directory", 7], {
+            ...folder("prompt"),
+            queryPermission: async () => allowed,
+            requestPermission
+          })
+        );
+        await settle();
+      };
+
+      it("asks to open it until it is open", async () => {
+        Object.assign(navigator.locks, { request: (_name: string, _options: unknown, hold: () => unknown) => hold() });
+        await open();
+        expect(roomText()).toContain(ROOM.air.logsAccess);
+        await press(ROOM.air.grantLogs);
+        expect(requestPermission).toHaveBeenCalledTimes(1);
+        await settle();
+        expect(roomText()).not.toContain(ROOM.air.logsAccess);
+      });
+
+      it("asks nothing while another tab reads the logs", async () => {
+        await open();
+        expect(roomText()).toContain(ROOM.air.waiting);
+        expect(roomText()).not.toContain(ROOM.air.logsAccess);
+      });
+    });
+
+    it("does not ask while the caster makes the lobby", async () => {
+      captain();
+      await show(ON_AIR, { caster_hosts: true });
+      expect(roomText()).not.toContain(LOGS);
+    });
+
+    it("does not ask in a browser that cannot read a folder", async () => {
+      vi.stubGlobal("showDirectoryPicker", undefined);
+      Reflect.deleteProperty(window, "showDirectoryPicker");
+      captain();
+      await show(ON_AIR);
+      expect(roomText()).toContain(ROOM.air.waiting);
+      expect(roomText()).not.toContain(LOGS);
+    });
+
+    it("does not ask a player who is not the captain", async () => {
+      const [home, away] = seats();
+      const players = [{ id: 1, user_id: 501, name: "Aria", display: canonicalDisplay("Aria"), role: null, rank: null }];
+      getEncounter.mockResolvedValue({
+        ...encounter(),
+        workspace_id: 3,
+        tournament_id: 3,
+        teams: [{ ...home, team: { ...home.team, players } }, away]
+      });
+      useAuthProfileStore.setState({ user: { id: 8, linkedPlayers: [{ playerId: 501 }] } as never });
+      await show(ON_AIR);
+      expect(roomText()).toContain(ROOM.air.waiting);
+      expect(roomText()).not.toContain(LOGS);
+    });
+  });
+
+  // What the page knows of the broadcast comes from a cached read, and an event may be missed.
+  it("finds out about the players' own match even when the page has not", async () => {
+    gate();
+    captain();
+    await show({}, { encounter_id: 4242 });
+    expect(roomText()).toContain(ROOM.air.waiting);
+  });
+
+  it("lets the teams start on the caster's word", async () => {
+    gate();
+    captain();
+    await show(ON_AIR, { lobby: "joined" });
+    expect(roomText()).toContain(ROOM.air.joined);
+    expect(getInvite).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["lets them start by themselves once he is late", "planned", "released"],
+    ["stops saying so once a map is over", "confirmed", "onAir"]
+  ] as const)("%s", async (_case, game, title) => {
+    gate();
+    captain();
+    getEncounter.mockResolvedValue({ ...encounter(), workspace_id: 3, games: [{ position: 1, state: game }] });
+    await show(ON_AIR, { wait_until: "2025-12-31T23:59:59Z" });
+    expect(roomText()).toContain(ROOM.air[title]);
   });
 
   it("asks the same of a player who is on the roster but not its captain", async () => {
     gate();
     const [home, away] = seats();
     const players = [{ id: 1, user_id: 501, name: "Aria", display: canonicalDisplay("Aria"), role: null, rank: null }];
-    getEncounter.mockResolvedValue({ ...encounter(), teams: [{ ...home, team: { ...home.team, players } }, away] });
+    getEncounter.mockResolvedValue({
+      ...encounter(),
+      workspace_id: 3,
+      teams: [{ ...home, team: { ...home.team, players } }, away]
+    });
     useAuthProfileStore.setState({ user: { linkedPlayers: [{ playerId: 501 }] } as never });
-    await render({ air: NEXT });
+    await show(NEXT);
 
-    expect(roomText()).toContain(ROOM.air.wait);
+    expect(roomText()).toContain(ROOM.air.waiting);
   });
 
   it("tells a spectator about the match without asking anything of them", async () => {
     gate();
-    await render({ air: NEXT });
+    await show(NEXT);
 
-    expect(roomText()).toContain(ROOM.air.next);
-    expect(roomText()).not.toContain(ROOM.air.wait);
+    expect(roomText()).toContain(ROOM.air.nextOnAir);
+    expect(roomText()).not.toContain(ROOM.air.waiting);
+    expect(getInvite).not.toHaveBeenCalled();
+    expect(getCastState).not.toHaveBeenCalled();
   });
 
   it("says that the match is on air", async () => {
     gate();
-    await render({ air: { encounterId: 4242, nextEncounterId: null } });
+    await show(ON_AIR);
 
     expect(roomText()).toContain(ROOM.air.onAir);
   });
@@ -3665,18 +3937,18 @@ describe("the broadcast's notice", () => {
   // The notification leads here whether or not the tournament has a pick-ban.
   it("speaks up in a room without a pick-ban too", async () => {
     mockStates(unavailableState("not_configured"), unavailableState("not_configured"));
-    getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
-    await render({ air: NEXT });
+    captain();
+    await show(NEXT);
 
     expect(roomText()).toContain(ROOM.notConfiguredTitle);
-    expect(roomText()).toContain(ROOM.air.wait);
+    expect(roomText()).toContain(ROOM.air.waiting);
   });
 
   it("stays silent while another match is on air", async () => {
     gate();
-    await render({ air: { encounterId: 1, nextEncounterId: 2 } });
+    await show({ encounterId: 1, nextEncounterId: 2 });
 
     expect(roomText()).not.toContain(ROOM.air.onAir);
-    expect(roomText()).not.toContain(ROOM.air.next);
+    expect(roomText()).not.toContain(ROOM.air.nextOnAir);
   });
 });

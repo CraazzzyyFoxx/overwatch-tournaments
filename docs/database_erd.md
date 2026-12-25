@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`finish01`** (214 revisions in `backend/migrations/versions/`).
+Alembic head: **`finish01`** (216 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3927,6 +3927,19 @@ erDiagram
         bigint encounter_id FK
         timestamptz started_at
         timestamptz ended_at "nullable"
+        timestamptz broadcast_started_at "nullable"
+    }
+    STREAM_CAST_MOMENT {
+        bigint id PK
+        timestamptz created_at
+        timestamptz updated_at "nullable"
+        bigint workspace_id FK
+        bigint encounter_id FK
+        timestamptz at
+        varchar(8) kind
+        varchar(64) player "nullable"
+        int kills "nullable"
+        varchar(200) streak "nullable"
     }
     STREAM_CAST_STATE {
         bigint id PK
@@ -3942,6 +3955,14 @@ erDiagram
         timestamptz pause_until "nullable"
         boolean swapped
         jsonb marks
+        varchar(8) lobby "nullable"
+        varchar(8) next_lobby "nullable"
+        timestamptz wait_until "nullable"
+        varchar(64) invite_tag "nullable"
+        boolean caster_hosts
+        jsonb banner "nullable"
+        jsonb live_logs
+        int replay_command
         int revision
     }
     STREAM_CAST_STYLE {
@@ -3965,7 +3986,7 @@ erDiagram
         timestamptz created_at
         timestamptz updated_at "nullable"
         bigint tournament_id FK
-        bigint user_id FK
+        bigint user_id FK "nullable"
         varchar(64) channel
         varchar(32) broadcaster_id
         varchar(32) stream_id
@@ -3979,9 +4000,11 @@ erDiagram
     ENCOUNTER_ENCOUNTER |o--o{ STREAM_CAST_STATE : "encounter_id"
     ENCOUNTER_ENCOUNTER |o--o{ STREAM_CAST_STATE : "next_encounter_id"
     ENCOUNTER_ENCOUNTER ||--o{ STREAM_CAST_MATCH : "encounter_id"
-    PLAYERS_USER ||--o{ STREAM_SESSION : "user_id"
+    ENCOUNTER_ENCOUNTER ||--o{ STREAM_CAST_MOMENT : "encounter_id"
+    PLAYERS_USER |o--o{ STREAM_SESSION : "user_id"
     PUBLIC_WORKSPACE ||--o{ STREAM_CAST_ASSET : "workspace_id"
     PUBLIC_WORKSPACE ||--o{ STREAM_CAST_MATCH : "workspace_id"
+    PUBLIC_WORKSPACE ||--o{ STREAM_CAST_MOMENT : "workspace_id"
     PUBLIC_WORKSPACE ||--o{ STREAM_CAST_STYLE : "workspace_id"
     PUBLIC_WORKSPACE ||--o| STREAM_CAST_STATE : "workspace_id"
     STREAM_CAST_STYLE |o--o{ STREAM_CAST_TOURNAMENT_STYLE : "style_id"
@@ -3993,6 +4016,7 @@ erDiagram
 
 Composite unique keys:
 
+- `STREAM_CAST_MOMENT` unique on (`encounter_id`, `streak`)
 - `STREAM_SESSION` unique on (`tournament_id`, `stream_id`)
 <!-- /ERD:auto -->
 

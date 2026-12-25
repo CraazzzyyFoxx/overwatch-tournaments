@@ -2,13 +2,23 @@
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { CastPlate } from "@/hooks/cast/useCastBanner";
 import type { CastData } from "@/hooks/cast/useCastData";
 import ru from "@/i18n/messages/ru.json";
 import { buildSampleCastData } from "@/lib/cast/sample";
-import { BLANK_DOCUMENT, createLayer } from "@/lib/cast/template";
-import type { CastAsset, CastBox, CastBracketLayer, CastLayer, CastTextLayer } from "@/types/cast.types";
+import { castPalette, inkOn } from "@/lib/cast/palette";
+import { createLayer } from "@/lib/cast/layer-factory";
+import { BLANK_DOCUMENT } from "@/lib/cast/template";
+import type {
+  CastAsset,
+  CastBox,
+  CastBracketLayer,
+  CastLayer,
+  CastStyleDocument,
+  CastTextLayer
+} from "@/types/cast.types";
 
 import { CastSceneView } from "./CastSceneView";
 
@@ -23,6 +33,8 @@ const nothing: CastData = {
   match: null,
   next: null,
   bracket: null,
+  result: null,
+  draft: null,
   pauseUntil: null
 };
 
@@ -214,4 +226,219 @@ it("keeps names and scores inside the rows of a card, whatever size the style as
 it("names the stage without a match and without the bracket", () => {
   draw([createLayer("text", { id: "stage", text: "{stage}", box })], { ...nothing, stage: "Плей-офф" });
   expect(drawn()[0].textContent).toBe("Плей-офф");
+});
+
+describe("motion", () => {
+  const match = sample.match!;
+  const games = [1, 2, 3].map((position) => ({
+    ...match.games[0],
+    position,
+    mapId: position,
+    mapName: `Map ${position}`,
+    mapUrl: null,
+    state: position === 1 ? ("current" as const) : ("planned" as const),
+    score: null,
+    winner: null,
+    bans: { a: [], b: [] }
+  }));
+  const before: CastData = { ...sample, match: { ...match, score: { a: 0, b: 1 }, games } };
+  /** The left team wins the first map; the right one bans on the second. */
+  const after: CastData = {
+    ...before,
+    match: {
+      ...before.match!,
+      score: { a: 1, b: 1 },
+      games: [
+        { ...games[0], state: "done", winner: "a" },
+        { ...games[1], state: "current", bans: { a: [], b: [{ id: 3, name: "Kiriko", imageUrl: null }] } },
+        games[2]
+      ]
+    }
+  };
+  const plate: CastPlate = { id: 1, title: "CryZz", detail: "3 kills", teamId: 2, heroUrl: null, until: START + 8000 };
+  const layers: CastLayer[] = [
+    createLayer("text", { id: "score", text: "{score_a}" }),
+    createLayer("text", { id: "map", text: "{map}" }),
+    createLayer("text", { id: "timer", text: "{timer}" }),
+    createLayer("bans", { id: "bans", side: "b" }),
+    createLayer("series", { id: "series" }),
+    createLayer("board", { id: "board" }),
+    createLayer("banner", { id: "banner" })
+  ];
+  interface Shown {
+    data: CastData;
+    plate?: CastPlate | null;
+    style?: CastStyleDocument;
+    still?: boolean;
+    own?: CastLayer[];
+  }
+  const show = ({ data, plate: shown = null, style = BLANK_DOCUMENT, still, own = layers }: Shown) =>
+    act(() =>
+      root.render(
+        <NextIntlClientProvider locale="ru" messages={ru} timeZone="UTC">
+          <CastSceneView
+            scene={{ background: null, layers: own }}
+            document={style}
+            assets={[]}
+            data={data}
+            plate={shown}
+            still={still}
+          />
+        </NextIntlClientProvider>
+      )
+    );
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const moving = () =>
+    [...host.querySelectorAll<HTMLElement>('[style*="owt-cast-"]')].map(
+      (element) => /owt-cast-([a-z-]+)/.exec(element.style.animation)![1]
+    );
+  const count = (name: string) => moving().filter((move) => move === name).length;
+  const plates = () => [...host.querySelectorAll<HTMLElement>('[data-part="plate"]')];
+  const finish = (element: Element) =>
+    act(() => void element.dispatchEvent(new Event("animationend", { bubbles: true })));
+  const hide = (hidden: boolean) => {
+    vi.spyOn(document, "hidden", "get").mockReturnValue(hidden);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+  };
+  afterEach(() => void vi.restoreAllMocks());
+
+  it("moves what has changed, and nothing else", async () => {
+    show({ data: before });
+    await pass(1500);
+    expect(moving()).toEqual([]);
+
+    show({ data: after, plate });
+    expect(count("roll-in")).toBe(1);
+    expect(count("roll-out")).toBe(1);
+    // The name of the map in the text; in the strip and on the board every map keeps its own.
+    expect(count("fade-in")).toBe(1);
+    expect(count("drop")).toBe(2);
+    // The won map and the strike of the ban: in the strip and on the board, in the bans and on the board.
+    expect(count("wipe")).toBe(4);
+    expect(count("slide-in")).toBe(1);
+
+    // The same picture again starts nothing anew.
+    [...host.querySelectorAll('[style*="roll-in"], [style*="fade-in"], [style*="slide-in"]')].forEach(finish);
+    show({ data: { ...after }, plate });
+    expect(count("roll-in") + count("roll-out") + count("fade-in") + count("slide-in")).toBe(0);
+    expect(drawn()[0].textContent).toBe("1");
+  });
+
+  it("never moves a clock", async () => {
+    show({ data: { ...before, pauseUntil: START + 300_000 } });
+    await pass(3000);
+    expect(host.textContent).toContain("4:57");
+    expect(moving()).toEqual([]);
+  });
+
+  it("lets the plate slide out, and only then takes it away", async () => {
+    show({ data: before, plate });
+    await pass(1500);
+    expect(moving()).toEqual([]);
+    show({ data: before });
+    expect(moving()).toEqual(["slide-out"]);
+    expect(plates()).toHaveLength(1);
+    finish(plates()[0]);
+    expect(plates()).toHaveLength(0);
+  });
+
+  it("keeps still on the first picture, for another match, for sides that changed places and for another style", async () => {
+    show({ data: before });
+    show({ data: after, plate });
+    expect(moving()).toEqual([]);
+
+    await pass(1500);
+    const other = { ...before, match: { ...before.match!, encounterId: 99 } };
+    show({ data: other });
+    expect(moving()).toEqual([]);
+
+    await pass(1500);
+    const { a, b } = other.match.teams;
+    show({ data: { ...other, match: { ...other.match, teams: { a: b, b: a }, score: { a: 1, b: 0 } } } });
+    expect(moving()).toEqual([]);
+
+    show({ data: before });
+    await pass(1500);
+    show({ data: after, style: { ...BLANK_DOCUMENT } });
+    expect(moving()).toEqual([]);
+  });
+
+  it("simply has what changed while the page was hidden", async () => {
+    show({ data: before, plate });
+    await pass(1500);
+    hide(true);
+    show({ data: after });
+    hide(false);
+    expect(moving()).toEqual([]);
+    expect(plates()).toHaveLength(0);
+    // What a hidden page had put off comes right after.
+    show({ data: before });
+    expect(moving()).toEqual([]);
+    await pass(1500);
+    show({ data: after });
+    expect(moving()).not.toEqual([]);
+  });
+
+  it("drops a move the page was hidden in", async () => {
+    show({ data: before, plate });
+    await pass(1500);
+    show({ data: after });
+    expect(plates()).toHaveLength(1);
+    hide(true);
+    expect(plates()).toHaveLength(0);
+    expect(moving()).toEqual([]);
+  });
+
+  it.each(["style", "still", "reduced"])("is off by %s", async (off) => {
+    if (off === "reduced") {
+      vi.spyOn(window, "matchMedia").mockReturnValue({
+        matches: true,
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined
+      } as never);
+    }
+    const how = { style: { ...BLANK_DOCUMENT, motion: off !== "style" }, still: off === "still" };
+    show({ data: before, ...how });
+    await pass(1500);
+    show({ data: after, plate, ...how });
+    expect(moving()).toEqual([]);
+    expect(plates()).toHaveLength(1);
+    show({ data: after, ...how });
+    expect(plates()).toHaveLength(0);
+  });
+
+  it("wears the colour of its team, else the event's, unless the layer has a fill of its own", () => {
+    const { a, b } = match.teams;
+    const palette = castPalette(BLANK_DOCUMENT.colors, { a: a.captainHeroColor, b: b.captainHeroColor, event: null });
+    const look = () => {
+      const [element] = plates();
+      return [element.style.background, colorOf(saying("CryZz"))];
+    };
+    show({ data: before, plate });
+    expect(look()).toEqual([palette.b.main, inkOn(palette.b.main, palette.b.main)]);
+    show({ data: before, plate: { ...plate, teamId: 1 } });
+    expect(look()[0]).toBe(palette.a.main);
+    show({ data: before, plate: { ...plate, teamId: 77 } });
+    expect(look()[0]).toBe(palette.event.main);
+    // A deleted team has no id, which is not the same as a plate about nobody.
+    const orphan = { ...match.teams, a: { ...a, teamId: null } };
+    show({ data: { ...before, match: { ...before.match!, teams: orphan } }, plate: { ...plate, teamId: null } });
+    expect(look()[0]).toBe(palette.event.main);
+
+    const own = createLayer("banner", { id: "own", fill: "#102030" });
+    show({ data: before, plate, own: [{ ...own, style: { ...own.style, color: "#ffeedd" } }] });
+    expect(look()).toEqual(["#102030", "#ffeedd"]);
+  });
+
+  it("takes the portrait when it comes, without moving again", async () => {
+    show({ data: before });
+    await pass(1500);
+    show({ data: before, plate });
+    finish(plates()[0]);
+    const [element] = plates();
+    show({ data: before, plate: { ...plate, heroUrl: "https://cdn.example/anran.png" } });
+    expect(plates()).toEqual([element]);
+    expect(element.children).toHaveLength(2);
+    expect(moving()).toEqual([]);
+  });
 });

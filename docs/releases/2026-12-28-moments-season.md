@@ -1,7 +1,7 @@
 # Best moments, the season ranking and the player's OBS strip: release runbook
 
-Version 2.20.0. The owner decided on 2026-12-25 that production stays untouched until 2026-12-28: Funny Cup #14 runs on
-26 and 27 December.
+In `develop` since 2026-12-25, after v2.21.1, and not released yet. The owner decided on 2026-12-25 that production stays
+untouched until 2026-12-28: Funny Cup #14 runs on 26 and 27 December.
 
 | What | Where |
 | --- | --- |

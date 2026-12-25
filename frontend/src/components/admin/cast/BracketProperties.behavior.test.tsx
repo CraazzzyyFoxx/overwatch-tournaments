@@ -3,7 +3,7 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { castPalette } from "@/lib/cast/palette";
-import { createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
 import type { CastAsset, CastBracketLayer } from "@/types/cast.types";
 import { control, mount, press, unmount } from "./__fixtures__/dom";
 

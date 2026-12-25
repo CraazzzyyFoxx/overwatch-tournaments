@@ -14,6 +14,7 @@ from faststream.rabbit import RabbitMessage
 from shared import quota
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.models import IngestJobStatus
+from shared.rbac.workspace_lookup import captains_tournament_encounter
 from src import schemas
 from src.core import auth, db
 from src.core import clients as _clients
@@ -171,13 +172,15 @@ def register(broker: Any, logger: Any) -> None:
                         session, user, tournament_id=tournament_id, resource="log", action="create"
                     )
                 except HTTPException as exc:
-                    # A captain files the logs of their own match; anything wider takes `log.create`.
-                    if (
-                        exc.status_code != 403
-                        or encounter_id is None
-                        or not await auth.captains_tournament_encounter(
-                            session, user, tournament_id=tournament_id, encounter_id=encounter_id
-                        )
+                    # A captain files the logs of their own match, and a caster those of a match of the community: the
+                    # game writes the log only on the PC of whoever made the lobby. Anything wider takes `log.create`.
+                    if exc.status_code != 403 or encounter_id is None:
+                        raise
+                    workspace_id = await auth._get_tournament_workspace_id(session, tournament_id)
+                    if not user.has_workspace_permission(
+                        workspace_id, "cast", "control"
+                    ) and not await captains_tournament_encounter(
+                        session, user, tournament_id=tournament_id, encounter_id=encounter_id
                     ):
                         raise
                 return await upload_service.upload_batch(

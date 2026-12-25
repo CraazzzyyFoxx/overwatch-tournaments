@@ -33,16 +33,23 @@ export type VodPick = {
 const STARTED_AT = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
 const TWITCH = getSocialProviderConfig("twitch").label;
 
-/** Where in its series a chapter sits: "Map 2 · King's Row", or the series start. */
-export function useChapterPlace(): (chapter: StreamChapter) => string {
+/** What begins at a chapter: "Map 2 · King's Row", the series, the match on air or a moment. */
+export function useChapterPlace(separator = " · "): (chapter: StreamChapter) => string {
   const t = useTranslations("stream.vods");
+  const tRecording = useTranslations("stream.recording");
   return (chapter) => {
     if (chapter.kind === "series") return t("matchStart");
+    if (chapter.kind === "air") return tRecording("air");
+    if (chapter.kind === "moment") {
+      return chapter.player != null && chapter.kills != null
+        ? tRecording("kills", { count: chapter.kills, player: chapter.player })
+        : tRecording("moment");
+    }
     const parts = [
       chapter.map_position != null ? t("map", { position: chapter.map_position }) : null,
       chapter.map_name
     ].filter(Boolean);
-    return parts.length > 0 ? parts.join(" · ") : t("mapUnnamed");
+    return parts.length > 0 ? parts.join(separator) : t("mapUnnamed");
   };
 }
 

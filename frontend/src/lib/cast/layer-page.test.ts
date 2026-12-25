@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { findCastLayer, parseCastPageQuery, placeCastLayer } from "@/lib/cast/layer-page";
-import { BLANK_DOCUMENT, createLayer, TEMPLATE_DOCUMENT } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
+import { BLANK_DOCUMENT, TEMPLATE_DOCUMENT } from "@/lib/cast/template";
 import type { CastLayer, CastSceneKey } from "@/types/cast.types";
 
 describe("parseCastPageQuery", () => {

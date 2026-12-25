@@ -125,7 +125,7 @@ DOCS: dict[str, dict] = {
     # ── public reads (paginated) ───────────────────────────────────────────
     "rpc.tournament.list_tournaments": {
         "summary": "List tournaments",
-        "description": "Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable, searchable list of tournaments. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
+        "description": "Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
     },
     "rpc.tournament.tournaments_facets": {
         "summary": "Tournament facet counts",

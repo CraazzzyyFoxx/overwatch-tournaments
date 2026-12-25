@@ -91,9 +91,14 @@ export async function forgetLogDirectory(accountId: number): Promise<void> {
   await directoryStorage("readwrite", (store) => store.delete(accountId));
 }
 
+/** Chrome and Edge; an OBS dock is Chromium too, but it cannot open the picker. */
+export function canPickLogDirectory(): boolean {
+  return window.isSecureContext && "showDirectoryPicker" in window && !window.obsstudio;
+}
+
 export async function pickLogDirectory(): Promise<LogDirectoryHandle | null> {
   const browser = window as DirectoryWindow;
-  if (!window.isSecureContext || !browser.showDirectoryPicker) {
+  if (!canPickLogDirectory() || !browser.showDirectoryPicker) {
     throw new LogDirectoryError("unsupported");
   }
   let picked: LogDirectoryHandle;

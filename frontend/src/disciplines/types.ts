@@ -1,7 +1,9 @@
+import type { Messages } from "next-intl";
 import type { ComponentType, LazyExoticComponent, ReactNode } from "react";
 
 import type { PickBanClassGroup, PickBanClassItem } from "@/components/pick-ban/pick-ban-model";
 import type { PickBanItemLike } from "@/components/pick-ban/PickBanGrid";
+import type { CastLiveReport } from "@/types/cast.types";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type {
   DisciplineCapabilities,
@@ -242,6 +244,48 @@ export type MatchSlot = "matchStats" | "seriesStats" | "matchRowBadge" | "matchC
 export type PregameSlot = "pregameCharacterBans";
 export type AdminSlot = "nativeRankEditor";
 export type AnalyticsSlot = "analytics";
+
+/** What a broadcast can tell of a player: it has a message of its own. */
+export type CastStat = keyof Messages["cast"]["render"]["result"]["columns"];
+
+/** The players of one finished map, as a broadcast tells them: each team in the order of the match page. */
+export interface CastMapPlayers {
+  columns: CastStat[];
+  players: {
+    id: number;
+    /** The participation (`EncounterTeam.id`) he played for. */
+    encounterTeamId: number;
+    name: string;
+    /** The hero he spent the most of the map on. */
+    heroUrl: string | null;
+    /** The site's own best player of the map. */
+    best: boolean;
+    /** What is said of him when he is the best one. */
+    told: CastStat[];
+    /** A stat with nothing to say about him is absent. */
+    values: Partial<Record<CastStat, number>>;
+  }[];
+}
+
+type WithoutLog<T> = T extends unknown ? Omit<T, "log"> : never;
+
+export interface LiveLogEvent {
+  /** Match time, in seconds. */
+  time: number;
+  report: WithoutLog<CastLiveReport>;
+}
+
+/** Reads the log of one map while the game is still writing it. */
+export interface LiveLogReader {
+  /** The map as the game names it. */
+  readonly map: string | null;
+  /** The map is over. */
+  readonly finished: boolean;
+  /** Match time of the last row. */
+  readonly time: number;
+  /** The next piece of the file, cut anywhere. */
+  push(text: string): LiveLogEvent[];
+}
 
 /** One module's lazy renderers for the slots of family `S`. */
 export interface DisciplineUI<S extends DisciplineSlot = DisciplineSlot> {

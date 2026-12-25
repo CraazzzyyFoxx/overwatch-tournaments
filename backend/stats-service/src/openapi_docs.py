@@ -24,7 +24,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.logs.upload": {
         "summary": "Upload match logs",
-        "description": "Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter may upload its logs with `encounter_id` alone), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.",
+        "description": "Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter, or a holder of `cast.control` in the workspace, may upload its logs with `encounter_id` alone), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.",
     },
     "rpc.stats.logs.process_tournament": {
         "summary": "Process tournament logs",
@@ -348,7 +348,8 @@ DOCS: dict[str, dict] = {
             "ladder `division` is `null` and `divisions` is a 422 `division_grid_required`. A missing `workspace_id` is a 400. The optional "
             "`discipline` narrows every aggregate to one game; without it the aggregates span every game, "
             "`roles` and `top_characters` are empty and `role`/`divisions` are a 422 (`<param> requires "
-            "discipline`). Every row lists the games the player played in `disciplines`."
+            "discipline`). Every row lists the games the player played in `disciplines`. `query` finds the players "
+            "`/users/search` finds, by nickname or by an account shown on their profile."
         ),
     },
     "rpc.stats.users.overview_stats": {

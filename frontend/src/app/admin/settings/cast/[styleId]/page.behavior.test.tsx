@@ -10,7 +10,7 @@ import { dropDraft } from "@/components/admin/cast/drafts";
 import { ApiError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { TEMPLATE_DOCUMENT } from "@/lib/cast/template";
-import type { CastStyle } from "@/types/cast.types";
+import type { CastStyle, StoredCastStyleDocument } from "@/types/cast.types";
 
 const service = vi.hoisted(() => ({
   getStyle: vi.fn(),
@@ -19,6 +19,8 @@ const service = vi.hoisted(() => ({
   listAssets: vi.fn(async () => [])
 }));
 vi.mock("@/services/cast.service", () => ({ default: service }));
+const apiFetch = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api/fetch", () => ({ apiFetch }));
 vi.mock("next/dynamic", () => ({
   default: (load: () => Promise<ComponentType<object>>) => {
     const Loaded = lazy(async () => ({ default: await load() }));
@@ -122,6 +124,39 @@ describe("a style deleted in another tab", () => {
     dropDraft(3, 1);
     await open();
     expect(page()).toContain("No such style");
+  });
+});
+
+describe("a style saved before the scenes “Results” and “Draft” existed", () => {
+  const { match, rosters, bans, bracket, pause } = TEMPLATE_DOCUMENT.scenes;
+  const old: StoredCastStyleDocument = {
+    version: 1,
+    colors: TEMPLATE_DOCUMENT.colors,
+    // The server answers `null` for a scene it does not have.
+    scenes: { match, rosters, bans, bracket, pause, result: null, draft: null }
+  };
+
+  beforeEach(async () => {
+    const actual =
+      await vi.importActual<typeof import("@/services/cast.service")>("@/services/cast.service");
+    apiFetch.mockImplementation(async () => Response.json({ ...stored(4), document: old }));
+    service.getStyle.mockImplementation(actual.default.getStyle);
+  });
+
+  it("opens with all of them and nothing to save, also after edits left here are undone", async () => {
+    const session = await open();
+    await press("Results");
+    expect(page()).toContain("Players table");
+    expect(page()).not.toContain("Unsaved changes");
+
+    await press("Text");
+    await unmount();
+    await open(session);
+    expect(page()).toContain("Unsaved changes");
+    await press("Draft");
+    expect(page()).toContain("Latest picks");
+    await press("Undo");
+    expect(page()).not.toContain("Unsaved changes");
   });
 });
 

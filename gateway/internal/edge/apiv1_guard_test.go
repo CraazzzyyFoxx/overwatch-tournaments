@@ -397,6 +397,7 @@ func TestApiV1_MigratedReadsHitDispatcher(t *testing.T) {
 		// app-service (was /api/v1/core)
 		"/api/v1/catalog/overwatch/character",
 		"/api/v1/catalog/lol/character/5",
+		"/api/v1/search",
 		"/api/v1/users",
 		"/api/v1/users/search",
 		"/api/v1/users/someblizzname",

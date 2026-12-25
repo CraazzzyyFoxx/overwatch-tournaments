@@ -73,10 +73,13 @@ export interface TournamentStreams {
   cast: TournamentCast | null;
 }
 
-/** A logged map, or — when no map of the encounter has a usable log — the series start. */
-export type StreamChapterKind = "map" | "series";
+/**
+ * A logged map, or — when no map of the encounter has a usable log — the series start. Only in the tournament's own
+ * recording: `air`, the caster put the match on air; `moment`, one he marked or the log told of.
+ */
+export type StreamChapterKind = "map" | "series" | "air" | "moment";
 
-/** Where in a past broadcast one of the streamer's team's matches begins. */
+/** Where in a past broadcast a match, its map or its moment begins. */
 export interface StreamChapter {
   encounter_id: number;
   /** `encounter.encounter.name`, e.g. "Team A vs Team B". */
@@ -86,6 +89,9 @@ export interface StreamChapter {
   map_position: number | null;
   /** `null` for a series chapter. */
   map_name: string | null;
+  /** Of a kill streak; `null` for a moment the caster marked himself. */
+  player: string | null;
+  kills: number | null;
   /** Seconds into the VOD, the tournament's stream delay already applied. */
   offset_s: number;
   /** The logged match; `null` for a map without a log and for a series chapter. */
@@ -96,23 +102,39 @@ export interface StreamChapter {
   pause_s: number | null;
 }
 
-/** A participant's past POV broadcast whose Twitch VOD still exists. */
-export interface StreamVod {
-  /** Twitch video id, without the "v" prefix the player wants. */
-  vod_id: string;
+interface PastBroadcast {
   url: string;
   channel: string;
   /** ISO8601, the stream start. */
   started_at: string;
   /** ISO8601, the last time the poller saw it live: the end, or about now while live. */
   ended_at: string;
-  player: StreamStreamer;
+  /** Never empty. */
   chapters: StreamChapter[];
 }
 
-/** Body of both VOD reads (tournament and encounter). */
+/** A participant's past POV broadcast whose Twitch VOD still exists. */
+export interface StreamVod extends PastBroadcast {
+  /** Twitch video id, without the "v" prefix the player wants. */
+  vod_id: string;
+  player: StreamStreamer;
+}
+
+/** The recording of the tournament's own broadcast. */
+export interface OfficialVod extends PastBroadcast {
+  /** `null` on a platform nobody polls: `url` is then the channel, and the offsets are only told. */
+  vod_id: string | null;
+  player: null;
+}
+
+/** Body of the tournament's VOD read: participants only. */
 export interface StreamVods {
   vods: StreamVod[];
+}
+
+/** Body of an encounter's VOD read: the tournament's own recordings first. */
+export interface EncounterVods {
+  vods: (OfficialVod | StreamVod)[];
 }
 
 /** Mirrors `TOURNAMENT_LINK_KINDS` in `backend/shared/models/tournament/link.py`. */

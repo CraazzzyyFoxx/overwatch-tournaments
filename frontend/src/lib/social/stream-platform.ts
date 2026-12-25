@@ -15,7 +15,7 @@ import type { StreamEntry, StreamPlatform } from "@/types/stream.types";
  * Platform of a stream URL, by host. Unparseable or unknown hosts are `"other"`
  * rather than an error — a link the organiser typed is still worth rendering.
  */
-function detectStreamPlatform(url: string): StreamPlatform {
+export function detectStreamPlatform(url: string): StreamPlatform {
   let hostname: string;
   try {
     hostname = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
@@ -134,7 +134,7 @@ export function streamEntryKey(entry: StreamEntry): string {
  * its host, because the catalog's fallback label for an unknown key would
  * render the literal word "Other" at a viewer who is looking for a site name.
  */
-export function streamPlatformLabel(entry: StreamEntry): string {
+export function streamPlatformLabel(entry: Pick<StreamEntry, "platform" | "url" | "channel">): string {
   if (entry.platform !== "other") {
     return getSocialProviderConfig(entry.platform).label;
   }

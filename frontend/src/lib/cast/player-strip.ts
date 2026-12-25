@@ -1,4 +1,4 @@
-import { createLayer } from "@/lib/cast/template";
+import { createLayer } from "@/lib/cast/layer-factory";
 import { duelSeats } from "@/lib/encounter/seats";
 import { isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
 import type { CastColor, CastScene, CastTextStyle } from "@/types/cast.types";

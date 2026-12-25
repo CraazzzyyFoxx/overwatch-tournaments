@@ -5,25 +5,29 @@ import { useTranslations } from "next-intl";
 import { ColorSwatch } from "@/components/ui/color-swatch";
 import type { CastPalette } from "@/lib/cast/palette";
 import type { CastColor, CastColors } from "@/types/cast.types";
-import { ColorField, FieldGroup, HexInput, SelectField } from "./fields";
+import { ColorField, FieldGroup, HexInput, SelectField, SwitchField } from "./fields";
 
 const OWNERS = ["a", "b", "event"] as const;
 
-/** Nothing is selected: the scene's background and the three colours the whole style is made of. */
+/** Nothing is selected: the scene's background, then what the whole style shares: its three colours and its motion. */
 export function SceneProperties({
   title,
   background,
   colors,
+  motion,
   palette,
   onBackground,
-  onColors
+  onColors,
+  onMotion
 }: Readonly<{
   title: string;
   background: CastColor | null;
   colors: CastColors;
+  motion: boolean;
   palette: CastPalette;
   onBackground: (background: CastColor | null) => void;
   onColors: (colors: Partial<CastColors>, field: string) => void;
+  onMotion: (motion: boolean) => void;
 }>) {
   const t = useTranslations("cast.editor");
   return (
@@ -82,6 +86,10 @@ export function SceneProperties({
           );
         })}
       </FieldGroup>
+      <div>
+        <SwitchField label={t("scene.motion")} checked={motion} onChange={onMotion} />
+        <p className="text-caption text-[color:var(--aqt-fg-dim)]">{t("scene.motionHint")}</p>
+      </div>
     </>
   );
 }

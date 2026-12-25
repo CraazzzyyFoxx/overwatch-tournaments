@@ -742,10 +742,6 @@ class UserOverviewParams(pagination.PaginationSortSearchParams):
         params.has_role_filter = "role" in query_params.model_fields_set
         return params
 
-    def apply_search(self, query: sa.Select, model: type) -> sa.Select:
-        fields = self.fields if self.fields else ["name"]
-        return pagination.apply_search(model, query, self.query, fields)
-
 
 class UserOverviewDivisionCount(BaseModel):
     division: int

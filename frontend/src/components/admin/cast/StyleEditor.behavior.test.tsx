@@ -21,6 +21,11 @@ const cast = vi.hoisted(() => ({
   state: undefined as { style_id: number | null; style_revision?: number } | undefined
 }));
 const screen = vi.hoisted(() => ({ wide: true }));
+/** What the canvas was given last. */
+const drawn = vi.hoisted(() => ({
+  plate: null as { title: string } | null,
+  phases: [] as string[]
+}));
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), apiError: vi.fn() }));
 
 vi.mock("@/services/cast.service", () => ({ default: service }));
@@ -35,19 +40,27 @@ vi.mock("@/hooks/cast/useCastState", () => ({
 }));
 vi.mock("@/lib/notify", () => ({ notify: toast }));
 vi.mock("./font-check", () => ({ fontHasCyrillic: async () => true }));
-vi.mock("@/components/cast/CastSceneView", () => ({ CastSceneView: () => null }));
+vi.mock("@/components/cast/CastSceneView", () => ({
+  CastSceneView: (props: { plate: { title: string } | null }) => {
+    drawn.plate = props.plate;
+    return null;
+  }
+}));
 vi.mock("./usePreview", () => ({
   SAMPLE: "sample",
-  PREVIEW_PHASES: ["onAir", "next", "none"],
-  usePreview: () => ({
-    options: [],
-    onAirId: null,
-    value: "sample",
-    pick: vi.fn(),
-    failed: false,
-    retry: vi.fn(),
-    data: { workspace: { color: null }, match: null }
-  })
+  usePreview: (_workspaceId: number, _workspace: unknown, _longNames: boolean, phase: string) => {
+    drawn.phases.push(phase);
+    return {
+      options: [],
+      onAirId: null,
+      value: "sample",
+      pick: vi.fn(),
+      failed: false,
+      lacking: false,
+      retry: vi.fn(),
+      data: { workspace: { color: null }, match: null }
+    };
+  }
 }));
 
 import { dropDraft, readDraft } from "./drafts";
@@ -503,6 +516,46 @@ describe("leaving", () => {
     await press("Leave");
     expect(push).toHaveBeenCalledWith("/admin/settings/cast");
   });
+});
+
+describe("the plate", () => {
+  it("is on the canvas only while its layer is selected", async () => {
+    expect(drawn.plate).toBeNull();
+    await press("Pop-up banner");
+    expect(drawn.plate?.title).toContain("5 wins in a row");
+    expect(document.body.textContent).toContain("only for a few seconds");
+    await press("Series maps");
+    expect(drawn.plate).toBeNull();
+    expect(document.body.textContent).not.toContain("only for a few seconds");
+  });
+});
+
+it("remembers for each scene what it is previewed with, and changes nothing in the style", async () => {
+  await press("Results");
+  expect(drawn.phases.at(-1)).toBe("map");
+  await press("Champion");
+  expect(drawn.phases.at(-1)).toBe("champion");
+  await press("Draft");
+  expect(drawn.phases.at(-1)).toBe("pick");
+  await press("Break");
+  expect(drawn.phases.at(-1)).toBe("onAir");
+  await press("Results");
+  expect(drawn.phases.at(-1)).toBe("champion");
+  expect(isDirty()).toBe(false);
+});
+
+it("saves the motion switch and takes it back with undo", async () => {
+  service.updateStyle.mockResolvedValue(stored(5));
+  const label = [...document.querySelectorAll("label")].find(
+    (node) => node.textContent === "Motion"
+  )!;
+  await press(document.getElementById(label.htmlFor)!);
+  await press("Save");
+  expect(service.updateStyle.mock.lastCall![2].document.motion).toBe(false);
+  await press("Undo");
+  expect(isDirty()).toBe(true);
+  await press("Save");
+  expect(service.updateStyle.mock.lastCall![2].document.motion).toBe(true);
 });
 
 describe("the address of one layer", () => {
