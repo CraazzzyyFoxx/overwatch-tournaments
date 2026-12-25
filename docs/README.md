@@ -95,6 +95,7 @@ Procedures for an operator. Commands are meant to be run verbatim.
 | [`releases/2026-12-24-obs-cast.md`](./releases/2026-12-24-obs-cast.md) | A community's tournament broadcast in OBS: five scene pages, the caster's panel, scene styles with an editor, the `caster` role. `cast01` (new tables only), `S3_*` for `stream-svc`, CORS on `/media/`; **a trial broadcast with a live OBS before communities are told**; what a caster sees after a rollback |
 | [`releases/2026-12-24-maps-and-bans.md`](./releases/2026-12-24-maps-and-bans.md) | The «Maps and bans» page instead of the four-step pre-game editor: whole-set save with `revision` and 409, **the preview body and answer changed**, closed rows, `group_banned_by`, the renamed preset, readiness fields. No migration; **gateway and backend together, then the frontend**; what to check before rolling the backend back |
 | [`releases/2026-12-25-moments-season.md`](./releases/2026-12-25-moments-season.md) | Best moments with their place in a recording, the season ranking, who killed whom, the player's OBS strip, tournament results in Discord. `finish01`; **after the deploy** the round clocks backfill and the two new achievement rules, **not with Seed defaults** |
+| [`releases/2026-12-25-postgres-19.md`](./releases/2026-12-25-postgres-19.md) | PostgreSQL 18 → 19.0 on Moscow and the dev server: `ops/postgres/upgrade-19.sh`, how long the site waited, the way back until 2027-01-01, what to delete afterwards |
 
 ## Designs, plans and reviews
 
