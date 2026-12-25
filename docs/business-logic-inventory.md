@@ -264,8 +264,9 @@ seated in another lobby and players pinned to one, then runs the unchanged `run_
 Scope `all` needs `lobby_count >= 2` (422 `single_lobby`), splits the pool into `lobby_count`
 equally strong parts with `domain/mix_lobby_split.py` (422 `not_enough_players` / `too_many_pinned`
 / `too_many_must_play` — more `must_play` than all lobbies have seats — / `roles_infeasible`) and
-solves each lobby. `set_variant_index` refuses a variant that would seat somebody another lobby
-already seated: 409 `seat_conflict`.
+solves each lobby. Whoever a balance leaves without a seat keeps their participation and waits, in a one-lobby mix
+too: the next balance seats whoever has sat out longest first (`rotation_priority`). `set_variant_index` refuses a
+variant that would seat somebody another lobby already seated: 409 `seat_conflict`.
 
 A lobby's match has a lifecycle (spec §5): **Start match** (`start_match`) opens an encounter of the lobby's shown lineup
 (captains in `encounter.team_member.is_captain`, both participations marked ready, one `awaiting_result` game on its

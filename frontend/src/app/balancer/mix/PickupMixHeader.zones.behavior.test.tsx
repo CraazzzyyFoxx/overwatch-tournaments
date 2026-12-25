@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
 //
-// The header's hero-ban label and select read their copy from the zone bundle their page mounts, and the tools bundle
-// ships only `pickBan.mixBans` and `pickBan.rules.preset` of the pick-ban namespace (`check-zone-boundaries` Z4). So
-// these mount under the real projections, not the test setup's whole-English fallback.
+// The header and the settings sheet read their copy from the zone bundle their page mounts, and a bundle ships only
+// `pickBan.mixBans` and `pickBan.rules.preset` of the pick-ban namespace (`check-zone-boundaries` Z4). So these mount
+// under the real projections, not the test setup's whole-English fallback.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
-import { act } from "react";
+import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,6 +14,7 @@ import { pickMessages } from "@/i18n/zones";
 import type { CustomGame } from "@/services/custom-game.service";
 
 import { PickupMixHeader } from "./PickupMixHeader";
+import { PickupMixSettings } from "./PickupMixSettings";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -66,23 +67,16 @@ function tick() {
   return promise;
 }
 
-async function mount(messages: Record<string, unknown>, canWrite: boolean, heroBanPreset: string | null) {
+/** Renders under the bundle and returns the messages it lacked. */
+async function mount(messages: Record<string, unknown>, node: ReactNode) {
+  const missing: string[] = [];
   const container = document.createElement("div");
-  document.body.appendChild(container);
+  document.body.replaceChildren(container);
   await act(async () => {
     createRoot(container).render(
-      // A missing message renders its dotted key instead of the copy; the assertions read the copy.
-      <NextIntlClientProvider locale="en" messages={messages} onError={() => undefined}>
+      <NextIntlClientProvider locale="en" messages={messages} onError={(error) => missing.push(error.message)}>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <PickupMixHeader
-            canWrite={canWrite}
-            game={{ ...GAME, hero_ban_preset: heroBanPreset }}
-            gameLoading={false}
-            onOpenPool={() => undefined}
-            showsRoles
-            onOpenAccess={() => undefined}
-            onSetBanPreset={() => undefined}
-          />
+          {node}
         </QueryClientProvider>
       </NextIntlClientProvider>,
     );
@@ -90,41 +84,84 @@ async function mount(messages: Record<string, unknown>, canWrite: boolean, heroB
   await act(async () => {
     await tick();
   });
-  return container;
+  return missing;
 }
 
-describe.each(["tools", "web"] as const)("the mix header's hero bans under the %s bundle", (zone) => {
+const noop = () => undefined;
+
+function header(heroBanPreset: string | null) {
+  return (
+    <PickupMixHeader
+      canWrite={false}
+      game={{ ...GAME, hero_ban_preset: heroBanPreset }}
+      community={null}
+      onRename={async () => undefined}
+      onOpenSettings={noop}
+      join={null}
+    />
+  );
+}
+
+function settings(heroBanPreset: string) {
+  return (
+    <PickupMixSettings
+      open
+      onOpenChange={noop}
+      game={{ ...GAME, hero_ban_preset: heroBanPreset }}
+      showsRoles
+      onSetSelfService={noop}
+      savingSelfService={false}
+      onPostSignup={noop}
+      postingSignup={false}
+      onDeleteDiscordPost={noop}
+      deletingDiscordPost={false}
+      onSetBanPreset={noop}
+      onSetFearless={noop}
+      onSetHeroClocks={noop}
+      onSetHeroPickers={noop}
+      savingBanPreset={false}
+      onSetDraftSettings={noop}
+      savingDraftSettings={false}
+      onLobbyCountChange={noop}
+      settingLobbyCount={false}
+      voice={null}
+      onOpenAccess={noop}
+      onCloseMix={noop}
+      closingMix={false}
+      onDeleteMix={noop}
+      deleting={false}
+    />
+  );
+}
+
+describe.each(["tools", "web"] as const)("the mix's header and settings under the %s bundle", (zone) => {
   const messages = pickMessages(en, zone);
 
   it("names the mix's preset to a viewer", async () => {
-    const scope = await mount(messages, false, "hero_classic");
+    expect(await mount(messages, header("hero_classic"))).toEqual([]);
 
-    expect(scope.textContent).toContain(en.pickBan.rules.preset.hero_classic);
+    expect(document.body.textContent).toContain(en.pickBan.rules.preset.hero_classic);
   });
 
   it("says a mix without one plays no bans", async () => {
-    expect((await mount(messages, false, null)).textContent).toContain(en.pickBan.mixBans.none);
+    expect(await mount(messages, header(null))).toEqual([]);
+
+    expect(document.body.textContent).toContain(en.pickBan.mixBans.none);
   });
 
-  it("gives a host the select behind Rules, labelled and on the preset's name", async () => {
-    const scope = await mount(messages, true, "hero_classic");
-    const trigger = scope.querySelector(`[aria-label^="${en.mixes.header.rulesTrigger.split("{")[0]}"]`);
-    await act(async () => {
-      trigger?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-      trigger?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      await tick();
-    });
-    const select = document.querySelector(`[role="combobox"][aria-label="${en.pickBan.mixBans.label}"]`);
+  it("gives a host the settings with every word in place, the select on the preset's name", async () => {
+    expect(await mount(messages, settings("hero_classic"))).toEqual([]);
 
-    expect(document.querySelector(`label[for="mix-header-bans"]`)?.textContent).toBe(en.pickBan.mixBans.label);
+    const select = document.querySelector(`[role="combobox"][aria-label="${en.pickBan.mixBans.label}"]`);
     expect(select?.textContent?.trim()).toBe(en.pickBan.rules.preset.hero_classic);
   });
 });
 
-it("reads keys, not copy, from a bundle without the projection: the cases above are the bundle's doing", async () => {
+it("misses the copy in a bundle without the projection: the cases above are the bundle's doing", async () => {
   const { pickBan: _projected, ...withoutPickBan } = pickMessages(en, "tools");
-  const scope = await mount(withoutPickBan, false, "hero_classic");
 
-  expect(scope.textContent).not.toContain(en.pickBan.mixBans.label);
-  expect(scope.textContent).not.toContain(en.pickBan.rules.preset.hero_classic);
+  // A preset the copy lacks falls back to its code without an error; any other missing message reports one.
+  await mount(withoutPickBan, header("hero_classic"));
+  expect(document.body.textContent).not.toContain(en.pickBan.rules.preset.hero_classic);
+  expect(await mount(withoutPickBan, header(null))).not.toEqual([]);
 });

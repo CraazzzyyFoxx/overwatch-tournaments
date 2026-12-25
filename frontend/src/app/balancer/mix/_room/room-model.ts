@@ -65,7 +65,7 @@ export function lineupSeatKey(uuid: string): string {
   return memberSeatKey(Number.isSafeInteger(memberId) ? memberId : null, `u${uuid}`);
 }
 
-/** The view-transition name a player wears wherever they stand: a desk row, a pool card, then a slot. */
+/** The view-transition name a player wears wherever they stand: the people list, a seat, a pool card, then a slot. */
 export function playerTransitionName(seatKey: string) {
   return `mix-p-${seatKey}`;
 }

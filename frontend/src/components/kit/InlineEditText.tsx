@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Check, Pencil, X } from "lucide-react";
 
@@ -21,9 +21,13 @@ interface InlineEditTextProps {
   canEdit?: boolean;
   /** `false` lets a blank draft save as `""` (a clear) instead of erroring. */
   required?: boolean;
-  /** Shown in the input and, muted, in place of an empty value. */
+  /** Shown in the input and, as the button that opens it, in place of an empty value. */
   placeholder?: string;
   maxLength?: number;
+  /** The pencil waits for the pointer or for focus (a finger always sees it): for a name repeated across the page. */
+  quiet?: boolean;
+  /** What belongs to the value while it is read, between it and the pencil (a copy button). */
+  children?: ReactNode;
   className?: string;
   textClassName?: string;
   inputClassName?: string;
@@ -38,6 +42,8 @@ export function InlineEditText({
   required = true,
   placeholder,
   maxLength,
+  quiet = false,
+  children,
   className,
   textClassName,
   inputClassName
@@ -47,6 +53,11 @@ export function InlineEditText({
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const close = () => {
+    setDraft(null);
+    setError(null);
+  };
+
   const commit = async () => {
     const next = draft?.trim() ?? "";
     if (!next && required) {
@@ -54,15 +65,14 @@ export function InlineEditText({
       return;
     }
     if (next === value) {
-      setDraft(null);
-      setError(null);
+      close();
       return;
     }
     setError(null);
     setIsSaving(true);
     try {
       await onSave(next);
-      setDraft(null);
+      close();
     } catch {
       // Caller reports the failure; keep the draft so it can be retried.
     } finally {
@@ -76,20 +86,41 @@ export function InlineEditText({
       void commit();
     } else if (event.key === "Escape") {
       event.preventDefault();
-      setDraft(null);
-      setError(null);
+      close();
     }
   };
 
+  if (draft === null && canEdit && !value && placeholder) {
+    // Nothing to read yet: the invitation itself opens the editor.
+    return (
+      <div className={cn("flex min-w-0 items-center", className)}>
+        <Button
+          size="inline"
+          variant="link"
+          className="h-7 min-w-0 max-w-full gap-1.5 text-muted-foreground hover:text-foreground"
+          onClick={() => setDraft(value)}
+        >
+          <span className={cn("truncate", textClassName, "text-inherit")}>{placeholder}</span>
+          <Pencil aria-hidden />
+        </Button>
+      </div>
+    );
+  }
+
   if (draft === null) {
     return (
-      <div className={cn("flex min-w-0 items-center gap-1", className)}>
+      <div className={cn("group/edit flex min-w-0 items-center gap-1", className)}>
         <span className={cn("truncate", textClassName, !value && "text-muted-foreground")}>{value || placeholder}</span>
+        {children}
         {canEdit ? (
           <Button
             size="icon-sm"
             variant="ghost"
-            className="shrink-0 text-muted-foreground"
+            className={cn(
+              "shrink-0 text-muted-foreground",
+              quiet &&
+                "pointer-fine:opacity-0 pointer-fine:group-hover/edit:opacity-100 pointer-fine:focus-visible:opacity-100"
+            )}
             aria-label={t("edit", { label })}
             title={t("edit", { label })}
             onClick={() => setDraft(value)}
@@ -135,10 +166,7 @@ export function InlineEditText({
         className="shrink-0 text-muted-foreground"
         aria-label={t("cancel", { label })}
         disabled={isSaving}
-        onClick={() => {
-          setDraft(null);
-          setError(null);
-        }}
+        onClick={close}
       >
         <X aria-hidden />
       </Button>

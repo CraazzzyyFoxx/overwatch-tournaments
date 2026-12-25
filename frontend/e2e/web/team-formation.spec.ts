@@ -96,16 +96,16 @@ test("roster tab opens the tournament balancer with the registration pool", asyn
   }
 });
 
-test("pickup mix board: Balance teams balances the lineup; Create mix asks for community and game", async ({ adminApi, page }) => {
+test("pickup mix board: Build teams balances the lineup; Create mix asks for community and game", async ({ adminApi, page }) => {
   const ws = await createWorkspace(adminApi);
   const members = await seedMembers(adminApi, ws.id, 10);
   const mix = await createMix(adminApi, ws.id, members.map((m) => m.member_id));
   await openPage(page, `/balancer/mix/${mix.id}`);
-  await expect(page.getByRole("heading", { name: "Lineup" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "In the pool" }).getByRole("listitem").or(page.getByRole("region", { name: "In the pool" }).getByRole("button", { name: /^Mx/ }))).toHaveCount(10);
-  await page.getByRole("button", { name: "Balance teams" }).click();
+  await expect(page.getByRole("heading", { name: "Players", exact: true })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Mix players" }).getByRole("listitem")).toHaveCount(10);
+  await page.getByRole("button", { name: "Build teams" }).click();
   await expect
-    .poll(async () => (await adminApi.get<Mix>(`/api/v1/balancer/custom-games/${mix.id}`)).status, { message: "the board's Balance teams balances the mix" })
+    .poll(async () => (await adminApi.get<Mix>(`/api/v1/balancer/custom-games/${mix.id}`)).status, { message: "the board's Build teams balances the mix" })
     .toBe("balanced");
 
   // Create mix: pick the community, name it, land on the new board.

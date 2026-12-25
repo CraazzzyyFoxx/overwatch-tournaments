@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
 //
-// A recorded round's log, from its history row: the parsed statistics open in the shared match dialog (without the
-// `/matches/{id}` page link, a mix match lives only in its mix), a round with no statistics yet says what its log is
-// doing, and a viewer allowed to file logs gets an upload that targets that round's encounter.
-import { act } from "react";
+// The mix's recorded rounds, in a room (the default) and as the mix page's own card (`standalone`):
+//
+//  1. a round's log: its parsed statistics open in the shared match dialog (without the `/matches/{id}` page link, a mix
+//     match lives only in its mix), a round with none yet says what its log is doing, and a viewer allowed to file logs
+//     gets an upload and an import that target that round's encounter;
+//  2. only the newest round of each lobby can be undone, by a writer, after a confirm that names the rank points;
+//  3. a round names its lobby once the mix has run more than one, and its map unless the game has only one;
+//  4. bans and picks name their heroes, and the player behind each pick, on the mix page once its portraits are pressed.
+import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,8 +25,14 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ relativeTime: () => "just now" }) }));
-vi.mock("@/components/catalog/CatalogEntityImage", () => ({ default: () => null }));
-vi.mock("@/hooks/useCatalogEntities", () => ({ useCatalogEntities: () => ({ data: [] }) }));
+vi.mock("@/hooks/useCatalogEntities", () => ({
+  useCatalogEntities: () => ({
+    data: [
+      { id: 101, name: "Ana", image_path: null },
+      { id: 102, name: "Genji", image_path: null }
+    ]
+  })
+}));
 // The dialogs are their own tests' subject: the stubs expose what the row hands them.
 vi.mock("@/components/match/MatchStatsDialog", () => ({
   default: ({ matchId, showMatchLink, trigger }: { matchId: number; showMatchLink?: boolean; trigger: React.ReactNode }) => (
@@ -63,7 +74,13 @@ function match(overrides: Partial<CustomGameMatch> = {}): CustomGameMatch {
   };
 }
 
-async function mount(matches: CustomGameMatch[], logUpload: MixLogUpload | null = null) {
+type ListOptions = Partial<Omit<ComponentProps<typeof MatchHistoryList>, "matches" | "logUpload">>;
+
+async function mount(
+  matches: CustomGameMatch[],
+  logUpload: MixLogUpload | null = null,
+  options: ListOptions = {}
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   await act(async () => {
@@ -74,14 +91,30 @@ async function mount(matches: CustomGameMatch[], logUpload: MixLogUpload | null 
           lobbyCount={1}
           canWrite={false}
           undoingMatchId={null}
-          discipline={null}
+          discipline="overwatch"
           logUpload={logUpload}
+          {...options}
         />
       </NextIntlClientProvider>,
     );
   });
   return container;
 }
+
+function byLabel(scope: ParentNode, label: string) {
+  return [...scope.querySelectorAll<HTMLElement>(`[aria-label="${label}"]`)];
+}
+
+async function click(node: HTMLElement | undefined) {
+  if (!node) throw new Error("Expected a clickable node");
+  await act(async () => node.click());
+}
+
+const titles = (scope: ParentNode | undefined) =>
+  [...(scope?.querySelectorAll("[title]") ?? [])].map((node) => node.getAttribute("title"));
+
+const lobbyLetters = (scope: ParentNode) =>
+  [...scope.querySelectorAll('[data-testid="match-lobby"]')].map((node) => node.textContent?.trim());
 
 beforeEach(() => {
   document.body.innerHTML = "";
@@ -183,5 +216,137 @@ describe("MatchHistoryList log actions", () => {
 
     const viewer = await mount([match()]);
     expect(viewer.querySelector('button[aria-label="Import statistics by match ID"]')).toBeNull();
+  });
+});
+
+describe.each([
+  ["in a room", false],
+  ["on the mix page", true]
+])("MatchHistoryList %s", (_, standalone) => {
+  it("offers the undo on the newest round of each lobby only", async () => {
+    const scope = await mount(
+      [match({ id: 12, lobby_index: 0 }), match({ id: 11, lobby_index: 1 }), match({ id: 10, lobby_index: 0 })],
+      null,
+      { standalone, lobbyCount: 2, canWrite: true, onUndoMatch: vi.fn() }
+    );
+
+    const rows = [...scope.querySelectorAll("li")];
+    expect(rows.map((row) => byLabel(row, "Undo this match").length)).toEqual([1, 1, 0]);
+  });
+
+  it("names the rank points it gives back, and undoes only after confirming", async () => {
+    const onUndoMatch = vi.fn();
+    const scope = await mount([match({ id: 9, points_per_win_applied: 25 })], null, {
+      standalone,
+      canWrite: true,
+      onUndoMatch
+    });
+
+    await click(byLabel(scope, "Undo this match")[0]);
+    const dialog = document.querySelector('[role="alertdialog"]');
+    expect(dialog?.textContent).toContain("moves every player's rank back by 25 points");
+    expect(onUndoMatch).not.toHaveBeenCalled();
+
+    await click([...(dialog?.querySelectorAll("button") ?? [])].find((node) => node.textContent === "Undo match"));
+    expect(onUndoMatch).toHaveBeenCalledWith(9);
+  });
+
+  it("marks each round's lobby once the mix has run more than one, even after dropping back", async () => {
+    const both = [match({ id: 12, lobby_index: 0 }), match({ id: 11, lobby_index: 1 })];
+    expect(lobbyLetters(await mount(both, null, { standalone, lobbyCount: 2 }))).toEqual(["A", "B"]);
+    expect(lobbyLetters(await mount(both, null, { standalone, lobbyCount: 1 }))).toEqual(["A", "B"]);
+    expect(lobbyLetters(await mount([match()], null, { standalone, lobbyCount: 1 }))).toEqual([]);
+  });
+
+  it("names the map, except in a game that has only one", async () => {
+    const named = await mount([match()], null, { standalone });
+    expect(named.textContent).toContain("King's Row");
+
+    const single = await mount([match(), match({ id: 20, map_name: null })], null, { standalone, showMap: false });
+    expect(single.textContent).toContain("Wolves");
+    expect(single.textContent).not.toContain("King's Row");
+    expect(single.textContent).not.toContain("No map");
+  });
+
+  it("lists the bans in the order they were made, a hero the catalog dropped by its id", async () => {
+    const bans = [
+      { slot: 2, item_id: 102 },
+      { slot: 1, item_id: 101 },
+      { slot: 2, item_id: 999 }
+    ];
+    const scope = await mount([match({ bans })], null, { standalone });
+    expect(titles(byLabel(scope, "Bans")[0])).toEqual(["Genji", "Ana", "#999"]);
+  });
+});
+
+describe("MatchHistoryList rows on the mix page", () => {
+  it("shows the picks as portraits in team order, and names the players once they are pressed", async () => {
+    const picks = [
+      { slot: 2, member_id: 8, name: "Egor", item_id: 102 },
+      { slot: 1, member_id: 7, name: "Kiri main", item_id: 101 }
+    ];
+    const scope = await mount([match({ picks, bans: [{ slot: 1, item_id: 102 }] })], null, { standalone: true });
+    const [heroes] = byLabel(scope, "Who played whom");
+
+    expect(titles(heroes)).toEqual(["Ana, Kiri main", "Genji, Egor"]);
+    expect(heroes.getAttribute("aria-expanded")).toBe("false");
+    expect(byLabel(scope, "Picks")).toHaveLength(0);
+
+    await click(heroes);
+    expect(heroes.getAttribute("aria-expanded")).toBe("true");
+    const named = [...(byLabel(scope, "Picks")[0]?.querySelectorAll("li") ?? [])];
+    expect(named.map((row) => [titles(row)[0], row.textContent?.includes("Kiri main")])).toEqual([
+      ["Genji", false],
+      ["Ana", true]
+    ]);
+
+    await click(heroes);
+    expect(byLabel(scope, "Picks")).toHaveLength(0);
+  });
+
+  it("offers nothing to open on a round that only has bans", async () => {
+    const scope = await mount([match({ bans: [{ slot: 1, item_id: 101 }] })], null, { standalone: true });
+
+    expect(byLabel(scope, "Bans")).toHaveLength(1);
+    expect(byLabel(scope, "Who played whom")).toHaveLength(0);
+  });
+
+  it("says in words what a round's log is doing", async () => {
+    const scope = await mount([match({ log_state: "processing" }), match({ id: 20, log_state: "failed" })], null, {
+      standalone: true
+    });
+
+    const [processing, failed] = scope.querySelectorAll("li");
+    expect(processing.textContent).toContain("Log processing");
+    expect(failed.textContent).toContain("Log failed to bind");
+  });
+
+  it("keeps statistics and the import reachable by name", async () => {
+    const scope = await mount(
+      [match({ stats_match_id: 77 })],
+      {
+        customGameId: 4,
+        onUploaded: vi.fn(),
+        fileUpload: false,
+        matchFetch: true,
+        matchSearch: true,
+        ingestClient: null
+      },
+      { standalone: true }
+    );
+
+    expect(byLabel(scope, "Statistics")[0]?.closest("[data-match-id]")?.getAttribute("data-match-id")).toBe("77");
+    expect(byLabel(scope, "Import statistics by match ID")).toHaveLength(1);
+  });
+});
+
+describe("MatchHistoryList picks in a room", () => {
+  it("writes each player's name beside their hero", async () => {
+    const picks = [{ slot: 1, member_id: 7, name: "Kiri main", item_id: 101 }];
+    const scope = await mount([match({ picks })]);
+
+    const list = byLabel(scope, "Picks")[0];
+    expect(list?.textContent).toContain("Kiri main");
+    expect(titles(list)).toEqual(["Ana"]);
   });
 });

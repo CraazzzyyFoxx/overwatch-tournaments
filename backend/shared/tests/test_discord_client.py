@@ -87,9 +87,10 @@ class TestErrors(IsolatedAsyncioTestCase):
             await client.voice_move("5", category_id="10", moves=[], drain=None)
 
     async def test_a_transport_failure_or_silence_is_unavailable(self):
-        for failure in (RuntimeError("no broker"), TimeoutError("no answer"), _reply("not an envelope")):
-            with self.assertRaises(DiscordUnavailable, msg=repr(failure)):
+        for failure in (RuntimeError("no broker"), TimeoutError(), _reply("not an envelope")):
+            with self.assertRaises(DiscordUnavailable, msg=repr(failure)) as ctx:
                 await DiscordClient(broker=_broker(failure)).guild_roles("g")
+            self.assertTrue(str(ctx.exception), repr(failure))
 
     async def test_peer_errors_keep_their_meaning(self):
         """``not_found``: the bot is not in that guild -- an organizer fault, not an outage."""

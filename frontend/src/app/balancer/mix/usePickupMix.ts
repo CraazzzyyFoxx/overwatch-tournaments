@@ -11,22 +11,25 @@ import {
   customGameKeys,
   customGameService,
   type CustomGame,
+  type CustomGamePlayer,
   type CustomGamePlayerPatch,
   type HeroRoomPatch,
   type MixSelfSignup,
   type MixSelfState,
   type MixTeamFormation,
   type MixVoicePatch,
+  type MixVoiceReport,
 } from "@/services/custom-game.service";
 
 import { OPEN_MIXES } from "@/app/balancer/mix/pickup-chrome";
 import {
   computeRotationHintPatches,
   participationEntries,
+  seatedUuids,
   waitingQueuePosition,
   type PickupRecordOutcomeInput,
 } from "@/app/balancer/mix/pickup-lineup";
-import { voiceRefusal } from "@/app/balancer/mix/pickup-voice";
+import { voiceFailures, voiceRefusal } from "@/app/balancer/mix/pickup-voice";
 import { botLobbyRefusal } from "@/app/balancer/mix/pickup-bot-lobby";
 import {
   workspacePlayerKeys,
@@ -37,6 +40,18 @@ export type PickupPlayerPatchInput = {
   workspaceMemberId: number;
   patch: CustomGamePlayerPatch;
 };
+
+/** The mix with one member's row changed. */
+function withPlayer(
+  game: CustomGame,
+  workspaceMemberId: number,
+  change: (row: CustomGamePlayer) => CustomGamePlayer,
+): CustomGame {
+  return {
+    ...game,
+    players: game.players?.map((row) => (row.workspace_member_id === workspaceMemberId ? change(row) : row)),
+  };
+}
 
 export type PickupAuthorRanksInput = {
   workspaceMemberId: number;
@@ -84,6 +99,7 @@ export function usePickupMix(
   options: { seatEnabled?: boolean; voiceEnabled?: boolean; initialGame?: CustomGame; initialLobby?: number } = {},
 ) {
   const queryClient = useQueryClient();
+  const tVoice = useTranslations("mixes.voice");
   const tVoiceError = useTranslations("mixes.voice.errors");
   const tRoom = useTranslations("mixes.room");
   const tDraft = useTranslations("mixes.draft");
@@ -100,10 +116,21 @@ export function usePickupMix(
   });
 
   const selectedGameId = pickedGameId;
+  const patchKey = [...customGameKeys.one(workspaceId, selectedGameId ?? 0), "patch-player"];
 
   const gameQuery = useQuery({
     queryKey: customGameKeys.one(workspaceId, selectedGameId ?? 0),
-    queryFn: () => customGameService.getById(selectedGameId as number, workspaceId),
+    queryFn: async () => {
+      const game = await customGameService.getById(selectedGameId as number, workspaceId);
+      // The echo of one tick reads the mix while the next is still on its way: that one stays on the screen.
+      return queryClient
+        .getMutationCache()
+        .findAll({ mutationKey: patchKey, status: "pending" })
+        .reduce((known, { state }) => {
+          const { workspaceMemberId, patch } = state.variables as PickupPlayerPatchInput;
+          return withPlayer(known, workspaceMemberId, (row) => ({ ...row, ...patch }));
+        }, game);
+    },
     initialData: options.initialGame,
     enabled: selectedGameId != null,
   });
@@ -222,9 +249,57 @@ export function usePickupMix(
     onError: (error) => notify.apiError(error),
   });
 
+  /**
+   * One player's row. Optimistic, because a host ticks two dozen people in a row and each tick must answer at once: the
+   * patch carries the row's own fields, so it is laid over the cached row as it is.
+   *
+   * Every write answers with the whole mix, but an answer is as old as the moment it was written: laid over the page, it
+   * would put a later tick back until that one's own answer. So none is used, and once the last write of a run settles
+   * the mix is read again.
+   */
+  const patchRow = (workspaceMemberId: number, change: (row: CustomGamePlayer) => CustomGamePlayer) =>
+    queryClient.setQueryData<CustomGame>(
+      customGameKeys.one(workspaceId, selectedGameId ?? 0),
+      (game) => game && withPlayer(game, workspaceMemberId, change),
+    );
   const patchPlayer = useMutation({
+    mutationKey: patchKey,
     mutationFn: (input: PickupPlayerPatchInput) =>
       customGameService.updatePlayer(workspaceId, selectedGameId as number, input.workspaceMemberId, input.patch),
+    onMutate: async ({ workspaceMemberId, patch }) => {
+      const key = customGameKeys.one(workspaceId, selectedGameId ?? 0);
+      // A read already on its way knows nothing of this tick.
+      await queryClient.cancelQueries({ queryKey: key, exact: true });
+      const before = queryClient
+        .getQueryData<CustomGame>(key)
+        ?.players?.find((row) => row.workspace_member_id === workspaceMemberId);
+      patchRow(workspaceMemberId, (row) => ({ ...row, ...patch }));
+      return { before };
+    },
+    onError: (error, { workspaceMemberId }, context) => {
+      const before = context?.before;
+      if (before != null) patchRow(workspaceMemberId, () => before);
+      notify.apiError(error);
+    },
+    onSettled: () => {
+      // This one still counts as in flight while its own callback runs.
+      if (queryClient.isMutating({ mutationKey: patchKey }) > 1) return;
+      void queryClient.invalidateQueries({ queryKey: customGameKeys.one(workspaceId, selectedGameId ?? 0), exact: true });
+      void queryClient.invalidateQueries({ queryKey: customGameKeys.lists(workspaceId) });
+      void queryClient.invalidateQueries({ queryKey: customGameKeys.rotationAll(workspaceId, selectedGameId ?? 0) });
+    },
+  });
+
+  /** Everybody present into play at once; whoever stepped away stays where they are. */
+  const tickAll = useMutation({
+    mutationFn: () =>
+      customGameService.setParticipation(
+        workspaceId,
+        selectedGameId as number,
+        (gameQuery.data?.players ?? [])
+          .filter((row) => row.participation === "benched" && !row.away)
+          .map((row) => ({ workspace_member_id: row.workspace_member_id, participation: "pool" })),
+      ),
     onSuccess: applyGame,
     onError: (error) => notify.apiError(error),
   });
@@ -454,12 +529,20 @@ export function usePickupMix(
       const key = customGameKeys.one(workspaceId, selectedGameId ?? 0);
       const previous = queryClient.getQueryData<CustomGame>(key);
       if (previous != null) {
-        queryClient.setQueryData(key, {
-          ...previous,
-          lobbies: previous.lobbies.map((row) =>
-            row.lobby_index === lobbyIndex ? { ...row, selected_variant_index: variantIndex } : row,
-          ),
-        });
+        const lobbies = previous.lobbies.map((row) =>
+          row.lobby_index === lobbyIndex ? { ...row, selected_variant_index: variantIndex } : row,
+        );
+        // An option may seat someone another lobby has taken since. The server refuses it, so it is not shown first:
+        // nobody stands in two lobbies, not even for a moment.
+        const elsewhere = new Set(
+          previous.players
+            ?.filter((row) => row.current_lobby != null && row.current_lobby !== lobbyIndex)
+            .map((row) => String(row.workspace_member_id)),
+        );
+        const wanted = lobbies.find((row) => row.lobby_index === lobbyIndex);
+        if (wanted != null && !seatedUuids(wanted).some((uuid) => elsewhere.has(uuid))) {
+          queryClient.setQueryData(key, { ...previous, lobbies });
+        }
       }
       return { previous };
     },
@@ -691,17 +774,34 @@ export function usePickupMix(
     onError: (error) => notify.apiError(error),
   });
 
+  /** How many moved, and by name whoever did not and why: that stays up until read, the host is about to call them. */
+  const notifyVoiceReport = (report: MixVoiceReport) => {
+    const moved = tVoice("report.moved", { count: report.moved });
+    const failures = voiceFailures(report);
+    if (failures.length === 0) {
+      notify.success(moved);
+      return;
+    }
+    notify.warning(moved, {
+      duration: Infinity,
+      description: failures.map(({ status, names }) => `${tVoice(`status.${status}`)}: ${names.join(", ")}`).join("\n"),
+      descriptionClassName: "whitespace-pre-line",
+    });
+  };
+
   /** Players into their team voices: one lobby, or every lobby for `null`. */
   const voiceMove = useMutation({
     mutationFn: (lobbyIndex: number | null) =>
       customGameService.voiceMove(workspaceId, selectedGameId as number, lobbyIndex),
+    onSuccess: notifyVoiceReport,
     onError: notifyVoiceError,
   });
 
-  /** And back into the general voice. The report is read off `.data` by the panel. */
+  /** And back into the general voice. */
   const voiceReturn = useMutation({
     mutationFn: (lobbyIndex: number | null) =>
       customGameService.voiceReturn(workspaceId, selectedGameId as number, lobbyIndex),
+    onSuccess: notifyVoiceReport,
     onError: notifyVoiceError,
   });
 
@@ -718,6 +818,7 @@ export function usePickupMix(
     voiceOptionsQuery,
     setRoster,
     patchPlayer,
+    tickAll,
     applyRotationHints,
     balance,
     recordOutcome,
