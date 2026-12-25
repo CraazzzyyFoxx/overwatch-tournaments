@@ -1413,7 +1413,7 @@ class AdminService {
     return response.json();
   }
 
-  async uploadMatchLogs(params: LogUploadScope & { files: File[] }): Promise<LogUploadResponse> {
+  async uploadMatchLogs(params: LogUploadScope & { files: File[] }, signal?: AbortSignal): Promise<LogUploadResponse> {
     const formData = new FormData();
     if ("customGameId" in params) {
       formData.append("custom_game_id", params.customGameId.toString());
@@ -1432,7 +1432,8 @@ class AdminService {
 
     const response = await apiFetch("/api/v1/admin/logs/upload", {
       method: "POST",
-      body: formData
+      body: formData,
+      signal
     });
     return response.json();
   }

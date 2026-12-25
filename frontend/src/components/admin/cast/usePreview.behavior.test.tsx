@@ -73,13 +73,14 @@ vi.mock("@/hooks/cast/useCastData", async () => {
   };
 });
 
-import { SAMPLE, usePreview, type PreviewPhase } from "./usePreview";
+import type { PreviewPhase } from "./preview-data";
+import { SAMPLE, usePreview } from "./usePreview";
 
 function Probe({
   phase = "onAir",
   longNames = false
 }: Readonly<{ phase?: PreviewPhase; longNames?: boolean }>) {
-  const { data, failed, retry, pick } = usePreview(3, undefined, longNames, phase);
+  const { data, failed, lacking, retry, pick } = usePreview(3, undefined, longNames, phase);
   const { match, bracket, tournament } = data ?? {};
   const seats = bracket?.layout?.nodes.map((node) => node.data.seats) ?? [];
   return (
@@ -93,6 +94,7 @@ function Probe({
       <p>{`seats ${seats.map(({ one, two }) => `${one.name}/${two.name}`)}`}</p>
       <p>{`rows ${bracket?.groups[0].rows.map((row) => row.name)}`}</p>
       <p>{`cards ${bracket?.layout?.nodes.map(({ encounter }) => encounter.teams.map((seat) => (seat.team ?? seat).name).join("/"))}`}</p>
+      <p>{`${lacking ? "lacks" : "has"} it`}</p>
       <button onClick={retry}>Again</button>
       <button onClick={() => pick(SAMPLE)}>Example</button>
     </>
@@ -136,6 +138,15 @@ it("shows a real match as the next one, and its tournament without a match", asy
   expect(document.body.textContent).toContain(
     "match undefined, fineup next undefined, tournament 14"
   );
+});
+
+it("draws the example, and says so, where the match has nothing of the kind", async () => {
+  encounters.getEncounter.mockResolvedValue({ encounterId: 90 });
+  await mount(<Probe phase="series" />);
+  expect(document.body.textContent).toContain("match 0, fine");
+  expect(document.body.textContent).toContain("lacks it");
+  await press("Example");
+  expect(document.body.textContent).toContain("has it");
 });
 
 it("takes the example through the same states, its match without a score until it is on air", async () => {

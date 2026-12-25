@@ -23,6 +23,14 @@ export interface Release {
 
 export const RELEASES: readonly Release[] = [
   {
+    version: "2.21.0",
+    date: "2026-12-25",
+    title: {
+      ru: "Панель эфира сама ведёт матч",
+      en: "The broadcast panel guides the match"
+    }
+  },
+  {
     version: "2.20.0",
     date: "2026-12-25",
     title: {

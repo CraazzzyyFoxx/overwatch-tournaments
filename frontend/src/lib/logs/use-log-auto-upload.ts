@@ -3,11 +3,17 @@
 import { useEffect, useId, useRef } from "react";
 import { useTranslations } from "next-intl";
 import { create } from "zustand";
+import { liveLogReader } from "@/disciplines/registry/live-log";
+import type { LiveLogEvent, LiveLogReader } from "@/disciplines/types";
+import { ApiError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
+import { backgroundInterval } from "@/lib/realtime/background-interval";
 import adminService from "@/services/admin.service";
+import castService from "@/services/cast.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { LogUploadScope } from "@/types/admin.types";
-import { directoryErrorCode, listLogFiles, type LogDirectoryHandle } from "./browser-directory";
+import type { CastLiveReport } from "@/types/cast.types";
+import { directoryErrorCode, listLogFiles, type LogDirectoryHandle, type LogFileEntry } from "./browser-directory";
 import { useLogDirectory } from "./use-log-directory";
 
 export type AutoUploadEntryState = "waiting" | "uploading" | "uploaded" | "rejected" | "failed";
@@ -16,6 +22,8 @@ interface AutoUploadEntry {
   name: string;
   state: AutoUploadEntryState;
   at: number;
+  /** The map as the game names it; known only while its match is on air. */
+  map: string | null;
   /** Server reason for `rejected`. */
   detail?: string;
 }
@@ -40,46 +48,86 @@ export const useLogAutoUploadStore = create<AutoUploadState>(() => ({
   grant: null
 }));
 
+/** The match on air whose log this browser reads, when its computer has made the game lobby. */
+export interface LiveMatch {
+  workspaceId: number;
+  encounterId: number;
+  /** The game that writes the log. */
+  discipline: string;
+}
+
+/** A file that appeared or changed after watching began. */
+interface TrackedLog {
+  stamp: string;
+  /** Its size when the watcher first saw it. */
+  firstSize: number;
+  since: number;
+  tried: boolean;
+  /** The upload did not reach the server: the next one waits for the quiet window. */
+  failed: boolean;
+  live: LiveReading | null;
+}
+
+interface LiveReading {
+  discipline: string;
+  reader: LiveLogReader;
+  decoder: TextDecoder;
+  offset: number;
+  /** Finished when the watcher first saw it: news to nobody. */
+  old: boolean;
+}
+
 const LOCK_NAME = "aqt-log-auto-upload";
-const POLL_MS = 5_000;
-// ponytail: a fixed quiet window stands in for "the match ended"; the server's
+const TICK_MS = 1_000;
+const POLL_TICKS = 5;
+// shortcut: every poll asks each file of the folder for its size; follow the growing one alone if that gets slow.
+const LIVE_POLL_TICKS = 2;
+// shortcut: a fixed quiet window stands in for "the match ended" while the match is not on air; the server's
 // match_end check is the real gate. A long in-match pause costs one rejected
 // upload, and the next write to the file re-arms it.
 const QUIET_MS = 20_000;
+/** In match time: what a page opened in the middle of a map finds further back is no news. The server ignores a repeat for 10 s. */
+const LIVE_NEWS_S = 8;
+const LIVE_ATTEMPTS = 3;
+const UPLOAD_MS = 60_000;
 const FEED_SIZE = 8;
 
-/** Resolves `true` when aborted, so loops read `while (!(await sleep(...)))`. */
-function sleep(ms: number, signal: AbortSignal): Promise<boolean> {
-  const { promise, resolve } = Promise.withResolvers<boolean>();
-  if (signal.aborted) return Promise.resolve(true);
-  const timer = setTimeout(() => resolve(false), ms);
+const stampOf = (file: LogFileEntry) => `${file.lastModified}:${file.size}`;
+
+/** Resolves on the next tick, or at once when aborted. The worker keeps the pace while the tab is hidden behind the game. */
+function startClock(signal: AbortSignal): () => Promise<void> {
+  let wake = () => {};
+  const stop = backgroundInterval(TICK_MS, () => wake());
   signal.addEventListener("abort", () => {
-    clearTimeout(timer);
-    resolve(true);
+    stop();
+    wake();
   }, { once: true });
-  return promise;
+  return () => new Promise((resolve) => {
+    if (signal.aborted) resolve();
+    else wake = resolve;
+  });
 }
 
-function record(name: string, state: AutoUploadEntryState, detail?: string) {
+function record(name: string, state: AutoUploadEntryState, map: string | null, detail?: string) {
   useLogAutoUploadStore.setState(({ entries }) => ({
-    entries: [{ name, state, at: Date.now(), detail }, ...entries.filter((entry) => entry.name !== name)].slice(0, FEED_SIZE)
+    entries: [{ name, state, at: Date.now(), map, detail }, ...entries.filter((entry) => entry.name !== name)].slice(0, FEED_SIZE)
   }));
 }
 
-/** Waits until read access is granted; `false` when aborted first. */
-async function ensurePermission(handle: LogDirectoryHandle, signal: AbortSignal): Promise<boolean> {
+/** Waits until read access is granted, here or by any other prompt; `false` when aborted first. */
+async function ensurePermission(handle: LogDirectoryHandle, tick: () => Promise<void>, signal: AbortSignal): Promise<boolean> {
+  const store = useLogAutoUploadStore;
   while (await handle.queryPermission({ mode: "read" }) !== "granted") {
-    useLogAutoUploadStore.setState({ status: "permission" });
-    const { promise: answered, resolve } = Promise.withResolvers<void>();
-    // requestPermission runs first in the click callback: it needs the activation.
-    useLogAutoUploadStore.setState({
-      grant: () => void handle.requestPermission({ mode: "read" }).catch(() => undefined).finally(resolve)
-    });
-    signal.addEventListener("abort", () => resolve(), { once: true });
-    await answered;
-    useLogAutoUploadStore.setState({ grant: null });
+    if (!store.getState().grant) {
+      store.setState({
+        status: "permission",
+        grant: () => void handle.requestPermission({ mode: "read" }).catch(() => undefined)
+      });
+    }
+    await tick();
     if (signal.aborted) return false;
   }
+  if (store.getState().grant) store.setState({ grant: null });
   return true;
 }
 
@@ -89,22 +137,29 @@ async function ensurePermission(handle: LogDirectoryHandle, signal: AbortSignal)
  * Files already in the folder are never sent. One watcher per browser: the Web
  * Lock makes other tabs wait their turn. `enabled` is the page's opt-in; the
  * account setting alone does not start it.
+ *
+ * While the match is on air (`live`) a connected folder is enough: the growing
+ * log is read as it is written and told to the broadcast. Uploading stays the
+ * account's own choice.
  */
 export function useLogAutoUpload({
   enabled,
   scope,
+  live = null,
   onUploaded
-}: Readonly<{ enabled: boolean; scope: LogUploadScope; onUploaded?: () => void }>) {
+}: Readonly<{ enabled: boolean; scope: LogUploadScope; live?: LiveMatch | null; onUploaded?: () => void }>) {
   const t = useTranslations("accountSettings.logDirectory.auto");
   const directory = useLogDirectory();
   const instance = useId();
-  const handle = enabled && directory.autoUpload ? directory.handle : null;
+  const uploads = directory.autoUpload;
+  const handle = enabled && (uploads || live) ? directory.handle : null;
   const accountId = directory.accountId;
   // Callers build `scope` inline: the effect restarts on its value, not its identity.
   const scopeKey = JSON.stringify(scope);
-  const latest = useRef({ t, onUploaded, scope });
+  // The rest is read as it is at each tick: going on air must not make the watcher forget what it saw.
+  const latest = useRef({ t, onUploaded, scope, live, uploads });
   useEffect(() => {
-    latest.current = { t, onUploaded, scope };
+    latest.current = { t, onUploaded, scope, live, uploads };
   });
 
   useEffect(() => {
@@ -112,67 +167,197 @@ export function useLogAutoUpload({
     const controller = new AbortController();
     const { signal } = controller;
     const store = useLogAutoUploadStore;
+    // Its own: a log may still be on its way when the page has gone on to another match.
+    const { scope: target } = latest.current;
 
     async function upload(file: File) {
       if (useAuthProfileStore.getState().user?.id !== accountId) throw new Error("account changed");
-      return adminService.uploadMatchLogs({ ...latest.current.scope, files: [file] });
+      // The watcher keeps the lock of every tab meanwhile.
+      return adminService.uploadMatchLogs({ ...target, files: [file] }, AbortSignal.timeout(UPLOAD_MS));
     }
 
     async function watch(folder: LogDirectoryHandle) {
-      let baseline: Map<string, number> | null = null;
-      const tracked = new Map<string, { lastModified: number; size: number; since: number; tried: boolean }>();
-      while (!signal.aborted) {
-        if (!(await ensurePermission(folder, signal))) return;
-        try {
-          const files = await listLogFiles(folder);
-          store.setState({ status: "watching", error: null });
-          // Point of no history: whatever is in the folder now is left alone.
-          if (!baseline) baseline = new Map(files.map((file) => [file.name, file.lastModified]));
-          const now = Date.now();
-          for (const file of files) {
-            if (signal.aborted) return;
-            if (baseline.get(file.name) === file.lastModified) continue;
-            const seen = tracked.get(file.name);
-            if (!seen || seen.lastModified !== file.lastModified || seen.size !== file.size) {
-              tracked.set(file.name, { lastModified: file.lastModified, size: file.size, since: now, tried: false });
-              record(file.name, "waiting");
-              continue;
+      if (signal.aborted) return;
+      const tick = startClock(signal);
+      const baseline = new Map<string, LogFileEntry>();
+      const tracked = new Map<string, TrackedLog>();
+      /** The server said that another match is on air. */
+      let refused = false;
+
+      async function tell(match: LiveMatch, report: CastLiveReport) {
+        for (let attempt = 1; !refused && !signal.aborted; attempt += 1) {
+          try {
+            return await castService.reportLive(match.workspaceId, match.encounterId, report);
+          } catch (cause) {
+            if (cause instanceof ApiError && cause.status < 500) {
+              refused = cause.status === 409;
+              return;
             }
-            if (seen.tried || now - seen.since < QUIET_MS) continue;
-            seen.tried = true;
-            record(file.name, "uploading");
-            try {
-              const result = await upload(await file.handle.getFile());
-              const failure = result.errors[0];
-              if (failure) {
-                // Unfinished or invalid: retried only when the file changes again.
-                record(file.name, "rejected", failure.error);
-              } else {
-                baseline.set(file.name, file.lastModified);
-                tracked.delete(file.name);
-                record(file.name, "uploaded");
-                latest.current.onUploaded?.();
-                notify.success(latest.current.t("uploadedToast"), {
-                  description: latest.current.t("uploadedToastDescription", { name: file.name })
-                });
-              }
-            } catch {
-              // Transport failure says nothing about the file: try again after another quiet window.
-              Object.assign(seen, { tried: false, since: Date.now() });
-              record(file.name, "failed");
-            }
+            if (attempt === LIVE_ATTEMPTS) return;
+            await tick();
           }
-        } catch (cause) {
-          // A revoked grant loops back to ensurePermission; anything else is shown and retried.
-          if (directoryErrorCode(cause) !== "permission") store.setState({ status: "error", error: cause });
         }
-        if (await sleep(POLL_MS, signal)) return;
       }
+
+      /** What the game has written since the last look. */
+      async function read(log: TrackedLog, entry: LogFileEntry, discipline: string): Promise<LiveLogEvent[]> {
+        // Shorter than what was seen of it: another file under the same name.
+        if (entry.size < (log.live?.offset ?? log.firstSize)) {
+          log.live = null;
+          log.firstSize = entry.size;
+        }
+        const events: LiveLogEvent[] = [];
+        const reader = log.live?.reader ?? liveLogReader(discipline);
+        if (!reader) return events;
+        const live = log.live ?? { discipline, reader, decoder: new TextDecoder(), offset: 0, old: false };
+        if (live.old || live.offset === entry.size) return events;
+        try {
+          const file = await entry.handle.getFile();
+          const readTo = async (end: number) => {
+            const bytes = await file.slice(live.offset, end).arrayBuffer();
+            live.offset += bytes.byteLength;
+            events.push(...live.reader.push(live.decoder.decode(bytes, { stream: true })));
+          };
+          if (!log.live) {
+            await readTo(Math.min(log.firstSize, entry.size));
+            live.old = live.reader.finished;
+          }
+          if (!live.old) await readTo(entry.size);
+        } catch {
+          // The game wrote between the two calls: the next look reads both.
+          return [];
+        }
+        log.live = live;
+        return live.old ? [] : events;
+      }
+
+      async function follow(log: TrackedLog, entry: LogFileEntry, match: LiveMatch) {
+        for (const { time, report } of await read(log, entry, match.discipline)) {
+          if (log.live!.reader.time - time <= LIVE_NEWS_S) await tell(match, { ...report, log: entry.name });
+        }
+      }
+
+      async function send(log: TrackedLog, entry: LogFileEntry, map: string | null) {
+        log.tried = true;
+        record(entry.name, "uploading", map);
+        try {
+          const result = await upload(await entry.handle.getFile());
+          const failure = result.errors[0];
+          if (failure) {
+            // Unfinished or invalid: retried only when the file changes again.
+            record(entry.name, "rejected", map, failure.error);
+            return;
+          }
+          baseline.set(entry.name, entry);
+          tracked.delete(entry.name);
+          record(entry.name, "uploaded", map);
+          latest.current.onUploaded?.();
+          notify.success(latest.current.t("uploadedToast"), {
+            description: latest.current.t("uploadedToastDescription", { name: entry.name })
+          });
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.status === 403) {
+            // No right to upload here: asking again changes nothing.
+            record(entry.name, "rejected", map, cause.message);
+            return;
+          }
+          // Transport failure says nothing about the file: try again after another quiet window.
+          Object.assign(log, { tried: false, failed: true, since: Date.now() });
+          record(entry.name, "failed", map);
+        }
+      }
+
+      async function run() {
+        let started = false;
+        while (!signal.aborted) {
+          if (!(await ensurePermission(folder, tick, signal))) return;
+          const { live } = latest.current;
+          if (!live) refused = false;
+          try {
+            const files = await listLogFiles(folder);
+            store.setState({ status: "watching", error: null });
+            // Point of no history: whatever is in the folder now is left alone.
+            if (!started) for (const file of files) baseline.set(file.name, file);
+            started = true;
+            const now = Date.now();
+            for (const file of files) {
+              if (signal.aborted) return;
+              const stamp = stampOf(file);
+              const old = baseline.get(file.name);
+              if (old && stampOf(old) === stamp) continue;
+              const known = tracked.get(file.name);
+              const grew = known?.stamp !== stamp;
+              const seen: TrackedLog = known ?? {
+                stamp,
+                firstSize: old?.size ?? file.size,
+                since: now,
+                tried: false,
+                failed: false,
+                live: null
+              };
+              tracked.set(file.name, seen);
+              if (grew) Object.assign(seen, { stamp, since: now, tried: false, failed: false });
+              if (live) await follow(seen, file, live);
+              // Kept while the match is off the air: read again from the start, the log would tell the same twice.
+              const reading = live && seen.live;
+              const map = reading?.reader.map ?? null;
+              if (grew) {
+                record(file.name, "waiting", map);
+                continue;
+              }
+              if (seen.tried || !latest.current.uploads) continue;
+              // On air the log itself says whether the map is over.
+              if (reading && !reading.reader.finished) continue;
+              const settled = reading && !reading.old && !seen.failed;
+              if (!settled && now - seen.since < QUIET_MS) continue;
+              await send(seen, file, map);
+            }
+          } catch (cause) {
+            // A revoked grant loops back to ensurePermission; anything else is shown and retried.
+            if (directoryErrorCode(cause) !== "permission") store.setState({ status: "error", error: cause });
+          }
+          for (let left = live ? LIVE_POLL_TICKS : POLL_TICKS; left > 0 && !signal.aborted; left -= 1) await tick();
+        }
+      }
+
+      /**
+       * The caster may end the match right after its last map, and the game goes on
+       * writing the final statistics. Runs under the lock: the next watcher must not
+       * take those rows for a log of its own match.
+       */
+      async function finish() {
+        if (!latest.current.uploads || tracked.size === 0) return;
+        const end = new AbortController();
+        const pause = startClock(end.signal);
+        try {
+          for (const entry of await listLogFiles(folder)) {
+            const log = tracked.get(entry.name);
+            // Only a log that was followed on air is known to have ended.
+            if (!log?.live || log.tried) continue;
+            await read(log, entry, log.live.discipline);
+            if (!log.live?.reader.finished || log.live.old) continue;
+            let last = entry;
+            for (let left = LIVE_POLL_TICKS; left > 0; left -= 1) {
+              await pause();
+              const { lastModified, size } = await entry.handle.getFile();
+              const next = { ...entry, lastModified, size };
+              if (stampOf(next) !== stampOf(last)) left = LIVE_POLL_TICKS + 1;
+              last = next;
+            }
+            await send(log, last, log.live.reader.map);
+          }
+        } finally {
+          end.abort();
+        }
+      }
+
+      await run();
+      await finish();
     }
 
     navigator.locks
       .request(LOCK_NAME, { signal }, async () => {
-        store.setState({ holder: instance, status: "watching", error: null, entries: [], target: latest.current.scope });
+        store.setState({ holder: instance, status: "watching", error: null, entries: [], target });
         try {
           await watch(handle);
         } finally {

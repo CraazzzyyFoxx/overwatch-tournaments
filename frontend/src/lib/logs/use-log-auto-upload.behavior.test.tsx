@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LogDirectoryHandle, LogFileHandle } from "./browser-directory";
+import { ApiError } from "@/lib/api/error";
+import type { CastLiveReport } from "@/types/cast.types";
 import { useLogAutoUpload, useLogAutoUploadStore } from "./use-log-auto-upload";
 
 declare global {
@@ -11,26 +13,38 @@ declare global {
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const files = new Map<string, { lastModified: number; body: string }>();
+const files = new Map<string, { lastModified: number; body: string | Uint8Array<ArrayBuffer> }>();
 const folder: LogDirectoryHandle = {
   kind: "directory",
   name: "Workshop",
   queryPermission: async () => "granted",
   requestPermission: async () => "granted",
   async *values() {
-    for (const [name, meta] of files) {
-      yield { kind: "file", name, getFile: async () => new File([meta.body], name, { lastModified: meta.lastModified }) } as LogFileHandle;
+    for (const name of files.keys()) {
+      const getFile = async () => {
+        const { body, lastModified } = files.get(name)!;
+        return new File([body], name, { lastModified });
+      };
+      yield { kind: "file", name, getFile } as LogFileHandle;
     }
   },
   getDirectoryHandle: async () => { throw new Error("none"); }
 };
 
 const upload = vi.fn();
+const reportLive = vi.fn();
+vi.mock("@/services/cast.service", () => ({ default: { reportLive: (...args: unknown[]) => reportLive(...args) } }));
+// happy-dom has no workers: the page's own timer, which the fake clock drives.
+vi.mock("@/lib/realtime/background-interval", async (original) => {
+  const actual = await original<typeof import("@/lib/realtime/background-interval")>();
+  return { ...actual, backgroundInterval: actual.pageInterval };
+});
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn() } }));
 vi.mock("@/services/admin.service", () => ({ default: { uploadMatchLogs: (...args: unknown[]) => upload(...args) } }));
 vi.mock("@/stores/auth-profile.store", () => ({ useAuthProfileStore: { getState: () => ({ user: { id: 1 } }) } }));
-vi.mock("./use-log-directory", () => ({ useLogDirectory: () => ({ autoUpload: true, handle: folder, accountId: 1 }) }));
+const setting = vi.hoisted(() => ({ autoUpload: true }));
+vi.mock("./use-log-directory", () => ({ useLogDirectory: () => ({ ...setting, handle: folder, accountId: 1 }) }));
 
 afterEach(() => vi.useRealTimers());
 
@@ -115,4 +129,303 @@ it("targets a mix lobby and keeps watching when the host re-renders with an equa
   expect(upload.mock.calls[0][0]).toMatchObject({ customGameId: 5, lobbyIndex: 1 });
   expect(upload.mock.calls[0][0]).not.toHaveProperty("encounterId");
   act(() => root.unmount());
+});
+
+describe("while the match is on air", () => {
+  const LIVE = { workspaceId: 3, encounterId: 7, discipline: "overwatch" };
+  const row = (...fields: (string | number)[]) => `[00:00:00],${fields.join(",")}\n`;
+  const START =
+    row("match_start", 0, "Ilios", "Control", "Red", "Blue") +
+    row("player_joined", 0, "Аня", "Red") +
+    row("player_joined", 0, "Bob", "Blue");
+  const streak = (...times: number[]) =>
+    times.map((time) => row("kill", time, "Red", "Аня", "Ana", "Blue", "Bob", "Ana", 0, 1, "False", "False")).join("");
+  const END = row("match_end", 600, "Red", 2, 1);
+
+  const write = (body: string, name = "live.log") => {
+    const before = files.get(name)?.body ?? "";
+    files.set(name, { lastModified: Date.now(), body: before + body });
+  };
+  const tick = async (ms = 2_000) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const told = () =>
+    reportLive.mock.calls.map(([, , report]: [number, number, CastLiveReport]) => (report.won ? "won" : report.kills?.count));
+
+  let root: ReturnType<typeof createRoot>;
+  function Probe({ live }: { live: typeof LIVE | null }) {
+    useLogAutoUpload({ enabled: true, scope: { tournamentId: 42, encounterId: live?.encounterId ?? 7 }, live });
+    return null;
+  }
+  const open = async (live: typeof LIVE | null = LIVE) => {
+    root = createRoot(document.createElement("div"));
+    await act(async () => root.render(<Probe live={live} />));
+    await tick(0);
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    files.clear();
+    setting.autoUpload = true;
+    reportLive.mockReset().mockResolvedValue(undefined);
+    upload.mockReset().mockResolvedValue({ uploaded: [{ filename: "live.log" }], errors: [] });
+    // One holder at a time, the rest in line, as the browser keeps it.
+    let line: Promise<unknown> = Promise.resolve();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: {
+        request: (_name: string, { signal }: { signal: AbortSignal }, hold: () => Promise<void>) =>
+          (line = line.then(() => (signal.aborted ? undefined : hold())))
+      }
+    });
+  });
+  afterEach(async () => act(async () => root.unmount()));
+
+  it("tells the streak and the winner as the game writes them, and uploads the log at once", async () => {
+    await open();
+    // A name cut in the middle of a letter must survive.
+    const bytes = new TextEncoder().encode(START);
+    const cut = bytes.indexOf(0xd0) + 1;
+    files.set("live.log", { lastModified: 1, body: bytes.slice(0, cut) });
+    await tick();
+    files.set("live.log", { lastModified: 2, body: bytes });
+    await tick();
+    expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "waiting", map: "Ilios" });
+
+    files.set("live.log", { lastModified: 3, body: START + streak(10, 12, 14) });
+    await tick();
+    expect(reportLive.mock.calls).toEqual([
+      [
+        3,
+        7,
+        {
+          log: "live.log",
+          map: "Ilios",
+          team: ["Аня"],
+          opponents: ["Bob"],
+          kills: { player: "Аня", hero: "Ana", count: 3, at: 10, seconds: 4 }
+        }
+      ]
+    ]);
+
+    // Half a minute without a row is a quiet map, not its end.
+    await tick(30_000);
+    expect(upload).not.toHaveBeenCalled();
+
+    write(END);
+    await tick();
+    expect(told()).toEqual([3, "won"]);
+    expect(upload).not.toHaveBeenCalled();
+    await tick();
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "uploaded", map: "Ilios" });
+  });
+
+  it("opened or reloaded in the middle of a map, tells only what is fresh", async () => {
+    write(START + streak(10, 12, 14) + streak(100, 102, 104));
+    await open();
+    write(row("round_start", 110, 2));
+    await tick();
+    expect(told()).toEqual([3]);
+
+    await act(async () => root.unmount());
+    reportLive.mockClear();
+    // Nine seconds after the streak: the server would take it for a new one.
+    write(row("round_end", 113, 2));
+    await open();
+    write(END);
+    await tick();
+    expect(told()).toEqual(["won"]);
+  });
+
+  it("goes on from a map already in play when it was opened", async () => {
+    write(START + streak(10, 12, 14));
+    await open();
+    write(row("round_start", 200, 2));
+    await tick();
+    write(END);
+    await tick();
+    expect(told()).toEqual(["won"]);
+    expect(reportLive.mock.calls[0][2]).toMatchObject({ team: ["Аня"] });
+  });
+
+  it("tells the winner to a page opened just before the end", async () => {
+    write(START);
+    await open();
+    write(END);
+    await tick();
+    expect(told()).toEqual(["won"]);
+  });
+
+  it("never tells about a log that was finished when it was first seen", async () => {
+    write(START + streak(590, 592, 594) + END, "old.log");
+    await open();
+    write(START + streak(590, 592, 594) + END, "copied.log");
+    await tick(10_000);
+    write(row("round_end", 601, 2), "old.log");
+    await tick(10_000);
+    expect(reportLive).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the network", new TypeError("Failed to fetch"), 3],
+    ["a broken server", new ApiError(502, []), 3],
+    ["a refusal", new ApiError(422, []), 1]
+  ])("after %s asks as often as it helps, and goes on with the next event", async (_case, failure, asked) => {
+    await open();
+    write(START);
+    await tick();
+    reportLive.mockRejectedValue(failure);
+    write(streak(10, 12, 14));
+    await tick(8_000);
+    expect(reportLive).toHaveBeenCalledTimes(asked);
+    reportLive.mockReset().mockResolvedValue(undefined);
+    write(END);
+    await tick(4_000);
+    expect(told()).toEqual(["won"]);
+  });
+
+  it("gives up on a request nobody answers, and goes on reading", async () => {
+    const { default: service } = await vi.importActual<typeof import("@/services/cast.service")>("@/services/cast.service");
+    // The browser's own clock is not the fake one.
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(new DOMException("", "TimeoutError")), ms);
+      return controller.signal;
+    });
+    const silent = vi.fn(
+      (_url: string, { signal }: RequestInit) =>
+        new Promise((_, reject) => signal?.addEventListener("abort", () => reject(signal.reason)))
+    );
+    vi.stubGlobal("fetch", silent);
+    try {
+      await open();
+      write(START);
+      await tick();
+      reportLive.mockImplementation(service.reportLive);
+      write(streak(10, 12, 14));
+      await tick(40_000);
+      expect(silent).toHaveBeenCalledTimes(3);
+      reportLive.mockReset().mockResolvedValue(undefined);
+      write(END);
+      await tick(4_000);
+      expect(told()).toEqual(["won"]);
+      expect(upload).toHaveBeenCalledTimes(1);
+    } finally {
+      timeout.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reads a file the game has emptied from its new start", async () => {
+    await open();
+    write(START + streak(10, 12, 14));
+    await tick();
+    write(streak(16));
+    await tick();
+    expect(told()).toEqual([3, 4]);
+    files.set("live.log", { lastModified: Date.now(), body: "" });
+    await tick();
+    write(START + streak(593, 595, 597) + END);
+    await tick();
+    expect(told()).toEqual([3, 4, 3, "won"]);
+  });
+
+  describe("and the watcher stops", () => {
+    const uploaded = () =>
+      upload.mock.calls.map(([{ encounterId, files: sent }]) => [encounterId, (sent[0] as File).size]);
+    const played = async () => {
+      await open();
+      write(START);
+      await tick();
+      write(END);
+      await tick();
+      expect(upload).not.toHaveBeenCalled();
+    };
+
+    it("still uploads a map that has just ended, once the game has written its statistics", async () => {
+      await played();
+      await act(async () => root.unmount());
+      await tick(1_000);
+      write(row("player_stat", 600, 1, "Red", "Аня", "Ana"));
+      await tick(1_000);
+      expect(upload).not.toHaveBeenCalled();
+      await tick(5_000);
+      expect(uploaded()).toEqual([[7, new Blob([files.get("live.log")!.body]).size]]);
+    });
+
+    it("files it under its own match, and once, when the page goes on to the next", async () => {
+      await played();
+      await act(async () => root.render(<Probe live={{ ...LIVE, encounterId: 8 }} />));
+      write(row("player_stat", 600, 1, "Red", "Аня", "Ana"));
+      await tick(60_000);
+      expect(uploaded().map(([encounterId]) => encounterId)).toEqual([7]);
+      expect(told()).toEqual(["won"]);
+    });
+
+    it("leaves a map that is not over alone", async () => {
+      await open();
+      write(START);
+      await tick();
+      await act(async () => root.unmount());
+      write(row("round_start", 20, 1));
+      await tick(60_000);
+      expect(upload).not.toHaveBeenCalled();
+    });
+  });
+
+  it("stops telling once another match is on air, until this one is back", async () => {
+    await open();
+    write(START);
+    await tick();
+    reportLive.mockRejectedValueOnce(new ApiError(409, [{ code: "cast_match_changed", msg: "" }]));
+    write(streak(10, 12, 14));
+    await tick();
+    write(streak(16));
+    await tick();
+    expect(told()).toEqual([3]);
+
+    await act(async () => root.render(<Probe live={null} />));
+    await tick(5_000);
+    await act(async () => root.render(<Probe live={LIVE} />));
+    await tick(5_000);
+    write(END);
+    await tick();
+    expect(told()).toEqual([3, "won"]);
+  });
+
+  it("does not double what the room and the panel both follow", async () => {
+    await open();
+    const panel = createRoot(document.createElement("div"));
+    await act(async () => panel.render(<Probe live={LIVE} />));
+    write(START);
+    await tick();
+    write(streak(10, 12, 14));
+    await tick();
+    write(END);
+    await tick(10_000);
+    expect(told()).toEqual([3, "won"]);
+    expect(upload).toHaveBeenCalledTimes(1);
+    await act(async () => panel.unmount());
+  });
+
+  it("tells the score but uploads nothing for an account that uploads by hand", async () => {
+    setting.autoUpload = false;
+    await open();
+    write(START);
+    await tick();
+    write(END);
+    await tick(60_000);
+    expect(told()).toEqual(["won"]);
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it("does not ask again for an upload the site forbids", async () => {
+    upload.mockRejectedValue(new ApiError(403, [{ code: "forbidden", msg: "No" }]));
+    await open();
+    write(START);
+    await tick();
+    write(END);
+    await tick(60_000);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "rejected" });
+  });
 });

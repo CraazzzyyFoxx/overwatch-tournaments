@@ -45,8 +45,12 @@ import { fromWords, toWords } from "./placeholder-words";
 const PICTURE_SOURCES = [
   ["cover", "cover"],
   ["map", "map_picture"],
+  ["result_map", "result_map"],
   ["hero_a", "hero_a"],
   ["hero_b", "hero_b"],
+  ["pick_hero_1", "pick_hero_1"],
+  ["pick_hero_2", "pick_hero_2"],
+  ["pick_role", "pick_role"],
   ["team_a", "logo_a"],
   ["team_b", "logo_b"],
   ["tournament_logo", "tournament_logo"],
@@ -325,6 +329,56 @@ export function LayerProperties({
         </FieldGroup>
       ) : null}
 
+      {layer.type === "banner" || layer.type === "mvp" ? (
+        <>
+          <SelectField
+            label={t("props.plate")}
+            value={layer.fill === null ? "team" : "own"}
+            options={(["team", "own"] as const).map((value) => ({
+              value,
+              label: t(`plateFill.${value}`)
+            }))}
+            onChange={(kind) => set({ fill: kind === "team" ? null : "event-plate" })}
+          />
+          {layer.fill !== null ? (
+            <LabelledColor
+              label={t("props.fillFrom")}
+              value={layer.fill}
+              palette={palette}
+              onChange={(fill) => set({ fill })}
+            />
+          ) : null}
+        </>
+      ) : null}
+      {layer.type === "result" || layer.type === "picks" ? (
+        <>
+          <div className={cn("grid gap-2", layer.type === "picks" && "grid-cols-2")}>
+            {layer.type === "picks" ? (
+              <NumberField
+                label={t("props.rows")}
+                value={layer.rows}
+                min={1}
+                max={12}
+                onChange={(rows) => set({ rows })}
+              />
+            ) : null}
+            <NumberField
+              label={t("props.gap")}
+              value={layer.gap}
+              min={-100}
+              max={200}
+              onChange={(gap) => set({ gap })}
+            />
+          </div>
+          <LabelledColor
+            label={t("props.row")}
+            value={layer.row}
+            palette={palette}
+            onChange={(row) => set({ row })}
+          />
+        </>
+      ) : null}
+
       {layer.type === "bracket" ? (
         <BracketCardFields
           key={`card:${layer.id}`}
@@ -571,6 +625,8 @@ function TextStyle({
 }>) {
   const t = useTranslations("cast.editor");
   const { style } = layer;
+  // On a team's colour the text is dark or white by itself.
+  const autoColor = (layer.type === "banner" || layer.type === "mvp") && layer.fill === null;
   return (
     <>
       <FontField
@@ -580,7 +636,7 @@ function TextStyle({
         onChange={(font) => onChange({ font })}
         onUpload={onFontUpload}
       />
-      <div className="grid grid-cols-2 gap-2">
+      <div className={cn("grid gap-2", !autoColor && "grid-cols-2")}>
         <NumberField
           label={t("props.size")}
           value={style.size}
@@ -589,14 +645,19 @@ function TextStyle({
           max={layer.type === "bracket" ? 26 : 600}
           onChange={(size) => onChange({ size })}
         />
-        <ColorField
-          label={t("props.color")}
-          value={style.color}
-          palette={palette}
-          onChange={(color) => onChange({ color })}
-        />
+        {autoColor ? (
+          <p className="text-caption text-[color:var(--aqt-fg-dim)]">{t("props.autoColor")}</p>
+        ) : (
+          <ColorField
+            label={t("props.color")}
+            value={style.color}
+            palette={palette}
+            onChange={(color) => onChange({ color })}
+          />
+        )}
       </div>
-      {layer.type === "text" ? (
+      {/* A plate stands at the side of its layer the text is aligned to, and comes in from there. */}
+      {layer.type === "text" || layer.type === "banner" ? (
         <>
           <Alignment value={style.align} onChange={(align) => onChange({ align })} />
           <SelectField

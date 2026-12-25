@@ -245,7 +245,8 @@ lists the selected disciplines' ingest queues.
 ### Ingestion path
 
 1. **Arrival.** The gateway relays a multipart upload as base64 to `rpc.stats.logs.upload`
-   (`log.create` on the tournament's workspace), or Discord publishes `UploadMatchLogEvent`.
+   (`log.create` on the tournament's workspace; for one match its captain or a holder of
+   `cast.control` will do), or Discord publishes `UploadMatchLogEvent`.
    Discord resolves the uploader through their linked social account; source is `discord` or
    `upload`. Filenames are display metadata, not job identity.
 2. **Store.** `uploads.py` validates size, UTF-8, a finished log, and a filename of at most

@@ -18,6 +18,7 @@ import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import encounterService from "@/services/encounter.service";
 import type { CastMark } from "@/types/cast.types";
 import type { Workspace } from "@/types/workspace.types";
+import { finished, inPhase, type PreviewPhase } from "./preview-data";
 
 /** What the select calls the platform's own example. */
 export const SAMPLE = "sample";
@@ -25,10 +26,6 @@ const RECENT = 50;
 /** The break timer of the preview: a layer without a value would not be drawn at all. */
 const PAUSE_MS = 10 * 60_000;
 const NO_MARKS: CastMark[] = [];
-
-/** What the broadcast does with the match: only the scene `bracket` looks different for it. */
-export const PREVIEW_PHASES = ["onAir", "next", "none"] as const;
-export type PreviewPhase = (typeof PREVIEW_PHASES)[number];
 
 export interface PreviewMatch {
   id: number;
@@ -49,7 +46,13 @@ function withLongNames(data: CastData, names: { a: string; b: string }): CastDat
     ...data,
     match: data.match && { ...data.match, teams: rename(data.match.teams) },
     next: data.next && { ...data.next, teams: rename(data.next.teams) },
-    bracket: data.bracket && withLongSeats(data.bracket, names)
+    bracket: data.bracket && withLongSeats(data.bracket, names),
+    // Its teams are nobody of the match: the two names take turns.
+    draft: data.draft && {
+      ...data.draft,
+      turn: data.draft.turn && { ...data.draft.turn, team: names.a },
+      made: data.draft.made.map((pick, index) => ({ ...pick, team: index % 2 ? names.a : names.b }))
+    }
   };
 }
 
@@ -89,7 +92,9 @@ function withLongSeats(
             ...node.encounter,
             teams: node.encounter.teams.map((seat) => {
               const name = longName(seat.team_id);
-              return name === null ? seat : { ...seat, name, team: seat.team && { ...seat.team, name } };
+              return name === null
+                ? seat
+                : { ...seat, name, team: seat.team && { ...seat.team, name } };
             })
           }
         };
@@ -124,9 +129,10 @@ function unplayed(bracket: CastBracketData, encounterId: number | undefined): Ca
   };
 }
 
-/** The example always has its match on air; between matches that one is still to come. */
-function inPhase(data: CastData, phase: PreviewPhase): CastData {
-  if (phase === "onAir") return data;
+/** The example always has its match on air; between matches that one is still to come, and a series can be over. */
+function exampleIn(data: CastData, phase: PreviewPhase): CastData {
+  if (phase === "series" || phase === "champion") return inPhase(finished(data), phase) ?? data;
+  if (phase !== "next" && phase !== "none") return inPhase(data, phase) ?? data;
   const next = phase === "next" ? data.match : null;
   return {
     ...data,
@@ -249,14 +255,15 @@ export function usePreview(
   const sample = useSampleCastData(workspace);
   // The example stands in until the picked match has arrived, so the canvas is never bare.
   const drawn = match && real.data && isDrawn(real.data, match, phase) ? real.data : null;
-  const example = useMemo(() => sample.data && inPhase(sample.data, phase), [sample.data, phase]);
-  const data = useMemo(() => {
-    if (!drawn) return example;
+  const example = useMemo(() => sample.data && exampleIn(sample.data, phase), [sample.data, phase]);
+  const own = useMemo(() => {
     // The match that shows the state "next" may have been played long ago.
-    return phase === "next" && drawn.bracket
-      ? { ...drawn, bracket: unplayed(drawn.bracket, drawn.match?.encounterId) }
-      : drawn;
-  }, [drawn, example, phase]);
+    if (phase === "next" && drawn?.bracket) {
+      return { ...drawn, bracket: unplayed(drawn.bracket, drawn.match?.encounterId) };
+    }
+    return drawn && inPhase(drawn, phase);
+  }, [drawn, phase]);
+  const data = own ?? example;
   const reads = useFailedReads(
     match && !drawn
       ? [
@@ -275,6 +282,8 @@ export function usePreview(
     /** The example is drawn because the picked match could not be read. */
     failed: reads.failed,
     retry: reads.retry,
+    /** The example is drawn because the picked match has nothing like this to show. */
+    lacking: drawn !== null && own === null,
     data: useMemo(
       () => (data && longNames ? withLongNames(data, { a: t("longA"), b: t("longB") }) : data),
       [data, longNames, t]

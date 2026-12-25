@@ -33,7 +33,7 @@ const fullCanvasItem = (name: string, id: number) => ({
   bounds_rel: { x: 32 / 9, y: 2 }
 });
 
-/** The scene collection OBS imports beside the caster's own ones: our five scenes, each one browser source. */
+/** The scene collection OBS imports beside the caster's own ones: our scenes, each one browser source. */
 export function buildSceneCollection({
   origin,
   workspaceId,

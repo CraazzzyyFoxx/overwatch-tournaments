@@ -1,5 +1,5 @@
 import { apiFetch } from "@/lib/api/fetch";
-import type { StreamVods, TournamentStreams } from "@/types/stream.types";
+import type { EncounterVods, StreamVods, TournamentStreams } from "@/types/stream.types";
 
 export default class streamService {
   /**
@@ -21,7 +21,7 @@ export default class streamService {
   }
 
   /** The past broadcasts that cover one encounter, chapters limited to it. Public read, as above. */
-  static async getEncounterVods(encounterId: number): Promise<StreamVods> {
+  static async getEncounterVods(encounterId: number): Promise<EncounterVods> {
     return apiFetch(`/api/v1/streams/encounter/${encounterId}/vods`, {
       skipWorkspace: true,
     }).then((response) => response.json());

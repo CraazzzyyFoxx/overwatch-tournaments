@@ -3565,7 +3565,7 @@ export interface paths {
         };
         /**
          * Get a community's broadcast
-         * @description Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster scored and the style. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.
+         * @description Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster or the game's log scored, the plate over the scenes and the style. `banner` is null once its `until` has passed; `replay_command` grows with every request to save OBS's replay buffer. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.
          *
          *     RPC subject: `rpc.stream.cast_state`
          */
@@ -3630,8 +3630,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get encounter POV VODs
-         * @description Permission: public; no authentication required (identity is optional and only used for visibility). The tournament POV VOD list narrowed to one encounter: only VODs that show it, each with only that encounter's chapters, ordered by team name, player name and broadcast start, so both teams' perspectives of the match sit side by side. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter, which belongs to no tournament, answers an empty list.
+         * Get encounter VODs
+         * @description Permission: public; no authentication required (identity is optional and only used for visibility). First the tournament's own recordings that show the encounter (`player` is null): when it went on air, its maps and the moments marked in it. A platform that is not polled has no `vod_id`, only the channel and the times. Then the tournament POV VOD list narrowed to this encounter: only VODs that show it, each with only its chapters, ordered by team name, player name and broadcast start, so both teams' perspectives of the match sit side by side. An unknown encounter answers 404, as does one whose tournament is hidden from the viewer; a mix encounter, which belongs to no tournament, answers an empty list.
          *
          *     RPC subject: `rpc.stream.encounter_vods`
          */
@@ -7295,7 +7295,7 @@ export interface paths {
         put?: never;
         /**
          * Upload match logs
-         * @description Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter may upload its logs with `encounter_id` alone), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.
+         * @description Permission: workspace `log.create` in the tournament's workspace (tournament variant: `tournament_id`, optional `encounter_id`; a captain of that tournament encounter, or a holder of `cast.control` in the workspace, may upload its logs with `encounter_id` alone), or — for a pickup mix (`custom_game_id` plus exactly one of `encounter_id` / `lobby_index`) — the mix's host, a co-host or a superuser, or workspace `log.create` in the mix's workspace (the mix's status is not checked). A mix `lobby_index` (0-based) resolves server-side to the lobby's live encounter, else its newest recorded one (422 `no_mix_match` when neither exists); a mix `encounter_id` that is not that mix's is 404. Giving both or neither of `tournament_id` / `custom_game_id` is 422. Multipart (base64) upload of one or more log files, storing each to S3 and enqueueing processing, with per-file errors collected. Re-uploading the same file for a mix revives a job whose match was removed by a mix Undo/Cancel. Metered: over quota the call answers 429 with `code=rate_limited` and the exceeded limit in `details.limit_name`.
          *
          *     RPC subject: `rpc.stats.logs.upload`
          */
@@ -12759,7 +12759,7 @@ export interface paths {
         };
         /**
          * Get the caster's panel
-         * @description Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, and the last OBS report; `obs` is null when no scene page has reported for 60 seconds.
+         * @description Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, the last OBS report (`obs` is null when no scene page has reported for 60 seconds) and the tournament's matches that have been on air, in that order. While `caster_hosts` is on, `players` lists both rosters of the match on air, else of the next one, with the BattleTags to invite.
          *
          *     RPC subject: `rpc.stream.cast_control`
          */
@@ -12771,7 +12771,7 @@ export interface paths {
         head?: never;
         /**
          * Control the broadcast
-         * @description Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag.
+         * @description Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag. `banner` puts a plate over the scenes for 10 seconds; its team must be one of the two on air (422 `cast_banner_team`). `moment` remembers this second of the match and raises `replay_command`; for a match no longer on air it is 409 `cast_match_changed`. With `seen_encounter_id`, the match the caster had on air when he pressed, any press is 409 `cast_match_changed` once another one is on air.
          *
          *     RPC subject: `rpc.stream.cast_update`
          */
@@ -12794,6 +12794,28 @@ export interface paths {
         get: operations["get__api_v1_streams_cast__workspace_id__matches__encounter_id__invite"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report the game's log
+         * @description Permission: a captain of the match, or workspace `log.create` or `cast.control` (403 for anyone else). What the Workshop log of the map in play has just told: either a kill streak, which puts a plate over the scenes for 8 seconds and is kept as a moment, or a win, which marks the map. The team is found by its players' names, and `opponents` must be the other team; any other report changes nothing. A streak is told apart by its log, player and `at`: the same one again is ignored, a longer one replaces it. A player nobody on the team answers to gets no plate. One log file is one map of the series. A mark already there, an official result and a plate the caster put up all stay. 409 `cast_match_changed` when the match is not on air. Over 30 reports per match in 10 seconds the rest are ignored.
+         *
+         *     RPC subject: `rpc.stream.cast_live`
+         */
+        post: operations["post__api_v1_streams_cast__workspace_id__matches__encounter_id__live"];
         delete?: never;
         options?: never;
         head?: never;
@@ -20106,6 +20128,79 @@ export interface components {
             url: string;
         };
         /**
+         * CastBannerLayer
+         * @description The plate the caster or the log puts over a scene for a few seconds. Empty the rest of the time.
+         */
+        "stream.CastBannerLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Fill
+             * @default null
+             */
+            fill: string | null;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "banner";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastBannerRead
+         * @description The plate over the scenes, on screen until ``until``.
+         */
+        "stream.CastBannerRead": {
+            /** Character Id */
+            character_id: number | null;
+            /** Detail */
+            detail: string | null;
+            /** Id */
+            id: number;
+            /** Kills */
+            kills: number | null;
+            /** Seconds */
+            seconds: number | null;
+            /** Team Id */
+            team_id: number | null;
+            /** Title */
+            title: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+        };
+        /**
          * CastBansLayer
          * @description Heroes one side banned on the current map.
          */
@@ -20476,12 +20571,65 @@ export interface components {
             y: number;
         };
         /**
+         * CastMvpLayer
+         * @description The best player of the last map: a portrait and what he did. Nothing without the map's log.
+         */
+        "stream.CastMvpLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Fill
+             * @default null
+             */
+            fill: string | null;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "mvp";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
          * CastObsReport
          * @description What a scene page sees in the OBS it runs in.
          */
         "stream.CastObsReport": {
             /** Level */
             level: number;
+            /**
+             * Replay
+             * @default false
+             */
+            replay: boolean;
             /** Scene */
             scene: StreamCastObsReportSceneAnyOf0 | null;
             /** Scenes */
@@ -20490,8 +20638,68 @@ export interface components {
             streaming: boolean;
         };
         /**
+         * CastPicksLayer
+         * @description The latest picks of the draft, the newest at the top.
+         */
+        "stream.CastPicksLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Gap
+             * @default 8
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Row
+             * @default #171922
+             */
+            row: string;
+            /**
+             * Rows
+             * @default 5
+             */
+            rows: number;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "picks";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
          * CastPictureLayer
-         * @description A picture the platform already has. ``hero_*`` is the captain's most played hero.
+         * @description A picture the platform already has. ``hero_*`` is the captain's most played hero, ``result_map`` the map the
+         *     results are about, ``pick_hero_*`` the two most played heroes of the player just drafted and ``pick_role`` his
+         *     role.
          */
         "stream.CastPictureLayer": {
             box?: components["schemas"]["stream.CastBox"];
@@ -20555,6 +20763,60 @@ export interface components {
              * @constant
              */
             type: "picture";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastResultLayer
+         * @description The players of the last map, the winners first. Without its log, the maps of the series with their scores;
+         *     after the final, the champion's roster.
+         */
+        "stream.CastResultLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Gap
+             * @default 6
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Row
+             * @default #171922
+             */
+            row: string;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "result";
             /** W */
             w: number;
             /** X */
@@ -20635,14 +20897,18 @@ export interface components {
              */
             background: string | null;
             /** Layers */
-            layers: (components["schemas"]["stream.CastTextLayer"] | components["schemas"]["stream.CastShapeLayer"] | components["schemas"]["stream.CastMediaLayer"] | components["schemas"]["stream.CastPictureLayer"] | components["schemas"]["stream.CastBansLayer"] | components["schemas"]["stream.CastSeriesLayer"] | components["schemas"]["stream.CastRosterLayer"] | components["schemas"]["stream.CastBoardLayer"] | components["schemas"]["stream.CastBracketLayer"] | components["schemas"]["stream.CastSponsorsLayer"])[];
+            layers: (components["schemas"]["stream.CastTextLayer"] | components["schemas"]["stream.CastShapeLayer"] | components["schemas"]["stream.CastMediaLayer"] | components["schemas"]["stream.CastPictureLayer"] | components["schemas"]["stream.CastBansLayer"] | components["schemas"]["stream.CastSeriesLayer"] | components["schemas"]["stream.CastRosterLayer"] | components["schemas"]["stream.CastBoardLayer"] | components["schemas"]["stream.CastBracketLayer"] | components["schemas"]["stream.CastSponsorsLayer"] | components["schemas"]["stream.CastBannerLayer"] | components["schemas"]["stream.CastResultLayer"] | components["schemas"]["stream.CastMvpLayer"] | components["schemas"]["stream.CastPicksLayer"])[];
         };
         /** CastScenes */
         "stream.CastScenes": {
             bans: components["schemas"]["stream.CastScene"];
             bracket: components["schemas"]["stream.CastScene"];
+            /** @default null */
+            draft: components["schemas"]["stream.CastScene"] | null;
             match: components["schemas"]["stream.CastScene"];
             pause: components["schemas"]["stream.CastScene"];
+            /** @default null */
+            result: components["schemas"]["stream.CastScene"] | null;
             rosters: components["schemas"]["stream.CastScene"];
         };
         /**
@@ -20795,6 +21061,9 @@ export interface components {
          *     before a change may land after the event that announced it.
          */
         "stream.CastStateRead": {
+            banner: components["schemas"]["stream.CastBannerRead"] | null;
+            /** Caster Hosts */
+            caster_hosts: boolean;
             /** Encounter Id */
             encounter_id: number | null;
             /** Lobby */
@@ -20807,6 +21076,8 @@ export interface components {
             next_lobby: StreamCastStateReadNext_lobbyAnyOf0 | null;
             /** Pause Until */
             pause_until: string | null;
+            /** Replay Command */
+            replay_command: number;
             /** Revision */
             revision: number;
             /** Scene */
@@ -20836,6 +21107,11 @@ export interface components {
         /** CastStyleDocument */
         "stream.CastStyleDocument": {
             colors?: components["schemas"]["stream.CastColors"];
+            /**
+             * Motion
+             * @default true
+             */
+            motion: boolean;
             scenes: components["schemas"]["stream.CastScenes"];
             /**
              * Version
@@ -20974,6 +21250,11 @@ export interface components {
             /** Encounter Name */
             encounter_name: string;
             /**
+             * Kills
+             * @default null
+             */
+            kills: number | null;
+            /**
              * Kind
              * @enum {string}
              */
@@ -20990,6 +21271,11 @@ export interface components {
             map_position: number | null;
             /** Offset S */
             offset_s: number;
+            /**
+             * Player
+             * @default null
+             */
+            player: string | null;
         };
         /**
          * StreamEntryRead
@@ -21064,7 +21350,7 @@ export interface components {
         };
         /**
          * StreamVodRead
-         * @description One participant's past (or still running) POV broadcast with its chapters.
+         * @description One past (or still running) broadcast with its chapters: a participant's POV or the tournament's own.
          */
         "stream.StreamVodRead": {
             /** Channel */
@@ -21076,7 +21362,7 @@ export interface components {
              * Format: date-time
              */
             ended_at: string;
-            player: components["schemas"]["stream.StreamPlayerRead"];
+            player: components["schemas"]["stream.StreamPlayerRead"] | null;
             /**
              * Started At
              * Format: date-time
@@ -21085,7 +21371,7 @@ export interface components {
             /** Url */
             url: string;
             /** Vod Id */
-            vod_id: string;
+            vod_id: string | null;
         };
         /**
          * StreamVodsRead
@@ -29691,14 +29977,38 @@ export interface components {
              */
             workspace_name: string | null;
         };
+        /** CastBannerWrite */
+        "stream.CastBannerWrite": {
+            /**
+             * Character Id
+             * @default null
+             */
+            character_id: number | null;
+            /**
+             * Detail
+             * @default null
+             */
+            detail: string | null;
+            /**
+             * Team Id
+             * @default null
+             */
+            team_id: number | null;
+            /** Title */
+            title: string;
+        };
         /**
          * CastControlRead
          * @description The caster's panel: the public state plus what OBS last reported.
          */
         "stream.CastControlRead": {
+            /** Aired */
+            aired: number[];
             /** Invite Tag */
             invite_tag: string | null;
             obs: components["schemas"]["stream.CastObsRead"] | null;
+            /** Players */
+            players: components["schemas"]["stream.CastLobbyPlayerRead"][];
             state: components["schemas"]["stream.CastStateRead"];
         };
         /**
@@ -29708,6 +30018,57 @@ export interface components {
         "stream.CastInviteRead": {
             /** Invite Tag */
             invite_tag: string | null;
+        };
+        /**
+         * CastLiveKills
+         * @description Several kills in a row by one player.
+         */
+        "stream.CastLiveKills": {
+            /** At */
+            at: number;
+            /** Count */
+            count: number;
+            /** Hero */
+            hero: string | null;
+            /** Player */
+            player: string;
+            /** Seconds */
+            seconds: number;
+        };
+        /**
+         * CastLiveReport
+         * @description What the log of the map in play has just told, sent by a browser on the PC that made the game lobby.
+         *
+         *     Names are as the game writes them: a BattleTag without its number. The server finds the team by its players.
+         */
+        "stream.CastLiveReport": {
+            /** @default null */
+            kills: components["schemas"]["stream.CastLiveKills"] | null;
+            /** Log */
+            log: string;
+            /** Map */
+            map: string | null;
+            /** Opponents */
+            opponents: string[];
+            /** Team */
+            team: string[];
+            /**
+             * Won
+             * @default false
+             */
+            won: boolean;
+        };
+        /**
+         * CastLobbyPlayerRead
+         * @description One player the caster invites to the lobby he makes.
+         */
+        "stream.CastLobbyPlayerRead": {
+            /** Battletag */
+            battletag: string | null;
+            /** Name */
+            name: string;
+            /** Team Id */
+            team_id: number;
         };
         /** CastLobbyWrite */
         "stream.CastLobbyWrite": {
@@ -29725,6 +30086,11 @@ export interface components {
             /** Team Id */
             team_id: number | null;
         };
+        /** CastMomentWrite */
+        "stream.CastMomentWrite": {
+            /** Encounter Id */
+            encounter_id: number;
+        };
         /**
          * CastObsRead
          * @description The last report. Absent when no scene page has reported for a minute.
@@ -29732,6 +30098,11 @@ export interface components {
         "stream.CastObsRead": {
             /** Level */
             level: number;
+            /**
+             * Replay
+             * @default false
+             */
+            replay: boolean;
             /** Scene */
             scene: StreamCastObsReadSceneAnyOf0 | null;
             /** Scenes */
@@ -29810,6 +30181,13 @@ export interface components {
          * @description One press of a panel button. Only the fields that are sent change; ``null`` clears.
          */
         "stream.CastUpdate": {
+            /** @default null */
+            banner: components["schemas"]["stream.CastBannerWrite"] | null;
+            /**
+             * Caster Hosts
+             * @default null
+             */
+            caster_hosts: boolean | null;
             /**
              * Encounter Id
              * @default null
@@ -29824,6 +30202,8 @@ export interface components {
             lobby: components["schemas"]["stream.CastLobbyWrite"] | null;
             /** @default null */
             mark: components["schemas"]["stream.CastMarkWrite"] | null;
+            /** @default null */
+            moment: components["schemas"]["stream.CastMomentWrite"] | null;
             /**
              * Next Encounter Id
              * @default null
@@ -29839,6 +30219,11 @@ export interface components {
              * @default null
              */
             scene: StreamCastUpdateSceneAnyOf0 | null;
+            /**
+             * Seen Encounter Id
+             * @default null
+             */
+            seen_encounter_id: number | null;
             /**
              * Swapped
              * @default null
@@ -87233,6 +87618,87 @@ export interface operations {
             };
         };
     };
+    post__api_v1_streams_cast__workspace_id__matches__encounter_id__live: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                encounter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["stream.CastLiveReport"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_streams_cast__workspace_id__styles: {
         parameters: {
             query?: never;
@@ -90904,14 +91370,18 @@ export enum StreamCastObsReportSceneAnyOf0 {
     match = "match",
     rosters = "rosters",
     bans = "bans",
+    result = "result",
     bracket = "bracket",
+    draft = "draft",
     pause = "pause"
 }
 export enum StreamCastObsReportScenes {
     match = "match",
     rosters = "rosters",
     bans = "bans",
+    result = "result",
     bracket = "bracket",
+    draft = "draft",
     pause = "pause"
 }
 export enum StreamCastPictureLayerFit {
@@ -90926,7 +91396,11 @@ export enum StreamCastPictureLayerSource {
     hero_a = "hero_a",
     hero_b = "hero_b",
     team_a = "team_a",
-    team_b = "team_b"
+    team_b = "team_b",
+    result_map = "result_map",
+    pick_hero_1 = "pick_hero_1",
+    pick_hero_2 = "pick_hero_2",
+    pick_role = "pick_role"
 }
 export enum StreamCastRosterLayerSide {
     a = "a",
@@ -90949,7 +91423,9 @@ export enum StreamCastStateReadSceneAnyOf0 {
     match = "match",
     rosters = "rosters",
     bans = "bans",
+    result = "result",
     bracket = "bracket",
+    draft = "draft",
     pause = "pause"
 }
 export enum StreamCastTextStyleAlign {
@@ -90969,7 +91445,9 @@ export enum StreamCastTextStyleWeight {
 }
 export enum StreamStreamChapterReadKind {
     map = "map",
-    series = "series"
+    series = "series",
+    air = "air",
+    moment = "moment"
 }
 export enum StreamStreamEntryReadPlatform {
     twitch = "twitch",
@@ -91407,14 +91885,18 @@ export enum StreamCastObsReadSceneAnyOf0 {
     match = "match",
     rosters = "rosters",
     bans = "bans",
+    result = "result",
     bracket = "bracket",
+    draft = "draft",
     pause = "pause"
 }
 export enum StreamCastObsReadScenes {
     match = "match",
     rosters = "rosters",
     bans = "bans",
+    result = "result",
     bracket = "bracket",
+    draft = "draft",
     pause = "pause"
 }
 export enum StreamCastTournamentStyleReadChoice {
@@ -91431,7 +91913,9 @@ export enum StreamCastUpdateSceneAnyOf0 {
     match = "match",
     rosters = "rosters",
     bans = "bans",
+    result = "result",
     bracket = "bracket",
+    draft = "draft",
     pause = "pause"
 }
 export enum StreamStreamPollHealthReadStatusAnyOf0 {

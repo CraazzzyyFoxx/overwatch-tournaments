@@ -55,8 +55,8 @@ var AdminRoutes = []edge.RouteSpec{
 }
 
 const (
-	// maxCastBody bounds the scene report, the panel's command and the style
-	// choice: a handful of short fields each.
+	// maxCastBody bounds the scene report, the panel's command, the live report
+	// of the game's log and the style choice: a handful of short fields each.
 	maxCastBody = 4 << 10
 	// maxCastStyleBody leaves room for the 256 KB document the worker accepts, so
 	// its own error still answers a slightly larger one.
@@ -76,12 +76,14 @@ var CastPublicRoutes = []edge.RouteSpec{
 
 // CastAdminRoutes are the caster panel (cast.control) and the scene style editor
 // (cast.style); the worker checks the permission in the path's workspace. The
-// invite is for the players of the match, whom the worker looks up. The file
-// upload is multipart (binary.go + BinaryDocRoutes).
+// invite is for the players of the match and the live report also for its
+// captains, whom the worker looks up. The file upload is multipart (binary.go +
+// BinaryDocRoutes).
 var CastAdminRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/control", Queue: "rpc.stream.cast_control", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
 	{Method: "PATCH", Pattern: "/api/v1/streams/cast/{workspace_id}/control", Queue: "rpc.stream.cast_update", Path: []string{"workspace_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/invite", Queue: "rpc.stream.cast_invite", Path: []string{"workspace_id", "encounter_id"}, Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/live", Queue: "rpc.stream.cast_live", Path: []string{"workspace_id", "encounter_id"}, Body: true, MaxBody: maxCastBody, Auth: edge.AuthRequired, Success: 204},
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/styles", Queue: "rpc.stream.cast_styles", Path: []string{"workspace_id"}, Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/streams/cast/{workspace_id}/styles", Queue: "rpc.stream.cast_style_create", Path: []string{"workspace_id"}, Body: true, MaxBody: maxCastStyleBody, Auth: edge.AuthRequired, Success: 201},
 	{Method: "GET", Pattern: "/api/v1/streams/cast/{workspace_id}/styles/{style_id}", Queue: "rpc.stream.cast_style", Path: []string{"workspace_id", "style_id"}, Auth: edge.AuthRequired},

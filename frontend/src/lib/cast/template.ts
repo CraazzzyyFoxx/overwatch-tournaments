@@ -1,136 +1,39 @@
-import { CAST_HEIGHT, CAST_WIDTH } from "@/lib/cast/scenes";
+import { bans, createLayer, NIGHT, picture, place, right, shape, text, TEXT_STYLE, type Rect } from "@/lib/cast/layer-factory";
+import { DRAFT } from "@/lib/cast/template-draft";
+import { RESULT } from "@/lib/cast/template-result";
 import type {
-  CastBansLayer,
-  CastBox,
-  CastColor,
-  CastLayer,
-  CastPictureLayer,
+  CastBannerLayer,
   CastScene,
-  CastShapeLayer,
+  CastSceneKey,
   CastStyleDocument,
-  CastTextLayer,
-  CastTextStyle
+  CastTextStyle,
+  StoredCastStyleDocument
 } from "@/types/cast.types";
 
-type LayerOf<T extends CastLayer["type"]> = Extract<CastLayer, { type: T }>;
-type LayerInit<T extends CastLayer["type"]> = { id: string } & Partial<Omit<LayerOf<T>, "type">> &
-  (T extends "media" ? { asset_id: number } : unknown);
+const LOWER_LEFT = [60, 800, 1300, 190] as const;
 
-const BOX: CastBox = {
-  fill: null,
-  fill_to: null,
-  angle: 90,
-  radius: 0,
-  lean: "none",
-  fade: "none",
-  fade_size: 45
+/** Where the plate comes in: over whatever the scene can do without for a few seconds, never its score or a clock. */
+const BANNER_PLACES: Record<CastSceneKey, readonly [...Rect, align?: CastTextStyle["align"]]> = {
+  match: LOWER_LEFT,
+  // Above the names it may be about, between the two headings.
+  rosters: [540, 36, 1090, 170, "center"],
+  // Over the pictures of the maps: everything else there is words.
+  bans: [80, 262, 1760, 180, "center"],
+  // Between the score and the best player.
+  result: [60, 452, 800, 140],
+  bracket: LOWER_LEFT,
+  // Under the player's name, left of the clock.
+  draft: [60, 850, 1140, 190],
+  // Over the cover, beside the next match.
+  pause: [760, 830, 1100, 190, "right"]
 };
 
-const TEXT_STYLE: CastTextStyle = {
-  font: "onest",
-  size: 40,
-  weight: 700,
-  color: "#ffffff",
-  align: "left",
-  uppercase: false,
-  spacing: 0,
-  lean: false,
-  shadow: false,
-  fit: "shrink"
-};
-
-const IMAGE = { fit: "cover", focus_x: 50, focus_y: 50, gray: false, flip: false } as const;
-
-/** Everything a fresh layer of each kind needs besides its id and place. */
-const DEFAULTS: { [T in CastLayer["type"]]: Partial<Omit<LayerOf<T>, "type">> & { w: number; h: number } } = {
-  text: { w: 600, h: 80, text: "", wrap: false, style: TEXT_STYLE },
-  shape: { w: 600, h: 120, box: { ...BOX, fill: "event-plate" } },
-  media: { w: 640, h: 360, ...IMAGE, fit: "contain" },
-  picture: { w: 640, h: 360, source: "cover", ...IMAGE },
-  bans: { w: 220, h: 88, side: "a", gap: 6, lean: false, color: "a" },
-  series: { w: 640, h: 60, gap: 4, lean: false, style: { ...TEXT_STYLE, size: 28, color: "event-body" } },
-  roster: {
-    w: 760,
-    h: 370,
-    side: "a",
-    style: { ...TEXT_STYLE, size: 38, weight: 400, color: "a-body" },
-    captain_color: "a",
-    show_role: true,
-    show_rank: true,
-    show_heroes: true
-  },
-  board: { w: 1760, h: 640, gap: 10, lean: false, style: { ...TEXT_STYLE, size: 34, weight: 900, color: "event-body" } },
-  bracket: {
-    w: 1800,
-    h: 810,
-    style: { ...TEXT_STYLE, size: 19, weight: 600 },
-    card: "#14161e",
-    card_asset_id: null,
-    live_asset_id: null,
-    live_color: "#ffffff",
-    strip: "event-soft",
-    score: "transparent",
-    winner: "event",
-    loser_opacity: 0.42,
-    footer: true,
-    lines: "#ffffff5c",
-    paths: true,
-    rounds: "transparent",
-    rounds_color: "#ffffff"
-  },
-  sponsors: { w: 1200, h: 120, gap: 40, align: "center" }
-};
-
-/** A complete layer of one kind: `init` over sensible defaults, in the middle of the canvas unless placed. */
-export function createLayer<T extends CastLayer["type"]>(type: T, init: LayerInit<T>): LayerOf<T> {
-  const layer = {
-    name: null,
-    opacity: 1,
-    hidden: false,
-    locked: false,
-    box: BOX,
-    ...DEFAULTS[type],
-    ...init,
-    type
-  };
-  return {
-    x: Math.round((CAST_WIDTH - layer.w) / 2),
-    y: Math.round((CAST_HEIGHT - layer.h) / 2),
-    ...layer
-  } as unknown as LayerOf<T>;
+/** The plate where it stands in the platform's own scene. */
+export function createBanner(id: string, scene: CastSceneKey): CastBannerLayer {
+  const [x, y, w, h, align = "left"] = BANNER_PLACES[scene];
+  const layer = createLayer("banner", { id, x, y, w, h });
+  return { ...layer, style: { ...layer.style, align } };
 }
-
-// ── the platform's own look ─────────────────────────────────────────────────
-
-/** x, y, w, h */
-type Rect = [x: number, y: number, w: number, h: number];
-const place = ([x, y, w, h]: Rect) => ({ x, y, w, h });
-
-const shape = (id: string, rect: Rect, box: Partial<CastBox>, rest: Partial<CastShapeLayer> = {}) =>
-  createLayer("shape", { id, ...place(rect), box: { ...BOX, ...box }, ...rest });
-
-const picture = (
-  id: string,
-  source: CastPictureLayer["source"],
-  rect: Rect,
-  box: Partial<CastBox> = {},
-  rest: Partial<CastPictureLayer> = {}
-) => createLayer("picture", { id, source, ...place(rect), box: { ...BOX, ...box }, ...rest });
-
-const text = (
-  id: string,
-  value: string,
-  rect: Rect,
-  color: CastColor,
-  style: Partial<CastTextStyle>,
-  rest: Partial<CastTextLayer> = {}
-) => createLayer("text", { id, text: value, ...place(rect), style: { ...TEXT_STYLE, color, ...style }, ...rest });
-
-const bans = (id: string, side: CastBansLayer["side"], rect: Rect) =>
-  createLayer("bans", { id, side, color: side, ...place(rect) });
-
-const right = { align: "right" } as const;
-const NIGHT = "#0c0d12";
 
 const MATCH: CastScene = {
   background: null,
@@ -160,7 +63,8 @@ const MATCH: CastScene = {
       size: 21,
       weight: 600,
       align: "center"
-    })
+    }),
+    createBanner("banner", "match")
   ]
 };
 
@@ -199,7 +103,8 @@ const ROSTERS: CastScene = {
       side: "b",
       captain_color: "b",
       style: { ...TEXT_STYLE, size: 38, weight: 400, color: "b-body" }
-    })
+    }),
+    createBanner("banner", "rosters")
   ]
 };
 
@@ -218,7 +123,8 @@ const BANS: CastScene = {
     text("last-a", "{last_a}", [80, 966, 700, 49], "a", { size: 38, weight: 600 }),
     text("time-b", "{turn_time_b}", [1626, 916, 214, 104], "b", { size: 104, weight: 900, spacing: -4, ...right }),
     text("turn-b", "{turn_b}", [974, 957, 640, 59], "b", { size: 46, ...right }),
-    text("last-b", "{last_b}", [1140, 966, 700, 49], "b", { size: 38, weight: 600, ...right })
+    text("last-b", "{last_b}", [1140, 966, 700, 49], "b", { size: 38, weight: 600, ...right }),
+    createBanner("banner", "bans")
   ]
 };
 
@@ -244,7 +150,8 @@ const BRACKET: CastScene = {
     text("name-b", "{team_b}", [1130, 42, 406, 92], "b", { size: 78, weight: 900, spacing: -2, ...right }),
     text("score-b", "{score_b}", [990, 26, 130, 124], "b", { size: 132, weight: 900, spacing: -5 }),
     text("round", "{round}, {format}", [990, 140, 546, 42], "b-body", { size: 27, weight: 600, ...right }),
-    createLayer("bracket", { id: "bracket", ...place([60, 240, 1800, 810]) })
+    createLayer("bracket", { id: "bracket", ...place([60, 240, 1800, 810]) }),
+    createBanner("banner", "bracket")
   ]
 };
 
@@ -260,7 +167,8 @@ const PAUSE: CastScene = {
     text("timer", "{timer}", [70, 328, 660, 344], "event", { size: 270, weight: 900, spacing: -14 }),
     text("next-up", "{next_up}", [80, 764, 600, 46], "event-soft", { size: 36, weight: 600 }),
     text("next-team-a", "{next_team_a}", [80, 816, 590, 74], "event", { size: 66, weight: 900, spacing: -2 }),
-    text("next-team-b", "{next_team_b}", [80, 890, 590, 74], "event", { size: 66, weight: 900, spacing: -2 })
+    text("next-team-b", "{next_team_b}", [80, 890, 590, 74], "event", { size: 66, weight: 900, spacing: -2 }),
+    createBanner("banner", "pause")
   ]
 };
 
@@ -270,19 +178,41 @@ const AUTO_COLORS = { a: null, b: null, event: null };
 export const TEMPLATE_DOCUMENT: CastStyleDocument = {
   version: 1,
   colors: AUTO_COLORS,
-  scenes: { match: MATCH, rosters: ROSTERS, bans: BANS, bracket: BRACKET, pause: PAUSE }
+  motion: true,
+  scenes: {
+    match: MATCH,
+    rosters: ROSTERS,
+    bans: BANS,
+    result: { ...RESULT, layers: [...RESULT.layers, createBanner("banner", "result")] },
+    bracket: BRACKET,
+    draft: { ...DRAFT, layers: [...DRAFT.layers, createBanner("banner", "draft")] },
+    pause: PAUSE
+  }
 };
+
+/** A stored style with what it was saved without: a scene added since then wears the platform's own look. */
+export function completeDocument({ motion = true, scenes, ...document }: StoredCastStyleDocument): CastStyleDocument {
+  const { result, draft } = TEMPLATE_DOCUMENT.scenes;
+  return {
+    ...document,
+    motion,
+    scenes: { ...scenes, result: scenes.result ?? result, draft: scenes.draft ?? draft }
+  };
+}
 
 const blank = (background: CastScene["background"]): CastScene => ({ background, layers: [] });
 
 export const BLANK_DOCUMENT: CastStyleDocument = {
   version: 1,
   colors: AUTO_COLORS,
+  motion: true,
   scenes: {
     match: blank(null),
     rosters: blank("event-plate"),
     bans: blank("event-plate"),
+    result: blank("event-plate"),
     bracket: blank("event-plate"),
+    draft: blank("event-plate"),
     pause: blank("event-plate")
   }
 };

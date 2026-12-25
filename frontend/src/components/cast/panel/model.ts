@@ -5,7 +5,7 @@ import { duelSeats, isLobby, seatTeam } from "@/lib/encounter/seats";
 import { isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
 import type { CastData } from "@/hooks/cast/useCastData";
 import type { PregameRoomRow } from "@/types/admin.types";
-import type { CastObs, CastSceneKey, CastSide, CastUpdate } from "@/types/cast.types";
+import type { CastObs, CastSceneKey, CastSide, CastState, CastUpdate } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
 import type { Tournament, TournamentStatus } from "@/types/tournament.types";
 
@@ -79,6 +79,10 @@ export interface MatchOption {
   id: number;
   /** `null` for a seat nobody has won yet. */
   names: [string | null, string | null];
+  /** Tournament team ids of the known seats, in seat order. */
+  teamIds: number[];
+  /** Its place in the bracket: the lists put what is in play first. */
+  order: number;
   /** Both teams are known: the server refuses anything else. */
   selectable: boolean;
   stage: MatchStage;
@@ -108,6 +112,7 @@ export function groupMatches(
 
   const open: MatchGroup[] = [];
   const finished: MatchOption[] = [];
+  let order = 0;
   for (const inStage of stages) {
     const { stage } = inStage[0];
     const byId = new Map(inStage.map((encounter) => [encounter.id, encounter]));
@@ -119,7 +124,7 @@ export function groupMatches(
     ];
     for (const { round, matches } of rounds) {
       const options = matches
-        .map(({ id }) => toOption(byId.get(id)!, roomOf.get(id)))
+        .map(({ id }) => toOption(byId.get(id)!, roomOf.get(id), order++))
         .filter(({ names }) => names[0] !== null || names[1] !== null);
       finished.push(...options.filter((option) => option.stage.kind === "done"));
       const rest = options.filter((option) => option.stage.kind !== "done").sort(byStageOrder);
@@ -140,11 +145,13 @@ export function groupMatches(
 const byStageOrder = (left: MatchOption, right: MatchOption) =>
   STAGE_ORDER[left.stage.kind] - STAGE_ORDER[right.stage.kind];
 
-function toOption(encounter: Encounter, room: PregameRoomRow | undefined): MatchOption {
+function toOption(encounter: Encounter, room: PregameRoomRow | undefined, order: number): MatchOption {
   const seats = duelSeats(encounter.teams);
   return {
     id: encounter.id,
     names: [seatTeam(seats[0])?.name ?? null, seatTeam(seats[1])?.name ?? null],
+    teamIds: seats.flatMap((seat) => seat?.team_id ?? []),
+    order,
     selectable: seats.every((seat) => seat?.team_id != null),
     stage: matchStage(encounter, room)
   };
@@ -152,10 +159,10 @@ function toOption(encounter: Encounter, room: PregameRoomRow | undefined): Match
 
 // ── the match on air ──────────────────────────────────────────────────────
 
-type OnAirMatch = NonNullable<CastData["match"]>;
+export type AirMatch = NonNullable<CastData["match"]>;
 
 /** «+1 карта»: the current map goes to the team that stands on this side now; `null` once the series is over. */
-export function markFor(match: OnAirMatch, side: CastSide): CastUpdate["mark"] | null {
+export function markFor(match: AirMatch, side: CastSide): CastUpdate["mark"] | null {
   const current = match.games.find((game) => game.state === "current");
   const team_id = match.teams[side].teamId;
   return current && team_id !== null
@@ -163,12 +170,20 @@ export function markFor(match: OnAirMatch, side: CastSide): CastUpdate["mark"] |
     : null;
 }
 
+/** Nobody plays this series any more, by the official word or by the marks. */
+export const isOver = (match: AirMatch) => !match.games.some((game) => game.state === "current");
+
 /** The last map that still stands on the caster's word alone: what «Отменить» takes back. */
-export function lastMarked(match: OnAirMatch): number | null {
+export function lastMarked(match: AirMatch): number | null {
   return match.games.findLast((game) => game.marked)?.position ?? null;
 }
 
 // ── scenes ────────────────────────────────────────────────────────────────
+
+/** The scene viewers see. An OBS that keeps its scenes to itself cannot say, so the last one asked for counts. */
+export function shownScene(obs: CastObs | null, state: Pick<CastState, "scene">): CastSceneKey | null {
+  return obs && obs.level >= OBS_LEVEL.readUser ? obs.scene : state.scene;
+}
 
 /** Why a scene button cannot work: no OBS, no right to switch in it, or no such scene there. */
 export type SceneBlock = "offline" | "access" | "missing";

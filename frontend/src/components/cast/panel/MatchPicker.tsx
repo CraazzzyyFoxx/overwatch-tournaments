@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -27,6 +27,8 @@ import { CastButton, targetClass } from "./CastButton";
 import { LobbyCall } from "./LobbyCall";
 import { useCastUpdate } from "./hooks";
 import { selectableTournaments, type MatchOption } from "./model";
+import { NextStep } from "./NextStep";
+import type { Offer, Step } from "./steps";
 import type { CastMatches } from "./useCastMatches";
 
 const HEADING = "text-caption font-semibold text-[color:var(--aqt-fg-muted)]";
@@ -34,23 +36,67 @@ const HINT = "text-caption text-[color:var(--aqt-fg-muted)] wrap-anywhere";
 
 type PickerProps = Readonly<{ state: ReceivedCastState; matches: CastMatches }>;
 
-/** Nothing on air: a tournament, a match of it, and the button that puts it on air. */
-export function MatchPicker({ state, matches }: PickerProps) {
-  const t = useTranslations("cast.panel.next");
-  const next = findMatch(matches, state.next_encounter_id);
-  return (
+/** Nothing on air: the match the panel offers, and the list to choose another one from. */
+export function MatchPicker({
+  state,
+  matches,
+  offer,
+  step,
+  children
+}: PickerProps & Readonly<{ offer: Offer | null; step: Step; /** The teams of the offered match. */ children: ReactNode }>) {
+  const t = useTranslations("cast.panel");
+  const workspaceId = state.workspace_id;
+  const list = (
     <>
-      <div className="space-y-4">
-        <TournamentSelect state={state} />
-        {state.tournament_id === null ? null : <MatchList state={state} matches={matches} />}
-      </div>
-      {next ? (
-        <section className="space-y-3">
-          <h2 className={HEADING}>{t("title")}</h2>
-          <NextMatch state={state} match={next} />
-        </section>
-      ) : null}
+      <TournamentSelect state={state} />
+      {state.tournament_id === null ? null : <MatchList state={state} matches={matches} />}
     </>
+  );
+  if (!offer) {
+    return (
+      <div className="space-y-4">
+        {step.hint.length > 0 ? <NextStep workspaceId={workspaceId} onAirId={null} step={step} /> : null}
+        {list}
+      </div>
+    );
+  }
+  const { match, warned } = offer;
+  return (
+    <section aria-label={t("next.title")} className="space-y-4">
+      {children ?? <p className="font-display text-heading font-bold wrap-anywhere">{t("pair", pairOf(match))}</p>}
+      <NextStep workspaceId={workspaceId} onAirId={null} step={step} />
+      {warned ? (
+        <div className="flex gap-2">
+          {/* The caster need not wait for the teams: the step alone has nothing to press yet. */}
+          {step.action === null ? (
+            <CastButton
+              workspaceId={workspaceId}
+              update={{ encounter_id: match.id, seen_encounter_id: null }}
+              className="flex-1"
+            >
+              {t("next.onAir")}
+            </CastButton>
+          ) : null}
+          <CastButton
+            workspaceId={workspaceId}
+            update={{ next_encounter_id: null }}
+            className={step.action === null ? undefined : "flex-1"}
+          >
+            {t("cancel")}
+          </CastButton>
+        </div>
+      ) : null}
+      {warned && match.stage.kind !== "done" ? <LobbyCall state={state} encounterId={match.id} /> : null}
+      <Collapsible className="space-y-4">
+        <CollapsibleTrigger asChild>
+          <Button variant="outline" className={cn(targetClass, "group/trigger w-full justify-between")}>
+            {t("step.other")}
+            <ChevronDown aria-hidden className={triggerChevronClass} />
+          </Button>
+        </CollapsibleTrigger>
+        <CollapsibleContent className="space-y-4">{list}</CollapsibleContent>
+      </Collapsible>
+    </section>
   );
 }
 
@@ -217,7 +263,8 @@ function NextMatch({ state, match }: Readonly<{ state: ReceivedCastState; match:
       <div className="flex gap-2">
         <CastButton
           workspaceId={state.workspace_id}
-          update={{ encounter_id: match.id }}
+          // Takes the match on air off with the same press.
+          update={{ encounter_id: match.id, seen_encounter_id: state.encounter_id }}
           variant="default"
           aria-describedby={stageId}
           className="min-h-11 flex-1"
@@ -245,7 +292,7 @@ function ReadFailed({ onRetry }: Readonly<{ onRetry: () => Promise<unknown> }>) 
   );
 }
 
-function findMatch(matches: CastMatches, id: number | null): MatchOption | undefined {
+export function findMatch(matches: CastMatches, id: number | null): MatchOption | undefined {
   return [...matches.open.flatMap((group) => group.matches), ...matches.finished].find((match) => match.id === id);
 }
 

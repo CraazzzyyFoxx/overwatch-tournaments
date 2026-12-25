@@ -9,14 +9,13 @@ __all__ = ("StreamSession",)
 
 
 class StreamSession(db.TimeStampIntegerMixin):
-    """One Twitch broadcast of a participant's POV, as one tournament's poll tick saw it.
+    """One Twitch broadcast of a participant's POV or of the tournament's own channel, as one poll tick saw it.
 
-    Owned by stream-service: the poll tick records a row per live POV channel
-    (never an official cast) and later resolves the broadcast's VOD. A streamer
-    in two polled tournaments gets one row per tournament for the same
-    ``stream_id``. Consent is NOT frozen here: the reads re-check it against the
-    current registration and veto every time, so a row is a fact about Twitch,
-    not a licence to publish it.
+    Owned by stream-service: the poll tick records a row per live channel and
+    later resolves the broadcast's VOD. A streamer in two polled tournaments gets
+    one row per tournament for the same ``stream_id``. Consent is NOT frozen
+    here: the reads re-check a participant's against the current registration and
+    veto every time, so a row is a fact about Twitch, not a licence to publish it.
     """
 
     __tablename__ = "session"
@@ -27,8 +26,9 @@ class StreamSession(db.TimeStampIntegerMixin):
     )
 
     tournament_id: Mapped[int] = mapped_column(ForeignKey("tournament.tournament.id", ondelete="CASCADE"))
-    #: The streamer (``player_id`` in stream-service terms).
-    user_id: Mapped[int] = mapped_column(ForeignKey("players.user.id", ondelete="CASCADE"))
+    #: The streamer (``player_id`` in stream-service terms); ``None`` for the tournament's official channel, which
+    #: nobody has to consent for.
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("players.user.id", ondelete="CASCADE"), nullable=True)
     #: Twitch login at observation time, casefolded.
     channel: Mapped[str] = mapped_column(String(64))
     #: Helix ``user_id`` of the channel: what ``GET /videos?user_id=`` takes.
