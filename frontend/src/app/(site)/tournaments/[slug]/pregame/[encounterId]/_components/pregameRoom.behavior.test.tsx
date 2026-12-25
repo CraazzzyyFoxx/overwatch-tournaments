@@ -3694,6 +3694,26 @@ describe("the broadcast's notice", () => {
     expect(roomText()).not.toContain("Caster#2130");
   });
 
+  it("shows no tag to a player who is refused it later", async () => {
+    gate();
+    captain();
+    getInvite.mockResolvedValueOnce({ invite_tag: "Caster#2130" }).mockRejectedValue(new ApiError(403, []));
+    await show(ON_AIR);
+    expect(roomText()).toContain("Caster#2130");
+    await act(async () => void (await roomClient.refetchQueries({ queryKey: ["cast", 3, "invite"] })));
+    await settle();
+    expect(roomText()).toContain(ROOM.air.waiting);
+    expect(roomText()).not.toContain("Caster#2130");
+  });
+
+  // What the page knows of the broadcast comes from a cached read, and an event may be missed.
+  it("finds out about the players' own match even when the page has not", async () => {
+    gate();
+    captain();
+    await show({}, { encounter_id: 4242 });
+    expect(roomText()).toContain(ROOM.air.waiting);
+  });
+
   it("lets the teams start on the caster's word", async () => {
     gate();
     captain();
@@ -3732,7 +3752,7 @@ describe("the broadcast's notice", () => {
     gate();
     await show(NEXT);
 
-    expect(roomText()).toContain(ROOM.air.next);
+    expect(roomText()).toContain(ROOM.air.nextOnAir);
     expect(roomText()).not.toContain(ROOM.air.waiting);
     expect(getInvite).not.toHaveBeenCalled();
     expect(getCastState).not.toHaveBeenCalled();
@@ -3760,6 +3780,6 @@ describe("the broadcast's notice", () => {
     await show({ encounterId: 1, nextEncounterId: 2 });
 
     expect(roomText()).not.toContain(ROOM.air.onAir);
-    expect(roomText()).not.toContain(ROOM.air.next);
+    expect(roomText()).not.toContain(ROOM.air.nextOnAir);
   });
 });

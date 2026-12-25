@@ -73,10 +73,11 @@ export function useCastUpdate(workspaceId: number) {
   return useMutation({
     mutationFn: (update: CastUpdate) => castService.update(workspaceId, update),
     onSuccess: (state, update) => {
-      applyCastState(queryClient, state);
-      // The first match picked fills in the caster's own tag, which the public answer leaves out.
-      if ("invite_tag" in update) queryClient.setQueryData(castQueryKeys.inviteTag(workspaceId), update.invite_tag);
-      else if (update.encounter_id || update.next_encounter_id) {
+      const latest = applyCastState(queryClient, state).revision === state.revision;
+      if ("invite_tag" in update) {
+        if (latest) queryClient.setQueryData(castQueryKeys.inviteTag(workspaceId), update.invite_tag);
+      } else if (update.encounter_id || update.next_encounter_id) {
+        // The first match picked fills in the caster's own tag, which the public answer leaves out.
         void queryClient.invalidateQueries({ queryKey: castQueryKeys.obs(workspaceId) });
       }
     },

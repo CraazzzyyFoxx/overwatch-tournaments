@@ -5327,7 +5327,7 @@
       "cancelledNotice": "{phase} — cancelled by the organizer.",
       "air": {
         "onAir": "This match is on air",
-        "next": "This match goes on air next",
+        "nextOnAir": "This match goes on air next",
         "waiting": "Waiting for the caster, don't start the map",
         "joined": "The caster is in the lobby, you can start",
         "released": "Start without the caster",
