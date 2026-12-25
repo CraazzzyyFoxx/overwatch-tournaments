@@ -7364,17 +7364,27 @@
       "registrations": "{count, plural, one {# заявка} few {# заявки} many {# заявок} other {# заявок}}"
     },
     "search": {
-      "searching": "Идёт поиск игроков…",
-      "empty": "Игроки не найдены."
+      "placeholderTenant": "Ник, турнир или команда",
+      "searching": "Ищем…",
+      "found": "{count, plural, =0 {По запросу «{query}» ничего нет} other {Найдено: #}}",
+      "failed": "Не удалось выполнить поиск",
+      "similar": "Точных совпадений нет, похожие игроки",
+      "teams": "Команды",
+      "via": "<handle></handle> в {provider}",
+      "allPlayers": "{count, plural, one {Все # игрок} few {Все # игрока} other {Все # игроков}}",
+      "allTournaments": "{count, plural, one {Все # турнир} few {Все # турнира} other {Все # турниров}}",
+      "latest": "Последние турниры",
+      "forget": "Очистить",
+      "clear": "Очистить запрос"
     },
     "label": "Навигация по сайту",
     "app": {
       "home": "Главная",
       "search": "Поиск",
-      "searchPlaceholder": "Игроки, турниры, разделы",
+      "searchPlaceholder": "Ник, турнир, команда или сообщество",
       "more": "Ещё",
       "sections": "Разделы",
-      "recent": "Недавние игроки",
+      "recent": "Недавнее",
       "favorites": "Избранное",
       "back": "Назад: {section}",
       "mine": "Мои матчи",

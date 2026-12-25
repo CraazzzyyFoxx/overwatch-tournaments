@@ -69,12 +69,16 @@ const onScroll = (notify: () => void) => {
   return () => window.removeEventListener("scroll", notify);
 };
 
+const never = () => () => {};
+const shortcut = () => (/mac|iphone|ipad/i.test(navigator.platform) ? "⌘K" : "Ctrl K");
+
 export function SiteTopBar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource }>) {
   const t = useTranslations();
   const pathname = usePathname() ?? "/";
   const { user } = useAuthProfile();
   const signIn = useSignIn();
   const openPalette = useSitePaletteOpen((state) => state.setOpen);
+  const hint = useSyncExternalStore(never, shortcut, () => "Ctrl K");
   const title = useScrolledTitle(pathname);
   const { isMobile } = useSidebar();
   // Clear at the top of the page, over the picture an object's page puts there; a bar of its own once content passes under.
@@ -167,14 +171,14 @@ export function SiteTopBar({ tenant }: Readonly<{ tenant?: WorkspaceAvatarSource
           data-well=""
           aria-keyshortcuts="Control+K Meta+K"
           onClick={() => openPalette(true)}
-          className="hidden w-[clamp(18rem,24vw,340px)] justify-start gap-2 px-3 font-normal text-[color:var(--aqt-fg-dim)] md:inline-flex"
+          className="hidden w-[clamp(18rem,27vw,380px)] justify-start gap-2 px-3 font-normal text-[color:var(--aqt-fg-dim)] md:inline-flex"
         >
           <Search aria-hidden />
           <span className="min-w-0 flex-1 truncate text-left">
-            {t("nav.app.searchPlaceholder")}
+            {t(tenant ? "nav.search.placeholderTenant" : "nav.app.searchPlaceholder")}
           </span>
           <kbd className="rounded border border-[color:var(--aqt-border-2)] px-1.5 py-0.5 font-sans text-label font-medium leading-none">
-            ⌘K
+            {hint}
           </kbd>
         </Button>
         {user ? (
