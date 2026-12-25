@@ -494,7 +494,11 @@ const BUILDERS: Record<string, Builder> = {
   }),
   consecutive: (p, o) => ({
     text: msg(o, "leaf.consecutive", {
-      metric: word(o, "q.streakMetric", p.metric),
+      // "7th or lower" is the streak of tournaments that did NOT reach day two.
+      metric:
+        p.metric === "day_two" && (p.position_op === ">=" || p.position_op === ">")
+          ? msg(o, "q.streakMetric.no_day_two")
+          : word(o, "q.streakMetric", p.metric),
       count: int(p.min_streak, 2),
     }),
     details: [
@@ -502,6 +506,9 @@ const BUILDERS: Record<string, Builder> = {
         ? msg(o, "q.dayTwoPosition", {
             amount: amount(o, p.position_op ?? "<", p.position_value ?? 7),
           })
+        : null,
+      p.played_only === true
+        ? msg(o, p.metric === "day_two" ? "q.playedOnlyDayTwo" : "q.playedOnly")
         : null,
     ],
   }),

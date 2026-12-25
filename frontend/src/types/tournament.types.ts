@@ -2,6 +2,7 @@ import { Team } from "@/types/team.types";
 import { Encounter } from "@/types/encounter.types";
 import { DivisionGridVersion } from "@/types/workspace.types";
 import type { RosterShape } from "@/lib/roster/shape";
+import type { CatalogEntityRef } from "@/types/catalog.types";
 import type { TournamentLink } from "@/types/stream.types";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import type { PersonDisplay } from "@/types/user.types";
@@ -409,6 +410,31 @@ export type TournamentPlayerStatKey =
 
 /** `GET /tournaments/{id}/player-stats`: every player's value and rank (1 = best) per stat they have data for. */
 export type TournamentPlayerStatsResponse = Schema<"stats.TournamentPlayerStats">;
+
+/** One player killing four or more different opponents of one round within 12 seconds. */
+export interface TournamentMoment {
+  match_id: number;
+  encounter_id: number;
+  /** The map's position in the series, from 1; `null` for a match bound to no game. */
+  map_index: number | null;
+  round: number;
+  /** Match time of the first kill, seconds. */
+  t: number;
+  /** From the first kill to the last. */
+  duration_s: number;
+  kills: number;
+  player: { user_id: number; display: PersonDisplay };
+  /** `id` is the tournament team; `null` for a seat without one (an individual Swiss lobby). */
+  team: { id: number | null; name: string };
+  opponent: { id: number | null; name: string };
+  character: CatalogEntityRef | null;
+  map: CatalogEntityRef;
+}
+
+/** `GET /tournaments/{id}/moments`: best first. */
+export interface TournamentMomentsResponse {
+  moments: TournamentMoment[];
+}
 
 /** `GET /tournaments/{id}/pick-ban/outcomes`: every public hero ban and every struck or chosen map. */
 export type PickBanOutcomesResponse = Schema<"tournament.TournamentPickBanOutcomes">;

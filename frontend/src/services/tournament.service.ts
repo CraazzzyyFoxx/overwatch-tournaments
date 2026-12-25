@@ -8,6 +8,7 @@ import {
   Standings,
   Tournament,
   TournamentFacets,
+  TournamentMomentsResponse,
   TournamentPlayerStatsResponse,
   TournamentPredictionRow,
   TournamentPredictions,
@@ -287,6 +288,13 @@ export default class tournamentService {
   /** Every player's tournament averages and ranks for the stats the statistics section ranks. */
   static async getPlayerStats(id: number): Promise<TournamentPlayerStatsResponse> {
     return apiFetch(`/api/v1/tournaments/${id}/player-stats`).then((response) => response.json());
+  }
+
+  /** The tournament's multi-kill moments, best first. */
+  static async getMoments(id: number): Promise<TournamentMomentsResponse> {
+    return apiFetch(`/api/v1/tournaments/${id}/moments`, { skipWorkspace: true }).then((response) =>
+      response.json()
+    );
   }
 
   /** The personal table of every `individual_swiss` stage, ordered by stage, role and place. */

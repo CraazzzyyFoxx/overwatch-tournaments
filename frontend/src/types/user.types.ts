@@ -407,6 +407,22 @@ export interface UserBestTeammate {
   stats: Record<string, number | null>;
 }
 
+/** An opponent by kills in the kill feed: `kills` the player made on them, `deaths` they made on the player. */
+export interface UserRival {
+  user_id: number;
+  display: PersonDisplay;
+  avatar_url: string | null;
+  maps: number;
+  kills: number;
+  deaths: number;
+}
+
+export interface UserRivals {
+  maps: number;
+  /** Most mutual kills first. */
+  results: UserRival[];
+}
+
 interface UserOpponentStat {
   name: string;
   wins: number;

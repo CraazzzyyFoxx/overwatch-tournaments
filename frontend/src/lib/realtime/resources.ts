@@ -88,6 +88,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.predictions(id),
     ...allTimePredictions(ctx),
     tournamentQueryKeys.characterPlaytime(id),
+    tournamentQueryKeys.moments(id),
     getTournamentWorkspaceQueryKeys(id).standings,
     getTournamentWorkspaceQueryKeys(id).standingsTable,
     tournamentQueryKeys.ffaAll(id),

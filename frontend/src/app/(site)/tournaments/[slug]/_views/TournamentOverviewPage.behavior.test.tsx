@@ -25,6 +25,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import { canonicalDisplay } from "@/lib/player";
 import { catalogEntity } from "@/test/catalog";
+import { makeMoment, makeVod } from "@/test/moments";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type { DraftBoard, DraftPick, DraftPlayer, DraftTeam } from "@/types/draft.types";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
@@ -66,6 +67,8 @@ const getTeams = vi.fn();
 const getCharacterPlaytime = vi.fn();
 const listCatalog = vi.fn();
 const getTournamentStreams = vi.fn();
+const getTournamentVods = vi.fn();
+const getMoments = vi.fn();
 const getFfaStage = vi.fn();
 
 vi.mock("@/services/encounter.service", () => ({
@@ -78,6 +81,7 @@ vi.mock("@/services/tournament.service", () => ({
   default: {
     getStandings: (...args: unknown[]) => getStandings(...args),
     getPlayerStats: (...args: unknown[]) => getPlayerStats(...args),
+    getMoments: (...args: unknown[]) => getMoments(...args),
     getPickBanOutcomes: (...args: unknown[]) => getPickBanOutcomes(...args)
   }
 }));
@@ -94,7 +98,10 @@ vi.mock("@/services/catalog.service", () => ({
   default: { list: (...args: unknown[]) => listCatalog(...args) }
 }));
 vi.mock("@/services/stream.service", () => ({
-  default: { getTournamentStreams: (...args: unknown[]) => getTournamentStreams(...args) }
+  default: {
+    getTournamentStreams: (...args: unknown[]) => getTournamentStreams(...args),
+    getTournamentVods: (...args: unknown[]) => getTournamentVods(...args)
+  }
 }));
 vi.mock("@/services/ffa.service", () => ({
   default: { getStage: (...args: unknown[]) => getFfaStage(...args) }
@@ -624,6 +631,8 @@ beforeEach(() => {
     return { results, total: results.length, page: 1, per_page: -1 };
   });
   getTournamentStreams.mockResolvedValue({ official: [], participants: [], cast: null });
+  getTournamentVods.mockResolvedValue({ vods: [] });
+  getMoments.mockResolvedValue({ moments: [] });
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -1090,6 +1099,34 @@ describe("once it is over", () => {
     expect(bans[1]).toContain("Ana");
     expect(bans[1]).toMatch(/1$/);
     expect(card(COPY.bans.title)?.textContent).toContain("4 in 2 series");
+  });
+
+  it("shows the five best moments, a recorded one on Twitch and the rest on their match", async () => {
+    getMoments.mockResolvedValue({
+      moments: [
+        makeMoment(),
+        ...Array.from({ length: 5 }, (_, index) => makeMoment({ match_id: 60 + index, encounter_id: 6 }))
+      ]
+    });
+    getTournamentVods.mockResolvedValue({
+      vods: [makeVod("555", { id: 2, team: { id: 10, name: "Alpha" } })]
+    });
+    await mount();
+
+    const moments = card(en.stream.moments.title);
+    expect(moments?.querySelectorAll("li")).toHaveLength(5);
+    const hrefs = Array.from(moments?.querySelectorAll("a") ?? []).map((node) => node.getAttribute("href"));
+    expect(hrefs).toContain("https://www.twitch.tv/videos/555?t=0h21m32s");
+    expect(moments?.textContent).toContain("teammate Streamer 2’s recording");
+    expect(hrefs).toContain("/matches/60?tab=timeline&round=1");
+    expect(hrefs).toContain(`/tournaments/${SLUG}/stream`);
+  });
+
+  it("draws no moments card without moments", async () => {
+    await mount();
+
+    expect(podium()).not.toBeNull();
+    expect(card(en.stream.moments.title)).toBeNull();
   });
 
   it("draws no bans card when the series struck only maps", async () => {

@@ -54,7 +54,7 @@ const ROUTE_ZONES = {
   "(site)": "web",
   admin: "admin",
   balancer: "tools",
-  "cast/[community]": "cast",
+  cast: "cast",
 };
 
 /**

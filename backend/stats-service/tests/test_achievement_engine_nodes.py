@@ -6,7 +6,7 @@ Uses the SQLite fixture from ``test_scrim_achievement_isolation``.
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from unittest import TestCase
 
@@ -28,8 +28,12 @@ from test_scrim_achievement_isolation import (  # noqa: E402
 )
 
 from shared.core.enums import EncounterStatus, LogStatsName, StageType  # noqa: E402
+from shared.disciplines.overwatch.achievements.catalog import RULES  # noqa: E402
 from shared.division_grid import DivisionGrid, DivisionTier  # noqa: E402
-from shared.domain.achievements.validation import requires_normalized_divisions  # noqa: E402
+from shared.domain.achievements.validation import (  # noqa: E402
+    requires_normalized_divisions,
+    validate_condition_tree,
+)
 
 evaluator = _scrim.evaluator
 eval_context = _scrim.eval_context
@@ -38,6 +42,7 @@ enums = _scrim.enums
 
 USER_C = 104
 USER_D = 105
+USER_E = 106
 
 CLIMB_GRID = DivisionGrid(
     version_id=1,
@@ -202,6 +207,96 @@ class ConsecutiveStreakTests(_NodeCase):
             await self.context(None),
         )
         self.assertEqual(set(), result)
+
+
+def _catalog_tree(slug: str) -> dict:
+    return next(rule.condition_tree for rule in RULES if rule.slug == slug)
+
+
+class PlayedOnlyStreakTests(_NodeCase):
+    """``played_only``: the streak runs over the tournaments the player played."""
+
+    def _season(self, *places: int | str | None) -> None:
+        """One tournament a week. A number is the player's place; None: they skipped it; "live": still being played;
+        "one_day": 9th in a tournament with groups only."""
+        for tournament_id, place in enumerate(places, start=1):
+            start = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(weeks=tournament_id)
+            self.db.tournament(tournament_id, name=f"T{tournament_id}", is_hidden=False, start=start)
+            team = self.db.team(tournament_id, "team", captain_id=None)
+            user = USER_C if place is None else REAL_HOME_USER
+            self.db.player(tournament_id, team, self.db.member(user), name="player")
+            groups = self.db.stage(tournament_id, name="groups", stage_type=StageType.ROUND_ROBIN, order=1)
+            self.db.standing(tournament_id, team, overall_position=9, stage_id=groups, buchholz=1.0)
+            if place != "one_day":
+                playoff = self.db.stage(tournament_id, name="playoff", stage_type=StageType.DOUBLE_ELIMINATION, order=2)
+                finalist = self.db.team(tournament_id, "finalist", captain_id=None)
+                self.db.standing(tournament_id, finalist, overall_position=1, stage_id=playoff)
+            if place != "live":
+                self.db.placement(tournament_id, team, place if isinstance(place, int) else 9)
+        self.db.session.commit()
+
+    async def _earned(self, tree: dict) -> bool:
+        return (REAL_HOME_USER,) in await evaluator.evaluate(self.db.shim, tree, await self.context(None))
+
+    async def test_a_skipped_tournament_breaks_the_streak_only_without_the_param(self) -> None:
+        self._season(1, None, 1)
+        params = {"metric": "win", "min_streak": 2}
+        self.assertFalse(await self._earned({"type": "consecutive", "params": params}))
+        self.assertFalse(await self._earned({"type": "consecutive", "params": {**params, "played_only": False}}))
+        self.assertTrue(await self._earned({"type": "consecutive", "params": {**params, "played_only": True}}))
+
+    async def test_a_played_tournament_that_was_not_won_still_breaks_the_streak(self) -> None:
+        self._season(1, 2, 1)
+        params = {"metric": "win", "min_streak": 2, "played_only": True}
+        self.assertFalse(await self._earned({"type": "consecutive", "params": params}))
+
+    async def test_weak_aura_needs_fifteen(self) -> None:
+        # Skipped, unfinished and one-day tournaments are neither the 15th nor a break.
+        self._season(*[9] * 7, None, "one_day", *[7] * 7, "live")
+        self.assertFalse(await self._earned(_catalog_tree("weak-aura")))
+
+    async def test_weak_aura_is_earned_across_skipped_and_one_day_tournaments(self) -> None:
+        self._season(*[9] * 7, None, "one_day", *[7] * 8)
+        self.assertTrue(await self._earned(_catalog_tree("weak-aura")))
+
+    async def test_reaching_day_two_resets_weak_aura(self) -> None:
+        self._season(*[9] * 7, 6, *[9] * 8)
+        self.assertFalse(await self._earned(_catalog_tree("weak-aura")))
+
+    def test_the_param_is_a_boolean(self) -> None:
+        tree = {"type": "consecutive", "params": {"metric": "win", "min_streak": 2, "played_only": "false"}}
+        self.assertEqual(
+            ["root.params.played_only: must be true or false"], validate_condition_tree(tree, discipline="overwatch")
+        )
+
+
+class BrainsOverBrawnTests(_NodeCase):
+    async def _winners(self, *, teammate_place: int) -> set:
+        """Home wins; its captain is 5th by impact and the teammate takes ``teammate_place``."""
+        self.db.tournament(REAL_TOURNAMENT_ID, name="Map", is_hidden=False, start=datetime(2026, 1, 1, tzinfo=UTC))
+        home = self.db.team(REAL_TOURNAMENT_ID, "home", captain_id=REAL_HOME_USER)
+        away = self.db.team(REAL_TOURNAMENT_ID, "away", captain_id=REAL_AWAY_USER)
+        rosters = {home: (REAL_HOME_USER, USER_C), away: (REAL_AWAY_USER, USER_D, USER_E)}
+        for team, users in rosters.items():
+            for user in users:
+                self.db.player(REAL_TOURNAMENT_ID, team, self.db.member(user), name=f"p{user}")
+        match_id = self.db.match(self.db.encounter(REAL_TOURNAMENT_ID, home, away), home, away)
+        away_places = [place for place in (1, 2, 3, 4) if place != teammate_place]
+        self.db.statistics(match_id, REAL_HOME_USER, home, LogStatsName.ImpactRank, 5)
+        self.db.statistics(match_id, USER_C, home, LogStatsName.ImpactRank, teammate_place)
+        for user, place in zip(rosters[away], away_places, strict=True):
+            self.db.statistics(match_id, user, away, LogStatsName.ImpactRank, place)
+        self.db.session.commit()
+        result = await evaluator.evaluate(
+            self.db.shim, _catalog_tree("brains-over-brawn"), await self.context(REAL_TOURNAMENT_ID)
+        )
+        return {key[0] for key in result}
+
+    async def test_the_whole_team_earns_it_when_nobody_is_in_the_top_three(self) -> None:
+        self.assertEqual({REAL_HOME_USER, USER_C}, await self._winners(teammate_place=4))
+
+    async def test_one_teammate_in_third_place_denies_it_to_the_team(self) -> None:
+        self.assertEqual(set(), await self._winners(teammate_place=3))
 
 
 class TeamPlayersMatchTests(_NodeCase):

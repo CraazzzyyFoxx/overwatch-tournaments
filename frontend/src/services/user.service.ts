@@ -8,6 +8,7 @@ import {
   UserCompareResponse,
   User,
   UserBestTeammate,
+  UserRivals,
   UserMatchesSummary,
   UserMapRead,
   UserMapsSummary,
@@ -335,6 +336,13 @@ export default class userService {
         discipline,
         ...scopeQuery(scope)
       },
+      next: { revalidate: USER_TTL_SECONDS, tags: [`user:${id}`] }
+    }).then((res) => res.json());
+  }
+  /** The opponents the player traded the most kills with, on the maps whose log was uploaded. */
+  static async getUserRivals(id: number, discipline: string, limit: number, scope?: StatsScope): Promise<UserRivals> {
+    return apiFetch(`/api/v1/users/${id}/rivals`, {
+      query: { limit, discipline, ...scopeQuery(scope) },
       next: { revalidate: USER_TTL_SECONDS, tags: [`user:${id}`] }
     }).then((res) => res.json());
   }

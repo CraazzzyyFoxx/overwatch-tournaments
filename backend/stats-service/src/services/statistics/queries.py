@@ -8,9 +8,11 @@ from sqlalchemy.orm import aliased
 
 from shared import models
 from shared.core import enums, pagination
-from shared.core.chrono import tournament_chrono_key
+from shared.core.chrono import last_maps, played_at_order, tournament_chrono_key
 from shared.repository.stats_queries import stat_value
 from shared.services.tournament.visibility import visible_tournaments_predicate
+from src.domain.moments import Kill
+from src.domain.season import FIRST_SEASON, SeasonResult
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat
 
@@ -63,6 +65,14 @@ _TITLE = (
     sa.or_(models.Standing.stage_item_id.is_(None), models.StageItem.type != enums.StageItemType.GROUP),
 )
 
+#: The season a tournament belongs to: the UTC year of its end, or of its start without one.
+_SEASON_YEAR = sa.cast(
+    sa.extract(
+        "year", sa.func.timezone("UTC", sa.func.coalesce(models.Tournament.end_date, models.Tournament.start_date))
+    ),
+    sa.Integer,
+)
+
 # The seats of a completed two-seat series that one of them won outright (a shared first place has no loser).
 _winner = aliased(models.EncounterTeam, name="series_winner")
 _loser = aliased(models.EncounterTeam, name="series_loser")
@@ -99,8 +109,9 @@ class StatisticsQueries(DisciplineQueries):
             .where(models.Player.is_substitution.is_(False), *self._public_tournaments(workspace_id, almanac=almanac))
         )
 
-    def _championships(self, *columns: typing.Any, workspace_id: int | None, almanac: bool = True) -> sa.Select:
-        """``columns`` over one row per tournament won (the member's final placement, 1st) in a public tournament."""
+    def _final_placements(self, *columns: typing.Any, workspace_id: int | None, almanac: bool = True) -> sa.Select:
+        """``columns`` over one row per member's final placement in a public tournament, as a non-substitute of the
+        final team."""
         result = models.ParticipantResult
         return (
             sa.select(*columns)
@@ -116,10 +127,28 @@ class StatisticsQueries(DisciplineQueries):
             )
             .join(models.Tournament, models.Tournament.id == models.Player.tournament_id)
             .where(
-                result.placement == 1,
                 models.Player.is_substitution.is_(False),
                 *self._public_tournaments(workspace_id, almanac=almanac),
             )
+        )
+
+    def _championships(self, *columns: typing.Any, workspace_id: int | None, almanac: bool = True) -> sa.Select:
+        """``columns`` over one row per tournament won (the member's final placement, 1st) in a public tournament."""
+        return self._final_placements(*columns, workspace_id=workspace_id, almanac=almanac).where(
+            models.ParticipantResult.placement == 1
+        )
+
+    def _season_results(self, *columns: typing.Any, workspace_id: int | None) -> sa.Select:
+        """``columns`` over the placements the season counts: a finished tournament, a final team of two or more."""
+        mate = aliased(models.Player, name="season_mate")
+        return self._final_placements(*columns, workspace_id=workspace_id).where(
+            models.Tournament.is_finished.is_(True),
+            models.ParticipantResult.placement.is_not(None),
+            sa.exists().where(
+                mate.team_id == models.Player.team_id,
+                mate.workspace_member_id != models.Player.workspace_member_id,
+                mate.is_substitution.is_(False),
+            ),
         )
 
     def _decided_series(self, *columns: typing.Any, workspace_id: int | None) -> sa.Select:
@@ -353,6 +382,57 @@ class StatisticsQueries(DisciplineQueries):
         rows = (await session.execute(query)).all()
         return rows, (rows[0].total if rows else 0)
 
+    # ---- season ---------------------------------------------------------------
+
+    async def get_season_years(self, session: AsyncSession, workspace_id: int | None = None) -> list[int]:
+        """The seasons with results, newest first."""
+        query = (
+            self._season_results(_SEASON_YEAR.label("year"), workspace_id=workspace_id)
+            .where(_SEASON_YEAR >= FIRST_SEASON)
+            .distinct()
+            .order_by(sa.desc("year"))
+        )
+        return list(await session.scalars(query))
+
+    async def get_season_results(
+        self, session: AsyncSession, year: int, workspace_id: int | None = None
+    ) -> list[SeasonResult]:
+        """Every player's counted-eligible places of the season."""
+        # A tournament keeps the teams that registered and never showed up, so the field is the ones that played.
+        # A place from a leaderboard is out of that leaderboard's rows, which ``field_size`` counts.
+        played = (
+            sa.select(models.Standing.tournament_id, sa.func.count(models.Standing.team_id.distinct()).label("teams"))
+            .where(models.Standing.matches > 0)
+            .group_by(models.Standing.tournament_id)
+            .cte("season_fields")
+            # The planner expects one placement and would count the standings again for every one of them.
+            .prefix_with("MATERIALIZED")
+        )
+        query = (
+            self._season_results(
+                models.User.id,
+                models.User.name,
+                models.Tournament.id,
+                models.Tournament.name,
+                models.Tournament.slug,
+                models.ParticipantResult.placement,
+                sa.func.coalesce(played.c.teams, models.ParticipantResult.field_size),
+                workspace_id=workspace_id,
+            )
+            .join(models.User, models.User.id == models.WorkspaceMember.player_id)
+            .outerjoin(
+                played,
+                sa.and_(
+                    played.c.tournament_id == models.Tournament.id,
+                    models.ParticipantResult.source_node_id.is_(None),
+                ),
+            )
+            .where(_SEASON_YEAR == year)
+            # Merged accounts may leave a member two roster rows in one team.
+            .distinct()
+        )
+        return [SeasonResult(*row) for row in await session.execute(query)]
+
     # ---- records --------------------------------------------------------------
     #
     # One row (or none) per record, every column under the label ``StatisticsService`` maps: ``value``,
@@ -362,13 +442,14 @@ class StatisticsQueries(DisciplineQueries):
     async def get_win_streak(self, session: AsyncSession, workspace_id: int | None = None) -> sa.Row | None:
         """The longest run of consecutive series a player's team won, across tournaments.
 
-        Series order: the tournament chronology, then the series' own end (the ``played_at`` chain of the
-        encounters tab); a draw or a loss ends the run. The span shows real series times, else the tournament's
-        dates: imported history carries only its import time.
+        Series order: the tournament chronology, then the series' play date (``chrono.played_at_order``); a draw or a
+        loss ends the run. The span shows real series times, else the tournament's dates: imported history carries
+        only its import time.
         """
         seat = Seat(name="streak_seat")
         e, t = models.Encounter, models.Tournament
         start, end, _ = tournament_chrono_key()
+        maps = last_maps()
         series = (
             seat.join(
                 sa.select(
@@ -377,7 +458,7 @@ class StatisticsQueries(DisciplineQueries):
                     start.label("chrono_start"),
                     end.label("chrono_end"),
                     t.id.label("tournament_id"),
-                    sa.func.coalesce(e.ended_at, e.confirmed_at, e.started_at, e.created_at).label("played_at"),
+                    played_at_order(maps.c.last_map).label("played_at"),
                     e.id.label("encounter_id"),
                     sa.func.coalesce(e.ended_at, e.started_at, e.scheduled_at, t.start_date).label("started_at"),
                     sa.func.coalesce(e.ended_at, e.started_at, e.scheduled_at, t.end_date, t.start_date).label(
@@ -389,6 +470,7 @@ class StatisticsQueries(DisciplineQueries):
                 .join(t, t.id == models.Player.tournament_id),
                 models.Player.team_id,
             )
+            .outerjoin(maps, maps.c.encounter_id == e.id)
             .where(
                 models.Player.is_substitution.is_(False),
                 e.status == enums.EncounterStatus.COMPLETED,
@@ -750,6 +832,35 @@ class StatisticsQueries(DisciplineQueries):
         return (await session.execute(query)).all()
 
     # ---- per-tournament stats -------------------------------------------------
+
+    async def get_tournament_kills(self, session: AsyncSession, tournament_id: int) -> list[Kill]:
+        """The tournament's kills between known players of known teams, in time order within each round."""
+        event, kind, actor = models.StatsEvent, models.EventType, models.WorkspaceMember
+        matches = self._tournament_match_ids_cte(tournament_id, cte_name="tournament_kill_matches")
+        query = (
+            sa.select(
+                event.match_id,
+                event.segment,
+                event.t,
+                actor.player_id,
+                event.actor_team_id,
+                event.target_member_id,
+                event.target_team_id,
+                event.entity_id,
+            )
+            .select_from(matches)
+            .join(event, event.match_id == matches.c.match_id)
+            .join(kind, sa.and_(kind.id == event.type_id, kind.discipline == self.discipline))
+            .join(actor, actor.id == event.actor_member_id)
+            .where(
+                kind.code == "kill",
+                event.target_member_id.is_not(None),
+                event.actor_team_id.is_not(None),
+                event.target_team_id.is_not(None),
+            )
+            .order_by(event.match_id, event.segment, event.t, event.id)
+        )
+        return [Kill(*row) for row in await session.execute(query)]
 
     async def get_tournament_avg_match_stat_for_user_bulk(
         self,

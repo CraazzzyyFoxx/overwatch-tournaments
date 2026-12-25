@@ -1,6 +1,8 @@
+import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import type { KeyPart } from "@/lib/query-keys";
+import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 
-/** Keys for a community's broadcast; `all` is what every one of them sits under. */
+/** Keys for a community's broadcast; `all` is what every one of them but `standings` and `result` sits under. */
 export const castQueryKeys = {
   all: (workspaceId: KeyPart) => ["cast", workspaceId] as const,
   state: (workspaceId: KeyPart) => ["cast", workspaceId, "state"] as const,
@@ -21,6 +23,11 @@ export const castQueryKeys = {
     ["cast", workspaceId, "characters", discipline, userId] as const,
   /** The tournament's matches without their teams: enough to tell a final from a round. */
   rounds: (workspaceId: KeyPart, tournamentId: KeyPart) => ["cast", workspaceId, "rounds", tournamentId] as const,
+  /** Under the shared prefix for its invalidation, but its own entry: the site keeps the match history in there too. */
+  standings: (tournamentId: number, workspaceId: number) =>
+    [...tournamentQueryKeys.standings(tournamentId, workspaceId), "cast"] as const,
+  /** The players of one log as the result scene shows them, under that log's own prefix. */
+  result: (logId: KeyPart) => [...encounterQueryKeys.matchDetail(logId), "cast"] as const,
   styles: (workspaceId: KeyPart) => ["cast", workspaceId, "styles"] as const,
   style: (workspaceId: KeyPart, styleId: KeyPart) => ["cast", workspaceId, "styles", styleId] as const,
   assets: (workspaceId: KeyPart) => ["cast", workspaceId, "assets"] as const,

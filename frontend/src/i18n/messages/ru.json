@@ -2718,6 +2718,10 @@
       "swap": "Смена: {from} → {to}",
       "duelsTitle": "Дуэли по ролям",
       "duelsHint": "Счёт роли: сколько показателей выиграно",
+      "killsTitle": "Кто кого",
+      "killsHint": "Слева убийства {home}, справа {away}",
+      "killsScroll": "Кто кого, прокручивается по горизонтали",
+      "killsCell": "{row} убил {column} {kills, plural, one {# раз} few {# раза} many {# раз} other {# раза}}, погиб {deaths, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
       "carryTitle": "Кто тащил",
       "carryHint": "Доля игрока в сумме команды",
       "noData": "Нет данных"
@@ -3250,7 +3254,9 @@
         "minKillsEach": "не менее {count, plural, one {# убийства} few {# убийств} many {# убийств} other {# убийств}} по каждому сопернику",
         "minDiff": "с перевесом не менее {count}",
         "perTimePlayed": "в пересчёте на время игры",
-        "dayTwoPosition": "место во второй день {amount}",
+        "dayTwoPosition": "итоговое место {amount}",
+        "playedOnly": "пропущенные турниры не считаются",
+        "playedOnlyDayTwo": "пропущенные турниры и турниры без второго дня не считаются",
         "rankRole": "роль {role}",
         "platform": "платформа {platform}",
         "season": "сезон {season}",
@@ -3302,6 +3308,7 @@
         "streakMetric": {
           "win": "Победа",
           "day_two": "Выход во второй день",
+          "no_day_two": "Без выхода во второй день",
           "playoffs": "Выход в плей-офф"
         },
         "stableField": {
@@ -4536,6 +4543,23 @@
     "metaDescription": "Смотрите статистику на {siteName}.",
     "title": "Статистика",
     "encountersLink": "Аналитика встреч",
+    "season": {
+      "title": "Рейтинг сезона {year}",
+      "titleNoYear": "Рейтинг сезона",
+      "sub": "Очки за место в турнире. В зачёт идут шесть лучших турниров года.",
+      "howCounted": "Как считаются очки",
+      "what": "рейтинг сезона",
+      "search": "Поиск игрока в сезоне",
+      "years": "Год сезона",
+      "countedOf": "Турниры в зачёте: {name}",
+      "placement": "{place}-е место из {size}",
+      "points": "{count, plural, one {# очко} few {# очка} many {# очков} other {# очка}}",
+      "col": {
+        "points": "Очки",
+        "podiums": "Подиумы",
+        "counted": "Турниры в зачёте"
+      }
+    },
     "players": {
       "title": "Игроки",
       "sub": "Титулы, турниры и сыгранные карты за всё время.",
@@ -6611,6 +6635,12 @@
           "mvp": "MVP"
         },
         "searchLabel": "Поиск тиммейтов"
+      },
+      "rivals": {
+        "title": "Главные соперники",
+        "maps": "{maps, plural, one {# карта} few {# карты} many {# карт} other {# карты}}",
+        "score": "Убил соперника {kills, plural, one {# раз} few {# раза} many {# раз} other {# раза}}, погиб от него {deaths, plural, one {# раз} few {# раза} many {# раз} other {# раза}}",
+        "hint": "Убийства : смерти, только карты с загруженным логом"
       },
       "leaderboard": {
         "open": "Открыть таблицу лобби · {stat}",
@@ -8988,6 +9018,23 @@
       "air": "Матч в эфире",
       "moment": "Момент",
       "kills": "Момент: {count, plural, one {# убийство} few {# убийства} many {# убийств} other {# убийства}}, {player}"
+    },
+    "moments": {
+      "title": "Лучшие моменты",
+      "lede": "Четыре и больше соперников за 12 секунд",
+      "all": "Все моменты",
+      "feat": "{kills, plural, one {# убийство} few {# убийства} many {# убийств} other {# убийства}} за {seconds} с",
+      "against": "против {team}",
+      "watch": "Смотреть {time}",
+      "watchOf": "Смотреть {time}: {moment}",
+      "timeline": "Хронология карты",
+      "timelineOf": "Хронология карты: {moment}",
+      "view": "{view, select, teammate {запись тиммейта {name}} opponent {запись соперника {name}} other {запись {name}}}",
+      "pause": "Похоже, в игре была пауза. Если момента ещё нет, он примерно на {time} позже",
+      "playLater": "Смотреть с {time}",
+      "showAll": "Показать все {count}",
+      "showLess": "Свернуть",
+      "error": "Не удалось загрузить моменты"
     }
   },
   "admission": {
@@ -12903,6 +12950,7 @@
       "rate": "Винрейт",
       "win": "Победа",
       "dayTwo": "Второй день",
+      "playedOnly": "Не считать пропущенные",
       "streak": "Серия",
       "position": "Позиция",
       "isNewcomer": "Новичок",
@@ -13750,6 +13798,7 @@
         "checkInOpened": "Чек-ин открыт",
         "encounterScheduled": "Матч запланирован",
         "predictionsOpened": "Приём прогнозов открыт",
+        "tournamentFinished": "Турнир завершён",
         "activeHelp": "Активна (доступна в списках выбора и отчётах)"
       }
     },
@@ -16589,6 +16638,23 @@
         "draft_time": "Драфт: время на выбор",
         "draft_first": "Драфт: кто выбирает первым",
         "draft_list": "Драфт: заголовок списка выборов"
+      }
+    },
+    "strip": {
+      "map": "Карта {number}, {name}",
+      "next": "Дальше",
+      "result": "Итог",
+      "setup": {
+        "action": "Плашка для OBS",
+        "description": "Показывает на стриме ваш текущий матч и сама переходит к следующему.",
+        "preview": "Как плашка выглядит поверх игры",
+        "own": "Ваша команда",
+        "rival": "Соперник",
+        "source": "Добавьте в OBS источник «Браузер».",
+        "address": "Вставьте в него этот адрес:",
+        "what": "адрес плашки",
+        "size": "Поставьте ширину {width} и высоту {height}.",
+        "help": "Подробнее в справке"
       }
     },
     "panel": {

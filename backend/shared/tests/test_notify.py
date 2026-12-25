@@ -469,6 +469,7 @@ class DiscordDmGroupTests(IsolatedAsyncioTestCase):
             "recap.ready",
             "predictions.opened",
             "predictions.settled",
+            "tournament.finished",
         }
         self.assertEqual(set(NOTIFICATION_KINDS) - never_dmed, set(NOTIFICATION_KIND_GROUPS))
         self.assertTrue(BROADCASTABLE_KINDS <= set(NOTIFICATION_KINDS))

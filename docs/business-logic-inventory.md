@@ -416,7 +416,7 @@ Start then replaces the stage's `PlayerStanding` rows with the **frozen pool** (
 - **Save**: an advisory lock per account and tournament, then the account row (the order an account merge uses), then one check and the write in the same transaction. No match, tournament or node row is locked: a save never holds up a result. 409 `predictions_closed`, 422 `invalid_prediction`.
 - **Points**: 5 / 3 / 2 for the exact place, 1 for a top-three team on another place, from `min(participant_result.placement)` of the team; a shared place is both teams'. Counted on read, so a correction moves the tables. Equal points share a rank.
 - **Shown**: shares only after one's own prediction while `open`; other people's picks once `closed`. The community table sums finished tournaments that are not hidden.
-- **Notifications**: `predictions.opened` (channel post, at most one per tournament) when the last formation completes; `predictions.settled` (bell only) when the final places are written, its numbers as of that moment.
+- **Notifications**: `predictions.opened` (channel post, at most one per tournament) when the last formation completes; `predictions.settled` (bell only) when the final places are written, its numbers as of that moment. `tournament.finished` (channel post, one per tournament) goes out at the same write: the champion, the final's score, and the MVP when at least 80% of the completed series have a log; silent for a hidden or muted tournament, one that ended more than 14 days ago, and one with more than one first place. While a standings recalculation is due, the post waits for that job.
 
 ---
 

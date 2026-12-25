@@ -247,6 +247,8 @@ class StreamChronologyReader:
                     duration_s=logged.duration_s,
                     uploaded_at=logged.uploaded_at,
                     filename=logged.filename,
+                    round_clocks={int(number): clock for number, clock in (logged.round_clocks or {}).items()},
+                    match_id=logged.match_id,
                 )
             )
         games: dict[int, list[PlayedGame]] = defaultdict(list)

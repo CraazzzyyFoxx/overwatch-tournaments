@@ -414,6 +414,21 @@ RULES: tuple[RuleDef, ...] = (
         },
     ),
     RuleDef(
+        slug="brains-over-brawn",
+        name="Победа умом",
+        description_ru="Выиграть карту, на которой никто из вашей команды не вошёл в топ-3 по импакту.",
+        description_en="Win a map where nobody on your team is in the top 3 by impact.",
+        category=AchievementCategory.match,
+        scope=AchievementScope.match,
+        grain=AchievementGrain.user_match,
+        condition_tree={
+            "AND": [
+                {"type": "match_win"},
+                {"type": "match_mvp_check", "params": {"stat": "ImpactRank", "top_n": 3, "op": "==", "value": 0}},
+            ]
+        },
+    ),
+    RuleDef(
         slug="john_wick",
         name="Джон Уик",
         description_ru="Сделать более 60 элимов за карту",
@@ -787,6 +802,25 @@ RULES: tuple[RuleDef, ...] = (
         scope=AchievementScope.glob,
         grain=AchievementGrain.user,
         condition_tree={"type": "consecutive", "params": {"metric": "win", "min_streak": 2}},
+    ),
+    RuleDef(
+        slug="weak-aura",
+        name="Слабая аура",
+        description_ru="Сыграть подряд 15 турниров со вторым днём и ни разу до него не дойти (всегда 7-е место или ниже).",
+        description_en="Play 15 tournaments with a day two in a row and never reach it (always 7th place or lower).",
+        category=AchievementCategory.standing,
+        scope=AchievementScope.glob,
+        grain=AchievementGrain.user,
+        condition_tree={
+            "type": "consecutive",
+            "params": {
+                "metric": "day_two",
+                "position_op": ">=",
+                "position_value": 7,
+                "min_streak": 15,
+                "played_only": True,
+            },
+        },
     ),
     RuleDef(
         # The series grain states the fact: lost the final by one map, whatever

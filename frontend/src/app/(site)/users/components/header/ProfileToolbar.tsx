@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { GitCompare } from "lucide-react";
 
 import SharePlayerCard, { type ShareCardData } from "@/app/(site)/users/components/header/SharePlayerCard";
+import { StreamOverlay } from "@/app/(site)/users/components/header/StreamOverlay";
 import { AddToCalendarMenu } from "@/components/AddToCalendarMenu";
 import FavoriteStarButton from "@/components/FavoriteStarButton";
 import { RecapEntryProfileLink } from "@/components/recap/RecapEntryProfileLink";
@@ -32,6 +33,7 @@ const ProfileToolbar = ({ card, playerId, profilePath }: ProfileToolbarProps) =>
     <div className="flex flex-wrap items-center gap-2">
       <RecapEntryProfileLink playerId={playerId} />
       <SharePlayerCard card={card} />
+      <StreamOverlay playerId={playerId} />
       <Button asChild variant="outline" size="sm">
         <HoverPrefetchLink
           href={{ pathname: "/users/compare", query: { user_id: playerId } }}

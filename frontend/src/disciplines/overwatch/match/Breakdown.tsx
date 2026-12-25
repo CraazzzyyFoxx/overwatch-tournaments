@@ -11,6 +11,7 @@ import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import Image from "@/components/ui/image";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { useHeroClass } from "@/disciplines/overwatch/character/classes";
 import { useFormatter } from "@/lib/datetime/client";
 import { formatPercent } from "@/lib/format";
@@ -28,6 +29,7 @@ import {
   carryShares,
   duelOf,
   findMvp,
+  killMatrix,
   leadingSide,
   lineupColumns,
   lineupRow,
@@ -41,6 +43,8 @@ import {
   type RoleDuels
 } from "./breakdown.model";
 import type { FightRef } from "./MatchStats";
+import { CELL, STICKY, STICKY_HOVER } from "./Scoreboard";
+import { orderPlayers } from "./scoreboard.model";
 import {
   STAT_META,
   activePlayers,
@@ -570,6 +574,100 @@ function DuelRow({ duel, round }: Readonly<{ duel: Duel; round: number }>) {
   );
 }
 
+// ── Who killed whom ──────────────────────────────────────────────────────────
+
+function KillTable({
+  rows,
+  columns,
+  cells,
+  round,
+  heroClass
+}: Readonly<{
+  rows: MatchStatsPlayer[];
+  columns: MatchStatsPlayer[];
+  cells: Record<Side, number>[][];
+  round: number;
+  heroClass: HeroClassView;
+}>) {
+  const t = useTranslations();
+  const head = "text-caption font-normal normal-case tracking-normal text-[color:var(--aqt-fg)]";
+  const person = (player: MatchStatsPlayer, side: Side) => {
+    const cls = playerClass(player, round);
+    return (
+      <>
+        <SeatBar side={side} />
+        {cls ? <span style={{ color: heroClass.color(cls) }}>{heroClass.icon(cls, 15)}</span> : null}
+        <PlayerLabel player={player} tag="hidden" />
+      </>
+    );
+  };
+  return (
+    <div
+      role="region"
+      aria-label={t("matches.breakdown.killsScroll")}
+      tabIndex={0}
+      className={cn(
+        "overflow-x-auto overscroll-x-contain rounded-xl border bg-[color:var(--aqt-card)] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]",
+        HAIRLINE
+      )}
+    >
+      <Table
+        aria-label={t("matches.breakdown.killsTitle")}
+        wrapperClassName="overflow-visible"
+        className="border-separate border-spacing-0"
+      >
+        <TableHeader>
+          <TableRow>
+            <TableCell className={cn(CELL, STICKY, "bg-[color:var(--aqt-card)]")} />
+            {columns.map((player) => (
+              <TableHead key={player.workspace_member_id} scope="col" className={cn(CELL, head)}>
+                <div className="mx-auto flex w-fit max-w-36 items-center gap-2">{person(player, "away")}</div>
+              </TableHead>
+            ))}
+          </TableRow>
+        </TableHeader>
+        <TableBody className="[&_tr:last-child>*]:border-b-0">
+          {rows.map((player, row) => (
+            <TableRow key={player.workspace_member_id} className="group/row">
+              <TableHead scope="row" className={cn(CELL, STICKY, STICKY_HOVER, head)}>
+                <div className="flex w-36 items-center gap-2 sm:w-48">{person(player, "home")}</div>
+              </TableHead>
+              {columns.map((opponent, column) => {
+                const { home, away } = cells[row][column];
+                const lead = leadingSide(home, away);
+                return (
+                  <TableCell key={opponent.workspace_member_id} className={cn(CELL, "text-center")}>
+                    <span
+                      role="img"
+                      aria-label={t("matches.breakdown.killsCell", {
+                        row: player.display.name,
+                        column: opponent.display.name,
+                        kills: home,
+                        deaths: away
+                      })}
+                    >
+                      {home || away ? (
+                        <PairScore
+                          home={home}
+                          away={away}
+                          winner={lead}
+                          className={lead ? "font-semibold text-[color:var(--aqt-fg)]" : MUTED}
+                        />
+                      ) : (
+                        <span className={FAINT}>{"\u2014"}</span>
+                      )}
+                    </span>
+                  </TableCell>
+                );
+              })}
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  );
+}
+
 // ── Who carried ──────────────────────────────────────────────────────────────
 
 function CarryRow({
@@ -661,6 +759,9 @@ export default function Breakdown({ match, home, away, round, metadata, onGotoFi
   const roles = roleDuels(home, away, round);
   const hasMvp = findMvp(home, away, round) != null;
   const columns = lineupColumns(availableRounds(home, away), round);
+  const killRows = orderPlayers(home, round, null);
+  const killColumns = orderPlayers(away, round, null);
+  const killCells = flowData && killMatrix(flowData.kills, killRows, killColumns, home.id, away.id);
   const teams = [
     { team: home, side: "home" },
     { team: away, side: "away" }
@@ -793,7 +894,7 @@ export default function Breakdown({ match, home, away, round, metadata, onGotoFi
   };
 
   return (
-    <div className="grid gap-8">
+    <div className="grid grid-cols-1 gap-8">
       <div className={cn("grid gap-4", hasMvp && "lg:grid-cols-[minmax(380px,5fr)_minmax(0,7fr)]")}>
         <MvpCard home={home} away={away} round={round} roles={roles} heroClass={heroClass} />
         <Totals home={home} away={away} round={round} withMvp={hasMvp} />
@@ -836,6 +937,19 @@ export default function Breakdown({ match, home, away, round, metadata, onGotoFi
               </div>
             );
           })}
+        </Section>
+      ) : null}
+
+      {status === "pending" || killCells ? (
+        <Section
+          title={t("matches.breakdown.killsTitle")}
+          hint={t("matches.breakdown.killsHint", { home: home.name, away: away.name })}
+        >
+          {killCells ? (
+            <KillTable rows={killRows} columns={killColumns} cells={killCells} round={round} heroClass={heroClass} />
+          ) : (
+            <Skeleton className="h-66 w-full rounded-xl" />
+          )}
         </Section>
       ) : null}
 

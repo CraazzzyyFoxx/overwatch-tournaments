@@ -17,13 +17,13 @@ import statisticsService from "@/services/statistics.service";
 import type { PlayerSort } from "@/types/statistics.types";
 
 import { PlayersNotFound, PlayersPagination, PlayersSearch } from "./PlayersControls";
-import { PLAYERS_PER_PAGE, playersSortHref, type PlayersParams } from "./statistics.model";
+import { PLAYERS_PER_PAGE, playersSortHref, type PlayersParams, type StatisticsSearch } from "./statistics.model";
 
 const TITLE_ID = "stats-players-title";
 const SKELETON_ROWS = 10;
 
 /** A dense data block: framed, and scrolling inside its own labelled region on a phone. */
-const FRAME_CLASS =
+export const FRAME_CLASS =
   "overflow-x-auto rounded-[12px] border border-[color:var(--aqt-overlay-border)] bg-[color:var(--aqt-overlay-1)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]";
 const ROW_CLASS = "border-b border-[color:var(--aqt-overlay-border)] last:border-b-0";
 
@@ -60,9 +60,9 @@ function Shell({
  */
 export async function PlayersSection({
   discipline,
-  urlDiscipline,
-  params
-}: Readonly<{ discipline: string | null; urlDiscipline: string | string[] | undefined; params: PlayersParams }>) {
+  params,
+  search: urlSearch
+}: Readonly<{ discipline: string | null; params: PlayersParams; search: StatisticsSearch }>) {
   const skipWorkspace = !(await isTenantHost());
   const [t, format, data] = await Promise.all([
     getTranslations("statistics.players"),
@@ -122,7 +122,7 @@ export async function PlayersSection({
                     className="h-auto py-2.5 pl-4 pr-3 text-right font-medium last:pr-3.5 sm:pl-8"
                   >
                     <Link
-                      href={playersSortHref(column.sort, { discipline: urlDiscipline, query: params.query })}
+                      href={playersSortHref(column.sort, urlSearch)}
                       scroll={false}
                       prefetch={false}
                       className={cn(
@@ -198,19 +198,25 @@ export async function PlayersSection({
   );
 }
 
+export function TableRowsSkeleton({ rows }: Readonly<{ rows: number }>) {
+  return (
+    <div aria-hidden className={FRAME_CLASS}>
+      <div className="h-10 border-b border-[color:var(--aqt-overlay-border)]" />
+      {Array.from({ length: rows }, (_, index) => (
+        <div key={index} className={cn(ROW_CLASS, "flex h-11 items-center gap-4 px-3.5")}>
+          <Skeleton className="h-5 w-7" />
+          <Skeleton className="h-4 w-full max-w-48" />
+          <Skeleton className="ml-auto h-4 w-40 max-w-[40%]" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function PlayersSkeleton({ sort }: Readonly<{ sort: PlayerSort }>) {
   return (
     <Shell sort={sort} aside={<Skeleton className="h-8 w-full sm:w-64" />}>
-      <div aria-hidden className={FRAME_CLASS}>
-        <div className="h-10 border-b border-[color:var(--aqt-overlay-border)]" />
-        {Array.from({ length: SKELETON_ROWS }, (_, index) => (
-          <div key={index} className={cn(ROW_CLASS, "flex h-11 items-center gap-4 px-3.5")}>
-            <Skeleton className="h-5 w-7" />
-            <Skeleton className="h-4 w-full max-w-48" />
-            <Skeleton className="ml-auto h-4 w-40 max-w-[40%]" />
-          </div>
-        ))}
-      </div>
+      <TableRowsSkeleton rows={SKELETON_ROWS} />
     </Shell>
   );
 }

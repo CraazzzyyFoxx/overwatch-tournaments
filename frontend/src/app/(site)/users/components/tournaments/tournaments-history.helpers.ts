@@ -65,7 +65,7 @@ export const groupEncountersByStage = (
     const result = encounterPerspective(enc, selfUserId, t.team_id).kind;
     if (result === "win") group.won += 1;
     else if (result === "loss") group.lost += 1;
-    else group.drawn += 1;
+    else if (result === "draw") group.drawn += 1;
   }
   return order.map((key) => byKey.get(key) as StageGroup);
 };

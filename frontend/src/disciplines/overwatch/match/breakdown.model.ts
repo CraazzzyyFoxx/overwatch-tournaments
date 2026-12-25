@@ -267,6 +267,40 @@ export function duelOf(
   return null;
 }
 
+// ── Who killed whom ─────────────────────────────────────────────────────────
+
+/**
+ * `[row][column]`: how many times the home player killed the away player, and the other way round. Only a kill
+ * between two listed players of opposite teams counts; `null` when there is none.
+ */
+export function killMatrix(
+  kills: readonly TimelineKill[],
+  rows: readonly Pick<MatchStatsPlayer, "workspace_member_id">[],
+  columns: readonly Pick<MatchStatsPlayer, "workspace_member_id">[],
+  homeId: number,
+  awayId: number
+): Record<Side, number>[][] | null {
+  const rowOf = new Map<number | null, number>(rows.map((player, index) => [player.workspace_member_id, index]));
+  const columnOf = new Map<number | null, number>(columns.map((player, index) => [player.workspace_member_id, index]));
+  const cells = rows.map(() => columns.map(() => ({ home: 0, away: 0 })));
+  let counted = false;
+  for (const kill of kills) {
+    const killer = sideOfTeam(kill.killer_team_id, homeId, awayId);
+    const victim = sideOfTeam(kill.victim_team_id, homeId, awayId);
+    if (!killer || !victim || killer === victim) continue;
+    const [home, away] =
+      killer === "home"
+        ? [kill.killer_member_id, kill.victim_member_id]
+        : [kill.victim_member_id, kill.killer_member_id];
+    const row = rowOf.get(home);
+    const column = columnOf.get(away);
+    if (row === undefined || column === undefined) continue;
+    cells[row][column][killer] += 1;
+    counted = true;
+  }
+  return counted ? cells : null;
+}
+
 // ── Who carried ─────────────────────────────────────────────────────────────
 
 export interface CarryShare {

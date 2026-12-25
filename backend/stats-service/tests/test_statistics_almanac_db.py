@@ -1,4 +1,5 @@
-"""The /statistics almanac reads (players table, records, maps) on real PostgreSQL, one rolled-back transaction.
+"""The /statistics almanac reads (players table, season, records, maps) and the kill-feed reads (moments, rivals) on real
+PostgreSQL, one rolled-back transaction.
 
 Every read is scoped to this test's own workspace, so the shared test database's other rows never leak in.
 """
@@ -9,6 +10,7 @@ import asyncio
 import sys
 import uuid
 from datetime import UTC, datetime, timedelta
+from inspect import unwrap
 from unittest import IsolatedAsyncioTestCase
 
 import sqlalchemy as sa
@@ -21,6 +23,7 @@ from shared.services.user_cache import RECORDS_GENERATIONS
 from shared.testing import create_test_async_engine, ensure_test_postgres
 from src import schemas
 from src.services.statistics.service import statistics
+from src.services.user.service import UserService
 from tests.encounter_seed import add_observed_game, seed_encounter, seed_scoring_rule
 
 OW = "overwatch"
@@ -191,6 +194,258 @@ class StatisticsAlmanacTest(IsolatedAsyncioTestCase):
         self.assertEqual((only.id, only.rank, only.low_sample), (self.users["a"].id, 1, False))
         # The other sorts keep the low-sample players.
         self.assertEqual(len(await self._players(sort="tournaments", order="asc")), 4)
+
+    # ---- season -------------------------------------------------------------------
+
+    async def _place(self, tournament: models.Tournament, team: models.Team, place: int, field_size: int) -> None:
+        members = await self.session.scalars(
+            sa.select(models.Player.workspace_member_id).where(models.Player.team_id == team.id)
+        )
+        self.session.add_all(
+            models.ParticipantResult(
+                tournament_id=tournament.id,
+                workspace_member_id=member_id,
+                final_team_id=team.id,
+                placement=place,
+                field_size=field_size,
+            )
+            for member_id in members
+        )
+        await self.session.flush()
+
+    async def _season(self, *, discipline: str | None = OW, **query: object) -> schemas.SeasonResponse:
+        await bump(*RECORDS_GENERATIONS)  # the seed bypasses the writers that move them
+        return await statistics.get_season(
+            self.session, schemas.SeasonQueryParams(**query), discipline=discipline, workspace_id=self.ws.id
+        )
+
+    async def test_a_season_counts_the_places_of_its_public_team_tournaments(self) -> None:
+        async def pair(label: str, start: datetime, field_size: int = 10, **columns: object) -> models.Tournament:
+            """``a`` and ``b`` win over ``c`` and ``d``."""
+            tournament = await self._tournament(label, start)
+            for name, value in columns.items():
+                setattr(tournament, name, value)
+            await self._place(tournament, await self._team(tournament, "W", ("a", 1), ("b", 1)), 1, field_size)
+            await self._place(tournament, await self._team(tournament, "L", ("c", 1), ("d", 1)), 2, field_size)
+            return tournament
+
+        self.assertEqual((await self._season()).model_dump(include={"year", "years"}), {"year": 2026, "years": []})
+        # Ends on 1 January: the season of its end, not of its start.
+        eve = await pair("eve", datetime(2025, 12, 31, tzinfo=UTC), 20)
+        await pair("old", DAY)
+        await pair("hidden", datetime(2026, 2, 1, tzinfo=UTC), is_hidden=True)
+        await pair("reopened", datetime(2026, 2, 1, tzinfo=UTC), is_finished=False)
+        await pair("lol", datetime(2026, 2, 1, tzinfo=UTC), discipline="lol")
+        extra = await self._tournament("extra", datetime(2026, 3, 1, tzinfo=UTC))
+        extra.end_date = None
+        # A solo entry and a team left with one player by its substitute earn nothing.
+        solo = await self._team(extra, "S", ("a", 1))
+        stand_in = await self._team(extra, "R", ("b", 1), ("e", 1))
+        await self.session.execute(
+            sa.update(models.Player)
+            .where(models.Player.workspace_member_id == self.members["e"].id)
+            .values(is_substitution=True)
+        )
+        trio = await self._team(extra, "T", ("c", 1), ("f", 1))
+        for place, team in enumerate((solo, stand_in, trio), 1):
+            await self._place(extra, team, place, 10)
+
+        season = await self._season()
+        ids = {key: user.id for key, user in self.users.items()}
+        self.assertEqual((season.year, season.years, season.total), (2026, [2026], 5))
+        self.assertEqual(
+            [(row.rank, row.id, row.points, row.tournaments, row.titles, row.podiums) for row in season.results],
+            [
+                (1, ids["c"], 155, 2, 0, 2),
+                (2, ids["a"], 150, 1, 1, 1),
+                (2, ids["b"], 150, 1, 1, 1),
+                (4, ids["d"], 105, 1, 0, 1),
+                (5, ids["f"], 50, 1, 0, 1),
+            ],
+        )
+        self.assertEqual(
+            season.results[1].counted[0].model_dump(),
+            {
+                "tournament_id": eve.id,
+                "tournament_name": eve.name,
+                "tournament_slug": eve.slug,
+                "placement": 1,
+                "field_size": 20,
+                "points": 150,
+            },
+        )
+
+        found = await self._season(query=f"{self.tag}-D ")
+        self.assertEqual([(row.id, row.rank, found.total) for row in found.results], [(ids["d"], 4, 1)])
+        second = await self._season(page=2, per_page=2)
+        self.assertEqual([row.id for row in second.results], [ids["b"], ids["d"]])
+        # Every game: the other game's tournament counts too.
+        self.assertEqual((await self._season(discipline=None, query=f"{self.tag}-a")).results[0].points, 250)
+        # A year without results shows the latest season that has them.
+        self.assertEqual(
+            (await self._season(year=2027)).model_dump(include={"year", "total"}), {"year": 2026, "total": 5}
+        )
+        with self.assertRaises(ValueError):
+            schemas.SeasonQueryParams(year=2025)
+
+    async def test_a_seasons_field_is_the_teams_that_played(self) -> None:
+        tournament = await self._tournament("noshow", datetime(2026, 3, 1, tzinfo=UTC))
+        for place, roster in enumerate((("a", "b"), ("c", "d")), 1):
+            team = await self._team(tournament, f"N{place}", *((key, 1) for key in roster))
+            await self._place(tournament, team, place, 21)
+            self.session.add(
+                models.Standing(tournament_id=tournament.id, team_id=team.id, position=place, matches=1, points=0.0)
+            )
+        # A seed that never played holds an empty row in the table.
+        absent = await self._team(tournament, "N3", ("e", 1), ("f", 1))
+        self.session.add(
+            models.Standing(tournament_id=tournament.id, team_id=absent.id, position=3, matches=0, points=0.0)
+        )
+        await self.session.flush()
+        # Two accounts of one person, merged, leave two rows of one member in the team.
+        winner = await self.session.scalar(
+            sa.select(models.Player).where(
+                models.Player.tournament_id == tournament.id,
+                models.Player.workspace_member_id == self.members["a"].id,
+            )
+        )
+        self.session.add(
+            models.Player(
+                tournament_id=tournament.id,
+                team_id=winner.team_id,
+                workspace_member_id=winner.workspace_member_id,
+                name=f"a2{self.tag}",
+                is_substitution=False,
+                is_newcomer=False,
+                is_newcomer_role=False,
+            )
+        )
+        await self.session.flush()
+
+        (counted,) = (await self._season()).results[0].counted
+        self.assertEqual((counted.placement, counted.field_size, counted.points), (1, 2, 50))
+
+    # ---- kill feed ----------------------------------------------------------------
+
+    async def _kill_feed(
+        self, tournament: models.Tournament, position: int, feed: list[tuple[float, str | None, str | None]]
+    ) -> models.StatsMatch:
+        """A parsed map of ``x``+``y`` against ``p``..``s`` with its kills as ``(time, killer, victim)``."""
+        home = await self._team(tournament, f"H{position}", ("x", 1), ("y", 1))
+        away = await self._team(tournament, f"A{position}", *((key, 1) for key in "pqrs"))
+        encounter = await self._series(tournament, home, away, (1, 0))
+        arena = await self._entity("map", f"arena{tournament.id}-{position}")
+        hero = await self._entity("character", f"hero{tournament.id}-{position}")
+        members = {key: self.members[key].id for key in "xypqrs"}
+        await self.session.run_sync(
+            add_observed_game,
+            encounter_id=encounter.id,
+            map_entity_id=arena.id,
+            position=position,
+            duration_s=600,
+            scores=(1, 0),
+            observations=[
+                (member, 1 if key in "xy" else 2, None, enums.LogStatsName.Eliminations, 1)
+                for key, member in members.items()
+            ],
+        )
+        match = await self.session.scalar(
+            sa.select(models.StatsMatch).where(models.StatsMatch.encounter_id == encounter.id)
+        )
+        seats = (
+            await self.session.scalars(
+                sa.select(models.EncounterTeam.id)
+                .where(models.EncounterTeam.encounter_id == encounter.id)
+                .order_by(models.EncounterTeam.slot)
+            )
+        ).all()
+        kill = await self.session.scalar(
+            sa.select(models.EventType.id).where(models.EventType.discipline == OW, models.EventType.code == "kill")
+        )
+
+        def side(key: str | None) -> tuple[int | None, int | None]:
+            return (None, None) if key is None else (members[key], seats[0 if key in "xy" else 1])
+
+        for t, killer, victim in feed:
+            (actor, actor_team), (target, target_team) = side(killer), side(victim)
+            self.session.add(
+                models.StatsEvent(
+                    match_id=match.id,
+                    segment=2,
+                    t=t,
+                    type_id=kill,
+                    actor_member_id=actor,
+                    actor_team_id=actor_team,
+                    target_member_id=target,
+                    target_team_id=target_team,
+                    entity_id=hero.id,
+                )
+            )
+        await self.session.flush()
+        return match
+
+    async def test_a_tournaments_moments_name_the_player_the_teams_and_the_map(self) -> None:
+        tournament = await self._tournament("moments")
+        # The unknown victim and the unknown killer never help a burst.
+        match = await self._kill_feed(
+            tournament,
+            3,
+            [(1, "x", "p"), (2, "x", "q"), (3, "x", "r"), (4.5, "x", "s"), (5, "y", None), (6, None, "p")],
+        )
+        # Another tournament's kills stay there.
+        await self._kill_feed(
+            await self._tournament("other"), 1, [(1, "x", "p"), (2, "x", "q"), (3, "x", "r"), (4, "x", "s")]
+        )
+
+        read = await unwrap(UserService.get_tournament_moments)(UserService.of(OW), self.session, tournament.id)
+        (moment,) = read.moments
+        self.assertEqual(
+            (moment.match_id, moment.encounter_id, moment.map_index, moment.round), (match.id, match.encounter_id, 3, 2)
+        )
+        self.assertEqual((moment.t, moment.duration_s, moment.kills), (1, 3.5, 4))
+        self.assertEqual(moment.player.user_id, self.users["x"].id)
+        self.assertEqual(moment.player.display.canonical, self.users["x"].name)
+        self.assertEqual((moment.team.name, moment.opponent.name), (f"H3 {self.tag}", f"A3 {self.tag}"))
+        self.assertIsNotNone(moment.team.id)
+        self.assertTrue(moment.character.name.startswith("hero"))
+        self.assertEqual(moment.map.id, match.map_entity_id)
+
+    async def test_rivals_are_the_enemies_of_the_most_mutual_kills_in_scope(self) -> None:
+        self.users["z"] = models.User(name=f"zz{self.tag}-z")
+        self.session.add(self.users["z"])
+        first, second = await self._tournament("r1"), await self._tournament("r2")
+        await self._kill_feed(
+            first,
+            1,
+            # A friendly kill, a suicide, an unknown killer and a teammate's duel are nobody's rivalry with x.
+            [(1, "x", "p"), (2, "p", "x"), (3, "x", "q"), (4, "x", "y"), (5, "x", "x"), (6, None, "x"), (7, "y", "r")],
+        )
+        await self._kill_feed(second, 1, [(1, "q", "x"), (2, "q", "x"), (3, "s", "x")])
+        await self._kill_feed(await self._tournament("silent"), 1, [])
+        hidden = await self._tournament("backstage")
+        hidden.is_hidden = True
+        await self._kill_feed(hidden, 1, [(1, "x", "s"), (2, "x", "s"), (3, "x", "s")])
+        users = UserService.of(OW)
+
+        async def rivals(key: str = "x", limit: int = 6, workspace_id: int | None = self.ws.id) -> schemas.UserRivals:
+            return await unwrap(UserService.get_rivals)(
+                users, self.session, self.users[key].id, limit=limit, workspace_id=workspace_id
+            )
+
+        read = await rivals()
+        ids = {key: user.id for key, user in self.users.items()}
+        self.assertEqual(read.maps, 2)
+        self.assertEqual(
+            [(rival.user_id, rival.maps, rival.kills, rival.deaths) for rival in read.results],
+            [(ids["q"], 2, 1, 2), (ids["p"], 2, 1, 1), (ids["s"], 2, 0, 1)],
+        )
+        self.assertEqual(read.results[0].display.canonical, self.users["q"].name)
+        self.assertEqual([rival.user_id for rival in (await rivals(limit=1)).results], [ids["q"]])
+        self.assertEqual(await rivals(workspace_id=None), read)
+        # Another workspace, and a player without parsed maps.
+        nothing = schemas.UserRivals(maps=0, results=[])
+        self.assertEqual(await rivals(workspace_id=0), nothing)
+        self.assertEqual(await rivals("z"), nothing)
 
     # ---- records ------------------------------------------------------------------
 

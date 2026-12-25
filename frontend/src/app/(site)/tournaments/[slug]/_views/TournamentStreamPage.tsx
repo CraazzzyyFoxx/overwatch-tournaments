@@ -9,12 +9,15 @@ import { PastBroadcasts, VodTheater, type VodPick } from "@/components/stream/Pa
 import { StreamRow } from "@/components/stream/StreamRow";
 import { StreamTheater } from "@/components/stream/StreamTheater";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
+import { clock } from "@/lib/format";
 import {
   embeddableTwitchChannel,
+  formatVodClock,
   getStreamStatus,
   sortStreamsByAudience,
   streamEntryKey
@@ -22,13 +25,13 @@ import {
 import { areStreamsVisible, mayHavePastBroadcasts } from "@/lib/tournament/status";
 import { cn } from "@/lib/utils";
 import { useRealtimeStore } from "@/stores/realtime.store";
-import type { StreamChapter, StreamVod } from "@/types/stream.types";
 
 import { TournamentPageState } from "../_components/TournamentPageState";
 import { TournamentStreamSkeleton } from "../_components/TournamentSkeletons";
 import { UpdatingBadge } from "../_components/UpdatingBadge";
 import { useTournamentStreamsQuery, useTournamentVodsQuery } from "../_hooks/useTournamentStreams";
 import { getPublicPageQueryPresentation } from "@/lib/public-page-query-presentation";
+import { StreamMoments } from "./_components/StreamMoments";
 
 /**
  * Who is streaming this tournament right now — and a player to watch them in —
@@ -68,6 +71,10 @@ import { getPublicPageQueryPresentation } from "@/lib/public-page-query-presenta
  * back. With nothing live — a finished tournament — the theater only appears
  * once a chapter is picked, and the pick scrolls it into view.
  *
+ * The best moments (`StreamMoments`) play the same way. They have their own
+ * read and never decide whether the page is empty: a tournament with moments and
+ * nothing to watch says so and lists them, each leading to its match.
+ *
  * ## Which reads, and freshness
  *
  * Both reads follow the shell's phase gates, so this page reads exactly the
@@ -87,7 +94,8 @@ const TournamentStreamPage = ({ tournamentId, slug }: { tournamentId: number; sl
   const t = useTranslations();
   const connectionState = useRealtimeStore((s) => s.connectionState);
   // Keyed by `slug`, as the shell reads it, so this is the shell's cache entry.
-  const status = useTournamentQuery(slug).data?.status;
+  const tournament = useTournamentQuery(slug).data;
+  const status = tournament?.status;
   const showsLive = status !== undefined && areStreamsVisible(status);
   const showsPast = status !== undefined && mayHavePastBroadcasts(status);
   const streamsQuery = useTournamentStreamsQuery(showsLive ? tournamentId : undefined);
@@ -151,12 +159,34 @@ const TournamentStreamPage = ({ tournamentId, slug }: { tournamentId: number; sl
 
   // Committed synchronously so the theater exists to scroll to: with nothing
   // live it mounts on this very pick.
-  const pickChapter = (vod: StreamVod, chapter: StreamChapter) => {
-    flushSync(() => setVodPick((previous) => ({ vod, chapter, take: (previous?.take ?? 0) + 1 })));
+  const play = (pick: Omit<VodPick, "take">) => {
+    flushSync(() => setVodPick((previous) => ({ ...pick, take: (previous?.take ?? 0) + 1 })));
     theaterRef.current?.scrollIntoView({
       block: "nearest",
       behavior: prefersReducedMotion ? "auto" : "smooth"
     });
+  };
+
+  const pauseNote = (pick: VodPick) => {
+    if (!pick.pause_s) return null;
+    const later = pick.chapter.offset_s + pick.pause_s;
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-caption text-[color:var(--aqt-fg-muted)]">
+        <p className="m-0">{t("stream.moments.pause", { time: clock(pick.pause_s) })}</p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => {
+            play({ ...pick, chapter: { ...pick.chapter, offset_s: later }, pause_s: null });
+            // The button goes with its note: keep the keyboard at the player.
+            theaterRef.current?.focus({ preventScroll: true });
+          }}
+        >
+          {t("stream.moments.playLater", { time: formatVodClock(later) })}
+        </Button>
+      </div>
+    );
   };
 
   const totalViewers = sorted.reduce((sum, entry) => sum + (entry.viewer_count ?? 0), 0);
@@ -175,87 +205,97 @@ const TournamentStreamPage = ({ tournamentId, slug }: { tournamentId: number; sl
           title={t("stream.page.emptyTitle")}
           description={t("stream.page.emptyDescription")}
         />
-      ) : (
-        <>
-          {featured || vodPick ? (
-            <div
-              ref={theaterRef}
-              className="overflow-hidden rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)]"
-            >
-              {featured ? (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--aqt-border)] px-5 py-3">
-                  <Eyebrow as="h2" className="aqt-tnum m-0">
-                    {t("common.stream")}
-                  </Eyebrow>
-                  <span className="flex shrink-0 items-center gap-2.5">
-                    {liveCount > 0 ? (
-                      <TournamentStatusPill status="live">
-                        {t("stream.page.liveCount", { count: liveCount })}
-                      </TournamentStatusPill>
-                    ) : null}
-                    {totalViewers > 0 ? (
-                      <span className="aqt-tnum text-label tabular-nums text-[color:var(--aqt-fg-muted)]">
-                        {t("stream.card.watching", { count: totalViewers })}
-                      </span>
-                    ) : null}
-                    <ConnectionIndicator connectionState={connectionState} />
+      ) : null}
+
+      {featured || vodPick ? (
+        <div
+          ref={theaterRef}
+          tabIndex={-1}
+          className="overflow-hidden rounded-2xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg)] focus:outline-hidden"
+        >
+          {featured ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--aqt-border)] px-5 py-3">
+              <Eyebrow as="h2" className="aqt-tnum m-0">
+                {t("common.stream")}
+              </Eyebrow>
+              <span className="flex shrink-0 items-center gap-2.5">
+                {liveCount > 0 ? (
+                  <TournamentStatusPill status="live">
+                    {t("stream.page.liveCount", { count: liveCount })}
+                  </TournamentStatusPill>
+                ) : null}
+                {totalViewers > 0 ? (
+                  <span className="aqt-tnum text-label tabular-nums text-[color:var(--aqt-fg-muted)]">
+                    {t("stream.card.watching", { count: totalViewers })}
                   </span>
-                </div>
-              ) : null}
-
-              <div className={cn("grid", featured && "xl:grid-cols-[minmax(0,1fr)_340px]")}>
-                {vodPick ? (
-                  <VodTheater pick={vodPick} />
-                ) : featured ? (
-                  <StreamTheater
-                    entry={featured}
-                    isPlaying={(!hasOfficialBroadcast && !prefersReducedMotion) || hasStartedWatching}
-                    onPlay={() => setHasStartedWatching(true)}
-                    now={now}
-                  />
                 ) : null}
-
-                {/* Capped rather than free-running: the rail must not grow taller
-                    than the player it belongs to, or the switcher scrolls the
-                    page away from the thing it is switching. */}
-                {featured ? (
-                  <ul
-                    aria-label={t("stream.page.channels")}
-                    className="m-0 grid list-none grid-cols-1 content-start gap-2 border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] p-3 md:grid-cols-2 xl:max-h-[72vh] xl:grid-cols-1 xl:overflow-y-auto xl:border-t-0 xl:border-s"
-                  >
-                    {sorted.map((entry) => {
-                      const key = streamEntryKey(entry);
-                      const canEmbed = embeddableTwitchChannel(entry) !== null;
-                      return (
-                        <li key={key} className="min-w-0">
-                          <StreamRow
-                            entry={entry}
-                            isSelected={!vodPick && key === streamEntryKey(featured)}
-                            now={now}
-                            onSelect={
-                              canEmbed
-                                ? () => {
-                                    setVodPick(null);
-                                    setSelectedKey(key);
-                                    setHasStartedWatching(true);
-                                  }
-                                : null
-                            }
-                          />
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </div>
+                <ConnectionIndicator connectionState={connectionState} />
+              </span>
             </div>
           ) : null}
 
-          {vods.length > 0 ? (
-            <PastBroadcasts vods={vods} pick={vodPick} onPick={pickChapter} />
-          ) : null}
-        </>
-      )}
+          <div className={cn("grid", featured && "xl:grid-cols-[minmax(0,1fr)_340px]")}>
+            {vodPick ? (
+              <VodTheater pick={vodPick}>{pauseNote(vodPick)}</VodTheater>
+            ) : featured ? (
+              <StreamTheater
+                entry={featured}
+                isPlaying={(!hasOfficialBroadcast && !prefersReducedMotion) || hasStartedWatching}
+                onPlay={() => setHasStartedWatching(true)}
+                now={now}
+              />
+            ) : null}
+
+            {/* Capped rather than free-running: the rail must not grow taller
+                than the player it belongs to, or the switcher scrolls the
+                page away from the thing it is switching. */}
+            {featured ? (
+              <ul
+                aria-label={t("stream.page.channels")}
+                className="m-0 grid list-none grid-cols-1 content-start gap-2 border-t border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] p-3 md:grid-cols-2 xl:max-h-[72vh] xl:grid-cols-1 xl:overflow-y-auto xl:border-t-0 xl:border-s"
+              >
+                {sorted.map((entry) => {
+                  const key = streamEntryKey(entry);
+                  const canEmbed = embeddableTwitchChannel(entry) !== null;
+                  return (
+                    <li key={key} className="min-w-0">
+                      <StreamRow
+                        entry={entry}
+                        isSelected={!vodPick && key === streamEntryKey(featured)}
+                        now={now}
+                        onSelect={
+                          canEmbed
+                            ? () => {
+                                setVodPick(null);
+                                setSelectedKey(key);
+                                setHasStartedWatching(true);
+                              }
+                            : null
+                        }
+                      />
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {tournament && showsPast ? (
+        <StreamMoments
+          tournament={tournament}
+          vods={vods}
+          playing={vodPick?.moment}
+          onPlay={(moment, { vod, chapter, start, pause_s }) =>
+            play({ vod, chapter: { ...chapter, offset_s: start }, moment, pause_s })
+          }
+        />
+      ) : null}
+
+      {vods.length > 0 ? (
+        <PastBroadcasts vods={vods} pick={vodPick} onPick={(vod, chapter) => play({ vod, chapter })} />
+      ) : null}
     </section>
   );
 

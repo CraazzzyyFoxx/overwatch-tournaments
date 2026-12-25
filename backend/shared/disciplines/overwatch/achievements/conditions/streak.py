@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.chrono import tournament_chrono_key
-from shared.disciplines.overwatch.achievements.stage_filters import standing_is_elimination
+from shared.disciplines.overwatch.achievements.stage_filters import standing_is_elimination, standing_is_groups
 from shared.domain.achievements.context import EvalContext
 from shared.models.achievements.achievement import AchievementGrain
 from shared.repository.participant_result import is_member_tournament_row
@@ -20,12 +20,34 @@ from shared.repository.participant_result import is_member_tournament_row
 from . import ResultSet, register
 
 
+def _validate_played_only(params: dict[str, Any]) -> list[str]:
+    if isinstance(params.get("played_only", False), bool):
+        return []
+    return ["params.played_only: must be true or false"]
+
+
+def _has_day_two() -> sa.ColumnElement[bool]:
+    """The tournament went from groups to a playoff: it has standings of both kinds."""
+
+    def has_standing(kind: sa.ColumnElement[bool]) -> sa.ColumnElement[bool]:
+        return (
+            sa.select(models.Standing.id)
+            .outerjoin(models.Stage, models.Stage.id == models.Standing.stage_id)
+            .where(models.Standing.tournament_id == models.ParticipantResult.tournament_id, kind)
+            .correlate(models.ParticipantResult)
+            .exists()
+        )
+
+    return sa.and_(has_standing(standing_is_groups()), has_standing(standing_is_elimination()))
+
+
 @register(
     "consecutive",
     grain=AchievementGrain.user,
     description="Streak of consecutive tournaments meeting a metric",
     required=("metric", "min_streak"),
-    optional=("position_op", "position_value"),
+    optional=("position_op", "position_value", "played_only"),
+    validate_params=_validate_played_only,
     depends_on=("tournament.stage", "tournament.standing", "tournament.player", "tournament.participant_result"),
 )
 async def execute_consecutive(
@@ -43,6 +65,8 @@ async def execute_consecutive(
         min_streak: int — minimum consecutive count
         position_op: str (optional) — for "day_two", position threshold operator
         position_value: int (optional) — for "day_two", position threshold
+        played_only: bool (default False) — the streak runs over the player's own finished tournaments: one they
+            skipped neither breaks nor extends it. For "day_two", neither does one without a second day.
     """
     metric = params["metric"]
     min_streak = params["min_streak"]
@@ -145,6 +169,33 @@ async def execute_consecutive(
         )
     else:
         return set()
+
+    if params.get("played_only", False):
+        # A placement exists only once the tournament is finished, and only for a member who played it.
+        played = (
+            sa.select(
+                models.WorkspaceMember.player_id.label("user_id"),
+                tournament_seq.c.seq.label("seq"),
+                sa.func.row_number()
+                .over(partition_by=models.WorkspaceMember.player_id, order_by=tournament_seq.c.seq)
+                .label("played_seq"),
+            )
+            .select_from(models.ParticipantResult)
+            .join(
+                models.WorkspaceMember,
+                models.WorkspaceMember.id == models.ParticipantResult.workspace_member_id,
+            )
+            .join(tournament_seq, tournament_seq.c.tournament_id == models.ParticipantResult.tournament_id)
+            .where(models.ParticipantResult.placement.is_not(None))
+        )
+        if metric == "day_two":
+            played = played.where(_has_day_two())
+        played = played.subquery("played")
+        qualifying = (
+            sa.select(qualifying.c.user_id, played.c.played_seq.label("seq"))
+            .join(played, sa.and_(played.c.user_id == qualifying.c.user_id, played.c.seq == qualifying.c.seq))
+            .subquery("played_qualifying")
+        )
 
     # Apply consecutive grouping trick: group_id = seq - row_number()
     rn = (

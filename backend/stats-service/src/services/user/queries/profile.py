@@ -16,6 +16,7 @@ from shared.repository.participant_result import is_member_tournament_row
 from shared.repository.stats_queries import stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import tournament_effective_version_id_expr
+from shared.services.tournament.visibility import visible_tournament_ids_subquery
 from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat
 
@@ -904,3 +905,90 @@ class UserProfileQueries(DisciplineQueries):
             count_query = sa.select(sa.func.count(teammates_query.c.user_id))
             return [], (await session.execute(count_query)).scalar_one()
         return [row[:-1] for row in rows], rows[0].total
+
+    async def get_rivals(
+        self, session: AsyncSession, user_id: int, *, limit: int, workspace_id: int | None = None
+    ) -> tuple[int, typing.Sequence[sa.Row]]:
+        """The user's maps with a kill feed, and the enemies they traded the most kills with there as ``(user id,
+        avatar, maps on opposite sides, kills, deaths)`` rows."""
+        event, kind, wm, matches = models.StatsEvent, models.EventType, models.WorkspaceMember, self._matches
+        me, other = models.StatsMatchPlayer, sa.orm.aliased(models.StatsMatchPlayer, name="rival_player")
+        # The user's matches drive the event read: ``(match_id, t)`` is the only index a feed can be found by.
+        mine = (
+            sa.select(
+                me.match_id,
+                me.workspace_member_id.label("member_id"),
+                me.encounter_team_id.label("team_id"),
+            )
+            .select_from(me)
+            .join(wm, wm.id == me.workspace_member_id)
+            .join(matches, sa.and_(matches.c.id == me.match_id, matches.c.workspace_id == wm.workspace_id))
+            .where(
+                wm.player_id == user_id,
+                matches.c.tournament_id.in_(visible_tournament_ids_subquery(None)),
+                *([matches.c.workspace_id == workspace_id] if workspace_id is not None else []),
+            )
+            .cte("rival_matches")
+            .prefix_with("MATERIALIZED")
+        )
+        killed = event.actor_member_id == mine.c.member_id
+        feed = (
+            sa.select(
+                event.match_id,
+                killed.label("killed"),
+                sa.case(
+                    (killed, event.target_member_id),
+                    (event.target_member_id == mine.c.member_id, event.actor_member_id),
+                ).label("rival_member_id"),
+                (event.actor_team_id != event.target_team_id).label("hostile"),
+            )
+            .select_from(mine)
+            .join(event, event.match_id == mine.c.match_id)
+            .join(kind, sa.and_(kind.id == event.type_id, kind.discipline == self.discipline))
+            .where(kind.code == "kill")
+            .cte("rival_feed")
+            .prefix_with("MATERIALIZED")
+        )
+        played = sa.select(feed.c.match_id).distinct().cte("rival_feed_matches")
+        duels = (
+            sa.select(
+                wm.player_id,
+                sa.func.count().filter(feed.c.killed).label("kills"),
+                sa.func.count().filter(~feed.c.killed).label("deaths"),
+            )
+            .select_from(feed)
+            .join(wm, wm.id == feed.c.rival_member_id)
+            .where(feed.c.hostile)
+            .group_by(wm.player_id)
+            .subquery("rival_duels")
+        )
+        meetings = (
+            sa.select(wm.player_id, sa.func.count().label("maps"))
+            .select_from(mine)
+            .join(played, played.c.match_id == mine.c.match_id)
+            .join(other, sa.and_(other.match_id == mine.c.match_id, other.encounter_team_id != mine.c.team_id))
+            .join(wm, wm.id == other.workspace_member_id)
+            .group_by(wm.player_id)
+            .subquery("rival_meetings")
+        )
+        user = models.User
+        rivals = (
+            sa.select(user.id, user.avatar_url, meetings.c.maps, duels.c.kills, duels.c.deaths)
+            .select_from(duels)
+            .join(meetings, meetings.c.player_id == duels.c.player_id)
+            .join(user, user.id == duels.c.player_id)
+            .order_by((duels.c.kills + duels.c.deaths).desc(), meetings.c.maps.desc(), user.id)
+            .limit(limit)
+            .subquery("rivals")
+        )
+        total = sa.select(sa.func.count().label("total")).select_from(played).subquery("rival_total")
+        # The total comes with the rows, or alone when there is no rival: one read of the feed either way.
+        rows = (
+            await session.execute(
+                sa.select(rivals, total.c.total)
+                .select_from(total)
+                .outerjoin(rivals, sa.true())
+                .order_by((rivals.c.kills + rivals.c.deaths).desc(), rivals.c.maps.desc(), rivals.c.id)
+            )
+        ).all()
+        return rows[0].total, [row for row in rows if row.id is not None]

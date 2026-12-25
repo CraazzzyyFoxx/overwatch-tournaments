@@ -263,6 +263,10 @@ DOCS: dict[str, dict] = {
         "summary": "Tournament player stats",
         "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every player's tournament average and rank for `impact_rank` (MVP placement), `kda`, `eliminations`, `deaths`, `assists`, `hero_damage_dealt` and `damage_delta` — the same values and ranks as the per-stat tournament leaderboard, pivoted by player (`player_id` is the user id); a player carries only the stats they have data for. Rank 1 is best: Deaths and the MVP placement rank ascending. `total_players` is the largest ranked population across those stats.",
     },
+    "rpc.stats.statistics.tournament_moments": {
+        "summary": "Tournament moments",
+        "description": "Permission: public; no authentication required, though a hidden tournament 404s unless the optional identity may view it (404 too for an unknown tournament). Returns every moment of the tournament's parsed maps: one player killing at least four different players of the enemy team within 12 seconds of one round. Overlapping bursts of a player are one moment, the one with the most victims, then the shortest. `kills` counts distinct victims, `t` is the match time of the first kill, `round` the round it happened in, `map_index` the map's position in the series (null for a match not bound to a game). Most kills first, then the shortest; empty for a tournament without kill events.",
+    },
     "rpc.stats.statistics.champion": {
         "summary": "Most-champion players",
         "description": "Permission: public; no authentication required. Returns paginated, sortable players ranked by tournaments won, across every game or only the optional `discipline` (404 `discipline_not_installed` for an unknown code), optionally workspace-scoped.",
@@ -282,6 +286,21 @@ DOCS: dict[str, dict] = {
             " low-sample threshold), `order` = `desc` (default) | `asc`. `rank` is the competition rank (1, 2, 2, 4) over"
             " the whole population; the optional case-insensitive name search `query` filters the page without"
             " renumbering it, and `total` counts the filtered rows. Ties: win rate desc (null last), then name."
+        ),
+    },
+    "rpc.stats.statistics.season": {
+        "summary": "Season table",
+        "description": (
+            "Permission: public; no authentication required. Returns one season (the calendar year a tournament ended"
+            " in) ranked by points, across every game or only the optional `discipline` (404"
+            " `discipline_not_installed` for an unknown code), optionally workspace-scoped. A place earns 100, 70, 50,"
+            " 40, then 25 (5-8), 10 (9-16) and 5 points, x1.5 in a field of 20 or more and x0.5 below 10, a half"
+            " rounded up; a player's `points` are the sum of their best six tournaments (`counted`, best first)."
+            " Public finished tournaments with teams of two or more count, substitutes earn nothing. `year` defaults"
+            " to the latest season with results (`years` lists them, newest first); before 2026 it is a 422. `rank` is"
+            " the competition rank (1, 2, 3, 3, 5) over the whole season; the optional case-insensitive name search"
+            " `query` filters the page without renumbering it, and `total` counts the filtered rows. Ties: titles,"
+            " podiums, then id."
         ),
     },
     "rpc.stats.statistics.records": {
@@ -402,7 +421,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.stats.users.encounters": {
         "summary": "User encounters",
-        "description": "Permission: public; no authentication required. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is resolved from the rosters, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.",
+        "description": "Permission: public; no authentication required. Returns a player's paginated encounters — every game's, or only the optional `discipline`'s (404 `discipline_not_installed` for an unknown code), each naming its own `discipline` — filterable by result, stage, MVP (`mvp1` needs `discipline`, else 422), log availability, and opponent. `sort=played_at` lists the completed encounters first in either order, then the unplayed ones by schedule. Expansions are opt-in through `entities` (repeatable): `tournament`, `stage`, `stage_item`, `teams`, `teams.players` (implies `teams`; `user_team_id` is then the seat that names the player, else the team they are registered in, else null) and `matches` (`matches.map` is the same: a match always carries its `map` and its own `mode`, null when none). An entity not requested is null/empty and not read. Each match carries the viewer's facts and `member_totals` limited to the stats the game's match renderer ranks the viewer against.",
     },
     "rpc.stats.users.matches_summary": {
         "summary": "User matches summary",
@@ -415,6 +434,10 @@ DOCS: dict[str, dict] = {
     "rpc.stats.users.teammates": {
         "summary": "User best teammates",
         "description": "Permission: public; no authentication required. Returns a player's paginated, sortable best teammates by winrate and shared tournaments, optionally workspace-scoped.",
+    },
+    "rpc.stats.users.rivals": {
+        "summary": "User rivals",
+        "description": "Permission: public; no authentication required. Returns the enemies a player traded the most kills with in the required `discipline`, over the tournament maps with a kill feed: `kills` is how often the player killed the rival, `deaths` how often the rival killed the player, `maps` how many such maps they played on opposite sides. The top-level `maps` counts all the player's maps with a kill feed. `workspace_id` is required (`all` for every workspace, else 400); `limit` is 1-20, 6 by default. Most kills between the two first, then maps, then id; empty without parsed logs.",
     },
     "rpc.stats.achievements.get": {
         "summary": "Get achievement",

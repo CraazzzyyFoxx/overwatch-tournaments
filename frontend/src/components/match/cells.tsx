@@ -52,12 +52,13 @@ const SCORE_TEXT: Record<ScoreKind, string> = {
   draw: "text-[color:var(--aqt-amber)]"
 };
 
+/** A score in its result's colour; `kind` is null when whose score it is is unknown. */
 export const ScoreCell = ({
   kind,
   value,
   className
 }: {
-  kind: ScoreKind;
+  kind: ScoreKind | null;
   value: string;
   className?: string;
-}) => <span className={cn("aqt-tnum text-ui font-bold", SCORE_TEXT[kind], className)}>{value}</span>;
+}) => <span className={cn("aqt-tnum text-ui font-bold", kind ? SCORE_TEXT[kind] : "text-[color:var(--aqt-fg-faint)]", className)}>{value}</span>;

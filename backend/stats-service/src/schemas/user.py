@@ -54,11 +54,18 @@ __all__ = (
     "TournamentPlayerStat",
     "TournamentPlayerStatsRow",
     "TournamentPlayerStats",
+    "TournamentMomentPlayer",
+    "TournamentMomentTeam",
+    "TournamentMoment",
+    "TournamentMoments",
     "CharacterStat",
     "CharacterWithUserStats",
     "CharacterStatBest",
     "CharacterRecord",
     "UserBestTeammate",
+    "UserRival",
+    "UserRivals",
+    "UserRivalsQueryParams",
     "UserOpponentStat",
     "UserStageRecord",
     "UserMatchesSummary",
@@ -373,6 +380,44 @@ class TournamentPlayerStats(BaseModel):
     players: list[TournamentPlayerStatsRow]
 
 
+class TournamentMomentPlayer(BaseModel):
+    user_id: int
+    display: PersonDisplayRead
+
+
+class TournamentMomentTeam(BaseModel):
+    #: The tournament team; null for a seat without one (an individual Swiss lobby, a deleted team).
+    id: int | None
+    name: str
+
+
+class TournamentMoment(BaseModel):
+    """One player killing four or more different enemies of one round within 12 seconds."""
+
+    match_id: int
+    encounter_id: int
+    #: The map's position in the series, from 1; null for a match not bound to a game.
+    map_index: int | None
+    round: int
+    #: Match time of the first kill, seconds.
+    t: float
+    #: From the first kill to the last.
+    duration_s: float
+    #: Distinct victims.
+    kills: int
+    player: TournamentMomentPlayer
+    team: TournamentMomentTeam
+    opponent: TournamentMomentTeam
+    #: Whom the player was on at the first kill.
+    character: CatalogEntityRef | None
+    map: CatalogEntityRef
+
+
+class TournamentMoments(BaseModel):
+    #: Most kills first, then the shortest.
+    moments: list[TournamentMoment]
+
+
 class UserMapCharacterStats(BaseModel):
     character: CatalogEntityRead
     games: int
@@ -561,6 +606,27 @@ class UserBestTeammate(BaseModel):
     maps: int
     winrate: float
     stats: dict[str, float | None]
+
+
+class UserRivalsQueryParams(BaseModel):
+    limit: int = Field(default=6, ge=1, le=20)
+
+
+class UserRival(BaseModel):
+    user_id: int
+    display: PersonDisplayRead
+    avatar_url: str | None
+    #: Maps with a kill feed the two played on opposite sides.
+    maps: int
+    #: How often the player killed the rival, and the rival the player.
+    kills: int
+    deaths: int
+
+
+class UserRivals(BaseModel):
+    #: The player's maps with a kill feed.
+    maps: int
+    results: list[UserRival]
 
 
 class UserOpponentStat(BaseModel):

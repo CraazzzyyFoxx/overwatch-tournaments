@@ -3,6 +3,7 @@ import {
   MapStatsResponse,
   PlayerLeaderboardRow,
   PlayerSort,
+  SeasonLeaderboard,
   StatRecord,
   TournamentDivisionStatistics,
   TournamentStatistics,
@@ -100,6 +101,19 @@ export default class statisticsService {
     return apiFetch("/api/v1/statistics/players", {
       ...base,
       query: { ...base.query, discipline, sort, order: "desc", query: query || undefined, page, per_page: perPage },
+    }).then((res) => res.json());
+  }
+
+  /** One calendar year's ranking by points for places; without a `year` the latest one. */
+  static async getSeason(
+    discipline: string | null,
+    { year, query, page, perPage }: { year: number | null; query: string; page: number; perPage: number },
+    opts?: StatsOpts
+  ): Promise<SeasonLeaderboard> {
+    const base = buildWorkspaceOpts(opts);
+    return apiFetch("/api/v1/statistics/season", {
+      ...base,
+      query: { ...base.query, discipline, year, query: query || undefined, page, per_page: perPage },
     }).then((res) => res.json());
   }
 

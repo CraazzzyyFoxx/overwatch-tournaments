@@ -31,6 +31,8 @@ export const tournamentQueryKeys = {
     ["character-playtime", "tournament", tournamentId] as const,
   /** Per-player averages and ranks over the tournament's logged maps. */
   playerStats: (tournamentId: number) => ["tournament", tournamentId, "player-stats"] as const,
+  /** The multi-kill moments of the tournament's logged maps. */
+  moments: (tournamentId: number) => ["tournament", tournamentId, "moments"] as const,
   /** Every public hero ban and map pick/ban of the tournament's series. */
   pickBanOutcomes: (tournamentId: number) =>
     ["tournament", tournamentId, "pick-ban-outcomes"] as const,

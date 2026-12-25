@@ -127,6 +127,14 @@ export const GUIDES: Record<GuideId, GuideGroup[]> = {
             en: "encounter pick ban maps heroes report result dispute chat",
           },
         },
+        {
+          slug: "stream-overlay",
+          title: { ru: "Плашка для OBS", en: "OBS overlay" },
+          keywords: {
+            ru: "стрим obs плашка оверлей счёт соперник twitch",
+            en: "stream obs overlay strip score opponent twitch",
+          },
+        },
       ],
     },
     {
@@ -159,6 +167,14 @@ export const GUIDES: Record<GuideId, GuideGroup[]> = {
           keywords: {
             ru: "профиль статистика ранг дивизион сравнение mvp влияние аналитика",
             en: "profile statistics rank division compare mvp impact analytics",
+          },
+        },
+        {
+          slug: "season",
+          title: { ru: "Рейтинг сезона", en: "Season ranking" },
+          keywords: {
+            ru: "сезон рейтинг очки место год лучшие игроки",
+            en: "season ranking points place year best players",
           },
         },
         {

@@ -99,6 +99,13 @@ def test_visible_playtime_ok_for_anon(rpc, hidden_and_visible):
     assert resp["ok"] is True
 
 
+def test_moments_follow_the_tournaments_visibility(rpc, hidden_and_visible):
+    _ws, hidden_id, visible_id = hidden_and_visible
+    subject = "rpc.stats.statistics.tournament_moments"
+    assert rpc.call_sync(subject, {"id": hidden_id})["error"]["code"] == "not_found"
+    assert rpc.call_sync(subject, {"id": visible_id})["data"] == {"moments": []}
+
+
 def test_hidden_user_tournament_404_for_anon(rpc, hidden_and_visible):
     _ws, hidden_id, _visible = hidden_and_visible
     # users.tournament takes tournament_id as a top-level path param.

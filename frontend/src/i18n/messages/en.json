@@ -2718,6 +2718,10 @@
       "swap": "Swap: {from} → {to}",
       "duelsTitle": "Role duels",
       "duelsHint": "Role score: stats won",
+      "killsTitle": "Who killed whom",
+      "killsHint": "Left: kills by {home}, right: by {away}",
+      "killsScroll": "Who killed whom, scrolls sideways",
+      "killsCell": "{row} killed {column} {kills, plural, one {# time} other {# times}}, died {deaths, plural, one {# time} other {# times}}",
       "carryTitle": "Who carried",
       "carryHint": "A player's share of the team total",
       "noData": "No data"
@@ -3250,7 +3254,9 @@
         "minKillsEach": "{count, plural, one {at least # kill} other {at least # kills}} against each opponent",
         "minDiff": "by a margin of at least {count}",
         "perTimePlayed": "measured per time played",
-        "dayTwoPosition": "day-two placement {amount}",
+        "dayTwoPosition": "final placement {amount}",
+        "playedOnly": "skipped tournaments don't count",
+        "playedOnlyDayTwo": "skipped tournaments and those without a day two don't count",
         "rankRole": "{role} role",
         "platform": "platform {platform}",
         "season": "season {season}",
@@ -3302,6 +3308,7 @@
         "streakMetric": {
           "win": "Won",
           "day_two": "Reached day two",
+          "no_day_two": "Missed day two",
           "playoffs": "Reached the playoffs"
         },
         "stableField": {
@@ -4536,6 +4543,23 @@
     "metaDescription": "View statistics on {siteName}.",
     "title": "Statistics",
     "encountersLink": "Encounter analytics",
+    "season": {
+      "title": "Season {year}",
+      "titleNoYear": "Season ranking",
+      "sub": "Points for your place in a tournament. Your six best tournaments of the year count.",
+      "howCounted": "How points work",
+      "what": "the season ranking",
+      "search": "Search players in the season",
+      "years": "Season year",
+      "countedOf": "Counted tournaments: {name}",
+      "placement": "{place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {size}",
+      "points": "{count, plural, one {# point} other {# points}}",
+      "col": {
+        "points": "Points",
+        "podiums": "Podiums",
+        "counted": "Counted tournaments"
+      }
+    },
     "players": {
       "title": "Players",
       "sub": "Titles, tournaments and maps played, all time.",
@@ -6611,6 +6635,12 @@
           "mvp": "MVP"
         },
         "searchLabel": "Search teammates"
+      },
+      "rivals": {
+        "title": "Main rivals",
+        "maps": "{maps, plural, one {# map} other {# maps}}",
+        "score": "Killed this rival {kills, plural, one {# time} other {# times}}, died to them {deaths, plural, one {# time} other {# times}}",
+        "hint": "Kills : deaths, only maps with an uploaded log"
       },
       "leaderboard": {
         "open": "Open lobby leaderboard · {stat}",
@@ -8988,6 +9018,23 @@
       "air": "Match on air",
       "moment": "Highlight",
       "kills": "Highlight: {count, plural, one {# kill} other {# kills}}, {player}"
+    },
+    "moments": {
+      "title": "Best moments",
+      "lede": "Four or more opponents within 12 seconds",
+      "all": "All moments",
+      "feat": "{kills, plural, one {# kill} other {# kills}} in {seconds} s",
+      "against": "vs {team}",
+      "watch": "Watch {time}",
+      "watchOf": "Watch {time}: {moment}",
+      "timeline": "Map timeline",
+      "timelineOf": "Map timeline: {moment}",
+      "view": "{view, select, teammate {teammate {name}’s recording} opponent {opponent {name}’s recording} other {{name}’s recording}}",
+      "pause": "The game seems to have been paused. If the moment has not come yet, it is about {time} later",
+      "playLater": "Watch from {time}",
+      "showAll": "Show all {count}",
+      "showLess": "Show less",
+      "error": "Unable to load the moments"
     }
   },
   "admission": {
@@ -12903,6 +12950,7 @@
       "rate": "Rate",
       "win": "Win",
       "dayTwo": "Day two",
+      "playedOnly": "Ignore skipped",
       "streak": "Streak",
       "position": "Position",
       "isNewcomer": "Is newcomer",
@@ -13750,6 +13798,7 @@
         "checkInOpened": "Check-in opened",
         "encounterScheduled": "Match scheduled",
         "predictionsOpened": "Predictions opened",
+        "tournamentFinished": "Tournament finished",
         "activeHelp": "Active (offered in pickers and reports)"
       }
     },
@@ -16589,6 +16638,23 @@
         "draft_time": "Draft: time to pick",
         "draft_first": "Draft: who picks first",
         "draft_list": "Draft: heading of the picks"
+      }
+    },
+    "strip": {
+      "map": "Map {number}, {name}",
+      "next": "Up next",
+      "result": "Final",
+      "setup": {
+        "action": "OBS overlay",
+        "description": "Shows your current match on your stream and moves on to the next one by itself.",
+        "preview": "How the overlay looks over a game",
+        "own": "Your team",
+        "rival": "Opponent",
+        "source": "Add a Browser source in OBS.",
+        "address": "Paste this address into it:",
+        "what": "overlay address",
+        "size": "Set the width to {width} and the height to {height}.",
+        "help": "More in the help"
       }
     },
     "panel": {

@@ -32,12 +32,17 @@ import { GameChannelsRow, sameChannels } from "./GameChannelsRow";
  */
 const KIND_MESSAGE_KEYS: Record<
   string,
-  "registrationOpened" | "checkInOpened" | "encounterScheduled" | "predictionsOpened"
+  | "registrationOpened"
+  | "checkInOpened"
+  | "encounterScheduled"
+  | "predictionsOpened"
+  | "tournamentFinished"
 > = {
   "registration.opened": "registrationOpened",
   "check_in.opened": "checkInOpened",
   "encounter.scheduled": "encounterScheduled",
-  "predictions.opened": "predictionsOpened"
+  "predictions.opened": "predictionsOpened",
+  "tournament.finished": "tournamentFinished"
 };
 
 type AnnouncementFields = Required<NotificationWorkspaceConfigUpdate>;

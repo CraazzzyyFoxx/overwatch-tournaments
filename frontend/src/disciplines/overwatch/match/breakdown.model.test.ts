@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import { LogStatsName } from "../stat-names";
 
-import { bestRuns, readFlow, roleDuels } from "./breakdown.model";
+import { bestRuns, killMatrix, readFlow, roleDuels } from "./breakdown.model";
 import type { TimelineKill } from "./timeline";
 import type { OwPlayer } from "./view";
 
@@ -80,6 +80,39 @@ describe("bestRuns", () => {
   it("neither counts an unknown-side kill nor lets a run span it", () => {
     const kills = [kill(10, HOME), kill(20, null), kill(30, HOME)];
     expect(bestRuns(kills, HOME, AWAY).home?.n).toBe(1);
+  });
+});
+
+describe("killMatrix", () => {
+  const rows = [{ workspace_member_id: 11 }, { workspace_member_id: 12 }];
+  const columns = [{ workspace_member_id: 21 }, { workspace_member_id: 22 }];
+  const duel = (killer: [number, number] | null, victim: [number, number]): TimelineKill => ({
+    ...kill(10, killer?.[0] ?? null),
+    killer_member_id: killer?.[1] ?? null,
+    victim_team_id: victim[0],
+    victim_member_id: victim[1]
+  });
+
+  it("counts each pair both ways, in the order of the lineups", () => {
+    const kills = [
+      duel([HOME, 12], [AWAY, 21]),
+      duel([HOME, 12], [AWAY, 21]),
+      duel([AWAY, 21], [HOME, 12]),
+      duel([AWAY, 22], [HOME, 11])
+    ];
+    expect(killMatrix(kills, rows, columns, HOME, AWAY)).toEqual([
+      [{ home: 0, away: 0 }, { home: 0, away: 1 }],
+      [{ home: 2, away: 1 }, { home: 0, away: 0 }]
+    ]);
+  });
+
+  it("leaves out self-kills, team kills and kills without an actor", () => {
+    const kills = [duel([HOME, 11], [HOME, 11]), duel([HOME, 11], [HOME, 12]), duel(null, [AWAY, 21])];
+    expect(killMatrix(kills, rows, columns, HOME, AWAY)).toBeNull();
+    expect(killMatrix([...kills, duel([HOME, 11], [AWAY, 21])], rows, columns, HOME, AWAY)?.[0][0]).toEqual({
+      home: 1,
+      away: 0
+    });
   });
 });
 

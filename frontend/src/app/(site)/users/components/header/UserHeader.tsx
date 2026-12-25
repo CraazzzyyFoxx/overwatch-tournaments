@@ -66,9 +66,11 @@ const deriveFormStreak = async (
     return encounters.results
       .slice(0, 10)
       .reverse()
-      .map((enc): ResTagKind => {
+      .flatMap((enc): ResTagKind[] => {
         const { kind } = encounterPerspective(enc, userId);
-        return kind === "win" ? "w" : kind === "loss" ? "l" : "d";
+        // An unplayed series (listed after the played ones) and one without a known own side have no result.
+        if (enc.status !== "completed" || kind === null) return [];
+        return [kind === "win" ? "w" : kind === "loss" ? "l" : "d"];
       });
   } catch {
     return [];

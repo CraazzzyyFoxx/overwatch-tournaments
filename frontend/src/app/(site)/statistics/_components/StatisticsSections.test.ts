@@ -6,12 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import messages from "@/i18n/messages/ru.json";
 import { formatterFor } from "@/lib/datetime/formatter";
-import type { MapStatsResponse, PlayerLeaderboardRow, StatRecord } from "@/types/statistics.types";
+import type { MapStatsResponse, PlayerLeaderboardRow, SeasonLeaderboard, StatRecord } from "@/types/statistics.types";
 import { MapsSection } from "./MapsSection";
 import { PlayersSection } from "./PlayersSection";
 import { RecordsSection } from "./RecordsSection";
+import { SeasonSection } from "./SeasonSection";
 
-const reads = vi.hoisted(() => ({ getPlayers: vi.fn(), getRecords: vi.fn(), getMaps: vi.fn() }));
+const reads = vi.hoisted(() => ({ getPlayers: vi.fn(), getRecords: vi.fn(), getMaps: vi.fn(), getSeason: vi.fn() }));
 
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace: string) =>
@@ -68,11 +69,34 @@ const record = (patch: Partial<StatRecord> & Pick<StatRecord, "code" | "value">)
   ...patch
 });
 
+const season = (patch: Partial<SeasonLeaderboard>): SeasonLeaderboard => ({
+  year: 2026,
+  years: [2026],
+  page: 1,
+  per_page: 10,
+  total: 1,
+  results: [
+    {
+      rank: 1,
+      id: 1,
+      display: { name: "Fox", tag: "#2130", canonical: "Fox#2130", snapshot: null },
+      points: 510,
+      tournaments: 19,
+      titles: 1,
+      podiums: 8,
+      counted: []
+    }
+  ],
+  ...patch
+});
+const seasonParams = { year: null, query: "", page: 1 };
+
 describe("statistics almanac sections", () => {
   beforeEach(() => {
     reads.getPlayers.mockReset();
     reads.getRecords.mockReset();
     reads.getMaps.mockReset();
+    reads.getSeason.mockReset();
   });
 
   it("ranks players with medals, the real rank past them and greyed low-sample win rates", async () => {
@@ -88,8 +112,8 @@ describe("statistics almanac sections", () => {
     const root = await render(
       await PlayersSection({
         discipline: null,
-        urlDiscipline: undefined,
-        params: { sort: "titles", query: "", page: 1 }
+        params: { sort: "titles", query: "", page: 1 },
+        search: {}
       })
     );
 
@@ -105,10 +129,47 @@ describe("statistics almanac sections", () => {
   it("says a search matched nobody instead of an empty table", async () => {
     reads.getPlayers.mockResolvedValue({ page: 1, per_page: 20, total: 0, results: [] });
     const root = await render(
-      await PlayersSection({ discipline: "overwatch", urlDiscipline: "overwatch", params: { sort: "winrate", query: "zz", page: 1 } })
+      await PlayersSection({ discipline: "overwatch", params: { sort: "winrate", query: "zz", page: 1 }, search: {} })
     );
     expect(root.querySelector("table")).toBeNull();
     expect(text(root)).toContain(messages.statistics.players.notFoundTitle);
+  });
+
+  it("titles the season with its year and offers other years only when there are any", async () => {
+    reads.getSeason.mockResolvedValueOnce(season({}));
+    const one = await render(await SeasonSection({ discipline: null, params: seasonParams, search: {} }));
+    expect(one.querySelector("h2")?.textContent).toBe("Рейтинг сезона 2026");
+    expect(one.querySelector('a[href="/docs/players/season"]')).not.toBeNull();
+    expect(one.querySelector('a[href*="season=2026"]')).toBeNull();
+
+    reads.getSeason.mockResolvedValueOnce(season({ year: 2027, years: [2027, 2026] }));
+    const two = await render(await SeasonSection({ discipline: null, params: seasonParams, search: { page: "3" } }));
+    expect(two.querySelector('a[href="/statistics?season=2026&page=3"]')).not.toBeNull();
+    expect(two.querySelector('a[aria-current="page"]')?.textContent).toBe("2027");
+  });
+
+  it("draws no season without players, but says when a search matched nobody or the read failed", async () => {
+    reads.getSeason.mockResolvedValue(season({ total: 0, results: [] }));
+    expect(await SeasonSection({ discipline: null, params: seasonParams, search: {} })).toBeNull();
+    const missed = await render(
+      await SeasonSection({ discipline: null, params: { ...seasonParams, query: "zz" }, search: {} })
+    );
+    expect(text(missed)).toContain(messages.statistics.players.notFoundTitle);
+
+    reads.getSeason.mockRejectedValue(new Error("500"));
+    const failed = await render(await SeasonSection({ discipline: null, params: seasonParams, search: {} }));
+    expect(text(failed)).toContain(messages.site.state.notEmpty);
+  });
+
+  it("falls back to the last page when the address names one past the end", async () => {
+    reads.getSeason.mockImplementation(async (_game: string | null, { page }: { page: number }) =>
+      season(page > 2 ? { page, total: 12, results: [] } : { page, total: 12 })
+    );
+    const root = await render(
+      await SeasonSection({ discipline: "overwatch", params: { ...seasonParams, page: 9 }, search: {} })
+    );
+    expect(text(root)).toContain("Fox#2130");
+    expect(root.querySelector('button[aria-current="page"]')?.textContent).toBe("2");
   });
 
   it("formats each record and links where it happened", async () => {

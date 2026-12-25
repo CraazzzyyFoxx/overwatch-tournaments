@@ -1,6 +1,6 @@
 """Public statistics reads, workspace-filtered (the player leaderboards span every game unless one is named): one
 game's character playtime, leaderboard and maps, the champion/winrate boards, the almanac players table and
-records, and one tournament's per-player stat ranks."""
+records, the season table, and one tournament's per-player stat ranks and moments."""
 
 from __future__ import annotations
 
@@ -70,6 +70,17 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
 
         return await c.envelope(logger, "statistics.tournament_player_stats", op, session_factory=_SF)
 
+    # GET /api/v1/tournaments/{id}/moments — one player's four or more kills within 12 seconds, best first.
+    @broker.subscriber("rpc.stats.statistics.tournament_moments", channel=channel)
+    async def _tournament_moments(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            tournament_id = c.require_id(data)
+            await c.gate_tournament(session, data, tournament_id)
+            stats = await UserService.for_tournament(session, tournament_id)
+            return await stats.get_tournament_moments(session, tournament_id)
+
+        return await c.envelope(logger, "statistics.tournament_moments", op, session_factory=_SF)
+
     @broker.subscriber("rpc.stats.statistics.champion", channel=channel)
     async def _champion(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
@@ -108,6 +119,19 @@ def register(broker: Any, logger: Any, *, channel: Any) -> None:
             )
 
         return await c.envelope(logger, "statistics.players", op, session_factory=_SF)
+
+    # GET /api/v1/statistics/season — a year's table: points for places, the best six tournaments.
+    @broker.subscriber("rpc.stats.statistics.season", channel=channel)
+    async def _season(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            return await statistics_service.get_season(
+                session,
+                build_query_model(schemas.SeasonQueryParams, data.get("query")),
+                discipline=c.optional_discipline(data),
+                workspace_id=c.q_workspace_id(data),
+            )
+
+        return await c.envelope(logger, "statistics.season", op, session_factory=_SF)
 
     # GET /api/v1/statistics/records — all-time records; the parsed-log ones only for one game.
     @broker.subscriber("rpc.stats.statistics.records", channel=channel)

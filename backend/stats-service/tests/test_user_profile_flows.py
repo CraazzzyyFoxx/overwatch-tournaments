@@ -406,9 +406,8 @@ class UserProfileFlowsTests(IsolatedAsyncioTestCase):
         user = SimpleNamespace(id=42)
         team = SimpleNamespace(id=9)
         retired_team = SimpleNamespace(id=10)
-        # `encounter_play_key` sorts on these; undated rows fall back to id order.
-        encounter_a = SimpleNamespace(id=101, ended_at=None, confirmed_at=None, started_at=None, created_at=None)
-        encounter_b = SimpleNamespace(id=102, ended_at=None, confirmed_at=None, started_at=None, created_at=None)
+        encounter_a = SimpleNamespace(id=101)
+        encounter_b = SimpleNamespace(id=102)
         match_1 = SimpleNamespace(match=SimpleNamespace(id=201), game=SimpleNamespace(position=1))
         match_2 = SimpleNamespace(match=SimpleNamespace(id=202), game=SimpleNamespace(position=2))
         unbound = SimpleNamespace(match=SimpleNamespace(id=203), game=None)
@@ -443,6 +442,7 @@ class UserProfileFlowsTests(IsolatedAsyncioTestCase):
             patch.object(users, "get", AsyncMock(return_value=user)),
             patch.object(users.encounters, "get_user_encounter_matches_unpaginated", repo_mock),
             patch.object(users.encounters, "get_encounter_contexts", AsyncMock(return_value=contexts)),
+            patch.object(users.encounters, "get_user_team_ids", AsyncMock(return_value={})),
             patch.object(user_flows._mappers, "to_match_with_user_stats", match_mapper),
             patch.object(user_flows._mappers, "to_encounter_with_user_stats", encounter_mapper),
         ):

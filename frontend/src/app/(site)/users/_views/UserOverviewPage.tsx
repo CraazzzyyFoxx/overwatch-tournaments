@@ -9,6 +9,7 @@ import OverviewRoleSplit from "@/app/(site)/users/components/overview/OverviewRo
 import OverviewRecentEncounters from "@/app/(site)/users/components/overview/OverviewRecentEncounters";
 import OverviewCareerList from "@/app/(site)/users/components/overview/OverviewCareerList";
 import OverviewTeammatesSynergy from "@/app/(site)/users/components/overview/OverviewTeammatesSynergy";
+import OverviewRivals from "@/app/(site)/users/components/overview/OverviewRivals";
 import CharacterStatsTable from "@/components/profile/CharacterStatsTable";
 import ProfileWidget from "@/components/profile/ProfileWidget";
 import OverviewAchievementsPreview from "@/app/(site)/users/components/overview/OverviewAchievementsPreview";
@@ -68,6 +69,7 @@ export const UserOverviewPageSkeleton = () => {
       <div className="flex min-w-0 flex-col gap-3.5">
         <Skeleton className="h-96 w-full rounded-xl" />
         <Skeleton className="h-64 w-full rounded-xl" />
+        <Skeleton className="h-80 w-full rounded-xl" />
         <Skeleton className="h-80 w-full rounded-xl" />
       </div>
     </div>
@@ -145,7 +147,7 @@ const RecentEncountersSection = async ({ user, scope, discipline }: SectionProps
   ]);
   return (
     <OverviewRecentEncounters
-      encounters={encounters.results}
+      encounters={encounters.results.filter((enc) => enc.status === "completed")}
       userId={user.id}
       userName={user.name}
       tournaments={tournaments}
@@ -205,6 +207,12 @@ const TeammatesSection = async ({ user, scope, discipline }: SectionProps) => {
   );
 };
 
+const RivalsSection = async ({ user, scope, discipline }: SectionProps) => {
+  const rivals = await userService.getUserRivals(user.id, discipline, 6, scope).catch(() => null);
+  if (!rivals?.results.length) return null;
+  return <OverviewRivals rivals={rivals.results} />;
+};
+
 /**
  * Overview tab. Every section fetches behind its own Suspense boundary so the
  * tab paints at the pace of the fastest read instead of the slowest — the
@@ -241,6 +249,9 @@ const UserOverviewPage = ({ profile, tournamentId, user, scope, discipline, axis
         </Suspense>
         <Suspense fallback={<Skeleton className="h-80 w-full rounded-xl" />}>
           <TeammatesSection {...section} />
+        </Suspense>
+        <Suspense fallback={<Skeleton className="h-80 w-full rounded-xl" />}>
+          <RivalsSection {...section} />
         </Suspense>
       </aside>
     </div>

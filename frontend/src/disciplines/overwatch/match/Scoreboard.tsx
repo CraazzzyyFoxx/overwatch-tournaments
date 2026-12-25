@@ -40,12 +40,12 @@ const MAX_HEROES = 3;
 const MINUS = "\u2212";
 
 /** Every cell wears its own bottom hairline: a `separate` table (sticky cells keep their borders) draws none on a row. */
-const CELL = "h-11 whitespace-nowrap border-b border-[color:var(--aqt-border)] px-2.5 py-0";
+export const CELL = "h-11 whitespace-nowrap border-b border-[color:var(--aqt-border)] px-2.5 py-0";
 const HAIRLINE = "border-l border-[color:var(--aqt-border)]";
 /** The player column: pinned left, opaque, a right hairline. */
-const STICKY = "sticky left-0 z-10 border-r border-[color:var(--aqt-border)] text-left";
+export const STICKY = "sticky left-0 z-10 border-r border-[color:var(--aqt-border)] text-left";
 /** An opaque stand-in for the row's `--aqt-overlay-2` hover, so a pinned cell never turns see-through. */
-const STICKY_HOVER =
+export const STICKY_HOVER =
   "bg-[color:var(--aqt-card)] group-hover/row:[background-image:linear-gradient(var(--aqt-overlay-2),var(--aqt-overlay-2))]";
 const PLAYER_WIDTH = "min-w-48 max-sm:min-w-36";
 

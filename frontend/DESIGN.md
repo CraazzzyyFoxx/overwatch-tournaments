@@ -612,7 +612,8 @@ system.
 - **Low-sample gate**: percentiles and vs-average comparisons hide below 10
   games (`LOW_SAMPLE_GAMES`): an em dash, the rule in `title`.
 - **No invented data**: no SR/MMR where the system has none, no fabricated
-  per-hero stats, no "seasons" — tournaments only.
+  per-hero stats. A season is a calendar year and exists only as the season
+  ranking on `/statistics` (`SeasonSection`).
 - **Encounter ⊃ matches**: an encounter is the series (3–1), its matches are
   maps. Never label an encounter with one map's name. A parsed log's score is
   oriented to the encounter's sides (`encounterSideScore` in

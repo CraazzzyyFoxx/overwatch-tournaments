@@ -122,6 +122,26 @@ describe("sentences fold the params in", () => {
     );
   });
 
+  it.each([
+    [
+      "en",
+      "Missed day two in at least 15 tournaments in a row (final placement at least 7, skipped tournaments and those without a day two don't count)",
+      "Won in at least 2 tournaments in a row (skipped tournaments don't count)",
+    ],
+    [
+      "ru",
+      "Без выхода во второй день минимум в 15 турнирах подряд (итоговое место не менее 7, пропущенные турниры и турниры без второго дня не считаются)",
+      "Победа минимум в 2 турнирах подряд (пропущенные турниры не считаются)",
+    ],
+  ] as const)("says what a streak over played tournaments counts in %s", (locale, dayTwo, win) => {
+    const params = { metric: "day_two", position_op: ">=", position_value: 7, min_streak: 15, played_only: true };
+
+    expect(sentenceToLine(describeLeaf("consecutive", params, options(locale)))).toBe(dayTwo);
+    expect(
+      sentenceToLine(describeLeaf("consecutive", { metric: "win", min_streak: 2, played_only: true }, options(locale)))
+    ).toBe(win);
+  });
+
   it("nests a team sub-condition under the node that evaluates it", () => {
     const sentence = describeLeaf("team_players_match", SAMPLES.team_players_match, options("en"));
 

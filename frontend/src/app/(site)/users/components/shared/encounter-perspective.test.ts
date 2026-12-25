@@ -44,6 +44,14 @@ describe("encounterPerspective", () => {
     expect(encounterPerspective(encounter(rows), 7).own?.slot).toBe(1);
   });
 
+  it("has no result, not a draw, when no seat is known to be the viewer's", () => {
+    expect(encounterPerspective(encounter([seat(1, 10, 0), seat(2, 20, 2)]), 7)).toMatchObject({
+      own: null,
+      opponent: null,
+      kind: null
+    });
+  });
+
   it("reads a drawn series as a draw", () => {
     expect(encounterPerspective(encounter([seat(1, 10, 1), seat(2, 20, 1)]), 7, 10).kind).toBe("draw");
   });

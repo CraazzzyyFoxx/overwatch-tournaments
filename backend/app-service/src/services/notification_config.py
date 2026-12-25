@@ -29,7 +29,7 @@ repository = NotificationWorkspaceConfigRepository()
 
 #: What a workspace broadcasts before anybody configures it -- mirrors the
 #: column's server default, for the read that has no row yet.
-DEFAULT_BROADCAST_KINDS = ["registration.opened", "check_in.opened", "predictions.opened"]
+DEFAULT_BROADCAST_KINDS = ["registration.opened", "check_in.opened", "predictions.opened", "tournament.finished"]
 
 #: Sorted once: the checkbox list the settings screen renders.
 _BROADCASTABLE = sorted(BROADCASTABLE_KINDS)

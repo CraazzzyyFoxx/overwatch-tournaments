@@ -426,6 +426,17 @@ class DeliveryTests(IsolatedAsyncioTestCase):
         self.assertEqual((first, second), ("sent", "duplicate"))
         self.assertEqual(len(self.commands()), 1)
 
+    async def test_a_changed_channel_does_not_repeat_a_broadcast(self) -> None:
+        self.configure_workspace()
+        first = await self.service.deliver_broadcast(self.shim, self._broadcast())
+        self.session.execute(sa.update(NotificationWorkspaceConfig).values(discord_channel_id=CHANNEL_ID + 1))
+
+        second = await self.service.deliver_broadcast(self.shim, self._broadcast())
+
+        self.assertEqual((first, second), ("sent", "duplicate"))
+        self.assertEqual([entry.target for entry in self.messages()], [str(CHANNEL_ID)])
+        self.assertEqual(len(self.commands()), 1)
+
     # -- the consumer ------------------------------------------------------
 
     async def test_the_consumer_routes_each_event_type_to_its_flow(self) -> None:
