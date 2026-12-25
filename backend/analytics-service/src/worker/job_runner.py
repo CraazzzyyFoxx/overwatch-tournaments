@@ -24,6 +24,8 @@ __all__ = ("AnalyticsJobRunner", "runner_service")
 class AnalyticsJobRunner:
     def __init__(self, *, runtime: typing.Any = job_runtime) -> None:
         self.runtime = runtime
+        #: Jobs this process is executing right now; ``late_changes`` must not close one of them as dead.
+        self.running: set[int] = set()
 
     async def _rollback_after_failure(self, session: AsyncSession) -> None:
         try:
@@ -162,11 +164,14 @@ class AnalyticsJobRunner:
         )
         return {"train": summary}
 
-    async def run_job(
-        self,
-        session: AsyncSession,
-        job_id: int,
-    ) -> None:
+    async def run_job(self, session: AsyncSession, job_id: int) -> None:
+        self.running.add(job_id)
+        try:
+            await self._run_job(session, job_id)
+        finally:
+            self.running.discard(job_id)
+
+    async def _run_job(self, session: AsyncSession, job_id: int) -> None:
         job = await self.runtime.get(session, job_id)
         if job is None:
             logger.warning("Analytics job not found: %d", job_id)

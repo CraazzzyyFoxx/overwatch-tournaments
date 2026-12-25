@@ -2502,7 +2502,7 @@
         "term": "Algorithm",
         "text": "How players are judged. It changes climbs, drops and confidence, not the team forecast."
       },
-      "foot": "Figures update when the tournament ends or an organizer recalculates."
+      "foot": "Figures update on their own: when the tournament ends, and when logs arrive or a result is corrected after that."
     },
     "job": {
       "runAnalytics": "Run analytics",
