@@ -2463,6 +2463,94 @@ describe("phase selection", () => {
   });
 });
 
+describe("a map played with named heroes", () => {
+  const NAMED = { playable: [{ round: 1, item_ids: [201, 203], bans: false }] };
+  const block = () => document.body.querySelector<HTMLElement>("[data-playable-heroes]");
+  /** The hero room opens with the map veto to keep its rules, and has no round of bans for map 1. */
+  const heroRoom = (status: PickBanSession["status"] = "completed") =>
+    readyState({ session: session({ kind: "hero", status }), is_complete: true, ...NAMED });
+  const mapRoom = (overrides: Partial<PickBanState> = {}) =>
+    readyState({
+      session: session({ kind: "map" }),
+      is_complete: true,
+      pool: [entry({ id: 1, item_id: 21, round: 1, status: "picked", action_index: 2 })],
+      ...overrides
+    });
+
+  beforeEach(() => {
+    getAllHeroes.mockResolvedValue({ results: HERO_CATALOG });
+  });
+
+  it("names them at the readiness gate, as a list that can still change", async () => {
+    mockStates(unavailableState("not_ready"), { ...unavailableState("not_ready"), ...NAMED });
+    await render();
+
+    for (const own of ["Tank A", "Support A", ROOM.playable.draft]) expect(block()?.textContent).toContain(own);
+    expect(block()?.textContent).not.toContain("Tank B");
+  });
+
+  it("keeps them beside the map veto, which no hero bans follow", async () => {
+    mockStates(
+      mapRoom({ is_complete: false, sequence: [step({ index: 0 })], pool: [entry({ id: 1, item_id: 21, round: 1 })] }),
+      heroRoom()
+    );
+    await render();
+
+    expect(block()?.textContent).toContain("Tank A");
+    expect(block()?.textContent).not.toContain(ROOM.playable.draft);
+    expect(document.body.textContent).toContain(ROOM.phase.report);
+    expect(document.body.textContent).not.toContain(ROOM.phase.hero);
+  });
+
+  it("asks for the result as soon as the map is picked", async () => {
+    mockStates(mapRoom(), heroRoom());
+    await render();
+
+    expect(document.body.textContent).toContain(ROOM.mapResult.report);
+    expect(block()?.textContent).toContain("Support A");
+  });
+
+  it("offers to take back no ban of the map before", async () => {
+    getMyRole.mockResolvedValue({ encounter_team_id: HOME, slot: 1 });
+    mockStates(
+      mapRoom({
+        viewer_team_id: HOME,
+        pool: [1, 2].map((round) => entry({ id: round, item_id: 20 + round, round, status: "picked", action_index: round })),
+        games: [confirmed(1, 21, 2, 1)]
+      }),
+      {
+        ...heroRoom(),
+        viewer_team_id: HOME,
+        playable: [{ round: 2, item_ids: [201], bans: false }],
+        ...acts([{ side: "home", itemId: 101 }]),
+        undo: { requested_by_team_id: null, step_index: 0, item_ids: [101], action: "ban", encounter_team_id: HOME }
+      }
+    );
+    await render();
+
+    expect(block()?.textContent).toContain("Tank A");
+    expect(document.body.textContent).not.toContain(ROOM.undo.ask);
+  });
+
+  it("leaves them on the map's record once the series is over", async () => {
+    getEncounter.mockResolvedValue({ ...encounter(), best_of: 1, teams: seats(1, 0) } as unknown as Encounter);
+    mockStates(mapRoom({ viewer_team_id: null, games: [confirmed(1, 21, 2, 1)] }), heroRoom());
+    await render();
+
+    const record = document.body.querySelector<HTMLElement>("[data-hero-record]");
+    expect(record?.textContent).toContain(ROOM.playable.record);
+    expect(record?.querySelectorAll('[title="Tank A"], [title="Support A"]')).toHaveLength(2);
+  });
+
+  it("drops them once an organizer cancels the hero phase", async () => {
+    mockStates(mapRoom(), heroRoom("cancelled"));
+    await render();
+
+    expect(document.body.textContent).toContain(ROOM.mapResult.report);
+    expect(block()).toBeNull();
+  });
+});
+
 describe("return navigation", () => {
   const backLink = () =>
     Array.from(document.body.querySelectorAll("a")).find((link) => link.textContent?.trim() === ROOM.back);

@@ -16,8 +16,9 @@ import {
   type HeroFormat,
   type HeroRules
 } from "@/lib/tournament/pre-game-rules";
-import type { PickBanPreset, PickBanRuleset } from "@/types/tournament.types";
+import type { PickBanPreset, PickBanRound, PickBanRuleset } from "@/types/tournament.types";
 
+import { FirstMapRows } from "./FirstMapRows";
 import type { CatalogueItem } from "./ItemToggles";
 import { ItemsDialog } from "./ItemsDialog";
 import {
@@ -31,6 +32,7 @@ import {
 } from "./rule-fields";
 import { OwnOrderEditor } from "./rules/OwnOrderEditor";
 import { useRulesetValidation } from "./rules/useRulesetValidation";
+import type { TournamentRounds } from "./useTournamentRounds";
 
 /** Bans per team worth a button: more in turns than this and the phase outlasts the map. */
 const MAX_TURN_BANS = 3;
@@ -41,6 +43,8 @@ export function HeroRulesSection({
   discipline,
   scope,
   rules,
+  rounds,
+  layout,
   follow,
   presets,
   catalogue,
@@ -51,6 +55,9 @@ export function HeroRulesSection({
   discipline: string;
   scope: string;
   rules: HeroRules | null;
+  /** The rounds that play by them. */
+  rounds: readonly PickBanRound[];
+  layout: TournamentRounds;
   follow: { own: boolean; onReset: () => void } | null;
   presets: readonly PickBanPreset[];
   catalogue: readonly CatalogueItem[];
@@ -76,6 +83,7 @@ export function HeroRulesSection({
     } else
       onChange({
         ...startHeroRules(card, presets, teamSize),
+        firstMap: rules?.firstMap ?? null,
         items: rules?.items?.length ? rules.items : null
       });
   }
@@ -161,10 +169,20 @@ export function HeroRulesSection({
           onChange={(freshBans) => onChange({ ...rules, freshBans })}
         />
       ) : null}
+      {rules != null && rules.format !== "own" && rules.format !== "none" ? (
+        <FirstMapRows
+          value={rules.firstMap}
+          rounds={rounds}
+          layout={layout}
+          catalogue={catalogue}
+          onChange={(firstMap) => onChange({ ...rules, firstMap })}
+        />
+      ) : null}
       {rules != null && (inTurns || rules.format === "own") ? (
         <OpenerRow
           label={t("opener")}
           value={rules.opener}
+          firstMap={rules.format === "own" || rules.firstMap?.from !== null}
           onChange={(opener) => onChange({ ...rules, opener })}
         />
       ) : null}
@@ -243,7 +261,7 @@ function OwnHeroOrder({
   );
 }
 
-/** Which heroes take part at all: everyone unless the organizer leaves some out. */
+/** Which heroes can be banned: everyone unless the organizer leaves some out. */
 function HeroPoolRow({
   items,
   catalogue,

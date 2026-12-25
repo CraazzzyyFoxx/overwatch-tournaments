@@ -48,6 +48,8 @@ interface PregameMapResultProps {
    * before the lobby is set up, like the bans.
    */
   sides?: React.ReactNode;
+  /** The only heroes this map is played with, when the rules name them: the lobby is set up by them, like the bans. */
+  playable?: React.ReactNode;
   /**
    * The hero session's undo affordance, rendered under the bans (or the sides)
    * it would take back. Supplied as a node because the consent flow needs the
@@ -90,6 +92,7 @@ export function PregameMapResult({
   heroBoard,
   metadata,
   sides,
+  playable,
   heroUndo,
   invalidateKeys,
   mapChoices,
@@ -128,7 +131,7 @@ export function PregameMapResult({
           two: claim.results.find((line) => line.encounter_team_id === seatTwo?.id)?.score ?? 0
         };
 
-  const setup = hasBoard || sides != null;
+  const setup = hasBoard || sides != null || playable != null;
 
   return (
     <>
@@ -142,6 +145,7 @@ export function PregameMapResult({
           <Card>
             <CardContent className="flex flex-col gap-6 pt-6">
               {sides}
+              {playable}
               {hasBoard ? (
                 <PregameCharacterBans
                   encounterId={encounterId}

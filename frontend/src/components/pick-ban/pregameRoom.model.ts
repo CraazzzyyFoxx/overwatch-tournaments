@@ -22,6 +22,7 @@ import type {
   PickBanEntry,
   PickBanGame,
   PickBanKind,
+  PickBanPlayableHeroes,
   PickBanState
 } from "@/types/tournament.types";
 
@@ -67,6 +68,15 @@ export interface PregameLoopState {
   phases: Exclude<PregamePhase, "done">[];
   /** Which map of the series the room is on. */
   round: number | null;
+}
+
+/** The only heroes map `round` is played with; null when every one is, or an organizer called the hero phase off. */
+export function playableOn(
+  heroState: PickBanState,
+  round: number | null
+): PickBanPlayableHeroes | null {
+  if (heroState.session?.status === "cancelled") return null;
+  return heroState.playable?.find((limit) => limit.round === round) ?? null;
 }
 
 /**
@@ -137,6 +147,8 @@ export function derivePregameLoop(
   const heroRound = highestPoolRound(heroState.pool);
   const heroPhaseOpen =
     heroApplies &&
+    // Nobody bans on this map, so there is no round of bans to wait for either.
+    playableOn(heroState, pendingRound)?.bans !== false &&
     !(
       heroState.session != null &&
       heroState.is_complete &&
@@ -169,6 +181,13 @@ export function derivePregameLoop(
       : pendingMap != null || awaitingFreeplayReport
         ? "report"
         : "done";
+  // During the map phase that is the round being vetoed (one past the settled
+  // ones); afterwards it is the round whose map is waiting to be played. A
+  // finished series has no next round: it stays on the last map played.
+  const round =
+    pendingRound ??
+    freeplayRound ??
+    (mapApplies ? (phase === "done" ? seriesMaps.length || null : seriesMaps.length + 1) : null);
 
   return {
     teams,
@@ -190,16 +209,12 @@ export function derivePregameLoop(
     phase,
     phases: [
       ...(mapApplies ? (["map"] as const) : []),
-      ...(heroApplies ? [CHARACTER_PICK_BAN_KIND] : []),
+      ...(heroApplies && playableOn(heroState, round)?.bans !== false
+        ? [CHARACTER_PICK_BAN_KIND]
+        : []),
       ...(mapApplies || awaitingFreeplayReport || phase === "report" ? (["report"] as const) : [])
     ],
-    // During the map phase that is the round being vetoed (one past the settled
-    // ones); afterwards it is the round whose map is waiting to be played. A
-    // finished series has no next round: it stays on the last map played.
-    round:
-      pendingRound ??
-      freeplayRound ??
-      (mapApplies ? (phase === "done" ? seriesMaps.length || null : seriesMaps.length + 1) : null)
+    round
   };
 }
 

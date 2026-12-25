@@ -312,6 +312,18 @@ def test_a_map_only_room_and_a_closed_kind():
     assert closed["hero"]["is_complete"] is True
 
 
+def test_a_map_on_named_heroes_goes_without_bans_and_the_next_ones_ban():
+    bans = phase(step("ban", "first"), step("ban", "second"))
+    heroes = config(HERO, POOL, ruleset(phase(when=FIRST_MAP) | {"playable": [101, 114]}, bans), items=HEROES)
+    limited = [{"round": 1, "item_ids": [101, 114], "bans": False}]
+    before = trial(loser_picks(), heroes, moves=[])["hero"]
+    assert (before["session"], before["reason"], before["playable"]) == (None, "waiting_map", limited)
+
+    state = trial(loser_picks(), heroes, winners=[1, 2, 1])
+    assert (len(played(state["map"])), sorted(openers(state["hero"]))) == (3, [2, 3])
+    assert state["hero"]["playable"] == limited
+
+
 def test_a_lol_series_hands_out_sides_before_each_game():
     rules = pbr.presets_for("lol")[0]
     heroes = config(HERO, POOL, rules.ruleset.to_json(), items=HEROES, rotation=FirstBanRotation.RESULT_LOSER_FIRST)

@@ -101,7 +101,9 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
     hero: POLL_MS + Math.floor(Math.random() * POLL_JITTER_MS)
   }));
   const refetchInterval = (state: PickBanState | null | undefined, interval: number) => {
-    if (state?.session == null || state.is_complete) return false;
+    // The captains read the first map's heroes before the room opens, and no signal says the organizer changed them.
+    if (state?.session == null) return state?.playable?.length ? PAUSED_FALLBACK_MS : false;
+    if (state.is_complete) return false;
     if (state.session.paused_at != null) {
       return realtimeReady ? false : PAUSED_FALLBACK_MS + interval - POLL_MS;
     }

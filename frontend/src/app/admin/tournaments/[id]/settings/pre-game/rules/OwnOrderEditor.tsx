@@ -36,6 +36,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { SortableGrip, useSortableRow } from "@/components/kit/SortableRows";
 import { SIDE_TEXT } from "@/components/match/EncounterAtoms";
+import { CHARACTER_PICK_BAN_KIND } from "@/components/pick-ban/pick-ban-model";
 import { useSideLabel } from "@/components/pick-ban/useSideLabel";
 import { cn } from "@/lib/utils";
 import { notify } from "@/lib/notify";
@@ -63,6 +64,7 @@ import type {
   PickBanRulesIssue
 } from "@/types/tournament.types";
 import type { CatalogueItem } from "../ItemToggles";
+import { ItemsDialog } from "../ItemsDialog";
 import { ConditionField } from "./ConditionField";
 import { describeCondition } from "./describeCondition";
 import { IssueList } from "./IssueList";
@@ -322,7 +324,7 @@ function Lane({
   }
 >) {
   const t = useTranslations("pickBan.rules");
-  const [editing, setEditing] = useState<"when" | "pool_filter" | null>(null);
+  const [editing, setEditing] = useState<"when" | "pool_filter" | "playable" | null>(null);
   const { setNodeRef, isOver } = useDroppable({
     id: `lane:${lane.id}`,
     disabled: disabled || !!lane.generator
@@ -374,6 +376,15 @@ function Lane({
               {describeCondition(lane.pool_filter, t, "pool", kind, catalogue)}
             </p>
           )}
+          {lane.playable != null && (
+            <p className="break-words text-caption text-muted-foreground">
+              {t("lane.playableOnly", {
+                heroes: lane.playable
+                  .map((id) => catalogue.find((item) => item.id === id)?.name ?? `#${id}`)
+                  .join(", ")
+              })}
+            </p>
+          )}
         </div>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -386,8 +397,21 @@ function Lane({
               {t("lane.when")}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={disabled} onSelect={() => setEditing("pool_filter")}>
-              {t("lane.pool")}
+              {t(`lane.pool.${kind}`)}
             </DropdownMenuItem>
+            {kind === CHARACTER_PICK_BAN_KIND && (
+              <DropdownMenuItem disabled={disabled} onSelect={() => setEditing("playable")}>
+                {t("lane.playable")}
+              </DropdownMenuItem>
+            )}
+            {lane.playable != null && (
+              <DropdownMenuItem
+                disabled={disabled}
+                onSelect={() => onChange(updatePhase(ruleset, lane.id, { playable: undefined }))}
+              >
+                {t("lane.playableAll")}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem
               disabled={disabled || index === 0}
               onSelect={() => onChange(movePhase(ruleset, lane.id, -1))}
@@ -415,10 +439,21 @@ function Lane({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {editing && (
+      {editing === "playable" && (
+        <ItemsDialog
+          kind={kind}
+          items={catalogue}
+          chosen={lane.playable ?? []}
+          title={t("lane.playable")}
+          description={t("lane.playableHint")}
+          onApply={(playable) => onChange(updatePhase(ruleset, lane.id, { playable }))}
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {editing && editing !== "playable" && (
         <ConditionField
-          label={t(editing === "when" ? "lane.when" : "lane.pool")}
-          description={t(editing === "when" ? "lane.whenHint" : "lane.poolHint")}
+          label={t(editing === "when" ? "lane.when" : `lane.pool.${kind}`)}
+          description={t(editing === "when" ? "lane.whenHint" : `lane.poolHint.${kind}`)}
           kind={kind}
           catalogue={catalogue}
           catalog={catalog}
