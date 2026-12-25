@@ -271,18 +271,6 @@ def _normalize_team_names(raw: Mapping[str, Any]) -> dict[str, str | None]:
     return out
 
 
-def _apply_balance_result(roster: Sequence[models.CustomGamePlayer], result: Any) -> None:
-    """Bench only the overflow rows explicitly returned by the solver."""
-    variants = result.get("variants") if isinstance(result, dict) else None
-    if not isinstance(variants, list) or not variants or not isinstance(variants[0], dict):
-        return
-    by_uuid = {str(row.workspace_member_id): row for row in roster}
-    for uuid in variants[0].get("benched") or []:
-        row = by_uuid.get(str(uuid))
-        if row is not None:
-            row.participation = MixParticipation.BENCHED
-
-
 def _lobby_players(result: Mapping[str, Any]) -> Mapping[str, Any]:
     """The ``players`` map of a stored ``lobby_document``: each seat's uuid resolves here."""
     players = result.get("players")
@@ -2376,7 +2364,8 @@ class CustomGameService:
 
         ``scope="lobby"``: the non-benched pool minus whoever the other lobbies
         are already playing goes to the solver and lands in this lobby's
-        document. ``scope="all"`` exists
+        document. Whoever does not fit stays in the pool and waits: the next
+        balance seats those who sat out longest first. ``scope="all"`` exists
         only for a mix running two lobbies or more: the pool is first cut into
         that many equally strong parts (``domain.mix_lobby_split``), then each
         part is solved by the same engine.
@@ -2411,11 +2400,6 @@ class CustomGameService:
             if not candidates:
                 raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="empty_lineup")
             await self._solve_lobby(session, game, lobby, candidates)
-            # Benching the overflow is the one-lobby answer. With more lobbies the
-            # players left out WAIT for the next one, and a
-            # BENCHED row would drop out of its candidate pool too.
-            if game.lobby_count < 2:
-                _apply_balance_result(roster, lobby.balance_result_json)
         game.status = MixStatus.BALANCED
         await session.flush()
         return game

@@ -1900,10 +1900,10 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual(roster[0].participation, MixParticipation.POOL)
         self.assertEqual(roster[1].participation, MixParticipation.BENCHED)
 
-    async def test_balance_benches_players_left_out_of_the_result(self) -> None:
-        """A player the solver could not seat (an uneven leftover, or a
-        structural gap) is switched off the same way a manual bench would be,
-        so the lineup reflects the result immediately."""
+    async def test_balance_keeps_players_without_a_seat_in_the_pool(self) -> None:
+        """A player the solver could not seat waits for the next balance: the
+        host's own choice of who plays is not touched, and the next run is fed
+        them again."""
         game = _game()
         roster = [_roster_row(1, 7, 0), _roster_row(2, 8, 1), _roster_row(3, 9, 2)]
         self.games.get.return_value = game
@@ -1915,11 +1915,10 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         }
 
         await self.service.balance(self.session, workspace_id=1, custom_game_id=11, actor_user_id=9)
+        self.assertEqual({row.participation for row in roster}, {MixParticipation.POOL})
 
-        # Only the solver's own overflow list benches a row.
-        self.assertNotEqual(roster[0].participation, MixParticipation.BENCHED)
-        self.assertNotEqual(roster[1].participation, MixParticipation.BENCHED)
-        self.assertEqual(roster[2].participation, MixParticipation.BENCHED)
+        await self.service.balance(self.session, workspace_id=1, custom_game_id=11, actor_user_id=9)
+        self.assertEqual(sorted(self.run_balance.await_args.args[0]["players"]), ["7", "8", "9"])
 
     async def test_balance_all_benched_422(self) -> None:
         self.games.get.return_value = _game()
