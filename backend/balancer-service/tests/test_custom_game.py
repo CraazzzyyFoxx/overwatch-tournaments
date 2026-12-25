@@ -3164,6 +3164,8 @@ class CustomGameServiceTests(IsolatedAsyncioTestCase):
         self.assertEqual(options["general"], [{"id": "1", "name": "General", "missing_permissions": None}])
         self.assertEqual(options["team"], [{"id": "2", "name": "Team A1", "missing_permissions": ["move_members"]}])
         self.assertIsNone(options["error"])
+        # Discord may take half a minute to answer; the mix's other writes must not queue behind it.
+        self.assertFalse(self.games.get.await_args.kwargs["for_update"])
 
     async def test_voice_options_without_a_category_asks_discord_nothing(self) -> None:
         self.games.get.return_value = _game()

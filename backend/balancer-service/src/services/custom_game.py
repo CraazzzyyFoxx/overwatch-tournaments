@@ -642,10 +642,12 @@ class CustomGameService:
         custom_game_id: int,
         actor_user_id: int,
         actor_is_superuser: bool = False,
+        lock: bool = True,
     ) -> models.CustomGame:
         # Locked, and re-read: the host writes of one mix run one at a time -- two Starts of one lobby, a Start
         # against a Close or a lineup write -- so each reads the lobbies as the write before it committed them.
-        game = await self.games.get(session, custom_game_id, for_update=True)
+        # ``lock=False`` for what writes nothing here and waits for Discord: a silent bot must not stall the mix.
+        game = await self.games.get(session, custom_game_id, for_update=lock)
         if game is None or game.workspace_id != workspace_id:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Custom game not found")
         # A superuser manages every mix as if a co-host. The flag comes from the
@@ -2675,6 +2677,7 @@ class CustomGameService:
             custom_game_id=custom_game_id,
             actor_user_id=actor_user_id,
             actor_is_superuser=actor_is_superuser,
+            lock=False,
         )
         voice = await self.voice_config(session, workspace_id)
         out: dict[str, Any] = {
@@ -2744,6 +2747,7 @@ class CustomGameService:
             custom_game_id=custom_game_id,
             actor_user_id=actor_user_id,
             actor_is_superuser=actor_is_superuser,
+            lock=False,
         )
         config = await self.voice_config(session, workspace_id)
         if config.guild_id is None or config.category_id is None:
