@@ -125,10 +125,14 @@ class NotificationDeliveryService:
         # Keep this key format: a broadcast already claimed under it is not
         # posted a second time.
         dedupe_key = f"{event.kind}:{event.dedupe_key}"
+        subject = f"broadcast:{dedupe_key}"
+        # The claim is unique per channel; the event is posted once even when the workspace has changed its channel.
+        if await discord_messages.repository.for_subject(session, subject, slot="channel"):
+            return "duplicate"
 
         command = await discord_messages.send_command(
             session,
-            subject=f"broadcast:{dedupe_key}",
+            subject=subject,
             slot="channel",
             kind=event.kind,
             workspace_id=event.workspace_id,

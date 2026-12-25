@@ -1,6 +1,6 @@
 """Lifecycle facts a competitor is waiting to hear: registration opened, the
-check-in started, their next match is ready to play, predictions opened and
-what a prediction earned.
+check-in started, their next match is ready to play, predictions opened, what a
+prediction earned and who won.
 
 Called inline from the mutations that produce those facts (``FlowNodeService.transition`` into a registration node's
 ``open`` / ``check_in``, a completed formation, the finish, encounter
@@ -28,7 +28,7 @@ tick (``reminders.py``) that detects the window crossing itself.
 from __future__ import annotations
 
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, NamedTuple
 
 import sqlalchemy as sa
@@ -37,11 +37,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums, tournament_state
+from shared.core.chrono import chrono_sort_key
 from shared.domain.bracket_roles import third_place_condition
 from shared.domain.pick_ban_config import has_pool
+from shared.repository import TournamentRecalculationStateRepository
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services.notifications import PersonalNotification, broadcast, notify, notify_users
 from src.services.bracket.advancement import AdvanceOutcome, advance_after_result
+from src.services.notifications.finished import finished_post_reader
 from src.services.prediction import prediction_service
 from src.services.registration.windows import is_check_in_open_for, is_sign_up_open_for, node_config, windows_service
 from src.services.tournament.events import registration_node_label
@@ -67,6 +70,10 @@ __all__ = (
     "after_encounter_teams_changed",
     "lifecycle_notifier",
 )
+
+
+#: How long after its end a tournament's finish is still news: organizers correct old tournaments months later.
+_FINISH_NEWS_WINDOW = timedelta(days=14)
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -98,8 +105,10 @@ class LifecycleNotifier:
         self,
         *,
         recipient_repo: NotificationRecipientRepository = NotificationRecipientRepository(),
+        recalculation_repo: TournamentRecalculationStateRepository = TournamentRecalculationStateRepository(),
     ) -> None:
         self.recipient_repo = recipient_repo
+        self.recalculation_repo = recalculation_repo
 
     async def on_node_entered(
         self, session: AsyncSession, tournament: models.Tournament, node: models.FlowNode
@@ -215,8 +224,8 @@ class LifecycleNotifier:
         )
 
     async def on_results_written(self, session: AsyncSession, tournament: models.Tournament) -> None:
-        """Tell everybody who predicted what it earned. Called after every write of the final places, because the
-        places may follow the finish; the key keeps it to one notification."""
+        """Tell everybody who predicted what it earned, and the channel who won. Called after every write of the final
+        places, because the places may follow the finish; the key keeps each to one."""
         if tournament.is_hidden:
             return
         settled = await prediction_service.settled(session, tournament.id)
@@ -239,6 +248,39 @@ class LifecycleNotifier:
                 for row in settled
             ],
         )
+        await self.post_finished(session, tournament)
+
+    async def post_finished(
+        self, session: AsyncSession, tournament: models.Tournament, *, settled_generation: int = 0
+    ) -> None:
+        """Post who won, unless the standings are about to change: the standings job calls this again when it is done,
+        with the generation it computed. Never fails the caller; delivery drops a repeat."""
+        _start, ended, _id = chrono_sort_key(tournament)
+        if (
+            not tournament.is_finished
+            or tournament.is_hidden
+            or not tournament.discord_broadcasts_enabled
+            or ended < datetime.now(UTC) - _FINISH_NEWS_WINDOW
+        ):
+            return
+        tournament_id = tournament.id
+        try:
+            async with session.begin_nested():
+                if await self.recalculation_repo.is_outstanding(
+                    session, tournament_id, settled_generation=settled_generation
+                ):
+                    return
+                payload = await finished_post_reader.payload(session, tournament)
+                if payload is not None:
+                    await broadcast(
+                        session,
+                        kind="tournament.finished",
+                        payload=payload,
+                        workspace_id=tournament.workspace_id,
+                        dedupe_key=f"tournament:{tournament_id}",
+                    )
+        except Exception:
+            logger.exception("tournament.finished post failed", tournament_id=tournament_id)
 
     async def on_encounter_changed(
         self,

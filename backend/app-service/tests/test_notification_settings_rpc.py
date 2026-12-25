@@ -668,12 +668,18 @@ class WorkspaceNotificationConfigRpcTests(_SettingsCase):
                 "discord_channel_id": None,
                 "discord_channels": {},
                 "locale": "ru",
-                "broadcast_kinds": ["registration.opened", "check_in.opened", "predictions.opened"],
+                "broadcast_kinds": [
+                    "registration.opened",
+                    "check_in.opened",
+                    "predictions.opened",
+                    "tournament.finished",
+                ],
                 "broadcastable_kinds": [
                     "check_in.opened",
                     "encounter.scheduled",
                     "predictions.opened",
                     "registration.opened",
+                    "tournament.finished",
                 ],
             },
         )

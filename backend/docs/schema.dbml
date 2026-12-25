@@ -1908,7 +1908,7 @@ Table notification_workspace_config {
   discord_channel_id bigint
   discord_channels jsonb [not null, default: `'{}'`]
   locale VARCHAR(2) [not null, default: `'ru'`]
-  broadcast_kinds jsonb [not null, default: `'["registration.opened", "check_in.opened", "predictions.opened"]'`]
+  broadcast_kinds jsonb [not null, default: `'["registration.opened", "check_in.opened", "predictions.opened", "tournament.finished"]'`]
   updated_at timestamptz [not null, default: `now()`]
 }
 

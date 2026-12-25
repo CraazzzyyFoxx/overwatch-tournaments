@@ -13710,6 +13710,7 @@
         "checkInOpened": "Check-in opened",
         "encounterScheduled": "Match scheduled",
         "predictionsOpened": "Predictions opened",
+        "tournamentFinished": "Tournament finished",
         "activeHelp": "Active (offered in pickers and reports)"
       }
     },

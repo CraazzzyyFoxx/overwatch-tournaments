@@ -13710,6 +13710,7 @@
         "checkInOpened": "Чек-ин открыт",
         "encounterScheduled": "Матч запланирован",
         "predictionsOpened": "Приём прогнозов открыт",
+        "tournamentFinished": "Турнир завершён",
         "activeHelp": "Активна (доступна в списках выбора и отчётах)"
       }
     },
