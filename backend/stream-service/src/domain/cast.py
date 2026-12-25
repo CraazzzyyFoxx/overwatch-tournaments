@@ -11,12 +11,20 @@ from typing import Any
 
 from shared.models.stream.cast import CastState
 
-__all__ = ("changed_columns", "public_picks")
+__all__ = ("CASTER_WAIT", "changed_columns", "public_picks")
+
+#: How long the teams of a picked match are asked to wait for the caster, once he is free to come.
+CASTER_WAIT = timedelta(minutes=10)
 
 
 def _fresh_match() -> dict[str, Any]:
     # Not the break: the caster finishes a match and puts the next one on air while its timer is still on screen.
     return {"marks": {}, "swapped": False}
+
+
+def _waited_for(on_air: int | None, upcoming: int | None) -> tuple[int | None, int | None]:
+    """The pick whose teams the caster can join now: while one is on air, he is not late for the next."""
+    return (on_air, None if on_air is not None else upcoming)
 
 
 def changed_columns(state: CastState, change: Mapping[str, Any], *, now: datetime) -> dict[str, Any]:
@@ -40,6 +48,19 @@ def changed_columns(state: CastState, change: Mapping[str, Any], *, now: datetim
         columns |= {"encounter_id": change["encounter_id"], **_fresh_match()}
         if columns.get("next_encounter_id", state.next_encounter_id) == change["encounter_id"]:
             columns["next_encounter_id"] = None
+    on_air = columns.get("encounter_id", state.encounter_id)
+    upcoming = columns.get("next_encounter_id", state.next_encounter_id)
+    if (on_air, upcoming) != (state.encounter_id, state.next_encounter_id):
+        # An answer goes on air with its match, and is forgotten once the match is not picked any more.
+        answers = {state.next_encounter_id: state.next_lobby, state.encounter_id: state.lobby, None: None}
+        columns |= {"lobby": answers.get(on_air), "next_lobby": answers.get(upcoming)}
+        waited_for = _waited_for(on_air, upcoming)
+        if waited_for != _waited_for(state.encounter_id, state.next_encounter_id):
+            columns["wait_until"] = None if waited_for == (None, None) else now + CASTER_WAIT
+    if answer := change.get("lobby"):
+        columns["lobby" if answer["encounter_id"] == on_air else "next_lobby"] = answer["state"]
+    if "invite_tag" in change:
+        columns["invite_tag"] = change["invite_tag"]
     if "scene" in change:
         columns["scene"] = change["scene"]
         columns["scene_at"] = now if change["scene"] else None
@@ -68,7 +89,16 @@ def public_picks(state: CastState, *, tournament_public: bool) -> dict[str, Any]
     column by itself (``ON DELETE SET NULL``) and leaves the marks behind.
     """
     if not tournament_public:
-        return {"tournament_id": None, "encounter_id": None, "next_encounter_id": None, "swapped": False, "marks": []}
+        return {
+            "tournament_id": None,
+            "encounter_id": None,
+            "next_encounter_id": None,
+            "swapped": False,
+            "marks": [],
+            "lobby": None,
+            "next_lobby": None,
+            "wait_until": None,
+        }
     marks = state.marks if state.encounter_id is not None else {}
     return {
         "tournament_id": state.tournament_id,
@@ -79,4 +109,7 @@ def public_picks(state: CastState, *, tournament_public: bool) -> dict[str, Any]
             {"position": int(position), "team_id": team_id}
             for position, team_id in sorted(marks.items(), key=lambda item: int(item[0]))
         ],
+        "lobby": state.lobby,
+        "next_lobby": state.next_lobby,
+        "wait_until": state.wait_until,
     }

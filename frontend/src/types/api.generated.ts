@@ -3565,7 +3565,7 @@ export interface paths {
         };
         /**
          * Get a community's broadcast
-         * @description Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster scored and the style. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.
+         * @description Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster scored and the style. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.
          *
          *     RPC subject: `rpc.stream.cast_state`
          */
@@ -12759,7 +12759,7 @@ export interface paths {
         };
         /**
          * Get the caster's panel
-         * @description Permission: workspace `cast.control`. The public broadcast state plus the last OBS report; `obs` is null when no scene page has reported for 60 seconds.
+         * @description Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, and the last OBS report; `obs` is null when no scene page has reported for 60 seconds.
          *
          *     RPC subject: `rpc.stream.cast_control`
          */
@@ -12771,11 +12771,33 @@ export interface paths {
         head?: never;
         /**
          * Control the broadcast
-         * @description Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result.
+         * @description Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag.
          *
          *     RPC subject: `rpc.stream.cast_update`
          */
         patch: operations["patch__api_v1_streams_cast__workspace_id__control"];
+        trace?: never;
+    };
+    "/api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get whom to invite to the lobby
+         * @description Permission: a signed-in player of either team of the match (403 for anyone else). The BattleTag, or whatever the caster typed instead, that the teams invite to their game lobby; null when he has not said. 404 when the community's broadcast neither shows this match nor shows it next.
+         *
+         *     RPC subject: `rpc.stream.cast_invite`
+         */
+        get: operations["get__api_v1_streams_cast__workspace_id__matches__encounter_id__invite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/streams/cast/{workspace_id}/styles": {
@@ -20775,10 +20797,14 @@ export interface components {
         "stream.CastStateRead": {
             /** Encounter Id */
             encounter_id: number | null;
+            /** Lobby */
+            lobby: StreamCastStateReadLobbyAnyOf0 | null;
             /** Marks */
             marks: components["schemas"]["stream.CastMark"][];
             /** Next Encounter Id */
             next_encounter_id: number | null;
+            /** Next Lobby */
+            next_lobby: StreamCastStateReadNext_lobbyAnyOf0 | null;
             /** Pause Until */
             pause_until: string | null;
             /** Revision */
@@ -20802,6 +20828,8 @@ export interface components {
             swapped: boolean;
             /** Tournament Id */
             tournament_id: number | null;
+            /** Wait Until */
+            wait_until: string | null;
             /** Workspace Id */
             workspace_id: number;
         };
@@ -29668,8 +29696,25 @@ export interface components {
          * @description The caster's panel: the public state plus what OBS last reported.
          */
         "stream.CastControlRead": {
+            /** Invite Tag */
+            invite_tag: string | null;
             obs: components["schemas"]["stream.CastObsRead"] | null;
             state: components["schemas"]["stream.CastStateRead"];
+        };
+        /**
+         * CastInviteRead
+         * @description For the players of a picked match: whom to invite to their game lobby.
+         */
+        "stream.CastInviteRead": {
+            /** Invite Tag */
+            invite_tag: string | null;
+        };
+        /** CastLobbyWrite */
+        "stream.CastLobbyWrite": {
+            /** Encounter Id */
+            encounter_id: number;
+            /** State */
+            state: StreamCastLobbyWriteStateAnyOf0 | null;
         };
         /** CastMarkWrite */
         "stream.CastMarkWrite": {
@@ -29770,6 +29815,13 @@ export interface components {
              * @default null
              */
             encounter_id: number | null;
+            /**
+             * Invite Tag
+             * @default null
+             */
+            invite_tag: string | null;
+            /** @default null */
+            lobby: components["schemas"]["stream.CastLobbyWrite"] | null;
             /** @default null */
             mark: components["schemas"]["stream.CastMarkWrite"] | null;
             /**
@@ -87102,6 +87154,85 @@ export interface operations {
             };
         };
     };
+    get__api_v1_streams_cast__workspace_id__matches__encounter_id__invite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                workspace_id: string;
+                encounter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["stream.CastInviteRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_streams_cast__workspace_id__styles: {
         parameters: {
             query?: never;
@@ -90806,6 +90937,14 @@ export enum StreamCastSponsorsLayerAlign {
     center = "center",
     right = "right"
 }
+export enum StreamCastStateReadLobbyAnyOf0 {
+    joined = "joined",
+    released = "released"
+}
+export enum StreamCastStateReadNext_lobbyAnyOf0 {
+    joined = "joined",
+    released = "released"
+}
 export enum StreamCastStateReadSceneAnyOf0 {
     match = "match",
     rosters = "rosters",
@@ -91259,6 +91398,10 @@ export enum StatsMatchImportWarningReadCode {
     fetch_failed = "fetch_failed",
     participants_dropped = "participants_dropped",
     banned_character_played = "banned_character_played"
+}
+export enum StreamCastLobbyWriteStateAnyOf0 {
+    joined = "joined",
+    released = "released"
 }
 export enum StreamCastObsReadSceneAnyOf0 {
     match = "match",

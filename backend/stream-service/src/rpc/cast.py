@@ -1,7 +1,7 @@
-"""The community's broadcast: ``rpc.stream.cast_state``, ``cast_obs``, ``cast_control`` and ``cast_update``.
+"""The community's broadcast: ``rpc.stream.cast_state``, ``cast_obs``, ``cast_control``, ``cast_update``, ``cast_invite``.
 
-Serve ``GET /api/v1/streams/cast/{workspace_id}``, ``POST …/obs``, ``GET …/control`` and ``PATCH …/control``. The
-first two are anonymous: scene pages run inside OBS, where nobody is signed in.
+Serve ``GET /api/v1/streams/cast/{workspace_id}``, ``POST …/obs``, ``GET …/control``, ``PATCH …/control`` and
+``GET …/invite``. The first two are anonymous: scene pages run inside OBS, where nobody is signed in.
 """
 
 from __future__ import annotations
@@ -15,12 +15,12 @@ from shared.models.identity.auth_user import AuthUser
 from shared.rpc.identity import ensure_workspace_permission
 from src.core import db
 from src.core.clients import realtime_redis
-from src.schemas.cast import CastControlRead, CastObsReport, CastStateRead, CastUpdate
+from src.schemas.cast import CastControlRead, CastInviteRead, CastObsReport, CastStateRead, CastUpdate
 from src.services.cast import cast_service
 
 from . import _common as c
 
-__all__ = ("cast_control", "cast_obs", "cast_state", "cast_update", "register")
+__all__ = ("cast_control", "cast_invite", "cast_obs", "cast_state", "cast_update", "register")
 
 
 def _caster(data: dict[str, Any]) -> tuple[AuthUser, int]:
@@ -48,6 +48,13 @@ async def cast_control(session: Any, redis: Redis, data: dict[str, Any]) -> Cast
 async def cast_update(session: Any, data: dict[str, Any]) -> CastStateRead:
     user, workspace_id = _caster(data)
     return await cast_service.update(session, user, workspace_id, CastUpdate.model_validate(c.payload(data)))
+
+
+async def cast_invite(session: Any, data: dict[str, Any]) -> CastInviteRead:
+    workspace_id = c.require_path_int(data, "workspace_id")
+    user = c.actor(data)
+    c.require_active(user)
+    return await cast_service.invite(session, user, workspace_id, c.require_path_int(data, "encounter_id"))
 
 
 def register(broker: Any, logger: Any) -> None:
@@ -80,3 +87,10 @@ def register(broker: Any, logger: Any) -> None:
             return await cast_update(session, data)
 
         return await c.envelope(logger, "cast_update", op, session_factory=sf)
+
+    @broker.subscriber("rpc.stream.cast_invite")
+    async def _cast_invite(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            return await cast_invite(session, data)
+
+        return await c.envelope(logger, "cast_invite", op, session_factory=sf)

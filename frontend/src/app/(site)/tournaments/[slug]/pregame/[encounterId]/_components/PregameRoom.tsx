@@ -1,6 +1,6 @@
 "use client";
 
-import { useContext, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Check, ChevronDown, FileUp, ShieldAlert, ShieldCheck, Users } from "lucide-react";
@@ -9,7 +9,6 @@ import { useQuery } from "@tanstack/react-query";
 
 import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -18,13 +17,9 @@ import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { EncounterRostersModal } from "@/components/EncounterRostersModal";
 import { MatchImport } from "@/components/pick-ban/MatchImport";
 import { LogUploadDialog } from "@/components/logs/LogUploadDialog";
-import { airStateOf, OnAirContext } from "@/hooks/cast/useTournamentCast";
 import { usePermissions } from "@/hooks/usePermissions";
 import { RETURN_TO_PARAM, safeReturnPath } from "@/lib/auth/return-to";
 import encounterService from "@/services/encounter.service";
-import { useAuthProfileStore } from "@/stores/auth-profile.store";
-import { useWorkspaceStore } from "@/stores/workspace.store";
-import type { Encounter } from "@/types/encounter.types";
 import type { PickBanKind } from "@/types/tournament.types";
 
 import { RoomChat } from "@/components/chat/RoomChat";
@@ -41,6 +36,7 @@ import { modeBeyondMap } from "@/lib/catalog/mode";
 import { PickBanUndoControl } from "@/components/pick-ban/PickBanUndoControl";
 import { PickBanSideAssignment } from "@/components/pick-ban/PickBanSideChoice";
 import { useSideLabel } from "@/components/pick-ban/useSideLabel";
+import { AirNotice } from "./AirNotice";
 import { FfaPregameRoom } from "./FfaPregameRoom";
 import { PregameAdminPanel } from "./PregameAdminPanel";
 import { PregameFinalReport } from "./PregameFinalReport";
@@ -110,40 +106,6 @@ export function PregameRoom(props: Readonly<PregameRoomProps>) {
       <PregameRoomBody key={encounterId} {...props} />
       <RoomChat room={encounterChatRoom(encounterId)} />
     </>
-  );
-}
-
-/**
- * The community's broadcast shows this match next, or now. The next one asks
- * something of both rosters, so it speaks to anyone on them; the room knows only
- * its captains by itself.
- */
-function AirNotice({ encounter, captain }: Readonly<{ encounter: Encounter; captain: boolean }>) {
-  const t = useTranslations("pickBan.room.air");
-  const air = airStateOf(useContext(OnAirContext), encounter.id);
-  const user = useAuthProfileStore((state) => state.user);
-  const community = useWorkspaceStore((state) =>
-    state.workspaces.find((item) => item.id === encounter.workspace_id)
-  );
-  if (air === null) return null;
-  const asked =
-    air === "nextOnAir" &&
-    (captain ||
-      encounter.teams.some((seat) =>
-        seat.team?.players?.some((player) =>
-          user?.linkedPlayers?.some((linked) => linked.playerId === player.user_id)
-        )
-      ));
-  return (
-    <Alert className="flex flex-wrap items-center justify-between gap-x-5 gap-y-1 bg-[color:var(--aqt-card)]">
-      <div>
-        <AlertTitle className="mb-0 font-display text-heading font-bold text-[color:var(--aqt-fg)]">
-          {t(air === "onAir" ? "onAir" : asked ? "yours" : "next")}
-        </AlertTitle>
-        {asked ? <AlertDescription>{t("wait")}</AlertDescription> : null}
-      </div>
-      {community ? <p>{t("community", { name: community.name })}</p> : null}
-    </Alert>
   );
 }
 

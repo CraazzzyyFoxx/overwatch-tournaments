@@ -75,6 +75,7 @@ func TestCastRoutes(t *testing.T) {
 		{"POST", "/obs", "rpc.stream.cast_obs", true, 204},
 		{"GET", "/control", "rpc.stream.cast_control", false, 200},
 		{"PATCH", "/control", "rpc.stream.cast_update", false, 200},
+		{"GET", "/matches/70/invite", "rpc.stream.cast_invite", false, 200},
 		{"GET", "/styles", "rpc.stream.cast_styles", false, 200},
 		{"POST", "/styles", "rpc.stream.cast_style_create", false, 201},
 		{"GET", "/styles/7", "rpc.stream.cast_style", false, 200},

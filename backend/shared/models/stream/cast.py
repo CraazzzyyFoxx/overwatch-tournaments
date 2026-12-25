@@ -20,7 +20,11 @@ class CastState(db.TimeStampIntegerMixin):
     """
 
     __tablename__ = "cast_state"
-    __table_args__ = ({"schema": "stream"},)
+    __table_args__ = (
+        CheckConstraint("lobby IN ('joined', 'released')", name="ck_stream_cast_state_lobby"),
+        CheckConstraint("next_lobby IN ('joined', 'released')", name="ck_stream_cast_state_next_lobby"),
+        {"schema": "stream"},
+    )
 
     workspace_id: Mapped[int] = mapped_column(ForeignKey("workspace.id", ondelete="CASCADE"), unique=True)
     tournament_id: Mapped[int | None] = mapped_column(
@@ -46,6 +50,14 @@ class CastState(db.TimeStampIntegerMixin):
     #: ``{"<map position>": <tournament team id>}``: maps the caster scored before the captains confirmed them.
     #: Shown only until the official result of that map exists. JSONB does not track mutation: always reassign.
     marks: Mapped[dict[str, int]] = mapped_column(JSONB(), server_default=text("'{}'::jsonb"), default=dict)
+    #: What the caster told the teams of the match on air, and those of the next one: ``joined`` (he is in their game
+    #: lobby) or ``released`` (start without him). ``None``: they wait for him.
+    lobby: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    next_lobby: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    #: When the teams stop waiting by themselves; ``src.domain.cast`` says for which match.
+    wait_until: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True), nullable=True)
+    #: Whom the teams invite to the game lobby. Only the two rosters read it: never part of the public state.
+    invite_tag: Mapped[str | None] = mapped_column(String(64), nullable=True)
     revision: Mapped[int] = mapped_column(Integer(), server_default="0", default=0)
 
 

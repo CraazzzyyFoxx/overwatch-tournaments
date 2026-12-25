@@ -55,7 +55,10 @@ export function pinCastState(state: ReceivedCastState, tournamentId: number): Re
     next_encounter_id: null,
     pause_until: null,
     swapped: false,
-    marks: NO_MARKS
+    marks: NO_MARKS,
+    lobby: null,
+    next_lobby: null,
+    wait_until: null
   };
 }
 
