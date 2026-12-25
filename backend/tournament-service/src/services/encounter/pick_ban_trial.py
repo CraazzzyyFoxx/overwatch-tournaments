@@ -56,9 +56,10 @@ from src.services.encounter.pick_ban_action import (
     serialize_target,
 )
 from src.services.encounter.pick_ban_session import (
-    pool_rotation,
+    playable_heroes,
     pool_snapshot,
     round_candidates,
+    round_rotation,
     slot_reserves_of,
     unavailable_reason_for,
 )
@@ -281,7 +282,9 @@ class _Match:
         past = self.past[kind]
         try:
             opener = engine.resolve_round_opener(
-                rotation=pool_rotation(pool),
+                rotation=round_rotation(
+                    pool, self.rulesets[kind], number, kind=kind.value, best_of=self.encounter.best_of
+                ),
                 round_number=number,
                 participants=SLOTS,
                 session_opener=SLOTS[0],
@@ -335,6 +338,7 @@ class _Match:
                     kind=kind,
                     first_team_id=SLOTS[0],
                     seed_source=VetoSeedSource.BRACKET_SLOT,
+                    ruleset_json=self.configs[kind].ruleset_json,
                     slot_reserves_json=slot_reserves_of(self.configs[kind], best_of=self.encounter.best_of),
                     status=MapVetoSessionStatus.ACTIVE,
                     awaiting_choice=False,
@@ -622,7 +626,10 @@ class _Match:
                     map_round_one_settled=False,
                 )
             )
-            state = build_unavailable_state(reason, readiness=dict(_READY))
+            playable = (
+                playable_heroes(config.ruleset_json, best_of=self.encounter.best_of) if config is not None else ()
+            )
+            state = build_unavailable_state(reason, readiness=dict(_READY), playable=playable)
         else:
             rt = self._whole(kind)
             targets = None

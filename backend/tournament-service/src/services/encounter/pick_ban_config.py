@@ -258,8 +258,9 @@ async def validate_config(
     tournament_id: int | None = None,
     complete: bool = True,
 ) -> None:
-    """The whole save gate of a config body: the pool's membership in the discipline's catalog, the ruleset against
-    the discipline's group vocabulary, and the pool's shape (its mode items do not count toward a room's demand).
+    """The whole save gate of a config body: the pool's and the rules' playable heroes' membership in the discipline's
+    catalog, the ruleset against the discipline's group vocabulary, and the pool's shape (its mode items do not count
+    toward a room's demand).
     ``tournament_id`` lets a progressive pool be sized against the series its bracket actually plays. ``complete`` is
     :func:`validate_config_payload`'s."""
     modes = await assert_pool_in_discipline(session, kind=kind, discipline=discipline, item_ids=item_ids, slots=slots)
@@ -283,6 +284,8 @@ async def validate_config(
         best_of=best_of,
         complete=complete,
     )
+    playable = [item_id for phase in pbr.parse_ruleset(ruleset).phases for item_id in phase.playable or ()]
+    await assert_pool_in_discipline(session, kind=kind, discipline=discipline, item_ids=playable, slots=())
 
 
 async def roster_slot_counts(session: AsyncSession, tournament_id: int) -> dict[str, int] | None:

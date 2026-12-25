@@ -127,6 +127,7 @@ const HERO_RULES: HeroRules = {
   roleLimit: false,
   noRepeat: true,
   freshBans: false,
+  firstMap: null,
   items: null,
   own: null
 };
@@ -348,6 +349,36 @@ describe("Maps and bans", () => {
     for (const kind of ["map", "hero"] as const) {
       expect(rowsOf(configs, kind)[0].ruleset.phases[0].steps.length).toBeGreaterThan(1);
     }
+  });
+
+  it("opens the own order of a saved format, though it writes the same rules", async () => {
+    await open(document_(SAVED));
+    await press(card(HEROES_GROUP, "Your own order"));
+    expect(card(HEROES_GROUP, "Your own order").getAttribute("aria-checked")).toBe("true");
+    expect(named("button", "Save changes")).toBeUndefined();
+  });
+
+  it("plays the first map of the longer matches with chosen heroes, and names the rounds that reaches", async () => {
+    await open(document_(SAVED));
+    await press(control("Limit heroes"));
+    const tank = [...document.querySelectorAll<HTMLElement>('[role="dialog"] button[aria-pressed]')].find((one) =>
+      one.textContent?.includes("Hero tank")
+    );
+    if (tank == null) throw new Error("no tank to choose");
+    await press(tank);
+    await press(control("Choose 1"));
+    expect(text()).toContain("Only the chosen heroes are played: 1 of 3.");
+    expect(text()).toContain("Playoffs: all rounds.");
+
+    await press(control("In all of them"));
+    await press(control("From Bo5", '[role="option"]'));
+    expect(text()).toContain("Playoffs: Final.");
+
+    const { configs } = await saved();
+    const [first, ...rest] = rowsOf(configs, "hero")[0].ruleset.phases;
+    expect(first).toMatchObject({ steps: [], playable: [101] });
+    expect(JSON.stringify(first.when)).toContain('{"type":"best_of","params":{"op":">=","value":5}}');
+    expect(rest).toEqual(heroCore(HERO_RULES).ruleset.phases);
   });
 
   it("changes one map of one round by hand", async () => {

@@ -105,6 +105,8 @@ function PregameSection({
   const banned = state.pool.filter((entry) => entry.status === "banned").length;
   const [seatOne, seatTwo] = duelSeats(teams);
   const seatName = (id: number) => teams.find((seat) => seat.id === id)?.name ?? null;
+  // Every map so far is played with the heroes the rules name: there are no bans to sum up.
+  if (session != null && state.sequence.length === 0) return null;
 
   return (
     <Card className="overflow-hidden">

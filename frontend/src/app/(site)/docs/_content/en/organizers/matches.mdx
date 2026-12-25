@@ -118,7 +118,11 @@ The settings depend on the way:
 - **A team cannot repeat its ban.** A team bans the same hero only once per match.
 - **Bans of the previous map cannot be repeated** belongs to **Against one-tricks**.
 - **Who bans first from map 2 on** and **Time per turn** work the same as for maps.
-- **Heroes.** At first all of them take part. **Change** leaves out the heroes that cannot be banned. If the game got a new hero after you saved the rules, add it here as well.
+- **First map.** At first it has bans as usual. Press **Limit heroes** and mark the heroes it is played with. The map then has no bans, and from map 2 on everything goes as you chose. **Remove** brings the bans back.
+- **In which matches** appears together with that list. Choose **In all of them** or only the longer ones, for example **From Bo3**. The rounds it reaches are written under the setting.
+- **Who can be banned.** At first everyone. **Change** leaves out the heroes that cannot be banned, but they can still be played. If the game got a new hero after you saved the rules, add it here as well.
+
+Captains and viewers see the heroes of the first map in the room: before the captains are ready, during the map veto and until the map is played. **Copy for the lobby** copies the list. The site does not check who was played, so the lobby host leaves only these heroes in the game settings.
 
 ### The maps of every round
 
@@ -159,7 +163,7 @@ The rules of a round win over the rules of its stage, and the rules of a stage w
 
 Press **Take from a past tournament** and choose one. The list holds the tournaments of the same workspace and the same game that have rules. If there are none, there is no button either.
 
-The ways, settings, maps and separate rules are copied. They replace everything on the page. Stages are matched in order: the first with the first, the second with the second. So are rounds. What has no counterpart is not copied. The list of heroes left out is not carried over, all of them take part.
+The ways, settings, maps and separate rules are copied. They replace everything on the page. Stages are matched in order: the first with the first, the second with the second. So are rounds. What has no counterpart is not copied. The list of heroes that cannot be banned is not carried over, everyone can be banned. The heroes of the first map are carried over, so check them.
 
 Check the result and press **Save changes**. Until then nothing changes in the tournament.
 
@@ -196,7 +200,7 @@ The checklist looks at the rounds of a bracket that already exists and still has
 **Save changes** saves the whole page at once. You can also save a half-filled map table and come back to it later. **Discard** drops unsaved changes. If someone else changed the rules in the meantime, the page says so. Press **Discard** to see the new rules and make your changes again.
 
 <Callout type="warning">
-Matches already started finish by the old rules: a room remembers them when it opens. But the map room and the ban room open separately. If the hero bans of a match have not opened yet, they will follow the new rules. To make an open room take the new rules, press **Reset session** in it: its picks and bans start again.
+Matches already started finish by the old rules: a room remembers them when it opens. But the map room and the ban room open separately. If the hero bans of a match have not opened yet, they will follow the new rules. A match where the heroes of any map are limited is the exception: its room remembers the bans together with the map veto. To make an open room take the new rules, press **Reset session** in it: its picks and bans start again.
 </Callout>
 
 ### Your own order
@@ -206,6 +210,7 @@ Matches already started finish by the old rules: a room remembers them when it o
 - Press a move to change who makes it, what it is and how many times. **More settings** opens the rest: a blind move, how many maps a ban lasts, the time for this move, what can be chosen.
 - The **Move** button adds a move at the end. Drag moves or shift them with **Move left** and **Move right**. **Remove move** deletes the chosen one.
 - **Different order from map 2** splits the order in two: one for map 1 and one for the rest.
+- In hero bans the **⋯** menu of an order has **Which heroes are played**. Its maps are played only with the heroes you mark, and the ban moves can stay or go. **Allow every hero** lifts the limit. **Who can be banned** only forbids banning: those heroes can still be played.
 - The **⋯** menu has **Add an order for other maps**, for the last map for example. **Copy JSON** and **Paste JSON** are there too, to carry an order over to another tournament.
 
 If the order has an error, it is written under the moves. The rules cannot be saved until you fix it.
@@ -275,7 +280,7 @@ The encounter leaves the confirmed state and stops counting toward the standings
 
 **Correct a single map.** In the encounter's pre-game room, the **Correct a result** block changes one map's score. A **Reason** is mandatory here — without it the **Save result** button stays disabled. The reason goes into the change history along with the new score.
 
-Flipping which side won a map scraps and re-opens the round that outcome had opened. If a later match has already started on the old result, the platform refuses: **A later match has already started on this result. Roll that one back first.**
+Flipping which side won a map scraps and re-opens the round that outcome had opened. If the captains have already picked or banned something in that round, the platform refuses: undo their moves or reset the session first. If a later match has already started on the old result, the platform refuses: **A later match has already started on this result. Roll that one back first.**
 
 ## A preview bracket does not accept reports
 

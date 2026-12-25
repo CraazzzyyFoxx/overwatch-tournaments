@@ -16,7 +16,10 @@ import type { PickBanKind } from "@/types/tournament.types";
 
 import { ItemToggles, type CatalogueItem } from "./ItemToggles";
 
-/** A button that opens the whole catalog to choose from; nothing changes until the choice is applied. */
+/**
+ * A button that opens the whole catalog to choose from; nothing changes until the choice is applied. Without a `label`
+ * there is no button: the dialog is open from the start, and `onClose` takes it away.
+ */
 export function ItemsDialog({
   kind,
   items,
@@ -25,33 +28,40 @@ export function ItemsDialog({
   title,
   description,
   disabled,
-  onApply
+  onApply,
+  onClose
 }: Readonly<{
   kind: PickBanKind;
   items: readonly CatalogueItem[];
   chosen: readonly number[];
   /** The button's text. */
-  label: string;
+  label?: string;
   title: string;
   description: string;
   disabled?: boolean;
   onApply: (chosen: number[]) => void;
+  onClose?: () => void;
 }>) {
   const t = useTranslations("pickBan.admin.items");
-  const [draft, setDraft] = useState<readonly number[] | null>(null);
-  const close = () => setDraft(null);
+  const [draft, setDraft] = useState<readonly number[] | null>(label == null ? chosen : null);
+  function close() {
+    setDraft(null);
+    onClose?.();
+  }
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        disabled={disabled}
-        onClick={() => setDraft(chosen)}
-      >
-        {label}
-      </Button>
+      {label == null ? null : (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled}
+          onClick={() => setDraft(chosen)}
+        >
+          {label}
+        </Button>
+      )}
       <Dialog open={draft != null} onOpenChange={(open) => (open ? undefined : close())}>
         <DialogContent variant="panel" className="max-w-3xl">
           <DialogHeader variant="panel">

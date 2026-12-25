@@ -564,6 +564,8 @@ export interface PickBanRulesetPhase {
   /** Map kind only; when set, `steps` is empty. */
   generator: PickBanGenerator | null;
   steps: PickBanRulesetStep[];
+  /** Hero kind only: the heroes the map is played with. Sent only when set; such a map may have no steps. */
+  playable?: number[];
 }
 
 export interface PickBanRuleset {
@@ -805,6 +807,15 @@ export interface PickBanUndo {
   encounter_team_id: number | null;
 }
 
+/** A map of the series only these heroes are played on. */
+export interface PickBanPlayableHeroes {
+  /** Which map of the series this is, 1-based. */
+  round: number;
+  item_ids: number[];
+  /** Whether the captains still ban on it. */
+  bans: boolean;
+}
+
 export interface PickBanState {
   session: PickBanSession | null;
   /** Set only when `session` is null — same contract as `EncounterMapPoolState.reason`. */
@@ -850,6 +861,11 @@ export interface PickBanState {
   targets: Record<string, PickBanTarget[]> | null;
   /** The discipline's side codes in the order a `side_pick` indexes them; empty when it has none. */
   sides: string[];
+  /**
+   * The maps not every hero is played on, `kind: "hero"` only. The organizer's current rules until the map veto
+   * opens, the room's own copy of them from then on.
+   */
+  playable?: PickBanPlayableHeroes[];
   dispute: PickBanDisputeState;
   /**
    * One entry per position of the series, `kind: "map"` only (a hero session
