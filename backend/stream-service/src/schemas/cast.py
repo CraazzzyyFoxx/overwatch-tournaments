@@ -6,13 +6,16 @@ The hand-written frontend mirror is ``frontend/src/types/cast.types.ts``.
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 from src.schemas.cast_style import CastSceneKey
 
 __all__ = (
     "CastControlRead",
+    "CastInviteRead",
+    "CastLobbyWrite",
     "CastMark",
     "CastMarkWrite",
     "CastObsRead",
@@ -28,6 +31,10 @@ class CastMark(BaseModel):
     position: int
     #: Tournament team id (``EncounterTeam.team_id``) of the map's winner.
     team_id: int
+
+
+#: What the caster tells the teams of a picked match: he is in their game lobby, or they start without him.
+CastLobbyState = Literal["joined", "released"]
 
 
 class CastStateRead(BaseModel):
@@ -50,6 +57,11 @@ class CastStateRead(BaseModel):
     pause_until: datetime | None
     swapped: bool
     marks: list[CastMark]
+    #: The caster's answer to the teams on air, and to the next ones; ``None``: they wait for him.
+    lobby: CastLobbyState | None
+    next_lobby: CastLobbyState | None
+    #: When they stop waiting by themselves. It counts for the match on air, and for the next one while nothing is.
+    wait_until: datetime | None
     #: The style the scenes render; ``None`` is the platform's template.
     style_id: int | None
     style_revision: int | None
@@ -82,6 +94,24 @@ class CastControlRead(BaseModel):
 
     state: CastStateRead
     obs: CastObsRead | None
+    #: Whom the teams of a picked match are told to invite.
+    invite_tag: str | None
+
+
+class CastInviteRead(BaseModel):
+    """For the players of a picked match: whom to invite to their game lobby."""
+
+    #: ``None`` when the caster has not said.
+    invite_tag: str | None
+
+
+class CastLobbyWrite(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    #: The match the caster was looking at; 409 when it is neither on air nor next by the time the press arrives.
+    encounter_id: int
+    #: ``None`` takes the answer back.
+    state: CastLobbyState | None
 
 
 class CastMarkWrite(BaseModel):
@@ -110,3 +140,10 @@ class CastUpdate(BaseModel):
     pause_minutes: int | None = Field(default=None, ge=0, le=120)
     swapped: bool | None = None
     mark: CastMarkWrite | None = None
+    #: The answer to the teams that wait for the caster.
+    lobby: CastLobbyWrite | None = None
+    #: Whom the teams invite to the game lobby. The first match picked fills it with the caster's own BattleTag.
+    invite_tag: (
+        Annotated[str, StringConstraints(strip_whitespace=True, max_length=64), AfterValidator(lambda tag: tag or None)]
+        | None
+    ) = None

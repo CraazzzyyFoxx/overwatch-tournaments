@@ -5327,9 +5327,15 @@
       "cancelledNotice": "{phase} — cancelled by the organizer.",
       "air": {
         "onAir": "This match is on air",
-        "yours": "Your match will be on air",
-        "wait": "Wait for the caster in the lobby, then start the map",
-        "next": "This match goes on air next",
+        "nextOnAir": "This match goes on air next",
+        "waiting": "Waiting for the caster, don't start the map",
+        "joined": "The caster is in the lobby, you can start",
+        "released": "Start without the caster",
+        "invite": "Invite them to the lobby: <strong>{tag}</strong>",
+        "watch": "We'll tell you here as soon as they join the lobby.",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Couldn't copy. Select the BattleTag and copy it by hand.",
         "community": "{name} broadcast"
       },
       "captain": {
@@ -16526,6 +16532,23 @@
         "cast_match_changed": "Another match is on air now. Check the score and press again.",
         "cast_tournament_hidden": "This tournament is hidden, so it can't go on air. Make it public or choose another one."
       },
+      "lobby": {
+        "title": "The teams are waiting for you in the lobby",
+        "left": "They start without you in {time}",
+        "join": "I'm in the lobby",
+        "release": "Let them start without me",
+        "joined": "The teams know you are in the lobby",
+        "released": "The teams start without you",
+        "undo": "Undo",
+        "invited": "The teams will invite {tag}",
+        "noTag": "The teams don't know whom to invite",
+        "change": "Change",
+        "changeTag": "Change whom they invite",
+        "add": "Add",
+        "addTag": "Add whom to invite",
+        "tagLabel": "BattleTag of whoever joins the lobby",
+        "save": "Save"
+      },
       "picker": {
         "tournament": "Tournament",
         "chooseTournament": "Choose a tournament",
@@ -16556,7 +16579,7 @@
           "upcoming": "The teams have been told. The match has not started",
           "waitingBoth": "The teams have been told but are not ready yet",
           "waiting": "The teams have been told. Waiting for {team} to get ready",
-          "ready": "Both teams have been told and are waiting for you in the lobby",
+          "ready": "Both teams have been told and are ready",
           "maps": "Both teams are ready and picking maps",
           "bans": "Both teams are ready, bans for map {map} are on",
           "playing": "The match is on, map {map} is being played",

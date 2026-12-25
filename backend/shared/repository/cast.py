@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core import enums
+from shared.core.social import SocialProvider
 from shared.repository.base import BaseRepository
 from shared.services.tournament.visibility import visible_tournaments_predicate
 
@@ -154,6 +155,22 @@ class CastRepository(BaseRepository[models.CastState]):
             )
         ).one_or_none()
         return None if row is None else CastPicksRow(*row)
+
+    async def battletag(self, session: AsyncSession, auth_user_id: int) -> str | None:
+        """The BattleTag linked to an account: the primary one, else a proven one."""
+        account = models.SocialAccount
+        return await session.scalar(
+            sa.select(account.username)
+            .join(models.User, models.User.id == account.user_id)
+            .where(
+                models.User.auth_user_id == auth_user_id,
+                account.provider == SocialProvider.BATTLENET,
+                # A handle typed by hand may be longer than a BattleTag can be; it must not fail the pick.
+                sa.func.length(account.username) <= models.CastState.invite_tag.type.length,
+            )
+            .order_by(account.is_primary.desc(), account.is_verified.desc(), account.id)
+            .limit(1)
+        )
 
     async def close_match(self, session: AsyncSession, workspace_id: int, *, at: datetime) -> None:
         await session.execute(

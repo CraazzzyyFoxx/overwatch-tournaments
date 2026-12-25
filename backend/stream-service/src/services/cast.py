@@ -27,7 +27,7 @@ from shared.repository.notification_recipients import NotificationRecipientRepos
 from shared.services.notifications import PersonalNotification, notify_users
 from shared.services.realtime import DomainEvent, Scope, emit
 from src.domain.cast import changed_columns, public_picks
-from src.schemas.cast import CastControlRead, CastObsRead, CastObsReport, CastStateRead, CastUpdate
+from src.schemas.cast import CastControlRead, CastInviteRead, CastObsRead, CastObsReport, CastStateRead, CastUpdate
 
 __all__ = ("OBS_REPORT_LIMIT", "OBS_REPORT_WINDOW_SECONDS", "OBS_TTL_SECONDS", "CastService", "cast_service", "obs_key")
 
@@ -60,21 +60,44 @@ class CastService:
         self._recipients = recipients
 
     async def state(self, session: AsyncSession, workspace_id: int) -> CastStateRead:
+        return await self._read(session, await self._load(session, workspace_id))
+
+    async def _load(self, session: AsyncSession, workspace_id: int) -> CastState:
         await self._require_workspace(session, workspace_id)
         state = await self._casts.get_for_workspace(session, workspace_id)
-        if state is None:
-            state = CastState(workspace_id=workspace_id, revision=0, scene_command=0, swapped=False, marks={})
-        return await self._read(session, state)
+        return state or CastState(workspace_id=workspace_id, revision=0, scene_command=0, swapped=False, marks={})
 
     async def control(self, session: AsyncSession, redis: Redis, workspace_id: int) -> CastControlRead:
         report = await redis.get(obs_key(workspace_id))
-        read = await self.state(session, workspace_id)
-        if read.revision == 0:
+        state = await self._load(session, workspace_id)
+        control = CastControlRead(
+            state=await self._read(session, state),
+            obs=None if report is None else CastObsRead.model_validate_json(report),
+            invite_tag=state.invite_tag,
+        )
+        if state.revision == 0:
             # OBS reports count only for a community with a row: opening the panel is enough to have one, or a caster
             # who sets OBS up first would read that it is not connected.
             await self._casts.lock_or_create(session, workspace_id)
             await session.commit()
-        return CastControlRead(state=read, obs=None if report is None else CastObsRead.model_validate_json(report))
+        return control
+
+    async def invite(
+        self, session: AsyncSession, user: AuthUser, workspace_id: int, encounter_id: int
+    ) -> CastInviteRead:
+        """Whom the players of a picked match invite. Nobody else reads it: a BattleTag may be hidden on a profile."""
+        state = await self._load(session, workspace_id)
+        # What anyone may see, not the row: a tournament hidden after its match was picked shows none.
+        shown = await self._read(session, state)
+        match = await self._casts.encounter(session, encounter_id)
+        if match is None or encounter_id not in (shown.encounter_id, shown.next_encounter_id):
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The broadcast does not show this match")
+        rosters = await self._recipients.team_roster_auth_user_ids(
+            session, [seat.team_id for seat in match.seats if seat.team_id is not None]
+        )
+        if not any(user.id in roster for roster in rosters.values()):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the players of the match may ask")
+        return CastInviteRead(invite_tag=state.invite_tag)
 
     async def update(
         self, session: AsyncSession, user: AuthUser, workspace_id: int, update: CastUpdate
@@ -99,6 +122,13 @@ class CastService:
         }
 
         on_air = columns.get("encounter_id", state.encounter_id)
+        upcoming = columns.get("next_encounter_id", state.next_encounter_id)
+        if (lobby := change.get("lobby")) and lobby["encounter_id"] not in (on_air, upcoming):
+            raise _refuse(
+                status.HTTP_409_CONFLICT, "cast_match_changed", "The match is no longer picked", "lobby.encounter_id"
+            )
+        if picked and state.invite_tag is None and "invite_tag" not in change:
+            columns["invite_tag"] = await self._casts.battletag(session, user.id)
         if mark := change.get("mark"):
             if mark["encounter_id"] != on_air:
                 raise _refuse(

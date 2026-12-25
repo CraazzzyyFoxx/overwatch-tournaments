@@ -312,6 +312,62 @@ class CastDbTest(IsolatedAsyncioTestCase):
         foreign = await self._tournament("foreign", workspace_id=elsewhere.id)
         await self._refused(404, tournament_id=foreign.id)
 
+    async def test_the_caster_answers_the_teams_of_a_picked_match_only(self) -> None:
+        await self._patch(tournament_id=self.cup.id, encounter_id=self.first.id, next_encounter_id=self.second.id)
+        await self._patch(lobby={"encounter_id": self.first.id, "state": "joined"})
+        both = await self._patch(lobby={"encounter_id": self.second.id, "state": "released"})
+        self.assertEqual((both.lobby, both.next_lobby), ("joined", "released"))
+
+        await self._patch(encounter_id=self.second.id)
+        late = {"encounter_id": self.first.id, "state": "joined"}
+        await self._refused(409, "cast_match_changed", lobby=late)
+        public = await self._public()
+        self.assertEqual((public.lobby, public.next_lobby), ("released", None))
+
+    async def test_only_the_players_of_the_match_read_whom_to_invite(self) -> None:
+        player = models.User(name=f"caster-{self.tag}", auth_user_id=self.caster.id)
+        await self._add(player)
+        await self._add(
+            models.SocialAccount(user_id=player.id, provider="battlenet", username="Old#1"),
+            models.SocialAccount(user_id=player.id, provider="battlenet", username="Caster#2130", is_verified=True),
+            # Typed by hand on the profile, longer than any BattleTag: it must not fail the first pick.
+            models.SocialAccount(user_id=player.id, provider="battlenet", username="x" * 200, is_primary=True),
+        )
+        state = await self._patch(tournament_id=self.cup.id, next_encounter_id=self.first.id)
+        self.assertNotIn("Caster#2130", state.model_dump_json())
+        self.assertNotIn("Caster#2130", str(self.emitted[-1][1].payload))
+        self.assertEqual((await rpc.cast_control(self.session, self.redis, self._request())).invite_tag, "Caster#2130")
+
+        # What he typed himself is never replaced by the account's own tag.
+        await self._patch(invite_tag="  Observer#77 ")
+        await self._patch(encounter_id=self.first.id)
+
+        async def ask(auth_user_id: int, encounter_id: int) -> Any:
+            data = {
+                "workspace_id": str(self.ws.id),
+                "encounter_id": str(encounter_id),
+                "identity": {"user_id": auth_user_id},
+            }
+            return await rpc.cast_invite(self.session, data)
+
+        rosters = await cast_service._recipients.team_roster_auth_user_ids(self.session, [self.alpha.id, self.bravo.id])
+        for (account,) in rosters.values():
+            self.assertEqual((await ask(account, self.first.id)).invite_tag, "Observer#77")
+        account = rosters[self.alpha.id][0]
+        for who, encounter_id, status in ((self.caster.id, self.first.id, 403), (account, self.second.id, 404)):
+            with self.assertRaises(HTTPException) as ctx:
+                await ask(who, encounter_id)
+            self.assertEqual(ctx.exception.status_code, status)
+        self.assertIsNone((await rpc.cast_control(self.session, self.redis, self._request())).obs)
+        await self._patch(invite_tag="   ")
+        self.assertIsNone((await ask(account, self.first.id)).invite_tag)
+
+        self.cup.is_hidden = True
+        await self.session.flush()
+        with self.assertRaises(HTTPException) as ctx:
+            await ask(account, self.first.id)
+        self.assertEqual(ctx.exception.status_code, 404)
+
     async def test_a_mark_names_one_of_the_two_teams_on_air(self) -> None:
         third = await self._team(self.cup, "Third")
         await self._patch(tournament_id=self.cup.id, encounter_id=self.first.id)

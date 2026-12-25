@@ -12,6 +12,7 @@ import { TEMPLATE_DOCUMENT } from "@/lib/cast/template";
 import type { CastSide } from "@/types/cast.types";
 
 import { CastButton } from "./CastButton";
+import { LobbyCall } from "./LobbyCall";
 import { lastMarked, markFor } from "./model";
 
 const SIDES = ["a", "b"] as const satisfies readonly CastSide[];
@@ -100,6 +101,14 @@ export function OnAirMatch({
           {t("swap")}
         </CastButton>
       </div>
+      {finished ? null : (
+        <LobbyCall
+          state={state}
+          encounterId={match.encounterId}
+          started={match.games.some((game) => game.state === "done")}
+          className="mt-4"
+        />
+      )}
     </section>
   );
 }

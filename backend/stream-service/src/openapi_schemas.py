@@ -40,6 +40,7 @@ OPERATIONS: dict[str, Op] = {
     "rpc.stream.cast_obs": Op(request=cast_schemas.CastObsReport),
     "rpc.stream.cast_control": Op(response=cast_schemas.CastControlRead),
     "rpc.stream.cast_update": Op(request=cast_schemas.CastUpdate, response=cast_schemas.CastStateRead),
+    "rpc.stream.cast_invite": Op(response=cast_schemas.CastInviteRead),
     # ── broadcast styles ───────────────────────────────────────────────────
     "rpc.stream.cast_current_style": Op(
         response=cast_style_schemas.CastStyleRead,

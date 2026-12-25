@@ -37,6 +37,13 @@ const castService = {
     await apiFetch(`${base(workspaceId)}/obs`, { method: "POST", body: report, skipWorkspace: true });
   },
 
+  /** Whom to invite to the game lobby. For the players of a match on air or next; 403 for anyone else. */
+  async getInvite(workspaceId: number, encounterId: number): Promise<{ invite_tag: string | null }> {
+    return apiFetch(`${base(workspaceId)}/matches/${encounterId}/invite`, { skipWorkspace: true }).then((response) =>
+      response.json()
+    );
+  },
+
   // ── the caster's panel: `cast.control` ──────────────────────────────────
 
   async getControl(workspaceId: number): Promise<CastControl> {
