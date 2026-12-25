@@ -19,6 +19,7 @@ from shared.models.tournament.player_role import PlayerRole
 from shared.repository.stats_queries import player_facts, stat_value
 from shared.schemas.role import RoleRef
 from shared.services.division_grid.access import canonical_division_expr, tournament_grid_versions
+from shared.services.search import matching_players
 
 
 def team_has_played_encounter(team_id_column: typing.Any = models.Team.id) -> sa.ColumnElement[bool]:
@@ -288,6 +289,13 @@ def _apply_workspace_member_filter(query: sa.Select, workspace_id: int | None) -
         )
     )
     return query.where(member_exists)
+
+
+def apply_player_search(query: sa.Select, typed: str | None, workspace_id: int | None) -> sa.Select:
+    """Keep the players the site search finds by ``typed``: its "all 26 players" opens this list with the same query."""
+    if not typed or not typed.strip():
+        return query
+    return query.where(models.User.id.in_(sa.select(matching_players(typed, workspace_id=workspace_id).c.user_id)))
 
 
 def _compare_player_scope_filters(

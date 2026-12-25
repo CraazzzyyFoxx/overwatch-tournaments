@@ -212,6 +212,6 @@ export const tournamentQueryKeys = {
   /** Keyed by the invite token, which is all an unauthenticated visitor holds. */
   registrationInvitePreview: (token: KeyPart) =>
     ["registration-team-invite-preview", token] as const,
-  /** Every tournament's name and address, for the site's command palette. */
-  palette: () => ["tournaments", "palette"] as const
+  /** The newest tournaments, which the site search offers while none is running. */
+  latest: (workspaceScope: KeyPart) => ["tournaments", "latest", workspaceScope] as const
 };

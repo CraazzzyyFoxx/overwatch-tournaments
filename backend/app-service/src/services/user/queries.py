@@ -9,11 +9,12 @@ from sqlalchemy.orm.strategy_options import _AbstractLoad
 from shared import models
 from shared.core import pagination, utils
 from shared.core.social import GAME_PROVIDERS, SocialProvider, normalize_social_handle
+from shared.services.search import matching_players
 
-__all__ = ("UserIdentityQueries", "queries", "user_entities")
+__all__ = ("MIN_SEARCH_LENGTH", "UserIdentityQueries", "queries", "user_entities")
 
-#: Providers whose publicly visible handles find a player in the autocomplete, besides the profile name.
-_SEARCH_PROVIDERS: typing.Final = (*GAME_PROVIDERS, SocialProvider.DISCORD, SocialProvider.TWITCH)
+#: One letter finds too many players to mean any of them.
+MIN_SEARCH_LENGTH: typing.Final = 2
 
 
 def user_entities(in_entities: list[str], child: typing.Any | None = None) -> list[_AbstractLoad]:
@@ -51,57 +52,52 @@ class UserIdentityQueries:
         result_total = await session.execute(total_query)
         return result.unique().scalars().all(), result_total.scalar_one()
 
-    async def search_by_name(self, session: AsyncSession, query: str) -> typing.Sequence[sa.Row[tuple[int, str]]]:
-        """Players matching ``query`` (autocomplete) as ``(id, name)`` rows, one per player.
+    async def search(
+        self,
+        session: AsyncSession,
+        query: str,
+        *,
+        workspace_id: int | None = None,
+        limit: int,
+    ) -> typing.Sequence[sa.Row[typing.Any]]:
+        """The ``limit`` closest players ``query`` finds (:func:`matching_players`), with ``total``, how many it finds.
 
-        Matches the canonical ``players.user.name``, the handle of every publicly visible game, Discord or Twitch
-        account, and the provider display name (Steam persona) of any publicly visible account. Returns up to 10
-        players ranked by their best exact / prefix / trigram-similarity match.
+        Of equally close players the one with more tournaments goes first. ``tournaments_count`` is the number the
+        directory shows: finished tournaments the player was no substitute in. A hidden one counts for nobody, or
+        the number, and the order alone, would give it away.
         """
-        query = query.strip().replace("-", "#")
-        if not query or len(query) < 2:
+        if len(query.strip()) < MIN_SEARCH_LENGTH:
             return []
-
-        account = models.SocialAccount
-        # Accounts hidden from the public profile (no global visibility row) must not surface in search either.
-        public = (
-            sa.select(models.SocialAccountVisibility.id)
+        match = matching_players(query, workspace_id=workspace_id)
+        played = (
+            sa.select(sa.func.count(sa.distinct(models.Player.tournament_id)))
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == models.Player.workspace_member_id)
+            .join(models.Tournament, models.Tournament.id == models.Player.tournament_id)
             .where(
-                models.SocialAccountVisibility.account_id == account.id,
-                models.SocialAccountVisibility.workspace_id.is_(None),
+                models.WorkspaceMember.player_id == models.User.id,
+                models.Player.is_substitution.is_(False),
+                models.Tournament.is_finished.is_(True),
+                models.Tournament.is_hidden.is_(False),
             )
-            .exists()
         )
-        handles = sa.union_all(
-            sa.select(models.User.id.label("user_id"), models.User.name.label("handle")),
-            sa.select(account.user_id, account.username).where(account.provider.in_(_SEARCH_PROVIDERS), public),
-            sa.select(account.user_id, account.display_name).where(account.display_name.is_not(None), public),
-        ).subquery()
-
-        column = handles.c.handle
-        like_query = f"{query}%" if len(query) < 3 else f"%{query}%"
-        query_lower = query.lower()
-
-        conditions = [column.ilike(like_query)]
-        if len(query) >= 3:
-            conditions.append(column.op("%")(query))
-
-        best = (
-            sa.select(
-                handles.c.user_id,
-                sa.func.min(sa.case((sa.func.lower(column) == query_lower, 0), else_=1)).label("exact"),
-                sa.func.min(sa.case((sa.func.lower(column).like(f"{query_lower}%"), 0), else_=1)).label("prefix"),
-                sa.func.max(sa.func.word_similarity(column, query)).label("similarity"),
-            )
-            .where(sa.or_(*conditions))
-            .group_by(handles.c.user_id)
-            .subquery()
-        )
+        if workspace_id is not None:
+            played = played.where(models.Tournament.workspace_id == workspace_id)
+        tournaments_count = played.correlate(models.User).scalar_subquery().label("tournaments_count")
         stmt = (
-            sa.select(models.User.id, models.User.name)
-            .join(best, best.c.user_id == models.User.id)
-            .order_by(best.c.exact, best.c.prefix, best.c.similarity.desc(), models.User.name)
-            .limit(10)
+            sa.select(
+                models.User.id,
+                models.User.name,
+                models.User.avatar_url,
+                match.c.rank,
+                match.c.provider,
+                match.c.handle,
+                match.c.key,
+                tournaments_count,
+                sa.func.count().over().label("total"),
+            )
+            .join(match, match.c.user_id == models.User.id)
+            .order_by(match.c.rank, match.c.provider.is_not(None), tournaments_count.desc(), models.User.name)
+            .limit(limit)
         )
         return (await session.execute(stmt)).all()
 

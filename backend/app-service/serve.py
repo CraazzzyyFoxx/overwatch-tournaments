@@ -40,6 +40,7 @@ from src.rpc import (
     notifications,
     notifications_admin,
     quota,
+    search,
     users,
     users_admin,
     workspaces,
@@ -78,7 +79,7 @@ configure_quota(
 )
 
 # Identity and workspace reads + workspace writes/members:
-for _mod in (users, workspaces):
+for _mod in (users, workspaces, search):
     _mod.register(broker, logger)
 catalog.register(broker, logger)
 disciplines.register(broker, logger)

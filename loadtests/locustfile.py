@@ -330,9 +330,9 @@ class SearchUser(OwtUser):
         if query is None:
             return
         self.get(
-            "/api/v1/users/search",
-            "/api/v1/users/search",
-            {"query": query, "fields": "name"},
+            "/api/v1/search",
+            "/api/v1/search",
+            {"query": query, "workspace_id": "all"},
         )
 
     @task(1)

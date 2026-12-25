@@ -8,9 +8,9 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/respcache"
 // stats.PublicCacheableReads.
 //
 // Deliberately NOT cached:
-//   - /users, /users/search — the users directory; large paginated surface
-//     with attacker-controlled query space, low anonymous re-hit rate per
-//     exact URL.
+//   - /users, /users/search, /search — the users directory and the site
+//     search; large surface with attacker-controlled query space, low
+//     anonymous re-hit rate per exact URL.
 //   - /workspaces/by-host — feeds tenant-origin resolution (middleware/SSO
 //     paths); correctness there must never lag an admin domain change.
 var PublicCacheableReads = map[string]respcache.Rule{

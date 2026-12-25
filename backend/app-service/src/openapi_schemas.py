@@ -47,6 +47,8 @@ OPERATIONS: dict[str, Op] = {
         query_params=(QueryParam("query"),),
     ),
     "rpc.app.users.by_name": Op(response=schemas.UserRead),
+    # ── site search ────────────────────────────────────────────────────────
+    "rpc.app.search": Op(response=schemas.SearchRead, query_params=(QueryParam("query"), _WS_OR_ALL)),
     # ── workspaces ─────────────────────────────────────────────────────────
     "rpc.app.workspaces.get": Op(response=schemas.WorkspaceRead),
     "rpc.app.workspaces.staff": Op(response=schemas.WorkspaceStaffMember, response_array=True),
