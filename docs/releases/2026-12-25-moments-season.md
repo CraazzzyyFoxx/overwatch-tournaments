@@ -38,9 +38,12 @@ from how long the result took to be confirmed and offers a second link; on those
    ```
 
    `left alone` must not name `another_file`. A second `apply` adds nothing.
-3. In every Overwatch community open **Admin → Achievements**, press **Seed defaults**, then **Evaluate achievements**.
-   Seeding adds `brains-over-brawn` and `weak-aura` and puts the texts and conditions of the standard rules back to the
-   catalog's; rules a community made itself and uploaded images stay. Nobody is notified.
+3. Add `brains-over-brawn` and `weak-aura` to the communities that use the standard rules: `anak`, `anakq-dvor`, `txao`
+   and `moonrise`. Import only these two (**Admin → Achievements → Import**) and evaluate only them. Nobody is notified.
+
+   Do not press **Seed defaults** for this. It adds every rule of the catalog that a community does not have and puts the
+   texts and conditions of the others back to the catalog's. On 2026-12-25 that was 28 new rules in `anak` and
+   `anakq-dvor`, 26 in `moonrise`, 3 in `txao`, and all 125 in `jaristo-squad`, whose three rules are its own.
 4. Look at <https://owt.craazzzyyfoxx.me/tournaments/gncwinter2026/stream>: 23 moments, and CraazzzyyFox's on New Junk
    City plays from 1:38:52 with an offer to continue from 1:40:10.
 5. Look at <https://owt.craazzzyyfoxx.me/statistics>: VipèreSombre leads with 510 points. Funny Cup #14 will move
