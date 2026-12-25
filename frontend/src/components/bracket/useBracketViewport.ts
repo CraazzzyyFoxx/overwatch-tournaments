@@ -6,8 +6,11 @@ import { CARD_HEIGHT, CARD_WIDTH } from "./layout";
 
 export const MIN_SCALE = 0.4;
 export const MAX_SCALE = 2;
-/** The smallest scale a tree opens at to be seen whole; a wider one opens at 1:1 and scrolls. */
-const OPEN_SCALE = 0.75;
+/**
+ * The smallest scale a tree opens at to be seen whole; a wider one opens at 1:1 and scrolls. The usual playoff,
+ * 16 teams in double elimination, is seven columns: 73% of its size in the site's 1440px.
+ */
+const OPEN_SCALE = 0.7;
 /** Zoom steps per 1:1 — 10%. */
 const ZOOM_MARKS = 10;
 
