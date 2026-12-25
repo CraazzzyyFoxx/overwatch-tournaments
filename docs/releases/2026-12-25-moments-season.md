@@ -1,7 +1,6 @@
 # Best moments, the season ranking and the player's OBS strip: release runbook
 
-In `develop` since 2026-12-25, after v2.21.1, and not released yet. The owner decided on 2026-12-25 that production stays
-untouched until 2026-12-28: Funny Cup #14 runs on 26 and 27 December.
+Version 2.22.0, released on 2026-12-25 by the owner's decision, the day before Funny Cup #14 (26 and 27 December).
 
 | What | Where |
 | --- | --- |
@@ -44,8 +43,8 @@ from how long the result took to be confirmed and offers a second link; on those
    catalog's; rules a community made itself and uploaded images stay. Nobody is notified.
 4. Look at <https://owt.craazzzyyfoxx.me/tournaments/gncwinter2026/stream>: 23 moments, and CraazzzyyFox's on New Junk
    City plays from 1:38:52 with an offer to continue from 1:40:10.
-5. Look at <https://owt.craazzzyyfoxx.me/statistics>: VipèreSombre leads with 510 points. Funny Cup #14 may have moved
-   the table since.
+5. Look at <https://owt.craazzzyyfoxx.me/statistics>: VipèreSombre leads with 510 points. Funny Cup #14 will move
+   the table.
 
 The Discord post goes out when a tournament's places are written, once, up to 14 days after its end. A tournament that
 ended shortly before this release gets it with the next correction of its results; switch the post off for that tournament
