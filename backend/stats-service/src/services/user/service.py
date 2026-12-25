@@ -1654,7 +1654,7 @@ class UserService(DisciplineQueries):
                 match_rows.append((encounter.id, match, *stats))
         return await self._map_user_encounters(
             session,
-            sorted(encounters_by_id.values(), key=_mappers.encounter_play_key),
+            list(encounters_by_id.values()),
             match_rows,
             viewer_user_id=user.id,
         )
@@ -1669,7 +1669,8 @@ class UserService(DisciplineQueries):
         entities: frozenset[str] = _mappers.ENCOUNTER_ENTITIES,
     ) -> list[schemas.EncounterReadWithUserStats]:
         """Encounters in the given order, each with what ``entities`` expands of its live seats and bracket position,
-        and its matches (``match_rows``: ``(encounter_id, match, stats)``) in play order.
+        and its matches (``match_rows``: ``(encounter_id, match, stats)``) in play order. With the rosters expanded,
+        ``user_team_id`` is the viewer's team: the seat that names them, else the one they are registered in.
 
         Each match carries its historical game's slots independently of live encounter seats.
         """
@@ -1685,12 +1686,20 @@ class UserService(DisciplineQueries):
             seen_matches.add(match_id)
             matches[encounter_id].append(_mappers.to_match_with_user_stats(match, stats))
 
+        team_ids: dict[int, int | None] = {}
+        if "teams.players" in entities:
+            seats = {key: _mappers.user_seat(context, viewer_user_id) for key, context in contexts.items()}
+            # Only without a seat: one whose source team is gone still says the other team is not the viewer's.
+            unseated = [key for key, seat in seats.items() if seat is None]
+            team_ids = {key: seat.team_id for key, seat in seats.items() if seat is not None}
+            team_ids |= await self.encounters.get_user_team_ids(session, viewer_user_id, unseated)
+
         return [
             _mappers.to_encounter_with_user_stats(
                 encounter,
                 contexts[encounter.id],
                 matches=_mappers.sort_user_matches(matches[encounter.id]),
-                viewer_user_id=viewer_user_id,
+                user_team_id=team_ids.get(encounter.id),
                 entities=entities,
             )
             for encounter in encounters

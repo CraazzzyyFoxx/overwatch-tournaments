@@ -14,10 +14,11 @@ from sqlalchemy.orm import joinedload
 
 from shared import models
 from shared.core import enums, pagination
+from shared.core.chrono import last_maps, played_at_order
 from shared.disciplines import discipline, identity_provider
 from shared.models.catalog.role import leaf_code
 from shared.repository.participant_result import is_member_tournament_row
-from shared.repository.stats_queries import match_context, stat_value
+from shared.repository.stats_queries import stat_value
 from shared.repository.stats_reads import MatchReadContext, get_match_members, get_match_reads
 from shared.schemas.catalog import CatalogEntityRead
 from shared.schemas.identity import PersonDisplayRead
@@ -30,21 +31,8 @@ from src.services.discipline_queries import DisciplineQueries
 from src.services.encounter_seats import Seat, user_live_seat_ids
 from src.services.user import _mappers
 
-# An encounter's matches are all of its own game, so its last upload needs no discipline scope.
-_ANY_MATCHES = match_context()
-_LAST_MATCH_AT = (
-    sa.select(sa.func.max(_ANY_MATCHES.c.created_at))
-    .where(_ANY_MATCHES.c.encounter_id == models.Encounter.id)
-    .correlate(models.Encounter)
-    .scalar_subquery()
-)
-_PLAYED_AT = sa.func.coalesce(
-    models.Encounter.ended_at,
-    models.Encounter.confirmed_at,
-    models.Encounter.started_at,
-    _LAST_MATCH_AT,
-    models.Encounter.created_at,
-)
+_LAST_MAPS = last_maps()
+_PLAYED_AT = played_at_order(_LAST_MAPS.c.last_map)
 
 
 def _team_encounter_match_identity(
@@ -100,7 +88,7 @@ class UserEncounterQueries(DisciplineQueries):
             _mappers.UserMatchStats | None,
         ]
     ]:
-        """All (team, encounter, match) rows the user participated in.
+        """All (team, encounter, match) rows the user participated in, in play order (oldest first).
 
         Used to assemble the Tournaments-tab dossier's per-tournament encounter
         list (`services.user.service.get_tournament_encounters`). `tournament_id`,
@@ -128,6 +116,8 @@ class UserEncounterQueries(DisciplineQueries):
         )
         query = (
             query.join(self._matches, models.Encounter.id == self._matches.c.encounter_id, isouter=True)
+            .outerjoin(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
+            .outerjoin(_LAST_MAPS, _LAST_MAPS.c.encounter_id == models.Encounter.id)
             .where(*([models.Encounter.tournament_id == tournament_id] if tournament_id is not None else []))
             .order_by(
                 _PLAYED_AT.asc(),
@@ -178,10 +168,14 @@ class UserEncounterQueries(DisciplineQueries):
             .join(models.Encounter, models.Encounter.id == seat.team.encounter_id)
             .where(seat.team.id.in_(history_seats), *self.discipline_filter(models.Encounter.discipline))
         )
+        # An unplayed series is dated by its schedule: either way it follows the played ones, never pushes them out.
+        unplayed = (models.Encounter.status != enums.EncounterStatus.COMPLETED).label("unplayed")
         encounters_query = (
-            sa.select(models.Encounter, _PLAYED_AT.label("played_at"))
+            sa.select(models.Encounter, _PLAYED_AT.label("played_at"), unplayed)
             .select_from(seat.team)
             .join(models.Encounter, models.Encounter.id == seat.team.encounter_id)
+            .outerjoin(models.Tournament, models.Tournament.id == models.Encounter.tournament_id)
+            .outerjoin(_LAST_MAPS, _LAST_MAPS.c.encounter_id == models.Encounter.id)
             .where(seat.team.id.in_(history_seats), *self.discipline_filter(models.Encounter.discipline))
             .distinct()
         )
@@ -190,9 +184,7 @@ class UserEncounterQueries(DisciplineQueries):
             total_query = total_query.join(
                 models.Tournament, models.Encounter.tournament_id == models.Tournament.id
             ).where(*workspace_filter(workspace_id))
-            encounters_query = encounters_query.join(
-                models.Tournament, models.Encounter.tournament_id == models.Tournament.id
-            ).where(*workspace_filter(workspace_id))
+            encounters_query = encounters_query.where(*workspace_filter(workspace_id))
         if params.sort == "round" or stage in ("group", "playoffs", "finals"):
             # The bracket position lives on ``tournament.bracket_encounter``; an
             # encounter outside any bracket has no round or stage and sorts last.
@@ -270,6 +262,7 @@ class UserEncounterQueries(DisciplineQueries):
             # subquery, and an encounter outside any bracket sorts last.
             sort_column = _PLAYED_AT if params.sort == "played_at" else models.BracketEncounter.round
             encounters_query = encounters_query.order_by(
+                *((unplayed.asc(),) if params.sort == "played_at" else ()),
                 (sort_column.desc() if descending else sort_column.asc()).nulls_last(),
                 models.Encounter.id.desc() if descending else models.Encounter.id.asc(),
             )
@@ -294,6 +287,7 @@ class UserEncounterQueries(DisciplineQueries):
             descending = params.order == pagination.SortOrder.DESC or params.order == "desc"
             sort_column = encounters_query.c[params.sort]
             query = query.order_by(
+                *((encounters_query.c.unplayed.asc(),) if params.sort == "played_at" else ()),
                 (sort_column.desc() if descending else sort_column.asc()).nulls_last(),
                 encounters_query.c.id.desc() if descending else encounters_query.c.id.asc(),
                 *((self._matches.c.position.asc().nulls_last(), self._matches.c.id.asc()) if with_matches else ()),
@@ -524,6 +518,29 @@ class UserEncounterQueries(DisciplineQueries):
                 seats=grouped.get(encounter_id, []), position=bracket, stage=stage, stage_item=item
             )
         return contexts
+
+    async def get_user_team_ids(
+        self, session: AsyncSession, user_id: int, encounter_ids: typing.Collection[int]
+    ) -> dict[int, int]:
+        """The team ``user_id`` is registered in as a non-substitute (``tournament.player``) among each encounter's live
+        seats, for encounters whose rosters do not name them. One with no such team, or with two, is absent."""
+        if not encounter_ids:
+            return {}
+        seat, player, member = models.EncounterTeam, models.Player, models.WorkspaceMember
+        rows = await session.execute(
+            sa.select(seat.encounter_id, sa.func.min(seat.team_id))
+            .join(player, player.team_id == seat.team_id)
+            .join(member, member.id == player.workspace_member_id)
+            .where(
+                seat.encounter_id.in_(encounter_ids),
+                seat.active.is_(True),
+                member.player_id == user_id,
+                player.is_substitution.is_(False),
+            )
+            .group_by(seat.encounter_id)
+            .having(sa.func.count(sa.distinct(seat.team_id)) == 1)
+        )
+        return dict(rows.all())
 
     async def get_user_opponents(
         self,

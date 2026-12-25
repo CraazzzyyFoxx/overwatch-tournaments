@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections.abc import Collection
 from dataclasses import dataclass
-from datetime import UTC, datetime
 
 import sqlalchemy as sa
 
@@ -214,11 +213,11 @@ def to_encounter_team_summary(
     )
 
 
-def _resolve_user_team_id(context: EncounterContext, user_id: int) -> int | None:
-    """The source team of the seat whose roster snapshot holds the viewer."""
+def user_seat(context: EncounterContext, user_id: int) -> models.EncounterTeam | None:
+    """The seat whose roster snapshot holds the user; its source team may be gone (``team_id`` is ``None``)."""
     for seat, roster in context.seats:
         if any(entry.user_id == user_id for entry in roster):
-            return seat.team_id
+            return seat
     return None
 
 
@@ -227,14 +226,14 @@ def to_encounter_with_user_stats(
     context: EncounterContext,
     matches: list[schemas.MatchReadWithUserStats],
     *,
-    viewer_user_id: int | None = None,
+    user_team_id: int | None = None,
     entities: frozenset[str] = ENCOUNTER_ENTITIES,
 ) -> schemas.EncounterReadWithUserStats:
     """User-scoped encounter view.
 
     The tournament summary only when ``entities`` names it (the repository then loads it); ``context`` carries the
-    seats and the bracket position it was read with. `viewer_user_id` fills the convenience `user_team_id` shortcut
-    from the seats' rosters (``None`` without them) so the frontend doesn't have to scan rosters itself.
+    seats and the bracket position it was read with. ``user_team_id`` is the team the profile's owner played for, so
+    the frontend doesn't have to scan rosters itself.
     """
     return schemas.EncounterReadWithUserStats(
         id=encounter.id,
@@ -248,7 +247,7 @@ def to_encounter_with_user_stats(
         closeness=encounter.closeness,
         has_logs=encounter.has_logs,
         result_status=getattr(encounter, "result_status", "none"),
-        user_team_id=_resolve_user_team_id(context, viewer_user_id) if viewer_user_id is not None else None,
+        user_team_id=user_team_id,
         tournament=(
             to_encounter_tournament_summary(getattr(encounter, "tournament", None))
             if "tournament" in entities
@@ -259,20 +258,6 @@ def to_encounter_with_user_stats(
         teams=[to_encounter_team_summary(seat, roster) for seat, roster in context.seats],
         matches=matches,
     )
-
-
-_MISSING_PLAYED_AT = datetime.min.replace(tzinfo=UTC)
-
-
-def encounter_play_key(encounter: models.Encounter) -> tuple[datetime, int]:
-    """Sort key for a series: when it was played, then id.
-
-    Bracket rows are inserted playoffs-first, so ``id``/``created_at`` are not
-    play order. ``confirmed_at`` is when the result landed; ``scheduled_at`` is
-    ignored — it is a plan, not a play.
-    """
-    played = encounter.ended_at or encounter.confirmed_at or encounter.started_at or encounter.created_at
-    return (played or _MISSING_PLAYED_AT, encounter.id)
 
 
 def sort_user_matches(

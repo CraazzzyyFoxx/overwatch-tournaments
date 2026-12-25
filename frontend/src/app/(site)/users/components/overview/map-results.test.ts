@@ -34,6 +34,11 @@ describe("tournamentMapPips", () => {
     expect(tournamentMapPips([encounter(1, 1, 1, [])], 7)).toBeNull();
   });
 
+  it("leaves out a series whose own side is unknown", () => {
+    const unknown = { ...encounter(1, 10, 10, [{ home: 2, away: 0 }]), user_team_id: null };
+    expect(tournamentMapPips([unknown, encounter(2, 10, 10, [{ home: 0, away: 1 }])], 7)).toEqual(["loss"]);
+  });
+
   it("keeps series order and reads scores from the viewer's side", () => {
     const pips = tournamentMapPips(
       [

@@ -18,7 +18,7 @@ from sqlalchemy import event as sa_event
 from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.models import CatalogEntity, StatsMatch
-from shared.models.encounter import Encounter
+from shared.models.encounter import Encounter, EncounterTeam, EncounterTeamMember
 from shared.models.identity.auth_user import AuthUser
 from shared.models.identity.user import User
 from shared.models.tenancy.workspace import Workspace, WorkspaceMember
@@ -182,7 +182,7 @@ class BoardTests(EncounterLayerCase):
             )
             s.add(arena)
             await s.flush()
-            # Even an unbound observation counts. Only the last dated map beats confirmation.
+            # Even an unbound observation counts, but a map dated after the confirmation is a re-uploaded log.
             for encounter_id, date in (
                 (self.semi_one, played - timedelta(hours=2)),
                 (self.semi_one, played),
@@ -199,7 +199,7 @@ class BoardTests(EncounterLayerCase):
                 )
             await s.flush()
             dates = await encounter_service.played_at_by_encounter(s, ordered)
-            self.assertEqual([played, played, None, None], [dates[key] for key in ordered])
+            self.assertEqual([played - timedelta(hours=1), played, None, None], [dates[key] for key in ordered])
             for order, expected in (("asc", ordered), ("desc", ordered[::-1])):
                 rows, total = await encounter_service.get_all_encounters(s, self.params(sort="played_at", order=order))
                 self.assertEqual((expected, 4), ([row.id for row in rows], total))
@@ -233,6 +233,51 @@ class BoardTests(EncounterLayerCase):
         self.assertEqual(set(), await self.ids(scope="my_team"))
         self.assertEqual(2, (await self.overview(viewer=self.auth_user_id))["counts"]["my_team"])
         self.assertEqual(0, (await self.overview())["counts"]["my_team"])
+
+    async def test_a_player_filter_reads_the_live_seats_rosters(self) -> None:
+        unplayed = await self.encounter(1, 3)
+        self.assertEqual({self.semi_one, self.group, unplayed}, await self.ids(player_id=self.user_id))
+        self.assertEqual({self.semi_one, self.group}, await self.ids(player_id=self.user_id, status="completed"))
+        self.assertEqual(set(), await self.ids(player_id=self.auth_user_id + 10**9))
+        self.assertEqual(3, (await self.overview(player_id=self.user_id))["counts"]["all"])
+        async with self.Session() as s:
+            await s.execute(
+                sa.update(EncounterTeam)
+                .where(EncounterTeam.encounter_id == self.semi_one, EncounterTeam.team_id == self.teams[1])
+                .values(active=False)
+            )
+            await s.commit()
+        self.assertEqual({self.group, unplayed}, await self.ids(player_id=self.user_id))
+
+    async def test_a_player_filter_and_my_team_read_the_seats_own_members(self) -> None:
+        # An individual Swiss seat has no source team: only its members say who plays.
+        swiss = await self.encounter(None, None)
+        async with self.Session() as s:
+            seat = EncounterTeam(encounter_id=swiss, tournament_id=self.tournament_id, slot=1, name="Round team")
+            s.add(seat)
+            await s.flush()
+            seat_id = seat.id
+            member_id = await s.scalar(sa.select(WorkspaceMember.id).where(WorkspaceMember.player_id == self.user_id))
+            s.add(
+                EncounterTeamMember(
+                    encounter_id=swiss,
+                    encounter_team_id=seat_id,
+                    active=True,
+                    workspace_member_id=member_id,
+                    display_name_snapshot=self.player_name,
+                )
+            )
+            await s.commit()
+        rostered = {self.semi_one, self.group}
+        self.assertEqual(rostered | {swiss}, await self.ids(player_id=self.user_id))
+        self.assertEqual(rostered | {swiss}, await self.ids(viewer=self.auth_user_id, scope="my_team"))
+        self.assertEqual(rostered, await self.ids(player_id=self.user_id, status="completed"))
+        async with self.Session() as s:
+            # Retiring the seat retires its members with it (the foreign key cascades ``active``).
+            await s.execute(sa.update(EncounterTeam).where(EncounterTeam.id == seat_id).values(active=False))
+            await s.commit()
+        self.assertEqual(rostered, await self.ids(player_id=self.user_id))
+        self.assertEqual(rostered, await self.ids(viewer=self.auth_user_id, scope="my_team"))
 
     async def test_the_viewers_count_alone_is_the_overviews_my_team(self) -> None:
         # The cached overview leaves the viewer out and adds this count per request: the two must agree.

@@ -8,7 +8,7 @@ from sqlalchemy.orm import aliased
 
 from shared import models
 from shared.core import enums, pagination
-from shared.core.chrono import tournament_chrono_key
+from shared.core.chrono import last_maps, played_at_order, tournament_chrono_key
 from shared.repository.stats_queries import stat_value
 from shared.services.tournament.visibility import visible_tournaments_predicate
 from src.services.discipline_queries import DisciplineQueries
@@ -362,13 +362,14 @@ class StatisticsQueries(DisciplineQueries):
     async def get_win_streak(self, session: AsyncSession, workspace_id: int | None = None) -> sa.Row | None:
         """The longest run of consecutive series a player's team won, across tournaments.
 
-        Series order: the tournament chronology, then the series' own end (the ``played_at`` chain of the
-        encounters tab); a draw or a loss ends the run. The span shows real series times, else the tournament's
-        dates: imported history carries only its import time.
+        Series order: the tournament chronology, then the series' play date (``chrono.played_at_order``); a draw or a
+        loss ends the run. The span shows real series times, else the tournament's dates: imported history carries
+        only its import time.
         """
         seat = Seat(name="streak_seat")
         e, t = models.Encounter, models.Tournament
         start, end, _ = tournament_chrono_key()
+        maps = last_maps()
         series = (
             seat.join(
                 sa.select(
@@ -377,7 +378,7 @@ class StatisticsQueries(DisciplineQueries):
                     start.label("chrono_start"),
                     end.label("chrono_end"),
                     t.id.label("tournament_id"),
-                    sa.func.coalesce(e.ended_at, e.confirmed_at, e.started_at, e.created_at).label("played_at"),
+                    played_at_order(maps.c.last_map).label("played_at"),
                     e.id.label("encounter_id"),
                     sa.func.coalesce(e.ended_at, e.started_at, e.scheduled_at, t.start_date).label("started_at"),
                     sa.func.coalesce(e.ended_at, e.started_at, e.scheduled_at, t.end_date, t.start_date).label(
@@ -389,6 +390,7 @@ class StatisticsQueries(DisciplineQueries):
                 .join(t, t.id == models.Player.tournament_id),
                 models.Player.team_id,
             )
+            .outerjoin(maps, maps.c.encounter_id == e.id)
             .where(
                 models.Player.is_substitution.is_(False),
                 e.status == enums.EncounterStatus.COMPLETED,

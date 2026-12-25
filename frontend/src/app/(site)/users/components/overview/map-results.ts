@@ -10,6 +10,7 @@ export function tournamentMapPips(
   const pips: MapResultPip[] = [];
   for (const encounter of encounters) {
     const { own } = encounterPerspective(encounter, selfUserId);
+    if (!own) continue;
     for (const match of encounter.matches ?? []) pips.push(mapKind(match, own));
   }
   return pips.length > 0 ? pips : null;

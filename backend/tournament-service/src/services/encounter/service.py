@@ -12,6 +12,7 @@ from sqlalchemy.orm.strategy_options import _AbstractLoad
 from shared import models
 from shared.core import enums, errors, pagination, utils
 from shared.core import http_status as status
+from shared.core.chrono import played_at_expr, played_at_order
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.repository import (
     EncounterRepository,
@@ -165,21 +166,32 @@ def _upsets() -> sa.Subquery:
     )
 
 
-def _viewer_encounters(viewer_auth_user_id: int) -> sa.Subquery:
-    """One row per tournament and encounter, even when both seats belong to the viewer."""
+def _roster_encounters(person: sa.ColumnElement[bool]) -> sa.Subquery:
+    """One ``(encounter_id, tournament_id)`` per encounter with ``person`` (a condition on ``User``) in a live seat: on
+    the roster of its team, or a member of the seat itself (an individual Swiss seat has no team, and a substitute may
+    be only there)."""
     seat = models.EncounterTeam
     player = models.Player
+    seated = models.EncounterTeamMember
     member = models.WorkspaceMember
-    return (
+    teams = (
         sa.select(seat.encounter_id, player.tournament_id)
         .select_from(seat)
         .join(player, player.team_id == seat.team_id)
         .join(member, member.id == player.workspace_member_id)
         .join(models.User, models.User.id == member.player_id)
-        .where(seat.active.is_(True), models.User.auth_user_id == viewer_auth_user_id)
-        .distinct()
-        .subquery("viewer_encounters")
+        .where(seat.active.is_(True), person)
     )
+    members = (
+        sa.select(seat.encounter_id, seat.tournament_id)
+        .select_from(seated)
+        .join(seat, seat.id == seated.encounter_team_id)
+        .join(member, member.id == seated.workspace_member_id)
+        .join(models.User, models.User.id == member.player_id)
+        # A member's ``active`` is its seat's, by foreign key.
+        .where(seated.active, person)
+    )
+    return teams.union(members).subquery("roster_encounters")
 
 
 def _search_condition(params: schemas.EncounterSearchParams) -> sa.ColumnElement[bool]:
@@ -249,6 +261,9 @@ def _apply_encounter_filters(
         query = query.where(models.Encounter.tournament_id.in_(visible_tournament_ids_subquery(None)))
     if params.discipline is not None:
         query = query.where(models.Encounter.discipline == params.discipline)
+    if params.player_id is not None:
+        rostered = _roster_encounters(models.User.id == params.player_id)
+        query = query.where(models.Encounter.id.in_(sa.select(rostered.c.encounter_id)))
     position = models.BracketEncounter
     if params.stage_id is not None:
         query = query.where(
@@ -327,12 +342,6 @@ def _upcoming_condition(now: datetime) -> sa.ColumnElement[bool]:
     )
 
 
-# A decided series' own clock is trusted only near its tournament's dates: imported history carries the import's
-# time in ``confirmed_at`` (a 2019 event "confirmed" in 2025), and a late confirmation lands a day or two after.
-_PLAYED_EARLY_GRACE = timedelta(days=1)
-_PLAYED_LATE_GRACE = timedelta(days=3)
-
-
 def _observations(encounter_ids: typing.Sequence[int] | None = None) -> sa.Subquery:
     """Play time uses every map; has_logs requires a match in the owner's workspace and discipline."""
     match = models.StatsMatch
@@ -351,32 +360,6 @@ def _observations(encounter_ids: typing.Sequence[int] | None = None) -> sa.Subqu
     if encounter_ids is not None:
         query = query.where(match.encounter_id.in_(encounter_ids))
     return query.subquery("observations")
-
-
-def played_at_expr(last_map: sa.ColumnElement[datetime | None]) -> sa.ColumnElement[datetime | None]:
-    """When a decided series was played, or NULL when nothing trustworthy says.
-
-    The first of: the hand-set end, the last parsed map, the result confirmation, the hand-set start -- kept only
-    inside the tournament's ``[start - 1 day, end + 3 days]`` (each bound only when set). Readers fall back to the
-    tournament's dates.
-    """
-    starts = models.Tournament.start_date
-    ends = models.Tournament.end_date
-    raw = sa.func.coalesce(
-        models.Encounter.ended_at, last_map, models.Encounter.confirmed_at, models.Encounter.started_at
-    )
-    return sa.case(
-        (
-            sa.and_(
-                models.Encounter.status == enums.EncounterStatus.COMPLETED,
-                raw.isnot(None),
-                sa.or_(starts.is_(None), raw >= starts - _PLAYED_EARLY_GRACE),
-                sa.or_(ends.is_(None), raw <= ends + _PLAYED_LATE_GRACE),
-            ),
-            raw,
-        ),
-        else_=sa.null(),
-    )
 
 
 def _board_flags(
@@ -401,8 +384,7 @@ def _board_flags(
             completed.label("completed"),
             observations.c.has_logs.is_(True).label("has_logs"),
             played_at_expr(observations.c.last_map).label("played_at"),
-            tournament.start_date,
-            tournament.end_date,
+            played_at_order(observations.c.last_map).label("played_at_order"),
         )
         .select_from(encounter)
         .join(tournament, tournament.id == encounter.tournament_id, isouter=workspace_id is None)
@@ -422,23 +404,12 @@ def _board_flags(
         if viewer_auth_user_id is None:
             query = query.add_columns(sa.false().label("my_team"))
         else:
-            viewer = _viewer_encounters(viewer_auth_user_id)
+            viewer = _roster_encounters(models.User.auth_user_id == viewer_auth_user_id)
             query = query.outerjoin(
                 viewer,
                 sa.and_(viewer.c.encounter_id == encounter.id, viewer.c.tournament_id == encounter.tournament_id),
             ).add_columns(viewer.c.encounter_id.is_not(None).label("my_team"))
     return _apply_encounter_filters(query, params, workspace_id=workspace_id).subquery("board")
-
-
-def _played_at_sort_key(flags: sa.Subquery) -> sa.ColumnElement[datetime | None]:
-    """The ``played_at`` order: when it was played, else when it is due, else its tournament's dates."""
-    return sa.func.coalesce(
-        flags.c.played_at,
-        models.Encounter.scheduled_at,
-        flags.c.end_date,
-        flags.c.start_date,
-        models.Encounter.created_at,
-    )
 
 
 #: The browse's sort keys (``EncounterSearchQueryParams.sort``), each a column of the row.
@@ -456,7 +427,7 @@ _SORT_COLUMNS: dict[str, typing.Any] = {
 def _encounter_order(params: schemas.EncounterSearchParams, flags: sa.Subquery) -> list[sa.UnaryExpression]:
     """``params.sort`` with NULLs last either way, then the id in the same direction: a page never reshuffles."""
     if params.sort == "played_at":
-        key = _played_at_sort_key(flags)
+        key = flags.c.played_at_order
     elif params.sort == "has_logs":
         key = flags.c.has_logs
     elif params.sort in _SORT_COLUMNS:

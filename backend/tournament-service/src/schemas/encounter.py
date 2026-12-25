@@ -169,7 +169,7 @@ class EncounterRead(BaseRead):
     ended_at: datetime | None = None
     current_map_index: int | None = None
     confirmed_at: datetime | None = None
-    #: When a decided series was played (``service.played_at_expr``); ``None`` when nothing trustworthy says, where
+    #: When a decided series was played (``chrono.played_at_expr``); ``None`` when nothing trustworthy says, where
     #: readers show the tournament's dates. Imported history's confirmation time is not a play time.
     played_at: datetime | None = None
     #: The server's one reading of "in play" (``service._live_condition``); readers never re-derive it from the clocks.
@@ -340,6 +340,8 @@ class EncounterSearchParams(pagination.PaginationSortSearchParams):
     #: ``None`` reads as 2: every existing list, search and overview is a list
     #: of duels, and a lobby's table is drawn by the FFA read instead.
     slot_count: int | None = None
+    #: Only encounters with this player (``/users/{id}``) on the roster of a live seat.
+    player_id: int | None = None
     #: One game's encounters (every aggregate and the live/upcoming strips included); ``None`` is every game.
     discipline: str | None = None
 
@@ -372,6 +374,8 @@ class EncounterSearchQueryParams(pagination.PaginationSortSearchQueryParams):
     #: ``None`` reads as 2: every existing list, search and overview is a list
     #: of duels, and a lobby's table is drawn by the FFA read instead.
     slot_count: int | None = None
+    #: Only encounters with this player (``/users/{id}``) on the roster of a live seat.
+    player_id: int | None = None
     discipline: InstalledDisciplineFilter = None
 
 

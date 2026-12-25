@@ -145,7 +145,7 @@ const RecentEncountersSection = async ({ user, scope, discipline }: SectionProps
   ]);
   return (
     <OverviewRecentEncounters
-      encounters={encounters.results}
+      encounters={encounters.results.filter((enc) => enc.status === "completed")}
       userId={user.id}
       userName={user.name}
       tournaments={tournaments}
