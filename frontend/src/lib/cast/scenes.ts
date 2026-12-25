@@ -58,6 +58,9 @@ export const castPanelPath = (slug: string) => `/cast/${slug}`;
  */
 export const castScenePath = (workspaceId: number, scene: CastSceneKey) => `/cast/${workspaceId}/${scene}`;
 
+/** The player's own match for their stream, whoever casts it. */
+export const playerStripPath = (playerId: number) => `/cast/player/${playerId}`;
+
 /**
  * One layer of a scene by itself, see-through and as large as its window: for
  * scenes people build in OBS themselves, and for other sites. It follows the

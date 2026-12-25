@@ -16552,6 +16552,23 @@
         "next_round": "Next match: round"
       }
     },
+    "strip": {
+      "map": "Map {number}, {name}",
+      "next": "Up next",
+      "result": "Final",
+      "setup": {
+        "action": "OBS overlay",
+        "description": "Shows your current match on your stream and moves on to the next one by itself.",
+        "preview": "How the overlay looks over a game",
+        "own": "Your team",
+        "rival": "Opponent",
+        "source": "Add a Browser source in OBS.",
+        "address": "Paste this address into it:",
+        "what": "overlay address",
+        "size": "Set the width to {width} and the height to {height}.",
+        "help": "More in the help"
+      }
+    },
     "panel": {
       "title": "{name} broadcast",
       "obsOn": "OBS is connected",

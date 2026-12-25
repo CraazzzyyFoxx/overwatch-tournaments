@@ -175,7 +175,7 @@
       "path": "backend/app-service/src/services/workspace/service.py",
       "rule": "role-vocabulary",
       "token": "support",
-      "context": "RESERVED_SLUGS = RESERVED_SUBDOMAINS | {\"docs\", \"status\", \"support\"}",
+      "context": "RESERVED_SLUGS = RESERVED_SUBDOMAINS | {\"docs\", \"player\", \"status\", \"support\"}",
       "count": 1,
       "reason": "not a game assumption: product repository URL / docs search keywords / reserved subdomain",
       "owner": "P9",

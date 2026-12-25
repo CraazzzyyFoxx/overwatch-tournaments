@@ -39,7 +39,7 @@ _REVOKED = {"resource": "workspace", "action": "self_create", "workspace_id": No
 
 class ReservedSlugTests(IsolatedAsyncioTestCase):
     def test_rejects_a_platform_slug(self) -> None:
-        for slug in ("admin", "api", "www", "app", "static", "docs", "status", "support"):
+        for slug in ("admin", "api", "www", "app", "static", "docs", "player", "status", "support"):
             with self.subTest(slug=slug), self.assertRaises(workspace_service.HTTPException) as ctx:
                 workspace_service.reject_reserved_slug(slug)
             self.assertEqual(400, ctx.exception.status_code)

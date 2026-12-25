@@ -209,7 +209,7 @@ const MINUTE = 60_000;
 const READ_TIMEOUT_MS = 15_000;
 const HEROES_SHOWN = 3;
 
-function inTime<T>(read: () => Promise<T>): () => Promise<T> {
+export function inTime<T>(read: () => Promise<T>): () => Promise<T> {
   return () =>
     new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("The read took too long")), READ_TIMEOUT_MS);
@@ -220,7 +220,7 @@ function inTime<T>(read: () => Promise<T>): () => Promise<T> {
 }
 
 /** Nobody watches a broadcast page to press "retry", and a toast on air is worse than any stale number. */
-const ON_AIR = {
+export const ON_AIR = {
   retry: (_: number, error: unknown) => !isNotFoundError(error),
   retryDelay: (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000),
   meta: { suppressErrorToast: true }
@@ -467,8 +467,7 @@ export function useCastData(
   const hasTable = needBracket && stage !== null && !BRACKET_STAGE_TYPES.includes(stage.stage_type);
   const standings = useQuery({
     ...ON_AIR,
-    // Under the shared prefix for its invalidation, but its own entry: the site keeps the match history in there too.
-    queryKey: [...tournamentQueryKeys.standings(tournamentId ?? 0, workspaceId), "cast"],
+    queryKey: castQueryKeys.standings(tournamentId ?? 0, workspaceId),
     queryFn: inTime(() =>
       tournamentService.getStandings(tournamentId!, {
         workspaceId,

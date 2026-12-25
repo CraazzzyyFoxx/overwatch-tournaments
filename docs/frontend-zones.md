@@ -17,7 +17,7 @@ next to the linter and fails the build on any violation.
 | `web` | `src/app/(site)/**` except the draft room — home, tournaments, users/stats, docs, legal, invite, scrims | 315 files / 65k lines |
 | `admin` | `src/app/admin/**` **and** `src/components/admin/**` | 359 files / 80k lines |
 | `tools` | `src/app/balancer/**`, `src/app/(site)/draft/**` | 81 files / 21k lines |
-| `cast` | `src/app/cast/**` — a community's broadcast: the caster's panel and the scenes OBS and other sites show, without the site's shell | 5 files |
+| `cast` | `src/app/cast/**` — a community's broadcast: the caster's panel and the scenes OBS and other sites show, and a player's own match for their stream, without the site's shell | 8 files |
 | *shared* | everything below | 657 files / 104k lines |
 
 `src/app/api/**` (route handlers) and `src/app/actions/**` (server actions) are Next's
