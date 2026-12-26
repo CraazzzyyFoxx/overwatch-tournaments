@@ -4,6 +4,7 @@ import type { CastScene } from "@/types/cast.types";
 /** The platform's “Results”: who won on the left, the players of the map on the right. */
 export const RESULT: CastScene = {
   background: NIGHT,
+  backdrop: null,
   layers: [
     // The map in the winner's colour. It carries the lower half by itself while there is no best player to stand there.
     shape("field", [0, 0, 900, 1080], { fill: "focus-fill" }),

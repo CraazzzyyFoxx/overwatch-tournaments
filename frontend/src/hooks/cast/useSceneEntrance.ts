@@ -2,7 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 
-import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
+import { useLessMotion } from "@/hooks/cast/useLessMotion";
 import { watchObsTransition } from "@/lib/cast/obs";
 import { OBS_TRANSITION_NAMES } from "@/lib/cast/scenes";
 import { stingerMoments } from "@/lib/cast/stinger";
@@ -17,7 +17,7 @@ const ENTRANCE_MS = 450;
 const WAVE_MS = 1100;
 
 /** The parts of a scene come in one after another, from the top left corner to the bottom right one. */
-function enter(scene: HTMLElement, delay: number): Animation[] {
+export function enterScene(scene: HTMLElement, delay: number): Animation[] {
   const area = scene.getBoundingClientRect();
   // Marked by `LayerFrame`.
   return [...scene.querySelectorAll('[data-enter="whole"], [data-enter="rows"] > *')].map((part) => {
@@ -41,7 +41,7 @@ export function useSceneEntrance(
   scene: RefObject<HTMLElement | null>,
   style: Readonly<{ document: CastStyleDocument; assets: readonly CastAsset[] }>
 ): void {
-  const reduced = usePrefersReducedMotion();
+  const reduced = useLessMotion();
   /** `null` until OBS has told, and for good where it may not. */
   const transition = useRef<string | null>(null);
   useEffect(
@@ -58,7 +58,7 @@ export function useSceneEntrance(
     const name = transition.current;
     // After a cut OBS shows the last picture of the source for a moment: the parts would be there, go and come again.
     if (!detail.active || name === null || CUTS.includes(name) || reduced || !style.document.motion) return;
-    entrance.current = enter(scene.current!, OURS.includes(name) ? stingerMoments(style).reveal : 0);
+    entrance.current = enterScene(scene.current!, OURS.includes(name) ? stingerMoments(style).reveal : 0);
   });
   useEffect(() => {
     const listen = (event: Event) => onActive(event as CustomEvent<{ active: boolean }>);

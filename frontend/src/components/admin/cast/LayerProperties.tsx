@@ -41,6 +41,7 @@ import {
 import { FontField } from "./FontField";
 import { MAX_EXTENT } from "./geometry";
 import { fromWords, toWords } from "./placeholder-words";
+import { CastersFields, RosterFields, TeamsFields } from "./ShowProperties";
 
 const PICTURE_SOURCES = [
   ["cover", "cover"],
@@ -289,33 +290,9 @@ export function LayerProperties({
           onChange={(color) => set({ color })}
         />
       ) : null}
-      {layer.type === "roster" ? (
-        <>
-          <div className="flex flex-col">
-            <SwitchField
-              label={t("props.showRole")}
-              checked={layer.show_role}
-              onChange={(show_role) => set({ show_role })}
-            />
-            <SwitchField
-              label={t("props.showRank")}
-              checked={layer.show_rank}
-              onChange={(show_rank) => set({ show_rank })}
-            />
-            <SwitchField
-              label={t("props.showHeroes")}
-              checked={layer.show_heroes}
-              onChange={(show_heroes) => set({ show_heroes })}
-            />
-          </div>
-          <LabelledColor
-            label={t("props.captain")}
-            value={layer.captain_color}
-            palette={palette}
-            onChange={(captain_color) => set({ captain_color })}
-          />
-        </>
-      ) : null}
+      {layer.type === "roster" ? <RosterFields layer={layer} palette={palette} onChange={set} /> : null}
+      {layer.type === "casters" ? <CastersFields layer={layer} palette={palette} onChange={set} /> : null}
+      {layer.type === "teams" ? <TeamsFields layer={layer} palette={palette} onChange={set} /> : null}
       {layer.type === "sponsors" ? (
         <FieldGroup title={t("props.align")}>
           <Alignment value={layer.align} onChange={(align) => set({ align })} />
@@ -625,6 +602,8 @@ function TextStyle({
 }>) {
   const t = useTranslations("cast.editor");
   const { style } = layer;
+  /** The themes' own faces have one weight each. */
+  const oneWeight = style.font === "wide" || style.font === "slim";
   // On a team's colour the text is dark or white by itself.
   const autoColor = (layer.type === "banner" || layer.type === "mvp") && layer.fill === null;
   return (
@@ -642,7 +621,7 @@ function TextStyle({
           value={style.size}
           min={8}
           // The rows of the bracket's cards have a height of their own: larger names stop growing there.
-          max={layer.type === "bracket" ? 26 : 600}
+          max={layer.type === "bracket" ? 26 : 1200}
           onChange={(size) => onChange({ size })}
         />
         {autoColor ? (
@@ -672,15 +651,17 @@ function TextStyle({
         </>
       ) : null}
       <FoldedFields title={t("props.moreText")} open={open} onOpenChange={onOpenChange}>
-        <SelectField
-          label={t("props.weight")}
-          value={String(style.weight)}
-          options={([400, 600, 700, 900] as const).map((weight) => ({
-            value: String(weight),
-            label: t(`weight.${weight}`)
-          }))}
-          onChange={(weight) => onChange({ weight: Number(weight) as CastTextStyle["weight"] })}
-        />
+        {oneWeight ? null : (
+          <SelectField
+            label={t("props.weight")}
+            value={String(style.weight)}
+            options={([400, 600, 700, 900] as const).map((weight) => ({
+              value: String(weight),
+              label: t(`weight.${weight}`)
+            }))}
+            onChange={(weight) => onChange({ weight: Number(weight) as CastTextStyle["weight"] })}
+          />
+        )}
         <NumberField
           label={t("props.spacing")}
           value={style.spacing}
@@ -703,6 +684,11 @@ function TextStyle({
             label={t("props.shadow")}
             checked={style.shadow}
             onChange={(shadow) => onChange({ shadow })}
+          />
+          <SwitchField
+            label={t("props.glow")}
+            checked={style.glow}
+            onChange={(glow) => onChange({ glow })}
           />
           {onWrap && layer.type === "text" ? (
             <SwitchField label={t("props.wrap")} checked={layer.wrap} onChange={onWrap} />
@@ -796,6 +782,11 @@ function BoxFields({
           onChange={(fade_size) => onChange({ fade_size })}
         />
       ) : null}
+      <SwitchField
+        label={t("props.mirror")}
+        checked={box.mirror}
+        onChange={(mirror) => onChange({ mirror })}
+      />
     </>
   );
 }

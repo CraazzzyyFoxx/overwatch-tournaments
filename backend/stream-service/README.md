@@ -72,7 +72,7 @@ One RPC namespace, `rpc.stream.*`:
 | `rpc.stream.cast_update` | `PATCH /api/v1/streams/cast/{workspace_id}/control` | `cast.control` on the workspace |
 | `rpc.stream.cast_invite` | `GET /api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/invite` | A player of either team; whom they invite to the game lobby |
 | `rpc.stream.cast_live` | `POST /api/v1/streams/cast/{workspace_id}/matches/{encounter_id}/live` | A captain of the match, `log.create` or `cast.control`; what the game's log has just told. At most 30 reports per match in 10 seconds count |
-| `rpc.stream.cast_current_style` | `GET /api/v1/streams/cast/{workspace_id}/style` | Public; `null` is the platform's template. `?tournament_id=` reads the style that tournament renders; a hidden or foreign one answers 404 |
+| `rpc.stream.cast_current_style` | `GET /api/v1/streams/cast/{workspace_id}/style` | Public; `null` is the platform's template, `id` 0 a theme as it is. `?tournament_id=` reads the style that tournament renders; a hidden or foreign one answers 404 |
 | `rpc.stream.cast_styles`, `cast_style_create`, `cast_style`, `cast_style_update`, `cast_style_delete` | `/api/v1/streams/cast/{workspace_id}/styles[/{style_id}]` | `cast.style` on the workspace |
 | `rpc.stream.cast_assets`, `cast_asset_upload`, `cast_asset_delete` | `/api/v1/streams/cast/{workspace_id}/assets[/{asset_id}]` | `cast.style` on the workspace |
 | `rpc.stream.cast_tournament_style`, `cast_tournament_style_set` | `/api/v1/streams/cast/{workspace_id}/tournaments/{tournament_id}/style` | `cast.style` on the workspace |
@@ -85,9 +85,17 @@ Helix over the proxy, which would blow the gateway's RPC deadline. It clears the
 cursor so the next scheduler heartbeat is due, which is what its 202 describes.
 
 **Broadcast.** A community runs one broadcast (`stream.cast_state`): the tournament, the match on
-air, the next one, the scene, the break and the maps the caster scored. Every write locks that row
-and bumps `revision`; a client keeps the state with the highest one. Picking the next match sends
-both rosters `encounter.on_air`, once per match.
+air, the next one, the scene, the break, who casts and the maps the caster scored. Every write locks
+that row and bumps `revision`; a client keeps the state with the highest one. Picking the next match
+sends both rosters `encounter.on_air`, once per match. `scene: null` takes the scene off the screen. The
+clock of a break runs for `pause_minutes` or until `pause_until`, at most a day ahead. Casters are named
+by account, from everybody with `cast.control` in the community, or by name alone; they are stored as they
+were named, so a read asks nobody who they are.
+
+**OBS.** The scenes reach OBS as one layer (`/cast/{workspace_id}/live`), a page that draws `scene`
+itself with the transition between them, or as a source per scene, which OBS switches. Any of these
+pages reports what it sees (`cast_obs`); `live` in the report says that the layer is there, and then the
+panel needs no permission of OBS and no scene of ours in it.
 
 **The game's log.** The game writes its log only on the PC of whoever made the lobby, so a browser there
 reports it (`cast_live`). A win marks the map, 3 or more kills in a row put a plate over the scenes for
@@ -99,15 +107,19 @@ Kill streaks and the seconds the caster marked are kept in `stream.cast_moment`.
 what was on air and, as `broadcast_started_at`, since when OBS had been live. A match counts as on air for
 6 hours at most, so one nobody took off does not claim the next day's recording.
 
-**Broadcast styles.** A style is one JSON document (at most 256 KB) that draws a community's seven OBS
-scenes. A tournament renders its own choice, else that of the nearest previous tournament of the
-community that has one, else the platform's template, which lives in the frontend. The document names
+**Broadcast styles.** A style is one JSON document (at most 256 KB) that draws a community's ten
+scenes. A tournament renders its own choice, a style or one of the platform's themes, else that of the
+nearest previous tournament of the community that has one, else the platform's template. The themes and
+the template live in the frontend (`frontend/src/lib/cast/themes`); here a theme is only a name. A
+document may name one as well: a scene it keeps `null` is drawn as that theme draws it, so a style made
+from a theme stores only the scenes somebody changed. The document names
 uploaded files by id: `asset_id` of a media layer and of the `transition` between the scenes is a
 picture or a video, `card_asset_id` and `live_asset_id` of the bracket layer are pictures only, a font
-is `asset:{id}`. The transition itself is a video file OBS plays from the caster's disk: the browser
-makes it from the style in the panel's "OBS setup" (`frontend/src/lib/cast/stinger.ts`). A save names the
-revision it started from and answers 409 `cast_style_changed` when the stored one has moved on; a
-write that changes what the tournament on air renders re-announces the broadcast.
+is `asset:{id}`. The layer draws the transition itself; for separate scenes it is a video file OBS plays
+from the caster's disk, made by the browser from the style in the panel's "OBS setup"
+(`frontend/src/lib/cast/stinger.ts`). A save names the revision it started from and answers 409
+`cast_style_changed` when the stored one has moved on; a write that changes what the tournament on air
+renders re-announces the broadcast.
 
 **Durable queues consumed:** none. The worker subscribes only to its own RPC
 subjects; it consumes no domain events and does not drain the outbox.
@@ -154,7 +166,7 @@ Alembic project at `backend/migrations/` owns every migration on the platform.
 | `stream.cast_match` | The on-air log: which match was shown and when. At most one open row per workspace |
 | `stream.cast_moment` | A second of a match worth watching again: a kill streak told by the game's log, or the caster's press |
 | `stream.cast_style` | A community's broadcast styles: name, document, revision |
-| `stream.cast_tournament_style` | The style chosen for a tournament. No row inherits, a NULL `style_id` is the platform's template |
+| `stream.cast_tournament_style` | The style or the theme chosen for a tournament, never both. No row inherits, neither of them is the platform's template |
 | `stream.cast_asset` | The pictures, loops and fonts styles use, with their S3 keys |
 
 **S3**, prefix `cast/{workspace_id}/`: the public objects behind `stream.cast_asset`, named by the hash of

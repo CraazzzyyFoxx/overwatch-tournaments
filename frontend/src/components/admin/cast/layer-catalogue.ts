@@ -34,7 +34,7 @@ export const DATA_GROUPS = [
   },
   {
     key: "tournament",
-    items: ["tournament_name", "bracket", "cover", "tournament_logo", "community_logo", "sponsors"]
+    items: ["tournament_name", "teams", "bracket", "cover", "tournament_logo", "community_logo", "sponsors"]
   },
   {
     key: "result",
@@ -53,7 +53,7 @@ export const DATA_GROUPS = [
       "pick_role"
     ]
   },
-  { key: "other", items: ["timer", "next_match", "banner", "shape"] }
+  { key: "other", items: ["casters", "timer", "countdown", "next_match", "banner", "shape"] }
 ] as const satisfies readonly { key: string; items: readonly DataKey[] }[];
 
 const MARGIN = 80;
@@ -144,6 +144,7 @@ export function createDataLayer(key: DataKey, scene: CastSceneKey): CastLayer {
     case "draft_timer":
       return text(DATA_TEXTS[key], place([1260, 840, 600, 170]), { size: 140, weight: 900 });
     case "timer":
+    case "countdown":
       return text(
         DATA_TEXTS[key],
         { w: 800, h: 300 },
@@ -207,6 +208,8 @@ export function createDataLayer(key: DataKey, scene: CastSceneKey): CastLayer {
     case "bracket":
     case "sponsors":
     case "shape":
+    case "casters":
+    case "teams":
       return createLayer(key, { id });
   }
 }

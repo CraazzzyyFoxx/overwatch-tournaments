@@ -1,9 +1,10 @@
-import type { CastColor, CastColors, CastSide } from "@/types/cast.types";
+import type { CastColor, CastColors, CastSide, CastThemeKey } from "@/types/cast.types";
 
 /**
  * The shades a scene paints with, made from one colour: text (`main`, `body`,
- * `soft`), fills (`fill`, `dark`) and the near-black `plate` behind them. Only
- * the hue of the colour survives, so any hero reads on its own plate.
+ * `soft`), fills (`fill`, `dark`), the near-black `plate` behind them and the
+ * `ink` that reads on `fill`. Only the hue of the colour survives, so any hero
+ * reads on its own plate.
  */
 export interface CastShades {
   main: string;
@@ -12,6 +13,7 @@ export interface CastShades {
   fill: string;
   dark: string;
   plate: string;
+  ink: string;
 }
 
 export type CastPalette = Record<CastSide | "event" | "focus", CastShades>;
@@ -80,13 +82,15 @@ function bright(h: number, s: number, target: number): string {
 export function castShades(hex: string): CastShades {
   const { h, s } = hexToHue(hex);
   const strength = s < GREY ? s : 1;
+  const fill = hsl(h, 78 * strength, 50);
   return {
     main: bright(h, 86 * strength, 0.44),
     body: bright(h, 62 * strength, 0.5),
     soft: bright(h, 42 * strength, 0.32),
-    fill: hsl(h, 78 * strength, 50),
+    fill,
     dark: hsl(h, 70 * strength, 24),
-    plate: hsl(h, 58 * strength, 10)
+    plate: hsl(h, 58 * strength, 10),
+    ink: inkOn(fill, fill)
   };
 }
 
@@ -112,26 +116,28 @@ const known = (hex: string | null) => (hex !== null && HEX.test(hex) ? hex : nul
  *
  * `focus` is whom the scene is about: a side, somebody else's own `#rrggbb`
  * (a team of the draft), or nobody, and then it is the event.
+ *
+ * The poster is a print in two colours: one side wears the event's, the other
+ * is black and white, whatever heroes the captains play.
  */
 export function castPalette(
   colors: CastColors,
   hints: CastColorHints,
-  focus: CastSide | (string & {}) | null = null
+  focus: CastSide | (string & {}) | null = null,
+  theme: CastThemeKey | null = null
 ): CastPalette {
-  let a = colors.a ?? known(hints.a) ?? FALLBACK.a;
-  let b = colors.b ?? known(hints.b) ?? FALLBACK.b;
+  const event = colors.event ?? known(hints.event) ?? FALLBACK.event;
+  const print = theme === "poster";
+  let a = colors.a ?? (print ? event : known(hints.a)) ?? FALLBACK.a;
+  let b = colors.b ?? (print ? "#ffffff" : known(hints.b)) ?? FALLBACK.b;
   if (castColorsClash(a, b)) {
     if (colors.b === null) b = apart(a);
     else if (colors.a === null) a = apart(b);
   }
-  const shades = {
-    a: castShades(a),
-    b: castShades(b),
-    event: castShades(colors.event ?? known(hints.event) ?? FALLBACK.event)
-  };
+  const shades = { a: castShades(a), b: castShades(b), event: castShades(event) };
   if (focus === "a") return { ...shades, focus: shades.a };
   if (focus === "b") return { ...shades, focus: shades.b };
-  const other = known(focus);
+  const other = print ? null : known(focus);
   return { ...shades, focus: other === null ? shades.event : castShades(other) };
 }
 

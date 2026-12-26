@@ -3,22 +3,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { CastSceneView } from "@/components/cast/CastSceneView";
-import { useCastBanner, type CastPlate } from "@/hooks/cast/useCastBanner";
-import { castNeeds, castSourceOf, useCastData, type CastData } from "@/hooks/cast/useCastData";
-import { pinCastState, useCastState, type ReceivedCastState } from "@/hooks/cast/useCastState";
-import { useCastStyle, type CastSceneStyle } from "@/hooks/cast/useCastStyle";
-import { useHeldMatch } from "@/hooks/cast/useHeldMatch";
+import type { CastPlate } from "@/hooks/cast/useCastBanner";
+import type { CastData } from "@/hooks/cast/useCastData";
+import { useCastState, type ReceivedCastState } from "@/hooks/cast/useCastState";
+import type { CastSceneStyle } from "@/hooks/cast/useCastStyle";
 import { useSceneEntrance } from "@/hooks/cast/useSceneEntrance";
+import { useScenePicture } from "@/hooks/cast/useScenePicture";
 import { smallestBracketBox } from "@/lib/cast/bracket-window";
-import { findCastLayer, placeCastLayer, type CastPageQuery, type Size } from "@/lib/cast/layer-page";
+import { placeCastLayer, type CastPageQuery, type Size } from "@/lib/cast/layer-page";
 import { reportObs, saveObsReplay, switchObsScene } from "@/lib/cast/obs";
 import { CAST_WIDTH } from "@/lib/cast/scenes";
 import castService from "@/services/cast.service";
 import { realtimeClient } from "@/services/realtime.service";
 import type { CastLayer, CastSceneKey } from "@/types/cast.types";
-
-/** Scenes that are about one match and say nothing without it. */
-const MATCH_SCENES: readonly CastSceneKey[] = ["match", "rosters", "bans", "result"];
 
 type SceneProps = Readonly<{ scene: CastSceneKey } & CastPageQuery>;
 
@@ -35,7 +32,7 @@ export function SceneScreen({ workspaceId, ...view }: Readonly<{ workspaceId: nu
   const state = useCastState(workspaceId, {
     onCommand: ({ scene: wanted, scene_at }) => {
       if (isScene && window.obsstudio && wanted && scene_at) {
-        void switchObsScene(window.obsstudio, wanted, Date.parse(scene_at));
+        void switchObsScene(window.obsstudio, workspaceId, wanted, Date.parse(scene_at));
       }
     },
     onReplay: () => {
@@ -46,40 +43,14 @@ export function SceneScreen({ workspaceId, ...view }: Readonly<{ workspaceId: nu
   return <Picture state={state.data} {...view} />;
 }
 
-function Picture({
-  state: onAir,
-  scene,
-  layer: layerId,
-  tournamentId
-}: Readonly<{ state: ReceivedCastState }> & SceneProps) {
-  const isMatchScene = MATCH_SCENES.includes(scene);
-  // Held before it is pinned: a pinned state no longer tells that the broadcast went to another tournament.
-  const held = useHeldMatch(onAir);
-  const shown = isMatchScene ? held : onAir;
-  const source = castSourceOf(tournamentId === null ? shown : pinCastState(shown, tournamentId));
-  const style = useCastStyle(onAir, tournamentId);
-  const layer = useMemo(
-    () => (style && layerId !== null ? findCastLayer(style.document, scene, layerId) : null),
-    [style, scene, layerId]
-  );
-  const layout = layerId === null ? style?.document.scenes[scene] : layer && { background: null, layers: [layer] };
-
-  // Between matches the bracket is about the next one.
-  const upNext = scene === "bracket" && source.encounterId === null && source.nextEncounterId !== null;
-  const { data } = useCastData(
-    upNext ? { ...source, encounterId: source.nextEncounterId, upNext } : source,
-    layout ? castNeeds(layout) : []
-  );
-
-  // On somebody's page the picture belongs to the tournament, not to what is being said on air.
-  const plate = useCastBanner(tournamentId === null ? onAir : null);
-
-  if (!style || !layout || !data) return null;
+function Picture({ state, scene, ...query }: Readonly<{ state: ReceivedCastState }> & SceneProps) {
+  const picture = useScenePicture(state, scene, query);
+  if (!picture) return null;
+  const { layer, style, data, plate } = picture;
   if (layer) {
-    return <SingleLayer layer={layer} style={style} data={data} plate={plate} scrolls={tournamentId !== null} />;
+    return <SingleLayer layer={layer} style={style} data={data} plate={plate} scrolls={query.tournamentId !== null} />;
   }
-  if (isMatchScene && !data.match) return null;
-  return <WholeScene scene={layout} document={style.document} assets={style.assets} data={data} plate={plate} />;
+  return <WholeScene scene={picture.scene} document={style.document} assets={style.assets} data={data} plate={plate} />;
 }
 
 function WholeScene(props: Readonly<Omit<Parameters<typeof CastSceneView>[0], "size">>) {
@@ -146,7 +117,7 @@ function SingleLayer({
       {placed ? (
         <div style={{ transform: `scale(${placed.scale})`, transformOrigin: "0 0" }}>
           <CastSceneView
-            scene={{ background: null, layers: [placed.layer] }}
+            scene={{ background: null, backdrop: null, layers: [placed.layer] }}
             size={placed.canvas}
             document={style.document}
             assets={style.assets}

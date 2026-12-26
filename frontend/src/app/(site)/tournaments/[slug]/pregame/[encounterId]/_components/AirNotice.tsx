@@ -16,7 +16,7 @@ import { canPickLogDirectory, directoryErrorCode } from "@/lib/logs/browser-dire
 import { useLogAutoUploadStore } from "@/lib/logs/use-log-auto-upload";
 import { useLogDirectory } from "@/lib/logs/use-log-directory";
 import { notify } from "@/lib/notify";
-import castService from "@/services/cast.service";
+import castMatchService from "@/services/cast-match.service";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { Encounter } from "@/types/encounter.types";
@@ -168,7 +168,7 @@ function Invite({ encounter, viewerId }: Readonly<{ encounter: Encounter; viewer
     queryKey: castQueryKeys.invite(workspaceId, encounter.id, viewerId),
     // A refusal is an answer: signed out or off the roster, he must not go on seeing what he read before.
     queryFn: () =>
-      castService.getInvite(workspaceId!, encounter.id).catch((error: unknown) => {
+      castMatchService.getInvite(workspaceId!, encounter.id).catch((error: unknown) => {
         if (error instanceof ApiError && error.status < 500) return { invite_tag: null };
         throw error;
       }),

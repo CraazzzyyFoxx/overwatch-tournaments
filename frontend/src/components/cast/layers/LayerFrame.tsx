@@ -21,7 +21,9 @@ const ENTRANCES: Partial<Record<CastLayer["type"], "whole" | "rows">> = {
   roster: "rows",
   board: "rows",
   result: "rows",
-  picks: "rows"
+  picks: "rows",
+  casters: "rows",
+  teams: "rows"
 };
 
 /** The colours a layer is made of, when it is nothing but a colour. */

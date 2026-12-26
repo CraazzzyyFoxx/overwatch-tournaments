@@ -54,6 +54,16 @@ def test_media_and_fonts_are_collected_from_every_scene_and_layer_type() -> None
     assert used.ids == {1, 2, 3, 4, 20, 21, 22, 23, 24}
 
 
+def test_the_new_scenes_count_and_the_ones_left_to_the_theme_do_not() -> None:
+    layers = [
+        {"id": "a", "type": "casters", "style": {"font": "asset:20"}, **_BOX},
+        {"id": "b", "type": "teams", "style": {"font": "asset:21"}, **_BOX},
+        {"id": "c", "type": "text", "text": "", "style": {"font": "wide"}, **_BOX},
+    ]
+    document = CastStyleDocument.model_validate({"theme": "arena", "scenes": {"soon": {"layers": layers}}})
+    assert used_assets(document.model_dump(mode="json")).ids == {20, 21}
+
+
 def test_the_file_of_the_transition_is_used_and_an_older_style_has_none() -> None:
     document = _document()
     document["transition"]["asset_id"] = 5

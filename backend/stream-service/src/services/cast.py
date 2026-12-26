@@ -10,7 +10,7 @@ went live is written, to the on-air log.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from redis.asyncio import Redis
@@ -26,12 +26,16 @@ from shared.repository.cast import CastEncounterRow, CastRepository, CastTournam
 from shared.repository.cast_style import CastStyleRepository
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services.notifications import PersonalNotification, notify_users
+from shared.services.ontology import workspace_discipline
 from shared.services.person_display import load_person_displays
 from shared.services.realtime import DomainEvent, Scope, emit
 from src.domain.cast import changed_columns, public_picks
 from src.domain.cast_live import RosterPlayer, lobby_tag
 from src.schemas.cast import (
+    CastCasterRead,
+    CastCasterWrite,
     CastControlRead,
+    CastCrewRead,
     CastInviteRead,
     CastLobbyPlayerRead,
     CastObsRead,
@@ -52,6 +56,10 @@ __all__ = (
     "take_report",
 )
 
+#: How far ahead the clock of a break may be set.
+_LONGEST_PAUSE = timedelta(days=1)
+#: How many people the panel offers as casters.
+_CREW_LIMIT = 50
 #: How long OBS counts as connected after its last report.
 OBS_TTL_SECONDS = 60
 #: Reports of one kind taken per workspace and window. The OBS endpoint is anonymous, and two reports sent in turns
@@ -123,6 +131,7 @@ class CastService:
             scene_command=0,
             swapped=False,
             marks={},
+            casters=[],
             caster_hosts=False,
             replay_command=0,
         )
@@ -139,6 +148,7 @@ class CastService:
             if shown.tournament_id is None
             else await self._casts.aired(session, workspace_id, shown.tournament_id),
             players=await self._lobby_players(session, shown),
+            crew=(await self._crew(session, workspace_id))[:_CREW_LIMIT],
         )
         if state.revision == 0:
             # OBS reports count only for a community with a row: opening the panel is enough to have one, or a caster
@@ -146,6 +156,59 @@ class CastService:
             await self._casts.lock_or_create(session, workspace_id)
             await session.commit()
         return control
+
+    async def _crew(self, session: AsyncSession, workspace_id: int) -> list[CastCrewRead]:
+        """Everybody who may run the broadcast, by name, as the site shows them: an account goes by its player."""
+        accounts = await self._casts.crew(
+            session,
+            await self._recipients.workspace_staff_auth_user_ids(session, workspace_id, "cast", "control"),
+        )
+        shown = await load_person_displays(
+            session,
+            [account.player_id for account in accounts if account.player_id is not None],
+            discipline=await workspace_discipline(session, workspace_id=workspace_id, requested=None),
+            workspace_id=workspace_id,
+        )
+        crew = [
+            CastCrewRead(
+                user_id=account.auth_user_id,
+                name=account.username if account.player_id is None else shown[account.player_id].name,
+                avatar_url=account.avatar_url,
+            )
+            for account in accounts
+        ]
+        return sorted(crew, key=lambda member: (member.name.casefold(), member.user_id))
+
+    async def _named_casters(
+        self, session: AsyncSession, state: CastState, casters: list[CastCasterWrite]
+    ) -> list[dict[str, Any]]:
+        """The casters as the scenes will show them, so a read asks nobody who they are."""
+        crew: dict[int | None, CastCasterRead] = {}
+        if any(caster.user_id is not None for caster in casters):
+            crew = {member.user_id: member for member in await self._crew(session, state.workspace_id)}
+        # The panel knows an account by its picture: one that has changed it since comes back as a mere name.
+        pictures = {caster["name"]: caster["avatar_url"] for caster in state.casters}
+        # A guest who has the name of somebody beside him does not get his face.
+        for caster in casters:
+            if caster.user_id in crew:
+                pictures.pop(crew[caster.user_id].name, None)
+        named = []
+        for index, caster in enumerate(casters):
+            if caster.user_id is not None and caster.user_id not in crew:
+                raise refuse(
+                    status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    "cast_caster_unknown",
+                    "The caster must be allowed to run this community's broadcast",
+                    f"casters.{index}.user_id",
+                )
+            member = crew.get(caster.user_id)
+            named.append(
+                {
+                    "name": caster.name if member is None else member.name,
+                    "avatar_url": pictures.get(caster.name) if member is None else member.avatar_url,
+                }
+            )
+        return named
 
     async def _lobby_players(self, session: AsyncSession, shown: CastStateRead) -> list[CastLobbyPlayerRead]:
         """Whom a caster who makes the lobby himself invites."""
@@ -212,7 +275,16 @@ class CastService:
             )
         # After the lock: a press that waited must not close a log row before the row it waited for began.
         now = datetime.now(UTC)
+        if (pause_until := update.pause_until) and not now < pause_until <= now + _LONGEST_PAUSE:
+            raise refuse(
+                status.HTTP_422_UNPROCESSABLE_ENTITY,
+                "cast_pause_until",
+                "The clock must run out within a day from now",
+                "pause_until",
+            )
         columns = changed_columns(state, change, now=now)
+        if "casters" in change:
+            columns["casters"] = await self._named_casters(session, state, update.casters or [])
 
         tournament_id = columns.get("tournament_id", state.tournament_id)
         tournament = None if tournament_id is None else await self._casts.tournament(session, tournament_id)
@@ -400,7 +472,9 @@ class CastService:
             scene_at=state.scene_at,
             pause_until=state.pause_until,
             caster_hosts=state.caster_hosts,
+            casters=state.casters,
             replay_command=state.replay_command,
+            theme=None if style is None else style.theme,
             style_id=None if style is None else style.id,
             style_revision=None if style is None else style.revision,
             server_time=now,

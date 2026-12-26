@@ -11,7 +11,7 @@ import { SelectField } from "./fields";
 import { fontHasCyrillic } from "./font-check";
 import { ASSET_ACCEPT, useUploadAsset } from "./useCastAssets";
 
-/** The site's two faces, the community's own, and a way to bring one more. */
+/** The site's two faces, those of the themes, the community's own, and a way to bring one more. */
 export function FontField({
   workspaceId,
   assets,
@@ -49,6 +49,8 @@ export function FontField({
             options={[
               { value: "onest", label: "Onest" },
               { value: "inter", label: "Inter" },
+              { value: "wide", label: "Unbounded" },
+              { value: "slim", label: "Sofia Sans Extra Condensed" },
               ...fonts.map((asset) => ({ value: `asset:${asset.id}` as const, label: asset.name }))
             ]}
             onChange={onChange}

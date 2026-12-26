@@ -158,9 +158,10 @@ export function StyleEditor({
           event: data?.workspace.color ?? null
         },
         // As `CastSceneView` finds it.
-        data?.result?.winner ?? data?.draft?.made.at(0)?.teamColor ?? null
+        data?.result?.winner ?? data?.draft?.made.at(0)?.teamColor ?? null,
+        document.theme
       ),
-    [document.colors, data]
+    [document.colors, document.theme, data]
   );
 
   useEffect(() => {
@@ -405,24 +406,26 @@ export function StyleEditor({
           </Link>
         </Button>
         <h1
-          className="min-w-0 max-w-64 truncate font-display text-heading font-bold"
+          className="min-w-24 max-w-64 shrink-99 truncate font-display text-heading font-bold"
           title={style.name}
         >
           {style.name}
         </h1>
-        <ToggleGroup
-          value={state.scene}
-          onValueChange={(next) => dispatch({ type: "scene", scene: next as CastSceneKey })}
-          aria-label={t("scenes")}
-          className="shrink-0 whitespace-nowrap"
-        >
-          {CAST_SCENE_KEYS.map((key) => (
-            <ToggleGroupItem key={key} value={key}>
-              {tScenes(key)}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        {/* Seven scenes leave little room at 1100 pixels: the style's name is what gives way. */}
+        {/* Ten scenes do not fit into 1100 pixels: the style's name gives way first, then they scroll. */}
+        <div className="scroll-more min-w-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <ToggleGroup
+            value={state.scene}
+            onValueChange={(next) => dispatch({ type: "scene", scene: next as CastSceneKey })}
+            aria-label={t("scenes")}
+            className="w-max whitespace-nowrap"
+          >
+            {CAST_SCENE_KEYS.map((key) => (
+              <ToggleGroupItem key={key} value={key}>
+                {tScenes(key)}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <p role="status" className="whitespace-nowrap text-body text-[color:var(--aqt-fg-muted)]">
             {dirty ? t("dirty") : null}
@@ -597,6 +600,7 @@ export function StyleEditor({
               <SceneProperties
                 title={tScenes(state.scene)}
                 background={scene.background}
+                backdrop={scene.backdrop}
                 colors={document.colors}
                 motion={document.motion}
                 palette={palette}
@@ -606,6 +610,9 @@ export function StyleEditor({
                     edit: (current) => ({ ...current, background }),
                     group: "background"
                   })
+                }
+                onBackdrop={(backdrop) =>
+                  dispatch({ type: "edit", edit: (current) => ({ ...current, backdrop }), group: "backdrop" })
                 }
                 onColors={(colors, field) =>
                   dispatch({ type: "colors", colors, group: `colors:${field}` })

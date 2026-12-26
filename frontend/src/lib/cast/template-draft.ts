@@ -8,6 +8,7 @@ const plate = (id: string, value: string, rect: Parameters<typeof text>[2]) =>
 /** The platform's “Draft”: the player just taken on the left, the latest picks and the clock on the right. */
 export const DRAFT: CastScene = {
   background: NIGHT,
+  backdrop: null,
   layers: [
     shape("back", [0, 0, 1200, 670], { fill: "focus-fill", fill_to: "focus-plate", angle: 180 }),
     shape("back-shade", [0, 0, 1200, 670], { fill: "focus-dark", fill_to: "focus-plate", angle: 180 }, { opacity: 0.55 }),

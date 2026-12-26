@@ -3609,7 +3609,7 @@ export interface paths {
         };
         /**
          * Get a community's broadcast
-         * @description Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster or the game's log scored, the plate over the scenes and the style. `banner` is null once its `until` has passed; `replay_command` grows with every request to save OBS's replay buffer. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.
+         * @description Permission: public. What the community's OBS scenes show right now: the tournament, the match on air and the next one, the scene last asked for, the break, the sides, the maps the caster or the game's log scored, the plate over the scenes, who casts and the style, or the theme a tournament without a style of its own wears. `banner` is null once its `until` has passed; `replay_command` grows with every request to save OBS's replay buffer. The teams of a picked match wait for the caster until `lobby` names their match or `wait_until` passes; for the next match that time counts only while nothing is on air. Revision 0 means nobody has run a broadcast yet. A hidden tournament reads as if none was chosen. An unknown or switched-off community is a 404. Every change is also sent whole as `cast.updated` on the realtime topic `workspace:{id}:cast`; keep the state with the highest revision.
          *
          *     RPC subject: `rpc.stream.cast_state`
          */
@@ -3633,7 +3633,7 @@ export interface paths {
         put?: never;
         /**
          * Report what OBS shows
-         * @description Permission: public. A scene page reports the OBS it runs in: the current scene, which of the five scenes exist, whether it is streaming and the page's permission level. The report is kept for 60 seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a community that has no broadcast or is switched off; none of these is an error.
+         * @description Permission: public. A scene page reports the OBS it runs in: the current scene, which of our scenes exist, whether it is streaming, the page's permission level and whether it is the one layer that changes the scenes itself (`live`). The report is kept for 60 seconds, so send it more often than that. `cast.obs` is announced on `workspace:{id}:cast` only when something in it changed. Over 30 reports per community in 10 seconds the rest are ignored, as is a community that has no broadcast or is switched off; none of these is an error.
          *
          *     RPC subject: `rpc.stream.cast_obs`
          */
@@ -3653,7 +3653,7 @@ export interface paths {
         };
         /**
          * Get the broadcast style on air
-         * @description Permission: public; no authentication required. Returns the style document the community's OBS scenes draw right now, with the uploaded files it uses: the style of the tournament its broadcast is set to, or of `tournament_id` when it is given. Null means the platform's own template: no tournament is chosen, it or the community is hidden, or neither it nor an earlier tournament of the community chose a style. An unknown or inactive workspace answers 404, as does a `tournament_id` that is hidden, unknown or of another community.
+         * @description Permission: public; no authentication required. Returns the style document the community's OBS scenes draw right now, with the uploaded files it uses: the style of the tournament its broadcast is set to, or of `tournament_id` when it is given. A tournament that wears a theme as it is answers with `id` and `revision` 0, the theme's name and a document of the theme alone. Null means the platform's own template: no tournament is chosen, it or the community is hidden, or neither it nor an earlier tournament of the community chose a style. An unknown or inactive workspace answers 404, as does a `tournament_id` that is hidden, unknown or of another community.
          *
          *     RPC subject: `rpc.stream.cast_current_style`
          */
@@ -12847,7 +12847,7 @@ export interface paths {
         };
         /**
          * Get the caster's panel
-         * @description Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, the last OBS report (`obs` is null when no scene page has reported for 60 seconds) and the tournament's matches that have been on air, in that order. While `caster_hosts` is on, `players` lists both rosters of the match on air, else of the next one, with the BattleTags to invite.
+         * @description Permission: workspace `cast.control`. The public broadcast state, whom the teams are told to invite, the last OBS report (`obs` is null when no scene page has reported for 60 seconds) and the tournament's matches that have been on air, in that order. While `caster_hosts` is on, `players` lists both rosters of the match on air, else of the next one, with the BattleTags to invite. `crew` lists the accounts that hold `cast.control` in the community, by name, at most 50: whom the caster can name as casting.
          *
          *     RPC subject: `rpc.stream.cast_control`
          */
@@ -12859,7 +12859,7 @@ export interface paths {
         head?: never;
         /**
          * Control the broadcast
-         * @description Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag. `banner` puts a plate over the scenes for 10 seconds; its team must be one of the two on air (422 `cast_banner_team`). `moment` remembers this second of the match and raises `replay_command`; for a match no longer on air it is 409 `cast_match_changed`. With `seen_encounter_id`, the match the caster had on air when he pressed, any press is 409 `cast_match_changed` once another one is on air.
+         * @description Permission: workspace `cast.control`. Changes only the fields that are sent; null clears. Another tournament takes the matches, marks, sides and break off; putting a match on air resets its marks and sides and is logged with its time. A match must belong to the chosen tournament (404) and have two known teams (409 `cast_match_not_ready`); without a tournament the answer is 409 `cast_no_tournament`, and a hidden one is 409 `cast_tournament_hidden`. Choosing the next match notifies both teams, once per match. A map's winner must be one of the two teams on air (422 `cast_mark_team`), and a mark for a match no longer on air is 409 `cast_match_changed`. Marks never touch the official result. `lobby` answers the teams that wait: the caster is in their game lobby, or they start without him; a match that is neither on air nor next is 409 `cast_match_changed`. The first match picked fills an empty `invite_tag` with the caster's own BattleTag. `banner` puts a plate over the scenes for 10 seconds; its team must be one of the two on air (422 `cast_banner_team`). `moment` remembers this second of the match and raises `replay_command`; for a match no longer on air it is 409 `cast_match_changed`. The break runs for `pause_minutes` from now or until `pause_until`, one or the other; `pause_until` must be in the future and within 24 hours (422 `cast_pause_until`). `casters` names at most four people who cast: one of the crew by `user_id` (422 `cast_caster_unknown` for anyone else) or a guest by `name`. They stay when the tournament or the match changes, and are public even while the tournament is hidden. With `seen_encounter_id`, the match the caster had on air when he pressed, any press is 409 `cast_match_changed` once another one is on air.
          *
          *     RPC subject: `rpc.stream.cast_update`
          */
@@ -12927,7 +12927,7 @@ export interface paths {
         put?: never;
         /**
          * Create a broadcast style
-         * @description Permission: workspace `cast.style`. Stores a new style document. Every uploaded file it names must be a file of this community of the right kind (a picture or a loop for a media layer, a picture for a match card, a font for text), else 422 `cast_style_file`; a document over 256 KB is 422 `cast_style_too_large`.
+         * @description Permission: workspace `cast.style`. Stores a new style document. A scene it leaves out is drawn as its `theme` has it, and without a theme as the platform's template has it. Every uploaded file it names must be a file of this community of the right kind (a picture or a loop for a media layer, a picture for a match card, a font for text), else 422 `cast_style_file`; a document over 256 KB is 422 `cast_style_too_large`.
          *
          *     RPC subject: `rpc.stream.cast_style_create`
          */
@@ -12981,14 +12981,14 @@ export interface paths {
         };
         /**
          * Get a tournament's broadcast style
-         * @description Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template` or `style`) and the style its scenes render as a result; a null effective style is the platform's template.
+         * @description Permission: workspace `cast.style`. What was chosen for the tournament (`inherit`, `template`, `theme` or `style`) and the style or the theme its scenes render as a result; with both null it is the platform's template.
          *
          *     RPC subject: `rpc.stream.cast_tournament_style`
          */
         get: operations["get__api_v1_streams_cast__workspace_id__tournaments__tournament_id__style"];
         /**
          * Choose a tournament's broadcast style
-         * @description Permission: workspace `cast.style`. `style` picks one of the community's styles, `template` the platform's own look, and `inherit` drops the choice, so the tournament follows the nearest previous one that has a choice. Later tournaments that inherit change with it; when the one on air does, open scenes are told to redraw.
+         * @description Permission: workspace `cast.style`. `style` picks one of the community's styles by `style_id`, `theme` one of the platform's themes by `theme`, `template` the platform's own look, and `inherit` drops the choice, so the tournament follows the nearest previous one that has a choice. Later tournaments that inherit change with it; when the one on air does, open scenes are told to redraw.
          *
          *     RPC subject: `rpc.stream.cast_tournament_style_set`
          */
@@ -20711,6 +20711,11 @@ export interface components {
              */
             lean: StreamCastBoxLean;
             /**
+             * Mirror
+             * @default false
+             */
+            mirror: boolean;
+            /**
              * Radius
              * @default 0
              */
@@ -20821,6 +20826,75 @@ export interface components {
              * @default event
              */
             winner: string;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /**
+         * CastCasterRead
+         * @description Somebody who casts, as the scenes name him.
+         */
+        "stream.CastCasterRead": {
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Name */
+            name: string;
+        };
+        /**
+         * CastCastersLayer
+         * @description Who casts, a frame for each: the avatar until somebody puts a camera over it in OBS.
+         */
+        "stream.CastCastersLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Gap
+             * @default 40
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Look
+             * @default frames
+             * @enum {string}
+             */
+            look: StreamCastCastersLayerLook;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Row
+             * @default null
+             */
+            row: string | null;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "casters";
+            /** W */
+            w: number;
             /** X */
             x: number;
             /** Y */
@@ -20983,6 +21057,11 @@ export interface components {
         "stream.CastObsReport": {
             /** Level */
             level: number;
+            /**
+             * Live
+             * @default false
+             */
+            live: boolean;
             /**
              * Replay
              * @default false
@@ -21190,6 +21269,16 @@ export interface components {
              * @default a
              */
             captain_color: string;
+            /**
+             * Gap
+             * @default 6
+             */
+            gap: number;
+            /**
+             * Gray
+             * @default false
+             */
+            gray: boolean;
             /** H */
             h: number;
             /**
@@ -21205,6 +21294,12 @@ export interface components {
              */
             locked: boolean;
             /**
+             * Look
+             * @default rows
+             * @enum {string}
+             */
+            look: StreamCastRosterLayerLook;
+            /**
              * Name
              * @default null
              */
@@ -21214,6 +21309,11 @@ export interface components {
              * @default 1
              */
             opacity: number;
+            /**
+             * Row
+             * @default null
+             */
+            row: string | null;
             /**
              * Show Heroes
              * @default true
@@ -21250,24 +21350,43 @@ export interface components {
         /** CastScene */
         "stream.CastScene": {
             /**
+             * Backdrop
+             * @default null
+             */
+            backdrop: StreamCastSceneBackdropAnyOf0 | null;
+            /**
              * Background
              * @default null
              */
             background: string | null;
             /** Layers */
-            layers: (components["schemas"]["stream.CastTextLayer"] | components["schemas"]["stream.CastShapeLayer"] | components["schemas"]["stream.CastMediaLayer"] | components["schemas"]["stream.CastPictureLayer"] | components["schemas"]["stream.CastBansLayer"] | components["schemas"]["stream.CastSeriesLayer"] | components["schemas"]["stream.CastRosterLayer"] | components["schemas"]["stream.CastBoardLayer"] | components["schemas"]["stream.CastBracketLayer"] | components["schemas"]["stream.CastSponsorsLayer"] | components["schemas"]["stream.CastBannerLayer"] | components["schemas"]["stream.CastResultLayer"] | components["schemas"]["stream.CastMvpLayer"] | components["schemas"]["stream.CastPicksLayer"])[];
+            layers: (components["schemas"]["stream.CastTextLayer"] | components["schemas"]["stream.CastShapeLayer"] | components["schemas"]["stream.CastMediaLayer"] | components["schemas"]["stream.CastPictureLayer"] | components["schemas"]["stream.CastBansLayer"] | components["schemas"]["stream.CastSeriesLayer"] | components["schemas"]["stream.CastRosterLayer"] | components["schemas"]["stream.CastBoardLayer"] | components["schemas"]["stream.CastBracketLayer"] | components["schemas"]["stream.CastSponsorsLayer"] | components["schemas"]["stream.CastBannerLayer"] | components["schemas"]["stream.CastResultLayer"] | components["schemas"]["stream.CastMvpLayer"] | components["schemas"]["stream.CastPicksLayer"] | components["schemas"]["stream.CastCastersLayer"] | components["schemas"]["stream.CastTeamsLayer"])[];
         };
-        /** CastScenes */
+        /**
+         * CastScenes
+         * @description ``None`` is drawn as the document's theme has it, and without a theme as the platform's sample has it.
+         */
         "stream.CastScenes": {
-            bans: components["schemas"]["stream.CastScene"];
-            bracket: components["schemas"]["stream.CastScene"];
+            /** @default null */
+            bans: components["schemas"]["stream.CastScene"] | null;
+            /** @default null */
+            bracket: components["schemas"]["stream.CastScene"] | null;
+            /** @default null */
+            casters: components["schemas"]["stream.CastScene"] | null;
             /** @default null */
             draft: components["schemas"]["stream.CastScene"] | null;
-            match: components["schemas"]["stream.CastScene"];
-            pause: components["schemas"]["stream.CastScene"];
+            /** @default null */
+            match: components["schemas"]["stream.CastScene"] | null;
+            /** @default null */
+            pause: components["schemas"]["stream.CastScene"] | null;
             /** @default null */
             result: components["schemas"]["stream.CastScene"] | null;
-            rosters: components["schemas"]["stream.CastScene"];
+            /** @default null */
+            rosters: components["schemas"]["stream.CastScene"] | null;
+            /** @default null */
+            soon: components["schemas"]["stream.CastScene"] | null;
+            /** @default null */
+            teams: components["schemas"]["stream.CastScene"] | null;
         };
         /**
          * CastSeriesLayer
@@ -21422,6 +21541,8 @@ export interface components {
             banner: components["schemas"]["stream.CastBannerRead"] | null;
             /** Caster Hosts */
             caster_hosts: boolean;
+            /** Casters */
+            casters: components["schemas"]["stream.CastCasterRead"][];
             /** Encounter Id */
             encounter_id: number | null;
             /** Lobby */
@@ -21455,6 +21576,8 @@ export interface components {
             style_revision: number | null;
             /** Swapped */
             swapped: boolean;
+            /** Theme */
+            theme: StreamCastStateReadThemeAnyOf0 | null;
             /** Tournament Id */
             tournament_id: number | null;
             /** Wait Until */
@@ -21471,6 +21594,11 @@ export interface components {
              */
             motion: boolean;
             scenes: components["schemas"]["stream.CastScenes"];
+            /**
+             * Theme
+             * @default null
+             */
+            theme: StreamCastStyleDocumentThemeAnyOf0 | null;
             transition?: components["schemas"]["stream.CastTransition"];
             /**
              * Version
@@ -21479,7 +21607,10 @@ export interface components {
              */
             version: 1;
         };
-        /** CastStyleRead */
+        /**
+         * CastStyleRead
+         * @description ``id`` and ``revision`` are 0 for a theme a tournament wears as it is: nobody saved it.
+         */
         "stream.CastStyleRead": {
             /** Assets */
             assets: components["schemas"]["stream.CastAssetRead"][];
@@ -21492,6 +21623,70 @@ export interface components {
             revision: number;
             /** Workspace Id */
             workspace_id: number;
+        };
+        /**
+         * CastTeamsLayer
+         * @description Every team of the tournament with its players. What does not fit comes page after page.
+         */
+        "stream.CastTeamsLayer": {
+            box?: components["schemas"]["stream.CastBox"];
+            /**
+             * Gap
+             * @default 28
+             */
+            gap: number;
+            /** H */
+            h: number;
+            /**
+             * Hidden
+             * @default false
+             */
+            hidden: boolean;
+            /** Id */
+            id: string;
+            /**
+             * Locked
+             * @default false
+             */
+            locked: boolean;
+            /**
+             * Look
+             * @default cards
+             * @enum {string}
+             */
+            look: StreamCastTeamsLayerLook;
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * Opacity
+             * @default 1
+             */
+            opacity: number;
+            /**
+             * Row
+             * @default null
+             */
+            row: string | null;
+            /**
+             * Row Color
+             * @default #ffffff
+             */
+            row_color: string;
+            style?: components["schemas"]["stream.CastTextStyle"];
+            /**
+             * Type
+             * @constant
+             */
+            type: "teams";
+            /** W */
+            w: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /**
          * CastTextLayer
@@ -21567,6 +21762,11 @@ export interface components {
              * @default onest
              */
             font: string;
+            /**
+             * Glow
+             * @default false
+             */
+            glow: boolean;
             /**
              * Lean
              * @default false
@@ -30398,18 +30598,48 @@ export interface components {
             title: string;
         };
         /**
+         * CastCasterWrite
+         * @description One of the crew by his account, or a guest who is only a name.
+         */
+        "stream.CastCasterWrite": {
+            /**
+             * Name
+             * @default null
+             */
+            name: string | null;
+            /**
+             * User Id
+             * @default null
+             */
+            user_id: number | null;
+        };
+        /**
          * CastControlRead
          * @description The caster's panel: the public state plus what OBS last reported.
          */
         "stream.CastControlRead": {
             /** Aired */
             aired: number[];
+            /** Crew */
+            crew: components["schemas"]["stream.CastCrewRead"][];
             /** Invite Tag */
             invite_tag: string | null;
             obs: components["schemas"]["stream.CastObsRead"] | null;
             /** Players */
             players: components["schemas"]["stream.CastLobbyPlayerRead"][];
             state: components["schemas"]["stream.CastStateRead"];
+        };
+        /**
+         * CastCrewRead
+         * @description Somebody of the community who may run its broadcast.
+         */
+        "stream.CastCrewRead": {
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Name */
+            name: string;
+            /** User Id */
+            user_id: number;
         };
         /**
          * CastInviteRead
@@ -30499,6 +30729,11 @@ export interface components {
             /** Level */
             level: number;
             /**
+             * Live
+             * @default false
+             */
+            live: boolean;
+            /**
              * Replay
              * @default false
              */
@@ -30560,8 +30795,12 @@ export interface components {
             choice: StreamCastTournamentStyleReadChoice;
             /** Effective Style Id */
             effective_style_id: number | null;
+            /** Effective Theme */
+            effective_theme: StreamCastTournamentStyleReadEffective_themeAnyOf0 | null;
             /** Style Id */
             style_id: number | null;
+            /** Theme */
+            theme: StreamCastTournamentStyleReadThemeAnyOf0 | null;
         };
         /** CastTournamentStyleWrite */
         "stream.CastTournamentStyleWrite": {
@@ -30575,6 +30814,11 @@ export interface components {
              * @default null
              */
             style_id: number | null;
+            /**
+             * Theme
+             * @default null
+             */
+            theme: StreamCastTournamentStyleWriteThemeAnyOf0 | null;
         };
         /**
          * CastUpdate
@@ -30588,6 +30832,11 @@ export interface components {
              * @default null
              */
             caster_hosts: boolean | null;
+            /**
+             * Casters
+             * @default null
+             */
+            casters: components["schemas"]["stream.CastCasterWrite"][] | null;
             /**
              * Encounter Id
              * @default null
@@ -30614,6 +30863,11 @@ export interface components {
              * @default null
              */
             pause_minutes: number | null;
+            /**
+             * Pause Until
+             * @default null
+             */
+            pause_until: string | null;
             /**
              * Scene
              * @default null
@@ -92015,6 +92269,11 @@ export enum StreamCastBoxLean {
     right = "right",
     both = "both"
 }
+export enum StreamCastCastersLayerLook {
+    frames = "frames",
+    print = "print",
+    slants = "slants"
+}
 export enum StreamCastMediaLayerFit {
     cover = "cover",
     contain = "contain"
@@ -92026,6 +92285,9 @@ export enum StreamCastObsReportSceneAnyOf0 {
     result = "result",
     bracket = "bracket",
     draft = "draft",
+    casters = "casters",
+    teams = "teams",
+    soon = "soon",
     pause = "pause"
 }
 export enum StreamCastObsReportScenes {
@@ -92035,6 +92297,9 @@ export enum StreamCastObsReportScenes {
     result = "result",
     bracket = "bracket",
     draft = "draft",
+    casters = "casters",
+    teams = "teams",
+    soon = "soon",
     pause = "pause"
 }
 export enum StreamCastPictureLayerFit {
@@ -92055,9 +92320,24 @@ export enum StreamCastPictureLayerSource {
     pick_hero_2 = "pick_hero_2",
     pick_role = "pick_role"
 }
+export enum StreamCastRosterLayerLook {
+    rows = "rows",
+    tiles = "tiles",
+    slants = "slants"
+}
 export enum StreamCastRosterLayerSide {
     a = "a",
     b = "b"
+}
+export enum StreamCastSceneBackdropAnyOf0 {
+    sun = "sun",
+    dusk = "dusk",
+    dots = "dots",
+    dots_ink = "dots-ink",
+    dots_paper = "dots-paper",
+    dots_split = "dots-split",
+    beams = "beams",
+    beams_teams = "beams-teams"
 }
 export enum StreamCastSponsorsLayerAlign {
     left = "left",
@@ -92079,7 +92359,26 @@ export enum StreamCastStateReadSceneAnyOf0 {
     result = "result",
     bracket = "bracket",
     draft = "draft",
+    casters = "casters",
+    teams = "teams",
+    soon = "soon",
     pause = "pause"
+}
+export enum StreamCastStateReadThemeAnyOf0 {
+    sunset = "sunset",
+    poster = "poster",
+    arena = "arena"
+}
+export enum StreamCastStyleDocumentThemeAnyOf0 {
+    sunset = "sunset",
+    poster = "poster",
+    arena = "arena"
+}
+export enum StreamCastTeamsLayerLook {
+    cards = "cards",
+    list = "list",
+    flags = "flags",
+    ticker = "ticker"
 }
 export enum StreamCastTextStyleAlign {
     left = "left",
@@ -92541,6 +92840,9 @@ export enum StreamCastObsReadSceneAnyOf0 {
     result = "result",
     bracket = "bracket",
     draft = "draft",
+    casters = "casters",
+    teams = "teams",
+    soon = "soon",
     pause = "pause"
 }
 export enum StreamCastObsReadScenes {
@@ -92550,17 +92852,37 @@ export enum StreamCastObsReadScenes {
     result = "result",
     bracket = "bracket",
     draft = "draft",
+    casters = "casters",
+    teams = "teams",
+    soon = "soon",
     pause = "pause"
 }
 export enum StreamCastTournamentStyleReadChoice {
     inherit = "inherit",
     template = "template",
+    theme = "theme",
     style = "style"
+}
+export enum StreamCastTournamentStyleReadEffective_themeAnyOf0 {
+    sunset = "sunset",
+    poster = "poster",
+    arena = "arena"
+}
+export enum StreamCastTournamentStyleReadThemeAnyOf0 {
+    sunset = "sunset",
+    poster = "poster",
+    arena = "arena"
 }
 export enum StreamCastTournamentStyleWriteChoice {
     inherit = "inherit",
     template = "template",
+    theme = "theme",
     style = "style"
+}
+export enum StreamCastTournamentStyleWriteThemeAnyOf0 {
+    sunset = "sunset",
+    poster = "poster",
+    arena = "arena"
 }
 export enum StreamCastUpdateSceneAnyOf0 {
     match = "match",
@@ -92569,6 +92891,9 @@ export enum StreamCastUpdateSceneAnyOf0 {
     result = "result",
     bracket = "bracket",
     draft = "draft",
+    casters = "casters",
+    teams = "teams",
+    soon = "soon",
     pause = "pause"
 }
 export enum StreamStreamPollHealthReadStatusAnyOf0 {
