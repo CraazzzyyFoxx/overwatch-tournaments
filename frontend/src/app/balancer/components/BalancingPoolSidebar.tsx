@@ -438,51 +438,55 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
           </FilterChipGroup>
 
           {selectedCount > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-[color:var(--aqt-border)] pt-2">
-              <span className="text-label font-medium tabular-nums text-[color:var(--aqt-fg-muted)]">
-                {t("sidebar.selectedCount", { count: selectedCount })}
-              </span>
-              {selectedCount < filteredPoolPlayerStates.length ? (
-                <Button type="button" variant="ghost" size="xs" onClick={selectAllVisible}>
-                  {t("sidebar.selectAll", { count: filteredPoolPlayerStates.length })}
+            <div className="space-y-1.5 border-t border-[color:var(--aqt-border)] pt-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-label font-medium tabular-nums text-[color:var(--aqt-fg-muted)]">
+                  {t("sidebar.selectedCount", { count: selectedCount })}
+                </span>
+                {selectedCount < filteredPoolPlayerStates.length ? (
+                  <Button type="button" variant="ghost" size="xs" onClick={selectAllVisible}>
+                    {t("sidebar.selectAll", { count: filteredPoolPlayerStates.length })}
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  className="ml-auto"
+                  title={t("sidebar.clearSelection")}
+                  aria-label={t("sidebar.clearSelection")}
+                  onClick={clearSelection}
+                >
+                  <X aria-hidden="true" />
                 </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={actionsDisabled || !onBulkPoolMembership}
-                onClick={() => runBulkPoolMembership(true)}
-              >
-                <PlusCircle aria-hidden="true" />
-                {t("sidebar.include")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                disabled={actionsDisabled || !onBulkPoolMembership}
-                onClick={() => runBulkPoolMembership(false)}
-              >
-                <ShieldX aria-hidden="true" />
-                {t("card.exclude")}
-              </Button>
-              <BulkStatusMenu
-                statusOptions={balancerStatusOptions}
-                disabled={actionsDisabled || !onBulkBalancerStatus || !hasStatusActions}
-                onChange={runBulkBalancerStatus}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                className="ml-auto"
-                title={t("sidebar.clearSelection")}
-                aria-label={t("sidebar.clearSelection")}
-                onClick={clearSelection}
-              >
-                <X aria-hidden="true" />
-              </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={actionsDisabled || !onBulkPoolMembership}
+                  onClick={() => runBulkPoolMembership(true)}
+                >
+                  <PlusCircle aria-hidden="true" />
+                  {t("sidebar.include")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={actionsDisabled || !onBulkPoolMembership}
+                  onClick={() => runBulkPoolMembership(false)}
+                >
+                  <ShieldX aria-hidden="true" />
+                  {t("card.exclude")}
+                </Button>
+                <BulkStatusMenu
+                  statusOptions={balancerStatusOptions}
+                  disabled={actionsDisabled || !onBulkBalancerStatus || !hasStatusActions}
+                  onChange={runBulkBalancerStatus}
+                />
+              </div>
             </div>
           ) : null}
         </div>

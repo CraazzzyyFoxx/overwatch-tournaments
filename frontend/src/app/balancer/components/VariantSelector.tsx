@@ -75,8 +75,10 @@ export function VariantSelector({
     );
   }
 
+  const active = variants.find((variant) => variant.id === activeVariantId);
   return (
     <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
+      {active ? <h2 className="sr-only">{nameOf(active).full}</h2> : null}
       <ToggleGroup
         ref={stripRef}
         size="sm"

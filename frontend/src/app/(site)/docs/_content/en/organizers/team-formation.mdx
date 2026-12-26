@@ -33,10 +33,12 @@ Once a draft session exists for the tournament, the roster shape is locked and t
 ## Running the balancer
 
 1. Open the tournament, go to **Teams → Roster** and press **Open balancer**.
-2. Build the pool in the **Balancing Pool** sidebar: players outside it are on the **Excluded** filter, and changing a player's **Balancer status** brings them in. Only players in the pool are considered at all.
-3. Clear the problem cards. The **Resolve issues** step and its **Review conflicts** button list players with no rank or no role, and you can fix them right there. The **Skip N invalid** switch leaves them out instead.
+2. Build the pool on the left: only the players in it are considered at all. Players outside it are on the **Excluded** filter, and changing a player's **Balancer status** brings them in. **Players** above the list shows everyone in the workspace with their shared ranks instead of the pool.
+3. Clear the **Need Fix** filter: it holds the players with no rank or no role. **Fix** in the row opens their roles and ranks. The **Skip N invalid** switch at the top leaves them out instead.
 4. Pick a preset — **Standard**, **Preference Focused**, **Combined**, **High Quality** or **Custom**. **Settings** opens the **Balancer settings** panel; values are saved for this tournament, **Reset** restores the preset and **Save settings** keeps your edits.
 5. Press **Run balance**.
+
+Click a player, in the pool or in a team, and their card opens beside the rosters: the team they are in, roles and ranks, past tournaments with win rate and heroes, form answers and the organizers' notes. The pool and the rosters stay on screen, so you can go through players one after another. **Edit** opens their roles and ranks, `Esc` closes the card.
 
 ## What the balancer weighs
 
@@ -52,17 +54,17 @@ Hard rules apply on top. A player with no playable ranked role is left out of th
 
 ## Reviewing and editing the result
 
-One run returns several options. They appear as cards above the rosters, and **Show all** opens the **All balances** dialog with every one of them. Each card shows how evenly the ranks split, how many players sit off their preferred role and how many are benched, so you can compare and pick by hand.
+One run returns several options. The buttons above the rosters switch between them, and **Compare** opens a table with all of them: how evenly the ranks split, how many players sit off their preferred role and how many are spare. Less is better in every column. The figures of the option on screen stand below the buttons: **Spread** shows where each team stands among the others, **Pool** which roles the pool is short of.
 
-The split is editable: drag a player between teams and slots with the mouse or the keyboard. You cannot place someone on a role they do not play. If several organizers have the tournament open, you see each other's drags live.
+The split is editable: drag a player between teams and slots with the mouse, or lift them with Space and move them with the arrow keys. You cannot place someone on a role they do not play. If several organizers have the tournament open, you see each other's drags live.
 
-The buttons under the split:
+The buttons above the split:
 
-- **Regenerate** — run the balance again.
 - **Save** — store the current option as the tournament's balance.
 - **Export to tournament** — turn it into the tournament's teams.
-- **Re-export ranks** — refresh the ranks of already exported players without touching rosters or the bracket.
-- **Advanced** — copy the rosters as text (**Copy names**) or save them as a picture (**Save as image**) for publishing.
+- **More actions** (the three dots) — refresh the ranks of already exported players without touching rosters or the bracket (**Re-export ranks**), copy the rosters as text (**Copy names**), save them as a picture (**Save as image**) or as a file (**Download JSON**).
+
+To run the balance again, press the same **Run balance** at the top. The **Files and ranks** menu next to it holds rank autofill, loading a split from a file and exporting the players.
 
 <Callout type="warning">
 **Export to tournament** writes the split into the tournament's teams and replaces their current players. If the bracket is already built and matches are running, a repeat export rewrites the rosters — make sure that is what you want.
