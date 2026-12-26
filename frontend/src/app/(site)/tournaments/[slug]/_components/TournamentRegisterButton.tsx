@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
-import { CheckCircle2, Clock, LogIn, UserPlus, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, LogIn, UserPlus, XCircle } from "lucide-react";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -139,6 +139,12 @@ export default function TournamentRegisterButton({
       pending: {
         icon: Clock,
         label: t("common.pendingReview"),
+        className:
+          "border-[color:color-mix(in_srgb,var(--aqt-amber)_20%,transparent)] bg-[color:color-mix(in_srgb,var(--aqt-amber)_10%,transparent)] text-[color:var(--aqt-amber)]"
+      },
+      insufficient_data: {
+        icon: AlertTriangle,
+        label: t("registration.nextStep.incomplete.title"),
         className:
           "border-[color:color-mix(in_srgb,var(--aqt-amber)_20%,transparent)] bg-[color:color-mix(in_srgb,var(--aqt-amber)_10%,transparent)] text-[color:var(--aqt-amber)]"
       },

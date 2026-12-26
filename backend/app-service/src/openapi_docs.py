@@ -507,6 +507,26 @@ DOCS: dict[str, dict] = {
             " read. In-app notifications are not switchable — this only governs delivery to Discord."
         ),
     },
+    "rpc.app.notification_discord_dm_get": {
+        "summary": "Read whether the bot can write to the caller in Discord",
+        "description": (
+            "Permission: authenticated (active) user; self-service — the caller's own account only. `state` is"
+            " `blocked` when Discord refused the bot's last direct message because the caller does not accept them,"
+            " `checking` while a message sent after that refusal is on its way, and `ok` otherwise, an account with no"
+            " Discord connection included. A message that failed for any other reason leaves the state as it was."
+            " `can_check` is true when a refused message is still worth sending, so the check below has something to send."
+        ),
+    },
+    "rpc.app.notification_discord_dm_check": {
+        "summary": "Send the caller the direct message Discord refused",
+        "description": (
+            "Permission: authenticated (active) user; self-service — the caller's own account only. Sends the last"
+            " refused direct message again and answers `checking`; the read above says how it went. A message whose"
+            " notification was retired, expired or switched off since is passed over. 409 when the last message was not"
+            " refused, its check is still on its way or nothing refused is worth sending, 429 within 30 seconds of the"
+            " last attempt."
+        ),
+    },
     # ── notifications admin (workspace-scoped operator screen) ──────────────────────────────────────
     "rpc.app.notification_admin_list": {
         "summary": "List the notifications a workspace produced",

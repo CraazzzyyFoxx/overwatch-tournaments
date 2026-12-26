@@ -33,7 +33,7 @@ export type TeamStep =
 export type NextStep =
   | TeamStep
   | { kind: "review" }
-  | { kind: "incomplete" }
+  | { kind: "incomplete"; reason?: string | null }
   /** `checkIn` null: the tournament holds none. `startsAt` null: its time is not set. */
   | { kind: "approved"; checkIn: { startsAt: string | null } | null }
   | { kind: "checkIn"; endsAt: string | null; formsTeams: boolean }
@@ -191,7 +191,7 @@ export function nextStep(
   }: {
     tournament: StepTournament;
     node: TournamentFlowNode | null;
-    registration: Pick<Registration, "status" | "checked_in"> | null | undefined;
+    registration: Pick<Registration, "status" | "checked_in" | "status_reason"> | null | undefined;
     team: StepTeam | null | undefined;
     series: readonly Encounter[];
     standings?: readonly SwissVerdict[];
@@ -221,7 +221,9 @@ export function nextStep(
 
   if (!approved) {
     if (settled) return null;
-    return { kind: registration.status === "insufficient_data" ? "incomplete" : "review" };
+    return registration.status === "insufficient_data"
+      ? { kind: "incomplete", reason: registration.status_reason }
+      : { kind: "review" };
   }
 
   if (!checkedIn) {

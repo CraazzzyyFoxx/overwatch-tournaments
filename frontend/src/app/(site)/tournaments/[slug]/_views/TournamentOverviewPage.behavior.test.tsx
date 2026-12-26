@@ -818,6 +818,12 @@ describe("while the captains draft", () => {
     getTournamentBoard.mockResolvedValue(liveDraftBoard());
   });
 
+  it("keeps the schedule, with the stage that follows the draft", async () => {
+    await mount();
+
+    expect(container.querySelector("#phases")?.textContent).toContain(STAGE_NODE.name);
+  });
+
   it("names the captain on the clock and the picks made so far, newest first", async () => {
     await mount();
 
@@ -879,6 +885,28 @@ describe("while it is being played", () => {
     expect(live?.textContent).toContain(en.common.live);
     // The two maps of the series still being played count too.
     expect(container.textContent).toContain(`${COPY.live.mapsPlayed}4`);
+  });
+
+  it.each([
+    ["swiss", "on, round 1 of 5"],
+    ["round_robin", "on, round 1 of 2"],
+    ["double_elimination", "on, UB Final"],
+    ["ffa_league", "on"]
+  ] as const)("names the round a %s stage is on in the schedule", async (stage_type, text) => {
+    tournament = makeTournament("live", {
+      stages: [makeStage({ id: 7, node_id: STAGE_NODE.id, stage_type, max_rounds: 5 })],
+      flow_nodes: [{ ...STAGE_NODE, schedule: [] }]
+    });
+    getAllEncounters.mockResolvedValue(
+      encounterList([
+        makeEncounter(1, 1, ALPHA, GAMMA, [2, 0]),
+        makeEncounter(2, 1, BETA, DELTA, [0, 0], { status: "open", ended_at: null }),
+        makeEncounter(3, 2, ALPHA, BETA, [0, 0], { status: "open", ended_at: null })
+      ])
+    );
+    await mount();
+
+    expect(container.querySelector("#phases li .aqt-tnum")?.textContent).toBe(text);
   });
 
   it("shows the latest results and no live block when nothing is on", async () => {

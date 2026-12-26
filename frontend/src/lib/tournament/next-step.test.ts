@@ -109,6 +109,10 @@ describe("before the teams", () => {
     expect(step({ entry: { status: "pending" } })).toEqual({ kind: "review" });
     expect(step({ entry: { status: "waitlist" } })).toEqual({ kind: "review" });
     expect(step({ entry: { status: "insufficient_data" } })).toEqual({ kind: "incomplete" });
+    expect(step({ entry: { status: "insufficient_data", status_reason: "No rank" } })).toEqual({
+      kind: "incomplete",
+      reason: "No rank"
+    });
     expect(step({ ...FORMED, entry: { status: "pending" } })).toBeNull();
   });
 

@@ -22,6 +22,7 @@ interface UseRegistrationMutationsInput {
   /** Dialogs the table owns and a successful write closes. */
   onCreated: () => void;
   onUpdated: () => void;
+  onRejected: () => void;
   onDeleted: () => void;
 }
 
@@ -35,6 +36,7 @@ export function useRegistrationMutations({
   editingRegistration,
   onCreated,
   onUpdated,
+  onRejected,
   onDeleted
 }: UseRegistrationMutationsInput) {
   const queryClient = useQueryClient();
@@ -113,9 +115,12 @@ export function useRegistrationMutations({
   });
 
   const rejectMutation = useMutation({
-    mutationFn: (registrationId: number) => balancerAdminService.rejectRegistration(registrationId, registrationNodeId as number),
+    // The row's own node, as an edit sends: the page may have moved to another one under the open dialog.
+    mutationFn: ({ registration, reason }: { registration: AdminRegistration; reason: string }) =>
+      balancerAdminService.rejectRegistration(registration.id, registration.registration_node_id, reason),
     onSuccess: (updated) => {
       patchRegistrationInCache(updated);
+      onRejected();
       notify.success(t("rejected"));
       revalidateRegistrations();
     }

@@ -234,3 +234,18 @@ describe("encounter.on_air in the bell", () => {
     );
   });
 });
+
+describe("an entry's decision in the bell", () => {
+  it.each([
+    ["registration.incomplete", "Your registration for Cup is missing something. Reason: Add your rank"],
+    ["registration.rejected", "Your registration for Cup was rejected. Reason: Add your rank"]
+  ])("ends %s with the organizer's reason, when there is one", async (kind, sentence) => {
+    const text = async (payload: Record<string, unknown>) =>
+      (await render("en", { ...recap({ tournament_id: 3, tournament_name: "Cup", ...payload }), kind })).querySelector(
+        'a[href="/tournaments/3/participants"]'
+      )?.textContent;
+    expect(await text({ reason: "Add your rank" })).toContain(sentence);
+    // Rows from before the reason, and an organizer who gave none.
+    expect(await text({})).not.toContain("Reason");
+  });
+});

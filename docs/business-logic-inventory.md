@@ -123,6 +123,10 @@ Registration statuses are a per-workspace catalog. `ready` / `incomplete` **cann
 
 One registration per player per tournament (partial unique). Withdrawal is **final** — an invite cannot revive a withdrawn/rejected row.
 
+**Reason of a status.** An `insufficient_data` or `rejected` entry may carry the organizer's reason, private to the registrant and the organizers. A change of status drops it. `registration.rejected` and `registration.incomplete` carry it to the player; the latter goes out when the entry becomes incomplete and again when its reason is set or changed.
+
+**In reserve.** When the last formation fed by a registration node completes, `tournament.reserve` goes once per person and node to every approved entry (checked in, when the node holds a check-in) whose player is on no team of the tournament. Never for a hidden tournament, team sign-up or a tournament with individual rounds.
+
 ### Flex / playable role
 
 `backend/shared/domain/roster.py`:

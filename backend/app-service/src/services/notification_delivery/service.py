@@ -19,6 +19,7 @@ raises, and the existing consumer semantics send that to the DLQ.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any
 
@@ -54,27 +55,12 @@ class NotificationDeliveryService:
         ``expires_at`` is the only thing that says so.
         """
         row = await self._notifications.get(session, event.notification_id)
-        if row is None or row.recipient_auth_user_id is None or _expired(row.expires_at):
+        if row is None or row.recipient_auth_user_id is None:
             return "skipped_missing"
-
-        stored = await self._preferences.stored_discord_dm(session, row.recipient_auth_user_id)
-        if not wants_discord_dm(stored, row.kind, workspace_id=row.source_workspace_id):
-            return "skipped_pref_off"
-
+        skipped = await self.skips(session, row.recipient_auth_user_id, [row])
+        if row.id in skipped:
+            return skipped[row.id]
         payload = row.payload_json or {}
-        tournament_id = payload.get("tournament_id")
-        # The organizer's mute silences what the tournament tells its players,
-        # not the organizers' own pager about it.
-        if isinstance(tournament_id, int) and NOTIFICATION_KIND_GROUPS.get(row.kind) != "staff":
-            # Read now, not at write time: the organizer's switch also stops a
-            # DM still waiting in the outbox. A deleted tournament mutes nothing.
-            dms_enabled = (
-                await session.execute(
-                    sa.select(models.Tournament.discord_dms_enabled).where(models.Tournament.id == tournament_id)
-                )
-            ).scalar_one_or_none()
-            if dms_enabled is False:
-                return "skipped_tournament_muted"
 
         linked = await load_provider_user_ids(
             session,
@@ -106,6 +92,38 @@ class NotificationDeliveryService:
         await discord_messages.enqueue(session, [command])
         await session.commit()
         return "sent"
+
+    async def skips(self, session: Any, auth_user_id: int, rows: Sequence[models.Notification]) -> dict[int, str]:
+        """Which of one account's notifications may not be DMed (any more), by id, and why."""
+        stored = await self._preferences.stored_discord_dm(session, auth_user_id)
+        skipped: dict[int, str] = {}
+        tournaments: dict[int, int] = {}
+        for row in rows:
+            tournament_id = (row.payload_json or {}).get("tournament_id")
+            if _expired(row.expires_at):
+                skipped[row.id] = "skipped_missing"
+            elif not wants_discord_dm(stored, row.kind, workspace_id=row.source_workspace_id):
+                skipped[row.id] = "skipped_pref_off"
+            # The organizer's mute silences what the tournament tells its players,
+            # not the organizers' own pager about it.
+            elif isinstance(tournament_id, int) and NOTIFICATION_KIND_GROUPS.get(row.kind) != "staff":
+                tournaments[row.id] = tournament_id
+        if tournaments:
+            # Read now, not at write time: the organizer's switch also stops a
+            # DM still waiting in the outbox. A deleted tournament mutes nothing.
+            result = await session.execute(
+                sa.select(models.Tournament.id).where(
+                    models.Tournament.id.in_(set(tournaments.values())),
+                    models.Tournament.discord_dms_enabled.is_(False),
+                )
+            )
+            muted = set(result.scalars().all())
+            skipped.update(
+                (row_id, "skipped_tournament_muted")
+                for row_id, tournament_id in tournaments.items()
+                if tournament_id in muted
+            )
+        return skipped
 
     async def deliver_broadcast(self, session: Any, event: NotificationBroadcastEvent) -> str:
         """Post one event to the workspace's notification channel: its game's own, else the common one.

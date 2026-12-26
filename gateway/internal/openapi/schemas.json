@@ -1407,6 +1407,22 @@
       },
       "summary": "Retire notifications a workspace produced"
     },
+    "rpc.app.notification_discord_dm_check": {
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own account only. Sends the last refused direct message again and answers `checking`; the read above says how it went. A message whose notification was retired, expired or switched off since is passed over. 409 when the last message was not refused, its check is still on its way or nothing refused is worth sending, 429 within 30 seconds of the last attempt.",
+      "response": {
+        "array": false,
+        "ref": "app.NotificationDiscordDmRead"
+      },
+      "summary": "Send the caller the direct message Discord refused"
+    },
+    "rpc.app.notification_discord_dm_get": {
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own account only. `state` is `blocked` when Discord refused the bot's last direct message because the caller does not accept them, `checking` while a message sent after that refusal is on its way, and `ok` otherwise, an account with no Discord connection included. A message that failed for any other reason leaves the state as it was. `can_check` is true when a refused message is still worth sending, so the check below has something to send.",
+      "response": {
+        "array": false,
+        "ref": "app.NotificationDiscordDmRead"
+      },
+      "summary": "Read whether the bot can write to the caller in Discord"
+    },
     "rpc.app.notification_preferences_get": {
       "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. Returns the Discord-DM group switches (`tournament`, `matches`, `team`, `staff`) with the defaults filled in: a group the user never touched is on, so a new group reaches everybody without a backfill. `discord_linked` reports whether the account has a Discord connection at all \u2014 the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere.",
       "response": {
@@ -10279,7 +10295,7 @@
       "summary": "Get a tournament's flow (admin)"
     },
     "rpc.tournament.flow_node_schedule_set": {
-      "description": "Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open.",
+      "description": "Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open. With `only_if_unscheduled` nothing is replaced: 409 `node_already_scheduled` when the node already has a schedule or has started.",
       "request": {
         "array": false,
         "ref": "tournament.FlowNodeScheduleSet"
@@ -11784,7 +11800,11 @@
       "summary": "Preview rank autofill"
     },
     "rpc.tournament.reg_reject": {
-      "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer) and broadcasts a realtime change.",
+      "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer), notifies the registrant and broadcasts a realtime change. The optional `reason` (up to 1000 characters) is visible to the registrant and the organizers only.",
+      "request": {
+        "array": false,
+        "ref": "tournament.RegistrationRejectRequest"
+      },
       "response": {
         "array": false,
         "ref": "tournament.BalancerRegistrationRead"
@@ -11812,7 +11832,7 @@
       "summary": "Set balancer status"
     },
     "rpc.tournament.reg_update": {
-      "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and \u2014 when the body changes `status` \u2014 `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change.",
+      "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and \u2014 when the body changes `status` \u2014 `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change. `status_reason` is what the player is told about an `insufficient_data` or `rejected` entry: an empty one clears it, any other status ignores it, and a new status drops the old one's. An entry that becomes `insufficient_data`, or whose reason changes while it stays so, notifies the registrant.",
       "request": {
         "array": false,
         "ref": "tournament.BalancerRegistrationUpdateRequest"
@@ -17021,6 +17041,30 @@
         "created_at"
       ],
       "title": "NotificationDeliveryItem",
+      "type": "object"
+    },
+    "app.NotificationDiscordDmRead": {
+      "description": "Whether the bot can write to the caller. ``blocked``: Discord refused its last message to them; ``checking``:\none sent after that refusal has not been answered yet. A message that failed for another reason changes nothing. ``ok`` also for an account with no Discord linked.",
+      "properties": {
+        "can_check": {
+          "default": false,
+          "title": "Can Check",
+          "type": "boolean"
+        },
+        "state": {
+          "enum": [
+            "ok",
+            "blocked",
+            "checking"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "NotificationDiscordDmRead",
       "type": "object"
     },
     "app.NotificationDmGroups": {
@@ -50098,6 +50142,18 @@
         "status_meta": {
           "$ref": "#/components/schemas/tournament.StatusMetaRead"
         },
+        "status_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Reason"
+        },
         "submitted_at": {
           "anyOf": [
             {
@@ -50685,6 +50741,19 @@
           ],
           "default": null,
           "title": "Status"
+        },
+        "status_reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Reason"
         }
       },
       "title": "BalancerRegistrationUpdateRequest",
@@ -57721,8 +57790,13 @@
       "type": "object"
     },
     "tournament.FlowNodeScheduleSet": {
-      "description": "A node's whole schedule; replaces the stored one.",
+      "description": "A node's whole schedule; replaces the stored one.\n\nWith ``only_if_unscheduled`` the write is refused once the node has a schedule or has started.",
       "properties": {
+        "only_if_unscheduled": {
+          "default": false,
+          "title": "Only If Unscheduled",
+          "type": "boolean"
+        },
         "schedule": {
           "items": {
             "$ref": "#/components/schemas/tournament.FlowNodeScheduleEntry"
@@ -63786,6 +63860,18 @@
           "default": null,
           "title": "Status Meta"
         },
+        "status_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Reason"
+        },
         "submitted_at": {
           "anyOf": [
             {
@@ -63870,6 +63956,25 @@
         "display"
       ],
       "title": "RegistrationRead",
+      "type": "object"
+    },
+    "tournament.RegistrationRejectRequest": {
+      "properties": {
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 1000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "title": "RegistrationRejectRequest",
       "type": "object"
     },
     "tournament.RegistrationRoleRead": {

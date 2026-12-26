@@ -474,10 +474,16 @@ export default class balancerAdminService {
     return response.json();
   }
 
-  static async rejectRegistration(registrationId: number, registrationNodeId: number): Promise<AdminRegistration> {
+  /** `reason` may be empty; the player reads it. */
+  static async rejectRegistration(
+    registrationId: number,
+    registrationNodeId: number,
+    reason: string
+  ): Promise<AdminRegistration> {
     const response = await apiFetch(`/api/v1/admin/balancer/registrations/${registrationId}/reject`,
       {
         method: "PATCH",
+        body: { reason },
         query: { registration_node_id: registrationNodeId }
       }
     );

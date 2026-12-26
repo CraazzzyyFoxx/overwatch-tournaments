@@ -53,6 +53,7 @@ IDENTITY = make_identity(
             "rbac_permissions": [
                 {"resource": "registration", "action": "update"},
                 {"resource": "registration", "action": "approve"},
+                {"resource": "registration", "action": "reject"},
                 {"resource": "registration", "action": "check_in"},
                 {"resource": "registration", "action": "roles"},
             ],
@@ -138,6 +139,7 @@ def _registration(**overrides: Any) -> SimpleNamespace:
         "status": "pending",
         "balancer_status": "not_in_balancer",
         "exclude_reason": None,
+        "status_reason": None,
         "checked_in": False,
         "is_reserve": False,
     }
@@ -434,6 +436,36 @@ class RegistrationAuditTests(IsolatedAsyncioTestCase):
         self.assertEqual("registration.approve", row.action)
         self.assertEqual({"registration_node_id": NODE_ID, "status": "pending"}, row.before_json)
         self.assertEqual({"registration_node_id": NODE_ID, "status": "approved"}, row.after_json)
+
+    async def test_reject_records_the_reason_and_a_restore_that_it_went(self):
+        for subject, service_attr, stored, payload, before, after in (
+            (
+                "reg_reject",
+                "reject_registration",
+                {},
+                {"reason": " No rank "},
+                {"status": "pending", "status_reason": None},
+                {"status": "rejected", "status_reason": "No rank"},
+            ),
+            (
+                "reg_restore",
+                "restore_registration",
+                {"status": "rejected", "status_reason": "No rank"},
+                {},
+                {"status": "rejected", "status_reason": "No rank"},
+                {"status": "approved", "status_reason": None},
+            ),
+        ):
+            with self.subTest(subject):
+                _, session, _ = await self._invoke(
+                    f"rpc.tournament.{subject}",
+                    {"identity": IDENTITY, "id": REGISTRATION_ID, "payload": payload},
+                    stored=_registration(**stored),
+                    service_attr=service_attr,
+                )
+                (row,) = session.rows
+                self.assertEqual({"registration_node_id": NODE_ID, **before}, row.before_json)
+                self.assertEqual({"registration_node_id": NODE_ID, **after}, row.after_json)
 
     async def test_check_in_undo_is_a_distinct_action(self):
         _, session, _ = await self._invoke(

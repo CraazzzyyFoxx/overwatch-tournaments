@@ -44,6 +44,7 @@ export function OverviewDraftView({
   aboutCard,
   formatCard,
   linksCard,
+  phasesCard,
   prizesCard
 }: Readonly<{
   tournament: Tournament;
@@ -51,6 +52,7 @@ export function OverviewDraftView({
   aboutCard: React.ReactNode;
   formatCard: React.ReactNode;
   linksCard: React.ReactNode;
+  phasesCard: React.ReactNode;
   prizesCard: React.ReactNode;
 }>) {
   const { draft } = useTournamentInsights(tournament);
@@ -65,7 +67,12 @@ export function OverviewDraftView({
     );
   const viewerId = useViewerUserId(known);
   const reference = (
-    <AboutTournamentCard aboutCard={aboutCard} formatCard={formatCard} linksCard={linksCard} />
+    <AboutTournamentCard
+      aboutCard={aboutCard}
+      formatCard={formatCard}
+      linksCard={linksCard}
+      phasesCard={phasesCard}
+    />
   );
 
   if (!draft)

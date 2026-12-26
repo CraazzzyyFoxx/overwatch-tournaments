@@ -500,6 +500,8 @@ export interface AdminRegistration {
    *  Whether the registration is actually excluded is read from
    *  balancer_status_meta.excludes_from_balancer, not a separate flag. */
   exclude_reason: string | null;
+  /** Why the entry is `insufficient_data` or `rejected`; the player reads it too. */
+  status_reason?: string | null;
   checked_in: boolean;
   checked_in_at: string | null;
   checked_in_by_username: string | null;
@@ -557,6 +559,8 @@ export interface AdminRegistrationUpdateInput {
   auth_user_id?: number | null;
   /** Only meaningful together with balancer_status === "excluded". */
   exclude_reason?: string | null;
+  /** What the player is told about `insufficient_data` or `rejected`; "" clears it, another status ignores it. */
+  status_reason?: string;
   pin?: boolean;
   clear_pin?: boolean;
 }

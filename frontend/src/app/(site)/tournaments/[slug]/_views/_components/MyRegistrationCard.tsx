@@ -35,6 +35,7 @@ import { formatShortfall } from "@/lib/registration/team-shortfall";
 import { localizedStatusMeta } from "@/lib/registration/balancer-statuses";
 import { getRegistrationTeamStatus } from "@/lib/registration/team-tone";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { useNextStep } from "@/hooks/useNextStep";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { roleAccent } from "@/lib/registration/role-accent";
 import { findRole, roleColor, rolePresentation, showsRoles, type RoleOntology } from "@/lib/roster/ontology";
@@ -53,6 +54,7 @@ import type {
   RegistrationStatus
 } from "@/types/registration.types";
 
+import { DiscordDmHint } from "./DiscordDmHint";
 import {
   IDENTITY_COLUMN_ID,
   type ColumnDefinition
@@ -388,6 +390,7 @@ function MyRegistrationCard({
     };
   }
 
+  const inReserve = useNextStep(tournament).step?.kind === "noTeam";
   const isCheckedIn = registration.checked_in === true;
   const isApproved = registration.status === "approved";
   const isTerminal = TERMINAL_REGISTRATION_STATUSES.has(registration.status);
@@ -577,7 +580,9 @@ function MyRegistrationCard({
   // Single "what happens next" line next to the actions.
   let hintText: string;
   let hintClass = "text-[color:var(--aqt-fg-muted)]";
-  if (isCheckedIn) {
+  if (isCheckedIn && inReserve) {
+    hintText = t("registration.nextStep.noTeam.title");
+  } else if (isCheckedIn) {
     hintText = t("registration.myCard.checkInSuccess");
     hintClass = "font-medium text-[color:var(--aqt-emerald)]";
   } else if (canCheckIn) {
@@ -700,6 +705,11 @@ function MyRegistrationCard({
               {statusName}
             </h3>
             <p className={cn("mt-0.5 text-xs", hintClass)}>{hintText}</p>
+            {registration.status_reason ? (
+              <p className="mt-0.5 text-xs text-[color:var(--aqt-fg)] wrap-anywhere">
+                {t("registration.myCard.statusReason", { reason: registration.status_reason })}
+              </p>
+            ) : null}
             {/* What the registrant volunteered, in their own words: they play,
                 and they are fine being called in. Info tone, never the amber
                 warning it used to wear — nothing here needs fixing. */}
@@ -820,6 +830,10 @@ function MyRegistrationCard({
             {isExpanded ? <ChevronUp /> : <ChevronDown />}
           </Button>
         </div>
+      </div>
+
+      <div className="px-4 pb-4 empty:hidden sm:px-6">
+        <DiscordDmHint />
       </div>
 
       {/* Progress stepper */}

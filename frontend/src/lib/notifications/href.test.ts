@@ -22,6 +22,7 @@ describe("notification destinations", () => {
       "team_invite.received",
       "registration.approved",
       "registration.rejected",
+      "registration.incomplete",
       "team.kicked",
       "team.rejected",
       "team.disbanded"
@@ -80,7 +81,7 @@ describe("notification destinations", () => {
         })
       ).toBe("/tournaments/42/pregame/87");
     }
-    for (const kind of ["registration.opened", "check_in.opened", "check_in.closing", "tournament.tomorrow"]) {
+    for (const kind of ["registration.opened", "check_in.opened", "check_in.closing", "tournament.reserve", "tournament.tomorrow"]) {
       expect(
         notificationHref({ ...item, kind, payload: { tournament_id: 42, tournament_name: "Cup" } })
       ).toBe("/tournaments/42");

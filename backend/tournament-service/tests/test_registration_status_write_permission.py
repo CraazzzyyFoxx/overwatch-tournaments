@@ -72,6 +72,7 @@ def _entry(status: str) -> SimpleNamespace:
         status=status,
         balancer_status="not_in_balancer",
         exclude_reason=None,
+        status_reason=None,
         is_reserve=False,
     )
 
@@ -170,6 +171,18 @@ class StatusWritePermissionTests(IsolatedAsyncioTestCase):
         )
         self.assertTrue(envelope["ok"], envelope)
         self.assertEqual(["approved"], written)
+
+    async def test_the_reason_of_a_rejected_entry_stays_with_update(self) -> None:
+        envelope, _, rows = await self._call(
+            "rpc.tournament.reg_update",
+            _identity("update"),
+            {"status": "rejected", "status_reason": "No rank"},
+            stored_status="rejected",
+        )
+        self.assertTrue(envelope["ok"], envelope)
+        self.assertEqual(
+            [{"registration_node_id": NODE_ID, "status_reason": "No rank"}], [row.after_json for row in rows]
+        )
 
     async def test_other_statuses_stay_with_update(self) -> None:
         for status in ("pending", "withdrawn", "insufficient_data"):

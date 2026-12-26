@@ -800,6 +800,7 @@
       "accounts": "Привязанные аккаунты",
       "details": "Детали регистрации",
       "checkInSuccess": "Вы подтвердили участие на турнире!",
+      "statusReason": "Причина: {reason}",
       "pendingCheckInDesc": "Заявка одобрена. Чек-ин начнётся позже.",
       "pendingReviewDesc": "Заявка находится на рассмотрении организаторами турнира.",
       "checkInOpenDesc": "Чек-ин открыт — подтвердите своё участие.",
@@ -815,6 +816,12 @@
       },
       "showDetails": "Подробнее",
       "hideDetails": "Скрыть",
+      "discordDm": {
+        "title": "Бот не может вам написать",
+        "note": "Откройте личные сообщения от участников сервера в настройках Discord",
+        "check": "Проверить",
+        "arrived": "Сообщение в Discord дошло"
+      },
       "recheck": {
         "action": "Проверить",
         "pending": "Проверяем…",
@@ -1939,6 +1946,10 @@
       "deleteTitle": "Удалить эту регистрацию?",
       "deleteDescription": "Регистрация «{name}» будет удалена из пула. Чтобы сохранить запись, снимите заявку вместо удаления.",
       "deleteConfirm": "Удалить регистрацию",
+      "rejectTitle": "Отклонить заявку «{name}»?",
+      "rejectDescription": "Игрок получит уведомление. Причину можно не указывать.",
+      "rejectConfirm": "Отклонить заявку",
+      "rejectReason": "Причина, её увидит игрок",
       "rowFallback": "регистрация {id}"
     },
     "columns": {
@@ -2028,6 +2039,7 @@
     },
     "inspector": {
       "status": "Статус",
+      "statusReason": "Причина для игрока",
       "checkIn": "Чек-ин",
       "notCheckedIn": "Ещё не пройден",
       "balancer": "Балансер",
@@ -4151,7 +4163,11 @@
         "startsRelative": "Начинается {relative}",
         "closesRelative": "Закрывается {relative}",
         "closed": "Закрыта",
-        "formation": "Формирование команд"
+        "formation": "Формирование команд",
+        "notAnnounced": "время не объявлено",
+        "live": "идёт",
+        "liveRound": "идёт, {round}",
+        "roundOf": "раунд {round} из {total}"
       },
       "standings": {
         "tableLabel": "Турнирная таблица. Прокрутите по горизонтали, чтобы увидеть все показатели."
@@ -8498,7 +8514,8 @@
       "formation_wrong_mode": "Это формирование команд работает в другом режиме, поэтому такой экспорт здесь недоступен.",
       "qualification_not_locked": "Зафиксируйте квалификацию, прежде чем завершать этот этап.",
       "boundary_tie": "Игроки разделили место на границе прохода. Разрешите ничью, чтобы продолжить.",
-      "node_has_dependents": "К этому шагу ещё привязаны данные (команды, регистрации или таблицы). Сначала удалите или перенесите их, затем удалите шаг."
+      "node_has_dependents": "К этому шагу ещё привязаны данные (команды, регистрации или таблицы). Сначала удалите или перенесите их, затем удалите шаг.",
+      "node_already_scheduled": "Ваше время не сохранено: этапу уже назначили время, или он начался."
     },
     "boundary": {
       "title": "Что-то пошло не так",
@@ -9278,7 +9295,8 @@
       },
       "registration": {
         "approved": "Ваша заявка на <b>{tournament_name}</b> одобрена",
-        "rejected": "Ваша заявка на <b>{tournament_name}</b> отклонена",
+        "rejected": "Ваша заявка на <b>{tournament_name}</b> отклонена{reason, select, none {} other {. Причина: {reason}}}",
+        "incomplete": "В вашей заявке на <b>{tournament_name}</b> не хватает данных{reason, select, none {} other {. Причина: {reason}}}",
         "opened": "Регистрация на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} открыта{closes_at, select, none {} other { до {closes_at}}}"
       },
       "check_in": {
@@ -9308,6 +9326,7 @@
         "settled": "<b>{tournament_name}</b>: ваш прогноз принёс {points, plural, one {# очко} few {# очка} many {# очков} other {# очка}}, {rank}-е место из {total}"
       },
       "tournament": {
+        "reserve": "Команды на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} собраны, вы в запасе",
         "tomorrow": "<b>{tournament_name}</b> начинается завтра"
       },
       "favorite": {
@@ -9401,6 +9420,7 @@
         "registration": {
           "approved": "Заявка принята",
           "rejected": "Заявка отклонена",
+          "incomplete": "Заявка неполная",
           "opened": "Регистрация открыта"
         },
         "check_in": {
@@ -9427,6 +9447,7 @@
           "settled": "Итог прогноза"
         },
         "tournament": {
+          "reserve": "Игрок остался в запасе",
           "tomorrow": "Турнир начинается завтра"
         },
         "favorite": {
@@ -11039,6 +11060,12 @@
       "seedCaptain": "Посев по рангу капитана",
       "reseedCaptainTitle": "Посев этапа по рангу капитана",
       "reseedCaptainDescription": "Расставить {teams} команд этапа «{name}» по рангу капитанов: сильнейший капитан — первый сид. Все ручные назначения этапа сначала сбрасываются."
+    },
+    "nextStageTime": {
+      "title": "Во сколько начнётся {stage}?",
+      "automatic": "Автоматические переходы включены: в это время этап запустится сам, если он готов к старту.",
+      "manual": "Автоматические переходы выключены: время только видно на сайте, сам этап не запустится.",
+      "skip": "Пропустить"
     },
     "feed": {
       "help": "Каких участников предыдущего этапа берёт этот этап.",
@@ -12700,6 +12727,8 @@
       "checkInOpened": "Чек-ин открыт",
       "registrationApproved": "Регистрация одобрена",
       "registrationRejected": "Регистрация отклонена",
+      "registrationIncomplete": "Регистрация неполная",
+      "tournamentReserve": "Остался в запасе",
       "matchScheduled": "Матч назначен",
       "matchOnAir": "Матч покажут в эфире",
       "reportDisputed": "Отчёт оспорен",
@@ -15891,6 +15920,7 @@
       "adminNotes": "Заметки администратора",
       "adminNotesPlaceholder": "Внутренние заметки только для администраторов",
       "registrationStatus": "Статус регистрации",
+      "statusReason": "Причина, её увидит игрок",
       "balancerStatus": "Статус балансировщика",
       "select": "Выберите: {label}",
       "system": "Системный",

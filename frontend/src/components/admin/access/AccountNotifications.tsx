@@ -39,6 +39,8 @@ type NotificationMessageKey =
   | "checkInOpened"
   | "registrationApproved"
   | "registrationRejected"
+  | "registrationIncomplete"
+  | "tournamentReserve"
   | "matchScheduled"
   | "matchOnAir"
   | "reportDisputed"
@@ -62,6 +64,8 @@ const KIND_LABELS: Record<string, NotificationMessageKey> = {
   "check_in.opened": "checkInOpened",
   "registration.approved": "registrationApproved",
   "registration.rejected": "registrationRejected",
+  "registration.incomplete": "registrationIncomplete",
+  "tournament.reserve": "tournamentReserve",
   "encounter.scheduled": "matchScheduled",
   "encounter.on_air": "matchOnAir",
   "encounter.report_disputed": "reportDisputed",

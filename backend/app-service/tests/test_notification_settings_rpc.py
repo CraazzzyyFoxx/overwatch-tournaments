@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from cashews import cache  # noqa: E402
 
+from shared.core.errors import BaseAPIException  # noqa: E402
 from shared.models.division_grid.division_grid import (  # noqa: E402
     DivisionGrid,
     DivisionGridVersion,
@@ -49,9 +50,11 @@ from shared.models.platform.notification import (  # noqa: E402
     NotificationPreference,
     NotificationWorkspaceConfig,
 )
+from shared.models.platform.outbox import EventOutbox  # noqa: E402
 from shared.models.tenancy.workspace import Workspace  # noqa: E402
 from shared.services.discord_client import DiscordClient  # noqa: E402
 from shared.services.discord_errors import DiscordUnavailable  # noqa: E402
+from shared.services.discord_messages import DM_CLOSED_ERROR  # noqa: E402
 from shared.services.notifications import NOTIFICATION_GROUPS  # noqa: E402
 from shared.testing import create_test_async_engine, install_postgres_type_shims  # noqa: E402
 from shared.testing.db import ensure_test_postgres, postgres_psycopg_url  # noqa: E402
@@ -121,6 +124,9 @@ class _AsyncSessionShim:
 
     async def execute(self, statement: Any) -> Any:
         return self._session.execute(statement)
+
+    async def scalar(self, statement: Any) -> Any:
+        return self._session.scalar(statement)
 
     def add(self, instance: Any) -> None:
         self._session.add(instance)
@@ -355,6 +361,234 @@ class PreferencesRpcTests(_PostgresCase):
         self.assertFalse(answer["ok"], answer)
         self.assertEqual(answer["error"]["code"], "unprocessable")
         self.assertIsNone(self.stored())
+
+
+def _dm(target: str, status: str, **values: Any) -> DiscordMessage:
+    """A DM an hour ago; a failed one was refused for closed DMs unless ``error`` says else."""
+    values.setdefault("notification_id", 7)
+    values.setdefault("created_at", PAST)
+    values.setdefault("error", DM_CLOSED_ERROR if status == "failed" else None)
+    return DiscordMessage(
+        channel="discord_dm",
+        target=target,
+        subject=f"notification:{values['notification_id']}",
+        slot="dm",
+        kind="check_in.opened",
+        payload_json={"tournament_id": 3},
+        status=status,
+        **values,
+    )
+
+
+class DiscordDmRpcTests(_PostgresCase):
+    """Whether the bot can write to the caller, and the check that sends the refused message again."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.session.add(
+            OAuthConnection(auth_user_id=ALICE, provider="discord", provider_user_id=DISCORD_TARGET, username="alice")
+        )
+        self.session.flush()
+
+    def notice(self, recipient: int = ALICE, **values: Any) -> int:
+        """A personal notification, still worth a DM unless ``values`` say else."""
+        row = Notification(
+            kind="check_in.opened",
+            audience="user",
+            recipient_auth_user_id=recipient,
+            payload_json={"tournament_id": 3},
+            published_at=PAST,
+            **values,
+        )
+        self.session.add(row)
+        self.session.flush()
+        return row.id
+
+    def sent(self, *rows: DiscordMessage) -> None:
+        for row in rows:
+            self.session.add(row)
+            self.session.flush()
+
+    async def state(self) -> str:
+        answer = await self.call("rpc.app.notification_discord_dm_get", {"identity": _ALICE})
+        self.assertTrue(answer["ok"], answer)
+        return answer["data"]["state"]
+
+    async def check(self) -> dict[str, Any]:
+        return await self.call("rpc.app.notification_discord_dm_check", {"identity": _ALICE})
+
+    async def test_the_last_answer_of_discord_is_the_state(self) -> None:
+        now = datetime.now(UTC)
+        later = PAST + timedelta(minutes=1)
+        cases = {
+            "nothing sent": ("ok", ()),
+            "refused": ("blocked", (("posted", PAST), ("failed", later))),
+            "delivered since": ("ok", (("failed", PAST), ("posted", later))),
+            "on its way since": ("checking", (("failed", PAST), ("pending", now))),
+            "dropped by the broker since": ("blocked", (("failed", PAST), ("pending", later))),
+            "on its way, never refused": ("ok", (("posted", PAST), ("pending", now))),
+        }
+        for name, (expected, rows) in cases.items():
+            with self.subTest(name):
+                self.sent(*(_dm(DISCORD_TARGET, status, created_at=at) for status, at in rows))
+                self.assertEqual(expected, await self.state())
+                self.session.execute(sa.delete(DiscordMessage).where(DiscordMessage.target == DISCORD_TARGET))
+
+    async def test_a_failure_for_another_reason_leaves_the_state_as_it_was(self) -> None:
+        """A resend an outage ate is no delivery: the hint stays and the missed message can be sent again."""
+        missed = self.notice()
+        for before, expected in (("failed", "blocked"), ("posted", "ok")):
+            with self.subTest(before):
+                self.sent(
+                    _dm(DISCORD_TARGET, before, notification_id=missed),
+                    _dm(
+                        DISCORD_TARGET,
+                        "failed",
+                        error="Discord refused the DM: HTTP 503",
+                        created_at=PAST + timedelta(minutes=1),
+                    ),
+                )
+                self.assertEqual(expected, await self.state())
+                if expected == "blocked":
+                    self.assertEqual("checking", (await self.check())["data"]["state"])
+                self.session.execute(sa.delete(DiscordMessage).where(DiscordMessage.target == DISCORD_TARGET))
+
+    async def test_neither_another_failure_nor_somebody_elses_counts(self) -> None:
+        self.sent(_dm(DISCORD_TARGET, "failed", error="nothing to render"), _dm(DISCORD_STRANGER, "failed"))
+        self.assertEqual("ok", await self.state())
+        self.assertEqual("conflict", (await self.check())["error"]["code"])
+
+    async def test_a_check_sends_the_refused_message_again(self) -> None:
+        missed = self.notice()
+        self.sent(_dm(DISCORD_TARGET, "failed", notification_id=missed, dedupe_key=f"notification:{missed}"))
+        answer = await self.check()
+        self.assertEqual({"state": "checking", "can_check": False}, answer.get("data"), answer)
+
+        row = self.session.scalars(
+            sa.select(DiscordMessage).where(DiscordMessage.target == DISCORD_TARGET).order_by(DiscordMessage.id.desc())
+        ).first()
+        self.assertEqual(
+            ("pending", None, f"notification:{missed}", "dm", "check_in.opened", missed, {"tournament_id": 3}),
+            (row.status, row.dedupe_key, row.subject, row.slot, row.kind, row.notification_id, row.payload_json),
+        )
+        commands = self.session.scalars(
+            sa.select(EventOutbox.payload_json).where(
+                EventOutbox.payload_json["message_ref"].as_string() == str(row.id)
+            )
+        ).all()
+        self.assertEqual(["send"], [command["action"] for command in commands])
+
+        self.assertEqual("checking", await self.state())
+        self.assertEqual("rate_limited", (await self.check())["error"]["code"])
+
+    async def test_a_check_sends_the_newest_message_still_worth_sending(self) -> None:
+        """Retired by an organizer, or about somebody else's account that had this Discord: neither is sent again."""
+        delivered, missed = self.notice(), self.notice()
+        retired, foreign = self.notice(expires_at=PAST), self.notice(READER)
+        self.sent(
+            _dm(DISCORD_TARGET, "failed", notification_id=delivered),
+            _dm(DISCORD_TARGET, "posted", notification_id=delivered),
+            *(_dm(DISCORD_TARGET, "failed", notification_id=notice) for notice in (missed, retired, foreign)),
+        )
+
+        async def read() -> dict[str, Any]:
+            return (await self.call("rpc.app.notification_discord_dm_get", {"identity": _ALICE}))["data"]
+
+        self.assertEqual({"state": "blocked", "can_check": True}, await read())
+        self.assertTrue((await self.check())["ok"])
+        resent = self.session.scalar(sa.select(DiscordMessage).order_by(DiscordMessage.id.desc()).limit(1))
+        self.assertEqual(missed, resent.notification_id)
+
+        # The switch went off since: still blocked, and nothing left to check with.
+        self.session.delete(resent)
+        self.session.add(NotificationPreference(auth_user_id=ALICE, discord_dm={"tournament": False}))
+        self.session.flush()
+        self.assertEqual({"state": "blocked", "can_check": False}, await read())
+        self.assertEqual("conflict", (await self.check())["error"]["code"])
+
+    async def test_a_check_looks_back_over_the_newest_refusals_only(self) -> None:
+        old = self.notice()
+        stale = self.notice(expires_at=PAST)
+        self.sent(
+            _dm(DISCORD_TARGET, "failed", notification_id=old),
+            *(
+                _dm(DISCORD_TARGET, "failed", notification_id=stale)
+                for _ in range(notification_service.DISCORD_DM_REFUSALS_READ)
+            ),
+        )
+        answer = await self.call("rpc.app.notification_discord_dm_get", {"identity": _ALICE})
+        self.assertEqual({"state": "blocked", "can_check": False}, answer["data"])
+
+    async def test_a_check_refused_a_moment_ago_waits(self) -> None:
+        self.sent(
+            _dm(
+                DISCORD_TARGET,
+                "failed",
+                notification_id=self.notice(),
+                created_at=datetime.now(UTC) - timedelta(seconds=20),
+            )
+        )
+        self.assertEqual("rate_limited", (await self.check())["error"]["code"])
+
+    async def test_nothing_to_check_when_messages_go_through(self) -> None:
+        self.sent(_dm(DISCORD_TARGET, "posted"))
+        self.assertEqual("conflict", (await self.check())["error"]["code"])
+
+    async def test_an_account_without_discord_is_never_blocked(self) -> None:
+        self.session.execute(sa.delete(OAuthConnection).where(OAuthConnection.auth_user_id == ALICE))
+        self.sent(_dm(DISCORD_TARGET, "failed"))
+        self.assertEqual("ok", await self.state())
+        self.assertEqual("conflict", (await self.check())["error"]["code"])
+
+    async def test_the_caller_must_be_authenticated(self) -> None:
+        for subject in ("rpc.app.notification_discord_dm_get", "rpc.app.notification_discord_dm_check"):
+            self.assertEqual("unauthorized", (await self.call(subject, {}))["error"]["code"], subject)
+
+
+class OverlappingChecksTests(IsolatedAsyncioTestCase):
+    """Two tabs check at once: real connections, so what they write is committed and cleaned up."""
+
+    async def test_two_checks_send_one_message(self) -> None:
+        engine = create_test_async_engine()
+        self.addAsyncCleanup(engine.dispose)
+        maker = async_sessionmaker(engine, expire_on_commit=False)
+        tag = uuid4().hex
+        target = str(uuid4().int)[:18]
+        async with maker() as s:
+            account = AuthUser(email=f"{tag}@example.test", username=tag)
+            s.add(account)
+            await s.flush()
+            s.add(
+                OAuthConnection(auth_user_id=account.id, provider="discord", provider_user_id=target, username="alice")
+            )
+            notice = Notification(kind="check_in.opened", audience="user", recipient_auth_user_id=account.id)
+            s.add(notice)
+            await s.flush()
+            s.add(_dm(target, "failed", notification_id=notice.id))
+            await s.commit()
+
+        async def check() -> int:
+            async with maker() as s:
+                try:
+                    await notification_service.check_discord_dm(s, auth_user_id=account.id)
+                except BaseAPIException as refused:
+                    return refused.status_code
+                return 200
+
+        rows = sa.select(DiscordMessage.id).where(DiscordMessage.target == target)
+        try:
+            self.assertEqual([200, 429], sorted(await asyncio.gather(check(), check())))
+            async with maker() as s:
+                self.assertEqual(2, len((await s.scalars(rows)).all()))
+        finally:
+            async with maker() as s:
+                refs = [str(row_id) for row_id in await s.scalars(rows)]
+                await s.execute(
+                    sa.delete(EventOutbox).where(EventOutbox.payload_json["message_ref"].as_string().in_(refs))
+                )
+                await s.execute(sa.delete(DiscordMessage).where(DiscordMessage.target == target))
+                await s.execute(sa.delete(AuthUser).where(AuthUser.id == account.id))
+                await s.commit()
 
 
 class OverlappingSavesTests(IsolatedAsyncioTestCase):
@@ -821,6 +1055,8 @@ class ContractTests(IsolatedAsyncioTestCase):
     _SUBJECTS = (
         "rpc.app.notification_preferences_get",
         "rpc.app.notification_preferences_update",
+        "rpc.app.notification_discord_dm_get",
+        "rpc.app.notification_discord_dm_check",
         "rpc.app.admin_user_notifications_get",
         "rpc.app.admin_user_notification_preferences_update",
         "rpc.app.workspaces.notification_config_get",

@@ -232,6 +232,14 @@ class RenderDiscordTests(TestCase):
         self.assertIn(f"<t:{DEADLINE_UNIX}:F>", with_deadline.details)
         self.assertIsNone(no_reason.details)
 
+    def test_an_entry_sent_back_says_why_when_the_organizer_did(self) -> None:
+        payload = {"tournament_id": 3, "tournament_name": "Cup", "registration_id": 1}
+        for kind in ("registration.rejected", "registration.incomplete"):
+            for locale, line in (("ru", "**Причина:** No \\*rank\\*"), ("en", "**Reason:** No \\*rank\\*")):
+                given = render_discord(kind, {**payload, "reason": "No *rank*"}, locale=locale, site_url=SITE)
+                self.assertEqual(line, given.details)
+                self.assertIsNone(render_discord(kind, payload, locale=locale, site_url=SITE).details)
+
     def test_an_announcement_names_the_registration_node_when_it_has_one(self) -> None:
         """Several intakes can run in one tournament ("Day 3"); the card says which one opened."""
         payload = {"tournament_id": 3, "tournament_name": "Cup"}
@@ -291,6 +299,8 @@ class RenderDiscordTests(TestCase):
             "team_invite.received": "/tournaments/3/participants",
             "registration.approved": "/tournaments/3/participants",
             "registration.rejected": "/tournaments/3/participants",
+            "registration.incomplete": "/tournaments/3/participants",
+            "tournament.reserve": "/tournaments/3",
             "team.kicked": "/tournaments/3/participants",
             "team.rejected": "/tournaments/3/participants",
             "team.disbanded": "/tournaments/3/participants",
