@@ -247,6 +247,19 @@ describe("TournamentPredictionsPage", () => {
     expect(container.querySelector(".lucide-crown")).not.toBeNull();
   });
 
+  it("names a winner the cached teams lack", async () => {
+    getStandings.mockResolvedValue([
+      { team_id: 1, overall_position: 1 },
+      { team_id: 2, overall_position: 2 },
+      { team_id: 4, overall_position: 2, team: { id: 4, name: "Delta", image_url: null } }
+    ]);
+    getPredictions.mockResolvedValue({ ...CLOSED, state: "finished", team_ids: [1, 2, 3, 4] });
+    getPredictionLeaderboard.mockResolvedValue(page([]));
+    await render();
+
+    expect(steps()[1]).toBe("2nd placeBeta, Delta100%guessed by 4 of 42");
+  });
+
   it("keeps the predicted podium after a tournament whose places the page cannot read", async () => {
     getPredictions.mockResolvedValue({ ...CLOSED, state: "finished" });
     getPredictionLeaderboard.mockResolvedValue(page([]));

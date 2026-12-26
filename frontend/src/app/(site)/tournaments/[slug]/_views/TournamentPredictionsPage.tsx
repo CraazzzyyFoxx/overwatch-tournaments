@@ -192,6 +192,9 @@ function PodiumCard({
   const { total } = predictions;
   const final = standings ? finalPodium(predictions, standings) : null;
   const steps = final ?? votedPodium(predictions);
+  // The cached teams can lack a winner, whose votes count all the same: the standings carry the team too.
+  const teamOf = (id: number) =>
+    teams.get(id) ?? standings?.find((row) => row.team_id === id)?.team;
   const percent = (votes: number) => formatPercent(format, votes / total);
 
   return (
@@ -205,12 +208,12 @@ function PodiumCard({
       <Podium
         crowned={final !== null}
         places={steps.map(({ place, teamIds, votes }) => {
-          const standing = teamIds.flatMap((id) => teams.get(id) ?? []);
+          const standing = teamIds.flatMap((id) => teamOf(id) ?? []);
           const empty = teamIds.length === 0;
           return {
             key: place,
             href: null,
-            name: teamIds.map((id) => teams.get(id)?.name ?? "—").join(", ") || "—",
+            name: teamIds.map((id) => teamOf(id)?.name ?? "—").join(", ") || "—",
             mark: (
               <>
                 <span className="sr-only">{tPlace("place", { place })}</span>
