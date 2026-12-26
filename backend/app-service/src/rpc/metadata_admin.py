@@ -12,6 +12,7 @@ from typing import Any
 from faststream.rabbit import RabbitMessage
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.pagination import paginated_dump
 from shared.repository import WorkspaceRepository
 from shared.rpc.query import build_query_model
@@ -67,7 +68,11 @@ def register(broker: Any, logger: Any) -> None:
             ):
                 raise HTTPException(
                     status_code=403,
-                    detail=f"Permission denied for workspace {workspace_id}: achievement.update required",
+                    detail=Refusal(
+                        "permission_required",
+                        f"Permission denied for workspace {workspace_id}: achievement.update required",
+                        permission="achievement.update",
+                    ),
                 )
             discipline, _ = _path(data)
             # Only after the permission check (a caller sees nothing of a workspace it may not edit): the workspace

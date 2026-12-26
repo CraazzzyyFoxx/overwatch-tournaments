@@ -133,7 +133,7 @@ class IndividualSwissRoundsService:
             role = playable[0].role
             pool.append(PoolPlayer(roster.workspace_member_id, roster.registration_id, name, role, playable[0].rank))
         if len({player.member_id for player in pool}) != len(pool):
-            raise _refuse("duplicate_member", "Один участник воркспейса зарегистрирован дважды")
+            raise _refuse("member_registered_twice", "Один участник воркспейса зарегистрирован дважды")
         try:
             check_playoff_team_count(
                 stage.playoff_team_count or DEFAULT_PLAYOFF_TEAMS, teams_per_round(pool, shape), shape

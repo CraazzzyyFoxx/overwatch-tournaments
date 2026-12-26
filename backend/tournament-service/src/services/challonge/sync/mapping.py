@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from shared import models
+from shared.core.errors import ApiExc
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.repository import (
     ChallongeMatchMappingRepository,
@@ -477,7 +478,10 @@ class ChallongeMappingService:
             elif mapping.team_id not in team_ids:
                 validation_errors.append(f"Team {mapping.team_id} not found on this tournament")
         if validation_errors:
-            raise HTTPException(status_code=400, detail=validation_errors)
+            raise HTTPException(
+                status_code=400,
+                detail=[ApiExc(code="challonge_mapping_stale", msg=error) for error in validation_errors],
+            )
 
         source_ids = {
             source.source_id for source, _participant in rows_by_request_key.values() if source.source_id is not None

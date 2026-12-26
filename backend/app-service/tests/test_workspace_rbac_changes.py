@@ -136,10 +136,10 @@ class OwnerRoleGateTests(_Case):
                         {"workspace_id": workspace.id, "identity": admin, **data}, MagicMock()
                     )
                     with self.subTest(topic=topic):
-                        self.assertEqual(
-                            {"ok": False, "error": {"code": "forbidden", "message": OWNER_ROLE_CHANGE_FORBIDDEN}},
-                            envelope,
-                        )
+                        self.assertFalse(envelope["ok"])
+                        error = envelope["error"]
+                        self.assertEqual(("forbidden", OWNER_ROLE_CHANGE_FORBIDDEN), (error["code"], error["message"]))
+                        self.assertEqual("owner_role_change_forbidden", error["details"]["fields"][0]["code"])
 
             roles = await workspace_service.get_member_workspace_roles(s, workspace.id, ids["target"])
             self.assertEqual(["player"], [role.name for role in roles])

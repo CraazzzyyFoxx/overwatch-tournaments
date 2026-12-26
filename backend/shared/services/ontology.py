@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES
 from shared.domain.player_sub_roles import normalize_role, workspace_sub_role_code
 from shared.domain.roles import UnknownRole
@@ -47,7 +48,9 @@ def assert_discipline_enabled(workspace: Any, discipline: str) -> None:
     if discipline not in DISCIPLINES or discipline not in workspace.disciplines_enabled:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"discipline_not_enabled: {discipline!r} is not enabled for this workspace",
+            detail=Refusal(
+                "discipline_not_enabled", f"discipline_not_enabled: {discipline!r} is not enabled for this workspace"
+            ),
         )
 
 
@@ -78,7 +81,9 @@ def resolve_form_role(
         return None
     top = catalog_roles.get(role)
     if top is None or top.parent_role_id is not None or top.workspace_id is not None:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"unknown_role: {role!r}")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=Refusal("unknown_role", f"unknown_role: {role!r}")
+        )
     code = workspace_sub_role_code(top.code, sub_role)
     if code is None:
         return top
@@ -86,7 +91,9 @@ def resolve_form_role(
     if leaf is None or leaf.parent_role_id != top.id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"unknown_sub_role: {sub_role!r} is not a sub-role of {role!r} in this workspace",
+            detail=Refusal(
+                "unknown_sub_role", f"unknown_sub_role: {sub_role!r} is not a sub-role of {role!r} in this workspace"
+            ),
         )
     return leaf
 
@@ -115,7 +122,9 @@ async def resolve_role_ref(
     if ref.dimension != rated:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"role_dimension_mismatch: {ref.dimension!r} is not {discipline}'s {rated!r}",
+            detail=Refusal(
+                "role_dimension_mismatch", f"role_dimension_mismatch: {ref.dimension!r} is not {discipline}'s {rated!r}"
+            ),
         )
     try:
         row = await _roles.resolve(
@@ -126,9 +135,12 @@ async def resolve_role_ref(
             code=ref.role,
         )
     except UnknownRole as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"unknown_role: {exc}") from None
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=Refusal("unknown_role", f"unknown_role: {exc}")
+        ) from None
     if top_level_only and row.parent_role_id is not None:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"unknown_role: {ref.role!r} is a sub-role"
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=Refusal("unknown_role", f"unknown_role: {ref.role!r} is a sub-role"),
         )
     return row

@@ -35,6 +35,7 @@ from faststream.rabbit.annotations import RabbitMessage
 
 from shared import models, quota
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.audit import record_admin_audit
 from shared.services.division_grid.access import (
@@ -94,7 +95,14 @@ async def require_workspace_permission(
     if action != "read":
         require_writable(workspace_id)
     if not user.has_workspace_permission(workspace_id, "division_grid", action):
-        raise HTTPException(status_code=403, detail=f"Permission denied: division_grid.{action} required")
+        raise HTTPException(
+            status_code=403,
+            detail=Refusal(
+                "permission_required",
+                f"Permission denied: division_grid.{action} required",
+                permission=f"division_grid.{action}",
+            ),
+        )
     return await _get_workspace_or_404(session, workspace_id)
 
 
@@ -123,7 +131,10 @@ async def _get_source_workspace_or_404(
     user: models.AuthUser,
 ) -> models.Workspace:
     if source_workspace_id == target_workspace_id:
-        raise HTTPException(status_code=400, detail="Source and target workspace must be different")
+        raise HTTPException(
+            status_code=400,
+            detail=Refusal("grid_import_same_workspace", "Source and target workspace must be different"),
+        )
     source_workspace = await _get_workspace_or_404(session, source_workspace_id)
     require_marketplace_source_access(
         user,
@@ -142,7 +153,12 @@ def register(broker: Any, logger: Any) -> None:
             user = _identity(data)
             # A global permission, not a workspace one.
             if not user.has_permission("challonge", "read"):
-                raise HTTPException(status_code=403, detail="Permission denied: challonge.read required")
+                raise HTTPException(
+                    status_code=403,
+                    detail=Refusal(
+                        "permission_required", "Permission denied: challonge.read required", permission="challonge.read"
+                    ),
+                )
             tournament_slug = _q1(data, "tournament_slug")
             if not tournament_slug:
                 raise HTTPException(status_code=422, detail="tournament_slug is required")
@@ -155,7 +171,12 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             user = _identity(data)
             if not user.has_permission("challonge", "read"):
-                raise HTTPException(status_code=403, detail="Permission denied: challonge.read required")
+                raise HTTPException(
+                    status_code=403,
+                    detail=Refusal(
+                        "permission_required", "Permission denied: challonge.read required", permission="challonge.read"
+                    ),
+                )
             tournament_id = _q1(data, "tournament_id", int)
             if tournament_id is None:
                 raise HTTPException(status_code=422, detail="tournament_id is required")
@@ -168,7 +189,12 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             user = _identity(data)
             if not user.has_permission("challonge", "read"):
-                raise HTTPException(status_code=403, detail="Permission denied: challonge.read required")
+                raise HTTPException(
+                    status_code=403,
+                    detail=Refusal(
+                        "permission_required", "Permission denied: challonge.read required", permission="challonge.read"
+                    ),
+                )
             tournament_id = _q1(data, "tournament_id", int)
             if tournament_id is None:
                 raise HTTPException(status_code=422, detail="tournament_id is required")
@@ -481,7 +507,9 @@ def register(broker: Any, logger: Any) -> None:
             if result.locked:
                 # The scheduler (or another "Sync now") holds this feed: nothing was applied, so an
                 # empty success would read as an empty sheet.
-                raise HTTPException(status_code=409, detail="A sync of this sheet is already running")
+                raise HTTPException(
+                    status_code=409, detail=Refusal("sheet_sync_running", "A sync of this sheet is already running")
+                )
             return _dump(
                 schemas.BalancerGoogleSheetFeedSyncResponse(
                     created=result.created,

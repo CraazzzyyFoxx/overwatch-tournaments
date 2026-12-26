@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.rbac import Permission, UserPermissionDeny
 from shared.repository import (
     AuthUserRepository,
@@ -99,7 +100,11 @@ class PermissionDenyService:
         if permission.resource in self._policy.DENY_PROTECTED_RESOURCES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Cannot deny governance permission '{permission.name}'",
+                detail=Refusal(
+                    "permission_not_deniable",
+                    f"Cannot deny governance permission '{permission.name}'",
+                    permission=permission.name,
+                ),
             )
 
         if workspace_id is not None and await self._workspaces.get(session, workspace_id) is None:

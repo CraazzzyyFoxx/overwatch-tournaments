@@ -49,6 +49,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.social import social_provider_for_oauth
 from shared.repository import AuthUserRepository, OAuthConnectionRepository, SocialAccountRepository, UserRepository
 from shared.tenancy.hostnames import is_platform_host, normalize_custom_domain
@@ -424,7 +425,7 @@ class OAuthFlowService:
         if targeted and not user.hashed_password and len(targeted) == len(conns):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot unlink last OAuth provider. Set a password first.",
+                detail=Refusal("last_sign_in_method", "Cannot unlink last OAuth provider. Set a password first."),
             )
 
         if targeted:
@@ -442,7 +443,10 @@ class OAuthFlowService:
                 )
 
         if not targeted and not unverified:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"{provider.title()} account not linked")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=Refusal("oauth_not_linked", f"{provider.title()} account not linked"),
+            )
 
         await session.commit()
 

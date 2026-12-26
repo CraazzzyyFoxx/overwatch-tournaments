@@ -23,6 +23,7 @@ from faststream.rabbit import RabbitMessage
 
 from shared import quota
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.identity import ensure_workspace_permission
 from src import schemas
 from src.core import db
@@ -140,7 +141,9 @@ def register(broker: Any, logger: Any) -> None:
             )
             await c.gate_tournament(session, data, tournament_id)
             if not filename or ".." in filename:
-                raise HTTPException(status_code=404, detail="No log available for this match")
+                raise HTTPException(
+                    status_code=404, detail=Refusal("log_unavailable", "No log available for this match")
+                )
             data_bytes = await workspace_binary.fetch_log_bytes(
                 raw_ref, raw_status=raw_status, content_hash=content_hash
             )

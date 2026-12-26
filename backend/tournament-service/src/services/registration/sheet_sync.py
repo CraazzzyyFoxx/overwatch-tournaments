@@ -30,7 +30,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.balancer_subrole_catalog import resolve_subrole_catalog
 from shared.core import http_status as status
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import normalize_social_handle
 from shared.disciplines import DISCIPLINES, identity_provider
@@ -342,6 +342,7 @@ class SheetSyncService:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
                 detail={
+                    "code": "sheet_mapping_invalid",
                     "message": "Invalid mapping configuration",
                     "errors": [
                         {"code": issue.code, "target": issue.target, "column": issue.column, "message": issue.message}
@@ -432,7 +433,10 @@ class SheetSyncService:
         feed = await self.get_google_sheet_feed(session, tournament_id)
         url = source_url or (feed.source_url if feed else None)
         if not url:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google Sheets URL is required")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("sheet_url_required", "Google Sheets URL is required"),
+            )
         rows = await fetch_google_sheet_rows(url)
         headers = rows[0]
         schema = await self._registration_schema(session, tournament_id)
@@ -485,7 +489,10 @@ class SheetSyncService:
         feed = await self.get_google_sheet_feed(session, tournament_id)
         url = source_url or (feed.source_url if feed else None)
         if not url:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google Sheets URL is required")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("sheet_url_required", "Google Sheets URL is required"),
+            )
 
         limit = max(1, min(int(sample_rows or 1), 50))
         rows = await fetch_google_sheet_rows(url)
@@ -1011,7 +1018,10 @@ class SheetSyncService:
             feed.last_sync_status = "failed"
             feed.last_error = str(exc)
             await session.commit()
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Failed to fetch Google Sheet") from exc
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("sheet_fetch_failed", "Failed to fetch Google Sheet"),
+            ) from exc
 
 
 sheet_sync_service = SheetSyncService()

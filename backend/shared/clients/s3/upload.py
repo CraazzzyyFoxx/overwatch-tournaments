@@ -9,6 +9,8 @@ from typing import Literal
 from loguru import logger
 from PIL import Image, ImageOps
 
+from shared.core.errors import Refusal
+
 from .client import S3Client, StorageUnavailableError, small_avatar_key
 from .types import UploadResult
 
@@ -73,13 +75,20 @@ def detect_extension(content_type: str) -> str:
 
 
 def _validate_image(data: bytes, content_type: str, max_size: int) -> str | None:
-    """Returns error message if validation fails, None if ok."""
+    """Returns the refusal's text if validation fails, None if ok."""
     if content_type not in ALLOWED_IMAGE_TYPES:
-        return f"Unsupported content type: {content_type}. Allowed: {', '.join(ALLOWED_IMAGE_TYPES)}"
+        return Refusal(
+            "image_type_unsupported",
+            f"Unsupported content type: {content_type}. Allowed: {', '.join(ALLOWED_IMAGE_TYPES)}",
+        )
     if len(data) > max_size:
-        return f"File too large: {len(data)} bytes (max {max_size})"
+        return Refusal(
+            "image_too_large",
+            f"File too large: {len(data)} bytes (max {max_size})",
+            max_mb=max_size // (1024 * 1024),
+        )
     if not _matches_signature(data, content_type):
-        return f"File content does not match declared content type: {content_type}"
+        return Refusal("image_content_mismatch", f"File content does not match declared content type: {content_type}")
     return None
 
 
@@ -177,7 +186,7 @@ async def upload_avatar(
 
     ok = await s3.put_object(key, file_data, content_type, public=True)
     if not ok:
-        return UploadResult(success=False, key=key, error="Failed to upload to S3")
+        return UploadResult(success=False, key=key, error=Refusal("image_upload_failed", "Failed to upload to S3"))
     if small is not None:
         await store_small_avatar(s3, key, small)
 
@@ -213,7 +222,7 @@ async def upload_asset(
 
     ok = await s3.put_object(key, file_data, content_type, public=True)
     if not ok:
-        return UploadResult(success=False, key=key, error="Failed to upload to S3")
+        return UploadResult(success=False, key=key, error=Refusal("image_upload_failed", "Failed to upload to S3"))
 
     public_url = s3.get_public_url(key)
     logger.info(f"Uploaded asset: {key}")

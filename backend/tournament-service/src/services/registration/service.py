@@ -16,7 +16,7 @@ from sqlalchemy.orm import selectinload
 
 from shared import models
 from shared.balancer_subrole_catalog import resolve_subrole_catalog
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import GAME_PROVIDERS, normalize_social_handle
 from shared.disciplines import identity_provider as discipline_identity_provider
@@ -920,7 +920,10 @@ class RegistrationService:
                 filters.append(models.Registration.id != exclude_registration_id)
             if await self.registration_repo.exists(session, filters=filters):
                 raise HTTPException(
-                    status_code=409, detail="A registration with this handle already exists in this tournament"
+                    status_code=409,
+                    detail=Refusal(
+                        "registration_handle_taken", "A registration with this handle already exists in this tournament"
+                    ),
                 )
 
     async def get_registration_count_by_tournament(

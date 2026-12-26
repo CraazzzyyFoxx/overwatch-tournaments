@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.clients.s3 import S3Client
-from shared.core.errors import ApiExc, ApiHTTPException, BaseAPIException
+from shared.core.errors import ApiExc, ApiHTTPException, BaseAPIException, Refusal
 from shared.disciplines import DISCIPLINES, INGESTORS
 from shared.disciplines.ingest import BoundMatch, DecodeError
 from shared.models import AuthUser
@@ -133,6 +133,8 @@ def _api_code(exc: BaseAPIException) -> tuple[str, str]:
     if isinstance(detail, dict):
         return str(detail.get("code") or f"http_{exc.status_code}"), str(detail.get("msg") or detail.get("code"))
     text = str(detail)
+    if isinstance(detail, Refusal):
+        return detail.code, text
     return (
         text.split(":", 1)[0] if ":" in text and " " not in text.split(":", 1)[0] else f"http_{exc.status_code}"
     ), text

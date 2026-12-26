@@ -5,11 +5,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import TournamentLinkRepository
 from shared.services.realtime import Resource, Scope, emit
 from src import schemas
 
-_CONFLICT_DETAIL = "Tournament link with this kind and url already exists for this tournament."
+_CONFLICT_DETAIL = Refusal(
+    "tournament_link_exists", "Tournament link with this kind and url already exists for this tournament."
+)
 
 
 class TournamentLinkService:

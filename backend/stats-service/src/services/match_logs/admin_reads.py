@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.messaging.config import (
     BALANCER_JOBS_QUEUE,
     DISCORD_COMMANDS_QUEUE,
@@ -385,6 +386,6 @@ async def _validate_attached_encounter(
     if encounter.tournament_id != tournament_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Encounter does not belong to this tournament",
+            detail=Refusal("encounter_other_tournament", "Encounter does not belong to this tournament"),
         )
     return encounter

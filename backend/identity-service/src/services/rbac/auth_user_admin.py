@@ -9,6 +9,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core import pagination
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import AuthUserRepository, OAuthConnectionRepository
 from shared.schemas.user_merge_auth import AuthMergeFinalizationRequest
 from src import schemas
@@ -208,7 +209,7 @@ class AuthUserAdminService:
         if user_id == current_user.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot delete your own account",
+                detail=Refusal("own_account_delete", "Cannot delete your own account"),
             )
 
         user = await self._users.get(session, user_id)
@@ -306,7 +307,10 @@ class AuthUserAdminService:
             if await self._connections.count_for_user(session, connection.auth_user_id) <= 1:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Cannot unlink last OAuth provider for a passwordless account. Set a password first.",
+                    detail=Refusal(
+                        "last_sign_in_method",
+                        "Cannot unlink last OAuth provider for a passwordless account. Set a password first.",
+                    ),
                 )
 
         await record_operator_audit(

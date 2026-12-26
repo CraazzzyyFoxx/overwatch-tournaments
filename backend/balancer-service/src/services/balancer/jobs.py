@@ -10,6 +10,7 @@ from loguru import logger
 from shared import quota
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain.team_format import slot_shape
 from shared.jobs import JobService, JobSpec, RedisMetaStore, Unlimited
 from shared.observability import metrics
@@ -202,7 +203,9 @@ async def create_job(
         if not player_data["players"]:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="No pool registration has a ranked role; set ranks in the balancer first",
+                detail=Refusal(
+                    "balancer_pool_unranked", "No pool registration has a ranked role; set ranks in the balancer first"
+                ),
             )
     else:
         # Settled before the upload is parsed: a file over the cap is refused
@@ -264,7 +267,7 @@ async def create_job(
         await _runtime(job_store).mark_failed(None, job_id, error=f"Failed to enqueue balancer job: {exc}")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Failed to enqueue balancer job",
+            detail=Refusal("balancer_unavailable", "Failed to enqueue balancer job"),
         ) from exc
 
     # Broadcast to everyone with the tournament's balancer page open. Admin jobs
@@ -371,12 +374,12 @@ async def get_job_result(*, job_id: str, user) -> dict[str, Any]:
     if status_value == "failed":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=meta.get("error") or "Balancer job failed",
+            detail=Refusal("balance_failed", str(meta.get("error") or "Balancer job failed")),
         )
     if status_value != "succeeded":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Balancer job is still {status_value}",
+            detail=Refusal("balance_not_ready", f"Balancer job is still {status_value}"),
         )
 
     result = await job_store.get_job_result(job_id)

@@ -1,10 +1,37 @@
+from typing import Self
+
 from pydantic import BaseModel
 
 __all__ = (
     "ApiExc",
     "BaseAPIException",
     "ApiHTTPException",
+    "Refusal",
 )
+
+
+class Refusal(str):
+    """A refusal's English text that also names itself, so a client can say it in the reader's language.
+
+    ``HTTPException(409, Refusal("grid_in_use", f"Cannot delete grid: {n} tournament(s) use its versions", count=n))``
+
+    It stays the plain ``str`` every reader of ``exc.detail`` expects (logs, ``job.error``, the bot);
+    ``shared.rpc.common.http_error`` lifts ``code``, ``field`` and ``values`` into ``details["fields"]``. ``values``
+    are the numbers and names the translated sentence needs.
+    """
+
+    code: str
+    field: str | None
+    values: dict[str, str | int | float | bool | None]
+
+    def __new__(
+        cls, code: str, text: str, *, field: str | None = None, **values: str | int | float | bool | None
+    ) -> Self:
+        self = super().__new__(cls, text)
+        self.code = code
+        self.field = field
+        self.values = values
+        return self
 
 
 class ApiExc(BaseModel):

@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared.core import http_status as status
 from shared.core.enums import EncounterGameState, MapVetoSessionStatus, PickBanKind
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain import pick_ban_rules as pbr
 from shared.models.encounter.encounter import Encounter
 from shared.models.encounter.pick_ban import PickBanSession
@@ -68,9 +69,15 @@ async def _load_active(
     await pick_ban_session_service._lock_encounter(session, encounter_id)
     pick_ban = await pick_ban_session_service.get_pick_ban_session(session, encounter_id, kind, for_update=True)
     if pick_ban is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Pick-ban session is not initialized")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=Refusal("pick_ban_not_started", "Pick-ban session is not initialized"),
+        )
     if require_active and str(pick_ban.status) != MapVetoSessionStatus.ACTIVE:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Pick-ban session is {pick_ban.status}")
+        code = "pick_ban_cancelled" if str(pick_ban.status) == MapVetoSessionStatus.CANCELLED else "pick_ban_finished"
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=Refusal(code, f"Pick-ban session is {pick_ban.status}")
+        )
     return pick_ban
 
 
@@ -144,7 +151,9 @@ async def extend_step_timer(
     )
     step = pbr.current_step(steps, submissions)
     if step is None or step.timer_seconds is None or pick_ban.current_step_started_at is None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="No timed step is open")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=Refusal("no_timed_step", "No timed step is open")
+        )
     pick_ban.current_step_started_at = _aware(pick_ban.current_step_started_at) + timedelta(seconds=seconds)
     await record_room_event(
         session,
@@ -175,7 +184,10 @@ async def cancel_session(
     """
     pick_ban = await _load_active(session, encounter_id, kind, require_active=False)
     if str(pick_ban.status) == MapVetoSessionStatus.CANCELLED:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Pick-ban session is already cancelled")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=Refusal("pick_ban_cancelled", "Pick-ban session is already cancelled"),
+        )
     pick_ban.status = MapVetoSessionStatus.CANCELLED
     # A cancelled session has no clock to freeze, and leaving the flag set would
     # make a later reset inherit a pause nobody asked for.
@@ -231,7 +243,7 @@ async def technical_loss(
     if loser_team_id not in {team.id for team in teams}:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="That participation does not play in this encounter",
+            detail=Refusal("team_not_in_encounter", "That participation does not play in this encounter"),
         )
     games = await encounter_game_service.list_games(session, encounter.id)
     standing = await encounter_game_service.standing(session, encounter)
@@ -243,7 +255,10 @@ async def technical_loss(
         ):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="A technical loss must score the forfeiting participation below every opponent",
+                detail=Refusal(
+                    "technical_loss_score",
+                    "A technical loss must score the forfeiting participation below every opponent",
+                ),
             )
         lines = list(results)
     else:

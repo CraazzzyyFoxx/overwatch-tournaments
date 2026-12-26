@@ -29,6 +29,7 @@ from loguru import logger as _log
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.identity import ensure_workspace_permission
 from src.core import auth
 from src.rpc._helpers import _dump, _identity, _path_int, _payload, _q1, _require_id, _run
@@ -73,7 +74,7 @@ async def _note_gate(
 
 def _ensure_author(user: Any, note: models.RegistrationNote) -> None:
     if note.author_id != user.id:
-        raise HTTPException(status_code=403, detail="Only the note's author may change it")
+        raise HTTPException(status_code=403, detail=Refusal("note_author_only", "Only the note's author may change it"))
 
 
 def _ensure_may_delete(user: Any, ws_id: int, note: models.RegistrationNote) -> None:
@@ -85,7 +86,7 @@ def _ensure_may_delete(user: Any, ws_id: int, note: models.RegistrationNote) -> 
 def _decode_file(data: dict[str, Any]) -> bytes:
     content_b64 = data.get("content_b64") or ""
     if len(content_b64) > _MAX_B64:
-        raise HTTPException(status_code=422, detail=f"File too large (max {notes_module.MAX_ATTACHMENT_SIZE} bytes)")
+        raise notes_module.file_too_large()
     try:
         return base64.b64decode(content_b64, validate=True)
     except ValueError as exc:
@@ -133,7 +134,14 @@ def register(broker: Any, logger: Any) -> None:
             user, tournament_id, ws_id = await _gate(session, data)
             # Counts reveal nothing but "this row has notes"; either list's read grant is enough.
             if not any(user.has_workspace_permission(ws_id, res, "read") for res in ("registration", "team")):
-                raise HTTPException(status_code=403, detail="registration.read or team.read required")
+                raise HTTPException(
+                    status_code=403,
+                    detail=Refusal(
+                        "permission_required",
+                        "registration.read or team.read required",
+                        permission="registration.read, team.read",
+                    ),
+                )
             return _dump(await notes_service.counts(session, tournament_id=tournament_id))
 
         return await _run(logger, op)
@@ -193,7 +201,7 @@ def register(broker: Any, logger: Any) -> None:
             await session.commit()
             s3 = await get_s3()
             if not await s3.put_object(key, file_data, content_type, public=False):
-                raise HTTPException(status_code=502, detail="File upload failed")
+                raise HTTPException(status_code=502, detail=Refusal("file_upload_failed", "File upload failed"))
             try:
                 return _dump(
                     await notes_service.add_attachment(

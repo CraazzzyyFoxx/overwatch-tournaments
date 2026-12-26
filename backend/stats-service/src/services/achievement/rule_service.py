@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.pagination import PaginationParams, paginated_dict
 from shared.domain.achievements.context import EvalContext
 from shared.domain.achievements.registry import get_specs
@@ -170,7 +171,9 @@ class AchievementRuleService:
             sa.select(AchievementRule).where(AchievementRule.workspace_id == workspace_id, AchievementRule.slug == slug)
         )
         if existing is not None and existing.id != except_rule_id:
-            raise HTTPException(status_code=409, detail=f"Slug '{slug}' already exists in workspace")
+            raise HTTPException(
+                status_code=409, detail=Refusal("slug_taken", f"Slug '{slug}' already exists in workspace", slug=slug)
+            )
 
     async def create_rule(
         self,
@@ -286,7 +289,10 @@ class AchievementRuleService:
         if tournament is None:
             raise HTTPException(status_code=404, detail="Tournament not found")
         if workspace_id is not None and workspace_id != tournament.workspace_id:
-            raise HTTPException(status_code=400, detail="workspace_id does not match tournament workspace")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("tournament_other_workspace", "workspace_id does not match tournament workspace"),
+            )
         return tournament.workspace_id
 
     async def calculate(
@@ -315,7 +321,15 @@ class AchievementRuleService:
         if payload.slugs:
             missing_slugs = sorted(set(payload.slugs) - found_slugs)
             if missing_slugs:
-                raise HTTPException(status_code=400, detail=f"Unknown achievement slugs: {', '.join(missing_slugs)}")
+                raise HTTPException(
+                    status_code=400,
+                    detail=Refusal(
+                        "achievements_unknown",
+                        f"Unknown achievement slugs: {', '.join(missing_slugs)}",
+                        slugs=", ".join(missing_slugs),
+                        count=len(missing_slugs),
+                    ),
+                )
         await self.runner.run_evaluation(
             session,
             workspace_id,

@@ -11,6 +11,7 @@ from typing import Any
 from faststream.rabbit.annotations import RabbitMessage
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.common import require_active, require_query_int
 from src.rpc._helpers import _dump, _identity, _optional_discipline, _require_id, _run
 from src.services.dashboard.overview import DashboardPermissions
@@ -39,7 +40,11 @@ def register(broker: Any, logger: Any) -> None:
             if not (can_tournament_read or can_team_read):
                 raise HTTPException(
                     status_code=403,
-                    detail=f"Permission denied for workspace {ws}: tournament.read or team.read required",
+                    detail=Refusal(
+                        "permission_required",
+                        f"Permission denied for workspace {ws}: tournament.read or team.read required",
+                        permission="tournament.read, team.read",
+                    ),
                 )
             return _dump(
                 await readiness_service.compute_readiness(
@@ -67,8 +72,12 @@ def register(broker: Any, logger: Any) -> None:
             if not permissions.any_granted:
                 raise HTTPException(
                     status_code=403,
-                    detail=f"Permission denied for workspace {workspace_id}: "
-                    "tournament.read, team.read, match.read, user.read or achievement.read required",
+                    detail=Refusal(
+                        "permission_required",
+                        f"Permission denied for workspace {workspace_id}: "
+                        "tournament.read, team.read, match.read, user.read or achievement.read required",
+                        permission="tournament.read, team.read, match.read, user.read, achievement.read",
+                    ),
                 )
             return _dump(
                 await overview_service.get_dashboard(
@@ -88,7 +97,11 @@ def register(broker: Any, logger: Any) -> None:
             if not user.has_workspace_permission(workspace_id, "tournament", "read"):
                 raise HTTPException(
                     status_code=403,
-                    detail=f"Permission denied for workspace {workspace_id}: tournament.read required",
+                    detail=Refusal(
+                        "permission_required",
+                        f"Permission denied for workspace {workspace_id}: tournament.read required",
+                        permission="tournament.read",
+                    ),
                 )
             return _dump(
                 await trends_service.get_trends(

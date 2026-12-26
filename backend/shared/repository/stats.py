@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.disciplines import DisciplineSpec
 from shared.models.stats.match import fact_rows
 
@@ -925,7 +925,9 @@ class IngestJobRepository:
                     or not same_kind
                     or (source_kind in UPLOAD_SOURCE_KINDS and row.hint_tournament_id != hint_tournament_id)
                 ):
-                    raise BaseAPIException(status_code=409, detail="stats_upload_scope_conflict")
+                    raise BaseAPIException(
+                        status_code=409, detail=Refusal("stats_upload_scope_conflict", "stats_upload_scope_conflict")
+                    )
             return row
 
         # Reuse locks only the existing job and never its parents: it writes no
@@ -947,7 +949,9 @@ class IngestJobRepository:
             await reuse_or_conflict(existing)
         query = sa.select(models.Workspace.id).where(models.Workspace.id == workspace_id)
         if not await session.scalar(query.with_for_update(read=True) if existing is None else query):
-            raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+            raise BaseAPIException(
+                status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+            )
         if hint_tournament_id is not None:
             query = sa.select(tournament.id).where(
                 tournament.id == hint_tournament_id,
@@ -955,7 +959,9 @@ class IngestJobRepository:
                 tournament.discipline == discipline,
             )
             if not await session.scalar(query.with_for_update(read=True) if existing is None else query):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         if hint_encounter_id is not None:
             query = sa.select(encounter.id).where(
                 encounter.id == hint_encounter_id,
@@ -965,7 +971,9 @@ class IngestJobRepository:
             if hint_tournament_id is not None:
                 query = query.where(encounter.tournament_id == hint_tournament_id)
             if not await session.scalar(query.with_for_update(read=True) if existing is None else query):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         if hint_encounter_game_id is not None:
             query = (
                 sa.select(game.id)
@@ -983,14 +991,18 @@ class IngestJobRepository:
             if not await session.scalar(
                 query.with_for_update(read=True, of=(game, encounter)) if existing is None else query,
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         if api_key_id is not None and not await session.scalar(
             sa.select(models.ApiKey.id).where(
                 models.ApiKey.id == api_key_id,
                 models.ApiKey.workspace_id == workspace_id,
             )
         ):
-            raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+            raise BaseAPIException(
+                status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+            )
         if existing is not None:
             return existing, False
         # Reserve the real identity so evidence can capture its absence before INSERT.

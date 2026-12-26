@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain.workspace_tier import VERIFIED_STATUSES
 from shared.messaging.config import WORKSPACE_MEMBER_CHANGED_QUEUE
 from shared.messaging.outbox import enqueue_outbox_event
@@ -55,8 +56,8 @@ __all__ = [
 # unambiguous if it ever leaks into logs or support tickets.
 _CUSTOM_DOMAIN_TOKEN_PREFIX = "owt-verify-"
 
-_DOMAIN_CONFLICT_MESSAGE = "This custom domain is already claimed by another workspace"
-_GUILD_CONFLICT_MESSAGE = "This Discord guild is already claimed by another workspace"
+_DOMAIN_CONFLICT_MESSAGE = Refusal("custom_domain_taken", "This custom domain is already claimed by another workspace")
+_GUILD_CONFLICT_MESSAGE = Refusal("discord_guild_taken", "This Discord guild is already claimed by another workspace")
 # Internal, service-to-service subject -- no gateway route, no shared
 # RabbitQueue constant: called by its bare subject string, which routes because
 # @broker.subscriber("rpc.identity.oauth_discord_guilds") declares a same-named
@@ -65,7 +66,7 @@ _DISCORD_GUILDS_SUBJECT = "rpc.identity.oauth_discord_guilds"
 # Discord-guild list/verify fail closed on an unreachable identity-service
 # and say so identically -- one is the picker for the other. Clear does not
 # talk to Discord at all.
-_GUILD_UNREACHABLE_MESSAGE = "Could not reach Discord for guild verification"
+_GUILD_UNREACHABLE_MESSAGE = Refusal("discord_unavailable", "Could not reach Discord for guild verification")
 # Internal, service-to-service like the subject above: identity drops the listed
 # users' cached RBAC and has the gateway evict their principals, then answers.
 _MEMBER_CHANGED_SUBJECT = "rpc.identity.workspace_member_changed"
@@ -86,7 +87,7 @@ RESERVED_SLUGS = RESERVED_SUBDOMAINS | {"docs", "player", "status", "support"}
 
 def reject_reserved_slug(slug: str) -> None:
     if slug.strip().lower() in RESERVED_SLUGS:
-        raise HTTPException(status_code=400, detail="slug_reserved")
+        raise HTTPException(status_code=400, detail=Refusal("slug_reserved", "slug_reserved"))
 
 
 def _iso(value: datetime | None) -> str | None:
@@ -292,7 +293,7 @@ class WorkspaceService:
         attributes.
         """
         if not workspace.custom_domain or not workspace.custom_domain_verification_token:
-            raise HTTPException(status_code=400, detail="No custom domain to verify")
+            raise HTTPException(status_code=400, detail=Refusal("custom_domain_not_set", "No custom domain to verify"))
 
         domain = workspace.custom_domain
         token = workspace.custom_domain_verification_token
@@ -300,7 +301,9 @@ class WorkspaceService:
 
         ok = await self._dns_txt_contains(f"_owt-verify.{domain}", token)
         if not ok:
-            raise HTTPException(status_code=400, detail="Verification TXT record not found yet")
+            raise HTTPException(
+                status_code=400, detail=Refusal("custom_domain_txt_missing", "Verification TXT record not found yet")
+            )
         await self.workspace_repo.update_fields(session, workspace, {"custom_domain_verified_at": datetime.now(UTC)})
         return workspace
 
@@ -492,7 +495,10 @@ class WorkspaceService:
         if player is None or player.auth_user_id is None:
             raise HTTPException(
                 status_code=500,
-                detail=f"workspace_member {member.id} has no linked auth user (player_id={member.player_id})",
+                detail=Refusal(
+                    "member_without_account",
+                    f"workspace_member {member.id} has no linked auth user (player_id={member.player_id})",
+                ),
             )
         return player.auth_user_id
 
@@ -511,7 +517,9 @@ class WorkspaceService:
         ):
             roles = await self._workspace_roles_from_ids(session, member.workspace_id, role_ids)
             if all(role.name != "owner" for role in roles):
-                raise ValueError("Cannot remove the last workspace owner")
+                raise HTTPException(
+                    status_code=400, detail=Refusal("last_workspace_owner", "Cannot remove the last workspace owner")
+                )
 
         await replace_user_workspace_roles(
             session,
@@ -651,7 +659,7 @@ class WorkspaceService:
         await session.scalar(sa.select(AuthUser.id).where(AuthUser.id == user.id).with_for_update())
         limit = (await settings_provider.get_workspace_creation_config(session)).max_owned_per_user
         if await self.workspace_repo.count_by_owner(session, owner_id=user.id) >= limit:
-            raise HTTPException(status_code=403, detail=detail)
+            raise HTTPException(status_code=403, detail=Refusal(detail, detail, limit=limit))
 
     # --- transactional operations -------------------------------------------
     # Everything below owns a ``session.commit()``: the transport layer never
@@ -677,7 +685,9 @@ class WorkspaceService:
         """
         slug = payload.get("slug")
         if slug is not None and await self.get_by_slug(session, slug):
-            raise HTTPException(status_code=400, detail="Workspace with this slug already exists")
+            raise HTTPException(
+                status_code=400, detail=Refusal("slug_taken", "Workspace with this slug already exists")
+            )
         workspace = await self.create(session, owner_id=owner_auth_user_id, **payload)
         await ensure_workspace_system_roles(session, workspace.id)
         await self.add_member(session, workspace.id, owner_auth_user_id)
@@ -707,7 +717,9 @@ class WorkspaceService:
             return role_ids
         role = await get_workspace_system_role(session, workspace_id, role_name or "player")
         if role is None:
-            raise HTTPException(status_code=500, detail="Workspace system role is not configured")
+            raise HTTPException(
+                status_code=500, detail=Refusal("system_role_missing", "Workspace system role is not configured")
+            )
         return [role.id]
 
     async def invite_member(
@@ -719,7 +731,7 @@ class WorkspaceService:
         role_ids: list[int],
     ) -> models.WorkspaceMember:
         if await self.get_member(session, workspace_id, auth_user_id):
-            raise HTTPException(status_code=400, detail="User is already a member")
+            raise HTTPException(status_code=400, detail=Refusal("already_workspace_member", "User is already a member"))
         member = await self.add_member_with_roles(session, workspace_id, auth_user_id, role_ids=role_ids)
         await self._commit_member_change(session, workspace_id, [auth_user_id], "added")
         return member
@@ -906,11 +918,13 @@ class WorkspaceService:
 
         payload = reply.data if isinstance(reply.data, dict) else {}
         if payload.get("relink_required"):
-            raise HTTPException(status_code=403, detail="discord_relink_required")
+            raise HTTPException(status_code=403, detail=Refusal("discord_relink_required", "discord_relink_required"))
         guilds = payload.get("guilds") or []
         administered = {g["guild_id"] for g in guilds if g.get("can_manage")}
         if guild_id not in administered:
-            raise HTTPException(status_code=403, detail="discord_guild_not_administered")
+            raise HTTPException(
+                status_code=403, detail=Refusal("discord_guild_not_administered", "discord_guild_not_administered")
+            )
 
         guild_id_before = workspace.discord_guild_id
         verified_at_before = workspace.discord_guild_verified_at

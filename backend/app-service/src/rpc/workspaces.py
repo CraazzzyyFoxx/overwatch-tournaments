@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.pagination import Paginated
 from shared.disciplines import DISCIPLINES
 from shared.repository import AuthUserRepository
@@ -276,7 +277,9 @@ def register(broker: Any, logger: Any) -> None:
             # ``registration.self_register``). Checked before the cap because a
             # revoked account has no business learning how full it is.
             if not user.can_capability("workspace", "self_create"):
-                raise HTTPException(status_code=403, detail="You are not allowed to create workspaces")
+                raise HTTPException(
+                    status_code=403, detail=Refusal("account_restricted", "You are not allowed to create workspaces")
+                )
             await workspace_service.ensure_create_limit(session, user)
             body = schemas.WorkspaceCreate.model_validate(c.payload(data))
             reject_reserved_slug(body.slug)
@@ -404,7 +407,7 @@ def register(broker: Any, logger: Any) -> None:
                     session, workspace_id, body.auth_user_id, role_ids=role_ids
                 )
             except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+                raise HTTPException(status_code=400, detail=Refusal("roles_not_in_workspace", str(exc))) from exc
             return await _member_payload(session, member)
 
         return await c.envelope(logger, "workspaces.member_add", op, session_factory=_SF)
@@ -442,7 +445,7 @@ def register(broker: Any, logger: Any) -> None:
             try:
                 member = await workspace_service.change_member_roles(session, member, role_ids=role_ids)
             except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+                raise HTTPException(status_code=400, detail=Refusal("roles_not_in_workspace", str(exc))) from exc
             return await _member_payload(session, member)
 
         return await c.envelope(logger, "workspaces.member_update", op, session_factory=_SF)
@@ -462,7 +465,9 @@ def register(broker: Any, logger: Any) -> None:
                 session, workspace_id, user, target_auth_user_id=auth_user_id, role_ids=None
             )
             if not await workspace_service.can_remove_member(session, member):
-                raise HTTPException(status_code=400, detail="Cannot remove the last workspace owner")
+                raise HTTPException(
+                    status_code=400, detail=Refusal("last_workspace_owner", "Cannot remove the last workspace owner")
+                )
             await record_admin_audit(
                 session,
                 action="workspace.member_remove",
@@ -495,7 +500,7 @@ def register(broker: Any, logger: Any) -> None:
                     session, workspace, body.custom_domain, actor=user, workspace_id=workspace_id
                 )
             except ValueError as exc:
-                raise HTTPException(status_code=400, detail=str(exc)) from exc
+                raise HTTPException(status_code=400, detail=Refusal("custom_domain_invalid", str(exc))) from exc
             return schemas.WorkspaceRead.model_validate(workspace, from_attributes=True)
 
         return await c.envelope(logger, "workspaces.set_custom_domain", op, session_factory=_SF)
@@ -705,7 +710,10 @@ def register(broker: Any, logger: Any) -> None:
             if not workspace:
                 raise HTTPException(status_code=404, detail="Workspace not found")
             if not user.is_superuser and workspace.owner_id != user.id:
-                raise HTTPException(status_code=403, detail="Only the workspace owner may transfer ownership")
+                raise HTTPException(
+                    status_code=403,
+                    detail=Refusal("workspace_owner_required", "Only the workspace owner may transfer ownership"),
+                )
             body = schemas.WorkspaceOwnerTransfer.model_validate(c.payload(data))
             recipient = await _auth_user_repo.get(session, body.auth_user_id)
             if not recipient:

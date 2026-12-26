@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import TournamentRepository
 from shared.repository.voice import TournamentVoiceChannelRepository, TournamentVoiceSettingsRepository
 from shared.services.discord_errors import DiscordError
@@ -107,19 +108,28 @@ async def _check_discord_ids(
         sa.select(models.Workspace.discord_guild_id).where(models.Workspace.id == tournament.workspace_id)
     )
     if not guild_id:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="discord_guild_not_linked")
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail=Refusal("discord_guild_not_linked", "discord_guild_not_linked")
+        )
     try:
         if category is not None and not any(
             str(channel.get("id")) == category and channel.get("type") == "category"
             for channel in await list_channels(guild_id)
         ):
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="discord_category_not_in_guild"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("discord_category_not_in_guild", "discord_category_not_in_guild"),
             )
         if roles and not roles <= {str(role.get("id")) for role in await list_roles(guild_id)}:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="discord_role_not_in_guild")
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("discord_role_not_in_guild", "discord_role_not_in_guild"),
+            )
     except DiscordError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="discord_unavailable") from exc
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=Refusal("discord_unavailable", "discord_unavailable"),
+        ) from exc
 
 
 async def save_settings(

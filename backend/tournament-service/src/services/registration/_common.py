@@ -22,6 +22,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core.enums import FlowNodeKind
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.division_grid import DivisionGrid, load_runtime_grid
 from shared.domain.roster import FlexRoleMode, PlayerRoster
 from shared.hero_catalog import DEFAULT_MAX_TOP_HEROES, HeroCatalog, build_hero_entries
@@ -61,9 +62,12 @@ def _role_row(
         leaf = catalog_roles.get(ref.role)
         dimension = next(iter(catalog_roles.values())).dimension.code if catalog_roles else None
         if ref.dimension != dimension:
-            raise HTTPException(status_code=422, detail=f"role_dimension_mismatch: expected {dimension!r}")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal("role_dimension_mismatch", f"role_dimension_mismatch: expected {dimension!r}"),
+            )
         if leaf is None:
-            raise HTTPException(status_code=422, detail=f"unknown_role: {ref.role!r}")
+            raise HTTPException(status_code=422, detail=Refusal("unknown_role", f"unknown_role: {ref.role!r}"))
     else:
         try:
             leaf = resolve_form_role(catalog_roles, role, subrole)

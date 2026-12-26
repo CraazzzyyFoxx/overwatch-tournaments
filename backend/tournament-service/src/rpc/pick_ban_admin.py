@@ -27,6 +27,7 @@ from shared.core.enums import (
     PickBanKind,
 )
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain import pick_ban_rules as pbr
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.audit import record_admin_audit
@@ -735,7 +736,9 @@ def register(broker: Any, logger: Any) -> None:
                 session, encounter_id, body.kind
             )
             if pick_ban is None:
-                raise HTTPException(status_code=400, detail="No round is awaiting an opener choice")
+                raise HTTPException(
+                    status_code=400, detail=Refusal("opener_not_awaited", "No round is awaiting an opener choice")
+                )
             await record_admin_audit(
                 session,
                 action="pick_ban.elect_opener",

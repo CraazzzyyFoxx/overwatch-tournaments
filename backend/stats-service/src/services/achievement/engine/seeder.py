@@ -12,6 +12,7 @@ from loguru import logger
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import discipline as discipline_spec
 from shared.domain.achievements.validation import derive_depends_on, infer_grain
 from shared.models.achievements.achievement import (
@@ -65,7 +66,10 @@ class AchievementSeederService:
         catalog = discipline_spec(discipline).achievement_catalog
         if catalog is None:
             raise HTTPException(
-                status_code=422, detail=f"discipline {discipline!r} declares no achievement catalog to seed"
+                status_code=422,
+                detail=Refusal(
+                    "achievement_catalog_missing", f"discipline {discipline!r} declares no achievement catalog to seed"
+                ),
             )
 
         characters = list(
@@ -108,7 +112,12 @@ class AchievementSeederService:
             if other is not None and other.discipline != discipline:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Slug '{rule.slug}' already exists in this workspace for discipline {other.discipline!r}",
+                    detail=Refusal(
+                        "achievement_slug_other_game",
+                        f"Slug '{rule.slug}' already exists in this workspace for discipline {other.discipline!r}",
+                        slugs=rule.slug,
+                        count=1,
+                    ),
                 )
 
         if replace_catalog:

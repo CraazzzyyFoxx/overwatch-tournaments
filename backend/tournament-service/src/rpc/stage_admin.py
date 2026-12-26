@@ -31,6 +31,7 @@ from faststream.rabbit.annotations import RabbitMessage
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.audit import record_admin_audit
 from shared.services.tournament.computation import BracketOperation, request_bracket_job
@@ -218,7 +219,8 @@ def register(broker: Any, logger: Any) -> None:
             )
             if job.operation != operation:
                 raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT, detail="Another bracket job is already running."
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=Refusal("bracket_job_running", "Another bracket job is already running."),
                 )
             await record_admin_audit(
                 session,

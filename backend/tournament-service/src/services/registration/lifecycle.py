@@ -29,6 +29,7 @@ from sqlalchemy.orm import noload, selectinload
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import identity_provider
 from shared.domain.forms import FormSchema, default_schema, schema_from_form
 from shared.domain.roster import flex_role_mode
@@ -90,9 +91,10 @@ def _reject_auto_managed_status(balancer_status: str) -> None:
     if balancer_status in AUTO_MANAGED_BALANCER_STATUSES:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
+            detail=Refusal(
+                "balancer_status_automatic",
                 f"'{balancer_status}' is computed automatically from role ranks and cannot be set directly; "
-                "add the registration to the balancer pool instead."
+                "add the registration to the balancer pool instead.",
             ),
         )
 
@@ -328,7 +330,7 @@ class RegistrationLifecycleService:
         if await self.status_repo.get_by_slug(session, workspace_id=workspace_id, scope=scope, slug=value) is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Invalid {scope} status: {value}",
+                detail=Refusal("registration_status_unknown", f"Invalid {scope} status: {value}"),
             )
 
     async def _validated_answers(
@@ -433,7 +435,8 @@ class RegistrationLifecycleService:
             # the organizer adds an entry in this node; the profile and its answers stay as they are.
             if await self.entry_repo.get_for(session, registration_node_id, registration.id) is not None:
                 raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT, detail="A registration with this handle already exists"
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=Refusal("registration_handle_taken", "A registration with this handle already exists"),
                 )
             entry = models.RegistrationEntry(
                 registration_node_id=registration_node_id,
@@ -604,7 +607,9 @@ class RegistrationLifecycleService:
             if balancer_status_value != NOT_ADDED_BALANCER_STATUS and entry.status != "approved":
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="Registration must be approved before adding to balancer",
+                    detail=Refusal(
+                        "registration_not_approved", "Registration must be approved before adding to balancer"
+                    ),
                 )
             if auto_managed:
                 # ready/incomplete means "put in the pool" (add_to_balancer): the verdict comes from the roles.
@@ -755,7 +760,7 @@ class RegistrationLifecycleService:
         if entry.status != "approved":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Registration must be approved before adding to balancer",
+                detail=Refusal("registration_not_approved", "Registration must be approved before adding to balancer"),
             )
         entry.exclude_reason = None
         entry.balancer_status = included_balancer_status(
@@ -839,7 +844,7 @@ class RegistrationLifecycleService:
         if balancer_status != NOT_ADDED_BALANCER_STATUS and entry.status != "approved":
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Registration must be approved before adding to balancer",
+                detail=Refusal("registration_not_approved", "Registration must be approved before adding to balancer"),
             )
         entry.balancer_status = balancer_status
         entry.exclude_reason = exclude_reason if balancer_status == EXCLUDED_BALANCER_STATUS else None

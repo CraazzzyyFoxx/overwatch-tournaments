@@ -15,6 +15,7 @@ from shared import models
 from shared.clients.s3 import S3Client
 from shared.clients.s3.upload import delete_old_avatar, upload_avatar
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import UserRepository
 from src.services.auth_users import AuthUserService, auth_users
 
@@ -23,7 +24,9 @@ __all__ = ("AvatarService", "avatars")
 
 def _require_avatar_change_allowed(user: models.AuthUser) -> None:
     if user.is_denied("account", "avatar"):
-        raise HTTPException(status_code=403, detail="You are not allowed to change your avatar")
+        raise HTTPException(
+            status_code=403, detail=Refusal("account_restricted", "You are not allowed to change your avatar")
+        )
 
 
 class AvatarService:

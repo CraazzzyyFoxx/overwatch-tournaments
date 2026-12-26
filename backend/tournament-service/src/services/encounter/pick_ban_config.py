@@ -35,7 +35,7 @@ from shared.core.enums import (
     MapVetoMode,
     PickBanKind,
 )
-from shared.core.errors import ApiExc
+from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import DISCIPLINES, DisciplineSpec
 from shared.domain import pick_ban_rules as pbr
@@ -314,12 +314,25 @@ def validate_pick_ban_slot_config(slots: list[list[int]], *, reserves: list[int 
         raise HTTPException(status_code=422, detail="reserves must have one entry per slot")
     for index, (candidates, reserve) in enumerate(zip(slots, reserves, strict=True), start=1):
         if complete and len(candidates) < SLOT_CANDIDATE_FLOOR:
-            raise HTTPException(status_code=422, detail=f"slot {index} must have at least two candidate items")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal("slot_items_short", f"slot {index} must have at least two candidate items", slot=index),
+            )
         if len(set(candidates)) != len(candidates):
             repeated = ", ".join(str(m) for m in sorted({m for m in candidates if candidates.count(m) > 1}))
-            raise HTTPException(status_code=422, detail=f"slot {index} must not repeat candidate item(s): {repeated}")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal(
+                    "slot_items_repeated", f"slot {index} must not repeat candidate item(s): {repeated}", slot=index
+                ),
+            )
         if reserve is not None and reserve in candidates:
-            raise HTTPException(status_code=422, detail=f"slot {index} reserve must not be one of its own candidates")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal(
+                    "slot_reserve_repeated", f"slot {index} reserve must not be one of its own candidates", slot=index
+                ),
+            )
 
 
 #: Stand-in seats: only HOW MANY participations an actor token resolves to
@@ -456,7 +469,7 @@ def validate_config_payload(
     if not item_ids:
         return
     if len(set(item_ids)) != len(item_ids):
-        raise HTTPException(status_code=422, detail="item_ids must be unique")
+        raise HTTPException(status_code=422, detail=Refusal("pool_items_repeated", "item_ids must be unique"))
     # Only the map kind can run out: a hero phase bans out of a pool that stays
     # playable and is replayed per map, so its steps are not "spent" items.
     if kind != PickBanKind.MAP or not complete:
@@ -472,7 +485,10 @@ def validate_config_payload(
         if demand > maps:
             raise HTTPException(
                 status_code=422,
-                detail=f"phase {index} ({phase.id}) consumes {demand} items per map but the pool has only {maps}",
+                detail=Refusal(
+                    "pool_too_small",
+                    f"phase {index} ({phase.id}) consumes {demand} items per map but the pool has only {maps}",
+                ),
             )
     if mode == MapVetoMode.PROGRESSIVE and best_of is not None:
         unserved = pbr.first_unserved_map(pbr.parse_ruleset(ruleset), pool_size=maps, best_of=best_of)
@@ -785,7 +801,7 @@ class PickBanConfigService:
             if stage_tournament_id != tournament_id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Stage does not belong to this tournament",
+                    detail=Refusal("stage_wrong_tournament", "Stage does not belong to this tournament"),
                 )
 
         await self._lock_rules(session, tournament_id)
@@ -880,7 +896,7 @@ class PickBanConfigService:
             if stage_ids - own:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Stage does not belong to this tournament",
+                    detail=Refusal("stage_wrong_tournament", "Stage does not belong to this tournament"),
                 )
 
         left = {_level(config): config for config in stored}
