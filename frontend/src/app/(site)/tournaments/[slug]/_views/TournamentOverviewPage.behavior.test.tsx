@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { canonicalDisplay } from "@/lib/player";
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { catalogEntity } from "@/test/catalog";
 import { makeMoment, makeVod } from "@/test/moments";
 import type { CatalogEntityRead } from "@/types/catalog.types";
@@ -59,6 +60,7 @@ const DEPLOYMENT_ZONE = "UTC";
 
 const getAllEncounters = vi.fn();
 const listRegistrations = vi.fn();
+const getMyRegistration = vi.fn();
 const getStandings = vi.fn();
 const getPlayerStats = vi.fn();
 const getPickBanOutcomes = vi.fn();
@@ -75,7 +77,10 @@ vi.mock("@/services/encounter.service", () => ({
   default: { getAll: (...args: unknown[]) => getAllEncounters(...args) }
 }));
 vi.mock("@/services/registration.service", () => ({
-  default: { listRegistrations: (...args: unknown[]) => listRegistrations(...args) }
+  default: {
+    listRegistrations: (...args: unknown[]) => listRegistrations(...args),
+    getMyRegistration: (...args: unknown[]) => getMyRegistration(...args)
+  }
 }));
 vi.mock("@/services/tournament.service", () => ({
   default: {
@@ -872,6 +877,8 @@ describe("while it is being played", () => {
     expect(live).not.toBeNull();
     expect(live?.textContent).toContain("Alpha");
     expect(live?.textContent).toContain(en.common.live);
+    // The two maps of the series still being played count too.
+    expect(container.textContent).toContain(`${COPY.live.mapsPlayed}4`);
   });
 
   it("shows the latest results and no live block when nothing is on", async () => {
@@ -1008,6 +1015,85 @@ describe("while it is being played", () => {
       (node) => node.textContent === COPY.groupTable.open
     );
     expect(link?.getAttribute("href")).toBe(`/tournaments/${SLUG}/bracket?stage=7`);
+  });
+});
+
+describe("the viewer's next step while it is being played", () => {
+  const signIn = (playerId: number) =>
+    useAuthProfileStore.setState({
+      status: "authenticated",
+      user: { id: 5, linkedPlayers: [{ playerId }] } as never,
+      error: undefined
+    });
+
+  beforeEach(() => {
+    tournament = makeTournament("live", {
+      flow_nodes: [
+        registrationNode("closed"),
+        { ...formationNode("completed"), pool_registration_node_ids: [4] },
+        STAGE_NODE
+      ]
+    });
+    getTeams.mockResolvedValue({ results: [ALPHA, BETA], total: 2, page: 1, per_page: -1 });
+    getMyRegistration.mockResolvedValue({ user_id: null, status: "approved", checked_in: true });
+    getAllEncounters.mockImplementation((...args: unknown[]) =>
+      Promise.resolve(
+        encounterList(
+          (args[7] as { scope?: string } | undefined)?.scope === "my_team"
+            ? []
+            : [makeEncounter(5, 1, ALPHA, BETA, [0, 0], { status: "open" })]
+        )
+      )
+    );
+  });
+  afterEach(() => useAuthProfileStore.setState({ status: "idle", user: undefined, error: undefined }));
+
+  it("opens the match room from a rostered player's own card, and draws no second one", async () => {
+    signIn(ALPHA.players[0].user_id);
+    await mount();
+
+    expect(card(COPY.my.title)?.querySelector(`a[href="/tournaments/${SLUG}/pregame/5"]`)).not.toBeNull();
+    expect(container.querySelector(`[aria-label="${en.registration.nextStep.label}"]`)).toBeNull();
+  });
+
+  it("asks a player of the first day to check in for the second, above their own card", async () => {
+    tournament = {
+      ...tournament,
+      flow_nodes: [...(tournament.flow_nodes ?? []), { ...registrationNode("check_in"), id: 40, schedule: [] }]
+    };
+    getMyRegistration.mockResolvedValue({ user_id: null, status: "approved", checked_in: false });
+    signIn(ALPHA.players[0].user_id);
+    await mount();
+
+    expect(headings().slice(0, 2)).toEqual([en.registration.nextStep.checkIn.title, COPY.my.title]);
+  });
+
+  it("reads the standings of the player's own division, not of the one drawn", async () => {
+    const swiss = { stage_type: "swiss" as const, max_rounds: 5, swiss_eliminate_losses: 3 };
+    tournament = { ...tournament, stages: [makeStage({ id: 7, ...swiss }), makeStage({ id: 8, ...swiss })] };
+    getAllEncounters.mockResolvedValue(
+      encounterList([makeEncounter(5, 1, ALPHA, BETA, [2, 0], { stage_id: 8 })])
+    );
+    getStandings.mockResolvedValue([
+      makeStanding(1, GAMMA, 1, 3, [1, 0, 0]),
+      { ...makeStanding(2, ALPHA, 1, 3, [1, 0, 0]), stage_id: 8 }
+    ]);
+    signIn(ALPHA.players[0].user_id);
+    await mount();
+
+    expect(card(COPY.my.title)?.textContent).toContain(en.registration.nextStep.waitingRound.note);
+    const drawn = card(COPY.groupTable.title.replace("{stage}", "Playoff"));
+    expect(drawn?.textContent).toContain("Gamma");
+    expect(drawn?.textContent).not.toContain("Alpha");
+  });
+
+  it("tells an entrant left without a team that they are a reserve", async () => {
+    signIn(999_999);
+    await mount();
+
+    expect(container.querySelector(`[aria-label="${en.registration.nextStep.label}"]`)?.textContent).toContain(
+      en.registration.nextStep.noTeam.title
+    );
   });
 });
 

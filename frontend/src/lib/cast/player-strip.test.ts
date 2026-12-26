@@ -57,6 +57,7 @@ describe("pickPlayerMatch", () => {
   it("takes the series being played over one that only is late", () => {
     const late = series(1, { ...live, scheduled_at: ago(30) });
     expect(pick(late, series(2, { ...live, current_map_index: 1 }))).toEqual(["live", 2]);
+    expect(pick(late, series(2, { ...live, games: [{ map_id: 5 }] as Encounter["games"] }))).toEqual(["live", 2]);
   });
 
   it("goes on with a known opponent first, then by time, then by round", () => {

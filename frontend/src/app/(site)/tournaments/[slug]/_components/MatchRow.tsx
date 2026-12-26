@@ -7,11 +7,12 @@ import { useTranslations } from "next-intl";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import TeamName from "@/components/TeamName";
 import { disclosureChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
+import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import Image from "@/components/ui/image";
 import { withReturnTo } from "@/lib/auth/return-to";
-import { encounterSeatScore } from "@/lib/encounter/detail";
+import { buildSeriesSlots, encounterSeatScore, liveMap } from "@/lib/encounter/detail";
 import { seatAt, seatTeam } from "@/lib/encounter/seats";
-import { getEncounterWinner, isEncounterCompleted } from "@/lib/encounter/status";
+import { getEncounterWinner, isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
 import { cn } from "@/lib/utils";
 import type { Encounter } from "@/types/encounter.types";
 
@@ -44,7 +45,8 @@ export type MatchRowProps = {
  * One match as a row, its maps unfolding under it via `<details>` (no per-row state). The maps read like the
  * scoreboard above them: each map's score under the series score, its winner's number in teal, the map's stats link
  * only when it has a log, and the pre-game room only while there is a game ahead. A match with no maps has nothing to
- * unfold, so the whole row opens the match page. Under 640px the series is one line.
+ * unfold, so the whole row opens the match page. Under 640px the series is one line. A live series names the map being
+ * played on a second line.
  */
 export function MatchRow({
   encounter,
@@ -55,6 +57,8 @@ export function MatchRow({
 }: Readonly<MatchRowProps>) {
   const t = useTranslations();
   const completed = isEncounterCompleted(encounter);
+  const live = isEncounterLive(encounter);
+  const playing = live ? liveMap(buildSeriesSlots(encounter)) : null;
   const winner = getEncounterWinner(encounter);
   const one = seatAt(encounter.teams, 1);
   const two = seatAt(encounter.teams, 2);
@@ -124,6 +128,14 @@ export function MatchRow({
           <ChevronDown className={cn(disclosureChevronClass, "size-3.5")} aria-hidden />
         ) : null}
       </span>
+      {live ? (
+        <span className="col-span-full mt-1 flex min-w-0 items-center justify-center gap-1.5 text-label font-medium text-[color:var(--aqt-status-live)]">
+          <StatusDot pulse className="size-[7px]" />
+          <span className="truncate">
+            {playing ? t("tournamentDetail.matchRow.playing", playing) : t("common.live")}
+          </span>
+        </span>
+      ) : null}
     </div>
   );
 

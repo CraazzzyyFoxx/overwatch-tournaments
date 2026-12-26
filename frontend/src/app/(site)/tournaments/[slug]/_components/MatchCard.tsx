@@ -5,11 +5,12 @@ import { useTranslations } from "next-intl";
 
 import { AirMark } from "@/components/bracket/AirMark";
 import TeamName from "@/components/TeamName";
+import { acceptedScore } from "@/components/pick-ban/pick-ban-model";
 import { TournamentStatusPill } from "@/components/tournaments/StatusPill";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import type { AirState } from "@/hooks/cast/useTournamentCast";
 import { mapWithModeName } from "@/lib/catalog/mode";
-import { encounterSeatScore } from "@/lib/encounter/detail";
+import { buildSeriesSlots, isPlayed, looseSlots } from "@/lib/encounter/detail";
 import { getEncounterWinner, isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
 import { seatAt, seatTeam, type DuelSlot } from "@/lib/encounter/seats";
 import { cn } from "@/lib/utils";
@@ -21,7 +22,7 @@ export type MatchCardProps = {
   eyebrow: string;
   /** Where the card leads: the bracket node, or the encounter page. Absent → a plain, non-clickable card. */
   href?: string;
-  /** Number of participant streams on air for this match, when known. */
+  /** Number of the two teams' channels on air, when known. */
   streamsCount?: number;
   /** The broadcast shows this match now, or next; stands in the live pill's place. */
   air?: AirState | null;
@@ -58,6 +59,13 @@ export function MatchCard({
   const scoreTwo = seatAt(encounter.teams, 2)?.score ?? 0;
   const hasScore = completed || scoreOne !== 0 || scoreTwo !== 0;
   const rows = size === "sm" ? "h-8 text-caption" : "h-10 text-body";
+  // Played maps, and while the series runs the chosen ones too.
+  const maps =
+    size === "sm"
+      ? []
+      : [...buildSeriesSlots(encounter), ...looseSlots(encounter)].filter(
+          (slot) => isPlayed(slot, encounter.teams) || (live && slot.game?.map != null)
+        );
 
   const row = (slot: DuelSlot) => {
     const seat = seatAt(encounter.teams, slot);
@@ -118,31 +126,37 @@ export function MatchCard({
             <AirMark state={air} className="shrink-0 normal-case tracking-normal" />
           ) : live ? (
             <TournamentStatusPill status="live" className="shrink-0 px-1.5 py-0">
-              {t("common.live")}
-              {streamsCount ? ` · ${streamsCount}` : null}
+              {streamsCount
+                ? t("tournamentDetail.matchCard.liveStreams", { count: streamsCount })
+                : t("common.live")}
             </TournamentStatusPill>
           ) : null}
         </div>
       ) : null}
       {row(1)}
       {row(2)}
-      {size === "md" && encounter.matches?.length > 0 ? (
+      {maps.length > 0 ? (
         <ul className="flex flex-wrap gap-1 border-t border-[color:var(--aqt-border)] px-2.5 py-1.5">
-          {encounter.matches.map((map) => {
-            const mapScore = encounterSeatScore(map, encounter);
-            const played = mapScore && (mapScore.one !== 0 || mapScore.two !== 0);
+          {maps.map(({ index, game, match, parsedScore, isLive }) => {
+            const logged =
+              parsedScore && (parsedScore.one !== 0 || parsedScore.two !== 0) ? parsedScore : null;
+            const score = logged ?? acceptedScore(game, encounter.teams);
+            const playing = isLive && score === null;
+            const name = mapWithModeName(match?.map ?? game?.map, match?.mode ?? game?.mode) ?? "—";
             return (
               <li
-                key={map.id}
+                key={index ?? `log-${match?.id}`}
                 className={cn(
                   "rounded border px-1.5 py-0.5 text-label",
-                  played
-                    ? "border-[color:var(--aqt-fg-muted)] text-[color:var(--aqt-fg)]"
-                    : "border-dashed border-[color:var(--aqt-border)] text-[color:var(--aqt-fg-faint)]"
+                  playing
+                    ? "border-[color:var(--aqt-status-live)] text-[color:var(--aqt-status-live)]"
+                    : score
+                      ? "border-[color:var(--aqt-fg-muted)] text-[color:var(--aqt-fg)]"
+                      : "border-dashed border-[color:var(--aqt-border)] text-[color:var(--aqt-fg-faint)]"
                 )}
               >
-                {mapWithModeName(map.map, map.mode) ?? "—"}
-                {played ? ` ${mapScore.one}:${mapScore.two}` : null}
+                {playing ? t("tournamentDetail.matchCard.playing", { map: name }) : name}
+                {score ? ` ${score.one}:${score.two}` : null}
               </li>
             );
           })}
