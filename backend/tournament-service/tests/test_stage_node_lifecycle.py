@@ -225,7 +225,7 @@ class StageNodeTests(FlowCase):
         async with self.Session() as s:
             with self.assertRaises(ApiHTTPException) as caught:
                 await stage_service.delete_stage(s, stage_id)
-        self.assertEqual((409, "node_frozen"), (caught.exception.status_code, caught.exception.detail[0]["code"]))
+        self.assertEqual((409, "stage_not_draft"), (caught.exception.status_code, caught.exception.detail[0]["code"]))
 
     async def test_voice_plan_keeps_teams_of_another_live_stage(self) -> None:
         async with self.Session() as s:

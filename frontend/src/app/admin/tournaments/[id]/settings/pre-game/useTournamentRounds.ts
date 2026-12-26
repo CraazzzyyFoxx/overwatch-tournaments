@@ -55,17 +55,24 @@ const duelStages = (stages: readonly Stage[]) =>
 
 /**
  * The rounds a stage is known to play without asking the server: the generated ones, joined for a Swiss (generated one
- * round at a time) with the length it is configured for. A round robin's length follows from its teams. An
- * elimination bracket that is not generated yet has none: its numbering depends on the team count, so the server
+ * round at a time) with the length it is configured for. A round robin's length follows from its teams, and so does
+ * that of a Swiss with enough rounds for everyone to meet everyone, unless its thresholds take teams out on the way.
+ * An elimination bracket that is not generated yet has none: its numbering depends on the team count, so the server
  * predicts it.
  */
 function knownRounds(stage: Stage, encounters: PickBanScopeEncounter[] | undefined): number[] {
   const generated = stageRoundOptions(stage.id, encounters);
   if (generated.length > 0 && !isSwiss(stage)) return generated;
   if (!GROUP_STAGE_TYPES.includes(stage.stage_type) && !isSwiss(stage)) return [];
-  const derived = stage.stage_type === "round_robin" ? projectedRoundRobinRounds(stage) : 0;
+  const circle = projectedRoundRobinRounds(stage);
+  const isCircle =
+    stage.stage_type === "round_robin" ||
+    (stage.stage_type === "swiss" &&
+      stage.swiss_qualify_wins == null &&
+      stage.swiss_eliminate_losses == null &&
+      stage.max_rounds >= circle);
   const planned = Array.from(
-    { length: Math.max(0, derived > 0 ? derived : Math.floor(stage.max_rounds)) },
+    { length: Math.max(0, circle > 0 && isCircle ? circle : Math.floor(stage.max_rounds)) },
     (_, index) => index + 1
   );
   return [...new Set([...generated, ...planned])];
@@ -133,7 +140,8 @@ export function useTournamentRounds(
   );
   const predicted = useQueries({
     queries: duels.map((stage, index) => ({
-      queryKey: adminQueryKeys.stagePlannedRounds(stage.id),
+      // Keyed on the whole stage, as its editor keys it: a new format or team count is a new prediction.
+      queryKey: adminQueryKeys.stagePlannedRounds(stage.id, stage),
       queryFn: () => adminService.getStagePlannedRounds(stage.id),
       enabled: known[index].length === 0
     })),

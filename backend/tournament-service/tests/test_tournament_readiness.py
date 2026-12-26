@@ -364,21 +364,33 @@ def test_pregame_counts_open_rounds_with_a_problem_and_loads_pools_only_when_the
     ]
     service = ReadinessService(configs=configs)
 
-    def blocked(found: list[dict], *, configured: bool) -> int:
-        result = SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: found))
+    def blocked(found: list[dict], *, configured: bool, status: str = "live") -> int:
+        # The open rounds as mappings; as plain rows, the last round stage 1 has generated.
+        result = SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: found), all=lambda: [(1, 2)])
         session = SimpleNamespace(execute=AsyncMock(return_value=result))
         tournament = SimpleNamespace(id=7, discipline="overwatch")
-        with patch("src.services.dashboard.readiness.load_item_groups", AsyncMock(return_value={})):
-            return asyncio.run(service._pregame_rounds_blocked(session, tournament, configured=configured))
+        stages = [SimpleNamespace(id=1, stage_type=enums.StageType.SINGLE_ELIMINATION, status=status)]
+        with (
+            patch("src.services.dashboard.readiness.load_item_groups", AsyncMock(return_value={})),
+            patch(
+                "src.services.dashboard.readiness.stage_service.get_stages_by_tournament",
+                AsyncMock(return_value=stages),
+            ),
+        ):
+            values = asyncio.run(service._pregame(session, tournament, configured=configured))
+        assert values["pregame_configured"] is configured
+        return values["pregame_rounds_blocked"]
 
     # No rules at all: every round is a problem, and no pool is read.
     assert blocked(rounds, configured=False) == 3
-    assert blocked([], configured=True) == 0
     configs.list_by_tournament.assert_not_awaited()
+    assert blocked([], configured=True) == 0
     # Four maps serve the Bo3 and not the Bo5; the bronze match has one of its own.
     assert blocked(rounds, configured=True) == 2
     # A round with series of two lengths is judged on each and counted once.
     assert blocked([rounds[1] | {"best_of": best_of} for best_of in (3, 5, 7)], configured=True) == 1
+    # Nobody is going to play what is left of a stage closed by hand.
+    assert blocked(rounds, configured=True, status="completed") == 0
 
 
 def test_a_dashboard_card_leaves_the_pregame_fields_empty():
@@ -387,7 +399,7 @@ def test_a_dashboard_card_leaves_the_pregame_fields_empty():
     tournament = SimpleNamespace(id=1, status=enums.TournamentStatus.LIVE, division_grid_version_id=None)
     grants = dict.fromkeys(("can_tournament_read", "can_team_read", "can_match_read", "can_achievement_read"), True)
     card = build_readiness(tournament, {}, **grants)
-    assert (card.stages_total, card.pregame_configured, card.pregame_rounds_blocked) == (0, None, None)
+    assert (card.stages_total, card.pregame_configured, card.pregame_stages) == (0, None, None)
 
 
 def test_readiness_reads_the_open_duel_rounds_off_the_bracket(db_session):

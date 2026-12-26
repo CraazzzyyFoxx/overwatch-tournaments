@@ -19,8 +19,10 @@ fetched for its cards, so a card costs no statement of its own.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections import Counter
+from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any
 
 import sqlalchemy as sa
@@ -34,6 +36,9 @@ from shared.models.draft import DraftSession
 from shared.repository import PickBanConfigRepository, TournamentRepository
 from shared.repository.pick_ban import CONFIG_ROOM_LOAD
 from src.schemas import TournamentReadiness
+from src.schemas.readiness import StagePregameGaps
+from src.services.admin.stage import stage_service
+from src.services.admin.stage_common import FFA_STAGE_TYPES
 from src.services.encounter.pick_ban_session import load_item_groups
 from src.services.encounter.pick_ban_trial import plan_problems
 
@@ -227,7 +232,7 @@ def build_readiness(
     """The masked checklist. ``values`` carries, for the granted groups, the labels of :func:`setup_counts`
     and :func:`team_counts` plus the dashboard's names for the rest: ``duels``, ``duels_with_logs``,
     ``recalc_pending``, ``overdue``, ``pending_confirmation``, ``disputed``, ``has_achievement_rules`` and
-    ``run_status``. A missing count reads as zero (a tournament without encounters has no count row); the two
+    ``run_status``. A missing count reads as zero (a tournament without encounters has no count row); the
     ``pregame_*`` values stay ``None`` when missing, since only the checklist computes them."""
 
     def count(key: str) -> int:
@@ -255,6 +260,7 @@ def build_readiness(
             standings_recalc_pending=bool(values.get("recalc_pending")),
             pregame_configured=values.get("pregame_configured"),
             pregame_rounds_blocked=values.get("pregame_rounds_blocked"),
+            pregame_stages=values.get("pregame_stages"),
         )
 
     if can_team_read:
@@ -305,25 +311,90 @@ class ReadinessService:
             raise HTTPException(status_code=404, detail="Tournament not found")
         return tournament
 
-    async def _pregame_rounds_blocked(
+    async def _generated_rounds(self, session: AsyncSession, tournament_id: int) -> dict[int, int]:
+        """The last round each stage has matches of; with several groups, of the one furthest behind."""
+        position = models.BracketEncounter
+        groups = (
+            sa.select(position.stage_id, sa.func.max(position.round).label("last"))
+            .where(position.tournament_id == tournament_id, position.stage_id.is_not(None))
+            .group_by(position.stage_id, position.stage_item_id)
+            .subquery()
+        )
+        stages = sa.select(groups.c.stage_id, sa.func.min(groups.c.last)).group_by(groups.c.stage_id)
+        return dict((await session.execute(stages)).all())
+
+    async def _pregame(
         self, session: AsyncSession, tournament: models.Tournament, *, configured: bool
-    ) -> int:
-        rounds = (await session.execute(open_duel_rounds(tournament.id))).mappings().all()
-        if not rounds:
-            return 0
-        configs: Sequence[models.PickBanConfig] = ()
-        groups: dict[int, str | None] = {}
-        if configured:
-            configs = await self.configs.list_by_tournament(session, tournament.id, options=CONFIG_ROOM_LOAD)
-            maps = {
-                item.item_id
-                for config in configs
-                if config.kind == enums.PickBanKind.MAP
-                for item in (*config.items, *(item for slot in config.slots for item in slot.items))
+    ) -> dict[str, Any]:
+        """The ``pregame_*`` values: the saved rules played against every round with a match to play."""
+
+        def places(rounds: Iterable[Mapping[str, Any]]) -> set[tuple[int | None, int | None, bool]]:
+            return {(one["stage_id"], one["round"], bool(one["third_place"])) for one in rounds}
+
+        rounds: list[Mapping[str, Any]] = list(
+            (await session.execute(open_duel_rounds(tournament.id))).mappings().all()
+        )
+        if not configured:
+            return {
+                "pregame_configured": False,
+                "pregame_rounds_blocked": len(places(rounds)),
+                "pregame_stages": [],
             }
-            groups = await load_item_groups(session, enums.PickBanKind.MAP, sorted(maps), tournament.discipline)
-        problems = plan_problems(configs, rounds, discipline=tournament.discipline, groups=groups)
-        return len({(problem["stage_id"], problem["round"], problem["third_place"]) for problem in problems})
+        all_stages = await stage_service.get_stages_by_tournament(session, tournament.id)
+        stages = [
+            stage
+            for stage in all_stages
+            if stage.stage_type not in FFA_STAGE_TYPES and stage.status != enums.FlowNodeStatus.COMPLETED
+        ]
+        playing = {stage.id for stage in stages}
+        rounds = [one for one in rounds if one["stage_id"] in playing]
+        generated = await self._generated_rounds(session, tournament.id)
+        # The matches still to come too: of a whole bracket at once, of a Swiss one round at a time.
+        rounds += [
+            series
+            for stage in stages
+            if stage.id not in generated
+            or stage.stage_type in (enums.StageType.SWISS, enums.StageType.INDIVIDUAL_SWISS)
+            for series in await stage_service.planned_series(session, stage)
+            if stage.id not in generated or series["round"] > generated[stage.id]
+        ]
+        configs = await self.configs.list_by_tournament(session, tournament.id, options=CONFIG_ROOM_LOAD)
+        maps = {
+            item.item_id
+            for config in configs
+            if config.kind == enums.PickBanKind.MAP
+            for item in (*config.items, *(item for slot in config.slots for item in slot.items))
+        }
+        groups = await load_item_groups(session, enums.PickBanKind.MAP, sorted(maps), tournament.discipline)
+        problems = partial(plan_problems, configs, discipline=tournament.discipline, groups=groups)
+
+        known, blocked = places(rounds), places(problems(rounds))
+        formats = {stage.id: stage.stage_type for stage in all_stages}
+        outdated = known & {
+            (config.stage_id, config.round, bool(config.third_place))
+            for config in configs
+            if config.round is not None and config.stage_type not in (None, formats.get(config.stage_id))
+        }
+        if not blocked:
+            # Maps are chosen by round and there is no round yet: the bracket is gone, or nobody knows its size. The
+            # rules are there, but they are not done.
+            sized = generated.keys() | {stage_id for stage_id, *_ in known}
+            waiting = [stage.id for stage in stages if stage.id not in sized] if all_stages else [None]
+            configured = not problems(
+                {"stage_id": stage_id, "round": None, "third_place": False, "best_of": 1} for stage_id in waiting
+            )
+        blocked_in, outdated_in = (Counter(stage_id for stage_id, *_ in found) for found in (blocked, outdated))
+        return {
+            "pregame_configured": configured,
+            "pregame_rounds_blocked": len(blocked),
+            "pregame_stages": [
+                StagePregameGaps(
+                    stage_id=stage.id, rounds_blocked=blocked_in[stage.id], rounds_outdated=outdated_in[stage.id]
+                )
+                for stage in stages
+                if blocked_in[stage.id] or outdated_in[stage.id]
+            ],
+        }
 
     async def compute_readiness(
         self,
@@ -381,9 +452,7 @@ class ReadinessService:
 
         values = dict((await session.execute(sa.select(*columns))).one()._mapping)
         if can_tournament_read:
-            values["pregame_rounds_blocked"] = await self._pregame_rounds_blocked(
-                session, tournament, configured=values["pregame_configured"]
-            )
+            values |= await self._pregame(session, tournament, configured=values["pregame_configured"])
         return build_readiness(
             tournament,
             values,

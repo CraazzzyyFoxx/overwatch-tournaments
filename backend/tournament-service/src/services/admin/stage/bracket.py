@@ -1,6 +1,7 @@
-"""An elimination stage's bracket before it is generated: planned rounds, preview, custom template."""
+"""A stage's bracket before it is generated: planned rounds, preview, custom template."""
 
 from dataclasses import asdict
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -11,7 +12,7 @@ from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.encounter_naming import build_encounter_name_from_ids
 from shared.domain.flow.config import FilterNodeConfig, parse_node_config
-from src.domain.admin.best_of import best_of_config, resolve_best_of
+from src.domain.admin.best_of import best_of_config, resolve_best_of, resolve_swiss_best_of
 from src.domain.bracket import (
     BracketSkeleton,
     BracketTemplate,
@@ -23,6 +24,7 @@ from src.domain.bracket import (
     validate_template,
 )
 from src.domain.bracket.swiss import SwissThresholds, projected_status_count
+from src.domain.stage.seeds import collect_item_team_ids
 from src.domain.stage.seeds import lower_bracket_item as _lower_bracket_item
 from src.domain.stage.seeds import resolve_seeds as _resolve_seeds
 from src.services.admin.stage.base import StageServiceBase
@@ -66,15 +68,67 @@ class StageBracketMixin(StageServiceBase):
 
         if stage.stage_type not in BRACKET_STAGE_TYPES:
             return []
+        return sorted({pairing.round_number for pairing in (await self._planned_bracket(session, stage)).pairings})
 
+    async def _planned_bracket(self, session: AsyncSession, stage: models.Stage) -> BracketSkeleton:
+        """The bracket an elimination stage will have, every slot TBD; empty while nothing tells its size."""
         if stage.bracket_template is not None:
-            return sorted({match["round"] for match in stage.bracket_template["matches"]})
-
+            return template_to_skeleton(BracketTemplate.model_validate(stage.bracket_template))
         upper_count, lower_count = await self._bracket_seed_counts(session, stage, estimate=True)
-        skeleton = placeholder_bracket(
+        return placeholder_bracket(
             stage.stage_type, upper_count, lower_count=lower_count, third_place_match=stage.third_place_match
         )
-        return sorted({pairing.round_number for pairing in skeleton.pairings})
+
+    async def planned_series(self, session: AsyncSession, stage: models.Stage) -> list[dict[str, Any]]:
+        """Every round of a duel stage (its items and inputs loaded) as its settings stand, generated or not, with the
+        longest series it can have: ``{stage_id, round, third_place, best_of}``. Empty while an elimination stage's
+        size is unknown.
+
+        What the "Maps and bans" page lists, so the checklist and the page find the same rounds unready.
+        """
+        cfg = best_of_config(stage)
+        if stage.stage_type in BRACKET_STAGE_TYPES:
+            skeleton = await self._planned_bracket(session, stage)
+            third = skeleton.third_place_ids
+            final = max((match.round_number for match in skeleton.pairings if match.local_id not in third), default=0)
+            lengths = {
+                (match.round_number, match.local_id in third): resolve_best_of(
+                    cfg, match.round_number, is_final=match.round_number == final and match.local_id not in third
+                )
+                for match in skeleton.pairings
+                # A drawn bracket may seat more than two in a match: no duel, so no pre-game room.
+                if match.slot_count == 2
+            }
+        else:
+            swiss = stage.stage_type == enums.StageType.SWISS
+            thresholds = SwissThresholds.of(stage) if swiss else SwissThresholds()
+            count = stage.max_rounds
+            teams = max((len(collect_item_team_ids(it)) or len(it.inputs) for it in stage.items), default=0)
+            circle = teams - 1 + teams % 2
+            # Everyone meets everyone in the largest group, a team resting each round when they are odd. A Swiss given
+            # that many rounds is generated as the same circle, unless its thresholds take teams out on the way.
+            if teams > 1 and (
+                stage.stage_type == enums.StageType.ROUND_ROBIN or (swiss and not thresholds and count >= circle)
+            ):
+                count = circle
+            wins, losses = thresholds.qualify_wins, thresholds.eliminate_losses
+            lengths = {
+                (number, False): max(
+                    resolve_best_of(cfg, number, is_final=False),
+                    # A match that decides a team's Swiss has a length of its own, from the round one can happen in.
+                    resolve_swiss_best_of(
+                        cfg,
+                        number,
+                        qualification=wins is not None and number >= wins,
+                        elimination=losses is not None and number >= losses,
+                    ),
+                )
+                for number in range(1, count + 1)
+            }
+        return [
+            {"stage_id": stage.id, "round": number, "third_place": third_place, "best_of": best_of}
+            for (number, third_place), best_of in lengths.items()
+        ]
 
     async def get_bracket_preview(self, session: AsyncSession, stage_id: int) -> dict:
         """The bracket this stage would generate, as a read-only skeleton.

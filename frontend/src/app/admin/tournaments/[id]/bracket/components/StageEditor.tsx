@@ -9,6 +9,7 @@ import dynamic from "next/dynamic";
 import {
   CheckCircle2,
   Crown,
+  Eraser,
   Flag,
   GitMerge,
   MoreHorizontal,
@@ -76,7 +77,7 @@ import { useStageFeed } from "./stage-settings/useStageFeed";
 import { tabFallback, useHubEncountersQuery } from "../../hubQueries";
 import { useTabAccess } from "../../sub-tabs";
 import { useStageOperations } from "./stage-editor/useStageOperations";
-import { StageNextStep } from "./stage-editor/StageNextStep";
+import { StageMapsWarning, StageNextStep } from "./stage-editor/StageNextStep";
 import { MatchesView } from "../../matches/MatchesView";
 import { useUnsavedReporter } from "@/components/kit/SettingsContinuation";
 
@@ -119,7 +120,6 @@ interface StageEditorProps {
   teams: Team[];
   isTeamsLoading: boolean;
   progressByStageId: ReadonlyMap<number, StageProgress>;
-  isSuperuser: boolean;
   /** `Matches › Encounters` scoped to this stage. */
   encountersHref: string;
   onChanged: () => void;
@@ -148,7 +148,6 @@ export function StageEditor({
   teams,
   isTeamsLoading,
   progressByStageId,
-  isSuperuser,
   encountersHref,
   onChanged,
   onSelect
@@ -218,7 +217,7 @@ export function StageEditor({
     transitionMutation,
     generateMutation,
     applyBestOfMutation
-  } = useStageOperations({ stage, teams, mergeCandidates, mergedName, onChanged, onSelect });
+  } = useStageOperations({ stage, teams, hasEncounters, mergeCandidates, mergedName, onChanged, onSelect });
 
   const isFfaForm = FFA_STAGE_TYPES.includes(form.stageType);
   // Standings presets and tiebreakers rank the stages that produce a table:
@@ -474,6 +473,15 @@ export function StageEditor({
                       {t("merge")}
                     </DropdownMenuItem>
                   ) : null}
+                  {hasEncounters ? (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onSelect={() => setPendingOp({ kind: "clear-matches" })}
+                    >
+                      <Eraser className="size-4" aria-hidden />
+                      {t("clearMatches")}
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem
                     variant="destructive"
                     onSelect={() => setPendingOp({ kind: "delete-stage" })}
@@ -493,6 +501,7 @@ export function StageEditor({
           progressByStageId={progressByStageId}
           canUpdate={canUpdateTournament}
         />
+        <StageMapsWarning stage={stage} />
       </div>
 
       <div className="border-b border-border py-2">
@@ -510,7 +519,7 @@ export function StageEditor({
           // columns as the panel fits.
           <SettingsGrid>
             <GeneralSection
-              stage={stage} form={form} onChange={patchForm} isSuperuser={isSuperuser} hasEncounters={hasEncounters}
+              stage={stage} form={form} onChange={patchForm} hasEncounters={hasEncounters}
             >
               <AdvancementRows stage={stage} stageType={form.stageType} advancement={advancement} />
             </GeneralSection>

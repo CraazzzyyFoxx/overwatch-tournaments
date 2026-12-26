@@ -1665,6 +1665,11 @@ class AdminService {
     return this.runStageGeneration(stageId, "regenerate");
   }
 
+  /** Delete the stage's matches and keep the stage. Refused when a regeneration would be. */
+  async clearStageEncounters(stageId: number): Promise<void> {
+    await apiFetch(`/api/v1/admin/stages/${stageId}/encounters`, { method: "DELETE" });
+  }
+
   private async runStageGeneration(stageId: number, operation: "generate" | "regenerate"): Promise<{ generated: number }> {
     const response = await apiFetch(`/api/v1/admin/stages/${stageId}/${operation}`, {
       method: "POST"

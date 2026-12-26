@@ -3,8 +3,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import type { ConfirmIntent } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
+import { useFlowErrorMessage, useFlowErrorNotifier } from "@/hooks/useFlowErrorNotifier";
 import { useFlowPath } from "@/hooks/useFlowPath";
+import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
 import { notify } from "@/lib/notify";
 import adminService from "@/services/admin.service";
 import type { Stage, StageItem, StageNodeStatus } from "@/types/tournament.types";
@@ -13,6 +14,7 @@ import type { Team } from "@/types/team.types";
 /** Every confirm-guarded stage operation, and what the dialog says about it. */
 type PendingOp =
   | { kind: "delete-stage" }
+  | { kind: "clear-matches" }
   | { kind: "delete-item"; item: StageItem }
   | { kind: "remove-input"; inputId: number; label: string }
   | { kind: "seed"; mode?: "captain_rank" }
@@ -23,6 +25,7 @@ type PendingOp =
 interface StageOperationsOptions {
   stage: Stage;
   teams: Team[];
+  hasEncounters: boolean;
   mergeCandidates: Stage[];
   mergedName: string;
   onChanged: () => void;
@@ -37,6 +40,7 @@ interface StageOperationsOptions {
 export function useStageOperations({
   stage,
   teams,
+  hasEncounters,
   mergeCandidates,
   mergedName,
   onChanged,
@@ -48,6 +52,7 @@ export function useStageOperations({
   const intentRootT = tRoot as unknown as (key: string, values?: Record<string, unknown>) => string;
   const [pendingOp, setPendingOp] = useState<PendingOp | null>(null);
   const flowMessage = useFlowErrorMessage();
+  const notifyRefusal = useFlowErrorNotifier();
   const flowPath = useFlowPath(stage.tournament_id);
 
   // Every lifecycle move is one `NODE_TRANSITIONS.stage` step of the stage's node; the server runs its side effects.
@@ -75,7 +80,16 @@ export function useStageOperations({
       setPendingOp(null);
       onChanged();
     },
-    onError: (error) => notify.apiError(error, { title: t("generateError") })
+    onError: (error) => notifyRefusal(error, t("generateError")),
+    meta: { suppressErrorToast: true }
+  });
+
+  const clearMatchesMutation = useMutation({
+    mutationFn: () => adminService.clearStageEncounters(stage.id),
+    onSuccess: () => {
+      setPendingOp(null);
+      onChanged();
+    }
   });
 
   const applyBestOfMutation = useMutation({
@@ -144,6 +158,7 @@ export function useStageOperations({
   const intent = pendingOp
     ? INTENTS(intentT, intentRootT)[pendingOp.kind](stage, pendingOp, {
         teamCount: teams.length,
+        hasEncounters,
         mergedName,
         mergeCandidates
       })
@@ -151,6 +166,7 @@ export function useStageOperations({
 
   const pendingByOp: Record<PendingOp["kind"], boolean> = {
     "delete-stage": deleteMutation.isPending,
+    "clear-matches": clearMatchesMutation.isPending,
     "delete-item": deleteItemMutation.isPending,
     "remove-input": removeInputMutation.isPending,
     seed: seedMutation.isPending,
@@ -163,6 +179,7 @@ export function useStageOperations({
   const runPendingOp = () => {
     if (!pendingOp) return;
     if (pendingOp.kind === "delete-stage") deleteMutation.mutate();
+    else if (pendingOp.kind === "clear-matches") clearMatchesMutation.mutate();
     else if (pendingOp.kind === "delete-item") deleteItemMutation.mutate(pendingOp.item.id);
     else if (pendingOp.kind === "remove-input") removeInputMutation.mutate(pendingOp.inputId);
     else if (pendingOp.kind === "seed") seedMutation.mutate(pendingOp.mode ?? "snake_sr");
@@ -200,15 +217,36 @@ const INTENTS = (t: (key: string, values?: Record<string, unknown>) => string, t
   (
     stage: Stage,
     op: PendingOp,
-    context: { teamCount: number; mergedName: string; mergeCandidates: Stage[] }
+    context: { teamCount: number; hasEncounters: boolean; mergedName: string; mergeCandidates: Stage[] }
   ) => ConfirmIntent
 > => ({
-  "delete-stage": (stage) => ({
-    title: t("deleteStageTitle"),
-    description: t("deleteStageDescription", { name: stage.name }),
-    confirmLabel: t("deleteStageConfirm"),
-    tone: "danger",
-    cascade: [tRoot("extra.cascadeStageItems"), tRoot("extra.cascadeTeamSlots"), tRoot("extra.cascadeMatches")]
+  "delete-stage": (stage, _op, { hasEncounters }) => {
+    // Lobbies pick no maps.
+    const hasRules = !FFA_STAGE_TYPES.includes(stage.stage_type);
+    return {
+      title: t("deleteStageTitle"),
+      description:
+        t("deleteStageDescription", { name: stage.name }) +
+        (hasRules && hasEncounters ? ` ${t("deleteStageKeepMaps")}` : ""),
+      confirmLabel: t("deleteStageConfirm"),
+      tone: "danger",
+      cascade: [
+        tRoot("extra.cascadeStageItems"),
+        tRoot("extra.cascadeTeamSlots"),
+        tRoot("extra.cascadeMatches"),
+        ...(hasRules ? [tRoot("extra.cascadePickBan")] : [])
+      ]
+    };
+  },
+  "clear-matches": (stage) => ({
+    title: t("clearMatches"),
+    description:
+      // A lobby's start time lives on its match alone; a round's is part of the stage.
+      t(FFA_STAGE_TYPES.includes(stage.stage_type) ? "clearLobbiesDescription" : "clearMatchesDescription", {
+        name: stage.name
+      }) + (stage.is_published ? ` ${t("clearMatchesPublishedWarning")}` : ""),
+    confirmLabel: t("clearMatches"),
+    tone: "danger"
   }),
   "delete-item": (_stage, op) => {
     const item = op.kind === "delete-item" ? op.item : null;

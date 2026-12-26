@@ -152,6 +152,7 @@ export const ROUTES: Route[] = [
   {"method":"DELETE","pattern":"/api/v1/admin/stages/{stage_id}/bracket-template","auth":"required","success":200,"table":"tournament.StageSubtreeRoutes"},
   {"method":"GET","pattern":"/api/v1/admin/stages/{stage_id}/bracket-template","auth":"required","success":200,"table":"tournament.StageSubtreeRoutes"},
   {"method":"PUT","pattern":"/api/v1/admin/stages/{stage_id}/bracket-template","auth":"required","success":200,"table":"tournament.StageSubtreeRoutes"},
+  {"method":"DELETE","pattern":"/api/v1/admin/stages/{stage_id}/encounters","auth":"required","success":200,"table":"tournament.StageSubtreeRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/stages/{stage_id}/generate","auth":"required","success":202,"table":"tournament.StageSubtreeRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/stages/{stage_id}/items","auth":"required","success":201,"table":"tournament.StageSubtreeRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/stages/{stage_id}/merge-group-stages","auth":"required","success":200,"table":"tournament.StageSubtreeRoutes"},

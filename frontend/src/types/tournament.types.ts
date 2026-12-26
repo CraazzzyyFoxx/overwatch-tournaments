@@ -912,6 +912,8 @@ export interface PickBanConfig {
   round: number | null;
   /** The round's third-place match, configured apart from the final it shares a round with. */
   third_place: boolean;
+  /** The stage's format when a round's rules were last saved: in another format the number is another match. */
+  stage_type: StageType | null;
   mode: MapVetoMode;
   first_pick_rule: PickBanFirstPickRule;
   first_ban_rotation: PickBanFirstBanRotation;

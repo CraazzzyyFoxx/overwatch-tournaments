@@ -40,7 +40,6 @@ const getTeams = vi.fn();
 const getEncounters = vi.fn();
 const updateEncounter = vi.fn();
 const getFfaStage = vi.fn();
-const invalidateWorkspace = vi.fn();
 
 vi.mock("@/services/admin.service", () => ({
   default: {
@@ -97,12 +96,6 @@ vi.mock("next/link", () => ({
       {children as never}
     </a>
   )
-}));
-
-// Partial: the schedule's query reads the real key factory from this module.
-vi.mock("@/lib/tournament/workspace-query-keys", async (importOriginal) => ({
-  ...((await importOriginal()) as object),
-  invalidateTournamentWorkspace: (...args: unknown[]) => invalidateWorkspace(...args)
 }));
 
 /** An FFA league with two groups, each holding one lobby. */
@@ -293,7 +286,6 @@ describe("Stage editor round schedule on an FFA stage", () => {
       { scheduled_at: expected }
     ]);
     // The public bracket and the lobby page read the lobbies, not the duel list.
-    expect(invalidateWorkspace).toHaveBeenCalled();
     expect(getFfaStage).toHaveBeenCalledTimes(2);
   });
 

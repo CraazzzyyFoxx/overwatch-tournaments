@@ -3,6 +3,16 @@ from pydantic import BaseModel
 __all__ = ("TournamentReadiness",)
 
 
+class StagePregameGaps(BaseModel):
+    """What keeps the pre-game rules of one duel stage from being ready."""
+
+    stage_id: int
+    #: Rounds, generated or still to come, whose pre-game room would not open, or would stop midway.
+    rounds_blocked: int
+    #: Rounds whose rules were chosen while the stage had another format: the same number is another match now.
+    rounds_outdated: int
+
+
 class TournamentReadiness(BaseModel):
     """Living-checklist aggregate for one tournament.
 
@@ -29,10 +39,13 @@ class TournamentReadiness(BaseModel):
     duel_encounters_with_logs: int | None
     logs_used: bool | None
     standings_recalc_pending: bool | None
-    #: Any pre-game rules are saved. This and the next one are the checklist's alone: ``None`` on the dashboard's cards.
+    #: Pre-game rules are saved, and do not wait for a bracket to choose maps for. This and the next two are ``None`` on
+    #: the dashboard's cards.
     pregame_configured: bool | None
-    #: Generated duel rounds with an unfinished match whose pre-game room would not open, or would stop midway.
+    #: Duel rounds with a match to play, generated or not, whose pre-game room would not open, or would stop midway.
     pregame_rounds_blocked: int | None
+    #: The stages with something to fix, none when no rules are saved.
+    pregame_stages: list[StagePregameGaps] | None
     # visible with team.read (None -> checklist renders no-access):
     registration_form_configured: bool | None
     registrations_pending: int | None

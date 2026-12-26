@@ -5779,7 +5779,7 @@
       "saveFailed": "Unable to save the rules",
       "emptyList": "The map list is empty: {scopes}. Choose maps or go back to the common rules.",
       "unsaved": "Picks and bans already under way will not change.",
-      "conflict": "Someone else has changed the rules. Discard your changes to see theirs.",
+      "conflict": "The rules changed while you were editing them: someone else saved them, or a stage was deleted. Discard your changes to see the current rules.",
       "ready": {
         "start": "Choose how teams pick maps and ban heroes, or take the rules of a past tournament.",
         "noRounds": "Rounds appear together with the bracket. You can set the rules up beforehand.",
@@ -5789,6 +5789,9 @@
         "someReady": "All set: rooms will open in {count} of {total} rounds.",
         "andMore": "{rounds} and {count} more",
         "everyRound": "every round",
+        "outdated": "The stage format changed. Check the maps and bans: {rounds}.",
+        "keep": "Keep as is",
+        "keepConflict": "The rules have just changed. Check them once more.",
         "show": "Show",
         "problem": {
           "not_configured": "No rules chosen: {rounds}.",
@@ -8421,6 +8424,9 @@
       "node_frozen": "A later step has already started, so this one can no longer be edited.",
       "flow_invalid": "The tournament flow is not valid. Check how its steps are connected.",
       "flow_node_not_found": "This step no longer exists. Refresh the page.",
+      "stage_not_draft": "Only a draft stage can be deleted. If the stage is marked ready, move it back to draft first.",
+      "stage_matches_started": "This stage's matches have already started: there are results, map picks or logs. They can no longer be deleted or regenerated.",
+      "stage_synced_from_challonge": "This stage's matches come from Challonge. They cannot be deleted or regenerated here.",
       "formation_not_forming": "Team formation has not been started. Press Start forming at the top of the page, then try again.",
       "formation_has_no_teams": "There are no teams yet, so team formation cannot be completed. Export teams first.",
       "formation_wrong_mode": "This team formation works in another mode, so this export is not available here.",
@@ -10957,6 +10963,7 @@
       "regenerateTitle": "Regenerate bracket",
       "regenerateConfirm": "Regenerate bracket",
       "deleteStageDescription": "Delete \"{name}\"? This removes its structure and generated bracket data.",
+      "deleteStageKeepMaps": "To redo the bracket and keep the maps, delete only the matches: “Delete matches” in the stage menu.",
       "deleteItemDescription": "Delete \"{name}\"? This removes its team slots and generated matches.",
       "removeSlotDescription": "Remove {label}? The slot is gone, not emptied: the seeds below it move up, and matches already naming the team keep it.",
       "reseedDescription": "Distribute {teams} teams across {groups} group(s) of \"{name}\" with a snake SR draft. Every manual assignment in this stage is cleared first.",
@@ -10964,6 +10971,12 @@
       "revertDescription": "Revert \"{name}\" back to draft. This only works while none of its matches has been played or reported.",
       "regenerateDescription": "This deletes all matches in “{name}” and rebuilds the bracket from the current seeds. You keep the branches, seeds, round schedule, best-of settings and pick/ban rules. You lose manual edits to individual matches. You can only do this before any match starts.",
       "regeneratePublishedWarning": "Captains of teams with a confirmed opponent will receive match notifications again.",
+      "clearMatches": "Delete matches",
+      "clearMatchesDescription": "This deletes all matches in “{name}” and your manual edits to them. The stage stays: you keep its teams, round schedule, series lengths, maps and bans. You can then change the format or the bracket layout and generate the bracket again. You can only do this before any match starts.",
+      "clearLobbiesDescription": "This deletes all matches in “{name}” with their start times and your manual edits. The stage stays: you keep its teams and settings. You can only do this before any match starts.",
+      "clearMatchesPublishedWarning": "Captains can already see this bracket: it disappears for them too.",
+      "mapsNotReady": "Maps and bans not ready: {count, plural, one {# round} other {# rounds}}",
+      "mapsOutdated": "The format changed, check the maps and bans: {count, plural, one {# round} other {# rounds}}",
       "seedCaptain": "Seed by captain rank",
       "reseedCaptainTitle": "Reseed stage by captain rank",
       "reseedCaptainDescription": "Seed {teams} teams of \"{name}\" in the order of their captains' ranks: the strongest captain is seed 1. Every manual assignment in this stage is cleared first."
@@ -11085,7 +11098,7 @@
       "title": "Bracket layout",
       "custom": "Custom",
       "generated": "Generated",
-      "hasMatches": "This stage already has generated matches. Delete them first to edit the bracket.",
+      "hasMatches": "This stage already has matches. To edit the bracket, delete them first: “Delete matches” in the stage menu.",
       "empty": "Nothing to draw yet. Wire at least two teams into the upper bracket, or set the preceding group stage's advancing count.",
       "upper": "Upper bracket seeds",
       "lower": "Lower bracket seeds",
@@ -11147,11 +11160,10 @@
       "name": "Name",
       "format": "Format",
       "resetCustom": "Reset the custom bracket (Bracket layout) to change the format.",
-      "superuserOnly": "Only superusers can modify stage type after creation.",
+      "lockedByMatches": "This cannot change while the stage has matches. Delete them first: “Delete matches” in the stage menu.",
       "swissRounds": "Swiss max rounds",
       "grandFinal": "Grand final",
       "thirdPlaceMatch": "Third-place match",
-      "thirdPlaceLocked": "This setting is locked once matches have been generated.",
       "thirdPlaceCustom": "Add or remove this match in the custom bracket layout.",
       "noReset": "No reset",
       "withReset": "With reset",
@@ -11212,6 +11224,7 @@
       "cascadeStageItems": "Stage structure items",
       "cascadeTeamSlots": "Team input slots",
       "cascadeMatches": "Generated stage matches",
+      "cascadePickBan": "This stage's maps and bans",
       "cascadeItemMatches": "Generated matches for this group/lane",
       "cascadeItemStandings": "Standings for this group/lane",
       "cascadeSeedSlot": "This seed slot",
@@ -11997,7 +12010,8 @@
         "confirm": "Save and delete",
         "registration": "{name} (registration): its entries",
         "formation": "{name} (formation): its balancer config, saved balances and draft sessions",
-        "stage": "{name} (stage): its groups, seats, bracket layout and matches"
+        "stage": "{name} (stage): its groups, seats, bracket layout, matches, maps and bans",
+        "keepMaps": "To redo a stage's bracket and keep its maps, delete only the matches: “Delete matches” in the stage menu on the Stages tab."
       },
       "presets": {
         "title": "Start from a preset",
@@ -12341,7 +12355,8 @@
       "standingsRecalculated": "Standings recalculated",
       "standingsQueued": "Recalculation queued",
       "mapsAndBans": "Maps and bans",
-      "roundsBlocked": "{count, plural, one {# round will not open} other {# rounds will not open}}"
+      "roundsBlocked": "{count, plural, one {# round is not ready} other {# rounds are not ready}}",
+      "roundsOutdated": "the format changed, check {count, plural, one {# round} other {# rounds}}"
     }
   },
   "adminAccess": {
@@ -15000,6 +15015,7 @@
         "resultDisputed": "Result disputed",
         "waitingChoice": "Waiting on a choice",
         "turnOverdue": "Turn overdue",
+        "mapsMissing": "No maps",
         "lateNotReady": "Late, not ready"
       },
       "openRoom": "Open room",

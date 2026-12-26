@@ -16,7 +16,7 @@ It all lives in the admin: open **Tournaments**, pick the tournament and go to t
 Swiss avoids repeating a pairing that has already been played, and it does not give a second bye to a team that already had one. If the field cannot be paired at all, generation stops with an error — add or remove a team.
 
 <Callout>
-Once a stage exists, only platform administrators can change its format: **Only superusers can modify stage type after creation.**
+A stage's format can change while it has no matches: the **Format** field of the **General** card. If the bracket is already generated, first choose **Delete matches** in the stage's **⋯** menu. If its layout is custom, then go back to the usual one: **Reset to generated**. The maps and bans stay with the rounds of the same numbers, but those are other matches now, so the platform asks you to check them.
 </Callout>
 
 ## The life of a stage
@@ -38,12 +38,16 @@ The usual order is:
 2. Press **Generate bracket** and check the result in the stage's **Bracket** tab.
 3. When it looks right, choose **Mark ready** (it seats the teams a playoff takes from the earlier stage), then **Start**. **Start** generates the bracket first if you did not.
 
+When the maps or bans of some rounds are not ready, a line under the stage's header says so and leads to the **Maps and bans** page. You can start the stage anyway, but captains will not be able to pick maps or ban heroes in those matches.
+
 Once a stage has matches, a **Regenerate** button appears. It deletes every match of the stage and builds the bracket again from the current seeding; this is possible only while no match has started. Two other buttons do not delete existing matches: **Generate matches for new groups** creates matches for groups that have none yet, and **Fill bracket with teams** puts the seeded teams into an empty bracket.
+
+**Delete matches** in the stage's **⋯** menu deletes the matches and builds no new ones. The stage itself stays with its seeds, round times, series lengths, maps and bans, so this is how you change its format or its bracket layout. The condition is the same: no match has started. Matches that come from Challonge cannot be deleted. The start times of an FFA stage live in its lobbies, so you set those again.
 
 **Back to draft** puts a ready stage back into draft, but only while none of its matches has started. **Complete** and **Reopen** move a live stage to finished and back; the platform also does this itself when the last match of a stage is closed or a result is corrected.
 
 <Callout type="warning">
-**Delete stage** removes the stage structure, its team slots and its generated matches. **Delete structure item** also removes that group's standings. Neither can be undone.
+**Delete stage** removes the stage structure, its team slots, its generated matches, and its maps and bans. Only a stage in **Draft** can be deleted. **Delete structure item** also removes that group's standings. Neither can be undone. To redo a bracket and keep its maps, delete only the matches.
 </Callout>
 
 ## Parallel stages
@@ -138,7 +142,7 @@ The **Edit structure** mode of the **Bracket** tab (elimination stages only; **V
 - **Reset to generated** deletes the custom layout and goes back to the one the format generates.
 
 <Callout type="warning">
-The layout can only be edited while the stage has no matches: once they exist, **Edit structure** is unavailable. Delete the generated matches first.
+The layout can only be edited while the stage has no matches: once they exist, **Edit structure** is unavailable. Delete them first: **Delete matches** in the stage's **⋯** menu.
 </Callout>
 
 ## How teams advance

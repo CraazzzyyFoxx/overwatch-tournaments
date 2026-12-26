@@ -10,10 +10,12 @@ import sqlalchemy as sa
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException
+from shared.domain.pick_ban_rules import GENERIC_PRESETS_BY_ID
 from src import schemas
 from src.rpc import stage_admin
 from src.services.admin.stage import stage_service
 from src.services.computation import bracket_worker
+from src.services.dashboard.readiness import readiness
 from src.services.encounter import room_reconcile
 from src.services.encounter.pick_ban_action import pick_ban_action_service
 from tests._flow_case import FlowCase
@@ -133,6 +135,176 @@ class StageBranchesTests(FlowCase):
         data = {"identity": make_identity(user_id=self.actor.id, workspaces=[grant]), "stage_id": stage_id}
         with patch.object(bracket_worker.db, "async_session_maker", self.Session):
             return await broker.handlers[f"rpc.tournament.{subject}"](data, None)
+
+    def _rules(self, stage_id: int | None = None, round: int | None = None, **values) -> models.PickBanConfig:
+        """Map rules of the tournament that wait for maps by round; a round's own say it is played without a pick."""
+        steps = GENERIC_PRESETS_BY_ID["map_slot_veto"].ruleset.to_json()
+        return models.PickBanConfig(
+            tournament_id=self.tournament_id,
+            kind=enums.PickBanKind.MAP,
+            mode=enums.MapVetoMode.SLOTS,
+            stage_id=stage_id,
+            round=round,
+            ruleset_json=steps if round is None else {"version": 2, "phases": []},
+            **values,
+        )
+
+    async def test_clearing_the_matches_keeps_everything_else_of_the_stage(self) -> None:
+        stage_id, teams, old = await self._preview()
+        start = datetime(2026, 12, 19, 11, tzinfo=UTC)
+        async with self.Session() as s:
+            await stage_service.update_stage(s, stage_id, schemas.StageUpdate(round_schedule={"rounds": {1: start}}))
+            s.add_all([self._rules(), self._rules(stage_id, 1, stage_type=SE), self._rules(stage_id, 2, stage_type=SE)])
+            await s.commit()
+
+        denied = await self._regenerate(stage_id, "read", "stage_encounters_clear")
+        self.assertEqual("forbidden", denied["error"]["code"])
+        cleared = await self._regenerate(stage_id, "update", "stage_encounters_clear")
+        self.assertEqual({"deleted": len(old)}, cleared.get("data"), cleared)
+
+        async with self.Session() as s:
+            audit = await s.scalar(
+                sa.delete(models.AuditLog)
+                .where(models.AuditLog.action == "stage.encounters_clear", models.AuditLog.entity_id == stage_id)
+                .returning(models.AuditLog.before_json)
+            )
+            await s.commit()
+            self.assertEqual({"match_count": len(old)}, audit)
+            encounter = models.Encounter
+            self.assertFalse((await s.scalars(sa.select(encounter.id).where(encounter.id.in_(old)))).all())
+            rounds = sa.select(models.PickBanConfig.round).where(models.PickBanConfig.stage_id == stage_id)
+            self.assertCountEqual([1, 2], (await s.scalars(rounds)).all())
+            # What the matches stood in the way of, and what they come back from.
+            stage = await stage_service.update_stage(s, stage_id, schemas.StageUpdate(stage_type=DE))
+            self.assertEqual(teams, [seat.team_id for seat in stage.items[0].inputs])
+            self.assertEqual(6, len(await stage_service.generate_encounters(s, stage_id)))
+            first = await s.scalars(
+                sa.select(encounter.scheduled_at)
+                .join(models.BracketEncounter, models.BracketEncounter.encounter_id == encounter.id)
+                .where(models.BracketEncounter.stage_id == stage_id, models.BracketEncounter.round == 1)
+            )
+            self.assertEqual([start, start], first.all())
+
+    async def _pregame(self) -> tuple[bool | None, list[tuple[int, int, int]]]:
+        """What the checklist says of the maps and bans, and of each stage: rounds not ready, rounds to look over."""
+        async with self.Session() as s:
+            found = await readiness.compute_readiness(s, self.tournament_id)
+        stages = [(gap.stage_id, gap.rounds_blocked, gap.rounds_outdated) for gap in found.pregame_stages or []]
+        self.assertEqual(sum(blocked for _, blocked, _ in stages), found.pregame_rounds_blocked)
+        return found.pregame_configured, stages
+
+    async def test_the_checklist_follows_the_rounds_a_stage_is_going_to_play(self) -> None:
+        stage_id, _, _ = await self._preview()
+        async with self.Session() as s:
+            s.add_all([self._rules(), self._rules(stage_id, 1, stage_type=SE), self._rules(stage_id, 2, stage_type=SE)])
+            await s.commit()
+        self.assertEqual((True, []), await self._pregame())
+
+        async with self.Session() as s:
+            await stage_service.clear_encounters(s, stage_id)
+            await s.commit()
+        self.assertEqual((True, []), await self._pregame())
+        async with self.Session() as s:
+            await stage_service.update_stage(s, stage_id, schemas.StageUpdate(stage_type=DE))
+        # Rounds 1 and 2 are other matches now; the final and both lower rounds have no maps.
+        self.assertEqual((True, [(stage_id, 3, 2)]), await self._pregame())
+        async with self.Session() as s:
+            await stage_service.update_stage(s, stage_id, schemas.StageUpdate(stage_type=SE))
+        self.assertEqual((True, []), await self._pregame())
+
+        async with self.Session() as s:
+            await stage_service.delete_stage(s, stage_id)
+        # The rounds' rules went with the stage: what is left waits for a bracket, and that is not done.
+        self.assertEqual((False, []), await self._pregame())
+        await self.stage(SE)
+        self.assertEqual((False, []), await self._pregame())
+        swiss_id, _ = await self.stage(SWISS, max_rounds=3)
+        self.assertEqual((True, [(swiss_id, 3, 0)]), await self._pregame())
+
+    async def test_the_checklist_asks_for_the_maps_of_every_group_until_its_last_round(self) -> None:
+        position, encounter = models.BracketEncounter, models.Encounter
+        stage_id, _ = await self.stage(SWISS, max_rounds=3)
+        async with self.Session() as s:
+            s.add(self._rules())
+            groups = [
+                (await stage_service.create_stage_item(s, stage_id, schemas.StageItemCreate(name=name, type=GROUP))).id
+                for name in "AB"
+            ]
+            for group, names in zip(groups, ("CDEFGH", "IJKLMN"), strict=True):
+                await self._seed(s, group, names)
+            await stage_service.generate_encounters(s, stage_id)
+
+        async def play(group: int, round_: int) -> None:
+            """The group is done with everything up to this round."""
+            async with self.Session() as s:
+                matches = sa.select(position.encounter_id).where(position.stage_item_id == group)
+                await s.execute(
+                    sa.update(encounter)
+                    .where(encounter.id.in_(matches))
+                    .values(
+                        status=enums.EncounterStatus.COMPLETED,
+                        result_status=enums.EncounterResultStatus.CONFIRMED,
+                        result_source=enums.EncounterResultSource.ADMIN,
+                    )
+                )
+                await s.execute(sa.update(position).where(position.stage_item_id == group).values(round=round_))
+                await s.commit()
+
+        # A is through round 2 while B still plays round 1: rounds 2 and 3 are ahead of B.
+        await play(groups[0], 2)
+        self.assertEqual((True, [(stage_id, 3, 0)]), await self._pregame())
+        # Everything is played: no round waits for maps, and none is unknown.
+        for group in groups:
+            await play(group, 3)
+        self.assertEqual((True, []), await self._pregame())
+
+    async def test_planned_series_reach_the_longest_match_of_a_round(self) -> None:
+        async def planned(kind: enums.StageType, names: str = "", **fields) -> dict[int, int]:
+            stage_id, _ = await self.stage(kind, name=kind.value, **fields)
+            async with self.Session() as s:
+                stage = await stage_service.get_stage(s, stage_id)
+                if names and kind in (enums.StageType.ROUND_ROBIN, SWISS):
+                    item = await stage_service.create_stage_item(
+                        s, stage_id, schemas.StageItemCreate(name="A", type=GROUP)
+                    )
+                    await self._seed(s, item.id, names)
+                elif names:
+                    await self._seed(s, stage.items[0].id, names)
+                stage = await stage_service.get_stage(s, stage_id, populate_existing=True)
+                return {one["round"]: one["best_of"] for one in await stage_service.planned_series(s, stage)}
+
+        self.assertEqual({1: 3, 2: 7}, await planned(SE, "ABCD", best_of={"default": 3, "final": 7}))
+        self.assertEqual({}, await planned(DE))
+        round_robin = enums.StageType.ROUND_ROBIN
+        self.assertEqual([1, 2, 3], list(await planned(round_robin, "ABCD")))
+        self.assertEqual([1, 2, 3, 4, 5], list(await planned(round_robin, "ABCDE")))
+        # A Swiss of four has met everyone in three rounds, however many it is allowed; thresholds change that.
+        self.assertEqual([1, 2, 3], list(await planned(SWISS, "ABCD", max_rounds=5)))
+        self.assertEqual([1, 2, 3, 4, 5], list(await planned(SWISS, "ABCD", max_rounds=5, swiss_qualify_wins=3)))
+        # From round 2 on somebody can win a second time, which here ends their Swiss.
+        self.assertEqual(
+            {1: 1, 2: 5, 3: 5},
+            await planned(SWISS, max_rounds=3, swiss_qualify_wins=2, best_of={"default": 1, "swiss_qualify": 5}),
+        )
+        # A round robin made out of that Swiss keeps the settings and does not play by them.
+        lengths = {"default": 1, "swiss_qualify": 5}
+        self.assertEqual({1: 1}, await planned(round_robin, "AB", swiss_qualify_wins=1, best_of=lengths))
+
+        # A drawn match of three is no duel, and does not move the final.
+        stage_id, _ = await self.stage(SE, name="Drawn", best_of={"default": 3, "final": 7})
+        async with self.Session() as s:
+            stage = await stage_service.get_stage(s, stage_id)
+            last = [{"slot": 1, "seed": "U4"}, {"slot": 2, "source_match": 0, "source_position": 1}]
+            stage.bracket_template = {
+                "upper_seeds": 4,
+                "lower_seeds": 0,
+                "matches": [
+                    {"id": 0, "round": 1, "slots": [{"slot": slot, "seed": f"U{slot}"} for slot in (1, 2, 3)]},
+                    {"id": 1, "round": 2, "slots": last},
+                ],
+            }
+            (duel,) = await stage_service.planned_series(s, stage)
+            self.assertEqual((2, 7), (duel["round"], duel["best_of"]))
 
     async def test_an_active_job_of_the_other_operation_refuses_the_request(self) -> None:
         for first, second in (("stage_regenerate", "stage_generate"), ("stage_generate", "stage_regenerate")):
@@ -427,10 +599,14 @@ class StageBranchesTests(FlowCase):
                 for attempt in (
                     lambda: stage_service.check_regeneration(s, stage_id),
                     lambda: stage_service.generate_encounters(s, stage_id, regenerate=True, commit=False),
+                    lambda: stage_service.clear_encounters(s, stage_id),
                 ):
                     with self.assertRaises(BaseAPIException) as refused:
                         await attempt()
                     self.assertEqual(409, refused.exception.status_code)
+                    self.assertIn(
+                        refused.exception.detail[0]["code"], ("stage_matches_started", "stage_synced_from_challonge")
+                    )
                 remaining = await s.scalars(sa.select(models.Encounter.id).where(models.Encounter.id.in_(ids)))
                 self.assertCountEqual(ids, remaining.all())
 
@@ -457,6 +633,9 @@ class StageBranchesTests(FlowCase):
             await stage_service.generate_encounters(s, stage_id, regenerate=True)
             (new,) = (await s.scalars(byes)).all()
             self.assertNotEqual(old, new)
+            await stage_service.clear_encounters(s, stage_id)
+            await s.commit()
+            self.assertFalse((await s.scalars(byes)).all())
 
     async def test_failed_generation_rolls_back_deletion(self) -> None:
         stage_id, _, ids = await self._preview()

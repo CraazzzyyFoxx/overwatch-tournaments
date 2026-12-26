@@ -511,9 +511,7 @@ describe("Bracket layout editor", () => {
 
     await mount();
 
-    expect(container.textContent).toContain(
-      "This stage already has generated matches. Delete them first to edit the bracket."
-    );
+    expect(container.textContent).toContain(en.adminBracket.layoutSection.hasMatches);
     expect(button("Edit structure")?.disabled).toBe(true);
     expect(button("Save")).toBeUndefined();
   });

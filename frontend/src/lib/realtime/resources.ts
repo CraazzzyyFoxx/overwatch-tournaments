@@ -108,6 +108,7 @@ export const RESOURCE_QUERY_KEYS: Record<RealtimeResource, KeyBuilder> = {
     tournamentQueryKeys.encounters(id),
     getTournamentWorkspaceQueryKeys(id).tournament,
     getTournamentWorkspaceQueryKeys(id).stages,
+    getTournamentWorkspaceQueryKeys(id).pickBanRules,
     getTournamentWorkspaceQueryKeys(id).standings,
     getTournamentWorkspaceQueryKeys(id).standingsTable,
     getTournamentWorkspaceQueryKeys(id).encounters,

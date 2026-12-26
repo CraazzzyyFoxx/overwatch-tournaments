@@ -39,7 +39,7 @@ from shared.core.enums import (
 )
 from shared.domain import pick_ban_rules as pbr
 from shared.domain.bracket_roles import third_place_condition
-from shared.domain.pick_ban_config import has_pool, pick_config
+from shared.domain.pick_ban_config import closes, has_pool, pick_config
 from shared.models.encounter.encounter import Encounter
 from shared.models.encounter.game import EncounterGame
 from shared.models.encounter.pick_ban import PickBanEntry, PickBanSession, PickBanSubmission
@@ -53,6 +53,7 @@ from src.schemas import pregame_rooms as schemas
 from src.services.encounter.pick_ban_action import PickBanActionService
 from src.services.encounter.pick_ban_session import (
     ROOM_SLOT_COUNT,
+    pool_blocker,
     resolved_steps,
     unavailable_reason_for,
 )
@@ -215,7 +216,8 @@ class PregameRoomsService:
         No room means: no kind resolves to a config with a pool AND no session
         exists -- or the encounter belongs to a preview bracket nobody can act
         in yet (a session there would have had to be created before the stage
-        was unpublished, so one existing keeps the row).
+        was unpublished, so one existing keeps the row). Map rules without the
+        maps to play keep it too: that room is owed, and ``maps_missing`` says so.
         """
         readiness = {str(team.id): team.id in ready for team in teams}
         seats_complete = len(teams) == encounter.slot_count
@@ -255,7 +257,20 @@ class PregameRoomsService:
             )
         map_summary, hero_summary = summaries[PickBanKind.MAP], summaries[PickBanKind.HERO]
         any_session = any(sessions_by_key.get((encounter.id, kind.value)) is not None for kind in _KINDS)
-        if map_summary is None and hero_summary is None:
+        done = (
+            str(encounter.status) == EncounterStatus.COMPLETED
+            or str(encounter.result_status) == EncounterResultStatus.CONFIRMED
+        )
+        maps_missing = (
+            not done
+            # A lobby of two seats is still a lobby.
+            and encounter.scoring_preset != "points"
+            and map_session is None
+            and map_config is not None
+            and not closes(map_config)
+            and (not has_pool(map_config) or pool_blocker(map_config, best_of=encounter.best_of) is not None)
+        )
+        if map_summary is None and hero_summary is None and not maps_missing:
             return None
         if not live and not any_session:
             return None
@@ -269,12 +284,10 @@ class PregameRoomsService:
         )
         phase = derive_phase(
             teams_known=seats_complete,
-            done=(
-                str(encounter.status) == EncounterStatus.COMPLETED
-                or str(encounter.result_status) == EncounterResultStatus.CONFIRMED
-            ),
+            done=done,
             any_session=any_session,
-            readiness_complete=all_ready,
+            # With no room of either kind to open there is nothing to get ready for.
+            readiness_complete=all_ready or (map_summary is None and hero_summary is None),
             map_open=_kind_open(map_summary),
             hero_open=_kind_open(hero_summary),
             report_pending=bool(games_summary.awaiting_result or games_summary.disputed),
@@ -313,6 +326,7 @@ class PregameRoomsService:
                     summary is not None and summary.awaiting_choice for summary in (map_summary, hero_summary)
                 ),
                 overdue=any(deadline < now for deadline in deadlines),
+                maps_missing=maps_missing,
                 scheduled_at=encounter.scheduled_at,
                 now=now,
             ),
@@ -428,13 +442,14 @@ def derive_attention(
     game_disputed: bool,
     awaiting_choice: bool,
     overdue: bool,
+    maps_missing: bool,
     scheduled_at: datetime | None,
     now: datetime,
 ) -> list[str]:
     """The flags that make a row stand out, each one a thing only staff can
     clear: two captains disagreeing (per map or on the series), a round nobody
-    has named an opener for, an expired step timer, and a match whose start time
-    has passed with a captain still not ready."""
+    has named an opener for, an expired step timer, map rules without the maps to
+    play, and a match whose start time has passed with a captain still not ready."""
     flags: list[str] = []
     if game_disputed:
         flags.append("game_disputed")
@@ -444,6 +459,8 @@ def derive_attention(
         flags.append("awaiting_choice")
     if overdue:
         flags.append("overdue")
+    if maps_missing:
+        flags.append("maps_missing")
     if phase == "readiness" and scheduled_at is not None and _aware(scheduled_at) < now:
         flags.append("late_not_ready")
     return flags

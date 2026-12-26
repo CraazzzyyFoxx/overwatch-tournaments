@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { AlertTriangle } from "lucide-react";
 
@@ -11,7 +13,9 @@ import { useFlowPath } from "@/hooks/useFlowPath";
 import { getApiErrorMessage } from "@/lib/api/error";
 import type { StageProgress } from "@/lib/bracket/projection";
 import type { FlowStep, PathNode } from "@/lib/tournament/flow-path";
+import { getTournamentWorkspaceQueryKeys } from "@/lib/tournament/workspace-query-keys";
 import { notify } from "@/lib/notify";
+import adminService from "@/services/admin.service";
 import type { Stage } from "@/types/tournament.types";
 
 /**
@@ -117,6 +121,33 @@ export function StageNextStep({
         />
       ) : null}
     </section>
+  );
+}
+
+/** The rounds with something wrong in their maps or bans, said beside the button that starts the stage: it starts anyway. */
+export function StageMapsWarning({ stage }: Readonly<{ stage: Stage }>) {
+  const t = useTranslations("adminBracket.editor");
+  const { data: readiness } = useQuery({
+    queryKey: getTournamentWorkspaceQueryKeys(stage.tournament_id).readiness,
+    queryFn: () => adminService.getTournamentReadiness(stage.tournament_id),
+    meta: { suppressErrorToast: true }
+  });
+  const gaps = readiness?.pregame_stages?.find((one) => one.stage_id === stage.id);
+  if (!gaps) return null;
+  return (
+    <Warning>
+      <Link
+        href={`/admin/tournaments/${stage.tournament_id}/settings/pre-game`}
+        className="underline underline-offset-4"
+      >
+        {[
+          gaps.rounds_blocked > 0 ? t("mapsNotReady", { count: gaps.rounds_blocked }) : null,
+          gaps.rounds_outdated > 0 ? t("mapsOutdated", { count: gaps.rounds_outdated }) : null
+        ]
+          .filter((part) => part !== null)
+          .join(" · ")}
+      </Link>
+    </Warning>
   );
 }
 

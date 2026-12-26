@@ -172,10 +172,25 @@ describe("Flow tab", () => {
     expect(applyChanges).not.toHaveBeenCalled();
     expect(document.body.textContent).toContain("Delete these steps?");
     expect(document.body.textContent).toContain("Teams (formation): its balancer config, saved balances and draft sessions");
+    expect(document.body.textContent).not.toContain(en.adminTournament.flow.confirmDelete.keepMaps);
 
     const confirm = [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Save and delete")!;
     await act(async () => confirm.click());
     expect(applyChanges).toHaveBeenCalledWith(7, expect.objectContaining({ delete_node_ids: [2] }));
+  });
+
+  it("says that a stage takes its maps and bans with it, and how to keep them", async () => {
+    const [registration] = adminRead.nodes;
+    const playoffs = { ...registration, id: 3, kind: "stage", name: "Playoffs", stage_id: 30, config: {}, ports: [] };
+    adminRead = { ...adminRead, nodes: [...adminRead.nodes, playoffs as (typeof adminRead.nodes)[number]] };
+    await mount();
+    await act(async () => canvas.onNodesChange([{ type: "remove", id: "3" }]));
+    await act(async () => button("Save flow").click());
+
+    expect(document.body.textContent).toContain(
+      "Playoffs (stage): its groups, seats, bracket layout, matches, maps and bans"
+    );
+    expect(document.body.textContent).toContain(en.adminTournament.flow.confirmDelete.keepMaps);
   });
 
   it("saves a pure-node deletion without asking", async () => {
