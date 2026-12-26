@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.social import SocialProvider
 from shared.disciplines.spec import CollectionHandler
 from shared.models.identity.auth_user import AuthUser
@@ -35,7 +36,12 @@ def authorize(user: AuthUser | None, data: dict, action: str) -> int | None:
         ensure_workspace_permission(user, workspace_id, "rank", action)
         return workspace_id
     if not user.has_permission("rank", action):
-        raise HTTPException(status_code=403, detail=f"Permission denied: rank.{action} required")
+        raise HTTPException(
+            status_code=403,
+            detail=Refusal(
+                "permission_required", f"Permission denied: rank.{action} required", permission=f"rank.{action}"
+            ),
+        )
     return None
 
 

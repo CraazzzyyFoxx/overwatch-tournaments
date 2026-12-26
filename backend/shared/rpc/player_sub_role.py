@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES
 from shared.domain.player_sub_roles import workspace_sub_role_slug
 from shared.domain.roles import public_role_attrs
@@ -70,7 +71,8 @@ def _list_rpc(public_origin: str | None) -> Callable[[AsyncSession, dict[str, An
         discipline = _first(query.get("discipline")) or None
         if discipline is not None and discipline not in DISCIPLINES:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"discipline_not_installed: {discipline!r}"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("discipline_not_installed", f"discipline_not_installed: {discipline!r}"),
             )
         rows = await player_sub_role_service.list_sub_roles(
             session,

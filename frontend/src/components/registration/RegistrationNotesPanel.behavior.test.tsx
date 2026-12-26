@@ -47,7 +47,7 @@ vi.mock("@/services/registration-note.service", async (importOriginal) => {
   };
 });
 vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => ({ user: { id: 1 } }) }));
-vi.mock("@/lib/notify", () => ({ notify: { error: (m: string) => notifyError(m), success: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { error: (m: string) => notifyError(m), success: vi.fn() } }));
 
 function note(id: number, authorId: number): RegistrationNote {
   return {

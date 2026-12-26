@@ -177,7 +177,7 @@ export default function TournamentEncountersPage({
 
   if (presentation.initialState === "error") {
     return (
-      <TournamentPageState state="initial-error" onRetry={() => void encountersQuery.refetch()} />
+      <TournamentPageState state="initial-error" error={encountersQuery.error} onRetry={() => void encountersQuery.refetch()} />
     );
   }
   if (presentation.initialState === "skeleton" || presentation.contentState === null) {

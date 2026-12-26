@@ -30,7 +30,7 @@ vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 // The `SaveBar` asks for a router to finish a navigation its discard prompt held back.
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 

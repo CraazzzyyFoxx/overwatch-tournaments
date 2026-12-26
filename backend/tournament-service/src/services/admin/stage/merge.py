@@ -8,7 +8,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import enums
 from shared.core import http_status as status
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.models.tournament.pick_ban import PickBanConfig, PickBanConfigSlot
 from src.services.admin.stage.base import StageServiceBase
@@ -44,7 +44,11 @@ class StageMergeMixin(StageServiceBase):
         if len(target_configs) > 1:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Target stage has multiple {kind.value} pick-ban configs; resolve them before merging",
+                detail=Refusal(
+                    "merge_target_configs_ambiguous",
+                    f"Target stage has multiple {kind.value} pick-ban configs; resolve them before merging",
+                    kind=kind.value,
+                ),
             )
 
         source_configs = list(
@@ -71,8 +75,10 @@ class StageMergeMixin(StageServiceBase):
         if len(signatures) > 1:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    f"Source stages have different {kind.value} pick-ban configs; keep one target config before merging"
+                detail=Refusal(
+                    "merge_source_configs_differ",
+                    f"Source stages have different {kind.value} pick-ban configs; keep one target config before merging",
+                    kind=kind.value,
                 ),
             )
 
@@ -113,7 +119,7 @@ class StageMergeMixin(StageServiceBase):
         if target_stage.stage_type not in GROUPED_GENERATION_STAGE_TYPES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Target stage must be ROUND_ROBIN or SWISS",
+                detail=Refusal("merge_groups_only", "Target stage must be ROUND_ROBIN or SWISS"),
             )
 
         unique_source_stage_ids = list(dict.fromkeys(source_stage_ids))
@@ -146,7 +152,7 @@ class StageMergeMixin(StageServiceBase):
             if source_stage.stage_type != target_stage.stage_type:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="All merged group stages must have the same stage type",
+                    detail=Refusal("merge_formats_differ", "All merged group stages must have the same stage type"),
                 )
 
         if any(stage.status != target_stage.status for stage in source_stages):
@@ -172,7 +178,7 @@ class StageMergeMixin(StageServiceBase):
         if not source_items:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Source stages have no stage items to merge",
+                detail=Refusal("merge_no_groups", "Source stages have no stage items to merge"),
             )
 
         all_items = [
@@ -182,7 +188,7 @@ class StageMergeMixin(StageServiceBase):
         if any(item.type != enums.StageItemType.GROUP for item in all_items):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Only group stage items can be merged",
+                detail=Refusal("merge_groups_only", "Only group stage items can be merged"),
             )
 
         seen_names: set[str] = set()
@@ -191,7 +197,9 @@ class StageMergeMixin(StageServiceBase):
             if normalized_name in seen_names:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f'Duplicate group name "{item.name}" would be created',
+                    detail=Refusal(
+                        "group_name_duplicate", f'Duplicate group name "{item.name}" would be created', name=item.name
+                    ),
                 )
             seen_names.add(normalized_name)
 

@@ -38,7 +38,7 @@ import {
   type DraftMobileView,
   type DraftViewParams
 } from "@/lib/draft/workspace-model";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import type { DraftBoard, DraftPickOptionsResponse, DraftPresenceState, DraftRole } from "@/types/draft.types";
 import type { RealtimeConnectionState } from "@/types/realtime.types";
@@ -145,18 +145,17 @@ export function DraftWorkspace({
     // No controls over a list that has not loaded: the first save would replace
     // the stored one with a list of one.
     if (queueTeamId == null || !queueLoaded) return null;
-    const save = (ids: number[]) => mutateQueue(ids, { onError: (error) => notify.apiError(error) });
     return {
       ids: queueIds,
       toggle: (playerId) =>
-        save(queueIds.includes(playerId) ? queueIds.filter((id) => id !== playerId) : [...queueIds, playerId]),
+        mutateQueue(queueIds.includes(playerId) ? queueIds.filter((id) => id !== playerId) : [...queueIds, playerId]),
       move: (playerId, direction) => {
         const from = queueIds.indexOf(playerId);
         const to = from + direction;
         if (from < 0 || to < 0 || to >= queueIds.length) return;
         const next = [...queueIds];
         [next[from], next[to]] = [next[to], next[from]];
-        save(next);
+        mutateQueue(next);
       }
     };
   }, [queueTeamId, queueLoaded, queueIds, mutateQueue]);
@@ -384,11 +383,14 @@ export function DraftWorkspace({
       setFloating(inset);
       root.style.setProperty("--draft-layer-h", `${Math.max(0, inset - 20)}px`);
       html.style.scrollPaddingBottom = `${inset}px`;
+      // Toasts stand above the card (`--admin-toast-lift`).
+      html.style.setProperty("--draft-card-h", `${inset}px`);
     });
     observer.observe(layer);
     return () => {
       observer.disconnect();
       html.style.scrollPaddingBottom = "";
+      html.style.removeProperty("--draft-card-h");
       root.style.removeProperty("--draft-layer-h");
     };
   }, [wide]);

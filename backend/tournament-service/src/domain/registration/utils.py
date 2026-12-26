@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlparse
 
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -111,7 +112,9 @@ def extract_sheet_source(source_url: str) -> tuple[str, str | None]:
     """
     match = re.search(r"/spreadsheets/d/([^/]+)", source_url)
     if not match:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid Google Sheets URL")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("sheet_url_invalid", "Invalid Google Sheets URL")
+        )
 
     sheet_id = match.group(1)
     parsed = urlparse(source_url)
@@ -216,5 +219,7 @@ def fetch_csv_rows(text: str) -> list[list[str]]:
     cleaned = text.lstrip("\ufeff")
     rows = list(csv.reader(io.StringIO(cleaned)))
     if not rows:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Google Sheet is empty")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("sheet_empty", "Google Sheet is empty")
+        )
     return rows

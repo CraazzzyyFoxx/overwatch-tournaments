@@ -18,8 +18,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { usePermissions } from "@/hooks/usePermissions";
 import { getCurrentPathForAuthRedirect } from "@/lib/auth/redirect";
 import { duelSeats, seatAt } from "@/lib/encounter/seats";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { withReturnTo } from "@/lib/auth/return-to";
 import scrimService from "@/services/scrim.service";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
@@ -164,7 +163,7 @@ export default function ScrimsPage() {
       ]);
       notify.success(t("list.closedToast"));
     },
-    onError: (error) => notify.error(getApiErrorMessage(error, t("list.closeFailed")))
+    meta: { errorTitle: t("list.closeFailed") }
   });
 
   const rooms = roomsQueries.flatMap((query) => query.data?.rooms ?? []).sort(
@@ -211,6 +210,7 @@ export default function ScrimsPage() {
       return (
         <PageStateCard
           state="error"
+          error={roomsQueries.map((query) => query.error)}
           actionLabel={t("list.retry")}
           onAction={() => void Promise.all(roomsQueries.map((query) => query.refetch()))}
         />

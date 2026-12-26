@@ -8,6 +8,7 @@ import { openMissCountQuery } from "@/app/admin/content/miss-queue";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { collectsRanks, rankHealthDot } from "@/components/admin/collectors/rank-shared";
 import { diagnoseStreamHealth } from "@/components/admin/collectors/stream-shared";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { TONE_TEXT, type Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -53,7 +54,7 @@ interface HealthRow {
   label: string;
   game?: string;
   href?: string;
-  failed: boolean;
+  error: Error | null;
   retry: () => void;
   /** `null` while loading. */
   verdict: Verdict | null;
@@ -61,10 +62,25 @@ interface HealthRow {
 
 function rowState<T>(query: UseQueryResult<T>, verdict: (data: T) => Verdict) {
   return {
-    failed: query.isError,
+    error: query.error,
     retry: () => void query.refetch(),
     verdict: query.data === undefined ? null : verdict(query.data)
   };
+}
+
+/** A tile whose read failed says so in place of its verdict. */
+function TileFailure({ error, onRetry }: Readonly<{ error: Error; onRetry: () => void }>) {
+  const t = useTranslations("adminShell.dashboard");
+  const tCommon = useTranslations("common");
+  useErrorShown(error);
+  return (
+    <span className={cn("flex flex-wrap items-center gap-2 text-sm", TONE_TEXT.danger)}>
+      {t("healthFailed")}
+      <Button variant="outline" size="sm" onClick={onRetry}>
+        {tCommon("retry")}
+      </Button>
+    </span>
+  );
 }
 
 /**
@@ -74,7 +90,6 @@ function rowState<T>(query: UseQueryResult<T>, verdict: (data: T) => Verdict) {
  */
 export function PlatformHealth({ workspaceId, className }: Readonly<{ workspaceId: number | null; className?: string }>) {
   const t = useTranslations("adminShell.dashboard");
-  const tCommon = useTranslations("common");
   const tHealth = useTranslations("collectors.common.health");
   const tStream = useTranslations("collectors.streams.status");
   const title = t("health");
@@ -131,7 +146,7 @@ export function PlatformHealth({ workspaceId, className }: Readonly<{ workspaceI
           {
             key: "ranks",
             label: t("healthRanks"),
-            failed: disciplines.isError,
+            error: disciplines.error,
             retry: () => void disciplines.refetch(),
             verdict: null
           }
@@ -178,7 +193,7 @@ export function PlatformHealth({ workspaceId, className }: Readonly<{ workspaceI
   ];
 
   const allGreen = rows.every(
-    (row) => !row.failed && row.verdict != null && (row.verdict.tone === "success" || row.verdict.tone === "neutral")
+    (row) => !row.error && row.verdict != null && (row.verdict.tone === "success" || row.verdict.tone === "neutral")
   );
   if (allGreen) {
     return (
@@ -223,13 +238,8 @@ export function PlatformHealth({ workspaceId, className }: Readonly<{ workspaceI
                 </span>
               )}
             </span>
-            {row.failed ? (
-              <span className={cn("flex flex-wrap items-center gap-2 text-sm", TONE_TEXT.danger)}>
-                {t("healthFailed")}
-                <Button variant="outline" size="sm" onClick={row.retry}>
-                  {tCommon("retry")}
-                </Button>
-              </span>
+            {row.error ? (
+              <TileFailure error={row.error} onRetry={row.retry} />
             ) : row.verdict ? (
               <span className={cn("flex min-w-0 items-center gap-1.5 text-sm", TONE_TEXT[row.verdict.tone])}>
                 <StatusDot tone={row.verdict.tone} />

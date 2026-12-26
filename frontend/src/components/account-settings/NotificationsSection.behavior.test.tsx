@@ -37,7 +37,7 @@ vi.mock("@/services/notification.service", () => ({
 // Labels come through as their message keys; this panel's contract is the
 // payload it writes, not the copy.
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/stores/account-settings-modal.store", () => ({

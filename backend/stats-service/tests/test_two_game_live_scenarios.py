@@ -2761,11 +2761,15 @@ def _official(live: Live, ids: dict[str, Any], game: str, config: dict[str, Any]
         # to it at all (P5 ``find_binding``: a hinted game must be on the log's map): nothing becomes official.
         early = ingest(live, "off_ok", build(live, ids, enc, f"p8-{game}-official-early-{tag}", hint=g1)).json()["id"]
         early_job = _settled(live, "off_ok", early)
-        assert early_job["status"] == "failed" and early_job["error"]["code"] == "binding_mismatch", early_job
+        assert early_job["status"] == "failed" and early_job["error"]["code"] == "binding_map_mismatch", early_job
         assert live.receipts(eid) == [] and live.game(g1)["state"] != "confirmed"
         live.stack.evidence.append(
             "unsupported_requests",
-            {"scenario": _SCENARIO[0], "request": "lol official log before side selection", "code": "binding_mismatch"},
+            {
+                "scenario": _SCENARIO[0],
+                "request": "lol official log before side selection",
+                "code": "binding_map_mismatch",
+            },
         )
         _ready(live, ids, enc)
         _side_pick(live, ids, enc, _acting(live, ids, enc), 0, expect=200)

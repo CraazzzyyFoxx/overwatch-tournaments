@@ -27,6 +27,8 @@ export interface GameScopeState {
   resolution: PageGameResolution | null;
   game: string | null;
   isError: boolean;
+  /** Why the list could not be read: a screen that draws `isError` hands it to its card, so it is not toasted too. */
+  error: Error | null;
   refetch: () => void;
   /** A pill pick (spec §4.4): saves the scope (and a game as the last game) and pushes it to the URL. */
   selectScope: (value: GameScope, options?: { dropParams?: string[] }) => void;
@@ -138,6 +140,7 @@ export function useGameScope(
     resolution,
     game: resolution?.game.kind === "game" ? resolution.game.code : null,
     isError: list.isError,
+    error: list.error,
     refetch: () => void list.refetch(),
     selectScope,
     selectTab

@@ -47,7 +47,7 @@ vi.mock("@/services/admin.service", () => ({
   }
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -239,6 +239,7 @@ async function mount(current: Stage = stage()) {
   // Two queries settle in sequence: the encounters list decides whether the
   // projection is requested at all.
   await settle();
+  return client;
 }
 
 beforeEach(() => {
@@ -258,6 +259,15 @@ afterEach(() => {
 });
 
 describe("Bracket preview", () => {
+  it("says a failed read instead of drawing a bracket the matches may contradict", async () => {
+    getAllEncounters.mockRejectedValue(new Error("No connection"));
+
+    await mount();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("No connection");
+    expect(container.querySelector("[data-match-id]")).toBeNull();
+    expect(container.textContent).not.toContain(en.adminBracket.preview.emptyBracket);
+  });
   it("draws the generator's skeleton, hints included, with no links out", async () => {
     await mount();
 
@@ -285,6 +295,19 @@ describe("Bracket preview", () => {
     // The generated bracket is the truth: the projection is never requested.
     expect(container.textContent).toContain("2");
     expect(getStageBracketPreview).not.toHaveBeenCalled();
+    expect(container.querySelector("a[href='/encounters/900']")).not.toBeNull();
+  });
+
+  it("forgets a failed skeleton once the stage has matches", async () => {
+    getStageBracketPreview.mockRejectedValue(new Error("No connection"));
+    const client = await mount();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("No connection");
+
+    getAllEncounters.mockResolvedValue({ results: [generatedEncounter()], total: 1 });
+    await act(async () => client.invalidateQueries());
+    await settle();
+
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector("a[href='/encounters/900']")).not.toBeNull();
   });
 
@@ -417,5 +440,18 @@ describe("Best-of on the bracket", () => {
 
     expect(savedBestOf().by_round).toEqual({ "1": 5 });
     expect(applyStageBestOf).toHaveBeenCalledWith(5);
+  });
+
+  it("hands on the saved stage even when its matches refuse the new length", async () => {
+    getAllEncounters.mockResolvedValue({
+      results: [{ ...generatedEncounter(), status: "open", result_status: "none", teams: [] }],
+      total: 1
+    });
+    applyStageBestOf.mockRejectedValue(new Error("refused"));
+    await mount();
+
+    await pick(1, "Bo5");
+
+    expect(onBestOfSaved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ best_of: savedBestOf() }));
   });
 });

@@ -196,7 +196,7 @@ function TournamentBracketView({ tournament }: Readonly<{ tournament: Tournament
   });
 
   if (loadState.kind === "initial-error") {
-    return <TournamentPageState state="initial-error" onRetry={retryQueries} />;
+    return <TournamentPageState state="initial-error" error={[stagesQuery.error, encountersQuery.error, standingsQuery.error]} onRetry={retryQueries} />;
   }
 
   if (loadState.kind === "initial-loading") {
@@ -374,7 +374,7 @@ export default function TournamentBracketPage({ slug }: Readonly<{ slug: string 
   if (!tournamentQuery.data) {
     if (tournamentQuery.isError) {
       return (
-        <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+        <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
       );
     }
     return <TournamentBracketSkeleton />;

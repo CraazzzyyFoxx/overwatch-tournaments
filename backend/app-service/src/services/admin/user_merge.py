@@ -26,7 +26,7 @@ from sqlalchemy.orm import selectinload
 
 from shared import models
 from shared.core import http_status as status
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.social import normalize_social_handle
 from shared.messaging.config import WORKSPACE_MEMBER_CHANGED_QUEUE
@@ -165,7 +165,7 @@ def _validate_merge_pair(source_user_id: int, target_user_id: int) -> None:
     if source_user_id == target_user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Source and target user must be different.",
+            detail=Refusal("merge_same_player", "Source and target user must be different."),
         )
 
 
@@ -272,7 +272,9 @@ class UserMergeService:
                 operator_auth_user_id=operator_auth_user_id,
             )
             if preview.conflicts.stats_member_history_conflicts:
-                raise HTTPException(status_code=409, detail="stats_member_history_conflict")
+                raise HTTPException(
+                    status_code=409, detail=Refusal("stats_member_history_conflict", "stats_member_history_conflict")
+                )
             if running := await self._running_draft_seat_conflicts(
                 session, request.source_user_id, request.target_user_id
             ):
@@ -289,7 +291,7 @@ class UserMergeService:
             if preview.preview_fingerprint != request.preview_fingerprint:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="Merge preview is stale. Refresh preview and try again.",
+                    detail=Refusal("merge_preview_stale", "Merge preview is stale. Refresh preview and try again."),
                 )
             context = await self._load_merge_context(session, request.source_user_id, request.target_user_id)
             identity_map = await self._stats_identity_map(session, context.source.id, context.target.id)
@@ -318,7 +320,9 @@ class UserMergeService:
                 identity_map,
             )
             if await self._stats_conflicts(session, context.source.id, context.target.id):
-                raise HTTPException(status_code=409, detail="stats_member_history_conflict")
+                raise HTTPException(
+                    status_code=409, detail=Refusal("stats_member_history_conflict", "stats_member_history_conflict")
+                )
             identity_result_raw = await self.apply_identity_selection(
                 session, context.source, context.target, request.identity_selection
             )

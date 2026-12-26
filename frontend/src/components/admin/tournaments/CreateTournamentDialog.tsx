@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Combobox } from "@craazzzyyfoxx/admin-kit/ui/combobox";
@@ -17,7 +19,7 @@ import { GameField } from "@/components/workspace/GameField";
 import { draftFromRead, toChanges } from "@/lib/flow/flowDraft";
 import { applyPreset } from "@/lib/flow/presets";
 import { usePresetLabels } from "@/lib/flow/usePresetLabels";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { normalizeChallongeSlug } from "@/lib/tournament/challonge";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import adminService from "@/services/admin.service";
@@ -84,6 +86,7 @@ export function CreateTournamentDialog({
   onCreated: (tournament: Tournament) => void;
 }>) {
   const t = useTranslations("adminTournaments.create");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const [game, setGame] = useState(defaultGame);
   const [chosenSource, setSource] = useState<Source>("manual");
@@ -102,6 +105,7 @@ export function CreateTournamentDialog({
     queryKey: [...tournamentQueryKeys.adminList(workspaceId, game), "copy-sources"],
     queryFn: ({ signal }) => adminService.getTournamentCopySources(workspaceId, game, signal)
   });
+  useErrorShown(pastQuery.error);
   const pastTournaments = pastQuery.data ?? [];
   const noPast = pastQuery.isLoadingError || pastQuery.data?.length === 0;
   const source = chosenSource === "past" && noPast ? "manual" : chosenSource;
@@ -117,6 +121,8 @@ export function CreateTournamentDialog({
   const shownErrors = submitted ? errors : {};
 
   const create = useMutation({
+    // The dialog says it.
+    meta: { suppressErrorToast: true },
     mutationFn: async (): Promise<Tournament> => {
       if (source !== "challonge") {
         const created = await adminService.createTournament({
@@ -162,8 +168,7 @@ export function CreateTournamentDialog({
         description: t(source === "past" ? "copiedDescription" : "createdDescription")
       });
       onCreated(tournament);
-    },
-    onError: (error) => notify.apiError(error, { title: t("createError") })
+    }
   });
 
   return (
@@ -178,6 +183,7 @@ export function CreateTournamentDialog({
       submittingLabel={t("submitting")}
       isSubmitting={create.isPending}
       isDirty={Boolean(typedName?.trim() || challongeSlug.trim() || startDate || endDate)}
+      errorMessage={create.isError ? describeError(create.error).message : undefined}
       fieldErrors={shownErrors}
       onSubmit={() => {
         setSubmitted(true);

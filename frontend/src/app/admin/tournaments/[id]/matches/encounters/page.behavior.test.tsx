@@ -70,7 +70,7 @@ vi.mock("@/services/admin.service", () => ({
     uploadMatchLogs: vi.fn()
   }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 // The trail has its own behaviour suite and needs the layout's provider.

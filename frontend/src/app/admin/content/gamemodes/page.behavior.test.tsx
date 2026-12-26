@@ -18,7 +18,7 @@ vi.mock("@/lib/api/fetch", () => ({
 }));
 vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ dateTime: (value: Date) => value.toISOString() }) }));
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ isSuperuser: true, isLoaded: true }) }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 vi.mock("next/navigation", async () => (await import("@/test/url-navigation")).nextNavigationMock);
 
 let page: Awaited<ReturnType<typeof mountContentPage>> | null = null;

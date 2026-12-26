@@ -287,9 +287,10 @@ lists the selected disciplines' ingest queues.
    event). Without a hint (and not pinned to a linked game by a reparse) the one fitting game must
    also hold **every** participant on the line-up of the seat their team maps to; a participant
    outside it (unknown, rostered after the line-up was taken, another team's member) leaves the
-   document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict (or that
-   plays another map or mode) fails with `binding_mismatch`, never a binding. Stage-generated seats carry their
-   team's roster line-up (tournament-service, P8); stage encounters generated before that have none.
+   document `awaiting_link`. A hint only narrows candidates: a hinted game the participants contradict fails with
+   `binding_mismatch`, one that plays another map or mode with `binding_map_mismatch`, never a binding.
+   Stage-generated seats carry their team's roster line-up (tournament-service, P8); stage encounters
+   generated before that have none.
 6. **Write atomically.** Final lock order is encounter, game, job, existing `stats.match`; the
    claim token, roster evidence, map, mode and the tournament/stage/round pool are checked again under
    them: the pool's map items refuse another map (`map_not_in_pool`), its mode items another mode
@@ -321,7 +322,7 @@ lists the selected disciplines' ingest queues.
    `n` that revision; required when the target is occupied). It never carries the document: the
    job's stored document is validated, bound and published by the same writer in **one**
    transaction that also claims the job, so no broker delivery competes and a refusal
-   (`stale_revision`, `binding_mismatch`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
+   (`stale_revision`, `binding_mismatch`, `binding_map_mismatch`, `identity_conflict`, `invalid_team_map`, `ingest_busy`)
    leaves the parked job exactly as it was. The operator's map is checked against the line-ups
    (`check_forced_teams`) and, for the participants no line-up places, against the encounter's
    tournament rosters (`check_roster_owners`): one rostered on another team of the tournament (a

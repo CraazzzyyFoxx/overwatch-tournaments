@@ -5,7 +5,8 @@
 //     guaranteed 403 dressed up as a choice — and picking one posts that
 //     guild id, never a typed snowflake (the field is gone from the PATCH);
 //  2. 403, 409 and 503 are three different problems with three different
-//     fixes, so they must not collapse into one "could not link" message;
+//     fixes, so they must not collapse into one "could not link" message, and
+//     the picker says them: no toast on top;
 //  3. no administered server is not an error: it almost always means the
 //     Discord account is not linked, and the fix is one screen away;
 //  4. a linked server can be unlinked, but only after a confirmation — it
@@ -17,12 +18,15 @@
 //     channel a STRING id; a refusal says which one;
 //  7. with two games or more each game can have its own channel: the whole map
 //     is saved, clearing a game drops its key, a game switched off keeps its.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/error";
+import { DescribedErrors } from "@/test/described-errors";
 import type { DiscordChannelsResponse } from "@/types/discord.types";
 import type { NotificationWorkspaceConfig } from "@/types/notification.types";
 import type { ManageableDiscordGuild, Workspace } from "@/types/workspace.types";
@@ -78,8 +82,15 @@ vi.mock("@/hooks/usePermissions", () => ({
   })
 }));
 
-vi.mock("@/lib/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() }
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    apiError: vi.fn(),
+    dismissFailures: vi.fn()
+  },
+  showFailure: vi.fn()
 }));
 
 const fetchWorkspaces = vi.fn();
@@ -87,24 +98,6 @@ vi.mock("@/stores/workspace.store", () => ({
   useWorkspaceStore: (selector: (state: { fetchWorkspaces: () => void }) => unknown) =>
     selector({ fetchWorkspaces })
 }));
-
-vi.mock("next-intl", async () => {
-  const importedMessages = await import("@/i18n/messages/en.json");
-  const { en: kitMessages } = await import("@craazzzyyfoxx/admin-kit/messages");
-  const messages = { ...(importedMessages.default ?? importedMessages), ...kitMessages };
-  return {
-    useTranslations: (namespace: string) => (key: string, values?: Record<string, unknown>) => {
-      let value: unknown = messages;
-      for (const part of `${namespace}.${key}`.split(".")) {
-        if (value == null) return key;
-        value = (value as Record<string, unknown>)[part];
-      }
-      return typeof value === "string"
-        ? value.replace(/\{(\w+)\}/g, (_, name) => String(values?.[name] ?? `{${name}}`))
-        : key;
-    }
-  };
-});
 
 // The invite link's application id is baked into the bundle at build time;
 // here the module supplies it so the link renders at all.
@@ -291,9 +284,16 @@ async function render() {
   await act(async () => {
     root.render(
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}
+        client={
+          new QueryClient({
+            mutationCache: new MutationCache(mutationFailures),
+            defaultOptions: { queries: { retry: false, gcTime: 0 } }
+          })
+        }
       >
-        <DiscordSection workspaceId={7} />
+        <DescribedErrors>
+          <DiscordSection workspaceId={7} />
+        </DescribedErrors>
       </QueryClientProvider>
     );
   });
@@ -358,6 +358,7 @@ const CONFIG_WITH_CATEGORY = {
 };
 
 beforeEach(() => {
+  vi.mocked(notify.apiError).mockReset();
   fetchWorkspaces.mockReset();
   getById.mockReset().mockResolvedValue(WORKSPACE);
   myDiscordGuilds.mockReset().mockResolvedValue(GUILDS);
@@ -440,55 +441,65 @@ describe("Workspace settings › Discord", () => {
 
   it("says a claimed server is claimed, not that the account lost access", async () => {
     verifyDiscordGuild.mockRejectedValue(
-      new ApiError(409, [{ msg: "This Discord guild is already linked", code: "error" }])
+      new ApiError(409, [
+        {
+          msg: "This Discord guild is already claimed by another workspace",
+          code: "discord_guild_taken"
+        }
+      ])
     );
     await render();
 
     await click(buttonIn(container, "Link this server"));
 
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("Another workspace has already claimed that server");
-    expect(alert?.textContent).not.toContain("no longer administer");
+    expect(alert?.textContent).toContain("Another workspace already uses this Discord server");
+    expect(alert?.textContent).not.toContain("do not manage");
+    expect(notify.apiError).not.toHaveBeenCalled();
   });
 
   it("says the account lost access when Discord refuses, not that it is taken", async () => {
     verifyDiscordGuild.mockRejectedValue(
-      new ApiError(403, [{ msg: "discord_guild_not_administered", code: "forbidden" }])
+      new ApiError(403, [
+        { msg: "discord_guild_not_administered", code: "discord_guild_not_administered" }
+      ])
     );
     await render();
 
     await click(buttonIn(container, "Link this server"));
 
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("no longer administer");
-    expect(alert?.textContent).not.toContain("already claimed");
+    expect(alert?.textContent).toContain("You do not manage this Discord server");
+    expect(alert?.textContent).not.toContain("already uses");
   });
 
   it("asks for a re-link when Discord could not be asked for the account", async () => {
     verifyDiscordGuild.mockRejectedValue(
-      new ApiError(403, [{ msg: "discord_relink_required", code: "forbidden" }])
+      new ApiError(403, [{ msg: "discord_relink_required", code: "discord_relink_required" }])
     );
     await render();
 
     await click(buttonIn(container, "Link this server"));
 
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("Re-link Discord");
-    expect(alert?.textContent).not.toContain("no longer administer");
+    expect(alert?.textContent).toContain("Link Discord again");
+    expect(alert?.textContent).not.toContain("do not manage");
   });
 
   it("separates a Discord outage from a refusal", async () => {
     verifyDiscordGuild.mockRejectedValue(
-      new ApiError(503, [{ msg: "Could not reach Discord for guild verification", code: "error" }])
+      new ApiError(503, [
+        { msg: "Could not reach Discord for guild verification", code: "discord_unavailable" }
+      ])
     );
     await render();
 
     await click(buttonIn(container, "Link this server"));
 
     const alert = container.querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain("could not be reached");
-    expect(alert?.textContent).not.toContain("already claimed");
-    expect(alert?.textContent).not.toContain("no longer administer");
+    expect(alert?.textContent).toContain("nothing was linked");
+    expect(alert?.textContent).not.toContain("already uses");
+    expect(alert?.textContent).not.toContain("do not manage");
   });
 
   it("sends an account with no administered server to account settings", async () => {
@@ -703,7 +714,7 @@ describe("Workspace settings › Discord", () => {
   it("names an announcement refusal instead of one flat failure", async () => {
     getById.mockResolvedValue(BOUND);
     updateWorkspaceConfig.mockRejectedValue(
-      new ApiError(503, [{ msg: "Could not reach Discord", code: "error" }])
+      new ApiError(503, [{ msg: "discord_unavailable", code: "discord_unavailable" }])
     );
     await render();
 
@@ -713,6 +724,7 @@ describe("Workspace settings › Discord", () => {
     const alert = container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain("could not be reached");
     expect(alert?.textContent).not.toContain("no longer has a linked Discord server");
+    expect(notify.apiError).not.toHaveBeenCalled();
   });
 
   describe("channels by game", () => {

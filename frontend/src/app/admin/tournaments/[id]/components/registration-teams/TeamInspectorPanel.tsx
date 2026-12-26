@@ -1,6 +1,5 @@
 "use client";
 
-import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 
 import { InspectorField } from "@/components/kit/InspectorField";
@@ -42,7 +41,6 @@ export function TeamInspectorPanel({
   canManageTeams,
   canModerateNotes,
   disabled,
-  inlineError,
   ontology,
   actions
 }: Readonly<{
@@ -56,7 +54,6 @@ export function TeamInspectorPanel({
   canModerateNotes: boolean;
   /** A read or a write is in flight; nothing on the panel may be typed into. */
   disabled: boolean;
-  inlineError: ReactNode;
   actions: RegistrationTeamActions;
 }>) {
   const t = useTranslations("registrationTeams");
@@ -74,7 +71,6 @@ export function TeamInspectorPanel({
 
   return (
     <div className="space-y-4">
-      {inlineError}
       {meta.length > 0 && (
         <p className="text-caption text-muted-foreground">{meta.join(" · ")}</p>
       )}
@@ -84,7 +80,7 @@ export function TeamInspectorPanel({
         canManage={canManageTeams}
         disabled={disabled}
         ontology={ontology}
-        onRevokeInvite={(inviteId) => actions.revokeInvite({ teamId: team.id, inviteId })}
+        onRevokeInvite={(inviteId) => actions.revokeInvite({ team, inviteId })}
       />
 
       {editable ? (
@@ -97,7 +93,7 @@ export function TeamInspectorPanel({
             disabled={disabled}
             onValueChange={(value) =>
               actions.setAdmission({
-                teamId: team.id,
+                team,
                 admission: value as "pending" | "accepted" | "waitlisted"
               })
             }
@@ -138,7 +134,7 @@ export function TeamInspectorPanel({
             disabled={disabled}
             onClick={() =>
               actions.setNotes({
-                teamId: team.id,
+                team,
                 notes:
                   (actions.notesDraft[team.id] ?? team.organizer_notes ?? "").trim() || null
               })

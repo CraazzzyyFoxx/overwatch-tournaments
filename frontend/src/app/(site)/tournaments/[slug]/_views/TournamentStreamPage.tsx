@@ -150,7 +150,7 @@ const TournamentStreamPage = ({ tournamentId, slug }: { tournamentId: number; sl
   });
 
   if (presentation.initialState === "error") {
-    return <TournamentPageState state="initial-error" onRetry={refetch} />;
+    return <TournamentPageState state="initial-error" error={reads.map((query) => query.error)} onRetry={refetch} />;
   }
 
   if (presentation.initialState === "skeleton" || presentation.contentState === null) {

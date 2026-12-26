@@ -8,7 +8,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind, PickBanState, PickBanSubmissionItem } from "@/types/tournament.types";
@@ -127,6 +127,8 @@ export function PickBanAssignBoard({
         ? pickBanService.submitDraft(kind, encounterId, { items, lock })
         : adminService.adminPickBanSubmit(encounterId, { kind, encounter_team_id: teamId, items, lock });
     },
+    // `onError` toasts it, unless the refusal is moot.
+    meta: { suppressErrorToast: true, errorTitle: t("assign.failed") },
     onError: (error, { teamId, revision, lock }) => {
       const team = teamSave(teamId);
       if (lock) {

@@ -22,6 +22,7 @@ import {
   type LucideIcon
 } from "lucide-react";
 
+import { useFfaErrorMessage } from "@/components/admin/ffa/FfaGameResultsDialog";
 import { LinkTabs, type LinkTabItem } from "@/components/kit/LinkTabs";
 import { ConfirmDialog, type ConfirmIntent } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { EntityHubHeader } from "@/components/kit/EntityHubHeader";
@@ -37,7 +38,6 @@ import {
 import { useFlowPath } from "@/hooks/useFlowPath";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { stepsTo } from "@/lib/tournament/flow-path";
-import { notify } from "@/lib/notify";
 import adminService from "@/services/admin.service";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
@@ -62,7 +62,7 @@ import {
   type StageForm
 } from "../stageForm";
 import { BracketTab } from "./BracketTab";
-import { FfaScoringSection } from "./FfaScoringSection";
+import { FfaScoringSection, ffaRefusedFields } from "./FfaScoringSection";
 import { RoundScheduleSection, useRoundSchedule } from "./RoundScheduleSection";
 import { StageItemsSection } from "./StageItemsSection";
 import { BestOfSection } from "./stage-settings/BestOfSection";
@@ -163,9 +163,7 @@ export function StageEditor({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [form, setForm] = useState<StageForm>(() => stageFormFromStage(stage));
-  // The last refusal of a save. The FFA rules are the one part of this form the
-  // server rejects by position inside a field, and a toast cannot point at one.
-  const [saveError, setSaveError] = useState<unknown>(null);
+  const describeError = useFfaErrorMessage();
 
   const progress = progressByStageId.get(stage.id);
   const hasEncounters = (progress?.total ?? 0) > 0;
@@ -239,23 +237,29 @@ export function StageEditor({
     return `${pathname}?${next.toString()}`;
   };
 
-  const patchForm = (patch: Partial<StageForm>) => setForm((current) => ({ ...current, ...patch }));
-
   const updateMutation = useMutation({
+    // The `SaveBar` says it.
+    meta: { suppressErrorToast: true },
     mutationFn: () => adminService.updateStage(stage.id, buildStageUpdatePayload(stage, form)),
-    onMutate: () => setSaveError(null),
     onSuccess: (saved) => {
       setForm(stageFormFromStage(saved));
       if ((saved.third_place_match ?? false) !== (stage.third_place_match ?? false)) {
         void queryClient.invalidateQueries({ queryKey: adminQueryKeys.stageBracketTemplate(stage.id) });
       }
       onChanged();
-    },
-    onError: (error) => {
-      setSaveError(error);
-      notify.apiError(error, { title: t("saveError") });
     }
   });
+  const saveError = updateMutation.error;
+  // A refused FFA rule is explained at its field while that field is on screen; the bar then only says the save failed.
+  const saveErrorText = !saveError
+    ? null
+    : activeSection === "settings" && isFfaForm && ffaRefusedFields(saveError).any
+      ? t("saveError")
+      : describeError(saveError);
+  const patchForm = (patch: Partial<StageForm>) => {
+    if (updateMutation.isError) updateMutation.reset();
+    setForm((current) => ({ ...current, ...patch }));
+  };
 
   // Round times are matches, not stage fields, but they are drafts of the same
   // `SaveBar`: the editor owns them so a save sees them from any tab.
@@ -304,11 +308,11 @@ export function StageEditor({
       try {
         await updateMutation.mutateAsync();
       } catch {
-        return; // `onError` already said why.
+        return; // The `SaveBar` says why, here and below.
       }
     }
-    if (advancement.dirty && !(await advancement.save())) return; // its error is in the `SaveBar`.
-    // `onError` reports a refused match write; the round drafts stay to retry.
+    if (advancement.dirty && !(await advancement.save())) return;
+    // The round drafts stay to retry.
     if (schedule.dirty) await schedule.save(overwriteMoved ?? false).catch(() => undefined);
   };
 
@@ -597,13 +601,14 @@ export function StageEditor({
             </Fragment>
           }
           onDiscard={() => {
+            if (updateMutation.isError) updateMutation.reset();
             setForm(stageFormFromStage(stage));
             schedule.discard();
             advancement.discard();
           }}
           onSave={() => void save()}
           saving={updateMutation.isPending || schedule.saving || advancement.saving}
-          error={advancement.error}
+          error={saveErrorText ?? advancement.error ?? schedule.error}
           // The tabs above are `?section=` links of THIS form, so the anchor
           // guard would demand a discard just to look at another one. The
           // stage list beside it is buttons, which the guard never saw.

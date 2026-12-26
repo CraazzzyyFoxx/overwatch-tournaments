@@ -4,11 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { PermissionGate } from "@/components/admin/PermissionGate";
 import { WizardShell } from "@/components/kit/WizardShell";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
@@ -17,8 +18,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { SLUG_MAX_LENGTH } from "@/lib/workspace/slug";
 import workspaceService from "@/services/workspace.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
@@ -26,7 +26,7 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 
 import { BasicsStep, type BasicsValue } from "./steps/BasicsStep";
 import { BrandingStep } from "./steps/BrandingStep";
-import { DiscordStep } from "./steps/DiscordStep";
+import { DiscordStep, discordBindKey } from "./steps/DiscordStep";
 import { DoneStep } from "./steps/DoneStep";
 import { ProfileStep } from "./steps/ProfileStep";
 import {
@@ -67,6 +67,7 @@ const EMPTY_BASICS: BasicsValue = {
  */
 export default function NewWorkspacePage() {
   const t = useTranslations("adminWorkspace.newWorkspace");
+  const describeError = useDescribeError();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { canUseCapability, isLoaded } = usePermissions();
@@ -111,8 +112,8 @@ export default function NewWorkspacePage() {
 
   const refresh = (workspaceId: number) => {
     void queryClient.invalidateQueries({ queryKey: adminQueryKeys.workspaces() });
-    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.workspace(workspaceId) });
     void fetchWorkspaces();
+    return queryClient.invalidateQueries({ queryKey: adminQueryKeys.workspace(workspaceId) });
   };
 
   const advance = (from: WizardStep, skip: boolean) => {
@@ -121,6 +122,8 @@ export default function NewWorkspacePage() {
   };
 
   const basicsMutation = useMutation({
+    // The step says it: under the address when that is what was refused, else under the form.
+    meta: { suppressErrorToast: true },
     mutationFn: async (value: BasicsValue): Promise<number> => {
       let workspaceId: number;
       if (workspace) {
@@ -149,22 +152,18 @@ export default function NewWorkspacePage() {
     },
     onSuccess: (workspaceId) => {
       setBasics((current) => current && { ...current, icon: null });
-      refresh(workspaceId);
+      void refresh(workspaceId);
       setParams({ id: workspaceId, step: nextWizardStep("basics") });
     },
     onError: (error, value) => {
-      if (workspace) {
-        notify.apiError(error, { title: t("saveError") });
-        return;
-      }
-      const code = createRefusal(error);
-      if (code === "limit") setFormError(t("validation.limit"));
-      else if (code) setRefusal({ slug: value.slug, code });
-      else setFormError(getApiErrorMessage(error, t("validation.createError")));
+      const code = workspace ? null : createRefusal(error);
+      if (code) setRefusal({ slug: value.slug, code });
+      else setFormError(describeError(error).message);
     }
   });
 
   const patchMutation = useMutation({
+    meta: { errorTitle: t("saveError") },
     mutationFn: async ({
       payload
     }: {
@@ -174,13 +173,13 @@ export default function NewWorkspacePage() {
       if (Object.keys(payload).length > 0) await workspaceService.update(id as number, payload);
     },
     onSuccess: (_, { step }) => {
-      refresh(id as number);
+      void refresh(id as number);
       advance(step, false);
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveError") })
+    }
   });
 
-  const pending = basicsMutation.isPending || patchMutation.isPending;
+  const binding = useIsMutating({ mutationKey: discordBindKey(id) }) > 0;
+  const pending = basicsMutation.isPending || patchMutation.isPending || binding;
   const locked = workspace !== undefined;
 
   const problems = validateBasics(basics);
@@ -244,7 +243,7 @@ export default function NewWorkspacePage() {
             state
           }))}
           aside={
-            id !== null && activeStep !== "done" ? (
+            id !== null && activeStep !== "done" && !binding ? (
               <Link
                 href="/admin/settings"
                 onClick={() => setCurrentWorkspace(id)}
@@ -256,7 +255,7 @@ export default function NewWorkspacePage() {
           }
           footer={{
             back:
-              activeStep !== "basics" && activeStep !== "done"
+              activeStep !== "basics" && activeStep !== "done" && !binding
                 ? () => setParams({ step: previousWizardStep(activeStep) })
                 : undefined,
             secondary: skippable ? (
@@ -295,7 +294,11 @@ export default function NewWorkspacePage() {
           {id !== null && !workspace ? (
             workspaceQuery.isError ? (
               <div className="mt-5">
-                <PageStateCard state="error" onAction={() => void workspaceQuery.refetch()} />
+                <PageStateCard
+                  state="error"
+                  error={workspaceQuery.error}
+                  onAction={() => void workspaceQuery.refetch()}
+                />
               </div>
             ) : (
               <Skeleton className="mt-5 h-64 w-full rounded-xl" />

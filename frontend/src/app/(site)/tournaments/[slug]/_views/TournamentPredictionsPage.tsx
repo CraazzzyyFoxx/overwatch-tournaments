@@ -81,7 +81,7 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
 
   if (!data || !teams) {
     return failed.length > 0 ? (
-      <TournamentPageState state="initial-error" onRetry={retry} />
+      <TournamentPageState state="initial-error" error={failed.map((item) => item.error)} onRetry={retry} />
     ) : (
       <TournamentPredictionsSkeleton />
     );
@@ -353,7 +353,7 @@ function PredictionTable<R extends LeaderboardRow>({
 }>) {
   if (!query.data) {
     return query.isError ? (
-      <TournamentPageState state="initial-error" onRetry={() => void query.refetch()} />
+      <TournamentPageState state="initial-error" error={query.error} onRetry={() => void query.refetch()} />
     ) : (
       <TournamentPredictionTableSkeleton />
     );

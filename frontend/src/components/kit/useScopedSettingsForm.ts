@@ -4,8 +4,9 @@ import { useCallback, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
-import { ApiError, getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { ApiError, type ApiErrorDetail } from "@/lib/api/error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 
 /** Inline error per form key; a key that is fine is absent. */
 type SettingsFieldErrors = Partial<Record<string, string>>;
@@ -31,7 +32,7 @@ export interface ScopedSettingsFormOptions<TForm, TPayload> {
   /**
    * The section's own checks, keyed like the form, for the errors it renders
    * inline (`SettingRow error`). Opting in also routes a refused save's
-   * per-field reasons onto the same keys instead of the save bar.
+   * per-field reasons onto the same keys; the rest stay in the save bar.
    *
    * Only changed fields are judged: a value saved before a rule existed must
    * not hold every other edit hostage.
@@ -65,9 +66,6 @@ export interface ScopedSettingsForm<TForm, TPayload> {
 }
 
 const NOTHING_REVEALED: ReadonlySet<string> = new Set();
-
-/** Pydantic prefixes every custom-validator message with its error type. */
-const serverFieldMessage = (msg: string) => msg.replace(/^Value error, /, "");
 
 function changedKeys<TForm>(form: TForm, baseline: TForm): string[] {
   const current = form as Record<string, unknown>;
@@ -109,6 +107,7 @@ export function useScopedSettingsForm<TForm, TPayload>({
   validate
 }: ScopedSettingsFormOptions<TForm, TPayload>): ScopedSettingsForm<TForm, TPayload> {
   const t = useTranslations("admin.saveBar");
+  const describeError = useDescribeError();
   const changesBetween = (form: TForm, base: TForm) => {
     const diff = toPayload(form, base);
     return countChanges
@@ -163,6 +162,7 @@ export function useScopedSettingsForm<TForm, TPayload>({
   };
 
   const mutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: async () => {
       if (!state || payload === null) return;
       await submit(payload, state.form, state.baseline);
@@ -175,20 +175,29 @@ export function useScopedSettingsForm<TForm, TPayload>({
     onError: (error) => {
       const form = state?.form as Record<string, unknown> | undefined;
       if (validate && form && error instanceof ApiError) {
-        const byField: SettingsFieldErrors = {};
+        const byField: Record<string, ApiErrorDetail[]> = {};
+        const rest: ApiErrorDetail[] = [];
         for (const detail of error.details) {
-          if (detail.field && detail.field in form) {
-            byField[detail.field] = serverFieldMessage(detail.msg);
-          }
+          if (detail.field && detail.field in form) (byField[detail.field] ??= []).push(detail);
+          else rest.push(detail);
         }
-        if (Object.keys(byField).length > 0) {
-          setServerErrors(byField);
-          setFailure(null);
+        const fields = Object.entries(byField);
+        if (fields.length > 0) {
+          // The describer words a whole refusal, so the fields and the bar each get their part of it. Without words of
+          // ours the server's say more under a field than "these values were not accepted".
+          const reasons = fields.map(([field, details]) => {
+            const { message, generic, detail } = describeError(new ApiError(error.status, details, error.body, error));
+            return [field, (generic && detail) || message];
+          });
+          setServerErrors(Object.fromEntries(reasons));
+          setFailure(
+            rest.length > 0 ? describeError(new ApiError(error.status, rest, error.body, error)).message : null
+          );
           focusFirstInvalid();
           return;
         }
       }
-      setFailure(getApiErrorMessage(error, t("saveFailed")));
+      setFailure(describeError(error).message);
     }
   });
 

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { createTranslator } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { BalancerOperationDialog } from "./BalancerOperationDialog";
 import { useBalancerMutations } from "./useBalancerMutations";
 
@@ -19,7 +19,7 @@ vi.mock("next-intl", async (importOriginal) => {
   };
 });
 vi.mock("@tanstack/react-query", () => ({ useMutation: (options: unknown) => options }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/components/balancer/workspace-helpers", () => ({
   buildVariantFromSavedBalance: () => ({ id: "saved", source: "saved" })
 }));
@@ -47,7 +47,7 @@ describe("balancer export advisories", () => {
     callback.onSuccess({ savedBalance: {}, exportResult: result });
     if (hasAdvisories) {
       expect(notify.warning).toHaveBeenCalledWith("Teams exported to tournament", expect.objectContaining({
-        description: expect.stringContaining(advisories.join("\n")), duration: Infinity
+        description: expect.stringContaining(advisories.join("\n"))
       }));
       expect(notify.success).not.toHaveBeenCalled();
     } else {

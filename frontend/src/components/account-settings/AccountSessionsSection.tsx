@@ -11,7 +11,7 @@ import { disclosureChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useAccountSessions, useRevokeAccountSession } from "@/hooks/useAccountSessions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { detectBrowser, detectPlatform } from "@/lib/user-agent";
 import { cn } from "@/lib/utils";
 import type { AccountSession } from "@/types/auth.types";
@@ -140,11 +140,11 @@ export default function AccountSessionsSection() {
   // Frozen at mount: the tab unmounts when closed, so "5 minutes ago" never
   // drifts far enough to matter and no row needs its own ticking clock.
   const now = useNow();
-  const { data, isLoading, isError, refetch } = useAccountSessions();
+  const { data, isLoading, isError, error, refetch } = useAccountSessions();
   const revoke = useRevokeAccountSession();
 
   if (isError) {
-    return <PageStateCard state="error" title={t("loadFailed")} onAction={() => void refetch()} />;
+    return <PageStateCard state="error" title={t("loadFailed")} error={error} onAction={() => void refetch()} />;
   }
 
   const sessions = data ?? [];
@@ -155,7 +155,6 @@ export default function AccountSessionsSection() {
   const hasOthers = active.some((session) => !session.is_current);
   const ended = sessions.filter((session) => session.status !== "active");
 
-  // Revoke failures surface through the global MutationCache toast.
   const handleRevoke = (sessionId: string) => {
     revoke.mutate(sessionId, {
       onSuccess: () => notify.success(t("revokedToast"), { description: t("revokedToastDesc") })

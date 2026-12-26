@@ -1,21 +1,27 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import en from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
 import { apiFetch } from "@/lib/api/fetch";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import adminService from "@/services/admin.service";
 import type { Stage, StageItemType } from "@/types/tournament.types";
 
 import { StageEditor } from "./StageEditor";
 
 vi.mock("@/lib/api/fetch", () => ({ apiFetch: vi.fn() }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
-vi.mock("@/services/flow.service", () => ({ default: { getAdmin: async () => null } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
+}));
+const flow = vi.hoisted(() => ({ graph: null as object | null }));
+vi.mock("@/services/flow.service", () => ({ default: { getAdmin: async () => flow.graph } }));
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ canAccessPermission: () => true, isLoaded: true, isSuperuser: true })
 }));
@@ -46,6 +52,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
   hub.matches = [];
+  flow.graph = null;
   vi.restoreAllMocks();
   vi.mocked(apiFetch).mockReset();
   vi.clearAllMocks();
@@ -77,7 +84,10 @@ async function mount(stageType: Stage["stage_type"], totals = [0], published = f
       stage_item_id: id, name, total: totals[index] ?? 0, completed: 0, is_completed: false
     }))
   };
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false, gcTime: 0 } }
+  });
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
@@ -201,7 +211,38 @@ describe("stage generation", () => {
     expect(document.body.textContent).not.toContain(editor.regeneratePublishedWarning);
     await click(editor.regenerateConfirm);
     expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/stages/10/regenerate", { method: "POST" });
-    expect(notify.apiError).toHaveBeenCalledWith(error, { title: editor.generateError });
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(error, expect.objectContaining({ title: editor.generateError }));
     expect(onChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("stage lifecycle", () => {
+  it("says a refused move once, with the steps to take first", async () => {
+    flow.graph = {
+      nodes: [
+        { id: 7, kind: "registration", name: "Main", status: "open", config: {} },
+        { id: 1, kind: "stage", name: "Finals", status: "draft", config: {}, stage_id: 10 }
+      ],
+      edges: [{ id: 1, source_node_id: 7, source_port: "players", target_node_id: 1, target_port: "participants" }]
+    };
+    await mount("single_elimination");
+    const error = new ApiError(409, [{ code: "input_not_final", msg: "input is not final" }]);
+    vi.mocked(apiFetch).mockRejectedValueOnce(error);
+    await act(async () => {
+      document
+        .querySelector('[aria-label="Actions for Finals"]')!
+        .dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0 }));
+    });
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+      (node) => node.textContent?.trim() === editor.markReady
+    );
+    await act(async () => item!.click());
+
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(error, {
+      title: editor.transitionError,
+      row: 10,
+      description: expect.stringContaining("1. Close registration “Main”")
+    });
+    expect(notify.error).not.toHaveBeenCalled();
   });
 });

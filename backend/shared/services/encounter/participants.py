@@ -19,7 +19,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared.core import enums, http_status
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.domain.roles import UnknownRole
 from shared.models.catalog.role import CatalogRole
 from shared.models.encounter.encounter import Encounter
@@ -111,12 +111,21 @@ async def place_team(
     if not 1 <= slot <= encounter.slot_count:
         raise BaseAPIException(
             status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Slot {slot} is outside this encounter's seats (1..{encounter.slot_count})",
+            detail=Refusal(
+                "encounter_slot_out_of_range",
+                f"Slot {slot} is outside this encounter's seats (1..{encounter.slot_count})",
+                slot=slot,
+                slot_count=encounter.slot_count,
+            ),
         )
     if await _teams.get_active_slot(session, encounter.id, slot) is not None:
         raise BaseAPIException(
             status_code=http_status.HTTP_409_CONFLICT,
-            detail=f"Slot {slot} is already taken — vacate it before seating another team",
+            detail=Refusal(
+                "encounter_slot_taken",
+                f"Slot {slot} is already taken — vacate it before seating another team",
+                slot=slot,
+            ),
         )
     participation = await _teams.create(
         session,
@@ -195,7 +204,8 @@ async def _resolve_role(session: AsyncSession, encounter: Encounter, dimension: 
             )
         except UnknownRole as exc:
             raise BaseAPIException(
-                status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"unknown_role: {exc}"
+                status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("unknown_role", f"unknown_role: {exc}"),
             ) from None
     return cache[key]
 

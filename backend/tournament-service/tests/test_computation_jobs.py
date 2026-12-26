@@ -11,6 +11,7 @@ backend_root = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(backend_root))
 sys.path.insert(0, str(backend_root / "tournament-service"))
 
+from shared.core.errors import Refusal  # noqa: E402
 
 jobs = importlib.import_module("src.services.computation.jobs")
 bracket_worker = importlib.import_module("src.services.computation.bracket_worker")
@@ -178,9 +179,10 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         session.commit.assert_awaited_once()
 
     async def test_domain_refusal_fails_on_first_attempt_without_redispatch(self) -> None:
-        job = SimpleNamespace(status="running", attempts=1, error=None, finished_at=None)
+        job = SimpleNamespace(status="running", attempts=1, error=None, finished_at=None, result_json=None)
         session = SimpleNamespace(commit=AsyncMock())
-        refusal = jobs.BaseAPIException(409, "This stage already has generated matches.")
+        text = "This stage already has generated matches."
+        refusal = jobs.BaseAPIException(409, Refusal("stage_has_matches", text, count=3))
 
         with (
             patch.object(jobs.jobs_service, "get_job", AsyncMock(return_value=job)),
@@ -191,7 +193,10 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
         # "refused", not "failed": the worker acks instead of dead-lettering.
         self.assertEqual("refused", disposition)
         self.assertEqual("failed", job.status)
-        self.assertEqual("This stage already has generated matches.", job.error)
+        self.assertEqual(text, job.error)
+        self.assertEqual(
+            {"fields": [{"count": 3, "field": None, "msg": text, "code": "stage_has_matches"}]}, job.result_json
+        )
         dispatch.assert_not_awaited()
         session.commit.assert_awaited_once()
 
@@ -209,13 +214,10 @@ class ComputationJobTests(IsolatedAsyncioTestCase):
 
     def test_failure_message_is_the_refusal_not_a_traceback(self) -> None:
         refusal = jobs.BaseAPIException(400, "Need at least 2 teams to generate a bracket")
-        upstream = jobs.BaseAPIException(
-            409, {"code": "upstream_stages_not_completed", "message": "Finish them first.", "pending_stage_ids": [1]}
-        )
+        coded = jobs.BaseAPIException(409, {"code": "member_required", "message": "No member."})
 
         self.assertEqual("Need at least 2 teams to generate a bracket", jobs.failure_message(refusal))
-        # The admin client turns this substring into the force-activate prompt.
-        self.assertEqual("upstream_stages_not_completed: Finish them first.", jobs.failure_message(upstream))
+        self.assertEqual("member_required: No member.", jobs.failure_message(coded))
         self.assertEqual("RuntimeError: boom", jobs.failure_message(RuntimeError("boom")))
 
     async def test_dead_letter_queue_is_declared_and_bound(self) -> None:

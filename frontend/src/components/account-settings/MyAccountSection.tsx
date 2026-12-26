@@ -12,7 +12,7 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { revalidateUser } from "@/app/actions/users";
 import { usePermissions } from "@/hooks/usePermissions";
 import { ApiError, getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
 import meService from "@/services/me.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
@@ -29,6 +29,9 @@ const AVATAR_MB = Math.round(MAX_AVATAR_BYTES / (1024 * 1024));
 const USERNAME_MIN = 3;
 const USERNAME_MAX = 32;
 const USERNAME_RE = /^[\p{L}\p{N}_.-]+$/u;
+
+/** The settings dialog holds this section open while a rename is on the way: its refusal stands under the field. */
+export const renameKey = ["account-rename"] as const;
 
 export default function MyAccountSection() {
   const t = useTranslations("accountSettings");
@@ -65,23 +68,24 @@ export default function MyAccountSection() {
         : t("name.errors.chars");
   const nameError = refusal ?? (touched && changed ? issue : undefined);
 
-  // Avatar failures surface via the global MutationCache.onError toast (see
-  // providers.tsx), so these only need to refresh the profile on success.
   const avatarUpload = useMutation({
     mutationFn: (file: File) => meService.setAvatar(file),
     onSuccess: () => {
       void revalidateUser();
       fetchMe({ force: true });
-    }
+    },
+    meta: { errorTitle: t("avatar.uploadFailed") }
   });
   const avatarDelete = useMutation({
     mutationFn: () => meService.deleteAvatar(),
     onSuccess: () => {
       void revalidateUser();
       fetchMe({ force: true });
-    }
+    },
+    meta: { errorTitle: t("avatar.removeFailed") }
   });
   const rename = useMutation({
+    mutationKey: renameKey,
     mutationFn: (username: string) => meService.updateUsername(username),
     // A refusal belongs under the field it is about, not in a toast.
     meta: { suppressErrorToast: true },

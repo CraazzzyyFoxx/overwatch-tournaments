@@ -146,7 +146,7 @@ export default function TournamentClientLayout({
   }
 
   if (tournamentQuery.isError) {
-    return <TournamentShellError />;
+    return <TournamentShellError error={tournamentQuery.error} />;
   }
 
   if (!tournament) {

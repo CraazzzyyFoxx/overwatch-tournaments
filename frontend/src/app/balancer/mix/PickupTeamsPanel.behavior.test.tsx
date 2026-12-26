@@ -72,7 +72,7 @@ const captureSpies = vi.hoisted(() => ({
 }));
 vi.mock("@/hooks/useNodeCapture", () => ({ useNodeCapture: () => captureSpies }));
 const notifySpies = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
-vi.mock("@/lib/notify", () => ({ notify: notifySpies }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: notifySpies }));
 
 const handlers = {
   onBalance: vi.fn(),

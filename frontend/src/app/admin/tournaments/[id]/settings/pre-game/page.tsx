@@ -96,11 +96,12 @@ function PreGame({ tournament }: Readonly<{ tournament: Tournament }>) {
 
   // Only a first load that failed: a refetch that did must not take the draft off the screen.
   const failed = [rules, stages, encounters, catalog, maps, heroes].filter((query) => query.isLoadingError);
-  if (failed.length > 0 || (layout.failed && !opened)) {
+  if (failed.length > 0 || (layout.error && !opened)) {
     return (
       <PageStateCard
         state="error"
         title={t("loadFailed")}
+        error={[...failed.map((query) => query.error), layout.error]}
         onAction={() => {
           failed.forEach((query) => void query.refetch());
           layout.retry();

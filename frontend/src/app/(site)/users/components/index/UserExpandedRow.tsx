@@ -9,6 +9,7 @@ import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import type { PlayerIdentity } from "@/components/PlayerAvatar";
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { PlaceBadge } from "@/components/ui/place-badge";
@@ -62,11 +63,12 @@ export function UserExpandedRow({
   const t = useTranslations();
   const format = useFormatter();
   const nameOf = useRoleName();
-  const { data, isPending, isError } = useQuery({
+  const { data, isPending, isError, error } = useQuery({
     queryKey: userQueryKeys.draftCard(user.id, workspaceId, discipline),
     queryFn: () => userService.getDraftCard(user.id, discipline, workspaceId),
     staleTime: 60_000
   });
+  useErrorShown(error);
 
   if (isError) {
     return (

@@ -37,7 +37,7 @@ vi.mock("@/services/draft.service", () => ({
     },
   },
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn() } }));
 
 const VIEWER = { id: 70, playerIds: [7] };
 

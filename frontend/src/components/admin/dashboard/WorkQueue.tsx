@@ -27,14 +27,14 @@ const SEVERITY: Record<
 export function WorkQueue({
   issues,
   cardOf,
-  failed,
+  error,
   onRetry,
   className
 }: Readonly<{
   /** `undefined` while loading. */
   issues: DashboardIssue[] | undefined;
   cardOf: ReadonlyMap<number, DashboardTournamentCard>;
-  failed: boolean;
+  error: Error | null;
   onRetry: () => void;
   className?: string;
 }>) {
@@ -43,8 +43,8 @@ export function WorkQueue({
 
   return (
     <Block title={title} className={className}>
-      {failed ? (
-        <BlockError title={title} onRetry={onRetry} />
+      {error ? (
+        <BlockError title={title} error={error} onRetry={onRetry} />
       ) : !issues ? (
         <div className="space-y-2">
           {Array.from({ length: 4 }, (_, index) => (

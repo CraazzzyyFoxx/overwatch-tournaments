@@ -100,6 +100,7 @@ export function WorkspaceRequirementCard({
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={requirementQuery.error}
         onAction={() => void requirementQuery.refetch()}
       />
     );

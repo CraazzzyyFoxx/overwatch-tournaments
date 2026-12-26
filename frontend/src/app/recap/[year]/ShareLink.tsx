@@ -5,7 +5,7 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Check, Copy, Share2 } from "lucide-react";
 import { useRef, useState } from "react";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 
 import { copy } from "./copy";
 import s from "./recap.module.css";

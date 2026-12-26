@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES
 from shared.domain.player_sub_roles import build_subrole_catalog, normalize_role, workspace_sub_role_code
 from shared.domain.roles import UnknownRole, validate_presentation
@@ -45,11 +46,16 @@ class _UpdateData(Protocol):
 def _code_or_raise(parent: str, slug: str | None, label: str | None) -> str:
     normalized = workspace_sub_role_code(parent, slug or label)
     if normalized is None:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Sub-role slug or label is required.")
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=Refusal("sub_role_name_required", "Sub-role slug or label is required."),
+        )
     if len(normalized) > 64:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Sub-role code must be at most 64 characters after normalization.",
+            detail=Refusal(
+                "sub_role_name_too_long", "Sub-role code must be at most 64 characters after normalization."
+            ),
         )
     return normalized
 
@@ -64,7 +70,8 @@ def _presentation(values: Mapping[str, Any], *, discipline: str) -> dict[str, An
         validate_presentation(attrs, discipline=discipline)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"invalid_role_presentation: {exc}"
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=Refusal("invalid_role_presentation", f"invalid_role_presentation: {exc}"),
         ) from None
     return attrs
 
@@ -86,7 +93,9 @@ class PlayerSubRoleService:
                 session, discipline=discipline, workspace_id=None, dimension=None, code=normalize_role(code) or ""
             )
         except UnknownRole:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Unknown role {code!r}.") from None
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("unknown_role", f"Unknown role {code!r}.")
+            ) from None
         return parent
 
     async def _assert_code_free(
@@ -95,11 +104,14 @@ class PlayerSubRoleService:
         if await self.roles.code_taken(session, dimension_id=parent.dimension_id, workspace_id=None, code=code):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"sub_role_code_reserved: {code!r} is a role of the game, not a sub-role.",
+                detail=Refusal(
+                    "sub_role_code_reserved", f"sub_role_code_reserved: {code!r} is a role of the game, not a sub-role."
+                ),
             )
         if await self.roles.code_taken(session, dimension_id=parent.dimension_id, workspace_id=workspace_id, code=code):
             raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="Player sub-role already exists for this workspace."
+                status_code=status.HTTP_409_CONFLICT,
+                detail=Refusal("sub_role_exists", "Player sub-role already exists for this workspace."),
             )
 
     async def list_sub_roles(
@@ -180,7 +192,10 @@ class PlayerSubRoleService:
         if "role" in update_data and normalize_role(update_data["role"]) != sub_role.parent.code:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="sub_role_parent_fixed: a sub-role keeps its role; create a new sub-role instead.",
+                detail=Refusal(
+                    "sub_role_parent_fixed",
+                    "sub_role_parent_fixed: a sub-role keeps its role; create a new sub-role instead.",
+                ),
             )
         if "slug" in update_data:
             code = _code_or_raise(sub_role.parent.code, update_data["slug"], update_data.get("label", sub_role.name))

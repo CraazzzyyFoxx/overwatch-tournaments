@@ -295,6 +295,8 @@ function MyRegistrationCard({
     return () => window.clearTimeout(id);
   }, [recheckLeft]);
   const recheckMutation = useMutation({
+    // The card says a refusal under its hint, and a 429 as the button's countdown.
+    meta: { suppressErrorToast: true },
     mutationFn: () => registrationService.recheckMyRegistration(tournament.id, registration.registration_node_id),
     onSuccess: () => {
       setRecheckLeft(RECHECK_COOLDOWN_SECONDS);

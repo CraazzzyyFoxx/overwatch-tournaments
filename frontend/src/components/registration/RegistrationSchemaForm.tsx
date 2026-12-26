@@ -11,6 +11,7 @@ import {
   AuthUserSearchCombobox,
   type AuthUserOption
 } from "@/components/kit/UserSearchCombobox";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import {
@@ -27,7 +28,7 @@ import { useFormatter } from "@/lib/datetime/client";
 import { identityProvider } from "@/lib/forms/builtin-keys";
 import { fieldErrorsFrom } from "@/lib/forms/form-errors";
 import { visibleFields } from "@/lib/forms/visible-when";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { roleOf, subRoleSlugOf, toRoleRef, type RoleRef } from "@/lib/roster/role-ref";
 import { ratedDimension, registrationRoles, showsRoles } from "@/lib/roster/ontology";
 import { isSignUpLate, nodesOfKind, registrationNodeConfig } from "@/lib/tournament/flow-nodes";
@@ -327,7 +328,6 @@ function dropDraft(key: string | null): void {
  */
 export default function RegistrationSchemaForm(props: Readonly<RegistrationSchemaFormProps>) {
   const t = useTranslations("common.roleOntology");
-  const tCommon = useTranslations("common");
   const metadata = useDisciplineMetadata(props.form.workspace_id, props.form.discipline);
   const { user: viewer } = useAuthProfile();
   const viewerId = viewer?.id ?? null;
@@ -352,20 +352,7 @@ export default function RegistrationSchemaForm(props: Readonly<RegistrationSchem
     gcTime: 0
   });
   if (metadata.isError) {
-    return (
-      <div role="alert" className="grid gap-2 text-sm text-destructive">
-        <p>{t("loadError")}</p>
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          className="w-fit"
-          onClick={() => void metadata.refetch()}
-        >
-          {tCommon("retry")}
-        </Button>
-      </div>
-    );
+    return <LoadErrorNote title={t("loadError")} error={metadata.error} onRetry={() => void metadata.refetch()} />;
   }
   if (!metadata.data || previous.isLoading || profile.isLoading) {
     return <RegistrationSchemaFormSkeleton showTitle={props.mode !== "admin" && !props.hideTitle} />;
@@ -641,6 +628,7 @@ function RegistrationSchemaFormBody({
         // Close registration and open account settings on the Profile tab;
         // linking there redirects through OAuth and returns via
         // `?settings=profile`.
+        if (submitPending) return;
         onCancel();
         openAccountSettings("profile");
       };
@@ -796,7 +784,9 @@ function RegistrationSchemaFormBody({
             queryKey: tournamentQueryKeys.registrationFormPublic(form.tournament_id)
           })
         ]);
-        notify.error(mapped.form ?? tErrors("form_version_stale"));
+        notify.error(t("registrationOrganizer.form.saveFailed"), {
+          description: mapped.form ?? tErrors("form_version_stale")
+        });
         return;
       }
 
@@ -816,7 +806,7 @@ function RegistrationSchemaFormBody({
       if (target >= 0) setStep(target + (isAdmin ? 1 : 0));
       // A field-less rejection stays with the host: all three wizards already
       // render one banner, and the admin table has none — so it gets a toast.
-      if (mapped.form && isAdmin) notify.error(mapped.form);
+      if (mapped.form && isAdmin) notify.apiError(error, { title: t("registrationOrganizer.form.saveFailed") });
     }
   };
 
@@ -980,6 +970,7 @@ function RegistrationSchemaFormBody({
         <Button
           type="button"
           variant="outline"
+          disabled={submitPending}
           onClick={() => {
             if (!state.canGoBack) {
               onCancel();

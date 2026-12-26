@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { DisciplineWidget } from "@/disciplines/DisciplineWidget";
@@ -21,6 +22,8 @@ export function PregameCharacterBans({
   ...slotProps
 }: Readonly<{ metadata: RoomMetadata } & Omit<SlotProps["pregameCharacterBans"], "metadata">>) {
   const t = useTranslations("pickBan.room");
+  // Marked here and not where it is read: on every other screen of the room the shared toast says it.
+  useErrorShown(metadata.status === "error" ? metadata.error : null);
 
   if (metadata.status === "pending") {
     return <Skeleton aria-hidden className="h-16 w-full" />;

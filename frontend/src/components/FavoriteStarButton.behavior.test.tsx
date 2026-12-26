@@ -44,7 +44,7 @@ vi.mock("@/services/notification.service", () => ({
   },
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { message: (...args: unknown[]) => toast(...args), success: vi.fn(), apiError: vi.fn() },
 }));
 

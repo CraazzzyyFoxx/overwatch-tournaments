@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { useFormatter } from "@/lib/datetime/client";
@@ -17,7 +17,8 @@ interface DraftJournalProps {
   entries: readonly DraftJournalEntry[] | undefined;
   ontology: RoleOntology | null;
   isLoading: boolean;
-  isError: boolean;
+  /** Why the first load failed. */
+  error: unknown;
   /** Refetch the journal after a failed load. */
   onRetry: () => void;
 }
@@ -47,7 +48,7 @@ function entryColor(action: string): string {
 }
 
 /** The organizer's log of what happened in the room, newest first. */
-export function DraftJournal({ id, board, entries, ontology, isLoading, isError, onRetry }: Readonly<DraftJournalProps>) {
+export function DraftJournal({ id, board, entries, ontology, isLoading, error, onRetry }: Readonly<DraftJournalProps>) {
   const t = useTranslations("draftRedesign");
   const slotLabel = useSlotLabel(ontology);
   const named = showsRoles(ontology);
@@ -98,12 +99,9 @@ export function DraftJournal({ id, board, entries, ontology, isLoading, isError,
               </div>
             ))}
           </div>
-        ) : isError ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3.5 py-2">
-            <p className="text-body text-[color:var(--aqt-rose-text)]">{t("shell.journal.error")}</p>
-            <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-8" onClick={onRetry}>
-              {t("retry")}
-            </Button>
+        ) : error ? (
+          <div className="p-2">
+            <LoadErrorNote title={t("shell.journal.error")} error={error} onRetry={onRetry} />
           </div>
         ) : !entries || entries.length === 0 ? (
           <p className="px-3.5 py-2 text-body text-[color:var(--aqt-fg-muted)]">{t("shell.journal.empty")}</p>

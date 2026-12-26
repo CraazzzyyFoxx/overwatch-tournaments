@@ -9,10 +9,10 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
+import { useTeamFailureText } from "@/hooks/useTeamFailure";
 import { ApiError } from "@/lib/api/error";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
-import { notify } from "@/lib/notify";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { isRoleSlot, type SlotCode } from "@/lib/roster/shape";
 import { showsRoles } from "@/lib/roster/ontology";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -62,6 +62,7 @@ export default function TeamRegistrationWizard({
 }: Readonly<TeamRegistrationWizardProps>) {
   const t = useTranslations("registrationTeams");
   const tErrors = useTranslations("registrationTeams.errors");
+  const failureText = useTeamFailureText();
   const queryClient = useQueryClient();
   // The slot tiles are the form's own game's roles (the owner read names the game).
   const metadata = useDisciplineMetadata(form.workspace_id, form.discipline);
@@ -104,6 +105,9 @@ export default function TeamRegistrationWizard({
   const showNameError = nameTouched && nameError !== null;
 
   const mutation = useMutation({
+    mutationKey: tournamentQueryKeys.registrationSubmit(tournamentId),
+    // Said in the wizard.
+    meta: { suppressErrorToast: true },
     mutationFn: async (registration: RegistrationSubmitInput) => {
       if (!slot) throw new Error("no slot");
       const team = await registrationTeamService.create(tournamentId, registrationNodeId, {
@@ -144,7 +148,7 @@ export default function TeamRegistrationWizard({
     // (`slot_taken`, `team_name_taken`, …), which name no field.
     onError: (err: unknown) => {
       if (err instanceof ApiError && err.details.some((detail) => detail.field)) return;
-      setError(translateRegistrationTeamError(tErrors, err));
+      setError(failureText(err));
     },
   });
 

@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation } from "@tanstack/react-query";
 
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import {
   emptyEncounterForm,
   encounterCreatePayload,
@@ -14,7 +15,7 @@ import {
   type EncounterFormState
 } from "@/components/admin/EncounterForm";
 import { hasUnsavedChanges } from "@/lib/form-change";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Encounter } from "@/types/encounter.types";
 import type { Stage } from "@/types/tournament.types";
@@ -38,6 +39,7 @@ export function useEncounterForm({
 }>) {
   const t = useTranslations("adminMatches.encounters");
   const tForm = useTranslations("adminMatches.form");
+  const describeError = useDescribeError();
   const [mode, setMode] = useState<EncounterFormMode | null>(null);
   const [editing, setEditing] = useState<Encounter | null>(null);
   const [value, setValue] = useState<EncounterFormState>(emptyEncounterForm(null, null));
@@ -62,8 +64,8 @@ export function useEncounterForm({
       close();
       notify.success(created ? t("create") : t("editTitle"));
     },
-    // `EntityFormDialog` already leads with "Could not save"; the detail is the API's.
-    onError: (failure: Error) => setError(failure.message)
+    // `EntityFormDialog` already leads with "Could not save"; this is the reason under it.
+    onError: (failure) => setError(describeError(failure).message)
   });
 
   // `saveMutation` is rebuilt on every state transition; `reset` is not, so the

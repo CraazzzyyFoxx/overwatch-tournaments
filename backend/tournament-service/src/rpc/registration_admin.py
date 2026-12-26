@@ -44,6 +44,7 @@ from faststream.rabbit.annotations import RabbitMessage
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES, identity_provider, rated_role_codes
 from shared.registration_statuses import get_status_metas_map
 from shared.rpc.identity import ensure_workspace_permission
@@ -115,7 +116,10 @@ def _bulk_ids(payload: dict[str, Any], key: str = "registration_ids") -> list[in
     except (TypeError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=f"{key} must be a list of integers") from exc
     if len(ids) > _MAX_BULK_IDS:
-        raise HTTPException(status_code=422, detail=f"{key} accepts at most {_MAX_BULK_IDS} items")
+        raise HTTPException(
+            status_code=422,
+            detail=Refusal("too_many_registrations", f"{key} accepts at most {_MAX_BULK_IDS} items", max=_MAX_BULK_IDS),
+        )
     return ids
 
 
@@ -1341,7 +1345,10 @@ def register(broker: Any, logger: Any) -> None:
             if not discipline_code:
                 raise HTTPException(status_code=422, detail="discipline is required")
             if discipline_code not in DISCIPLINES:
-                raise HTTPException(status_code=422, detail=f"discipline_not_installed: {discipline_code!r}")
+                raise HTTPException(
+                    status_code=422,
+                    detail=Refusal("discipline_not_installed", f"discipline_not_installed: {discipline_code!r}"),
+                )
             entries = await rank_sources.rank_sources_service.load_user_balancer_rank_history(
                 session,
                 user_id=user_id,

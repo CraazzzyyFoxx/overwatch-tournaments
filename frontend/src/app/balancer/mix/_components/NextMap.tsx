@@ -14,7 +14,7 @@ import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-
 import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import type { CustomGameMatch } from "@/services/custom-game.service";
 import type { CatalogEntityRead } from "@/types/catalog.types";

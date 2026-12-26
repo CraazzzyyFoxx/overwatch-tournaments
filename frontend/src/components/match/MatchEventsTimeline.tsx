@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { useSegmentLabel } from "@/components/match/segment-label";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -43,6 +44,7 @@ export default function MatchEventsTimeline({
     queryFn: () => encounterService.getMatchKillFeed(match.id),
     staleTime: 5 * 60_000
   });
+  useErrorShown(feed.error);
   const rows = useMemo(
     () => (feed.data ? buildEventRows(feed.data, match, eventTypes) : []),
     [feed.data, match, eventTypes]

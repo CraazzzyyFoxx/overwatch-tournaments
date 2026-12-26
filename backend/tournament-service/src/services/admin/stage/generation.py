@@ -13,6 +13,7 @@ from shared import models
 from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain.encounter_naming import build_encounter_name_from_ids
 from shared.models.tournament.player_role import PlayerRole
 from shared.services.encounter.participants import MemberSnapshot, place_team
@@ -204,7 +205,7 @@ class StageGenerationMixin(StageServiceBase):
             if not stage_allows_next_round(stage, swiss_round):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Swiss stage reached max_rounds",
+                    detail=Refusal("swiss_rounds_exhausted", "Swiss stage reached max_rounds"),
                 )
 
             thresholds = SwissThresholds.of(stage)
@@ -480,7 +481,7 @@ class StageGenerationMixin(StageServiceBase):
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Cannot regenerate a stage synced from Challonge.",
+                detail=Refusal("stage_synced_from_challonge", "Cannot regenerate a stage synced from Challonge."),
             )
 
         game, seat = models.EncounterGame, models.EncounterGameTeam
@@ -534,7 +535,12 @@ class StageGenerationMixin(StageServiceBase):
         if active:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Cannot regenerate this stage: {active} of {total} matches have started or have activity.",
+                detail=Refusal(
+                    "stage_matches_have_activity",
+                    f"Cannot regenerate this stage: {active} of {total} matches have started or have activity.",
+                    active=active,
+                    total=total,
+                ),
             )
         return total
 
@@ -627,7 +633,10 @@ class StageGenerationMixin(StageServiceBase):
         if sum(existing_by_item.values()) > 0:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="This stage already has generated matches. Delete them first to start it again.",
+                detail=Refusal(
+                    "stage_has_matches",
+                    "This stage already has generated matches. Delete them first to start it again.",
+                ),
             )
         return await individual_swiss_rounds_service.start(session, stage)
 
@@ -648,7 +657,9 @@ class StageGenerationMixin(StageServiceBase):
         if not items:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Every group already has a lobby. Delete a lobby to regenerate it.",
+                detail=Refusal(
+                    "groups_have_lobbies", "Every group already has a lobby. Delete a lobby to regenerate it."
+                ),
             )
         games = resolve_best_of(best_of_config(stage), 1, is_final=False)
         lobbies = []
@@ -670,7 +681,10 @@ class StageGenerationMixin(StageServiceBase):
         if not eligible_items:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Every group already has generated matches. Delete a group's matches first to regenerate it.",
+                detail=Refusal(
+                    "groups_have_matches",
+                    "Every group already has generated matches. Delete a group's matches first to regenerate it.",
+                ),
             )
         encounters: list[models.Encounter] = []
         for item in eligible_items:
@@ -678,7 +692,11 @@ class StageGenerationMixin(StageServiceBase):
             if len(team_ids) < 2:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Each group needs at least 2 teams to generate a bracket",
+                    detail=Refusal(
+                        "group_not_enough_teams",
+                        "Each group needs at least 2 teams to generate a bracket",
+                        group=item.name,
+                    ),
                 )
             skeleton = await self._generate_stage_skeleton(session, stage, team_ids, item.id)
             encounters.extend(
@@ -725,14 +743,17 @@ class StageGenerationMixin(StageServiceBase):
             if filled is None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail="This stage already has generated matches. Delete them first to regenerate the bracket.",
+                    detail=Refusal(
+                        "stage_has_matches",
+                        "This stage already has generated matches. Delete them first to regenerate the bracket.",
+                    ),
                 )
             return filled
 
         if len(team_ids) < 2:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Need at least 2 teams to generate a bracket",
+                detail=Refusal("not_enough_teams", "Need at least 2 teams to generate a bracket"),
             )
 
         skeleton = await self._generate_stage_skeleton(

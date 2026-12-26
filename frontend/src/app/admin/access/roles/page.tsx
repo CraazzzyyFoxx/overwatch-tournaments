@@ -9,6 +9,7 @@ import { RoleEditor } from "@/components/admin/access/RoleEditor";
 import { RoleList } from "@/components/admin/access/RoleList";
 import { RoleScopeSelect, useRoleScope } from "@/components/admin/access/RoleScopeSelect";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { MasterDetail } from "@/components/kit/MasterDetail";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
@@ -17,7 +18,7 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { rbacService } from "@/services/rbac.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { RbacRole } from "@/types/rbac.types";
@@ -36,6 +37,7 @@ import { useTranslations } from "next-intl";
 export default function AccessAdminRolesPage() {
   const t = useTranslations("adminAccess.rolesUi");
   const tc = useTranslations("adminAccess.common");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const { hasPermission, canAccessPermission } = usePermissions();
   const workspaces = useWorkspaceStore((state) => state.workspaces);
@@ -107,6 +109,7 @@ export default function AccessAdminRolesPage() {
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError"), errorRow: (roleId: number) => roleId },
     mutationFn: (roleId: number) => rbacService.deleteRole(roleId),
     onSuccess: async (_result, roleId) => {
       await Promise.all([
@@ -116,8 +119,7 @@ export default function AccessAdminRolesPage() {
       setPending(null);
       if (roleId === roleParam) setParams({ role: null });
       notify.success(t("deleted"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("deleteError") })
+    }
   });
 
   // The role list is buttons, not links, because `MasterDetail`'s narrow-mode
@@ -136,6 +138,7 @@ export default function AccessAdminRolesPage() {
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={rolesQuery.error}
         onAction={() => void rolesQuery.refetch()}
         actionLabel={tc("tryAgain")}
       />
@@ -186,6 +189,7 @@ export default function AccessAdminRolesPage() {
                 <PageStateCard
                   state="error"
                   title={t("permissionsLoadError")}
+                  error={permissionsQuery.error}
                   onAction={() => void permissionsQuery.refetch()}
                 />
               ) : permissionsQuery.isLoading ? (
@@ -239,7 +243,7 @@ export default function AccessAdminRolesPage() {
         submitLabel={tc("createRole")}
         submittingLabel={t("creating")}
         isSubmitting={createMutation.isPending}
-        errorMessage={createMutation.error instanceof Error ? createMutation.error.message : undefined}
+        errorMessage={createMutation.error ? describeError(createMutation.error).message : undefined}
         isDirty={createName.trim().length > 0 || createDescription.length > 0}
         onSubmit={(event: FormEvent) => {
           event.preventDefault();

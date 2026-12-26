@@ -8,7 +8,7 @@ import type { BracketSlotRef } from "@/components/bracket/BracketView";
 import { refreshEncounterViews } from "@/components/tournaments/refreshEncounterViews";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import captainService from "@/services/captain.service";
 import encounterService from "@/services/encounter.service";
@@ -111,8 +111,8 @@ export function useBracketActions({
             return;
           }
           setReportEncounter(fresh);
-        } catch {
-          notify.error(t("common.error"), { description: t("common.roleVerificationFailed") });
+        } catch (error) {
+          notify.apiError(error, { title: t("common.roleVerificationFailed") });
         }
       }
     : undefined;

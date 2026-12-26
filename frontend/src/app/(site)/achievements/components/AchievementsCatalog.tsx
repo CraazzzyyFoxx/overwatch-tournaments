@@ -105,7 +105,7 @@ const AchievementsCatalog = ({ initial }: Readonly<{ initial?: GameScopeInit }>)
   const sortParam = searchParams.get("sort") as SortBy | null;
   const sort: SortBy = sortParam && SORT_VALUES.includes(sortParam) ? sortParam : "rarity";
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     // One game, or every game, per read: the reader pools and divides per game server-side, so the key carries it.
     queryKey: achievementQueryKeys.all(axis, discipline ?? ALL_DISCIPLINES),
     queryFn: ({ signal }) => achievementsService.getAll(1, -1, axis, discipline, { signal }),
@@ -197,7 +197,7 @@ const AchievementsCatalog = ({ initial }: Readonly<{ initial?: GameScopeInit }>)
   if (resolution === null) {
     return gameScope.isError ? (
       <div className="aqt-player">
-        <PageStateCard state="error" headingLevel={1} description={t("common.loadError")} onAction={gameScope.refetch} />
+        <PageStateCard state="error" headingLevel={1} error={gameScope.error} onAction={gameScope.refetch} />
       </div>
     ) : (
       <PageSkeleton />
@@ -219,7 +219,7 @@ const AchievementsCatalog = ({ initial }: Readonly<{ initial?: GameScopeInit }>)
         <PageStateCard
           state="error"
           headingLevel={1}
-          description={t("common.loadError")}
+          error={error}
           onAction={() => void refetch()}
         />
       </div>

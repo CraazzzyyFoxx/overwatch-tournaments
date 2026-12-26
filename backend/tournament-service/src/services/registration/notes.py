@@ -20,6 +20,7 @@ from sqlalchemy.orm import selectinload
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import RegistrationNoteAttachmentRepository, RegistrationNoteRepository
 from src.schemas.registration_note import (
     RegistrationNoteAttachmentRead,
@@ -59,6 +60,17 @@ def content_disposition(attachment: models.RegistrationNoteAttachment) -> str:
     return f"{kind}; filename*=UTF-8''{quote(attachment.filename)}"
 
 
+def file_too_large() -> HTTPException:
+    return HTTPException(
+        status_code=422,
+        detail=Refusal(
+            "file_too_large",
+            f"File too large (max {MAX_ATTACHMENT_SIZE} bytes)",
+            max_mb=MAX_ATTACHMENT_SIZE // (1024 * 1024),
+        ),
+    )
+
+
 def resolve_upload(filename: str, size: int) -> tuple[str, str, str]:
     """``(clean filename, extension, stored content type)`` for an upload, or 422."""
     name = os.path.basename(filename.replace("\\", "/")).strip()[:255]
@@ -67,12 +79,16 @@ def resolve_upload(filename: str, size: int) -> tuple[str, str, str]:
     if not name or content_type is None:
         raise HTTPException(
             status_code=422,
-            detail=f"File type not allowed (allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))})",
+            detail=Refusal(
+                "file_type_not_allowed",
+                f"File type not allowed (allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))})",
+                allowed=", ".join(sorted(ALLOWED_EXTENSIONS)),
+            ),
         )
     if size == 0:
-        raise HTTPException(status_code=422, detail="File is empty")
+        raise HTTPException(status_code=422, detail=Refusal("file_empty", "File is empty"))
     if size > MAX_ATTACHMENT_SIZE:
-        raise HTTPException(status_code=422, detail=f"File too large (max {MAX_ATTACHMENT_SIZE} bytes)")
+        raise file_too_large()
     return name, extension, content_type
 
 
@@ -205,7 +221,14 @@ class RegistrationNoteService:
 
     def new_attachment_key(self, note: models.RegistrationNote, extension: str) -> str:
         if len(note.attachments) >= MAX_ATTACHMENTS_PER_NOTE:
-            raise HTTPException(status_code=422, detail=f"A note holds at most {MAX_ATTACHMENTS_PER_NOTE} attachments")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal(
+                    "note_attachments_full",
+                    f"A note holds at most {MAX_ATTACHMENTS_PER_NOTE} attachments",
+                    max=MAX_ATTACHMENTS_PER_NOTE,
+                ),
+            )
         return f"{note_prefix(note.tournament_id, note.id)}{uuid.uuid4().hex}{extension}"
 
     async def add_attachment(

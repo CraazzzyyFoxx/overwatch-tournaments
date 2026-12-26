@@ -32,9 +32,11 @@ import { useDragSensors } from "@/hooks/useDragSensors";
 import { defaultFormSchema } from "@/lib/forms/default-schema";
 import { fieldErrorsFrom } from "@/lib/forms/form-errors";
 import { makeUniqueFieldKey } from "@/lib/forms/keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { toRegistrationFormUpsert } from "@/lib/registration/form-upsert";
 import { cn } from "@/lib/utils";
+import { WordedError } from "@/lib/worded-error";
 import adminService from "@/services/admin.service";
 import balancerAdminService from "@/services/balancer-admin.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
@@ -580,6 +582,7 @@ export default function RegistrationFormBuilder({
   const t = useTranslations("registrationFormAdmin.page");
   const tBuilder = useTranslations("registrationFormAdmin.builder");
   const tErrors = useTranslations("forms.errors");
+  const describeError = useDescribeError();
 
   const queryClient = useQueryClient();
   const currentWorkspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
@@ -589,6 +592,7 @@ export default function RegistrationFormBuilder({
    *  and no effect copies query data into state. */
   const [draft, setDraft] = useState<FormSchema | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const formQuery = useQuery({
     queryKey: balancerQueryKeys.registrationForm(tournamentId),
@@ -626,8 +630,8 @@ export default function RegistrationFormBuilder({
 
   const saveMutation = useMutation({
     mutationFn: (payload: FormSchema) => {
-      if (!tournamentId) throw new Error(t("noTournamentError"));
-      if (!serverSchema) throw new Error(t("loadError.fallback"));
+      if (!tournamentId) throw new WordedError(t("noTournamentError"));
+      if (!serverSchema) throw new WordedError(t("loadError.fallback"));
       return balancerAdminService.upsertRegistrationForm(tournamentId, {
         // The upsert is a full replace, so the policy fields this page no
         // longer shows travel back untouched from the saved form. Editing a
@@ -643,23 +647,25 @@ export default function RegistrationFormBuilder({
       });
       setDraft(null);
       setFieldErrors({});
+      setSaveError(null);
       notify.success(t("savedToast"));
     },
+    meta: { suppressErrorToast: true },
     onError: (error, payload) => {
-      const { fields, form } = fieldErrorsFrom(error, tErrors);
+      const { fields } = fieldErrorsFrom(error, tErrors);
       const byKey: Record<string, string> = {};
-      let unplaced: string | null = null;
+      // The bar says what no field shows.
+      let unplaced = Object.keys(fields).length === 0;
       for (const [path, message] of Object.entries(fields)) {
         // `schema_invalid` files its rejection under a schema PATH. Resolved to
         // the field it names, it lands under the control that caused it; the
         // path travels with it because it is the server's own vocabulary.
         const key = fieldKeyAtSchemaPath(payload, path);
         if (key) byKey[key] = `${message} (${path})`;
-        else unplaced ??= message;
+        else unplaced = true;
       }
       setFieldErrors(byKey);
-      const toast = unplaced ?? form;
-      if (toast && Object.keys(byKey).length === 0) notify.error(toast);
+      setSaveError(unplaced ? describeError(error).message : null);
     }
   });
 
@@ -679,7 +685,7 @@ export default function RegistrationFormBuilder({
       <PageStateCard
         state="error"
         title={t("loadError.title")}
-        description={loadError.message || t("loadError.fallback")}
+        error={[formQuery.error, identityProviderError]}
         onAction={formQuery.isError ? () => void formQuery.refetch() : onRetryIdentityProvider}
       />
     );
@@ -743,18 +749,18 @@ export default function RegistrationFormBuilder({
         onDirtyChange={reportUnsaved}
         dirty={draft !== null || saved === null}
         guardNavigation={draft !== null}
-        summary={blocked.size > 0 ? tBuilder("blocked") : draft !== null ? t("unsavedChanges") : ""}
+        summary={draft !== null ? t("unsavedChanges") : ""}
+        error={blocked.size > 0 ? tBuilder("blocked") : saveError}
         saving={saveMutation.isPending}
         primaryLabel={saved ? t("saveChanges") : t("createForm")}
         onDiscard={() => {
           setDraft(null);
           setFieldErrors({});
+          setSaveError(null);
         }}
         onSave={() => {
-          if (blocked.size > 0) {
-            notify.error(tBuilder("blocked"));
-            return;
-          }
+          if (blocked.size > 0) return;
+          setSaveError(null);
           saveMutation.mutate(sanitizeSchema(schema));
         }}
       />

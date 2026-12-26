@@ -23,7 +23,8 @@ interface DraftPoolStepProps {
   readiness: DraftPoolReadiness;
   feasibility?: DraftFeasibility | null;
   loading: boolean;
-  failed: boolean;
+  /** Why the pool could not be read; null while it could. */
+  error: unknown;
   onRetry: () => void;
   /** The team count in effect: the pinned one, else the pool's maximum. */
   teamCount: number;
@@ -42,7 +43,7 @@ export function DraftPoolStep({
   readiness,
   feasibility,
   loading,
-  failed,
+  error,
   onRetry,
   teamCount,
   maxTeamCount,
@@ -65,8 +66,8 @@ export function DraftPoolStep({
   if (loading) {
     return <Skeleton className="h-52 w-full rounded-xl" />;
   }
-  if (failed) {
-    return <PageStateCard state="error" description={t("poolLoadFailed")} onAction={onRetry} />;
+  if (error) {
+    return <PageStateCard state="error" title={t("poolLoadFailed")} error={error} onAction={onRetry} />;
   }
 
   return (

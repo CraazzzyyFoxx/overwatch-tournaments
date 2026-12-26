@@ -300,6 +300,15 @@
     --admin-separator: var(--aqt-overlay-border);
     --admin-edge: var(--aqt-overlay-3);
     --admin-sheen: var(--aqt-sheen);
+    /* A toast lies over menus and dialogs too, so it is one step lighter than their panel. It stands above whatever
+       lies along the page's foot (the phone's tabs, a room's command bar, the news or cookie card, the draft's pick
+       card), centred on the page and not on the window. */
+    --admin-toast: color-mix(in srgb, white 8%, var(--aqt-card-2));
+    --admin-toast-border: var(--aqt-border-3);
+    --admin-toast-lift: calc(
+      var(--aqt-bottom-nav-h) + var(--overlay-bar-h, 0px) + var(--foot-clear, 0px) + var(--draft-card-h, 0px)
+    );
+    --admin-toast-start: var(--aqt-page-start);
   }
 }
 
@@ -699,6 +708,13 @@
   }
   :root:has([data-site-shell][data-sidebar-pinned]) {
     --aqt-page-start: var(--aqt-sidebar-w);
+  }
+  /* The admin's sidebar (`AdminLayoutClient`), open and as a rail. */
+  :root:has(#admin-content):has([data-side][data-state="expanded"]) {
+    --aqt-page-start: 15.5rem;
+  }
+  :root:has(#admin-content):has([data-side][data-state="collapsed"]) {
+    --aqt-page-start: 3.75rem;
   }
 }
 

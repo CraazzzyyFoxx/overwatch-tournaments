@@ -6,7 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Dialog,
@@ -34,9 +34,9 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { BEST_OF_OPTIONS, DEFAULT_BEST_OF } from "@/lib/tournament/best-of";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { withReturnTo } from "@/lib/auth/return-to";
 import { stageRoundShape } from "@/lib/bracket/view";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
@@ -81,6 +81,7 @@ export function ScrimCreateDialog({
   const ids = useId();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
 
   const [open, setOpen] = useState(false);
   const [chosenWorkspaceId, setChosenWorkspaceId] = useState<number | null>(null);
@@ -182,10 +183,8 @@ export function ScrimCreateDialog({
       // the list is one back-step away thanks to the return-to param.
       router.push(withReturnTo(`/scrims/${room.token}`, "/scrims"));
     },
-    // Not `notify.apiError(…, { title })`: an overriding title would bury the
-    // server's message, and the active-room cap is only ever explained there
-    // (the ceiling is a `Settings` row an admin can raise without a deploy).
-    onError: (error) => notify.error(getApiErrorMessage(error, t("failed")))
+    // Said above the dialog's buttons.
+    meta: { suppressErrorToast: true }
   });
 
   const submit = () => {
@@ -214,7 +213,15 @@ export function ScrimCreateDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (createMutation.isPending) return;
+        setOpen(next);
+        // The last attempt's refusal must not greet the next one.
+        if (next && createMutation.isError) createMutation.reset();
+      }}
+    >
       <DialogTrigger asChild>
         <Button>
           <Plus aria-hidden className="size-4" />
@@ -444,8 +451,17 @@ export function ScrimCreateDialog({
           </FieldGroup>
         </FieldSet>
 
+        {createMutation.isError ? (
+          <Alert tone="danger">
+            <AlertTitle>{t("failed")}</AlertTitle>
+            <AlertDescription className="whitespace-pre-line">
+              {describeError(createMutation.error).message}
+            </AlertDescription>
+          </Alert>
+        ) : null}
+
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" disabled={createMutation.isPending} onClick={() => setOpen(false)}>
             {t("cancel")}
           </Button>
           <Button onClick={submit} disabled={!canSubmit || createMutation.isPending}>

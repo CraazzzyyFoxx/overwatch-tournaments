@@ -18,7 +18,8 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { ratedDimension, registrationRoles, type RoleOntology } from "@/lib/roster/ontology";
 import { roleOf } from "@/lib/roster/role-ref";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -64,6 +65,7 @@ export function ResolveRoleConflictDialog({
   const slotLabel = useSlotLabel(ontology);
   const tAdmin = useTranslations("adminTournament.draft");
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const [playerId, setPlayerId] = useState<number | null>(null);
   const [role, setRole] = useState<DraftRole | null>(null);
   const [rankValue, setRankValue] = useState<number | null>(null);
@@ -94,21 +96,17 @@ export function ResolveRoleConflictDialog({
     };
   };
 
+  // `request` gives a body only when a player is chosen.
+  const send = (body: DraftRoleEditRequest) => draftService.editPlayerRole(board.session.id, player!.id, body);
   const previewMutation = useMutation({
-    mutationFn: () => {
-      const body = request(true);
-      if (!body || !player) throw new Error(t("completeFields"));
-      return draftService.editPlayerRole(board.session.id, player.id, body);
-    },
-    onSuccess: setPreview,
-    onError: (error) => notify.apiError(error, { title: t("previewFailed") })
+    meta: { errorTitle: t("previewFailed") },
+    mutationFn: send,
+    onSuccess: setPreview
   });
   const commitMutation = useMutation({
-    mutationFn: () => {
-      const body = request(false);
-      if (!body || !player) throw new Error(t("completeFields"));
-      return draftService.editPlayerRole(board.session.id, player.id, body);
-    },
+    // The dialog says it.
+    meta: { suppressErrorToast: true },
+    mutationFn: send,
     onSuccess: async () => {
       notify.success(t("committed"));
       await Promise.all([
@@ -120,8 +118,7 @@ export function ResolveRoleConflictDialog({
         })
       ]);
       onOpenChange(false);
-    },
-    onError: (error) => notify.apiError(error, { title: t("commitFailed") })
+    }
   });
 
   const canCommit = canCommitRoleEdit({ player, role, rankValue, reason, preview });
@@ -142,6 +139,7 @@ export function ResolveRoleConflictDialog({
       setRankValue(null);
       setReason("");
       setPreview(null);
+      commitMutation.reset();
     }
     onOpenChange(next);
   };
@@ -153,20 +151,26 @@ export function ResolveRoleConflictDialog({
       title={t("title")}
       description={t("description")}
       onSubmit={() => {
-        if (!canCommit) {
+        const body = request(false);
+        if (!canCommit || !body) {
           notify.warning(t("completeFields"));
           return;
         }
-        commitMutation.mutate();
+        commitMutation.mutate(body);
       }}
       submitLabel={t("commit")}
       isSubmitting={commitMutation.isPending}
+      errorMessage={commitMutation.isError ? describeError(commitMutation.error).message : undefined}
       footerStart={
         <Button
           type="button"
           variant="outline"
           disabled={previewMutation.isPending}
-          onClick={() => previewMutation.mutate()}
+          onClick={() => {
+            const body = request(true);
+            if (body) previewMutation.mutate(body);
+            else notify.warning(t("completeFields"));
+          }}
         >
           {t("preview")}
         </Button>

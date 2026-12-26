@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useTimeZone, useTranslations } from "next-intl";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
@@ -108,7 +109,8 @@ function Sessions({ userId, own }: { userId: number; own: boolean }) {
     mutationFn: (_before: PlayAccount[]) => userService.refreshPlayDays(userId, "overwatch"),
     onSuccess: ({ enqueued }, accounts) => {
       if (enqueued > 0) setBaseline({ accounts, enqueued });
-    }
+    },
+    meta: { errorTitle: t("refreshFailed") }
   });
   const query = useQuery({
     queryKey: userQueryKeys.playDays(userId, "overwatch", tz, day, own),
@@ -154,12 +156,7 @@ function Sessions({ userId, own }: { userId: number; own: boolean }) {
   if (denied) return <p>{t("private")}</p>;
   if (query.isError && !data)
     return (
-      <div role="alert" className="space-y-3">
-        <p>{t("failed")}</p>
-        <Button variant="outline" onClick={() => void query.refetch()}>
-          {t("retry")}
-        </Button>
-      </div>
+      <LoadErrorNote title={t("failed")} error={query.error} onRetry={() => void query.refetch()} />
     );
   if (!data) return <Loading />;
   const newest = data.accounts

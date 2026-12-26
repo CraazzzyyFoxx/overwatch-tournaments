@@ -66,6 +66,7 @@ export default function TournamentOverviewPage({
       return (
         <TournamentPageState
           state="initial-error"
+          error={data.tournamentQuery.error}
           onRetry={() => void data.tournamentQuery.refetch()}
         />
       );
@@ -74,7 +75,7 @@ export default function TournamentOverviewPage({
   }
 
   if (presentation.initialState === "error") {
-    return <TournamentPageState state="initial-error" onRetry={() => void primary?.refetch()} />;
+    return <TournamentPageState state="initial-error" error={primary?.error} onRetry={() => void primary?.refetch()} />;
   }
   if (presentation.initialState === "skeleton" || presentation.contentState === null) {
     return <TournamentOverviewSkeleton />;

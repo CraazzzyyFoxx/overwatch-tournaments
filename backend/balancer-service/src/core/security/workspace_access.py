@@ -1,5 +1,6 @@
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rbac import scope_grants
 from shared.rpc.identity import credential_type
 
@@ -60,5 +61,9 @@ class WorkspaceAccessPolicy:
             return
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Permission denied for workspace {workspace_id}: {resource}.{action} required",
+            detail=Refusal(
+                "permission_required",
+                f"Permission denied for workspace {workspace_id}: {resource}.{action} required",
+                permission=f"{resource}.{action}",
+            ),
         )

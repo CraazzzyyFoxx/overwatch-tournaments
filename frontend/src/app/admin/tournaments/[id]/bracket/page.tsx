@@ -62,6 +62,7 @@ export default function BracketTabPage() {
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={failedQuery.error}
         onAction={() => void failedQuery.refetch()}
       />
     );

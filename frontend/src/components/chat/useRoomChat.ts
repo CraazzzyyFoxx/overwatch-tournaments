@@ -1,10 +1,15 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
+
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
+import { ApiError } from "@/lib/api/error";
 import { roomChatQueryKey, type ChatRoomDescriptor } from "@/lib/realtime/chat-rooms";
+import { WordedError } from "@/lib/worded-error";
 import roomChatService from "@/services/roomChat.service";
 import type {
   ChatEnvelope,
@@ -30,6 +35,7 @@ function mergeMessages(current: ChatMessage[], incoming: ChatMessage[]): ChatMes
 }
 
 export function useRoomChat(room: ChatRoomDescriptor) {
+  const t = useTranslations("chat");
   const queryClient = useQueryClient();
   const { user } = useAuthProfile();
   const queryKey = roomChatQueryKey(room);
@@ -152,29 +158,43 @@ export function useRoomChat(room: ChatRoomDescriptor) {
   // and the other is a no-op.
   const send = useMutation({
     mutationFn: (body: string) => roomChatService.postMessage(room, body),
-    onSuccess: applyMessage
+    onSuccess: applyMessage,
+    meta: { suppressErrorToast: true, errorTitle: t("sendFailed") },
+    // 429 is the throttle, 403 + `chat_muted` a mute the envelope did not know about yet (muted mid-compose).
+    onError: (error) => {
+      const title = t("sendFailed");
+      const status = error instanceof ApiError ? error.status : null;
+      if (status === 429) notify.apiError(new WordedError(t("throttled")), { title });
+      else if (status === 403 && (error as ApiError).details.some((detail) => detail.code === "chat_muted")) {
+        notify.apiError(new WordedError(t("sendMuted")), { title });
+      } else notify.apiError(error, { title });
+    }
   });
 
   const remove = useMutation({
     mutationFn: (messageId: number) => roomChatService.deleteMessage(room, messageId),
-    onSuccess: (_result, messageId) => applyDeleted(messageId)
+    onSuccess: (_result, messageId) => applyDeleted(messageId),
+    meta: { errorTitle: t("deleteFailed"), errorRow: (messageId: number) => messageId }
   });
 
   const setVisibility = useMutation({
     mutationFn: (spectatorsCanRead: boolean) =>
       roomChatService.setSettings(room, spectatorsCanRead),
-    onSuccess: applySettings
+    onSuccess: applySettings,
+    meta: { errorTitle: t("visibilityFailed") }
   });
 
   const mute = useMutation({
     mutationFn: ({ authUserId, minutes }: { authUserId: number; minutes: number | null }) =>
       roomChatService.setMute(room, authUserId, minutes),
-    onSuccess: applyMute
+    onSuccess: applyMute,
+    meta: { errorTitle: t("muteFailed"), errorRow: ({ authUserId }: { authUserId: number }) => authUserId }
   });
 
   const unmute = useMutation({
     mutationFn: (authUserId: number) => roomChatService.clearMute(room, authUserId),
-    onSuccess: (_result, authUserId) => applyUnmute(authUserId)
+    onSuccess: (_result, authUserId) => applyUnmute(authUserId),
+    meta: { errorTitle: t("muteFailed"), errorRow: (authUserId: number) => authUserId }
   });
 
   return {

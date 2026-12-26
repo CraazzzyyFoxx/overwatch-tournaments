@@ -75,7 +75,7 @@ vi.mock("@/stores/account-settings-modal.store", () => ({
   useAccountSettingsModalStore: (select: (state: { open: () => void }) => unknown) =>
     select({ open: () => {} }),
 }));
-vi.mock("@/lib/notify", () => ({ notify: { error: () => {} } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { error: () => {} } }));
 // The top-heroes picker lists the game's characters; a one-role form that keeps its heroes step reads them.
 // A dynamic import, as for the discipline mock above: `vi.mock` factories are hoisted above static imports.
 vi.mock("@/services/catalog.service", async () => {

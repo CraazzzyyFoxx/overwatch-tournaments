@@ -10,7 +10,7 @@ import { columnMeta, createKebabColumn } from "@craazzzyyfoxx/admin-kit/data-tab
 import { InlineEditText } from "@/components/kit/InlineEditText";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { AccountApiKey } from "@/types/auth.types";
 
 import { FULL_ACCESS_SCOPE, formatTimestamp, getApiKeyStatus } from "./model";

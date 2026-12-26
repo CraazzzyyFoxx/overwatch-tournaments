@@ -13,8 +13,9 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
+import { WordedError } from "@/lib/worded-error";
 import adminService from "@/services/admin.service";
 import pickBanService from "@/services/pickBan.service";
 import type {
@@ -209,21 +210,21 @@ export function PregameAdminControls({
       notify.success(t("admin.resetSuccess"));
       onMutated();
     },
-    onError: (error) => notify.apiError(error, { title: t("admin.resetFailed") })
+    meta: { errorTitle: t("admin.resetFailed") }
   });
 
   const actMutation = useMutation({
     mutationFn: (input: { encounter_team_id: number; item_id: number; action: PickBanAction }) =>
       adminService.adminPickBanAct(encounterId, { kind, ...input }),
     onSuccess: onMutated,
-    onError: (error) => notify.apiError(error, { title: t("admin.actFailed") })
+    meta: { errorTitle: t("admin.actFailed") }
   });
 
   const submitMutation = useMutation({
     mutationFn: (input: { encounter_team_id: number; items: PickBanSubmissionItem[]; lock: boolean }) =>
       adminService.adminPickBanSubmit(encounterId, { kind, ...input }),
     onSuccess: onMutated,
-    onError: (error) => notify.apiError(error, { title: t("admin.submitFailed") })
+    meta: { errorTitle: t("admin.submitFailed") }
   });
 
   const reopenMutation = useMutation({
@@ -232,14 +233,14 @@ export function PregameAdminControls({
       notify.success(t("admin.reopenSuccess"));
       onMutated();
     },
-    onError: (error) => notify.apiError(error, { title: t("admin.reopenFailed") })
+    meta: { errorTitle: t("admin.reopenFailed") }
   });
 
   const electMutation = useMutation({
     mutationFn: (first_team_id: number) =>
       adminService.adminPickBanElectOpener(encounterId, { kind, first_team_id }),
     onSuccess: onMutated,
-    onError: (error) => notify.apiError(error, { title: t("admin.electFailed") })
+    meta: { errorTitle: t("admin.electFailed") }
   });
 
   const queryClient = useQueryClient();
@@ -259,14 +260,14 @@ export function PregameAdminControls({
     mutationFn: (next: boolean) =>
       adminService.adminPickBanPause(encounterId, { kind, paused: next }),
     onSuccess: onMutated,
-    onError: (error) => notify.apiError(error, { title: t("admin.pauseFailed") })
+    meta: { errorTitle: (next: boolean) => t(next ? "admin.pauseFailed" : "admin.resumeFailed") }
   });
 
   const extendMutation = useMutation({
     mutationFn: (seconds: number) =>
       adminService.adminPickBanExtend(encounterId, { kind, seconds }),
     onSuccess: onMutated,
-    onError: (error) => notify.apiError(error, { title: t("admin.extendFailed") })
+    meta: { errorTitle: t("admin.extendFailed") }
   });
 
   const cancelMutation = useMutation({
@@ -278,7 +279,7 @@ export function PregameAdminControls({
       notify.success(t("admin.cancelSuccess"));
       onMutated();
     },
-    onError: (error) => notify.apiError(error, { title: t("admin.cancelFailed") })
+    meta: { errorTitle: t("admin.cancelFailed") }
   });
 
   const technicalLossMutation = useMutation({
@@ -301,7 +302,7 @@ export function PregameAdminControls({
       // room's own refetch may be scoped to the board the organizer is on.
       void queryClient.invalidateQueries({ queryKey: encounterQueryKeys.detail(encounterId) });
     },
-    onError: (error) => notify.apiError(error, { title: t("admin.technicalLossFailed") })
+    meta: { errorTitle: t("admin.technicalLossFailed") }
   });
 
   // `result_loser_choice` is the one rotation whose next round cannot open
@@ -755,19 +756,18 @@ function GameCorrection({
       setReason("");
       onMutated();
     },
+    // `onError` words it.
+    meta: { suppressErrorToast: true, errorTitle: t("admin.correctFailed") },
     onError: (error) => {
       // The next game's pick-ban already ran on the old result (its round
       // opener came from it), so the correction would silently rewrite a
       // round in progress. Naming it is the difference between "try again"
       // and "undo that round first".
-      if (
-        error instanceof ApiError &&
-        error.details.some((detail) => detail.code === "dependent_round_started")
-      ) {
-        notify.error(t("admin.dependentRoundStarted"));
-        return;
-      }
-      notify.apiError(error, { title: t("admin.correctFailed") });
+      const started =
+        error instanceof ApiError && error.details.some((detail) => detail.code === "dependent_round_started");
+      notify.apiError(started ? new WordedError(t("admin.dependentRoundStarted")) : error, {
+        title: t("admin.correctFailed")
+      });
     }
   });
 

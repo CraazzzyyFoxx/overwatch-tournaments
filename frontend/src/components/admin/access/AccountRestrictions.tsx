@@ -9,6 +9,7 @@ import {
   PermissionPicker,
   type PermissionCatalogEntry
 } from "@/components/admin/access/PermissionPicker";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import {
   Select,
@@ -17,7 +18,6 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { notify } from "@/lib/notify";
 import { rbacService } from "@/services/rbac.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -124,13 +124,25 @@ export function AccountRestrictions({
   );
 
   const toggle = useMutation({
-    mutationFn: ({ permissionId, deny }: { permissionId: number; deny: boolean }) =>
+    meta: {
+      errorTitle: t("error"),
+      errorRow: ({ permissionId, workspaceId }: { permissionId: number; workspaceId: number | null }) => `${permissionId}:${workspaceId}`
+    },
+    // The scope is sent along, so a retry writes to the scope it was pressed in, not the one picked since.
+    mutationFn: ({
+      permissionId,
+      workspaceId,
       deny
-        ? rbacService.addUserDeny(userId, permissionId, scopeWorkspaceId)
-        : rbacService.removeUserDeny(userId, permissionId, scopeWorkspaceId),
+    }: {
+      permissionId: number;
+      workspaceId: number | null;
+      deny: boolean;
+    }) =>
+      deny
+        ? rbacService.addUserDeny(userId, permissionId, workspaceId)
+        : rbacService.removeUserDeny(userId, permissionId, workspaceId),
     onSuccess: (updated) =>
-      queryClient.setQueryData(accessQueryKeys.denies(userId), updated),
-    onError: (error) => notify.apiError(error, { title: t("error") })
+      queryClient.setQueryData(accessQueryKeys.denies(userId), updated)
   });
 
   const catalog: PermissionCatalogEntry[] = RESTRICTABLE.filter(
@@ -152,14 +164,16 @@ export function AccountRestrictions({
       open={open}
       onOpenChange={setOpen}
       summary={
-        deniesQuery.isLoading ? undefined : denies.length === 0 ? (
+        !deniesQuery.data ? undefined : denies.length === 0 ? (
           t("none")
         ) : (
           <span className="text-danger">{t("active", { count: denies.length })}</span>
         )
       }
       preview={
-        !open && denies.length > 0 ? (
+        deniesQuery.isError && !deniesQuery.data ? (
+          <LoadErrorNote error={deniesQuery.error} onRetry={() => void deniesQuery.refetch()} />
+        ) : !open && denies.length > 0 ? (
           <ul className="space-y-0.5 text-caption text-danger" aria-label={t("activeLabel")}>
             {denies.map((deny) => (
               <li key={`${deny.permission_id}-${deny.workspace_id ?? "global"}`}>
@@ -207,9 +221,14 @@ export function AccountRestrictions({
           {t("notice")}
         </p>
 
-        {permissionsQuery.isLoading ? (
+        {permissionsQuery.isLoading || deniesQuery.isLoading ? (
           <Skeleton className="h-32 w-full" />
-        ) : (
+        ) : permissionsQuery.isError && !permissionsQuery.data ? (
+          <LoadErrorNote
+            error={permissionsQuery.error}
+            onRetry={() => void permissionsQuery.refetch()}
+          />
+        ) : !deniesQuery.data ? null : (
           <PermissionPicker
             mode="list"
             readOnly={!canEdit || toggle.isPending}
@@ -221,7 +240,11 @@ export function AccountRestrictions({
               );
               const permissionId = entry ? permissionIdByName.get(entry.key) : undefined;
               if (!entry || permissionId === undefined) return;
-              toggle.mutate({ permissionId, deny: next.has(entry.key) });
+              toggle.mutate({
+                permissionId,
+                workspaceId: scopeWorkspaceId,
+                deny: next.has(entry.key)
+              });
             }}
           />
         )}

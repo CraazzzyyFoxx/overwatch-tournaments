@@ -75,7 +75,7 @@ const TournamentRankingView = ({ tournament }: { tournament: Tournament }) => {
 
   if (presentation.initialState === "error") {
     return (
-      <TournamentPageState state="initial-error" onRetry={() => void standingsQuery.refetch()} />
+      <TournamentPageState state="initial-error" error={standingsQuery.error} onRetry={() => void standingsQuery.refetch()} />
     );
   }
   if (presentation.initialState === "skeleton" || presentation.contentState === null) {
@@ -327,7 +327,7 @@ const TournamentRankingPage = ({ slug }: { slug: string }) => {
   if (!tournamentQuery.data) {
     if (tournamentQuery.isError) {
       return (
-        <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+        <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
       );
     }
     return <TournamentRankingSkeleton />;

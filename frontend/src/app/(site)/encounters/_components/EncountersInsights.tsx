@@ -94,7 +94,7 @@ export function EncountersInsights({
   const data = query.data;
 
   const body = () => {
-    if (query.isError) return <PageStateCard state="error" onAction={() => void query.refetch()} />;
+    if (query.isError) return <PageStateCard state="error" error={query.error} onAction={() => void query.refetch()} />;
     if (!data) {
       return (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">

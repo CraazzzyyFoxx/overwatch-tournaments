@@ -27,7 +27,7 @@ vi.mock("@/services/admin.service", () => ({
     challongeSyncLog: () => Promise.resolve([])
   }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn() } }));
 vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ dateTime: (date: Date) => date.toISOString() }) }));
 vi.mock("next-intl", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next-intl")>();

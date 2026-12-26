@@ -24,6 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
 import { projectStage } from "@/lib/bracket/projection";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { BracketTemplateRead } from "@/types/admin.types";
 import type { Encounter } from "@/types/encounter.types";
 import type { Stage } from "@/types/tournament.types";
@@ -62,7 +63,7 @@ vi.mock("@/services/encounter.service", () => ({
   }
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -404,30 +405,62 @@ describe("Bracket layout editor", () => {
     setStageBracketTemplate.mockRejectedValue(
       new ApiError(422, [
         {
-          msg: "The final must be the only match of the last upper round",
+          msg: "bracket template has 5 problem(s)",
           code: "invalid_bracket_template",
           problems: [
-            {
-              match_id: 2,
-              slot: null,
-              code: "final",
-              message: "The final must be the only match of the last upper round"
-            }
+            { match_id: 2, slot: null, code: "final", message: "The first place of match 2 goes nowhere" },
+            { match_id: 1, slot: 2, code: "seed_duplicate", message: "U4 is seeded twice" },
+            { match_id: null, slot: null, code: "seed_unused", message: "U5 is not seeded into any match" },
+            { match_id: null, slot: null, code: "seed_unused", message: "U6 is not seeded into any match" },
+            { match_id: 3, slot: null, code: "rule_of_tomorrow", message: "A rule this client has not heard of" }
           ]
         } as never
       ])
     );
 
+    const read = generatedTemplate();
+    getStageBracketTemplate.mockResolvedValue({ ...read, template: { ...read.template!, upper_seeds: 6 } });
     await mount();
     await click(button("Save"));
 
-    const problem = button("M2: The final must be the only match of the last upper round");
-    expect(problem).toBeDefined();
+    const text = en.adminBracket.layoutSection;
+    const alert = container.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain(text.saveError);
+    // Worded here by code, from the layout that was sent; the unused seeds share one line.
+    expect([...alert!.querySelectorAll("li")].map((line) => line.textContent)).toEqual([
+      `M2: ${text.problem.final}`,
+      "M1: Seed U4 is placed twice.",
+      "Seeds without a match: U5, U6.",
+      `M3: ${text.problem.other}`
+    ]);
+    // The list is the one message.
+    expect(notify.apiError).not.toHaveBeenCalled();
+    const problem = button(`M2: ${text.problem.final}`);
 
     // The list is a way back to the card: clicking the line marks it.
     expect(container.querySelector('[data-match-id="2"][data-highlighted]')).toBeNull();
     await click(problem);
     expect(container.querySelector('[data-match-id="2"][data-highlighted]')).not.toBeNull();
+  });
+
+  it("toasts a failed save that names no problem of the layout", async () => {
+    const error = new ApiError(500, [{ msg: "boom", code: "internal" }]);
+    setStageBracketTemplate.mockRejectedValue(error);
+
+    await mount();
+    await click(button("Save"));
+
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(error, { title: en.adminBracket.layoutSection.saveError });
+    expect(container.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("says a failed read instead of an empty layout", async () => {
+    getStageBracketTemplate.mockRejectedValue(new Error("No connection"));
+
+    await mount();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("No connection");
+    expect(container.textContent).not.toContain(en.adminBracket.layoutSection.empty);
   });
 
   it("adds a match to the column its button sits on, upper or lower", async () => {

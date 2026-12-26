@@ -11,11 +11,12 @@ import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { onEntityDialogClose } from "@/components/admin/CatalogToolbarActions";
 import { EditableAvatar } from "@/components/ui/editable-avatar";
 import { NumberInput } from "@/components/ui/number-input";
 import { hasUnsavedChanges } from "@/lib/form-change";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
 import adminService from "@/services/admin.service";
@@ -64,6 +65,7 @@ export function TournamentSponsorsTable({
 }>) {
   const t = useTranslations("adminTournament.sponsors");
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const [editing, setEditing] = useState<TournamentSponsor | "new" | null>(null);
   const [deleting, setDeleting] = useState<TournamentSponsor | null>(null);
   const [form, setForm] = useState<SponsorForm>(() => sponsorForm(null, sponsors));
@@ -79,21 +81,19 @@ export function TournamentSponsorsTable({
     [preview]
   );
 
-  // Every error here has a place of its own: the dialog's fields, or a titled toast.
-  const meta = { suppressErrorToast: true };
   const {
     mutate: changeLogo,
     variables: logoChange,
     isPending: logoPending
   } = useMutation({
-    meta,
+    meta: { errorTitle: t("logoError"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ id, file }: { id: number; file: File | null }) =>
       file ? adminService.uploadSponsorLogo(id, file) : adminService.deleteSponsorLogo(id),
-    onSuccess: refresh,
-    onError: (error) => notify.apiError(error, { title: t("logoError") })
+    onSuccess: refresh
   });
   const save = useMutation({
-    meta,
+    // The dialog says it, by field where the server named one.
+    meta: { suppressErrorToast: true },
     mutationFn: () => {
       const data = {
         name: form.name.trim(),
@@ -116,14 +116,13 @@ export function TournamentSponsorsTable({
     }
   });
   const remove = useMutation({
-    meta,
+    meta: { errorTitle: t("deleteError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deleteSponsor(id),
     onSuccess: () => {
       refresh();
       setDeleting(null);
       notify.success(t("deleted"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("deleteError") })
+    }
   });
 
   const { reset: resetSave } = save;
@@ -238,7 +237,7 @@ export function TournamentSponsorsTable({
         isSubmitting={save.isPending}
         submittingLabel={t("saving")}
         errorMessage={
-          save.error && Object.keys(fieldErrors).length === 0 ? save.error.message : undefined
+          save.error && Object.keys(fieldErrors).length === 0 ? describeError(save.error).message : undefined
         }
         fieldErrors={fieldErrors}
         isDirty={editing !== null && hasUnsavedChanges(form, sponsorForm(edited, sponsors))}

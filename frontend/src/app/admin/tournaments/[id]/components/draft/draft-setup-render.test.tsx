@@ -330,7 +330,7 @@ describe("draft ready step", () => {
         tournamentId={5}
         session={readySession}
         feasibility={feasibility as DraftFeasibility | null}
-        feasibilityFailed={failed}
+        feasibilityError={failed ? new Error("down") : null}
         onRetryFeasibility={() => {}}
         pending={false}
         onStart={() => {}}

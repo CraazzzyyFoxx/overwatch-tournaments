@@ -127,7 +127,7 @@ vi.mock("@/stores/workspace.store", () => ({
     selector: (state: { currentWorkspaceId: number; getCurrentWorkspace: () => undefined }) => unknown
   ) => selector({ currentWorkspaceId: 1, getCurrentWorkspace: () => undefined })
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 

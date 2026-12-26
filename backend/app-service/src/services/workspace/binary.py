@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.clients.s3.upload import delete_old_avatar, upload_asset, upload_avatar
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import WorkspaceRepository
 from shared.services.audit import record_audit
 from src.core.clients import s3_client
@@ -223,20 +224,25 @@ class WorkspaceBinaryService:
     ) -> bytes:
         """Refuse unsafe provenance and verify bytes, only after the caller's visibility gate."""
         if not raw_ref or raw_status is None:
-            raise HTTPException(status_code=404, detail="No log available for this match")
+            raise HTTPException(status_code=404, detail=Refusal("log_unavailable", "No log available for this match"))
         if raw_status == models.RawSourceStatus.MISSING:
-            raise HTTPException(status_code=404, detail="Log source is missing")
+            raise HTTPException(status_code=404, detail=Refusal("log_unavailable", "Log source is missing"))
         if raw_status == models.RawSourceStatus.CONFLICT:
-            raise HTTPException(status_code=409, detail="Log source has conflicting provenance")
+            raise HTTPException(
+                status_code=409, detail=Refusal("log_unverified", "Log source has conflicting provenance")
+            )
         if raw_status != models.RawSourceStatus.AVAILABLE:
-            raise HTTPException(status_code=409, detail="Log source has not been verified")
+            raise HTTPException(status_code=409, detail=Refusal("log_unverified", "Log source has not been verified"))
         if content_hash is None or re.fullmatch(r"[0-9a-fA-F]{64}", content_hash) is None:
-            raise HTTPException(status_code=409, detail="Log source has no verified SHA-256")
+            raise HTTPException(status_code=409, detail=Refusal("log_unverified", "Log source has no verified SHA-256"))
         data_bytes = await s3_client.get_object(raw_ref)
         if data_bytes is None:
             raise HTTPException(status_code=404, detail="Log file not found")
         if hashlib.sha256(data_bytes).hexdigest() != content_hash.lower():
-            raise HTTPException(status_code=409, detail="Log file SHA-256 does not match the preserved source hash")
+            raise HTTPException(
+                status_code=409,
+                detail=Refusal("log_file_changed", "Log file SHA-256 does not match the preserved source hash"),
+            )
         return data_bytes
 
 

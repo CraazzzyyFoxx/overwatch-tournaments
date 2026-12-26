@@ -5,12 +5,11 @@ import { useMutation } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { DateTimePicker } from "@/components/ui/date-picker";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useWorkspaceTimezone } from "@/hooks/useWorkspaceTimezone";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
-import { flowErrorCode } from "@/lib/tournament/flow-errors";
+import { ApiError } from "@/lib/api/error";
 import { nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { getUtcOffsetLabel, zonedInputToUtc } from "@/lib/workspace/timezone";
 import adminService from "@/services/admin.service";
@@ -48,7 +47,7 @@ export function NextStageTimeDialog({
   const t = useTranslations("adminBracket.nextStageTime");
   const tSchedule = useTranslations("adminTournament.schedule");
   const timezone = useWorkspaceTimezone();
-  const flowMessage = useFlowErrorMessage();
+  const describeError = useDescribeError();
   const fieldId = useId();
   // The stage's own row is still the one from before the move: a finished stage was reopened, not started.
   const [next] = useState(() =>
@@ -62,6 +61,8 @@ export function NextStageTimeDialog({
   if (open && !(current && isWaiting(current) && !hasStart(current))) setOpen(false);
 
   const saveMutation = useMutation({
+    // Said in the dialog, or by `onError` once the dialog has nothing left to ask.
+    meta: { suppressErrorToast: true },
     mutationFn: (nodeId: number) =>
       adminService.setNodeSchedule(
         nodeId,
@@ -74,12 +75,11 @@ export function NextStageTimeDialog({
     },
     onError: (error) => {
       // Another organizer was first: their schedule stands, and this page has yet to read it.
-      if (flowErrorCode(error) !== "node_already_scheduled") return;
+      if (!(error instanceof ApiError && error.details.some(({ code }) => code === "node_already_scheduled"))) return;
       setOpen(false);
-      notify.error(flowMessage(error) ?? getApiErrorMessage(error));
+      notify.apiError(error);
       onChanged();
-    },
-    meta: { suppressErrorToast: true }
+    }
   });
 
   if (next === null) return null;
@@ -93,11 +93,7 @@ export function NextStageTimeDialog({
       cancelLabel={t("skip")}
       submitDisabled={!startsAt}
       isSubmitting={saveMutation.isPending}
-      errorMessage={
-        saveMutation.isError
-          ? (flowMessage(saveMutation.error) ?? getApiErrorMessage(saveMutation.error))
-          : undefined
-      }
+      errorMessage={saveMutation.isError ? describeError(saveMutation.error).message : undefined}
       contentClassName="max-w-lg"
       onSubmit={() => saveMutation.mutate(next.id)}
     >

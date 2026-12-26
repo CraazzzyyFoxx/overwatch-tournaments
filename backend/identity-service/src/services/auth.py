@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository import (
     AuthUserRepository,
     RoleRepository,
@@ -291,7 +292,7 @@ class AuthenticationService:
         if current_session_id == str(session_id):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Current session cannot be revoked from the sessions list",
+                detail=Refusal("current_session", "Current session cannot be revoked from the sessions list"),
             )
         summary = await self.session_reader.get_user_session(
             session, user.id, session_id, current_session_id=current_session_id
@@ -356,10 +357,14 @@ class AuthenticationService:
         if payload.username is not None and payload.username != user.username:
             if user.is_denied("account", "rename"):
                 raise HTTPException(
-                    status_code=status.HTTP_403_FORBIDDEN, detail="You are not allowed to change your name"
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail=Refusal("account_restricted", "You are not allowed to change your name"),
                 )
             if await self.auth_users_repo.username_taken(session, payload.username, exclude_user_id=user.id):
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="This name is already taken")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=Refusal("name_taken", "This name is already taken", name=payload.username),
+                )
             user.username = payload.username
         if payload.first_name is not None:
             user.first_name = payload.first_name
@@ -367,7 +372,9 @@ class AuthenticationService:
             user.last_name = payload.last_name
         if payload.email is not None and payload.email != user.email:
             if await self.auth_users_repo.email_taken(session, payload.email, exclude_user_id=user.id):
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Email already registered")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("email_taken", "Email already registered")
+                )
             user.email = payload.email
             # Ownership of the new address is unproven until a verification flow
             # confirms it. Together with fail-closed OAuth email matching, this
@@ -380,7 +387,8 @@ class AuthenticationService:
             # A concurrent write to the same name (or email) won the unique index.
             await session.rollback()
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="This name or email is already taken"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("name_or_email_taken", "This name or email is already taken"),
             ) from exc
         # Email and username ride in the cached RBAC entry the token path answers from.
         await self.cache.invalidate_rbac(user.id)
@@ -408,16 +416,22 @@ class AuthenticationService:
         """
         if user.hashed_password:
             if not current_password:
-                raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is required")
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=Refusal("current_password_required", "Current password is required"),
+                )
             if not await self.hasher.verify(current_password, user.hashed_password):
-                raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Current password is incorrect")
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail=Refusal("current_password_incorrect", "Current password is incorrect"),
+                )
             return
         session_id = self._current_session(user)
         current = (
             None if session_id is None else await self.session_reader.get_user_session(session, user.id, session_id)
         )
         if current is None or current["status"] != "active" or datetime.now(UTC) - current["login_at"] > REAUTH_WINDOW:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=REAUTH_REQUIRED)
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=Refusal(REAUTH_REQUIRED, REAUTH_REQUIRED))
 
     async def set_password(
         self,
@@ -470,7 +484,10 @@ class AuthenticationService:
         if user.is_superuser:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Superuser accounts cannot be deleted here. Ask another administrator to remove it.",
+                detail=Refusal(
+                    "superuser_self_delete",
+                    "Superuser accounts cannot be deleted here. Ask another administrator to remove it.",
+                ),
             )
         await self._reauthenticate(session, user, current_password)
 

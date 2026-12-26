@@ -3,7 +3,8 @@
 import { useCallback, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { toRegistrationFormUpsert } from "@/lib/registration/form-upsert";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {
@@ -31,6 +32,8 @@ export interface RegistrationFormSection {
   retry: () => void;
   saving: boolean;
   save: () => void;
+  /** Why the last save failed, for the `SaveBar`. */
+  saveError: string | null;
   discard: () => void;
 }
 
@@ -49,6 +52,7 @@ export interface RegistrationFormSection {
  */
 export function useRegistrationFormSection(tournamentId: number): RegistrationFormSection {
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const t = useTranslations("adminTournament.registrationForm");
   const [patchState, setPatchState] = useState<Partial<AdminRegistrationFormUpsert>>({});
   const tournamentQuery = useHubTournamentQuery(tournamentId);
@@ -78,14 +82,15 @@ export function useRegistrationFormSection(tournamentId: number): RegistrationFo
   }, []);
 
   const mutation = useMutation({
+    // The save bar says it.
+    meta: { suppressErrorToast: true },
     mutationFn: (payload: AdminRegistrationFormUpsert) =>
       balancerAdminService.upsertRegistrationForm(tournamentId, payload),
     onSuccess: async (updated) => {
       queryClient.setQueryData(registrationFormQueryKey(tournamentId), updated);
       setPatchState({});
       notify.success(t("saved"));
-    },
-    onError: () => notify.error(t("saveError"))
+    }
   });
 
   const changed = Object.keys(patchState).length;
@@ -107,6 +112,10 @@ export function useRegistrationFormSection(tournamentId: number): RegistrationFo
     save: () => {
       if (value) mutation.mutate(value);
     },
-    discard: () => setPatchState({})
+    saveError: mutation.error ? describeError(mutation.error).message : null,
+    discard: () => {
+      setPatchState({});
+      mutation.reset();
+    }
   };
 }

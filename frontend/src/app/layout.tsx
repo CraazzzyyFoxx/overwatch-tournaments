@@ -40,7 +40,7 @@ import { cn } from "@/lib/utils";
 import AuthModal from "@/components/AuthModal";
 import AccountSettingsModal from "@/components/AccountSettingsModal";
 import LoginModalTrigger from "@/components/LoginModalTrigger";
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "@craazzzyyfoxx/admin-kit/ui/toaster";
 import { Suspense } from "react";
 import { resolveSiteMetadata } from "@/lib/site/metadata";
 import { resolveTenantWorkspace } from "@/lib/site/tenant-host";

@@ -19,7 +19,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import pickBanService from "@/services/pickBan.service";
 import type {
   PickBanConfigUpsertInput,
@@ -152,7 +152,11 @@ function TrialRoom({
   }
   const initial = useQuery<Snapshot>({
     queryKey: key,
-    queryFn: async () => ({ moves: [], trial: await preview([]), generation: 0 }),
+    // A refetch ("Refresh data" on a failure's toast asks for one) keeps the moves already made.
+    queryFn: async () => {
+      const { moves, generation } = client.getQueryData<Snapshot>(key) ?? { moves: [], generation: 0 };
+      return { moves, trial: await preview(moves), generation };
+    },
     staleTime: Infinity,
     gcTime: 0,
     retry: false
@@ -173,6 +177,13 @@ function TrialRoom({
         generation: typeof command === "string" ? generation + 1 : generation
       });
       return trial;
+    },
+    // A board move is toasted by the board's own mutation, which awaits this one; only the dialog's buttons speak here.
+    meta: { suppressErrorToast: true, errorTitle: t("moveFailed") },
+    onError: (error, { command }) => {
+      if (typeof command === "string" || command.type === "result") {
+        notify.apiError(error, { title: t("moveFailed") });
+      }
     }
   });
   if (initial.isError || maps.isError || heroes.isError) {
@@ -181,6 +192,7 @@ function TrialRoom({
         <PageStateCard
           state="error"
           title={t("failed")}
+          error={[initial.error, maps.error, heroes.error]}
           onAction={() => {
             if (initial.isError) void initial.refetch();
             if (maps.isError) void maps.refetch();
@@ -267,13 +279,7 @@ function TrialRoom({
       throw new Error("Trial moves do not need consent");
     }
   };
-  const answer = (command: Command) =>
-    replay.mutate(
-      { command, generation },
-      {
-        onError: (error) => notify.apiError(error, { title: t("moveFailed") })
-      }
-    );
+  const answer = (command: Command) => replay.mutate({ command, generation });
   const undo = (label: ReactNode) => (
     <Button
       variant="outline"

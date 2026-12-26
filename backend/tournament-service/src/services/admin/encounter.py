@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import enums
 from shared.core import http_status as status
-from shared.core.errors import ApiExc
+from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.bracket_roles import third_place_condition
 from shared.domain.encounter_naming import build_encounter_name
@@ -54,8 +54,9 @@ def _reject_completed_status(new_status: str | None) -> None:
     if new_status is not None and new_status.lower() == enums.EncounterStatus.COMPLETED.value:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                "use_result_endpoint: complete an encounter via POST /api/v1/admin/encounters/{encounter_id}/result"
+            detail=Refusal(
+                "use_result_endpoint",
+                "use_result_endpoint: complete an encounter via POST /api/v1/admin/encounters/{encounter_id}/result",
             ),
         )
 
@@ -84,10 +85,11 @@ def _reject_settled_result_edits(encounter: models.Encounter, update_data: dict)
         return
     raise HTTPException(
         status_code=status.HTTP_409_CONFLICT,
-        detail=(
+        detail=Refusal(
+            "use_reopen_endpoint",
             "use_reopen_endpoint: reopen the result via POST "
             "/api/v1/admin/encounters/{encounter_id}/result/reopen before changing a completed "
-            "encounter's status"
+            "encounter's status",
         ),
     )
 
@@ -143,16 +145,20 @@ def _reject_swapping_a_busy_encounter(encounter: models.Encounter) -> None:
     ):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
+            detail=Refusal(
+                "use_reopen_endpoint",
                 "use_reopen_endpoint: reopen the result via POST "
                 "/api/v1/admin/encounters/{encounter_id}/result/reopen before swapping a settled "
-                "encounter's team slots"
+                "encounter's team slots",
             ),
         )
     if encounter.started_at is not None and encounter.ended_at is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="encounter_in_progress: the encounter is live; end it before swapping its team slots",
+            detail=Refusal(
+                "encounter_in_progress",
+                "encounter_in_progress: the encounter is live; end it before swapping its team slots",
+            ),
         )
 
 
@@ -196,7 +202,7 @@ class AdminEncounterService:
         if stage_id is None and stage_item_id is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Encounter must be linked to a stage",
+                detail=Refusal("encounter_stage_required", "Encounter must be linked to a stage"),
             )
 
         if stage_item_id is not None:
@@ -211,14 +217,14 @@ class AdminEncounterService:
             if resolved_stage_item.stage.tournament_id != tournament_id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Stage item does not belong to this tournament",
+                    detail=Refusal("stage_item_mismatch", "Stage item does not belong to this tournament"),
                 )
             if stage_id is None:
                 stage_id = resolved_stage_item.stage_id
             elif stage_id != resolved_stage_item.stage_id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Stage item does not belong to the selected stage",
+                    detail=Refusal("stage_item_mismatch", "Stage item does not belong to the selected stage"),
                 )
 
         resolved_stage = await self.stage_repo.get_by(session, id=stage_id, tournament_id=tournament_id)
@@ -242,7 +248,7 @@ class AdminEncounterService:
         if team.tournament_id != tournament_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"{label} does not belong to this tournament",
+                detail=Refusal("team_wrong_tournament", f"{label} does not belong to this tournament"),
             )
         return team
 
@@ -273,7 +279,12 @@ class AdminEncounterService:
             if seat.slot > data.slot_count:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Slot {seat.slot} is outside this encounter's seats (1..{data.slot_count})",
+                    detail=Refusal(
+                        "encounter_slot_out_of_range",
+                        f"Slot {seat.slot} is outside this encounter's seats (1..{data.slot_count})",
+                        slot=seat.slot,
+                        slot_count=data.slot_count,
+                    ),
                 )
             if seat.team_id is not None:
                 await self._require_team_in_tournament(
@@ -476,7 +487,7 @@ class AdminEncounterService:
         if data.target_encounter_id == encounter_id and data.target_slot == data.slot:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Cannot swap a slot with itself",
+                detail=Refusal("swap_same_slot", "Cannot swap a slot with itself"),
             )
 
         # Ascending id order: two admins dragging the same pair in opposite
@@ -504,7 +515,7 @@ class AdminEncounterService:
         if target_stage != source_stage:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Target encounter does not belong to the same stage",
+                detail=Refusal("swap_other_stage", "Target encounter does not belong to the same stage"),
             )
         if source is not target and await session.scalar(
             select(models.BracketEncounter.encounter_id)
@@ -517,7 +528,7 @@ class AdminEncounterService:
             # Its two loser links define the card; moving one would make another card bronze.
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="A third-place match can only swap its own two seats",
+                detail=Refusal("third_place_swap", "A third-place match can only swap its own two seats"),
             )
 
         touched = [source] if source is target else [source, target]
@@ -527,7 +538,12 @@ class AdminEncounterService:
             if slot > encounter.slot_count:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"Slot {slot} is outside encounter {encounter.id}'s seats (1..{encounter.slot_count})",
+                    detail=Refusal(
+                        "encounter_slot_out_of_range",
+                        f"Slot {slot} is outside encounter {encounter.id}'s seats (1..{encounter.slot_count})",
+                        slot=slot,
+                        slot_count=encounter.slot_count,
+                    ),
                 )
 
         # Both reads before either write -- on an internal swap the two seats
@@ -570,7 +586,7 @@ class AdminEncounterService:
             if len(set(team_ids)) != len(team_ids):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="A team cannot occupy two seats of one encounter",
+                    detail=Refusal("team_seated_twice", "A team cannot occupy two seats of one encounter"),
                 )
 
         await self._move_slot_links(session, source, target, data)
@@ -662,7 +678,10 @@ class AdminEncounterService:
             or changes["map_id"] != read.match.map_entity_id
             or read.map.discipline != read.match.discipline
         ):
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="stats_match_map_binding_conflict")
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=Refusal("stats_match_map_binding_conflict", "stats_match_map_binding_conflict"),
+            )
         scopes = owner_scopes("match", (match_id,))
         source = "admin" if actor is not None else "system"
         participants = {participant.seat.id: participant for participant in read.participants}
@@ -671,7 +690,8 @@ class AdminEncounterService:
             participant = participants.get(fact["encounter_team_id"])
             if participant is None:
                 raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="match_participant_unknown"
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=Refusal("match_participant_unknown", "match_participant_unknown"),
                 )
             if fact["value"] != participant.team_facts.get("score"):
                 scores[participant.seat.id] = fact["value"]

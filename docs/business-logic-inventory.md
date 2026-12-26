@@ -376,7 +376,7 @@ Stage config: `max_rounds` (default 5), best-of (any), `pairing_mode` `score` | 
 
 - `member_required` — a registration has no workspace member;
 - `one_role_required` — a player does not have exactly one playable (ranked) role (no flex);
-- `duplicate_member` — one workspace member is registered twice;
+- `member_registered_twice` — one workspace member is registered twice;
 - `role_outside_shape` / `role_count_mismatch` — a role is not in the shape, or a role's head-count is not `T × shape[role]`;
 - `odd_team_count` / `too_few_players` — `T`, the teams per round, is odd or zero (a single team is odd);
 - `playoff_too_large` — `K` is greater than `T`.

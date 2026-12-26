@@ -11,9 +11,10 @@ import type {
   LogProcessingStats
 } from "@/types/admin.types";
 import type { Encounter } from "@/types/encounter.types";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { TournamentLogsTab } from "./TournamentLogsTab";
 import { ApiError } from "@/lib/api/error";
+import { DescribedErrors } from "@/test/described-errors";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -54,7 +55,7 @@ vi.mock("@/hooks/useRealtimeTopic", () => ({ useRealtimeTopic: () => {} }));
 vi.mock("@/lib/datetime/client", () => ({
   useFormatter: () => ({ dateTime: (value: Date) => value.toISOString() })
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -191,16 +192,18 @@ async function mount(tournamentId: number | null = 78, encounters: Encounter[] =
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
-        <Harness
-          render={() => (
-            <TournamentLogsTab
-              tournamentId={tournamentId}
-              workspaceId={1}
-              encounters={encounters}
-              canUploadLogs={false}
-            />
-          )}
-        />
+        <DescribedErrors>
+          <Harness
+            render={() => (
+              <TournamentLogsTab
+                tournamentId={tournamentId}
+                workspaceId={1}
+                encounters={encounters}
+                canUploadLogs={false}
+              />
+            )}
+          />
+        </DescribedErrors>
       </QueryClientProvider>
     );
   });
@@ -536,13 +539,13 @@ describe("TournamentLogsTab", () => {
     await click(button(document, "Attach and reprocess"));
     expect(button(document, "Attach and reprocess")?.disabled).toBe(true);
     expect(notify.success).not.toHaveBeenCalled();
-    const error = new Error("This game cannot be rebound");
-    await act(async () => { retry.reject(error); });
+    const refusal = [{ msg: "This game cannot be rebound", code: "conflict" }];
+    await act(async () => { retry.reject(new ApiError(409, refusal, undefined, { method: "POST" })); });
     await settle();
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     expect(document.body.textContent).toContain("Game 2 · Ilios · #907");
     expect(button(document, "Attach and reprocess")?.disabled).toBe(false);
-    expect(notify.apiError).toHaveBeenCalledWith(error);
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("This game cannot be rebound");
     expect(notify.success).not.toHaveBeenCalled();
   });
 
@@ -553,10 +556,10 @@ describe("TournamentLogsTab", () => {
     await click(menuItem("Attach to game…"));
     await click(document.querySelector('button[aria-label="Pick an encounter"]'));
     await click(commandItem("Home vs Away"));
-    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Could not load games");
+    expect(document.querySelector('[role="alert"]')?.textContent).toContain("Could not load the games to attach to");
     expect(button(document, "Attach and reprocess")?.disabled).toBe(true);
     getEncounter.mockResolvedValue({ ...PLAYOFF, games: [game(999, 1, "cancelled")] });
-    await click(button(document, "Reload games"));
+    await click(button(document.querySelector('[role="dialog"]')!, "Retry"));
     expect(document.body.textContent).toContain("No noncancelled games");
     expect(button(document, "Attach and reprocess")?.disabled).toBe(true);
     expect(retryLogRecord).not.toHaveBeenCalled();
@@ -892,12 +895,9 @@ describe("TournamentLogsTab", () => {
     const reads = getLogHistory.mock.calls.length;
     await click(button(document, "Bind and publish"));
 
-    expect(notify.error).toHaveBeenCalledWith(
-      expect.stringContaining("statistics changed"),
-      expect.objectContaining({ description: "changed" })
-    );
+    expect(document.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain("statistics changed");
+    expect(notify.error).not.toHaveBeenCalled();
     expect(notify.success).not.toHaveBeenCalled();
-    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     await settle();
     expect(getLogHistory.mock.calls.length).toBeGreaterThan(reads);
   });

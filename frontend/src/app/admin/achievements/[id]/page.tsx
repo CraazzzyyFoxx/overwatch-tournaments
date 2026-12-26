@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
@@ -25,6 +26,7 @@ const emptyOverrideDraft: RuleOverrideDraft = { userName: "", action: "grant", r
 
 export default function AchievementDetailPage() {
   const t = useTranslations("adminAchievements");
+  const describeError = useDescribeError();
   const params = useParams();
   const router = useRouter();
   const { canAccessPermission } = usePermissions();
@@ -39,7 +41,7 @@ export default function AchievementDetailPage() {
   const [overrideDialogOpen, setOverrideDialogOpen] = useState(false);
   const [overrideDraft, setOverrideDraft] = useState<RuleOverrideDraft>(emptyOverrideDraft);
 
-  const { rule, isLoading, isError, refetch, tournaments, overrides, refetchOverrides } =
+  const { rule, isLoading, isError, error, refetch, tournaments, overrides, refetchOverrides } =
     useAchievementDetailData({ workspaceId, ruleId });
 
   const form = useAchievementRuleForm(workspaceId, rule?.discipline ?? null);
@@ -81,7 +83,7 @@ export default function AchievementDetailPage() {
   }
 
   if (isError) {
-    return <PageStateCard state="error" headingLevel={1} onAction={() => refetch()} />;
+    return <PageStateCard state="error" headingLevel={1} error={error} onAction={() => refetch()} />;
   }
 
   if (!rule) {
@@ -120,9 +122,7 @@ export default function AchievementDetailPage() {
           onEditingChange={setEditingTree}
           onSave={(tree) => saveTreeMutation.mutate(tree)}
           isSaving={saveTreeMutation.isPending}
-          saveError={
-            saveTreeMutation.error instanceof Error ? saveTreeMutation.error.message : undefined
-          }
+          saveError={saveTreeMutation.error ? describeError(saveTreeMutation.error).message : undefined}
         />
 
         <AchievementUsersTable
@@ -155,7 +155,7 @@ export default function AchievementDetailPage() {
         onDraftChange={setOverrideDraft}
         onSubmit={(input) => overrideMutation.mutate(input)}
         isSaving={overrideMutation.isPending}
-        saveError={overrideMutation.error instanceof Error ? overrideMutation.error.message : undefined}
+        saveError={overrideMutation.error ? describeError(overrideMutation.error).message : undefined}
       />
 
       <AchievementFormDialog form={form} />

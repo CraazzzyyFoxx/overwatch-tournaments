@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { FlowNodeRead } from "@/types/flow.types";
 import type { Stage, StageNodeStatus, Tournament } from "@/types/tournament.types";
@@ -16,7 +16,7 @@ import type { Stage, StageNodeStatus, Tournament } from "@/types/tournament.type
 import { StageEditor } from "../StageEditor";
 
 vi.mock("@/lib/api/fetch", () => ({ apiFetch: vi.fn() }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 vi.mock("@/services/flow.service", () => ({
   default: {
     getAdmin: async () => ({
@@ -193,16 +193,17 @@ describe("the question for the next stage's time", () => {
   });
 
   it("closes, says why and refetches when another organizer was first", async () => {
-    setNodeSchedule.mockRejectedValue(
-      new ApiError(409, [{ code: "node_already_scheduled", msg: "The node already has a schedule or has started" }])
-    );
+    const refusal = new ApiError(409, [
+      { code: "node_already_scheduled", msg: "The node already has a schedule or has started" }
+    ]);
+    setNodeSchedule.mockRejectedValue(refusal);
     await startGroups([{ name: "Playoff", order: 1, status: "draft" }]);
 
     await typeTime("19:30");
     await click("Save", dialog()!);
 
     expect(dialog()).toBeNull();
-    expect(notify.error).toHaveBeenCalledExactlyOnceWith(en.errors.flow.node_already_scheduled);
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(refusal);
     expect(setNodeSchedule).toHaveBeenCalledOnce();
     expect(onChanged).toHaveBeenCalledOnce();
   });

@@ -4,6 +4,7 @@ import { useId, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
@@ -142,7 +143,7 @@ function TournamentSelect({ state }: Readonly<{ state: CastState }>) {
   });
 
   if (tournaments.isPending) return <Skeleton className="h-10 w-full" />;
-  if (tournaments.isLoadingError) return <ReadFailed onRetry={tournaments.refetch} />;
+  if (tournaments.isLoadingError) return <ReadFailed error={tournaments.error} onRetry={tournaments.refetch} />;
   if (tournaments.data?.length === 0) return <p className={HINT}>{t("noTournaments")}</p>;
   return (
     <Select
@@ -167,7 +168,7 @@ function TournamentSelect({ state }: Readonly<{ state: CastState }>) {
 function MatchList({ state, matches }: PickerProps) {
   const t = useTranslations("cast.panel.picker");
   const update = useCastUpdate(state.workspace_id);
-  if (matches.isError) return <ReadFailed onRetry={matches.refetch} />;
+  if (matches.isError) return <ReadFailed error={matches.error} onRetry={matches.refetch} />;
   if (!matches.isReady) return <Skeleton className="h-44 w-full" />;
 
   // What is on air is not next.
@@ -289,8 +290,9 @@ function NextMatch({ state, match }: Readonly<{ state: ReceivedCastState; match:
   );
 }
 
-function ReadFailed({ onRetry }: Readonly<{ onRetry: () => Promise<unknown> }>) {
+function ReadFailed({ error, onRetry }: Readonly<{ error: unknown; onRetry: () => Promise<unknown> }>) {
   const t = useTranslations("cast.panel");
+  useErrorShown(error);
   return (
     <div role="alert" className="flex items-center justify-between gap-3">
       <p className={HINT}>{t("picker.failed")}</p>

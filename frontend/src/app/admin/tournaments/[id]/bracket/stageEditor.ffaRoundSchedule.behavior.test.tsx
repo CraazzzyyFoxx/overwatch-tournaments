@@ -21,6 +21,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { zonedInputToUtc } from "@/lib/workspace/timezone";
 import type { EncounterUpdateInput } from "@/types/admin.types";
 import type { FfaLobby } from "@/types/ffa.types";
@@ -71,7 +72,7 @@ vi.mock("@/hooks/usePermissions", () => ({
 
 vi.mock("@/hooks/useMobile", () => ({ useIsMobile: () => false }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -294,6 +295,19 @@ describe("Stage editor round schedule on an FFA stage", () => {
     ]);
     // The public bracket and the lobby page read the lobbies, not the duel list.
     expect(invalidateWorkspace).toHaveBeenCalled();
+    expect(getFfaStage).toHaveBeenCalledTimes(2);
+  });
+
+  it("says why in the save bar when a lobby is refused, and reads again what the others took", async () => {
+    await mount([lobby(41, 100, null), lobby(42, 101, null)]);
+    updateEncounter.mockRejectedValueOnce(new Error("Lobby is closed"));
+
+    await type(scheduleRow("Lobbies").querySelector("input") as HTMLInputElement, "19:30");
+    const bar = () => container.querySelector('[role="region"][aria-label="Unsaved changes"]');
+    await click([...bar()!.querySelectorAll("button")].find((element) => element.textContent?.trim() === "Save changes"));
+
+    expect(bar()?.querySelector('[role="alert"]')?.textContent).toBe("Lobby is closed");
+    expect(notify.apiError).not.toHaveBeenCalled();
     expect(getFfaStage).toHaveBeenCalledTimes(2);
   });
 

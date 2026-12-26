@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { Registration } from "@/types/registration.types";
 import type { Tournament } from "@/types/tournament.types";
@@ -43,7 +43,7 @@ vi.mock("@/services/notification.service", () => ({
     checkDiscordDm: () => checkDiscordDm()
   }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 
 const CARD = en.registration.myCard;
 

@@ -38,6 +38,7 @@ from cashews import cache
 from shared import models
 from shared.core.errors import ApiExc, ApiHTTPException
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.auth_user import AuthUser
 from shared.repository.notification import (
     DEFAULT_PAGE_LIMIT,
@@ -302,7 +303,9 @@ async def update_preferences(
         }
         foreign = sorted(set(staff_workspaces) - staff)
         if foreign:
-            raise HTTPException(status_code=422, detail=f"Not staff in workspace(s): {foreign}")
+            raise HTTPException(
+                status_code=422, detail=Refusal("not_workspace_staff", f"Not staff in workspace(s): {foreign}")
+            )
         changes[STAFF_WORKSPACES_KEY] = {
             str(workspace_id): enabled for workspace_id, enabled in staff_workspaces.items()
         }

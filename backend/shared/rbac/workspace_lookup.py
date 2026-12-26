@@ -29,6 +29,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.auth_user import AuthUser
 from shared.repository import TournamentRepository
 
@@ -89,7 +90,11 @@ async def require_workspace_permission(
     if not current_user.has_workspace_permission(workspace_id, resource, action):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Permission denied for workspace {workspace_id}: {resource}.{action} required",
+            detail=Refusal(
+                "permission_required",
+                f"Permission denied for workspace {workspace_id}: {resource}.{action} required",
+                permission=f"{resource}.{action}",
+            ),
         )
     return current_user
 

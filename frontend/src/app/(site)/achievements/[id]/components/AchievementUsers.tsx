@@ -10,6 +10,7 @@ import { Achievement } from "@/types/achievement.types";
 import achievementsService from "@/services/achievements.service";
 import PlayerName from "@/components/PlayerName";
 import TeamName from "@/components/TeamName";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { DataPagination } from "@craazzzyyfoxx/admin-kit/ui/data-pagination";
 import { CardSurface } from "@/components/profile/atoms";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -29,11 +30,12 @@ const AchievementUsers = ({ achievement, scope }: { achievement: Achievement; sc
   const t = useTranslations();
   const [page, setPage] = useState(1);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: achievementQueryKeys.users(achievement.id, scope, page),
     queryFn: () => achievementsService.getUsers(achievement.id, page, PER_PAGE, scope),
     placeholderData: keepPreviousData
   });
+  useErrorShown(error);
 
   const earners = data?.results ?? [];
   const total = data?.total ?? 0;

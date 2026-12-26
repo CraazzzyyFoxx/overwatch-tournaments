@@ -168,7 +168,8 @@ const HeroLeaderboardContent = ({ scope, initial }: Readonly<{ scope: StatsScope
       {heroSelection.status === "error" ? (
         <PageStateCard
           state="error"
-          description={t("users.heroesCompare.invalidHero.checkFailed")}
+          title={t("users.heroesCompare.invalidHero.checkFailed")}
+          error={heroSelection.error}
           onAction={heroSelection.refetch}
           actionLabel={t("common.retry")}
         />

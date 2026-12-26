@@ -28,8 +28,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import {
   getSocialProviderConfig,
   SOCIAL_PROVIDER_ORDER,
@@ -81,6 +80,11 @@ function VisibilitySwitches({
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
+    meta: {
+      errorTitle: t("visibilityFailed", { username: account.username }),
+      errorRow: ({ workspace_id }: { workspace_id: number | null }) => `${account.id}:${workspace_id ?? "public"}`,
+      retrySafe: true
+    },
     mutationFn: (vars: { workspace_id: number | null; visible: boolean }) =>
       adminService.setSocialAccountVisibility(userId, account.id, vars),
     onSuccess: (user) => {
@@ -146,6 +150,7 @@ function AccountRow({
   const invalidate = () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.users() });
 
   const updateMutation = useMutation({
+    meta: { errorTitle: t("updateFailed", { username: account.username }), errorRow: () => account.id },
     mutationFn: (username: string) => adminService.updateSocialAccount(userId, account.id, { username }),
     onSuccess: (user) => {
       invalidate();
@@ -154,6 +159,7 @@ function AccountRow({
     }
   });
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteFailed", { username: account.username }), errorRow: () => account.id },
     mutationFn: () => adminService.deleteSocialAccount(userId, account.id),
     onSuccess: (user) => {
       invalidate();
@@ -162,6 +168,7 @@ function AccountRow({
     }
   });
   const primaryMutation = useMutation({
+    meta: { errorTitle: t("primaryFailed", { username: account.username }), errorRow: () => account.id },
     mutationFn: () => adminService.setSocialAccountPrimary(userId, account.id),
     onSuccess: (user) => {
       invalidate();
@@ -169,13 +176,12 @@ function AccountRow({
     }
   });
   const verifyMutation = useMutation({
+    meta: { errorTitle: t("verifyFailed", { username: account.username }) },
     mutationFn: () => adminService.verifySocialAccount(userId, account.id),
     onSuccess: (user) => {
       invalidate();
       onUserUpdated(user);
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: t("verifyFailed", { username: account.username }) })
+    }
   });
 
   if (editing) {
@@ -298,6 +304,7 @@ function AccountRow({
 function AddAccount({ userId, onUserUpdated }: Readonly<{ userId: number; onUserUpdated: (user: User) => void }>) {
   const t = useTranslations("adminPeople.social");
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const inputId = useId();
   const [provider, setProvider] = useState<SocialProvider>(SOCIAL_PROVIDER_ORDER[0]);
   const [handle, setHandle] = useState("");
@@ -313,7 +320,7 @@ function AddAccount({ userId, onUserUpdated }: Readonly<{ userId: number; onUser
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.users() });
       onUserUpdated(user);
     },
-    onError: (error) => setRefusal(getApiErrorMessage(error, t("addError")))
+    onError: (error) => setRefusal(describeError(error).message)
   });
   const value = handle.trim();
 

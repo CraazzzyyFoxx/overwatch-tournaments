@@ -105,7 +105,7 @@ export function ConditionTreeCard({
           <ConditionFlowViewer value={conditionTree} readOnly discipline={discipline} />
         ) : metadata.isError ? (
           // Whether this game has conditions is unknown, and an empty tree would have to ask the registry.
-          <LoadErrorNote onRetry={() => void metadata.refetch()} />
+          <LoadErrorNote error={metadata.error} onRetry={() => void metadata.refetch()} />
         ) : null}
       </div>
     </SettingGroup>

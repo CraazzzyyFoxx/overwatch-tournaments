@@ -36,7 +36,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { IconTooltip } from "@craazzzyyfoxx/admin-kit/ui/icon-tooltip";
 import { useNodeCapture } from "@/hooks/useNodeCapture";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { slotCodeOrder } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type { CustomGame, CustomGameLobby, CustomGameMatch } from "@/services/custom-game.service";

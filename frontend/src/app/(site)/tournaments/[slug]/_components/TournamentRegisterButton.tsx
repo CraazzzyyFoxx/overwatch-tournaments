@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Clock, LogIn, UserPlus, XCircle } from "lucide-react";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
@@ -57,6 +57,7 @@ export default function TournamentRegisterButton({
   const openAuthModal = useAuthModalStore((state) => state.open);
   const isAuthenticated = authStatus === "authenticated" && user !== null;
   const [showModal, setShowModal] = useState(false);
+  const submitting = useIsMutating({ mutationKey: tournamentQueryKeys.registrationSubmit(tournamentId) }) > 0;
   const viewerNode = useViewerRegistrationNode(tournament);
   const registrationNode =
     cardNodeId === undefined
@@ -238,7 +239,7 @@ export default function TournamentRegisterButton({
           ? t("registration.button.registerFor", { node: registrationNode?.name ?? "" })
           : t("registration.button.register")}
       </Button>
-      <Dialog open={showModal} onOpenChange={setShowModal}>
+      <Dialog open={showModal} onOpenChange={(next) => setShowModal(next || submitting)}>
         <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-2xl lg:max-w-3xl">
           <DialogTitle className="sr-only">
             {tournamentName

@@ -20,9 +20,9 @@ import { PhaseStrip, type PhaseState } from "@/components/kit/PhaseStrip";
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
 import { useInSettingsPreview } from "@/components/kit/SettingsContinuation";
 import { SettingGroup, SettingRow, SettingsGrid, invalidProps } from "@/components/kit/SettingRow";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { PLATFORM_ZONE } from "@/lib/site/host";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import workspaceService from "@/services/workspace.service";
 import type { Workspace } from "@/types/workspace.types";
 import { customDomainIssue } from "./fields";
@@ -65,6 +65,7 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
   const settings = useWorkspaceSettingsForm(workspaceId, "domain");
   const { patch, invalidate, workspace, errors, reveal } = settings;
   const issueText = useFieldIssueText();
+  const describeError = useDescribeError();
   // As the next page's ghost this section only shows; it must not poll DNS
   // and toast a verification on a page that is about something else.
   const inPreview = useInSettingsPreview();
@@ -100,12 +101,13 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
   };
 
   const setDomainMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (value: string) => workspaceService.setCustomDomain(workspaceId as number, value),
     onSuccess: (updated) => {
       applyDomain(updated);
       notify.success(t("saved"));
     },
-    onError: (error) => setDomainRefusal(getApiErrorMessage(error, t("saveError")))
+    onError: (error) => setDomainRefusal(describeError(error).message)
   });
 
   const draftIssue = customDomainIssue(draftDomain);
@@ -117,6 +119,7 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
   };
 
   const verifyMutation = useMutation({
+    meta: { errorTitle: t("verifyError") },
     mutationFn: () => workspaceService.verifyCustomDomain(workspaceId as number),
     onSuccess: (updated) => {
       applyDomain(updated);
@@ -125,21 +128,17 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
       } else {
         notify.warning(t("pendingWarning"));
       }
-    },
-    onError: (error) =>
-      notify.apiError(error, {
-        title: t("pendingWarning")
-      })
+    }
   });
 
   const clearMutation = useMutation({
+    meta: { errorTitle: t("removeError") },
     mutationFn: () => workspaceService.clearCustomDomain(workspaceId as number),
     onSuccess: (updated) => {
       applyDomain(updated);
       setRemoveOpen(false);
       notify.success(t("removed"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("removeError") })
+    }
   });
 
   // While a domain is pending we re-check DNS quietly on an interval (no toast
@@ -149,6 +148,8 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
   const poll = useQuery({
     queryKey: adminQueryKeys.workspaceDomainVerify(workspaceId, domain.domain),
     queryFn: () => workspaceService.verifyCustomDomain(workspaceId as number),
+    // A record that is not in DNS yet is a refusal, and the expected answer here.
+    meta: { suppressErrorToast: true },
     enabled: pending && !inPreview,
     refetchInterval: pending ? VERIFY_POLL_MS : false,
     refetchOnWindowFocus: false,
@@ -165,6 +166,7 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     applyDomain(poll.data);
     notify.success(t("verified"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per verification, not per render
   }, [polledVerifiedAt]);
 
   const copy = async (value: string) => {

@@ -26,7 +26,7 @@ import {
   WorkspaceVerificationControl
 } from "@/components/admin/workspace-verification";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { DEFAULT_WORKSPACE_TIMEZONE, getUtcOffsetLabel } from "@/lib/workspace/timezone";
 import workspaceService from "@/services/workspace.service";
 import type { AchievementEvalMode } from "@/types/workspace.types";
@@ -136,21 +136,21 @@ export function GeneralSection({ workspaceId }: Readonly<{ workspaceId: number |
   const { patch, invalidate, errors, reveal } = settings;
 
   const uploadIcon = useMutation({
+    meta: { errorTitle: t("uploadIconError") },
     mutationFn: (file: File) => workspaceService.uploadIcon(workspaceId as number, file),
     onSuccess: () => {
       invalidate();
       notify.success(t("iconUpdated"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("uploadIconError") })
+    }
   });
 
   const deleteIcon = useMutation({
+    meta: { errorTitle: t("removeIconError") },
     mutationFn: () => workspaceService.deleteIcon(workspaceId as number),
     onSuccess: () => {
       invalidate();
       notify.success(t("iconRemoved"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("removeIconError") })
+    }
   });
 
   return (

@@ -9,6 +9,7 @@ from shared import models
 from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain.encounter_naming import build_encounter_name_from_ids
 from shared.domain.flow.config import FilterNodeConfig, parse_node_config
 from src.domain.admin.best_of import best_of_config, resolve_best_of
@@ -166,9 +167,11 @@ class StageBracketMixin(StageServiceBase):
         if duplicates:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=(
+                detail=Refusal(
+                    "teams_seeded_twice",
                     f"Teams {', '.join(map(str, duplicates))} are seeded more than once in this stage. "
-                    "Fix the bracket inputs."
+                    "Fix the bracket inputs.",
+                    count=len(duplicates),
                 ),
             )
         if stage.bracket_template is None:
@@ -179,9 +182,14 @@ class StageBracketMixin(StageServiceBase):
         if (len(upper_ids), len(lower_ids)) != (template.upper_seeds, template.lower_seeds):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=(
+                detail=Refusal(
+                    "custom_bracket_seed_mismatch",
                     f"Custom bracket expects {template.upper_seeds}+{template.lower_seeds} seeds, stage has "
-                    f"{len(upper_ids)}+{len(lower_ids)}. Edit or reset the custom bracket."
+                    f"{len(upper_ids)}+{len(lower_ids)}. Edit or reset the custom bracket.",
+                    expected_upper=template.upper_seeds,
+                    expected_lower=template.lower_seeds,
+                    upper=len(upper_ids),
+                    lower=len(lower_ids),
                 ),
             )
         return _resolve_seeds(
@@ -193,7 +201,10 @@ class StageBracketMixin(StageServiceBase):
         if stage.stage_type not in BRACKET_STAGE_TYPES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Only single/double elimination stages have a bracket layout",
+                detail=Refusal(
+                    "bracket_layout_requires_elimination",
+                    "Only single/double elimination stages have a bracket layout",
+                ),
             )
 
     async def get_bracket_template(self, session: AsyncSession, stage_id: int) -> dict:

@@ -23,6 +23,7 @@ from faststream.rabbit.annotations import RabbitMessage
 
 from shared import quota
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.jobs import JobConflict
 from src.core import db
 from src.core.jobs import (
@@ -59,19 +60,25 @@ async def _require_actor(
         if not getattr(user, "is_superuser", False):
             raise HTTPException(
                 status_code=403,
-                detail="Training ML models is restricted to superusers.",
+                detail=Refusal("superuser_required", "Training ML models is restricted to superusers."),
             )
         return
     if workspace_id is not None:
         if not user.has_workspace_permission(workspace_id, "analytics", "update"):
             raise HTTPException(
                 status_code=403,
-                detail="analytics.update permission required for this workspace.",
+                detail=Refusal(
+                    "permission_required",
+                    "analytics.update permission required for this workspace.",
+                    permission="analytics.update",
+                ),
             )
     elif not user.has_permission("analytics", "update"):
         raise HTTPException(
             status_code=403,
-            detail="analytics.update permission required.",
+            detail=Refusal(
+                "permission_required", "analytics.update permission required.", permission="analytics.update"
+            ),
         )
 
 
@@ -119,7 +126,7 @@ def register(broker: Any, logger: Any) -> None:
                 requested_by_user_id=int(user.id),
             )
         except JobConflict as exc:
-            raise HTTPException(status_code=409, detail=str(exc))
+            raise HTTPException(status_code=409, detail=Refusal("analytics_job_running", str(exc)))
 
     @broker.subscriber("rpc.analytics.create_job")
     async def _create_job(data: dict, msg: RabbitMessage) -> dict:

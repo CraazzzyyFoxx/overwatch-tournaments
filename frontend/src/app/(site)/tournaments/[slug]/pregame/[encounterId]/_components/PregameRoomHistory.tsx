@@ -5,6 +5,7 @@ import { History } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
@@ -160,6 +161,7 @@ export function PregameRoomHistory({
     queryFn: () => adminService.getPregameRoomHistory(encounterId),
     enabled: open
   });
+  useErrorShown(history.error);
   const entries = history.data?.entries;
 
   // The two origins share no id space and no vocabulary; prefixing keeps a

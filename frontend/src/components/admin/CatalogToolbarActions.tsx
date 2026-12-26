@@ -5,7 +5,7 @@
  *
  * All three pages are the same shape — sync-from-game + create commands over
  * the table and a dialog that doubles as create and edit — so the commands and
- * the two dialog helpers live here instead of being copy-pasted three times.
+ * the dialog helper live here instead of being copy-pasted three times.
  */
 
 import { Plus } from "lucide-react";
@@ -48,30 +48,6 @@ export function useCatalogCommands({
     },
     { id: "create", label: createLabel, icon: Plus, onSelect: onCreate, primary: true, hidden: !canSync }
   ];
-}
-
-/**
- * Secondary error text for a create/edit dialog: picks the mutation actually in
- * play, names the object and says what to do. `EntityFormDialog` already renders
- * the "Could not save your changes." lead, so this must not repeat it — and a
- * raw API message is never the whole message, only parenthesised detail.
- */
-export function entityFormError(
-  entity: string,
-  isEditing: boolean,
-  updateError: unknown,
-  createError: unknown,
-  t: (key: "formError", values: { entity: string }) => string
-): string | undefined {
-  const error = isEditing ? updateError : createError;
-  if (!error) {
-    return undefined;
-  }
-
-  const advice = t("formError", { entity });
-  const detail = error instanceof Error ? error.message.trim() : "";
-
-  return detail ? `${advice} (${detail})` : advice;
 }
 
 /**

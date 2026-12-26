@@ -13,6 +13,7 @@ import { useScopedSettingsForm } from "@/components/kit/useScopedSettingsForm";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { hasTeamIntake } from "@/lib/tournament/flow-nodes";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
+import { WordedError } from "@/lib/worded-error";
 import adminService from "@/services/admin.service";
 import { NumberInput } from "@/components/ui/number-input";
 import { PageStateCard } from "@/components/ui/page-state-card";
@@ -80,7 +81,7 @@ function RosterForm({
     countChanges: (payload, _form, base) => teamFormatsEqual(payload, base) ? 0 : 1,
     submit: payload => {
       if (!metadata.data || teamFormatErrors(payload, metadata.data).length || disabled || tournament.roster_locked_by_draft) {
-        return Promise.reject(new Error(formatT("invalidFormat")));
+        return Promise.reject(new WordedError(formatT("invalidFormat")));
       }
       return adminService.updateTournamentTeamFormat(owner.id, owner.workspaceId, payload);
     },
@@ -105,7 +106,7 @@ function RosterForm({
   return (
     <>
       {formatQuery.isError || metadata.isError ? (
-        <PageStateCard state="error" title={formatT("loadError")} onAction={() => { void formatQuery.refetch(); void metadata.refetch(); }} />
+        <PageStateCard state="error" title={formatT("loadError")} error={[formatQuery.error, metadata.error]} onAction={() => { void formatQuery.refetch(); void metadata.refetch(); }} />
       ) : form && metadata.data ? (
         <TeamFormatEditor value={form} ontology={metadata.data} presets={metadata.data.team_format_presets.map(teamFormatPayload)}
           locked={tournament.roster_locked_by_draft === true} disabled={disabled || saving} showSubstitutes={hasBench} onChange={patch} />
@@ -146,7 +147,8 @@ function RosterForm({
                 .filter(Boolean)
                 .join(" · ")
         }
-        error={error ?? bench.error}
+        // Two writes, each refused for its own reason; the same one is said once.
+        error={[...new Set([error, bench.error].filter(Boolean))].join("\n") || null}
         saving={saving || bench.saving}
         onDiscard={() => {
           discard();

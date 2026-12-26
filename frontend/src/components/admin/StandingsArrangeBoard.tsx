@@ -11,7 +11,7 @@ import { SortableGrip, SortableRows, useSortableRow } from "@/components/kit/Sor
 import TeamName from "@/components/TeamName";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import type { Stage, Standings } from "@/types/tournament.types";
@@ -142,7 +142,8 @@ function ArrangeCard({
   const current = order.flatMap((teamId) => rowById.get(teamId) ?? []);
 
   const mutation = useMutation({
-    meta: { suppressErrorToast: true },
+    // The whole set of pins is replaced, so sending it again is safe.
+    meta: { errorTitle: t("saveError") },
     mutationFn: (next: Draft & { message: string }) => {
       const pinnedIds = new Set(next.pinned);
       return adminService.setStandingPins(table.stageId, {
@@ -157,10 +158,7 @@ function ArrangeCard({
       onChanged();
       notify.success(variables.message);
     },
-    onError: (error) => {
-      setDraft(null);
-      notify.apiError(error);
-    }
+    onError: () => setDraft(null)
   });
 
   const commit = (next: Draft, message: string) => {

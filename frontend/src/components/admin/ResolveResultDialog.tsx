@@ -25,7 +25,7 @@ import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { EncounterReportsRow, EncounterSetResultInput } from "@/types/admin.types";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -90,16 +90,17 @@ export function ResolveResultDialog({
   });
 
   const resolveMutation = useMutation({
+    meta: { errorTitle: t("confirmError") },
     mutationFn: (payload: EncounterSetResultInput) => adminService.setEncounterResult(row!.id, payload),
     onSuccess: () => {
       notify.success(t("confirmed"));
       onOpenChange(false);
       onResolved?.();
-    },
-    onError: (error: unknown) => notify.apiError(error, { title: t("confirmError") })
+    }
   });
 
   const reopenMutation = useMutation({
+    meta: { errorTitle: t("reopenError") },
     mutationFn: () => adminService.reopenEncounterResult(row!.id, reopenReason.trim()),
     onSuccess: () => {
       notify.success(t("reopened"));
@@ -107,8 +108,7 @@ export function ResolveResultDialog({
       setReopenOpen(false);
       onOpenChange(false);
       onResolved?.();
-    },
-    onError: (error: unknown) => notify.apiError(error, { title: t("reopenError") })
+    }
   });
 
   if (!row) return null;
@@ -206,7 +206,11 @@ export function ResolveResultDialog({
                 {auditQuery.isPending ? (
                   <Skeleton className="h-4 w-full" />
                 ) : auditQuery.isError ? (
-                  <PageStateCard state="error" onAction={() => void auditQuery.refetch()} />
+                  <PageStateCard
+                    state="error"
+                    error={auditQuery.error}
+                    onAction={() => void auditQuery.refetch()}
+                  />
                 ) : auditQuery.data.length === 0 ? (
                   // Encounters that predate the audit trail have nothing to
                   // show; saying so beats an empty box that reads as a failure.

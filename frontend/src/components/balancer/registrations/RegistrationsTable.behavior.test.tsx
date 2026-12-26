@@ -9,7 +9,7 @@ import { AuditTrailProvider } from "@/components/kit/AuditTrailSheet";
 import { en as kitMessages } from "@craazzzyyfoxx/admin-kit/messages";
 import en from "@/i18n/messages/en.json";
 import type { AdminRegistration } from "@/types/balancer-admin.types";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import RegistrationsTable from "./RegistrationsTable";
 
 declare global {
@@ -105,7 +105,7 @@ vi.mock("@/stores/workspace.store", () => ({
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ canAccessPermission: () => true })
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 

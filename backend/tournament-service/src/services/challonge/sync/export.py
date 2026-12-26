@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import enums
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.services.challonge_refs import resolve_encounter_challonge
 from shared.services.encounter.participants import active_teams
 from src.clients.challonge import challonge_client
@@ -111,7 +112,9 @@ class ExportMixin:
 
             sources = await self.mapping.discover_sources(session, tournament)
             if not sources:
-                raise HTTPException(status_code=422, detail="Tournament has no Challonge source")
+                raise HTTPException(
+                    status_code=422, detail=Refusal("challonge_not_linked", "Tournament has no Challonge source")
+                )
 
             stats = {"job_id": job_id, "matches_pushed": 0, "errors": 0, "skipped": 0}
             source_ids = [source.source_id for source in sources if source.source_id is not None]

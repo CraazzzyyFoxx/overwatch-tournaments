@@ -27,9 +27,9 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useFlowPath } from "@/hooks/useFlowPath";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { ApiError } from "@/lib/api/error";
 import { nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
@@ -104,7 +104,6 @@ export function FlowNodeControls({
 }>) {
   const t = useTranslations("common.flowNode");
   const queryClient = useQueryClient();
-  const flowMessage = useFlowErrorMessage();
   const flowPath = useFlowPath(tournament.id);
   const [moving, setMoving] = useState<number | null>(null);
   const [asking, setAsking] = useState<{ node: TournamentFlowNode; target: FlowNodeStatus; move: Move } | null>(null);
@@ -118,14 +117,21 @@ export function FlowNodeControls({
       setAsking(null);
     },
     onSuccess: () => invalidateTournamentWorkspace(queryClient, tournament.id),
-    onError: (error, { nodeId, status }) => {
-      const known = flowMessage(error);
-      // A refusal names one blocked step; the plan lists every move it waits on, in order.
-      if (known) notify.error(known, { description: flowPath.prerequisites(nodeId, status) ?? undefined });
-      else notify.apiError(error, { title: t("error") });
+    // Toasted here: the global toast cannot list the moves to make first.
+    meta: {
+      suppressErrorToast: true,
+      errorTitle: t("error"),
+      errorRow: ({ nodeId }: { nodeId: number }) => nodeId
     },
-    // Toasted above, with this control's title; the global toast would say it twice.
-    meta: { suppressErrorToast: true }
+    onError: (error, { nodeId, status }) => {
+      // A refusal names one blocked step; the plan lists every move it waits on, in order.
+      const refused = error instanceof ApiError && error.status === 409;
+      notify.apiError(error, {
+        title: t("error"),
+        row: nodeId,
+        description: (refused && flowPath.prerequisites(nodeId, status)) || undefined
+      });
+    }
   });
 
   const nodes = (

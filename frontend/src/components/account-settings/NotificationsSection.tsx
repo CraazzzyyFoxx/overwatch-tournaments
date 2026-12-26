@@ -11,7 +11,6 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
 import notificationService from "@/services/notification.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
@@ -100,7 +99,7 @@ export default function NotificationsSection() {
     // Read again rather than taken from the answer: the offer after a star writes the same row, and the later answer
     // may be the older one. Returned, so the switches stay locked until the new state is on screen.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: notificationQueryKeys.preferences() }),
-    onError: (error) => notify.apiError(error)
+    meta: { errorTitle: t("notifications.saveFailed"), retrySafe: true }
   });
 
   if (preferencesQuery.isError) {
@@ -108,6 +107,7 @@ export default function NotificationsSection() {
       <PageStateCard
         state="error"
         title={t("notifications.loadError")}
+        error={preferencesQuery.error}
         onAction={() => void preferencesQuery.refetch()}
       />
     );

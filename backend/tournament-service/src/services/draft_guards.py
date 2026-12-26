@@ -10,7 +10,7 @@ from sqlalchemy.sql.elements import ColumnElement
 
 from shared.core import http_status as status
 from shared.core.enums import DraftStatus
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.models.draft import DraftSession
 
 if TYPE_CHECKING:
@@ -92,8 +92,9 @@ async def assert_no_active_draft_session(session: AsyncSession, tournament_id: i
     if active_status is not None:
         raise BaseAPIException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
+            detail=Refusal(
+                "draft_session_active",
                 f"Cannot change {change} while a draft session is active "
-                f"(status: {active_status}). Cancel or complete the draft first."
+                f"(status: {active_status}). Cancel or complete the draft first.",
             ),
         )

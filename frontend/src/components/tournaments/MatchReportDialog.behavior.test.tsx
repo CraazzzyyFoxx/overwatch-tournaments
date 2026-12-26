@@ -2,8 +2,10 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { WordedError } from "@/lib/worded-error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -48,8 +50,9 @@ vi.mock("@/services/catalog.service", () => ({
   default: { list: () => Promise.resolve({ results: [] }) }
 }));
 
-vi.mock("@/lib/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
 }));
 
 /** The two live seats, slot 1 Alpha and slot 2 Bravo, standing `one` – `two`. */
@@ -118,7 +121,10 @@ function form(overrides: Partial<MatchReportForm> = {}): MatchReportForm {
 async function mount(node: ReactNode) {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
   const root = createRoot(container);
   await act(async () => {
     root.render(
@@ -644,9 +650,9 @@ describe("MatchReportDialog series validation", () => {
     await act(async () => {
       submitButton()?.click();
     });
-    expect(notify.apiError).toHaveBeenCalledWith(
-      expect.any(ApiError),
-      expect.objectContaining({ description: messages.matchReport.errors.stale_state })
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
+      new WordedError(messages.matchReport.errors.stale_state),
+      { title: messages.matchReport.submitErrorMessage }
     );
   });
 });

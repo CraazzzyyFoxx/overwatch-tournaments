@@ -7,53 +7,36 @@ import {
   QueryClient,
   QueryClientProvider
 } from "@tanstack/react-query";
-import { AdminKitProvider, type ErrorDescription } from "@craazzzyyfoxx/admin-kit/provider";
+import { mutationFailures, queryFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { nextAdapter } from "@craazzzyyfoxx/admin-kit/next";
+import { AdminKitProvider } from "@craazzzyyfoxx/admin-kit/provider";
 import React from "react";
 
 import AuthBootstrap from "@/components/auth/AuthBootstrap";
 import WorkspaceBootstrap from "@/components/workspace/WorkspaceBootstrap";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
-import { ApiError, getApiErrorMessage, isDivisionGridRequired, isNotFoundError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
-
-/** The translated message of a known flow refusal; set by `Providers`, which sits under the intl provider. */
-const flowMessageRef: { current: ((error: unknown) => string | null) | null } = { current: null };
-
-/** A known flow refusal reads translated and actionable; any other error as the API reports it. */
-function toastError(error: unknown) {
-  const known = flowMessageRef.current?.(error);
-  if (known) notify.error(known);
-  else notify.apiError(error);
-}
-
-/** What the kit's tables and dialogs show for a failed request. */
-function describeError(error: unknown): ErrorDescription {
-  return { message: getApiErrorMessage(error), status: error instanceof ApiError ? error.status : undefined };
-}
+import { useErrorDescriber } from "@/hooks/useErrorDescriber";
+import { ApiError, isDivisionGridRequired, isNotFoundError } from "@/lib/api/error";
+import { useAuthModalStore } from "@/stores/auth-modal.store";
 
 export function makeQueryClient() {
   return new QueryClient({
-    // Surface API errors as toasts by default. Opt out per-call with
-    // `meta: { suppressErrorToast: true }` (e.g. when a component shows its own UI).
-    queryCache: new QueryCache({
-      onError: (error, query) => {
-        if (query.meta?.suppressErrorToast) return;
-        if (query.meta?.rendersGridRefusal && isDivisionGridRequired(error)) return;
-        if (query.meta?.quietNotFound && isNotFoundError(error)) return;
-        // 401s are owned by the token-refresh / login flow — don't spam logged-out users.
-        if (error instanceof ApiError && error.status === 401) return;
-        // Only the initial load (no cached data) — avoids spamming on background refetches.
-        if (query.state.data === undefined) toastError(error);
-      }
-    }),
-    mutationCache: new MutationCache({
-      onError: (error, _variables, _context, mutation) => {
-        if (mutation.options.meta?.suppressErrorToast) return;
-        toastError(error);
-      }
-    }),
+    // One failure is said once. A read that failed is the screen's to say; the kit toasts it only when nobody passed its
+    // `error` to a `PageStateCard`, a `LoadErrorNote` or a table. A failed mutation is a toast under its
+    // `meta.errorTitle`, or none (`suppressErrorToast`) when its form or dialog says it.
+    queryCache: new QueryCache(
+      queryFailures(
+        (error, query) =>
+          (query.meta?.rendersGridRefusal === true && isDivisionGridRequired(error)) ||
+          (query.meta?.quietNotFound === true && isNotFoundError(error)) ||
+          // 401s are owned by the token-refresh / login flow — don't spam logged-out users.
+          (error instanceof ApiError && error.status === 401)
+      )
+    ),
+    mutationCache: new MutationCache(mutationFailures),
     defaultOptions: {
+      // By default a write made offline waits without a word and goes out by itself when the network is back, minutes
+      // later. It fails at once instead, and the toast says there is no connection.
+      mutations: { networkMode: "always" },
       queries: {
         staleTime: 60 * 1000,
         refetchOnWindowFocus: true,
@@ -86,14 +69,16 @@ function getQueryClient() {
 
 export function Providers({ children }: Readonly<{ children: React.ReactNode }>) {
   const queryClient = getQueryClient();
-  const flowMessage = useFlowErrorMessage();
-  React.useEffect(() => {
-    flowMessageRef.current = flowMessage;
-  }, [flowMessage]);
+  const describeError = useErrorDescriber();
+  const openSignIn = useAuthModalStore((state) => state.open);
+  const signIn = React.useCallback(
+    () => openSignIn(window.location.pathname + window.location.search),
+    [openSignIn]
+  );
 
   return (
     <QueryClientProvider client={queryClient}>
-      <AdminKitProvider adapter={nextAdapter} describeError={describeError}>
+      <AdminKitProvider adapter={nextAdapter} describeError={describeError} onSignIn={signIn}>
         <AuthBootstrap />
         <WorkspaceBootstrap />
         {children}

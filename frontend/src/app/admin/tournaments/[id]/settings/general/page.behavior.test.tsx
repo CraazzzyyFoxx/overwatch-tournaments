@@ -63,7 +63,7 @@ vi.mock("@/hooks/usePermissions", () => ({
 // its own permission, and mounting it here would only add a count query.
 vi.mock("@/components/kit/AuditTrailSheet", () => ({ AuditTrailButton: () => null }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), info: vi.fn(), apiError: vi.fn() }
 }));
 

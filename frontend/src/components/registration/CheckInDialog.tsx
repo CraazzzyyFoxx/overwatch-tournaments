@@ -53,6 +53,8 @@ export function useCheckIn(
   const open = nodeId !== null && openFor === nodeId;
   const setOpen = useCallback((next: boolean) => setOpenFor(next ? nodeId : null), [nodeId]);
   const mutation = useMutation({
+    // Said in the check-in dialog.
+    meta: { suppressErrorToast: true },
     mutationFn: () => registrationService.checkInMyRegistration(tournament.id, nodeId!),
     onSuccess: (updated) => {
       setOpen(false);

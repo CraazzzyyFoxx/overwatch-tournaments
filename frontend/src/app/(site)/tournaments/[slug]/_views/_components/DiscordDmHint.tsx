@@ -8,7 +8,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import notificationService from "@/services/notification.service";
 
 const POLL_MS = 3_000;
@@ -58,10 +58,7 @@ export function DiscordDmHint() {
       await queryClient.cancelQueries({ queryKey: notificationQueryKeys.discordDm() });
       queryClient.setQueryData(notificationQueryKeys.discordDm(), answer);
     },
-    onError: (error) => {
-      notify.apiError(error);
-      void queryClient.invalidateQueries({ queryKey: notificationQueryKeys.discordDm() });
-    }
+    onError: () => void queryClient.invalidateQueries({ queryKey: notificationQueryKeys.discordDm() })
   });
 
   if (!preferences.data?.discord_linked || !dm.data || state === "ok") return null;

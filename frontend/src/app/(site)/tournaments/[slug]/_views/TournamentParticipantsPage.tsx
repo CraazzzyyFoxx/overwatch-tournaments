@@ -23,7 +23,7 @@ export default function TournamentParticipantsPage({ slug }: Readonly<{ slug: st
   if (!tournamentQuery.data) {
     if (tournamentQuery.isError) {
       return (
-        <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+        <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
       );
     }
     return <TournamentParticipantsSkeleton />;

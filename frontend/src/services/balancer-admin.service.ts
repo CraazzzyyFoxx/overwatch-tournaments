@@ -1,3 +1,4 @@
+import { errorBodyFields, parseApiError } from "@/lib/api/error";
 import { apiFetch } from "@/lib/api/fetch";
 import { rehydrateHistoryGrids } from "@/services/registration.helpers";
 import type { DivisionGridVersion } from "@/types/workspace.types";
@@ -169,43 +170,15 @@ export default class balancerAdminService {
     if (response.ok) {
       return { ok: true, feed: (await response.json()) as AdminGoogleSheetFeed };
     }
-    if (response.status !== 422) {
-      throw new Error(`Failed to save Google Sheets feed (${response.status}).`);
-    }
 
-    let error: AdminGoogleSheetMappingValidationError = {
-      message: "Mapping validation failed.",
-      errors: []
-    };
-    try {
-      // FastAPI wraps a custom `HTTPException(detail=...)` as `{ detail: ... }`.
-      // Our mapping validator passes `detail = { message, errors }`, so the
-      // structured payload lives under `detail`. Fall back to legacy shapes.
-      const body = (await response.json()) as {
-        detail?: unknown;
-        message?: unknown;
-        errors?: unknown;
-      };
-      const detail = body.detail;
-      const source =
-        detail && typeof detail === "object" && !Array.isArray(detail)
-          ? (detail as { message?: unknown; errors?: unknown })
-          : body;
-      error = {
-        message:
-          typeof source.message === "string"
-            ? source.message
-            : typeof detail === "string"
-              ? detail
-              : "Mapping validation failed.",
-        errors: Array.isArray(source.errors)
-          ? (source.errors as AdminGoogleSheetMappingValidationError["errors"])
-          : []
-      };
-    } catch {
-      error = { message: "Mapping validation failed.", errors: [] };
-    }
-
+    // The mapping validator answers `{ message, errors }`: relayed as the one entry of `fields`, else under `detail` or
+    // at the top. Any other refusal is an ordinary failed request.
+    const body = (await response.clone().json().catch(() => null)) as { detail?: unknown } | null;
+    const error = [errorBodyFields(body)[0], body?.detail, body].find(
+      (source): source is AdminGoogleSheetMappingValidationError =>
+        Array.isArray((source as Partial<AdminGoogleSheetMappingValidationError> | null | undefined)?.errors)
+    );
+    if (response.status !== 422 || !error) throw await parseApiError(response, "PUT");
     return { ok: false, status: response.status, error };
   }
 

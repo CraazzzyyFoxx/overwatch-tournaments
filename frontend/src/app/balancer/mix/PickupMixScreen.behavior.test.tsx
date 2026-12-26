@@ -189,7 +189,7 @@ vi.mock("@/services/roomChat.service", () => ({
   default: { getEnvelope: (...args: unknown[]) => getEnvelope(...args), postMessage: vi.fn() },
 }));
 vi.mock("@/hooks/useRealtimeTopic", () => ({ useRealtimeTopic: vi.fn() }));
-vi.mock("@/lib/notify", () => ({ notify: { error: vi.fn(), apiError: vi.fn(), success: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { error: vi.fn(), apiError: vi.fn(), success: vi.fn() } }));
 
 function lobby(overrides: Partial<CustomGameLobby> = {}): CustomGameLobby {
   return {

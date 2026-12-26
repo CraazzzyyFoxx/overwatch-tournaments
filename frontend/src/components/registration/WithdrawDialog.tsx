@@ -21,6 +21,7 @@ export function useWithdraw(
   tournament: Pick<Tournament, "id" | "workspace_id">,
   node: TournamentFlowNode | null
 ): WithdrawFlow {
+  const t = useTranslations();
   const queryClient = useQueryClient();
   // Opened for one entry, as in `useCheckIn`: it never moves on to withdraw another.
   const nodeId = node?.id ?? null;
@@ -28,6 +29,7 @@ export function useWithdraw(
   const open = nodeId !== null && openFor === nodeId;
   const setOpen = (next: boolean) => setOpenFor(next ? nodeId : null);
   const mutation = useMutation({
+    meta: { errorTitle: t("common.withdrawFailed") },
     mutationFn: () => registrationService.withdrawMyRegistration(tournament.id, nodeId!),
     onSuccess: async () => {
       setOpen(false);

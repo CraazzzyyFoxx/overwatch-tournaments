@@ -42,7 +42,7 @@ export default function TournamentMapsPage({ tournament }: Readonly<{ tournament
   const encountersQuery = useQuery(tournamentEncountersQueryOptions(tournament));
 
   if (mapPool.isError && mapPool.pool.total === 0) {
-    return <TournamentPageState state="initial-error" onRetry={() => mapPool.refetch()} />;
+    return <TournamentPageState state="initial-error" error={mapPool.error} onRetry={() => mapPool.refetch()} />;
   }
   if (mapPool.isPending) return <TournamentMapsSkeleton />;
 

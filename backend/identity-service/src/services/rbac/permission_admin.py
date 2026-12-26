@@ -7,6 +7,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core import pagination
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.rbac import Permission
 from shared.rbac import ensure_permission_catalog
 from shared.repository import PermissionRepository, UserPermissionDenyRepository, UserRoleRepository
@@ -77,7 +78,8 @@ class PermissionAdminService:
         self._policy.require_superuser(current_user)
         if await self._permissions.get_by_name(session, permission_data.name):
             raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST, detail="Permission with this name already exists"
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("name_taken", "Permission with this name already exists", name=permission_data.name),
             )
 
         permission = Permission(
