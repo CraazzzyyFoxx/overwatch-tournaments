@@ -13946,10 +13946,6 @@
         "setupTitle": "Still to set up",
         "nextTitle": "Where to start",
         "next": {
-          "tournament": {
-            "title": "Create a tournament",
-            "description": "Dates, format and registration: the wizard walks you through them."
-          },
           "members": {
             "title": "Bring in your team",
             "description": "Add the admins and referees who will run tournaments."
@@ -13972,7 +13968,9 @@
         "done": "Done",
         "todo": "Not yet",
         "setUp": "Set up",
+        "create": "Create",
         "items": {
+          "tournament": "First tournament",
           "icon": "Icon",
           "profile": "Description and tagline",
           "links": "Community links",
@@ -13983,6 +13981,7 @@
           "verification": "Platform verification"
         },
         "hints": {
+          "tournament": "A new tournament stays hidden until you publish it, so you can start right away.",
           "icon": "Shown next to the name everywhere the workspace is listed.",
           "profile": "The first thing a visitor reads on the community page.",
           "links": "Discord, Twitch and Boosty links on the community page and in its footer.",
