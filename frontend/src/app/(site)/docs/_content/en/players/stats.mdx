@@ -38,9 +38,11 @@ The rank you enter a tournament with is looked up in order, and the first source
 
 1. The rank you typed into your application for that tournament.
 2. The rank your community keeps for you.
-3. Your game's own rank: for Overwatch the rank from your profile, if your BattleTag is linked; for League of Legends your Solo/Duo rank, if your Riot ID is linked; for Deadlock your rank, if your Steam account is linked; for Marvel Rivals your current-season rank, which we get from marvelrivalsapi.com using the UID on your profile. VALORANT has no such source: only the first two apply.
+3. Your game's own rank: for Overwatch the rank from your profile, if your BattleTag is linked; for League of Legends your Solo/Duo rank, if your Riot ID is linked; for Deadlock your rank, if your Steam account is linked; for Marvel Rivals your current-season rank, which we get from RivalsTracker using the UID on your profile. VALORANT has no such source: only the first two apply.
 
 An empty field in the application does not mean "unranked" — it simply falls through to the next source.
+
+No Marvel Rivals rank? Check three things. Your in-game profile has to be open: we take no rank from a hidden one. This season's placement matches have to be finished. And RivalsTracker has to know you: search for your in-game name on [rivalstracker.com](https://rivalstracker.com) and the site adds you to its database. While you are registered for a tournament we check an open profile every six hours, and a hidden or unknown one every two days.
 
 **Rank history** is a chart built from snapshots of your game profile. Open it from a tournament's **Participants** list: expand a player's row (**Additional Details**). For Overwatch you can group the chart **By role** or **By account** and change the granularity — **Daily**, **Hourly** or **All points**. For League of Legends it shows Solo/Duo and Flex: tier and division, LP and wins/losses per queue, and a chart of both. For Deadlock it shows your current rank with its emblem and a chart of it. With no linked account there is no history: **Rank history is unavailable because this account is not linked to a registered site account.**
 

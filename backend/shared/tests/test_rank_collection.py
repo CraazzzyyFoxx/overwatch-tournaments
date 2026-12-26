@@ -229,8 +229,6 @@ def test_tick_paces_per_request_or_batch_and_returns_dispatched_count(game, monk
     config = RankCollectionConfig(
         scope="all", enabled=True, interval_seconds=60, rate_limit_per_minute=50, batch_size=100
     )
-    if game.code == "marvel_rivals":
-        monkeypatch.setattr(collector, "api_key", lambda: "configured")
     monkeypatch.setattr(collector, "collection_config", AsyncMock(return_value=config))
     monkeypatch.setattr(collector, "acquire_distributed_lock", AsyncMock(return_value="leader"))
     release = AsyncMock()

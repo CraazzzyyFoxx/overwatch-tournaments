@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 from datetime import UTC, datetime
 
 import httpx
@@ -11,6 +12,7 @@ import pytest
 import shared.disciplines.marvel_rivals.quota as quota
 
 NOW = datetime(2026, 12, 20, 12, tzinfo=UTC)
+UPDATE = "POST /update-player/123"
 
 
 class _Redis:
@@ -42,16 +44,16 @@ class _Redis:
 
 
 class _Http:
+    """Routes by ``"METHOD path"``: ``(status, JSON body, headers)``."""
+
     def __init__(self, routes) -> None:
         self.routes, self.calls = routes, []
-        self.params = []
 
-    async def get(self, path, params=None):
-        self.calls.append(path)
-        self.params.append(params)
-        status, body, headers = self.routes.get(path, (404, {}, None))
+    async def request(self, method, path):
+        self.calls.append(f"{method} {path}")
+        status, body, headers = self.routes.get(f"{method} {path}", (404, {}, None))
         return httpx.Response(
-            status, json=body, headers=headers or {}, request=httpx.Request("GET", f"https://h{path}")
+            status, content=json.dumps(body), headers=headers or {}, request=httpx.Request(method, f"https://h{path}")
         )
 
 
@@ -78,7 +80,7 @@ def test_the_window_counts_every_request_and_answers_seconds_to_the_next_minute(
 )
 def test_get_json_maps_statuses(status, body, headers, error):
     redis = _Redis()
-    http = _Http({"/test": (status, body, headers)})
+    http = _Http({"GET /test": (status, body, headers)})
     request = quota.get_json(http, "/test", redis=redis, limit=10)
     if error is None:
         assert asyncio.run(request) == body
@@ -105,12 +107,12 @@ def test_a_spent_window_refuses_before_the_request_leaves():
 
 def test_update_is_requested_once_per_30_minutes():
     redis = _Redis()
-    http = _Http({"/api/v1/player/123/update": (200, {}, None)})
+    http = _Http({UPDATE: (200, {}, None)})
     assert asyncio.run(quota.request_update(http, "123", redis=redis, limit=10)) is True
-    assert http.calls == ["/api/v1/player/123/update"]
+    assert http.calls == [UPDATE]
     assert redis.expiry["marvel_rivals:update:123"] == 1800
     assert asyncio.run(quota.request_update(http, "123", redis=redis, limit=10)) is False
-    assert http.calls == ["/api/v1/player/123/update"]
+    assert http.calls == [UPDATE]
 
 
 def test_a_refused_update_releases_its_lock():
@@ -120,7 +122,7 @@ def test_a_refused_update_releases_its_lock():
     assert "marvel_rivals:update:123" not in redis.values
 
     redis = _Redis()
-    http = _Http({"/api/v1/player/123/update": (429, {}, {"Retry-After": "30"})})
+    http = _Http({UPDATE: (429, {}, {"Retry-After": "30"})})
     assert asyncio.run(quota.request_update(http, "123", redis=redis, limit=10)) is False
     assert "marvel_rivals:update:123" not in redis.values
     assert asyncio.run(quota.cooling_down(redis))
