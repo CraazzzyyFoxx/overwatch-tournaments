@@ -45,7 +45,7 @@ var RegistrationAdminRoutes = []edge.RouteSpec{
 	// per-registration mutations (keyed by registration_id).
 	{Method: "PATCH", Pattern: "/api/v1/admin/balancer/registrations/{registration_id}", Queue: "rpc.tournament.reg_update", IDParam: "registration_id", Body: true, Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
 	{Method: "PATCH", Pattern: "/api/v1/admin/balancer/registrations/{registration_id}/approve", Queue: "rpc.tournament.reg_approve", IDParam: "registration_id", Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
-	{Method: "PATCH", Pattern: "/api/v1/admin/balancer/registrations/{registration_id}/reject", Queue: "rpc.tournament.reg_reject", IDParam: "registration_id", Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
+	{Method: "PATCH", Pattern: "/api/v1/admin/balancer/registrations/{registration_id}/reject", Queue: "rpc.tournament.reg_reject", IDParam: "registration_id", Body: true, BodyOptional: true, Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/admin/balancer/registrations/{registration_id}/include", Queue: "rpc.tournament.reg_include_balancer", IDParam: "registration_id", Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
 	{Method: "PATCH", Pattern: "/api/v1/admin/balancer/registrations/{registration_id}/withdraw", Queue: "rpc.tournament.reg_withdraw", IDParam: "registration_id", Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
 	{Method: "PATCH", Pattern: "/api/v1/admin/balancer/registrations/{registration_id}/restore", Queue: "rpc.tournament.reg_restore", IDParam: "registration_id", Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},

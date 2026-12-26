@@ -721,13 +721,13 @@ describe("RegistrationSchemaForm organizer edit without a questionnaire", () => 
   }
 
   /** Mounts the organizer's edit of the stored registration and returns what its save sends. */
-  async function mountEdit(): Promise<() => RegistrationFormSubmit> {
+  async function mountEdit(stored: Partial<AdminRegistration> = {}): Promise<() => RegistrationFormSubmit> {
     testWindow.localStorage.clear();
     let submitted: RegistrationFormSubmit | null = null;
     await mountForm({
       mode: "admin",
       form: NO_QUESTIONNAIRE,
-      initial: STORED_ADMIN,
+      initial: { ...STORED_ADMIN, ...stored },
       onSubmit: async (input: RegistrationFormSubmit) => {
         submitted = input;
       }
@@ -756,6 +756,28 @@ describe("RegistrationSchemaForm organizer edit without a questionnaire", () => 
     // `roles` on the organizer receiver REPLACES the whole role set, so an untouched one is never sent: an empty
     // set here would delete the assignments, ranks and picks the form never showed.
     expect(admin).not.toHaveProperty("roles");
+  });
+
+  const reasonInput = () => {
+    const label = [...container.querySelectorAll("label")].find((node) =>
+      node.textContent?.includes("registrationOrganizer.form.statusReason")
+    );
+    return label && container.querySelector(`[id="${label.getAttribute("for")}"]`);
+  };
+
+  it("edits the reason of a rejected entry", async () => {
+    const sent = await mountEdit({ status: "rejected", status_reason: "Late" });
+    expect((reasonInput() as unknown as HTMLInputElement).value).toBe("Late");
+    setInput(reasonInput()!, " No rank ");
+    await save();
+    expect(sent().admin!.status_reason).toBe("No rank");
+  });
+
+  it("asks no reason of a status that takes none", async () => {
+    const sent = await mountEdit();
+    expect(reasonInput()).toBeFalsy();
+    await save();
+    expect(sent().admin!).not.toHaveProperty("status_reason");
   });
 
   it("sends the stored assignments, ranks and picks along with a rank the organizer did change", async () => {

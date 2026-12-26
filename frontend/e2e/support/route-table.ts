@@ -545,6 +545,8 @@ export const ROUTES: Route[] = [
   {"method":"POST","pattern":"/api/v1/me/stream-visibility","auth":"required","success":200,"table":"app.UsersAdminRoutes"},
   {"method":"GET","pattern":"/api/v1/notifications","auth":"required","success":200,"table":"app.NotificationRoutes"},
   {"method":"POST","pattern":"/api/v1/notifications/delete","auth":"required","success":200,"table":"app.NotificationRoutes"},
+  {"method":"GET","pattern":"/api/v1/notifications/discord-dm","auth":"required","success":200,"table":"app.NotificationRoutes"},
+  {"method":"POST","pattern":"/api/v1/notifications/discord-dm/check","auth":"required","success":200,"table":"app.NotificationRoutes"},
   {"method":"GET","pattern":"/api/v1/notifications/preferences","auth":"required","success":200,"table":"app.NotificationRoutes"},
   {"method":"PUT","pattern":"/api/v1/notifications/preferences","auth":"required","success":200,"table":"app.NotificationRoutes"},
   {"method":"POST","pattern":"/api/v1/notifications/read","auth":"required","success":200,"table":"app.NotificationRoutes"},

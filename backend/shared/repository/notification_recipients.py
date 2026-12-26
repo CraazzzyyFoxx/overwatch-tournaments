@@ -87,6 +87,35 @@ class NotificationRecipientRepository:
         )
         return [int(value) for value in (await session.scalars(query)).all()]
 
+    async def reserve_auth_user_ids(
+        self, session: AsyncSession, registration_node_id: int, *, checked_in_only: bool
+    ) -> list[int]:
+        """Accounts approved at this registration node (and checked in, when it holds a check-in) that are on no team
+        of the tournament."""
+        registration, entry = models.Registration, models.RegistrationEntry
+        query = (
+            sa.select(models.User.auth_user_id)
+            .select_from(entry)
+            .join(registration, registration.id == entry.registration_id)
+            .join(models.WorkspaceMember, models.WorkspaceMember.id == registration.workspace_member_id)
+            .join(models.User, models.User.id == models.WorkspaceMember.player_id)
+            .where(
+                entry.registration_node_id == registration_node_id,
+                entry.status == "approved",
+                entry.deleted_at.is_(None),
+                registration.deleted_at.is_(None),
+                models.User.auth_user_id.is_not(None),
+                ~sa.exists().where(
+                    models.Player.tournament_id == registration.tournament_id,
+                    models.Player.workspace_member_id == registration.workspace_member_id,
+                ),
+            )
+            .distinct()
+        )
+        if checked_in_only:
+            query = query.where(entry.checked_in.is_(True))
+        return [int(value) for value in (await session.scalars(query)).all()]
+
     async def out_of_tournament(self, session: AsyncSession, tournament_ids: Collection[int]) -> set[tuple[int, int]]:
         """``(tournament_id, auth_user_id)`` of whoever signed up and is out again: none of their entries stands.
 

@@ -138,6 +138,7 @@ class RosterMixin(TeamServiceBase):
         real participation, and the admin registration table plus the audit trail both expect
         it to survive. Clearing the team columns is what frees the slot.
         """
+        await self.entry_repo.lock(session, entry)
         entry.status = "withdrawn"
         entry.is_substitute = False
         entry.registration.registration_team_id = None

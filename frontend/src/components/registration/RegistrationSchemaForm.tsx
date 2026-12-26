@@ -84,11 +84,17 @@ export interface AdminExtras {
   admin_notes: string | null;
   status: string;
   balancer_status: string;
+  /** Sent only for a stored entry in a status that takes a reason. */
+  status_reason?: string;
   /** Absent when the viewer may not touch roles or ranks — the server would
    *  refuse the whole write with `registration.roles required`. */
   roles?: AdminRegistrationRoleInput[];
   auth_user_id: number | null;
 }
+
+/** The statuses whose reason the player is told; the server ignores one for any other. */
+const REASONED_STATUSES: Record<string, true> = { insufficient_data: true, rejected: true };
+const STATUS_REASON_MAX = 1000;
 
 export type RegistrationFormSubmit = RegistrationSubmitInput & { admin?: AdminExtras };
 
@@ -559,9 +565,17 @@ function RegistrationSchemaFormBody({
   const [displayName, setDisplayName] = useState(adminInitial?.display_name ?? "");
   const [adminNotes, setAdminNotes] = useState(adminInitial?.admin_notes ?? "");
   const [status, setStatus] = useState(adminInitial?.status ?? "approved");
+  const [statusReason, setStatusReason] = useState(adminInitial?.status_reason ?? "");
   const [balancerStatus, setBalancerStatus] = useState(
     adminInitial?.balancer_status ?? "not_in_balancer"
   );
+  // A new entry has no reason yet: the server takes one only for a stored entry.
+  const takesReason = adminInitial !== null && REASONED_STATUSES[status] === true;
+  const changeStatus = (next: string) => {
+    setStatus(next);
+    // The reason belongs to the status it was given with.
+    setStatusReason(next === adminInitial?.status ? (adminInitial.status_reason ?? "") : "");
+  };
   const [ranks, setRanks] = useState<Record<string, number | null>>(() =>
     initialRanks(roleCodes, initial?.roles)
   );
@@ -757,6 +771,7 @@ function RegistrationSchemaFormBody({
         admin_notes: adminNotes || null,
         status,
         balancer_status: balancerStatus,
+        ...(takesReason ? { status_reason: statusReason.trim() } : {}),
         ...(adminRoles ? { roles: adminRoles } : {}),
         auth_user_id: authUserId ?? null
       };
@@ -862,7 +877,7 @@ function RegistrationSchemaFormBody({
           t={tOrganizer}
           label={t("registrationOrganizer.form.registrationStatus")}
           value={status}
-          onChange={setStatus}
+          onChange={changeStatus}
           options={STATUS_OPTIONS}
           custom={
             adminInitial?.status_meta?.kind === "custom"
@@ -888,6 +903,14 @@ function RegistrationSchemaFormBody({
           }
         />
       </div>
+
+      {takesReason ? (
+        <TextField
+          label={t("registrationOrganizer.form.statusReason")}
+          value={statusReason}
+          onChange={(next) => setStatusReason(next.slice(0, STATUS_REASON_MAX))}
+        />
+      ) : null}
 
       {roles.map((role) => {
         const accent = roleRankAccent(metadata, role.code);

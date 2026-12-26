@@ -14,6 +14,7 @@ from shared.models.tournament.flow import FlowEdge, FlowNode, FlowNodeResult
 from shared.models.tournament.team import Player, Team
 
 __all__ = (
+    "downstream_formation_pending",
     "downstream_lifecycle_started",
     "formation_teams",
     "input_boundary_tied",
@@ -143,6 +144,22 @@ async def downstream_lifecycle_started(session: AsyncSession, node_id: int) -> b
                     FlowNode.id.in_(sa.select(reached.c.id)),
                     FlowNode.kind.in_([k.value for k in LIFECYCLE_KINDS]),
                     FlowNode.status != FlowNodeStatus.DRAFT,
+                )
+            )
+        )
+    )
+
+
+async def downstream_formation_pending(session: AsyncSession, node_id: int) -> bool:
+    """Whether a formation fed by ``node_id`` has yet to complete its teams."""
+    reached = _reached(node_id, towards_targets=True)
+    return bool(
+        await session.scalar(
+            sa.select(
+                sa.exists().where(
+                    FlowNode.id.in_(sa.select(reached.c.id)),
+                    FlowNode.kind == FlowNodeKind.FORMATION,
+                    FlowNode.status != FlowNodeStatus.COMPLETED,
                 )
             )
         )

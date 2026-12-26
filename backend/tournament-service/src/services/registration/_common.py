@@ -51,6 +51,24 @@ AUTO_MANAGED_BALANCER_STATUSES = frozenset({"incomplete", "ready"})
 NOT_ADDED_BALANCER_STATUS = "not_in_balancer"
 EXCLUDED_BALANCER_STATUS = "excluded"
 
+#: The statuses whose reason the player is told.
+REASONED_STATUSES = frozenset({"insufficient_data", "rejected"})
+
+
+def shown_status_reason(entry: models.RegistrationEntry) -> str | None:
+    """The reason as a reader may see it: a status that takes none has none, whatever a bulk write left behind."""
+    return entry.status_reason if entry.status in REASONED_STATUSES else None
+
+
+def status_reason_after(entry: models.RegistrationEntry, *, status: str | None, reason: str | None) -> str | None:
+    """The ``status_reason`` the entry keeps when an edit asks for ``status`` and ``reason`` (``None``: left alone,
+    ``""``: cleared). A status that takes no reason ignores one, and a new status starts without the old one."""
+    if (status or entry.status) not in REASONED_STATUSES:
+        return None
+    if reason is None:
+        return entry.status_reason if status in (None, entry.status) else None
+    return reason or None
+
 
 def _role_row(
     catalog_roles: Mapping[str, models.CatalogRole], role: str | RoleRef | dict, subrole: str | None

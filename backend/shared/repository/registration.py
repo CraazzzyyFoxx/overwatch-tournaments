@@ -55,9 +55,16 @@ class RegistrationEntryRepository(BaseRepository[models.RegistrationEntry]):
         *,
         options: Sequence[_AbstractLoad] | None = None,
         populate_existing: bool = False,
+        for_update: bool = False,
     ) -> models.RegistrationEntry | None:
-        """The live (not soft-deleted) entry of ``registration_id`` in the node, if it has one."""
+        """The live (not soft-deleted) entry of ``registration_id`` in the node, if it has one.
+
+        ``for_update`` holds it until the transaction ends and implies ``populate_existing``: what is decided off the
+        entry (a transition, who is told) must be decided off its latest state.
+        """
         entry = models.RegistrationEntry
+        if for_update:
+            await self._lock_profile(session, registration_id)
         query = self._apply_options(
             self.select().where(
                 entry.registration_node_id == registration_node_id,
@@ -66,9 +73,24 @@ class RegistrationEntryRepository(BaseRepository[models.RegistrationEntry]):
             ),
             options,
         )
-        if populate_existing:
+        if for_update:
+            query = query.with_for_update(of=entry)
+        if populate_existing or for_update:
             query = query.execution_options(populate_existing=True)
         return await session.scalar(query)
+
+    async def lock(self, session: AsyncSession, entry: models.RegistrationEntry) -> None:
+        """Hold an entry already in hand and read its status again, for a writer that loaded it earlier."""
+        await self._lock_profile(session, entry.registration_id)
+        await session.refresh(entry, ["status", "status_reason", "checked_in"], with_for_update=True)
+
+    async def _lock_profile(self, session: AsyncSession, registration_id: int) -> None:
+        """The profile before its entry: a flush writes them in this order, and the other way round could deadlock."""
+        await session.execute(
+            sa.select(models.Registration.id)
+            .where(models.Registration.id == registration_id)
+            .with_for_update(key_share=True)
+        )
 
     async def require_for(
         self,
@@ -78,9 +100,15 @@ class RegistrationEntryRepository(BaseRepository[models.RegistrationEntry]):
         *,
         options: Sequence[_AbstractLoad] | None = None,
         populate_existing: bool = False,
+        for_update: bool = False,
     ) -> models.RegistrationEntry:
         entry = await self.get_for(
-            session, registration_node_id, registration_id, options=options, populate_existing=populate_existing
+            session,
+            registration_node_id,
+            registration_id,
+            options=options,
+            populate_existing=populate_existing,
+            for_update=for_update,
         )
         if entry is None:
             raise ApiHTTPException(

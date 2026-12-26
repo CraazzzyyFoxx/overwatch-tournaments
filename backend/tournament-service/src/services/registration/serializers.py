@@ -17,6 +17,7 @@ from src import schemas
 from src.schemas.admission import AdmissionRead
 from src.schemas.registration import TournamentHistoryEntry
 from src.schemas.registration_form import RegistrationFormRead, RegistrationFormTemplateRead
+from src.services.registration._common import shown_status_reason
 from src.services.registration.answers import answer_service
 from src.services.registration.roles_rules import is_flex_submission
 
@@ -131,6 +132,7 @@ def serialize_registration(
         status_meta=schemas.StatusMetaRead(**resolved_status_meta),
         balancer_status_meta=schemas.StatusMetaRead(**resolved_balancer_status_meta),
         exclude_reason=entry.exclude_reason,
+        status_reason=shown_status_reason(entry),
         checked_in=entry.checked_in,
         checked_in_at=entry.checked_in_at,
         checked_in_by_username=checked_in_by_user.username if checked_in_by_user is not None else None,

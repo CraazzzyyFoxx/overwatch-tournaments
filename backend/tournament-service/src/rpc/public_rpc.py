@@ -626,7 +626,7 @@ def register(broker: Any, logger: Any) -> None:
 
             # The self-edit policy and the ``reserve`` answer are per entry, so the edit names its node.
             entry = await reg_service.registration_service.get_registration(
-                session, await _registration_node_id(session, data, tournament_id), user.id
+                session, await _registration_node_id(session, data, tournament_id), user.id, for_update=True
             )
             if entry is None:
                 raise HTTPException(status_code=404, detail="No registration found")

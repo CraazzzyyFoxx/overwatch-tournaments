@@ -88,6 +88,7 @@ __all__ = (
     "TeamRosterEventPayload",
     "TournamentFinishedPayload",
     "TournamentPhaseOpenedPayload",
+    "TournamentReservePayload",
     "TournamentTomorrowPayload",
     "broadcast",
     "effective_discord_dm",
@@ -144,9 +145,9 @@ class TeamInviteAnsweredPayload(_Payload):
 
 
 class RegistrationDecisionPayload(_Payload):
-    """Shared by ``registration.approved`` and ``registration.rejected`` -- the
-    decision is carried by the ``kind``, not by a field, so the frontend picks
-    the message without branching on the payload."""
+    """Shared by ``registration.approved``, ``registration.rejected`` and
+    ``registration.incomplete`` -- the decision is carried by the ``kind``, not
+    by a field, so the frontend picks the message without branching on the payload."""
 
     tournament_id: int
     tournament_name: str
@@ -155,6 +156,8 @@ class RegistrationDecisionPayload(_Payload):
     #: ``TournamentPhaseOpenedPayload``). Absent on rows written before P3.
     registration_node_id: int | None = None
     node_name: str | None = None
+    #: The organizer's own words, for a rejected or incomplete entry; absent when they gave none.
+    reason: str | None = None
 
 
 class EncounterReportDisputedPayload(_Payload):
@@ -220,6 +223,16 @@ class TournamentPhaseOpenedPayload(_Payload):
     node_name: str | None = None
     registration_node_id: int | None = None
     closes_at: datetime | None = None
+
+
+class TournamentReservePayload(_Payload):
+    """``tournament.reserve``: the teams are formed and the reader is on none. ``node_name`` as in
+    :class:`TournamentPhaseOpenedPayload`."""
+
+    tournament_id: int
+    tournament_name: str
+    registration_node_id: int
+    node_name: str | None = None
 
 
 class EncounterScheduledPayload(_Payload):
@@ -413,6 +426,8 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "team_invite.answered": TeamInviteAnsweredPayload,
     "registration.approved": RegistrationDecisionPayload,
     "registration.rejected": RegistrationDecisionPayload,
+    "registration.incomplete": RegistrationDecisionPayload,
+    "tournament.reserve": TournamentReservePayload,
     "encounter.report_disputed": EncounterReportDisputedPayload,
     "encounter.dispute_review": EncounterDisputeReviewPayload,
     "announcement.published": AnnouncementPayload,
@@ -466,6 +481,8 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "check_in.closing": "tournament",
     "registration.approved": "tournament",
     "registration.rejected": "tournament",
+    "registration.incomplete": "tournament",
+    "tournament.reserve": "tournament",
     "encounter.scheduled": "matches",
     "encounter.soon": "matches",
     "encounter.on_air": "matches",

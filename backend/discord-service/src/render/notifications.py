@@ -60,6 +60,8 @@ _COLORS: dict[str, int] = {
     "team_invite.answered": BLUE,
     "registration.approved": GREEN,
     "registration.rejected": RED,
+    "registration.incomplete": AMBER,
+    "tournament.reserve": BLUE,
     "encounter.report_disputed": AMBER,
     "encounter.dispute_review": AMBER,
     "team.kicked": RED,
@@ -189,7 +191,21 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             (),
         ),
         "registration.approved": ("Заявка принята", "Ваша заявка на **{tournament_name}** одобрена.", ()),
-        "registration.rejected": ("Заявка отклонена", "Ваша заявка на **{tournament_name}** отклонена.", ()),
+        "registration.rejected": (
+            "Заявка отклонена",
+            "Ваша заявка на **{tournament_name}** отклонена.",
+            ("**Причина:** {reason}",),
+        ),
+        "registration.incomplete": (
+            "Заявка неполная",
+            "В вашей заявке на **{tournament_name}** не хватает данных.",
+            ("**Причина:** {reason}",),
+        ),
+        "tournament.reserve": (
+            "Команды собраны, вы в запасе",
+            "Команды на **{tournament_name}** собраны. Вас могут позвать на замену.",
+            ("**Набор:** {node_name}",),
+        ),
         "encounter.report_disputed": ("Отчёт оспорен", "Отчёт по карте {position} вашего матча оспорен.", ()),
         "encounter.dispute_review": (
             "Нужно решение организатора",
@@ -282,7 +298,17 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
         "registration.rejected": (
             "Registration rejected",
             "Your registration for **{tournament_name}** was rejected.",
-            (),
+            ("**Reason:** {reason}",),
+        ),
+        "registration.incomplete": (
+            "Registration incomplete",
+            "Your registration for **{tournament_name}** is missing something.",
+            ("**Reason:** {reason}",),
+        ),
+        "tournament.reserve": (
+            "Teams are formed, you are in reserve",
+            "The teams of **{tournament_name}** are formed. You may be called in as a substitute.",
+            ("**Intake:** {node_name}",),
         ),
         "encounter.report_disputed": (
             "Report disputed",
@@ -369,6 +395,8 @@ _HEADING_EMOJI: dict[str, str] = {
     "team_invite.answered": "info",
     "registration.approved": "ok",
     "registration.rejected": "error",
+    "registration.incomplete": "warn",
+    "tournament.reserve": "info",
     "encounter.report_disputed": "warn",
     "encounter.dispute_review": "warn",
     "team.kicked": "error",
@@ -468,6 +496,7 @@ _PARTICIPANTS_KINDS = frozenset(
         "team_invite.received",
         "registration.approved",
         "registration.rejected",
+        "registration.incomplete",
         "team.kicked",
         "team.rejected",
         "team.disbanded",
@@ -488,6 +517,7 @@ _TOURNAMENT_KINDS = _FAVORITE_KINDS | {
     "check_in.opened",
     "check_in.closing",
     "predictions.opened",
+    "tournament.reserve",
     "tournament.tomorrow",
     "tournament.finished",
 }
@@ -658,7 +688,7 @@ def _action_row(kind: str, payload: Mapping[str, Any], labels: Mapping[str, str]
             emoji=_ACTION_EMOJI["check_in"],
         )
         return [check_in, view]
-    if kind in ("registration.approved", "registration.rejected"):
+    if kind in ("registration.approved", "registration.rejected", "registration.incomplete"):
         return [view]
     return []
 

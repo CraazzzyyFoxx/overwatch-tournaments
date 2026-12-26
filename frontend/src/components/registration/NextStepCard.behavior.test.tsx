@@ -214,6 +214,19 @@ describe("the next-step card with a registration per day", () => {
   );
 });
 
+it("tells an incomplete entry what is missing in the organizer's words, or in ours without any", async () => {
+  getMyRegistration.mockResolvedValue({ ...entry, status: "insufficient_data" });
+  await mount();
+  expect(container.textContent).toContain(COPY.incomplete.note);
+
+  getMyRegistration.mockResolvedValue({ ...entry, status: "insufficient_data", status_reason: "Add your rank" });
+  await act(async () => client.invalidateQueries());
+  await settle();
+  expect(container.textContent).toContain(COPY.incomplete.title);
+  expect(container.textContent).toContain("Add your rank");
+  expect(container.textContent).not.toContain(COPY.incomplete.note);
+});
+
 describe("the next-step card once the teams are formed", () => {
   const roster = (name: string) => ({ id: 1, name, players: [{ id: 9, user_id: 7, is_substitution: false }] });
 

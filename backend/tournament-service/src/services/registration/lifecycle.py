@@ -59,6 +59,7 @@ from src.services.registration._common import (
     included_balancer_status,
     replace_registration_roles,
     resolve_roster,
+    status_reason_after,
     sync_included_balancer_status,
 )
 from src.services.registration.answers import answer_service
@@ -76,6 +77,7 @@ from src.services.registration.windows import node_config, windows_service
 from src.services.tournament.events import (
     enqueue_registration_approved,
     enqueue_registrations_approved,
+    notify_registration_incomplete,
     notify_registration_rejected,
 )
 
@@ -303,14 +305,15 @@ class RegistrationLifecycleService:
     ) -> models.RegistrationEntry:
         """The registration's live entry in the node with everything the admin serializers read; 404 without one.
 
-        ``populate_existing`` for the same reason as :meth:`get_registration_by_id`.
+        Every write of one entry reads it here, and holds it until its commit: two organizers acting at once must each
+        see what the other did before the audit row, the transition and the notification are decided.
         """
         return await self.entry_repo.require_for(
             session,
             registration_node_id,
             registration_id,
             options=_entry_read_options(),
-            populate_existing=True,
+            for_update=True,
         )
 
     async def validate_registration_status_value(
@@ -501,6 +504,8 @@ class RegistrationLifecycleService:
             )
         if resolved_status == "approved":
             await enqueue_registration_approved(session, registration, registration_node_id=registration_node_id)
+        elif resolved_status == "insufficient_data":
+            await notify_registration_incomplete(session, registration, registration_node_id=registration_node_id)
         else:
             await self.common._register_registration_changed(session, registration)
         await session.commit()
@@ -519,6 +524,7 @@ class RegistrationLifecycleService:
         roles: list[dict[str, Any]] | None,
         auth_user_id: int | None = None,
         exclude_reason: str | None = None,
+        status_reason: str | None = None,
         pin: bool | None = None,
         clear_pin: bool = False,
         registration: models.Registration | None = None,
@@ -531,12 +537,15 @@ class RegistrationLifecycleService:
         everything else here is admin state the form never asks about. ``roles``
         (admin rows, with ranks) wins over ``answers["roles"]``.
 
-        ``status_value``, ``balancer_status_value``, ``exclude_reason`` and the ``reserve`` answer are the
-        registration's participation: they are written on ``entry`` (the node being edited) and need one.
+        ``status_value``, ``balancer_status_value``, ``exclude_reason``, ``status_reason`` and the ``reserve`` answer
+        are the registration's participation: they are written on ``entry`` (the node being edited) and need one.
         """
         answers = answers or {}
         if entry is None and (
-            status_value is not None or balancer_status_value is not None or exclude_reason is not None
+            status_value is not None
+            or balancer_status_value is not None
+            or exclude_reason is not None
+            or status_reason is not None
         ):
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -547,6 +556,10 @@ class RegistrationLifecycleService:
             session, discipline=registration.tournament.discipline, workspace_id=registration.tournament.workspace_id
         )
         previous_status = entry.status if entry is not None else None
+        previous_reason = entry.status_reason if entry is not None else None
+        next_reason = (
+            status_reason_after(entry, status=status_value, reason=status_reason) if entry is not None else None
+        )
 
         form = await self.common.get_registration_form(session, registration.tournament_id)
         schema, values, hero_catalog, max_heroes = await self._validated_answers(
@@ -591,6 +604,8 @@ class RegistrationLifecycleService:
                 value=status_value,
             )
             entry.status = status_value
+        if entry is not None:
+            entry.status_reason = next_reason
         if balancer_status_value is not None:
             auto_managed = balancer_status_value in AUTO_MANAGED_BALANCER_STATUSES
             if not auto_managed:
@@ -655,7 +670,17 @@ class RegistrationLifecycleService:
             entry.reviewed_at = datetime.now(UTC)
             await enqueue_registration_approved(session, registration, registration_node_id=entry.registration_node_id)
         elif status_value == "rejected" and previous_status != "rejected":
-            await notify_registration_rejected(session, registration, registration_node_id=entry.registration_node_id)
+            await notify_registration_rejected(
+                session, registration, registration_node_id=entry.registration_node_id, reason=next_reason
+            )
+        elif (
+            entry is not None
+            and entry.status == "insufficient_data"
+            and (previous_status != "insufficient_data" or next_reason not in (None, previous_reason))
+        ):
+            await notify_registration_incomplete(
+                session, registration, registration_node_id=entry.registration_node_id, reason=next_reason
+            )
         else:
             await self.common._register_registration_changed(session, registration)
 
@@ -674,6 +699,7 @@ class RegistrationLifecycleService:
         entry: models.RegistrationEntry | None = None,
     ) -> models.RegistrationEntry:
         entry = entry or await self.get_entry(session, registration_node_id, registration_id)
+        decided = entry.status != "approved"
         entry.status = "approved"
         entry.reviewed_at = datetime.now(UTC)
         entry.reviewed_by = reviewed_by
@@ -683,7 +709,10 @@ class RegistrationLifecycleService:
         # no exclude_reason -- every write path that could set anything else
         # requires status == "approved" already (see set_balancer_status /
         # update_registration_profile). Nothing to reset here.
-        await enqueue_registration_approved(session, entry.registration, registration_node_id=registration_node_id)
+        if decided:
+            await enqueue_registration_approved(session, entry.registration, registration_node_id=registration_node_id)
+        else:
+            await self.common._register_registration_changed(session, entry.registration)
         await session.commit()
         return entry
 
@@ -694,15 +723,24 @@ class RegistrationLifecycleService:
         registration_id: int,
         *,
         reviewed_by: int | None,
+        reason: str | None = None,
         entry: models.RegistrationEntry | None = None,
     ) -> models.RegistrationEntry:
         entry = entry or await self.get_entry(session, registration_node_id, registration_id)
+        next_reason = status_reason_after(entry, status="rejected", reason=reason)
+        decided = entry.status != "rejected" or entry.status_reason != next_reason
         entry.status = "rejected"
+        entry.status_reason = next_reason
         entry.reviewed_at = datetime.now(UTC)
         entry.reviewed_by = reviewed_by
         # The FK moved, so the serializer's .reviewer must too; one account read, not a refetch.
         entry.reviewer = await _username_user(session, reviewed_by)
-        await notify_registration_rejected(session, entry.registration, registration_node_id=registration_node_id)
+        if decided:
+            await notify_registration_rejected(
+                session, entry.registration, registration_node_id=registration_node_id, reason=next_reason
+            )
+        else:
+            await self.common._register_registration_changed(session, entry.registration)
         await session.commit()
         return entry
 
@@ -727,6 +765,9 @@ class RegistrationLifecycleService:
             # enqueue_registrations_approved reads primary_game_identity() -> identities;
             # an unloaded collection raises MissingGreenlet on an async session.
             .options(selectinload(models.RegistrationEntry.registration).selectinload(models.Registration.identities))
+            # Whoever decided one of them first wins: it is no longer pending once the lock is had.
+            .order_by(models.RegistrationEntry.id)
+            .with_for_update(of=models.RegistrationEntry)
         )
         entries = list(result.scalars().all())
         now = datetime.now(UTC)

@@ -168,8 +168,8 @@ class _AsyncSessionShim:
     async def rollback(self) -> None:
         self._session.rollback()
 
-    async def refresh(self, obj) -> None:  # noqa: ANN001
-        self._session.refresh(obj)
+    async def refresh(self, obj, attribute_names=None, with_for_update=None) -> None:  # noqa: ANN001
+        self._session.refresh(obj, attribute_names, with_for_update=with_for_update)
 
     async def get(self, entity, primary_key):  # noqa: ANN001, ANN202
         return self._session.get(entity, primary_key)

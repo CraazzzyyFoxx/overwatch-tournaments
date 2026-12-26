@@ -1,6 +1,6 @@
 """Typed-RPC subscribers for the notification inbox, DM preferences and banner.
 
-Five queues, one service module underneath. The only thing decided here is
+Seven queues, one service module underneath. The only thing decided here is
 *who is asking*: everything except ``active_announcements`` takes the identity
 from the gateway envelope and refuses to run without it, while that one is the
 ``AuthOptional`` banner read whose anonymous response the gateway caches for
@@ -96,6 +96,24 @@ def register(broker: Any, logger: Any) -> None:
             )
 
         return await c.envelope(logger, "notifications.preferences_update", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.app.notification_discord_dm_get")
+    async def _discord_dm_get(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = c.actor(data)
+            c.require_active(user)
+            return await notification_service.discord_dm(session, auth_user_id=user.id)
+
+        return await c.envelope(logger, "notifications.discord_dm_get", op, session_factory=_SF)
+
+    @broker.subscriber("rpc.app.notification_discord_dm_check")
+    async def _discord_dm_check(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = c.actor(data)
+            c.require_active(user)
+            return await notification_service.check_discord_dm(session, auth_user_id=user.id)
+
+        return await c.envelope(logger, "notifications.discord_dm_check", op, session_factory=_SF)
 
     @broker.subscriber("rpc.app.active_announcements")
     async def _active_announcements(data: dict, msg: RabbitMessage) -> dict:

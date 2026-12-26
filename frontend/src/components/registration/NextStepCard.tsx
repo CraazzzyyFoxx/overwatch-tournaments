@@ -58,8 +58,9 @@ function useStepCopy(stages: readonly StageSummary[]) {
 
   return (step: NextStep): { title: string; note: string | null } => {
     switch (step.kind) {
-      case "review":
       case "incomplete":
+        return { title: t("incomplete.title"), note: step.reason || t("incomplete.note") };
+      case "review":
       case "checkInMissed":
       case "noTeam":
         return { title: t(`${step.kind}.title`), note: t(`${step.kind}.note`) };
@@ -215,7 +216,7 @@ function EntryStepCard({
               ) : null}
             </div>
             {note ? (
-              <p className="mt-1 text-caption text-[color:var(--aqt-fg-muted)]">{note}</p>
+              <p className="mt-1 text-caption text-[color:var(--aqt-fg-muted)] wrap-anywhere">{note}</p>
             ) : null}
           </div>
           {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}

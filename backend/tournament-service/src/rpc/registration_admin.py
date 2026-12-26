@@ -306,6 +306,9 @@ async def _stage_transition(
     current = await lifecycle.lifecycle_service.get_entry(session, node.node_id, ctx.id)
     if "status" in after:
         _ensure_status_permission(ctx, after["status"], current=current.status)
+        if current.status_reason is not None and after["status"] != current.status:
+            # The reason belongs to the status being left: the transition drops it unless it brings its own.
+            after = {"status_reason": None, **after}
     after = {**after, "registration_node_id": node.node_id}
     await reg_audit.audit_service.stage(
         session,
@@ -972,6 +975,7 @@ def register(broker: Any, logger: Any) -> None:
                 roles=[role.model_dump() for role in body.roles] if body.roles is not None else None,
                 auth_user_id=body.auth_user_id,
                 exclude_reason=body.exclude_reason,
+                status_reason=body.status_reason,
                 pin=body.pin,
                 clear_pin=body.clear_pin,
                 registration=current,
@@ -1007,14 +1011,21 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             node = await _registration_node_ctx(session, data, "reject")
             ctx = node.ctx
+            body = schemas.RegistrationRejectRequest.model_validate(_payload(data) or {})
+            reason = body.reason or None
             current = await _stage_transition(
-                session, data, node, action="registration.reject", after={"status": "rejected"}
+                session,
+                data,
+                node,
+                action="registration.reject",
+                after={"status": "rejected", **({"status_reason": reason} if reason else {})},
             )
             entry = await lifecycle.lifecycle_service.reject_registration(
                 session,
                 node.node_id,
                 ctx.id,
                 reviewed_by=ctx.user.id,
+                reason=reason,
                 entry=current,
             )
             return await _registration_response(session, ctx, entry)

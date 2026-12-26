@@ -6,6 +6,8 @@ export const KINDS = [
   "team_invite.answered",
   "registration.approved",
   "registration.rejected",
+  "registration.incomplete",
+  "tournament.reserve",
   "registration.opened",
   "check_in.opened",
   "check_in.closing",

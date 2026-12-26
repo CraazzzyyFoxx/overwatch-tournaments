@@ -1061,7 +1061,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.reg_update": {
         "summary": "Update registration",
-        "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and — when the body changes `status` — `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change.",
+        "description": "Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and — when the body changes `status` — `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change. `status_reason` is what the player is told about an `insufficient_data` or `rejected` entry: an empty one clears it, any other status ignores it, and a new status drops the old one's. An entry that becomes `insufficient_data`, or whose reason changes while it stays so, notifies the registrant.",
     },
     "rpc.tournament.reg_approve": {
         "summary": "Approve registration",
@@ -1069,7 +1069,7 @@ DOCS: dict[str, dict] = {
     },
     "rpc.tournament.reg_reject": {
         "summary": "Reject registration",
-        "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer) and broadcasts a realtime change.",
+        "description": "Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer), notifies the registrant and broadcasts a realtime change. The optional `reason` (up to 1000 characters) is visible to the registrant and the organizers only.",
     },
     "rpc.tournament.reg_include_balancer": {
         "summary": "Include registration in balancer",

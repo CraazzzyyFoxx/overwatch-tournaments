@@ -136,6 +136,16 @@ export interface NotificationPreferencesUpdate {
   staff_workspaces?: Record<number, boolean>;
 }
 
+/**
+ * `GET /api/v1/notifications/discord-dm`: whether Discord let the bot's last DM through. `checking`: one sent after a
+ * refusal has not been answered yet.
+ */
+export interface NotificationDiscordDm {
+  state: "ok" | "blocked" | "checking";
+  /** Beside `blocked`: a refused message is still worth sending, so there is something to check with. */
+  can_check: boolean;
+}
+
 /** One DM handed to the bot for an account (`notification_delivery`); sends only, never skips. */
 interface NotificationDeliveryItem {
   id: number;

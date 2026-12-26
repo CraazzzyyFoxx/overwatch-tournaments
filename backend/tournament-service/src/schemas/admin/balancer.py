@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
 
 from shared.schemas.identity import PlayerIdentityRead
 from shared.schemas.role import RoleRef
@@ -13,6 +13,8 @@ from src.schemas.division_grid import DivisionGridVersionRead
 from src.schemas.registration import SubroleOption, TournamentHistoryEntry
 
 RegistrationStatus = str
+#: The organizer's words to the player, bounded like a refused team's (``RegistrationTeamRejectRequest``).
+StatusReason = Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)]
 BalancerStatus = str
 StatusScope = Literal["registration", "balancer"]
 StatusKind = Literal["builtin", "custom"]
@@ -83,6 +85,7 @@ __all__ = (
     "BulkBalancerStatusResponse",
     "BulkSetBalancerStatusRequest",
     "CheckInRequest",
+    "RegistrationRejectRequest",
     "SetBalancerStatusRequest",
 )
 
@@ -462,6 +465,8 @@ class BalancerRegistrationRead(BaseRead):
     # "excluded". Whether the registration is *actually* excluded is read from
     # balancer_status_meta.excludes_from_balancer, not a separate flag.
     exclude_reason: str | None = None
+    #: Why the entry is ``insufficient_data`` or ``rejected``; the registrant reads it too.
+    status_reason: str | None = None
     checked_in: bool = False
     checked_in_at: datetime | None = None
     checked_in_by_username: str | None = None
@@ -546,8 +551,15 @@ class BalancerRegistrationUpdateRequest(BaseModel):
     roles: list[BalancerRegistrationRoleInput] | None = None
     auth_user_id: int | None = None
     exclude_reason: str | None = None
+    #: What the player is told about ``insufficient_data`` or ``rejected``: "" clears it, any other status ignores it,
+    #: and a new status drops the old one's.
+    status_reason: StatusReason | None = None
     pin: bool | None = None
     clear_pin: bool = False
+
+
+class RegistrationRejectRequest(BaseModel):
+    reason: StatusReason | None = None
 
 
 class SetBalancerStatusRequest(BaseModel):

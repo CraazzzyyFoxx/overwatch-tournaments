@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping, Sequence
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import sqlalchemy as sa
@@ -53,6 +54,7 @@ from shared.services.notifications import (
 )
 from shared.services.subscriptions.strategies import load_provider_user_ids
 from src import schemas
+from src.services.notification_delivery import notification_delivery_service
 
 __all__ = (
     "ADMIN_RECENT_DELIVERIES",
@@ -61,7 +63,9 @@ __all__ = (
     "active_announcements",
     "admin_update_user_preferences",
     "admin_user_notifications",
+    "check_discord_dm",
     "delete",
+    "discord_dm",
     "inbox_page",
     "mark_read",
     "preferences",
@@ -79,6 +83,12 @@ recipient_repository = NotificationRecipientRepository()
 #: a glance at "did anything go out lately", not an audit trail -- the
 #: ``discord_message`` table itself is.
 ADMIN_RECENT_DELIVERIES = 10
+
+#: How soon the bot may be asked to write again to somebody who refused it.
+DISCORD_DM_CHECK_COOLDOWN = timedelta(seconds=30)
+
+#: How far back a check looks for a refused message still worth sending.
+DISCORD_DM_REFUSALS_READ = 20
 
 # 60 s: the set changes when somebody joins a workspace or is granted a role,
 # and a minute of staleness on "which announcements do I see" is invisible,
@@ -282,6 +292,100 @@ async def update_preferences(
     await preference_repository.merge_discord_dm(session, auth_user_id=auth_user_id, changes=changes)
     await session.commit()
     return await preferences(session, auth_user_id=auth_user_id)
+
+
+async def _refused_dms(
+    session: Any, auth_user_id: int
+) -> tuple[models.DiscordMessage, list[models.DiscordMessage]] | None:
+    """``(the newest DM, the DMs Discord refused since the last delivered one, newest first)``; ``None`` without any.
+
+    Refused means the reader's DMs are closed. A DM that failed for another reason (an outage, nothing to render) says
+    nothing about their settings, so the state stays what it was before it.
+
+    Read for the account DMs go to: the earliest-linked Discord, as ``NotificationDeliveryService`` picks it.
+    """
+    linked = await load_provider_user_ids(session, auth_user_ids=[auth_user_id], oauth_provider="discord")
+    targets = (linked.get(auth_user_id) or [])[:1]
+    rows = await discord_messages.repository.recent_for_targets(session, channel="discord_dm", targets=targets, limit=1)
+    if not rows:
+        return None
+    refused = await discord_messages.repository.refusals(
+        session,
+        channel="discord_dm",
+        target=rows[0].target,
+        refusal=discord_messages.DM_CLOSED_ERROR,
+        limit=DISCORD_DM_REFUSALS_READ,
+    )
+    return (rows[0], refused) if refused else None
+
+
+async def _deliverable_dm(
+    session: Any, auth_user_id: int, refused: Sequence[models.DiscordMessage]
+) -> models.DiscordMessage | None:
+    """The newest of these whose notification the delivery worker would still send to this account.
+
+    An organizer may have retired it since, or it expired, or its switch went off; and the Discord account may have
+    been somebody else's when it was refused.
+    """
+    result = await session.execute(
+        sa.select(models.Notification).where(
+            models.Notification.id.in_({row.notification_id for row in refused}),
+            models.Notification.recipient_auth_user_id == auth_user_id,
+        )
+    )
+    notifications = result.scalars().all()
+    skipped = await notification_delivery_service.skips(session, auth_user_id, notifications)
+    deliverable = {row.id for row in notifications} - skipped.keys()
+    return next((row for row in refused if row.notification_id in deliverable), None)
+
+
+async def discord_dm(session: Any, *, auth_user_id: int) -> schemas.NotificationDiscordDmRead:
+    """Whether the bot can write to this account, off what Discord answered to its last DMs."""
+    dms = await _refused_dms(session, auth_user_id)
+    if dms is None:
+        return schemas.NotificationDiscordDmRead(state="ok")
+    newest, refused = dms
+    if discord_messages.effective_status(newest) == "pending":
+        return schemas.NotificationDiscordDmRead(state="checking")
+    return schemas.NotificationDiscordDmRead(
+        state="blocked", can_check=await _deliverable_dm(session, auth_user_id, refused) is not None
+    )
+
+
+async def check_discord_dm(session: Any, *, auth_user_id: int) -> schemas.NotificationDiscordDmRead:
+    """Send the last refused DM that is still worth sending, so a check that passes also delivers what was missed.
+
+    409 when nothing is refused or nothing refused is still deliverable, 429 while the last attempt is fresh. The
+    refused row is locked first: of two clicks at once the second one reads the first one's message as the last attempt.
+    """
+    dms = await _refused_dms(session, auth_user_id)
+    if dms is not None:
+        await discord_messages.repository.get_for_update(session, dms[1][0].id)
+        dms = await _refused_dms(session, auth_user_id)
+    if dms is None:
+        raise HTTPException(status_code=409, detail="discord_dm_not_blocked")
+    newest, refused = dms
+    missed = await _deliverable_dm(session, auth_user_id, refused)
+    if missed is None:
+        raise HTTPException(status_code=409, detail="discord_dm_nothing_to_send")
+    if datetime.now(UTC) - newest.created_at < DISCORD_DM_CHECK_COOLDOWN:
+        raise HTTPException(status_code=429, detail="discord_dm_check_cooldown")
+    if discord_messages.effective_status(newest) == "pending":
+        raise HTTPException(status_code=409, detail="discord_dm_not_blocked")
+
+    command = await discord_messages.send_command(
+        session,
+        subject=missed.subject,
+        slot=missed.slot,
+        kind=missed.kind,
+        workspace_id=missed.workspace_id,
+        discord_user_id=int(missed.target),
+        notification_id=missed.notification_id,
+        payload=missed.payload_json,
+    )
+    await discord_messages.enqueue(session, [command])
+    await session.commit()
+    return schemas.NotificationDiscordDmRead(state="checking")
 
 
 async def _require_auth_user(session: Any, auth_user_id: int) -> None:

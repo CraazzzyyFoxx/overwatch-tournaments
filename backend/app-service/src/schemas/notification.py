@@ -36,6 +36,7 @@ __all__ = (
     "NotificationPreferencesUpdate",
     "NotificationStaffWorkspace",
     "NotificationDeliveryItem",
+    "NotificationDiscordDmRead",
     "AdminUserNotificationsRead",
     "NotificationWorkspaceConfigRead",
     "NotificationWorkspaceConfigUpdate",
@@ -210,6 +211,15 @@ class NotificationPreferencesUpdate(BaseModel):
     #: Partial per-workspace staff switches, ``{workspace_id: enabled}``. A
     #: workspace the account is not staff in is a 422.
     staff_workspaces: dict[int, bool] = {}
+
+
+class NotificationDiscordDmRead(BaseModel):
+    """Whether the bot can write to the caller. ``blocked``: Discord refused its last message to them; ``checking``:
+    one sent after that refusal has not been answered yet. A message that failed for another reason changes nothing. ``ok`` also for an account with no Discord linked."""
+
+    state: Literal["ok", "blocked", "checking"]
+    #: Beside ``blocked``: a refused message is still worth sending, so there is something to check with.
+    can_check: bool = False
 
 
 class NotificationDeliveryItem(BaseRead):

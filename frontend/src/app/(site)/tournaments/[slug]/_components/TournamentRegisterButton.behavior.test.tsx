@@ -255,4 +255,12 @@ describe("the action slot once registration has closed", () => {
     await mount({ ...closedRegistration(makeTournament("live")), stages: [{ status: "live" } as Tournament["stages"][number]] });
     expect(container.textContent).toBe("");
   });
+
+  it("does not call an incomplete entry one under review", async () => {
+    auth = { status: "authenticated", user: { id: 1 } };
+    getMyRegistration.mockResolvedValue({ status: "insufficient_data" });
+
+    await mount(closedRegistration(makeTournament("live")));
+    expect(container.textContent).toBe(en.registration.nextStep.incomplete.title);
+  });
 });
