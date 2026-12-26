@@ -76,6 +76,7 @@ import { useStageFeed } from "./stage-settings/useStageFeed";
 import { tabFallback, useHubEncountersQuery } from "../../hubQueries";
 import { useTabAccess } from "../../sub-tabs";
 import { useStageOperations } from "./stage-editor/useStageOperations";
+import { NextStageTimeDialog } from "./stage-editor/NextStageTimeDialog";
 import { StageNextStep } from "./stage-editor/StageNextStep";
 import { MatchesView } from "../../matches/MatchesView";
 import { useUnsavedReporter } from "@/components/kit/SettingsContinuation";
@@ -631,6 +632,10 @@ export function StageEditor({
         intent={scheduleIntent}
         onConfirm={() => save(true)}
       />
+
+      {canUpdateTournament && tournament && transitionMutation.isSuccess && transitionMutation.variables === "live" ? (
+        <NextStageTimeDialog stage={stage} stages={stages} tournament={tournament} onSaved={onChanged} />
+      ) : null}
     </div>
   );
 }

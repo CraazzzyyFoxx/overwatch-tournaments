@@ -800,6 +800,7 @@
       "accounts": "Linked Accounts",
       "details": "Additional Details",
       "checkInSuccess": "You have confirmed your participation!",
+      "statusReason": "Reason: {reason}",
       "pendingCheckInDesc": "Registration approved. Check-in will start later.",
       "pendingReviewDesc": "The application is currently under review by the tournament organizers.",
       "checkInOpenDesc": "Check-in is open — confirm your participation now.",
@@ -815,6 +816,12 @@
       },
       "showDetails": "Show details",
       "hideDetails": "Hide details",
+      "discordDm": {
+        "title": "The bot cannot write to you",
+        "note": "Allow direct messages from server members in your Discord settings",
+        "check": "Check",
+        "arrived": "The Discord message arrived"
+      },
       "recheck": {
         "action": "Check again",
         "pending": "Checking…",
@@ -1939,6 +1946,10 @@
       "deleteTitle": "Delete this registration?",
       "deleteDescription": "{name} is removed from the pool. Withdraw instead to keep the record.",
       "deleteConfirm": "Delete registration",
+      "rejectTitle": "Reject the registration of {name}?",
+      "rejectDescription": "The player gets a notification. The reason is optional.",
+      "rejectConfirm": "Reject registration",
+      "rejectReason": "Reason, the player will see it",
       "rowFallback": "registration {id}"
     },
     "columns": {
@@ -2028,6 +2039,7 @@
     },
     "inspector": {
       "status": "Status",
+      "statusReason": "Reason for the player",
       "checkIn": "Check-in",
       "notCheckedIn": "Not checked in yet",
       "balancer": "Balancer",
@@ -4151,7 +4163,11 @@
         "startsRelative": "Starts {relative}",
         "closesRelative": "Closes {relative}",
         "closed": "Closed",
-        "formation": "Team formation"
+        "formation": "Team formation",
+        "notAnnounced": "time not announced",
+        "live": "on",
+        "liveRound": "on, {round}",
+        "roundOf": "round {round} of {total}"
       },
       "standings": {
         "tableLabel": "Tournament standings. Scroll horizontally for all ranking metrics."
@@ -9278,7 +9294,8 @@
       },
       "registration": {
         "approved": "Your registration for <b>{tournament_name}</b> was approved",
-        "rejected": "Your registration for <b>{tournament_name}</b> was rejected",
+        "rejected": "Your registration for <b>{tournament_name}</b> was rejected{reason, select, none {} other {. Reason: {reason}}}",
+        "incomplete": "Your registration for <b>{tournament_name}</b> is missing something{reason, select, none {} other {. Reason: {reason}}}",
         "opened": "Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}}"
       },
       "check_in": {
@@ -9308,6 +9325,7 @@
         "settled": "<b>{tournament_name}</b>: your prediction scored {points, plural, one {# point} other {# points}}, {rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {total}"
       },
       "tournament": {
+        "reserve": "The teams of <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} are formed, you are in reserve",
         "tomorrow": "<b>{tournament_name}</b> starts tomorrow"
       },
       "favorite": {
@@ -9401,6 +9419,7 @@
         "registration": {
           "approved": "Registration approved",
           "rejected": "Registration rejected",
+          "incomplete": "Registration incomplete",
           "opened": "Registration opened"
         },
         "check_in": {
@@ -9427,6 +9446,7 @@
           "settled": "Prediction settled"
         },
         "tournament": {
+          "reserve": "Player left in reserve",
           "tomorrow": "Tournament starts tomorrow"
         },
         "favorite": {
@@ -11039,6 +11059,12 @@
       "seedCaptain": "Seed by captain rank",
       "reseedCaptainTitle": "Reseed stage by captain rank",
       "reseedCaptainDescription": "Seed {teams} teams of \"{name}\" in the order of their captains' ranks: the strongest captain is seed 1. Every manual assignment in this stage is cleared first."
+    },
+    "nextStageTime": {
+      "title": "When does {stage} start?",
+      "automatic": "Automatic transitions are on: the stage starts by itself at this time if it is ready.",
+      "manual": "Automatic transitions are off: the site only shows this time, the stage does not start by itself.",
+      "skip": "Skip"
     },
     "feed": {
       "help": "Which participants of an earlier stage this stage takes in.",
@@ -12700,6 +12726,8 @@
       "checkInOpened": "Check-in opened",
       "registrationApproved": "Registration approved",
       "registrationRejected": "Registration rejected",
+      "registrationIncomplete": "Registration incomplete",
+      "tournamentReserve": "Left in reserve",
       "matchScheduled": "Match scheduled",
       "matchOnAir": "Match going on air",
       "reportDisputed": "Report disputed",
@@ -15891,6 +15919,7 @@
       "adminNotes": "Admin Notes",
       "adminNotesPlaceholder": "Internal notes for admins only",
       "registrationStatus": "Registration Status",
+      "statusReason": "Reason, the player will see it",
       "balancerStatus": "Balancer Status",
       "select": "Select {label}",
       "system": "System",

@@ -1,10 +1,11 @@
-import { nodesOfKind } from "@/lib/tournament/flow-nodes";
+import { nodesOfKind, poolRegistrationNodeIds } from "@/lib/tournament/flow-nodes";
 import type { FlowNodeScheduleEntry, TournamentFlowNode } from "@/types/flow.types";
 import type { Tournament } from "@/types/tournament.types";
 
 /**
  * One window of the timeline is one `flow_node_schedule` row of a registration, formation or stage node: the node's
- * `open` / `check_in` / `start` phase. The leaderboard nodes carry none.
+ * `open` / `check_in` / `start` phase. A stage without a `start` row is a step all the same, with no time to show; an
+ * unscheduled registration or formation is not. The leaderboard nodes carry none.
  */
 
 type PhaseSegmentState = "done" | "current" | "upcoming";
@@ -24,6 +25,7 @@ const PHASE_TARGET: Record<ScheduledKind, { order: readonly string[]; target: Re
 export type PhaseSegment = {
   /** Unique per node and phase. */
   key: string;
+  nodeId: number;
   kind: ScheduledKind;
   phase: FlowNodeScheduleEntry["phase"];
   nodeName: string;
@@ -36,8 +38,8 @@ export type PhaseSegment = {
    * running while the node sits in the previous one.
    */
   state: PhaseSegmentState;
-  /** Planned phase start, ISO-8601. */
-  startsAt: string;
+  /** Planned phase start, ISO-8601; null for a stage nobody gave a time. */
+  startsAt: string | null;
   /**
    * When the phase's action window closes, ISO-8601, or null when it stays open
    * for the whole phase. This never advances the status.
@@ -61,7 +63,8 @@ export type PhaseSegment = {
    * The phase is current but its action window has already closed — the
    * node waits for the next phase. Registration is the usual case: the
    * node stays `open` until check-in starts, but nobody can register.
-   * The view must not paint such a phase as "now".
+   * The view must not paint such a phase as "now". Never set on a stage: it
+   * has no such window, and one that outlasts its plan is still being played.
    */
   windowClosed: boolean;
 };
@@ -108,17 +111,24 @@ function epoch(iso: string | null): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-function segmentsOf(node: TournamentFlowNode, nodeNamed: boolean): PhaseSegment[] {
+type PhaseRow = Pick<PhaseSegment, "phase"> & { starts_at: string | null; ends_at?: string | null };
+
+function segmentsOf(
+  node: TournamentFlowNode,
+  nodeNamed: boolean,
+  rows: readonly PhaseRow[] = node.schedule
+): PhaseSegment[] {
   const kind = node.kind as ScheduledKind;
   const { order, target } = PHASE_TARGET[kind];
   const rank = order.indexOf(node.status);
-  return node.schedule.flatMap((row) => {
+  return rows.flatMap((row) => {
     const targetRank = order.indexOf(target[row.phase]);
     // A row of a phase the kind cannot schedule (the server refuses to write one) has no place on a timeline.
     if (targetRank < 0) return [];
     return [
       {
         key: `${node.id}:${row.phase}`,
+        nodeId: node.id,
         kind,
         phase: row.phase,
         nodeName: node.name,
@@ -134,10 +144,8 @@ function segmentsOf(node: TournamentFlowNode, nodeNamed: boolean): PhaseSegment[
   });
 }
 
-export function buildTournamentSchedule({
-  tournament,
-  now
-}: ScheduleInput): TournamentScheduleModel {
+/** The steps with a planned time, by that time: all that a countdown or the header chip may speak of. */
+function timedSegments({ tournament, now }: ScheduleInput): PhaseSegment[] {
   const segments = (["registration", "formation", "stage"] as const)
     .flatMap((kind) => {
       const nodes = nodesOfKind(tournament, kind);
@@ -163,7 +171,7 @@ export function buildTournamentSchedule({
         current.countdownTo = "close";
       }
     }
-    current.windowClosed = endsAt !== null && endsAt <= now;
+    current.windowClosed = current.kind !== "stage" && endsAt !== null && endsAt <= now;
   }
 
   if (current?.countdownMs == null) {
@@ -174,6 +182,44 @@ export function buildTournamentSchedule({
       next.countdownTo = "start";
     }
   }
+
+  return segments;
+}
+
+/**
+ * The registration and formation nodes the first stage follows: those created before it (id order is graph order) and
+ * the registrations feeding those formations. A graph migrated from the old phases numbers its stages first, so a
+ * stage with nothing before it follows them all.
+ */
+function intakeBefore(tournament: Pick<Tournament, "flow_nodes">, stage: TournamentFlowNode): number[] {
+  const intake = [...nodesOfKind(tournament, "registration"), ...nodesOfKind(tournament, "formation")];
+  const before = intake.filter((node) => node.id < stage.id);
+  return (before.length > 0 ? before : intake).flatMap((node) => [node.id, ...poolRegistrationNodeIds(node)]);
+}
+
+export function buildTournamentSchedule({
+  tournament,
+  now
+}: Omit<ScheduleInput, "tournament"> & {
+  tournament: ScheduleInput["tournament"] & Pick<Tournament, "stages">;
+}): TournamentScheduleModel {
+  const segments = timedSegments({ tournament, now });
+
+  // A stage without a time stands after the whole phase before it (the stages of the previous `order`), and after the
+  // stages of its own phase listed before it.
+  const orderOf = new Map(tournament.stages.map((stage) => [stage.id, stage.order]));
+  const rank = (node: TournamentFlowNode) => orderOf.get(node.stage_id ?? 0) ?? 0;
+  const stages = nodesOfKind(tournament, "stage").sort((left, right) => rank(left) - rank(right) || left.id - right.id);
+  stages.forEach((node, index) => {
+    if (segments.some((segment) => segment.nodeId === node.id)) return;
+    const listed = stages.slice(0, index);
+    const previous = listed.findLast((stage) => rank(stage) < rank(node));
+    const after = previous
+      ? listed.filter((stage) => rank(stage) >= rank(previous)).map((stage) => stage.id)
+      : [...intakeBefore(tournament, node), ...listed.map((stage) => stage.id)];
+    const place = segments.findLastIndex((segment) => after.includes(segment.nodeId)) + 1;
+    segments.splice(place, 0, ...segmentsOf(node, stages.length > 1, [{ phase: "start", starts_at: null }]));
+  });
 
   return { segments, automationOff: !tournament.auto_transitions_enabled };
 }
@@ -193,8 +239,7 @@ export type NextPhaseBoundary = Pick<PhaseSegment, "kind" | "phase" | "nodeName"
  * times — so the chip renders nothing instead of a stale promise.
  */
 export function nextPhaseBoundary(input: ScheduleInput): NextPhaseBoundary | null {
-  const { segments } = buildTournamentSchedule(input);
-  const carrier = segments.find((segment) => segment.countdownMs !== null);
+  const carrier = timedSegments(input).find((segment) => segment.countdownMs !== null);
   if (!carrier || carrier.countdownMs === null || carrier.countdownTo === null) return null;
   const at = carrier.countdownTo === "close" ? carrier.endsAt : carrier.startsAt;
   if (at === null) return null;
