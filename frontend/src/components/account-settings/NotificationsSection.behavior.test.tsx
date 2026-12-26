@@ -15,6 +15,7 @@ import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import NotificationsSection from "@/components/account-settings/NotificationsSection";
+import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 import type { NotificationPreferences } from "@/types/notification.types";
 
 declare global {
@@ -46,9 +47,18 @@ vi.mock("@/stores/account-settings-modal.store", () => ({
 }));
 
 const LINKED: NotificationPreferences = {
-  discord_dm: { tournament: true, matches: true, team: true, favorites: false, staff: true },
+  discord_dm: {
+    tournament: true,
+    matches: true,
+    team: true,
+    favorites: false,
+    invites: true,
+    staff: true,
+    platform: true
+  },
   discord_linked: true,
-  staff_workspaces: []
+  staff_workspaces: [],
+  invite_workspaces: []
 };
 
 /** The row the server holds; a write merges into it. */
@@ -95,6 +105,7 @@ async function click(element: Element) {
 beforeEach(() => {
   document.body.innerHTML = "";
   setActiveTab.mockReset();
+  useAuthProfileStore.setState({ user: undefined });
   stored = LINKED;
   preferences.mockReset().mockImplementation(async () => stored);
   updatePreferences.mockReset().mockImplementation(async (body: { discord_dm?: Record<string, boolean> }) => {
@@ -190,5 +201,28 @@ describe("NotificationsSection", () => {
     await click(switchFor(container, "staff"));
     expect(updatePreferences).toHaveBeenLastCalledWith({ discord_dm: { staff: false } });
     expect(switchFor(container, "staff-1").disabled).toBe(true);
+  });
+
+  it("mutes one community's new tournaments, even the only one, inert while the group is off", async () => {
+    stored = { ...LINKED, invite_workspaces: [{ workspace_id: 5, name: "Alpha", enabled: true }] };
+    const container = await mount();
+
+    await click(switchFor(container, "invites-5"));
+    expect(updatePreferences).toHaveBeenCalledWith({ invite_workspaces: { 5: false } });
+
+    await click(switchFor(container, "invites"));
+    expect(updatePreferences).toHaveBeenLastCalledWith({ discord_dm: { invites: false } });
+    expect(switchFor(container, "invites-5").disabled).toBe(true);
+  });
+
+  it("offers new communities to a superuser only", async () => {
+    const plain = await mount();
+    expect(plain.querySelector("#dm-platform")).toBeNull();
+
+    document.body.innerHTML = "";
+    useAuthProfileStore.setState({ user: { isSuperuser: true } as AuthProfile });
+    const container = await mount();
+    await click(switchFor(container, "platform"));
+    expect(updatePreferences).toHaveBeenCalledWith({ discord_dm: { platform: false } });
   });
 });

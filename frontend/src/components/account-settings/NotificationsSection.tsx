@@ -14,13 +14,54 @@ import { notificationQueryKeys } from "@/lib/notifications/query-keys";
 import { notify } from "@/lib/notify";
 import notificationService from "@/services/notification.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
+import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type {
   NotificationGroup,
+  NotificationGroupWorkspace,
   NotificationPreferencesUpdate
 } from "@/types/notification.types";
 
 /** Rail order of the participant groups; the labels live in `accountSettings`. */
-const GROUPS: readonly NotificationGroup[] = ["tournament", "matches", "team", "favorites"];
+const GROUPS: readonly NotificationGroup[] = ["tournament", "matches", "team", "favorites", "invites"];
+
+/** One switch per workspace under its group's master switch, inert while the master is off. */
+function WorkspaceSwitches({
+  idPrefix,
+  workspaces,
+  disabled,
+  onChange
+}: Readonly<{
+  idPrefix: string;
+  workspaces: NotificationGroupWorkspace[];
+  disabled: boolean;
+  onChange: (change: Record<number, boolean>) => void;
+}>) {
+  return (
+    <ul className="ms-1 space-y-2 border-s border-border/60 ps-4">
+      {workspaces.map((workspace) => {
+        const id = `${idPrefix}-${workspace.workspace_id}`;
+        return (
+          <li key={workspace.workspace_id} className="flex min-h-9 items-center justify-between gap-3">
+            <Label
+              id={settingLabelId(id)}
+              htmlFor={id}
+              title={workspace.name}
+              className="min-w-0 truncate text-caption font-normal leading-normal text-[color:var(--aqt-fg-muted)]"
+            >
+              {workspace.name}
+            </Label>
+            <Switch
+              id={id}
+              checked={workspace.enabled}
+              disabled={disabled}
+              onCheckedChange={(next) => onChange({ [workspace.workspace_id]: next })}
+            />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /**
  * Which Discord DMs this account still wants.
@@ -31,9 +72,11 @@ const GROUPS: readonly NotificationGroup[] = ["tournament", "matches", "team", "
  * per kind — someone who does not want match pings wants none of them, and
  * twelve switches would be twelve ways to end up half-muted.
  *
- * The `staff` group appears only for someone who is staff somewhere. It is the
- * master switch; with two or more workspaces each also gets its own switch
- * underneath, inert while the master is off.
+ * The `staff` group appears only for someone who is staff somewhere, `platform`
+ * only for a superuser. `staff` is the master switch; with two or more
+ * workspaces each also gets its own switch underneath, inert while the master
+ * is off. `invites` lists its communities even when there is only one: the
+ * reader may play in another one tomorrow.
  *
  * No Save button, like the mix panel next door: each switch writes its own
  * group, and the row read back from the server becomes the new state. A failed
@@ -43,6 +86,7 @@ export default function NotificationsSection() {
   const t = useTranslations("accountSettings");
   const queryClient = useQueryClient();
   const setActiveTab = useAccountSettingsModalStore((state) => state.setActiveTab);
+  const isSuperuser = useAuthProfileStore((state) => state.user?.isSuperuser ?? false);
 
   const preferencesQuery = useQuery({
     queryKey: notificationQueryKeys.preferences(),
@@ -70,6 +114,27 @@ export default function NotificationsSection() {
   }
 
   const staffWorkspaces = preferences?.staff_workspaces ?? [];
+  const inviteWorkspaces = preferences?.invite_workspaces ?? [];
+
+  const groupRow = (name: NotificationGroup) => (
+    <SettingRow
+      key={name}
+      htmlFor={`dm-${name}`}
+      label={t(`notifications.groups.${name}.label`)}
+      hint={t(`notifications.groups.${name}.desc`)}
+    >
+      <Switch
+        id={`dm-${name}`}
+        aria-describedby={settingHintId(`dm-${name}`)}
+        checked={preferences?.discord_dm[name] ?? name !== "favorites"}
+        // Never act on a guess: without a loaded row there is no value
+        // to invert, and a wrong payload here silently re-enables DMs
+        // the reader turned off.
+        disabled={!preferences || save.isPending}
+        onCheckedChange={(next) => save.mutate({ discord_dm: { [name]: next } })}
+      />
+    </SettingRow>
+  );
 
   return (
     <div className="space-y-3">
@@ -111,71 +176,38 @@ export default function NotificationsSection() {
                 <Skeleton className="h-6 w-11 shrink-0 rounded-full" />
               </div>
             ))
-          : GROUPS.map((name) => (
-              <SettingRow
-                key={name}
-                htmlFor={`dm-${name}`}
-                label={t(`notifications.groups.${name}.label`)}
-                hint={t(`notifications.groups.${name}.desc`)}
-              >
-                <Switch
-                  id={`dm-${name}`}
-                  aria-describedby={settingHintId(`dm-${name}`)}
-                  checked={preferences?.discord_dm[name] ?? name !== "favorites"}
-                  // Never act on a guess: without a loaded row there is no value
-                  // to invert, and a wrong payload here silently re-enables DMs
-                  // the reader turned off.
-                  disabled={!preferences || save.isPending}
-                  onCheckedChange={(next) => save.mutate({ discord_dm: { [name]: next } })}
-                />
-              </SettingRow>
-            ))}
+          : GROUPS.map((name) =>
+              name === "invites" && preferences && inviteWorkspaces.length > 0 ? (
+                <div key={name} className="py-3 first:pt-0 last:pb-0">
+                  {groupRow(name)}
+                  <WorkspaceSwitches
+                    idPrefix="dm-invites"
+                    workspaces={inviteWorkspaces}
+                    disabled={!preferences.discord_dm.invites || save.isPending}
+                    onChange={(invite_workspaces) => save.mutate({ invite_workspaces })}
+                  />
+                </div>
+              ) : (
+                groupRow(name)
+              )
+            )}
 
         {preferences && staffWorkspaces.length > 0 ? (
           <div className="py-3 first:pt-0 last:pb-0">
-            <SettingRow
-              htmlFor="dm-staff"
-              label={t("notifications.groups.staff.label")}
-              hint={t("notifications.groups.staff.desc")}
-            >
-              <Switch
-                id="dm-staff"
-                aria-describedby={settingHintId("dm-staff")}
-                checked={preferences.discord_dm.staff}
-                disabled={save.isPending}
-                onCheckedChange={(next) => save.mutate({ discord_dm: { staff: next } })}
-              />
-            </SettingRow>
+            {groupRow("staff")}
             {/* One workspace needs no second switch saying the same thing. */}
             {staffWorkspaces.length > 1 ? (
-              <ul className="ms-1 space-y-2 border-s border-border/60 ps-4">
-                {staffWorkspaces.map((workspace) => {
-                  const id = `dm-staff-${workspace.workspace_id}`;
-                  return (
-                    <li key={workspace.workspace_id} className="flex min-h-9 items-center justify-between gap-3">
-                      <Label
-                        id={settingLabelId(id)}
-                        htmlFor={id}
-                        title={workspace.name}
-                        className="min-w-0 truncate text-caption font-normal leading-normal text-[color:var(--aqt-fg-muted)]"
-                      >
-                        {workspace.name}
-                      </Label>
-                      <Switch
-                        id={id}
-                        checked={workspace.enabled}
-                        disabled={!preferences.discord_dm.staff || save.isPending}
-                        onCheckedChange={(next) =>
-                          save.mutate({ staff_workspaces: { [workspace.workspace_id]: next } })
-                        }
-                      />
-                    </li>
-                  );
-                })}
-              </ul>
+              <WorkspaceSwitches
+                idPrefix="dm-staff"
+                workspaces={staffWorkspaces}
+                disabled={!preferences.discord_dm.staff || save.isPending}
+                onChange={(staff_workspaces) => save.mutate({ staff_workspaces })}
+              />
             ) : null}
           </div>
         ) : null}
+
+        {preferences && isSuperuser ? groupRow("platform") : null}
       </SettingGroup>
 
       <p className="text-caption text-pretty text-[color:var(--aqt-fg-dim)]">{t("notifications.footnote")}</p>

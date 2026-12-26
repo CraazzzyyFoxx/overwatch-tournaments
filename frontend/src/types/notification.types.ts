@@ -102,13 +102,22 @@ export interface AnnouncementCreateBody {
  * Delivery groups a personal notification kind belongs to — the opt-out
  * granularity of Discord DMs. Groups rather than a switch per kind: a reader
  * who does not want match pings wants none of them. `staff` is the organizers'
- * pager, and the only group split further, per workspace. `favorites` (news about
- * starred players) is the only one that is off until the reader turns it on.
+ * pager; it and `invites` (a community the account played in opened registration)
+ * are split further, per workspace. `favorites` (news about starred players) is the
+ * only one that is off until the reader turns it on. `platform` (a community was
+ * created) reaches superusers only.
  */
-export type NotificationGroup = "tournament" | "matches" | "team" | "favorites" | "staff";
+export type NotificationGroup =
+  | "tournament"
+  | "matches"
+  | "team"
+  | "favorites"
+  | "invites"
+  | "staff"
+  | "platform";
 
-/** One workspace where the account is staff, with its own effective `staff` switch. */
-interface NotificationStaffWorkspace {
+/** One workspace of a group split per workspace, with its own effective switch. */
+export interface NotificationGroupWorkspace {
   workspace_id: number;
   name: string;
   enabled: boolean;
@@ -122,11 +131,14 @@ interface NotificationStaffWorkspace {
  * `discord_linked` is what turns the "link Discord first" hint on: every switch
  * here is inert until there is an account to DM. `staff_workspaces` is empty
  * for anyone who is staff nowhere, and then the `staff` group is not offered.
+ * `invite_workspaces` are the communities the account played in during the last
+ * year, plus the ones it muted.
  */
 export interface NotificationPreferences {
   discord_dm: Record<NotificationGroup, boolean>;
   discord_linked: boolean;
-  staff_workspaces: NotificationStaffWorkspace[];
+  staff_workspaces: NotificationGroupWorkspace[];
+  invite_workspaces: NotificationGroupWorkspace[];
 }
 
 /** The write body. Partial: a switch sends its own group (or workspace) and nothing else. */
@@ -134,6 +146,8 @@ export interface NotificationPreferencesUpdate {
   discord_dm?: Partial<Record<NotificationGroup, boolean>>;
   /** Keyed by workspace id. */
   staff_workspaces?: Record<number, boolean>;
+  /** Keyed by workspace id. */
+  invite_workspaces?: Record<number, boolean>;
 }
 
 /** One DM handed to the bot for an account (`notification_delivery`); sends only, never skips. */
