@@ -9,7 +9,7 @@ import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { realtimeClient } from "@/services/realtime.service";
 import balancerService from "@/services/balancer.service";
 import { useRealtimeStore } from "@/stores/realtime.store";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { RealtimeEventEnvelope } from "@/types/realtime.types";
 
 import type { JobAction } from "./useBalancerJob";

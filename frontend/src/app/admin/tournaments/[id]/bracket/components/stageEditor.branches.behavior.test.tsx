@@ -7,14 +7,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import en from "@/i18n/messages/en.json";
 import { apiFetch } from "@/lib/api/fetch";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Stage, StageItemType } from "@/types/tournament.types";
 
 import { StageEditor } from "./StageEditor";
 
 vi.mock("@/lib/api/fetch", () => ({ apiFetch: vi.fn() }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 vi.mock("@/services/flow.service", () => ({ default: { getAdmin: async () => null } }));
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ canAccessPermission: () => true, isLoaded: true, isSuperuser: true })

@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useDragSensors } from "@/hooks/useDragSensors";
 import { BRACKET_STAGE_TYPES } from "@/lib/bracket/projection";
 import adminService from "@/services/admin.service";

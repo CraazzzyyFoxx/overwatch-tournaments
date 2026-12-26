@@ -11,7 +11,7 @@ import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { getApiErrorMessage } from "@/lib/api/error";
 import { duelSeats } from "@/lib/encounter/seats";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { RETURN_TO_PARAM, withReturnTo } from "@/lib/auth/return-to";
 import scrimService from "@/services/scrim.service";
 import type { ScrimRoom } from "@/types/scrim.types";

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { catalogQueryKeys, type CatalogScope } from "@/lib/catalog/query-keys";
@@ -46,6 +47,7 @@ export function useCatalogEntityCrud<TEntity extends { id: number }, TCreate, TU
   getForm,
   service,
 }: UseCatalogEntityCrudOptions<TEntity, TCreate, TUpdate>) {
+  const t = useTranslations("adminWorkspace.content");
   const queryClient = useQueryClient();
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
   const [editingEntity, setEditingEntity] = useState<TEntity | null>(null);
@@ -59,6 +61,8 @@ export function useCatalogEntityCrud<TEntity extends { id: number }, TCreate, TU
   };
 
   const createMutation = useMutation({
+    // The dialog says it, here and below.
+    meta: { suppressErrorToast: true },
     mutationFn: ({ scope, data }: { scope: Submitted; data: TCreate }) =>
       service.create(scope.discipline, scope.kind, data),
     onSuccess: (_entity, { scope }) => {
@@ -68,6 +72,7 @@ export function useCatalogEntityCrud<TEntity extends { id: number }, TCreate, TU
   });
 
   const updateMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: ({ scope, id, data }: { scope: Submitted; id: number; data: TUpdate }) =>
       service.update(scope.discipline, scope.kind, id, data),
     onSuccess: (_entity, { scope }) => {
@@ -77,6 +82,7 @@ export function useCatalogEntityCrud<TEntity extends { id: number }, TCreate, TU
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("catalog.entity.deleteError"), retrySafe: true },
     mutationFn: ({ scope, id }: { scope: Submitted; id: number }) =>
       service.delete(scope.discipline, scope.kind, id),
     onSuccess: (_result, { scope }) => {

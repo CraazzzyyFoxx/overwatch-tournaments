@@ -10,7 +10,7 @@ import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
 import { FilterChip } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { accessQueryKeys } from "@/lib/access/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { rbacService } from "@/services/rbac.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { RbacRole } from "@/types/rbac.types";

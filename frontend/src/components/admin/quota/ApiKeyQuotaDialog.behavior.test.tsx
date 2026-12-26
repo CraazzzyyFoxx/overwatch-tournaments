@@ -51,7 +51,7 @@ vi.mock("@/hooks/usePermissions", () => ({
 
 const notifySuccess = vi.fn();
 const notifyApiError = vi.fn();
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     success: (...args: unknown[]) => notifySuccess(...args),
     apiError: (...args: unknown[]) => notifyApiError(...args),
@@ -296,24 +296,25 @@ describe("ApiKeyQuotaDialog", () => {
     await mount();
 
     await type(field("heavy_per_day"), "5000");
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 422,
-      json: async () => ({
-        detail: "quota above inherited",
-        code: "unprocessable",
-        fields: [
-          {
-            field: null,
-            msg: "quota above inherited",
-            code: "quota_above_inherited",
-            limit_name: "heavy_per_day",
-            limit: 500,
-            requested: 5000
-          }
-        ]
-      })
-    });
+    fetchMock.mockResolvedValueOnce(
+      Response.json(
+        {
+          detail: "quota above inherited",
+          code: "unprocessable",
+          fields: [
+            {
+              field: null,
+              msg: "quota above inherited",
+              code: "quota_above_inherited",
+              limit_name: "heavy_per_day",
+              limit: 500,
+              requested: 5000
+            }
+          ]
+        },
+        { status: 422 }
+      )
+    );
     await submit();
 
     const input = field("heavy_per_day");
@@ -333,11 +334,7 @@ describe("ApiKeyQuotaDialog", () => {
     const body = await mount();
 
     await type(field("requests_per_minute"), "30");
-    fetchMock.mockResolvedValueOnce({
-      ok: false,
-      status: 403,
-      json: async () => ({ detail: "Forbidden", code: "forbidden" })
-    });
+    fetchMock.mockResolvedValueOnce(Response.json({ detail: "Forbidden", code: "forbidden" }, { status: 403 }));
     await submit();
 
     expect(notifyApiError).toHaveBeenCalled();

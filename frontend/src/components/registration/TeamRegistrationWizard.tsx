@@ -11,7 +11,7 @@ import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { ApiError } from "@/lib/api/error";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { isRoleSlot, type SlotCode } from "@/lib/roster/shape";
 import { showsRoles } from "@/lib/roster/ontology";

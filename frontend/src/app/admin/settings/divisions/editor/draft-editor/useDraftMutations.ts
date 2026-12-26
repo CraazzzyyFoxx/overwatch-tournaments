@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { DivisionGridReadinessSource, DivisionGridVersion } from "@/types/workspace.types";
 import { divisionGridQueryKeys } from "@/lib/divisions/query-keys";

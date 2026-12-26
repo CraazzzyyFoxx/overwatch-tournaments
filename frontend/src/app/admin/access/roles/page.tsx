@@ -17,7 +17,7 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { rbacService } from "@/services/rbac.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { RbacRole } from "@/types/rbac.types";

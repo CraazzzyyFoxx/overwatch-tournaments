@@ -11,7 +11,7 @@ import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
 import { SettingsGrid } from "@/components/kit/SettingRow";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { workspaceQueryKeys } from "@/lib/workspace/query-keys";
 import balancerAdminService from "@/services/balancer-admin.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";

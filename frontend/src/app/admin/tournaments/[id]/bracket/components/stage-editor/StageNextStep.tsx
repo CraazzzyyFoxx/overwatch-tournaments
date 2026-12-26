@@ -11,7 +11,7 @@ import { useFlowPath } from "@/hooks/useFlowPath";
 import { getApiErrorMessage } from "@/lib/api/error";
 import type { StageProgress } from "@/lib/bracket/projection";
 import type { FlowStep, PathNode } from "@/lib/tournament/flow-path";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { Stage } from "@/types/tournament.types";
 
 /**

@@ -90,7 +90,7 @@ vi.mock("@/services/registration-team.service", () => ({
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ canAccessPermission: () => true, isLoaded: true, isSuperuser: true })
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     success: (...args: unknown[]) => notifySuccess(...args),
     info: (...args: unknown[]) => notifyInfo(...args),

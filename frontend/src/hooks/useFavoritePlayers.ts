@@ -8,7 +8,7 @@ import meService from "@/services/me.service";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { rememberFavoritesPrompt, wasFavoritesPromptShown } from "@/lib/notifications/favorites-prompt";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { userQueryKeys } from "@/lib/users/query-keys";
 import notificationService from "@/services/notification.service";
 

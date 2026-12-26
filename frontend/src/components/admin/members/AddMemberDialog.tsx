@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { WorkspaceSystemRole } from "@/types/workspace.types";
 import { useTranslations } from "next-intl";

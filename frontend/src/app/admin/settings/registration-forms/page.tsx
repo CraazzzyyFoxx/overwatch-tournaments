@@ -42,7 +42,7 @@ import { useQueryParams } from "@/hooks/useQueryParams";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
 import { defaultFormSchema } from "@/lib/forms/default-schema";
 import { fieldErrorsFrom } from "@/lib/forms/form-errors";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { defaultCreationGame, showsGameMarks } from "@/lib/site/discipline-scope";
 import registrationFormTemplatesService from "@/services/registration-form-templates.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";

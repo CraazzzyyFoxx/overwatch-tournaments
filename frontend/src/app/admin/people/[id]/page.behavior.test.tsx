@@ -107,7 +107,7 @@ vi.mock("@/services/tournament.service", () => ({
 vi.mock("@/services/team.service", () => ({
   default: { getAll: (...args: unknown[]) => getTeams(...args) }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/app/actions/users", () => ({ revalidateUser: vi.fn() }));

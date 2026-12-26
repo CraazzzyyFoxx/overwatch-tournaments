@@ -15,7 +15,7 @@ import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { getSingleLinkedPlayer } from "@/lib/auth/profile-links";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { rbacService } from "@/services/rbac.service";
 import type { AuthAdminUser } from "@/types/rbac.types";

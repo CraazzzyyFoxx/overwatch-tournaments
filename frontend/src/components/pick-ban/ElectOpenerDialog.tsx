@@ -14,7 +14,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@craazzzyyfoxx/admin-kit/ui/alert-dialog";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind } from "@/types/tournament.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";

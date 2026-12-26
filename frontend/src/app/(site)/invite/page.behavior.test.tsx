@@ -33,7 +33,7 @@ const openAuthModal = vi.fn();
 let authStatus = "unauthenticated";
 let authUser: unknown = null;
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() },
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));

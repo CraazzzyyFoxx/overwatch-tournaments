@@ -29,7 +29,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import {
   getSocialProviderConfig,
   SOCIAL_PROVIDER_ORDER,

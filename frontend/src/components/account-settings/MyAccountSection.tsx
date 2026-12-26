@@ -12,7 +12,7 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { revalidateUser } from "@/app/actions/users";
 import { usePermissions } from "@/hooks/usePermissions";
 import { ApiError, getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
 import meService from "@/services/me.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";

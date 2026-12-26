@@ -17,7 +17,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { formatHandlesForClipboard } from "@/components/balancer/balancer-page-helpers";
 

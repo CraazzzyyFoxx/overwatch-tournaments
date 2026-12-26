@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { revalidateUser } from "@/app/actions/users";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { User } from "@/types/user.types";
 

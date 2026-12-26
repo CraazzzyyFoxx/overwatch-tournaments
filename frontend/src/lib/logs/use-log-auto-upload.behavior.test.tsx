@@ -42,7 +42,7 @@ vi.mock("@/lib/realtime/background-interval", async (original) => {
   return { ...actual, backgroundInterval: actual.pageInterval };
 });
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn() } }));
 vi.mock("@/services/admin.service", () => ({ default: { uploadMatchLogs: (...args: unknown[]) => upload(...args) } }));
 vi.mock("@/stores/auth-profile.store", () => ({ useAuthProfileStore: { getState: () => ({ user: { id: 1 } }) } }));
 const setting = vi.hoisted(() => ({ autoUpload: true }));

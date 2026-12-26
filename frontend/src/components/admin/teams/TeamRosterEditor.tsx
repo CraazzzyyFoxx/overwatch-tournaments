@@ -10,7 +10,7 @@ import {
   adminDetailTableStyles as tableStyles
 } from "@/components/admin/AdminDetailTable";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
-import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { EmptyNote, LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { UserSearchCombobox } from "@/components/kit/UserSearchCombobox";
 import DivisionIcon from "@/components/DivisionIcon";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -83,7 +83,6 @@ export function TeamRosterEditor({
   const ownerMetadata = useDisciplineMetadata(workspaceId ?? "all", workspaceId != null ? discipline : null);
   const ontology = ownerMetadata.data ?? null;
   const ratedCode = ontology ? ratedDimension(ontology)?.code : undefined;
-  const metadataFailed = ownerMetadata.isError || (ontology !== null && !ratedCode);
 
   const subRolesQuery = useQuery({
     queryKey: adminQueryKeys.playerSubRoles(workspaceId, discipline),
@@ -102,12 +101,14 @@ export function TeamRosterEditor({
     ]);
 
   const patchPlayer = useMutation({
-    mutationFn: ({ id, payload }: { id: number; payload: PlayerUpdateInput }) =>
+    meta: { errorTitle: ({ name }: { name: string }) => t("saveError", { name }), retrySafe: true },
+    mutationFn: ({ id, payload }: { id: number; name: string; payload: PlayerUpdateInput }) =>
       adminService.updatePlayer(id, payload),
     onSuccess: refresh
   });
 
   const addPlayer = useMutation({
+    meta: { errorTitle: t("addError") },
     mutationFn: (payload: PlayerCreateInput) => adminService.createPlayer(payload),
     onSuccess: async () => {
       setDraft(null);
@@ -116,6 +117,7 @@ export function TeamRosterEditor({
   });
 
   const removePlayer = useMutation({
+    meta: { errorTitle: t("removeError"), retrySafe: true },
     mutationFn: (id: number) => adminService.deletePlayer(id),
     onSuccess: async () => {
       setDraft(null);
@@ -127,7 +129,7 @@ export function TeamRosterEditor({
   const savingPlayerId = patchPlayer.isPending ? patchPlayer.variables?.id : undefined;
 
   const patch = (player: Player, payload: PlayerUpdateInput) =>
-    patchPlayer.mutate({ id: player.id, payload });
+    patchPlayer.mutate({ id: player.id, name: player.name, payload });
 
   /** The game's own role as a reference (`{dimension, role[, sub-role leaf]}`); the open slot is no role at all. */
   const roleRef = (role: string, subRole: string | null) =>
@@ -264,8 +266,26 @@ export function TeamRosterEditor({
   }
   return (
     <div>
-      {subRolesQuery.isError && <p id={subRoleErrorId} role="status" className="px-5 pt-3 text-sm text-muted-foreground">{roleT("roleLoadError")}</p>}
-      {metadataFailed && <p role="status" className="px-5 pt-3 text-sm text-muted-foreground">{roleT("metadataError")}</p>}
+      {subRolesQuery.isError ? (
+        <div id={subRoleErrorId} className="px-5 pt-3">
+          <LoadErrorNote
+            title={roleT("roleLoadError")}
+            error={subRolesQuery.error}
+            onRetry={() => void subRolesQuery.refetch()}
+          />
+        </div>
+      ) : null}
+      {ownerMetadata.isError ? (
+        <div className="px-5 pt-3">
+          <LoadErrorNote
+            title={roleT("metadataError")}
+            error={ownerMetadata.error}
+            onRetry={() => void ownerMetadata.refetch()}
+          />
+        </div>
+      ) : ontology !== null && !ratedCode ? (
+        <p role="status" className="px-5 pt-3 text-sm text-muted-foreground">{roleT("metadataError")}</p>
+      ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-5 py-2.5">
         <p className="text-sm tabular-nums text-muted-foreground">
           {players.length

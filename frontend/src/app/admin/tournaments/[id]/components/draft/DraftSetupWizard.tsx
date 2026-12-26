@@ -8,9 +8,8 @@ import { ConfirmDialog, type ConfirmIntent } from "@craazzzyyfoxx/admin-kit/kit/
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { WizardShell, type WizardStep } from "@/components/kit/WizardShell";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
-import { useFlowErrorNotifier } from "@/hooks/useFlowErrorNotifier";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { RosterShape } from "@/lib/roster/shape";
 import { roleOf, toRoleRef } from "@/lib/roster/role-ref";
 import { nodeDraftFormat } from "@/lib/tournament/flow-nodes";
@@ -83,7 +82,6 @@ export function DraftSetupWizard({
 }: Readonly<DraftSetupWizardProps>) {
   const t = useTranslations("draftAdmin");
   const queryClient = useQueryClient();
-  const notifyFlowError = useFlowErrorNotifier();
   const boardKey = tournamentQueryKeys.draftBoard(tournamentId, formationNodeId);
   const initialSession = board?.session ?? null;
   const [localSession, setLocalSession] = useState<DraftSession | null>(initialSession);
@@ -243,22 +241,17 @@ export function DraftSetupWizard({
     await queryClient.invalidateQueries({ queryKey: boardKey });
   };
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      draftService.createSession(tournamentId, {
-        formation_node_id: formationNodeId,
-        pool_source: "balancer_balance",
-        pick_time_seconds: config.pickTimeSeconds,
-        overtime_seconds: config.overtimeSeconds,
-        autopick_strategy: config.autopickStrategy,
-        allow_admin_override: config.allowAdminOverride,
-        settings: { team_count: teamCount }
-      })
-  });
-
   const ensureSession = async (): Promise<DraftSession> => {
     if (session) return session;
-    const created = await createMutation.mutateAsync();
+    const created = await draftService.createSession(tournamentId, {
+      formation_node_id: formationNodeId,
+      pool_source: "balancer_balance",
+      pick_time_seconds: config.pickTimeSeconds,
+      overtime_seconds: config.overtimeSeconds,
+      autopick_strategy: config.autopickStrategy,
+      allow_admin_override: config.allowAdminOverride,
+      settings: { team_count: teamCount }
+    });
     setLocalSession(created);
     await invalidate();
     return created;
@@ -284,6 +277,7 @@ export function DraftSetupWizard({
   });
 
   const previewMutation = useMutation({
+    meta: { errorTitle: t("previewFailed") },
     mutationFn: async () => {
       const activeSession = await ensureSession();
       return draftService.seed(tournamentId, activeSession.id, seedBody(activeSession, true));
@@ -291,11 +285,11 @@ export function DraftSetupWizard({
     onSuccess: (result) => {
       setPreview(result);
       setStep("review");
-    },
-    onError: (error) => notify.apiError(error, { title: t("previewFailed") })
+    }
   });
 
   const commitMutation = useMutation({
+    meta: { errorTitle: t("seedFailed") },
     mutationFn: async () => {
       if (!session) throw new Error("Draft session is missing");
       return draftService.seed(tournamentId, session.id, seedBody(session, false));
@@ -308,21 +302,21 @@ export function DraftSetupWizard({
       setStep("ready");
       notify.success(t("draftSeeded"));
       await invalidate();
-    },
-    onError: (error) => notifyFlowError(error, t("seedFailed"))
+    }
   });
 
   const startMutation = useMutation({
+    meta: { errorTitle: t("startFailed") },
     mutationFn: () => draftService.lifecycle(session!.id, "start"),
     onSuccess: async (result) => {
       setLocalSession(result);
       notify.success(t("draftStarted"));
       await invalidate();
-    },
-    onError: (error) => notifyFlowError(error, t("startFailed"))
+    }
   });
 
   const cancelMutation = useMutation({
+    meta: { errorTitle: t("cancelFailed") },
     mutationFn: () => {
       if (!session) throw new Error("Draft session is missing");
       return draftService.lifecycle(session.id, "cancel");
@@ -334,8 +328,7 @@ export function DraftSetupWizard({
       resetSetupState();
       notify.success(t("controlRoom.actionSuccess.cancel"));
       await invalidate();
-    },
-    onError: (error) => notify.apiError(error, { title: t("controlRoom.confirm.cancel.title") })
+    }
   });
 
   const isReseed =
@@ -352,7 +345,6 @@ export function DraftSetupWizard({
     preview?.feasibility.is_feasible === true;
   const currentIndex = SETUP_STEPS.indexOf(step);
   const pending =
-    createMutation.isPending ||
     previewMutation.isPending ||
     commitMutation.isPending ||
     startMutation.isPending ||
@@ -388,7 +380,7 @@ export function DraftSetupWizard({
     previewFeasible: preview?.feasibility.is_feasible === true
   };
 
-  const next = async () => {
+  const next = () => {
     if (step === "config") {
       if (validateSetupStep(step, validationState).length > 0) {
         notify.warning(t("fixStepErrors"));
@@ -421,7 +413,7 @@ export function DraftSetupWizard({
       return;
     }
     if (step === "order") {
-      await previewMutation.mutateAsync();
+      previewMutation.mutate();
       return;
     }
     if (step === "review") {
@@ -483,7 +475,7 @@ export function DraftSetupWizard({
                 back: step === "config" ? undefined : back,
                 next: {
                   label: step === "review" ? t("seedDraft") : t("continue"),
-                  onClick: () => void next(),
+                  onClick: next,
                   disabled: pending || (step === "review" && !reviewReady)
                 },
                 secondary: cancelButton
@@ -514,7 +506,7 @@ export function DraftSetupWizard({
               readiness={readiness}
               feasibility={preview?.feasibility ?? feasibilityQuery.data ?? null}
               loading={poolQuery.isLoading}
-              failed={poolQuery.isError}
+              error={poolQuery.error}
               onRetry={() => void poolQuery.refetch()}
               teamCount={teamCount}
               maxTeamCount={maxTeams}
@@ -571,7 +563,7 @@ export function DraftSetupWizard({
               session={session}
               feasibility={committedFeasibility ?? feasibilityQuery.data ?? null}
               // A retry in flight reads as "Checking…" again, not as the stale error.
-              feasibilityFailed={feasibilityQuery.isError && !feasibilityQuery.isFetching}
+              feasibilityError={feasibilityQuery.isFetching ? null : feasibilityQuery.error}
               onRetryFeasibility={() => void feasibilityQuery.refetch()}
               pending={pending}
               onStart={() => startMutation.mutate()}

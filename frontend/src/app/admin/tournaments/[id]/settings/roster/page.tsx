@@ -105,7 +105,7 @@ function RosterForm({
   return (
     <>
       {formatQuery.isError || metadata.isError ? (
-        <PageStateCard state="error" title={formatT("loadError")} onAction={() => { void formatQuery.refetch(); void metadata.refetch(); }} />
+        <PageStateCard state="error" title={formatT("loadError")} error={formatQuery.error ?? metadata.error} onAction={() => { void formatQuery.refetch(); void metadata.refetch(); }} />
       ) : form && metadata.data ? (
         <TeamFormatEditor value={form} ontology={metadata.data} presets={metadata.data.team_format_presets.map(teamFormatPayload)}
           locked={tournament.roster_locked_by_draft === true} disabled={disabled || saving} showSubstitutes={hasBench} onChange={patch} />

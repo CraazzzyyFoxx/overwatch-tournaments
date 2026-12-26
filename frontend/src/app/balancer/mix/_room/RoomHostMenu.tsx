@@ -17,7 +17,7 @@ import {
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import type { DraftMutations } from "@/hooks/useDraftData";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { DraftBoard, DraftLifecycleAction } from "@/types/draft.types";
 import type { PickBanState } from "@/types/tournament.types";

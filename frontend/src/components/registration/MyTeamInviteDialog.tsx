@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogTitle } from "@craazzzyyfoxx/admin-kit/ui/
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { buildInviteLink } from "@/lib/registration/invite-link";
 import { roleOf } from "@/lib/roster/role-ref";
 import type { RoleOntology } from "@/lib/roster/ontology";

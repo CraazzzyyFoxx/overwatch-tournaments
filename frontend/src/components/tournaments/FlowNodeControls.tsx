@@ -29,7 +29,7 @@ import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useFlowPath } from "@/hooks/useFlowPath";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";

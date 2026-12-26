@@ -61,7 +61,7 @@ vi.mock("@/hooks/useDraftData", () => ({
 
 const notifySuccess = vi.fn();
 const notifyApiError = vi.fn();
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     success: (...args: unknown[]) => notifySuccess(...args),
     apiError: (...args: unknown[]) => notifyApiError(...args)

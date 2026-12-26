@@ -77,7 +77,7 @@ vi.mock("@/services/workspace.service", () => ({
     uploadIcon: vi.fn()
   }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 

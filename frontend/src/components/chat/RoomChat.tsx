@@ -23,7 +23,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ApiError } from "@/lib/api/error";
 import type { ChatRoomDescriptor } from "@/lib/realtime/chat-rooms";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { ChatMessage } from "@/types/chat.types";
 
 import { Bubble, BubbleContent } from "./bubble";

@@ -20,7 +20,7 @@ import {
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { rbacService } from "@/services/rbac.service";
 import type { RbacPermission, RbacRole, RbacRoleDetail } from "@/types/rbac.types";
 import { accessQueryKeys } from "@/lib/access/query-keys";

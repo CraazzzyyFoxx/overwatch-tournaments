@@ -30,7 +30,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useRoleName } from "@/hooks/useRoleName";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { ratedDimension, rolePresentation, selectableRoles, type RoleOntology } from "@/lib/roster/ontology";
 import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import { ALL_DISCIPLINES } from "@/lib/site/discipline-scope";

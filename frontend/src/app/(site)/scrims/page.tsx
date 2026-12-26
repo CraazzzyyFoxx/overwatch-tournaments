@@ -19,7 +19,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { getCurrentPathForAuthRedirect } from "@/lib/auth/redirect";
 import { duelSeats, seatAt } from "@/lib/encounter/seats";
 import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { withReturnTo } from "@/lib/auth/return-to";
 import scrimService from "@/services/scrim.service";
 import { useAuthModalStore } from "@/stores/auth-modal.store";

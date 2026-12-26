@@ -17,7 +17,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type { WorkspaceBalancerConfig } from "@/types/balancer-admin.types";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";

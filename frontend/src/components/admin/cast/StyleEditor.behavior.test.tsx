@@ -38,7 +38,7 @@ vi.mock("@/hooks/useMediaQuery", () => ({ useMediaQuery: () => screen.wide }));
 vi.mock("@/hooks/cast/useCastState", () => ({
   useCastState: () => ({ data: cast.state })
 }));
-vi.mock("@/lib/notify", () => ({ notify: toast }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: toast }));
 vi.mock("./font-check", () => ({ fontHasCyrillic: async () => true }));
 vi.mock("@/components/cast/CastSceneView", () => ({
   CastSceneView: (props: { plate: { title: string } | null }) => {

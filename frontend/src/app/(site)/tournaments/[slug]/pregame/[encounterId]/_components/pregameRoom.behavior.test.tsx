@@ -18,7 +18,7 @@ import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
 import * as browserDirectory from "@/lib/logs/browser-directory";
 import { canonicalDisplay } from "@/lib/player";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { CastState } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
@@ -161,7 +161,7 @@ const usePermissionsMock = vi.fn(() => ({
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => usePermissionsMock()
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() }
 }));
 // A player's previous-map heroes are the game's match module's `matchCharacters` slot. The module and its lazy slot

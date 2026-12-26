@@ -8,7 +8,7 @@ import { useMyEncounterRole } from "@/hooks/useMyEncounterRole";
 import encounterService from "@/services/encounter.service";
 import pickBanService from "@/services/pickBan.service";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";

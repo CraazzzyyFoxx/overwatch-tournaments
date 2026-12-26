@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-ki
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { SocialIcon } from "@/components/social/SocialIcon";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { displaySocialHandle, getSocialProviderConfig } from "@/lib/social/providers";
 import { cn } from "@/lib/utils";
 import { workspacePlayerKeys, workspacePlayerService } from "@/services/workspace-player.service";

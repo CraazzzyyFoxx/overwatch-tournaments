@@ -31,7 +31,7 @@ vi.mock("@/services/admin.service", () => ({
     syncTeamsFromChallonge: (...args: unknown[]) => syncTeamsFromChallonge(...args)
   }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), info: vi.fn(), apiError: vi.fn() }
 }));
 // `ui/dialog` localizes its close button, so the tree needs a translator even

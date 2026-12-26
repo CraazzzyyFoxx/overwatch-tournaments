@@ -32,7 +32,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-k
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useTurnAlert } from "@/hooks/useTurnAlert";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import type { PickBanAction, PickBanResolvedStep, PickBanState } from "@/types/tournament.types";

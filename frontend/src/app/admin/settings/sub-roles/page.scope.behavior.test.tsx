@@ -26,7 +26,7 @@ vi.mock("@/stores/workspace.store", () => ({
   useWorkspaceStore: (selector: (state: { currentWorkspaceId: number }) => unknown) =>
     selector({ currentWorkspaceId: 1 })
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn() } }));
 // The admin's game is the game filter's `?discipline=`; none is every game.
 vi.mock("@/hooks/useGameScope", async () => {
   // vi.mock factories run hoisted above static imports, so the helper is imported here.

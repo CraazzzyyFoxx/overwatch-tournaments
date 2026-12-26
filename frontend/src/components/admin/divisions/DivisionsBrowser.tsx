@@ -32,7 +32,7 @@ import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { activeGridVersionId, resolveOwnerGrid } from "@/lib/divisions/grid";
 import { divisionGridQueryKeys } from "@/lib/divisions/query-keys";
 import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { DivisionGridEntity, DivisionGridVersion } from "@/types/workspace.types";
 

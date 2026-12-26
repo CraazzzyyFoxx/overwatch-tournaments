@@ -11,11 +11,9 @@ import { Inspector } from "@/components/kit/Inspector";
 import { useFilters, type FilterDef } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { PageStateCard } from "@/components/ui/page-state-card";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { getRegistrationTeamStatus } from "@/lib/registration/team-tone";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { cn } from "@/lib/utils";
@@ -74,9 +72,6 @@ export function RegistrationTeamsBrowser({
   const t = useTranslations("registrationTeams");
   const ontology = useDisciplineMetadata(workspaceId, discipline).data ?? null;
   const slotLabel = useSlotLabel(ontology);
-  // Backend messages are English; every rejection here carries a machine code
-  // and MUST go through the translator (§12.2).
-  const tErr = useTranslations("registrationTeams.errors");
   const { canAccessPermission } = usePermissions();
   // `id` (the inspector) is navigation, not narrowing: it must not drop `page`
   // the way a filter change does.
@@ -267,61 +262,55 @@ export function RegistrationTeamsBrowser({
             </Alert>
           )}
 
-          {actions.isError ? (
-            <PageStateCard
-              state="error"
-              description={translateRegistrationTeamError(tErr, actions.error, t("admin.loadFailed"))}
-              onAction={actions.refetch}
-            />
-          ) : (
-            <DataTable<RegistrationTeam>
-              rows={visibleTeams}
-              isLoading={actions.isFetching}
-              columns={columns}
-              getRowId={(team) => String(team.id)}
-              filterKey={filters.filterKey}
-              initialPageSize={25}
-              paging="infinite"
-              rowUnit={t("admin.rowUnit")}
-              cellAlign="top"
-              searchPlaceholder={t("admin.search")}
-              emptyMessage={t("list.empty")}
-              columnsStorageKey="registration-teams-table-columns"
-              inspectorId={openId}
-              onRowClick={(row) => {
-                setActionError(null);
-                setParams({ id: String(row.original.id) });
-              }}
-              // Only a roster the server would actually materialize can be
-              // picked: selecting one it will skip is an export that silently
-              // did nothing.
-              enableRowSelection={
-                canExport
-                  ? (row) =>
-                      row.original.exported_team_id == null && isExportEligible(row.original)
-                  : undefined
-              }
-              bulkActions={
-                canExport
-                  ? (selected, clear) => (
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={disabled}
-                        onClick={() => {
-                          setActionError(null);
-                          setConfirm({ kind: "export", teams: selected, clear });
-                        }}
-                      >
-                        {actions.isExporting ? <Spinner /> : null}
-                        {t("admin.exportSelected")}
-                      </Button>
-                    )
-                  : undefined
-              }
-              toolbar={<FilterBar defs={filterDefs} filters={filters} />}
-            />
-          )}
+          <DataTable<RegistrationTeam>
+            rows={visibleTeams}
+            isLoading={actions.isFetching}
+            error={actions.error}
+            onRetry={actions.refetch}
+            columns={columns}
+            getRowId={(team) => String(team.id)}
+            filterKey={filters.filterKey}
+            initialPageSize={25}
+            paging="infinite"
+            rowUnit={t("admin.rowUnit")}
+            cellAlign="top"
+            searchPlaceholder={t("admin.search")}
+            emptyMessage={t("list.empty")}
+            columnsStorageKey="registration-teams-table-columns"
+            inspectorId={openId}
+            onRowClick={(row) => {
+              setActionError(null);
+              setParams({ id: String(row.original.id) });
+            }}
+            // Only a roster the server would actually materialize can be
+            // picked: selecting one it will skip is an export that silently
+            // did nothing.
+            enableRowSelection={
+              canExport
+                ? (row) =>
+                    row.original.exported_team_id == null && isExportEligible(row.original)
+                : undefined
+            }
+            bulkActions={
+              canExport
+                ? (selected, clear) => (
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={disabled}
+                      onClick={() => {
+                        setActionError(null);
+                        setConfirm({ kind: "export", teams: selected, clear });
+                      }}
+                    >
+                      {actions.isExporting ? <Spinner /> : null}
+                      {t("admin.exportSelected")}
+                    </Button>
+                  )
+                : undefined
+            }
+            toolbar={<FilterBar defs={filterDefs} filters={filters} />}
+          />
         </div>
 
         <Inspector
@@ -349,7 +338,8 @@ export function RegistrationTeamsBrowser({
               canModerateNotes={canAccessPermission("team.delete", workspaceId)}
               disabled={disabled}
               ontology={ontology}
-              inlineError={inlineError}
+              // An open dialog shows its own refusal.
+              inlineError={confirm || renameTarget || placeTarget ? null : inlineError}
               actions={actions}
             />
           ) : null}
@@ -363,6 +353,7 @@ export function RegistrationTeamsBrowser({
         inlineError={inlineError}
         onOpenChange={(open) => {
           if (open || actions.busy) return;
+          setActionError(null);
           setConfirm(null);
         }}
         onConfirm={(decision) => {
@@ -408,7 +399,10 @@ export function RegistrationTeamsBrowser({
 
       <RenameTeamDialog
         team={renameTarget}
-        onClose={() => setRenameTarget(null)}
+        onClose={() => {
+          setActionError(null);
+          setRenameTarget(null);
+        }}
         actions={actions}
       />
 
@@ -417,7 +411,10 @@ export function RegistrationTeamsBrowser({
         workspaceId={workspaceId}
         ontology={ontology}
         team={placeTarget}
-        onClose={() => setPlaceTarget(null)}
+        onClose={() => {
+          setActionError(null);
+          setPlaceTarget(null);
+        }}
         actions={actions}
       />
     </>

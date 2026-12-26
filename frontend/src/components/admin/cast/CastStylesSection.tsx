@@ -16,7 +16,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { ApiError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { castPanelPath } from "@/lib/cast/scenes";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type { CastAsset, CastStyleSummary } from "@/types/cast.types";
 import { CastFiles } from "./CastFiles";

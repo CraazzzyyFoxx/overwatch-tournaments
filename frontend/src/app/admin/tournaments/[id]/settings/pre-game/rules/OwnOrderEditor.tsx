@@ -39,7 +39,7 @@ import { SIDE_TEXT } from "@/components/match/EncounterAtoms";
 import { CHARACTER_PICK_BAN_KIND } from "@/components/pick-ban/pick-ban-model";
 import { useSideLabel } from "@/components/pick-ban/useSideLabel";
 import { cn } from "@/lib/utils";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import {
   actorsMessageKey,
   appendMove,

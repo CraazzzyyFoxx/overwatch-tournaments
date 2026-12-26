@@ -23,7 +23,7 @@ const { transitionNode, notifyError } = vi.hoisted(() => ({ transitionNode: vi.f
 vi.mock("@/services/admin.service", () => ({
   default: { transitionNode: (...args: unknown[]) => transitionNode(...args) }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn(), error: notifyError } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn(), error: notifyError } }));
 vi.mock("next-intl", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next-intl")>();
   const { default: en } = await import("@/i18n/messages/en.json");

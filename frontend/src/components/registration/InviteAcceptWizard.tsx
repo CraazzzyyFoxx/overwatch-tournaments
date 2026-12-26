@@ -11,7 +11,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { showsRoles } from "@/lib/roster/ontology";
 import { isRoleSlot } from "@/lib/roster/shape";

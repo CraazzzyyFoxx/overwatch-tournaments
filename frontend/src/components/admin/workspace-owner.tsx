@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { SettingRow } from "@/components/kit/SettingRow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { adminQueryKeys } from "@/lib/admin/query-keys";

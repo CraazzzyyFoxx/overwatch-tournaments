@@ -19,7 +19,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import pickBanService from "@/services/pickBan.service";
 import type {
   PickBanConfigUpsertInput,

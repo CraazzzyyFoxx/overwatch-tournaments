@@ -12,7 +12,7 @@ import { useCommunityColor } from "@/hooks/cast/useCommunityColor";
 import { usePermissions } from "@/hooks/usePermissions";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { CAST_THEME_KEYS } from "@/lib/cast/themes";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type { CastState, CastThemeKey } from "@/types/cast.types";
 

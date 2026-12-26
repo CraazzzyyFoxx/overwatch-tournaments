@@ -41,7 +41,7 @@ import { localizedStatusMeta, mergeStatusOptions } from "@/lib/registration/bala
 import { ratedDimension, slotCodeOrder } from "@/lib/roster/ontology";
 import { slotCodesOf } from "@/lib/roster/shape";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useFlowPath } from "@/hooks/useFlowPath";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import type { FlowStep } from "@/lib/tournament/flow-path";

@@ -22,7 +22,7 @@ import { useInSettingsPreview } from "@/components/kit/SettingsContinuation";
 import { SettingGroup, SettingRow, SettingsGrid, invalidProps } from "@/components/kit/SettingRow";
 import { getApiErrorMessage } from "@/lib/api/error";
 import { PLATFORM_ZONE } from "@/lib/site/host";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { Workspace } from "@/types/workspace.types";
 import { customDomainIssue } from "./fields";

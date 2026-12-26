@@ -66,7 +66,7 @@ vi.mock("@/lib/cast/stinger", async (original) => ({
 const { notify } = vi.hoisted(() => ({
   notify: { success: vi.fn(), info: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
-vi.mock("@/lib/notify", () => ({ notify }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify }));
 
 const community = { id: 3, slug: "gnc", name: "GNC", iconUrl: null, color: "#18597c" };
 const state: CastState = {

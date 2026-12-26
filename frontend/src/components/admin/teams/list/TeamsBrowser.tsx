@@ -23,7 +23,7 @@ import { RowGameLabel, gameColumn } from "@/components/workspace/game-column";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { ALL_DISCIPLINES } from "@/lib/site/discipline-scope";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import teamService from "@/services/team.service";
@@ -100,6 +100,7 @@ export function TeamsBrowser({
   const filters = useFilters(defs);
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError"), retrySafe: true },
     mutationFn: (id: number) => adminService.deleteTeam(id),
     onSuccess: () => {
       const removed = pendingDelete;

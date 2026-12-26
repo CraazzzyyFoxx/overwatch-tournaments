@@ -11,7 +11,7 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import notificationService from "@/services/notification.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
 import type {

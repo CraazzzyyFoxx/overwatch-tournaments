@@ -26,7 +26,7 @@ import {
   WorkspaceVerificationControl
 } from "@/components/admin/workspace-verification";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { DEFAULT_WORKSPACE_TIMEZONE, getUtcOffsetLabel } from "@/lib/workspace/timezone";
 import workspaceService from "@/services/workspace.service";
 import type { AchievementEvalMode } from "@/types/workspace.types";

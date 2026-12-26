@@ -18,7 +18,7 @@ import {
 } from "@/components/admin/statuses/StatusForm";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {
   BalancerCustomStatus,

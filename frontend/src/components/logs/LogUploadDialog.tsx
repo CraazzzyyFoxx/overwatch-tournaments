@@ -27,7 +27,7 @@ import {
   type AutoUploadEntryState, type LiveMatch
 } from "@/lib/logs/use-log-auto-upload";
 import { useLogDirectory } from "@/lib/logs/use-log-directory";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";

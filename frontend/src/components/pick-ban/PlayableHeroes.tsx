@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { useRoleCodeName } from "@/hooks/useRoleName";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { PickBanPlayableHeroes } from "@/types/tournament.types";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 

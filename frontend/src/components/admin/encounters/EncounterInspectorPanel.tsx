@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { AuditTrailButton } from "@/components/kit/AuditTrailSheet";
 import { InspectorField, InspectorSection } from "@/components/kit/InspectorField";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { LogUploadDialog } from "@/components/logs/LogUploadDialog";
@@ -69,6 +70,12 @@ export function EncounterInspectorPanel({
       <InspectorSection title={t("captainReports")}>
         {reportsQuery.isLoading ? (
           <Skeleton className="h-10 w-full" />
+        ) : reportsQuery.isLoadingError ? (
+          <LoadErrorNote
+            title={t("captainReportsError")}
+            error={reportsQuery.error}
+            onRetry={() => void reportsQuery.refetch()}
+          />
         ) : reportRow == null ? (
           <p className="text-xs text-muted-foreground">{t("noCaptainReport")}</p>
         ) : (
@@ -97,9 +104,19 @@ export function EncounterInspectorPanel({
         )}
       </InspectorSection>
 
-      <InspectorSection title={t("parsedMaps", { count: parsedMapsQuery.data?.total ?? 0 })}>
+      <InspectorSection
+        title={
+          parsedMapsQuery.data ? t("parsedMaps", { count: parsedMapsQuery.data.total }) : t("parsedMapsUncounted")
+        }
+      >
         {parsedMapsQuery.isLoading ? (
           <Skeleton className="h-10 w-full" />
+        ) : parsedMapsQuery.isLoadingError ? (
+          <LoadErrorNote
+            title={t("parsedMapsError")}
+            error={parsedMapsQuery.error}
+            onRetry={() => void parsedMapsQuery.refetch()}
+          />
         ) : (parsedMapsQuery.data?.results.length ?? 0) === 0 ? (
           <p className="text-xs text-muted-foreground">{t("noParsedMap")}</p>
         ) : (

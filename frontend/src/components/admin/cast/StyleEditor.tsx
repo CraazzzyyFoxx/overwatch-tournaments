@@ -32,7 +32,7 @@ import { CAST_HEIGHT, CAST_SCENE_KEYS, CAST_WIDTH } from "@/lib/cast/scenes";
 import { shownCastGame } from "@/lib/cast/series";
 import { createLayer } from "@/lib/cast/layer-factory";
 import { isNotFoundError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type {
   CastAsset,

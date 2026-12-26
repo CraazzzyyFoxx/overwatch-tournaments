@@ -1,11 +1,10 @@
-import { ApiError } from "@/lib/api/error";
 import type { LogOperationErrorCode, LogProcessingRecord } from "@/types/admin.types";
 
 export function getLogFileName(filename: string) {
   return filename.split(/[\\/]/).at(-1) ?? filename;
 }
 
-/** Codes the backend answers for a refused bind/reparse/retry; each has a `logsExtra.opError` message. */
+/** Refusal codes a stored job can carry; each has an `adminErrors` message without values. */
 export const LOG_OPERATION_ERROR_CODES: readonly LogOperationErrorCode[] = [
   "expected_revision_required",
   "stale_revision",
@@ -19,15 +18,6 @@ export const LOG_OPERATION_ERROR_CODES: readonly LogOperationErrorCode[] = [
   "reparse_required",
   "job_not_done"
 ];
-
-/** The machine code of a refused operation, or null for anything else (network, 5xx, unknown codes). */
-export function logOperationErrorCode(error: unknown): LogOperationErrorCode | null {
-  if (!(error instanceof ApiError)) return null;
-  const code = error.details.find((detail) =>
-    (LOG_OPERATION_ERROR_CODES as readonly string[]).includes(detail.code)
-  )?.code;
-  return (code as LogOperationErrorCode | undefined) ?? null;
-}
 
 /**
  * What the row's retry control does: a done job is replaced only by an explicit reparse that carries the

@@ -39,8 +39,8 @@ export interface TournamentRounds {
   /** The stage alone, or the round, with its stage when there are several. */
   scopeName: (scope: PlanScope) => string;
   loading: boolean;
-  /** The server could not say what rounds some stage will have. */
-  failed: boolean;
+  /** Why the server could not say what rounds some stage will have; null when it could. */
+  error: Error | null;
   retry: () => void;
 }
 
@@ -141,7 +141,7 @@ export function useTournamentRounds(
       // One string, so the memo below survives renders whose predictions did not change.
       signature: JSON.stringify(results.map((result) => result.data ?? [])),
       loading: results.some((result) => result.isLoading),
-      failed: results.some((result) => result.isLoadingError),
+      error: results.find((result) => result.isLoadingError)?.error ?? null,
       retry: () =>
         results.filter((result) => result.isLoadingError).forEach((result) => void result.refetch())
     })
@@ -192,7 +192,7 @@ export function useTournamentRounds(
   return {
     ...layout,
     loading: predicted.loading,
-    failed: predicted.failed,
+    error: predicted.error,
     retry: predicted.retry
   };
 }

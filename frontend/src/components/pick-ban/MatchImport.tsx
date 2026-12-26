@@ -14,7 +14,7 @@ import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { ApiError } from "@/lib/api/error";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { customGameKeys, customGameService } from "@/services/custom-game.service";
 import pickBanService from "@/services/pickBan.service";
 import type { IngestClient } from "@/types/discipline.types";

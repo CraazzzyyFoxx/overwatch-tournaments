@@ -24,7 +24,7 @@ import {
   SelectValue,
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import pickBanService from "@/services/pickBan.service";
 import type { PickBanGame } from "@/types/tournament.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";

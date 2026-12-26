@@ -12,7 +12,7 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useFilePicker } from "@/components/ui/file-button";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import type { DisciplineCapabilities } from "@/types/discipline.types";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import type {
   DivisionGridActivationReadiness,

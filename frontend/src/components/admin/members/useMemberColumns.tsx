@@ -8,7 +8,7 @@ import { createKebabColumn } from "@craazzzyyfoxx/admin-kit/data-table";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Combobox, ComboboxCheck } from "@craazzzyyfoxx/admin-kit/ui/combobox";
 import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { initials } from "@/lib/utils";
 import { workspaceQueryKeys } from "@/lib/workspace/query-keys";
 import workspaceService from "@/services/workspace.service";

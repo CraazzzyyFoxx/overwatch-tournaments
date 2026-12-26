@@ -19,7 +19,7 @@ import { NumberInput } from "@/components/ui/number-input";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { ApiError, errorBodyFields } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import type { TemplateProblem } from "@/types/admin.types";

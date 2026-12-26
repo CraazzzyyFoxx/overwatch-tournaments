@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { isSlotRearrangeable, type BracketMatch } from "@/lib/bracket/view";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { BEST_OF_OPTIONS, resolveBestOf } from "@/lib/tournament/best-of";
 import adminService from "@/services/admin.service";
 import type { Encounter } from "@/types/encounter.types";

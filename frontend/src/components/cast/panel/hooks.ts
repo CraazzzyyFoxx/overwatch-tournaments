@@ -7,7 +7,7 @@ import { applyCastState } from "@/hooks/cast/useCastState";
 import { ApiError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { formationModes } from "@/lib/tournament/flow-nodes";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import castService from "@/services/cast.service";

@@ -12,7 +12,7 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { ApiError } from "@/lib/api/error";
 import { logout } from "@/lib/auth/logout";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import meService from "@/services/me.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
 import { useAuthModalStore } from "@/stores/auth-modal.store";

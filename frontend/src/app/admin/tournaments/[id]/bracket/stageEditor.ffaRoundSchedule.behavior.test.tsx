@@ -71,7 +71,7 @@ vi.mock("@/hooks/usePermissions", () => ({
 
 vi.mock("@/hooks/useMobile", () => ({ useIsMobile: () => false }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 

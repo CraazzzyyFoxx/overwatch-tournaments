@@ -6,8 +6,7 @@ import { Star } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { EncounterScoreControls } from "@/components/tournaments/EncounterScoreControls";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -367,13 +366,9 @@ export function MatchReportForm({
       // A code the form knows is worded here, in the captain's language; anything
       // else keeps the server's own message.
       const known = seriesReportErrorCodes(error);
-      notify.apiError(error, {
-        title: t("matchReport.submitErrorMessage"),
-        description:
-          known.length > 0
-            ? known.map((code) => t(`matchReport.errors.${code}`)).join("\n")
-            : getApiErrorMessage(error)
-      });
+      const title = t("matchReport.submitErrorMessage");
+      if (known.length === 0) notify.apiError(error, { title });
+      else notify.error(title, { description: known.map((code) => t(`matchReport.errors.${code}`)).join("\n") });
     }
   });
 

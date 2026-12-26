@@ -27,7 +27,7 @@ import { useRoleName } from "@/hooks/useRoleName";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { BanPresetSelect } from "@/components/pick-ban/BanPresetSelect";
 import { MixFormationControl } from "@/components/mix/MixFormationControl";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import {
   mixPreferencesKeys,
   mixPreferencesService,

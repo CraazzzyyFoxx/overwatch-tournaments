@@ -56,7 +56,7 @@ vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ isLoaded: true, canAccessPermission: () => true })
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), info: vi.fn(), apiError: vi.fn() }
 }));
 

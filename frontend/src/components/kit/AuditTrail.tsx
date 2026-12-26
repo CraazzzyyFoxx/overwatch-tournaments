@@ -24,6 +24,8 @@ import {
   type AuditTrailScope,
   useAuditTranslator
 } from "@/components/kit/audit-log";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { ApiError } from "@/lib/api/error";
@@ -321,7 +323,9 @@ export function AuditTrailBody({ scope }: Readonly<{ scope: AuditTrailScope }>) 
   }
 
   if (trailQuery.isError) {
-    return renderTrailError(trailQuery.error, entityNoun, (key, values) => t(key as never, values as never));
+    return (
+      <TrailError error={trailQuery.error} entityNoun={entityNoun} onRetry={() => void trailQuery.refetch()} />
+    );
   }
 
   // The three empty states below are distinct claims about history, so they are
@@ -402,10 +406,15 @@ export function AuditTrailBody({ scope }: Readonly<{ scope: AuditTrailScope }>) 
  * refusal or an empty page — never their history. Reading that refusal as "no
  * changes" would be the same false reassurance the empty states above avoid.
  */
-function renderTrailError(error: unknown, entityNoun: string, t: (key: string, values?: Record<string, unknown>) => string) {
-  const status = error instanceof ApiError ? error.status : 0;
+function TrailError({
+  error,
+  entityNoun,
+  onRetry
+}: Readonly<{ error: Error; entityNoun: string; onRetry: () => void }>) {
+  const t = useTranslations("kitAudit.audit");
+  useErrorShown(error);
 
-  if (status === 401 || status === 403) {
+  if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
     return (
       <p className="flex items-start gap-2 text-sm text-muted-foreground">
         <Lock aria-hidden className="mt-0.5 size-4 shrink-0" />
@@ -416,11 +425,5 @@ function renderTrailError(error: unknown, entityNoun: string, t: (key: string, v
     );
   }
 
-  return (
-    <p className="text-sm text-danger">
-      {error instanceof Error && error.message
-        ? t("loadFailedWithReason", { reason: error.message })
-        : t("loadFailedWithPeriod")}
-    </p>
-  );
+  return <LoadErrorNote title={t("loadFailed")} error={error} onRetry={onRetry} />;
 }

@@ -55,7 +55,7 @@ vi.mock("@/services/registration-team.service", () => ({
 vi.mock("@/services/me.service", () => ({
   default: { getSocialAccounts: async () => ({ id: 7, social_accounts: [] }) }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/stores/account-settings-modal.store", () => ({

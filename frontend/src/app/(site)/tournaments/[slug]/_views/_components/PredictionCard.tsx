@@ -11,7 +11,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { ApiError } from "@/lib/api/error";
 import { getCurrentPathForAuthRedirect } from "@/lib/auth/redirect";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentPredictionsQueryOptions } from "@/lib/tournament/predictions-query";
 import tournamentService from "@/services/tournament.service";
 import { useAuthModalStore } from "@/stores/auth-modal.store";

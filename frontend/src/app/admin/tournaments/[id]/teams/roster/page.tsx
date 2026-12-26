@@ -35,10 +35,10 @@ export default function TeamsRosterPage() {
     return tabFallback;
   }
   if (!tournament) {
-    return tabError(tournamentQuery.refetch);
+    return tabError(tournamentQuery.refetch, tournamentQuery.error);
   }
   if (teamsQuery.isError) {
-    return tabError(teamsQuery.refetch);
+    return tabError(teamsQuery.refetch, teamsQuery.error);
   }
 
   const workspaceId = tournament.workspace_id;

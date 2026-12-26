@@ -21,7 +21,7 @@ import { usePickCountdown } from "@/hooks/usePickCountdown";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { canConfirmPick, type DraftGating } from "@/lib/draft/logic";
 import { playerRoles } from "@/lib/draft/workspace-model";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import type { CustomGamePlayer } from "@/services/custom-game.service";
 import type { DraftBoard, DraftPickOptionsResponse } from "@/types/draft.types";

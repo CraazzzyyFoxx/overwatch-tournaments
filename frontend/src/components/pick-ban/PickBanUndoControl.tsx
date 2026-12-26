@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind, PickBanUndo } from "@/types/tournament.types";

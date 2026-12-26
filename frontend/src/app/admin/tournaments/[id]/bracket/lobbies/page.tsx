@@ -17,7 +17,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
 import { standingsCuts, type StandingsCuts } from "@/lib/flow/standingsCuts";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import ffaService from "@/services/ffa.service";
 import flowService from "@/services/flow.service";

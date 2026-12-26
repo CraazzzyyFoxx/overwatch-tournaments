@@ -37,7 +37,7 @@ import { useGameScope } from "@/hooks/useGameScope";
 import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsGameMarks } from "@/lib/site/discipline-scope";
 import { cn } from "@/lib/utils";
 import {

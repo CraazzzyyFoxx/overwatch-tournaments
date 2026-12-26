@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import type { ConfirmIntent } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useFlowPath } from "@/hooks/useFlowPath";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Stage, StageItem, StageNodeStatus } from "@/types/tournament.types";
 import type { Team } from "@/types/team.types";

@@ -13,7 +13,7 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import adminService from "@/services/admin.service";
 import pickBanService from "@/services/pickBan.service";

@@ -6,6 +6,7 @@ import { useFormatter } from "@/lib/datetime/client";
 
 import { InspectorField, InspectorSection } from "@/components/kit/InspectorField";
 import { StatusPill } from "@/components/kit/StatusPill";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { formatDate } from "@/components/kit/format-time";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -133,6 +134,12 @@ export function ParsedMatchDetail({
       <InspectorSection title={t("parsedVolume")}>
         {detailQuery.isLoading ? (
           <Skeleton className="h-10 w-full" />
+        ) : detailQuery.isLoadingError ? (
+          <LoadErrorNote
+            title={t("detailError")}
+            error={detailQuery.error}
+            onRetry={() => void detailQuery.refetch()}
+          />
         ) : (
           <div className="grid grid-cols-3 gap-2">
             <InspectorField label={t("statistics")}>

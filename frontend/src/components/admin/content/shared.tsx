@@ -11,8 +11,9 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { CircleCheck, CircleSlash, Pencil, Trash2 } from "lucide-react";
 
 import { columnMeta, createKebabColumn } from "@craazzzyyfoxx/admin-kit/data-table";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { createAliasesColumn } from "@/components/admin/catalog-table-columns";
-import { entityFormError, onEntityDialogClose } from "@/components/admin/CatalogToolbarActions";
+import { onEntityDialogClose } from "@/components/admin/CatalogToolbarActions";
 import { StatusIcon } from "@/components/admin/StatusIcon";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
@@ -106,7 +107,9 @@ export function CatalogEntityDialogs({
   children,
 }: Readonly<{ crud: CatalogEntityDialogsCrud; kindLabel: string; children: ReactNode }>) {
   const t = useTranslations("adminWorkspace.content");
+  const describeError = useDescribeError();
   const { editingEntity, deletingEntity, setDeletingEntity, createMutation, updateMutation, deleteMutation } = crud;
+  const saveError = editingEntity ? updateMutation.error : createMutation.error;
 
   return (
     <>
@@ -122,13 +125,7 @@ export function CatalogEntityDialogs({
         onSubmit={crud.handleSubmit}
         isSubmitting={createMutation.isPending || updateMutation.isPending}
         submittingLabel={editingEntity ? undefined : t("catalog.entity.creating")}
-        errorMessage={entityFormError(
-          kindLabel,
-          !!editingEntity,
-          updateMutation.error,
-          createMutation.error,
-          (key, values) => t(key, values)
-        )}
+        errorMessage={saveError ? describeError(saveError).message : undefined}
         isDirty={crud.isFormDirty}
       >
         <div className="space-y-4">{children}</div>

@@ -5,7 +5,7 @@ import { useCallback } from "react";
 import { useTranslations } from "next-intl";
 
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {
   AdminRegistration,

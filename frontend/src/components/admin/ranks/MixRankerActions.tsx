@@ -26,7 +26,7 @@ import {
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type { WorkspaceRankerUpsert } from "@/types/balancer-admin.types";
 

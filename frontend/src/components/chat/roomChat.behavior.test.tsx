@@ -47,7 +47,7 @@ vi.mock("@/hooks/useRealtimeTopic", () => ({
 vi.mock("@/hooks/useAuthProfile", () => ({
   useAuthProfile: () => ({ status: "authenticated", user: { id: 42 } })
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { error: vi.fn(), apiError: vi.fn(), success: vi.fn(), info: vi.fn() }
 }));
 

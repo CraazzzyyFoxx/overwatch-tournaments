@@ -100,6 +100,23 @@ describe("parseApiError", () => {
     ]);
   });
 
+  it("keeps the values of a refusal and the request it answers", async () => {
+    const answer = new Response(
+      JSON.stringify({
+        code: "conflict",
+        detail: "Cannot delete grid: 3 tournament(s) use its versions",
+        fields: [
+          { field: null, msg: "Cannot delete grid: 3 tournament(s) use its versions", code: "grid_in_use", count: 3 }
+        ]
+      }),
+      { status: 409, headers: { "Content-Type": "application/json", "X-Request-ID": "9f1c27ab" } }
+    );
+    const error = await parseApiError(answer, "DELETE");
+
+    expect(error.details[0]).toMatchObject({ code: "grid_in_use", values: { count: 3 } });
+    expect(error).toMatchObject({ requestId: "9f1c27ab", method: "DELETE" });
+  });
+
   it("falls back to detail when nothing structured came with it", async () => {
     const error = await parseApiError(response(404, { detail: "Tournament not found", code: "not_found" }));
 
@@ -114,6 +131,13 @@ describe("parseApiError", () => {
     );
 
     expect(error.details).toEqual([{ msg: "bad request", code: "bad_request" }]);
+  });
+
+  it("drops pydantic's error type from a validator's message", async () => {
+    const fields = [{ field: "link", msg: "Value error, must be an https link", code: "value_error" }];
+    const error = await parseApiError(response(422, { detail: "Value error, must be an https link", fields }));
+
+    expect(error.details).toMatchObject([{ msg: "must be an https link", code: "value_error", field: "link" }]);
   });
 
   it("still expands a pydantic detail array", async () => {

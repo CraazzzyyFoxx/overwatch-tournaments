@@ -15,7 +15,7 @@ import {
   DialogTitle
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { useDiscordGuildInfo } from "@/hooks/useDiscordEntities";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { DiscordGuildInfo } from "@/types/discord.types";
 import type { ManageableDiscordGuild, Workspace } from "@/types/workspace.types";

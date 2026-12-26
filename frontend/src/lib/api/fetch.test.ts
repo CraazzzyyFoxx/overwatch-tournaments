@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 vi.mock("./routes", () => ({ internalApiOrigin: () => "http://gateway" }));
 vi.mock("@/lib/auth/tokens", () => ({ getAccessTokenCookie: async () => "secret-token" }));
 
+import { NetworkError } from "./error";
 import { apiFetch } from "./fetch";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -37,7 +38,9 @@ describe("a failed server read", () => {
   it("names the network's reason, and the timeout", async () => {
     const refused = new TypeError("fetch failed", { cause: { code: "ECONNREFUSED" } });
     fetchMock.mockRejectedValueOnce(refused);
-    await expect(apiFetch("/api/v1/tournaments", { skipWorkspace: true })).rejects.toBe(refused);
+    const failure = await apiFetch("/api/v1/tournaments", { skipWorkspace: true }).catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(NetworkError);
+    expect(failure).toMatchObject({ method: "GET", message: "fetch failed", cause: { code: "ECONNREFUSED" } });
 
     fetchMock.mockImplementationOnce((_url, init) => {
       const { promise, reject } = Promise.withResolvers<Response>();

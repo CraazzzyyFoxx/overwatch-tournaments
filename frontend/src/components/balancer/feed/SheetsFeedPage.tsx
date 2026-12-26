@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {

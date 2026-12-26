@@ -22,8 +22,9 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { DiscordChannelSelect } from "@/components/discord/DiscordChannelSelect";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { hasUnsavedChanges } from "@/lib/form-change";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { DiscordChannelInput, DiscordChannelRead } from "@/types/admin.types";
 import type { Tournament } from "@/types/tournament.types";
@@ -70,6 +71,7 @@ export function TournamentDiscordSection({
   const t = useTranslations("adminTournament.discord");
   const tx = useTranslations("adminTournament.discordExtra");
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const queryKeys = getTournamentWorkspaceQueryKeys(tournamentId);
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -81,6 +83,8 @@ export function TournamentDiscordSection({
   const [channelMissing, setChannelMissing] = useState(false);
 
   const saveMutation = useMutation({
+    // The dialog says it.
+    meta: { suppressErrorToast: true },
     mutationFn: (data: DiscordChannelInput) => adminService.setDiscordChannel(tournamentId, data),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.discordChannel });
@@ -90,6 +94,7 @@ export function TournamentDiscordSection({
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: tx("removeError"), retrySafe: true },
     mutationFn: () => adminService.deleteDiscordChannel(tournamentId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.discordChannel });
@@ -99,6 +104,7 @@ export function TournamentDiscordSection({
   });
 
   const backfillMutation = useMutation({
+    meta: { errorTitle: tx("backfillError") },
     mutationFn: () => adminService.backfillDiscordChannel(tournamentId),
     onSuccess: () => {
       notify.success(tx("backfillStarted"));
@@ -214,7 +220,7 @@ export function TournamentDiscordSection({
           saveMutation.mutate(form);
         }}
         isSubmitting={saveMutation.isPending}
-        errorMessage={saveMutation.isError ? saveMutation.error.message : undefined}
+        errorMessage={saveMutation.isError ? describeError(saveMutation.error).message : undefined}
         isDirty={hasUnsavedChanges(form, openedWith)}
       >
         <div className="flex flex-col gap-4">

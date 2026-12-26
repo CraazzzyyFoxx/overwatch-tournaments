@@ -5,7 +5,7 @@ import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/rea
 import { useTranslations } from "next-intl";
 
 import { useInvalidation } from "@/hooks/useInvalidation";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { RoleRef } from "@/lib/roster/role-ref";
 import {
   customGameKeys,
@@ -783,9 +783,7 @@ export function usePickupMix(
       return;
     }
     notify.warning(moved, {
-      duration: Infinity,
       description: failures.map(({ status, names }) => `${tVoice(`status.${status}`)}: ${names.join(", ")}`).join("\n"),
-      descriptionClassName: "whitespace-pre-line",
     });
   };
 

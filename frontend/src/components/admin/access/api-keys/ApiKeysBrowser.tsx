@@ -18,7 +18,7 @@ import {
   useRevokeAccountApiKey,
   type AccountApiKeyListResult
 } from "@/hooks/useAccountApiKeys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { AccountApiKey } from "@/types/auth.types";
 import type { WorkspaceListItem } from "@/types/workspace.types";
 

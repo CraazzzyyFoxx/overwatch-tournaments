@@ -8,7 +8,7 @@ import {
   waitForImages,
   waitForLayout,
 } from "@/lib/image-capture";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 
 export interface NodeCapture {
   /** Attach to the element to rasterise. */

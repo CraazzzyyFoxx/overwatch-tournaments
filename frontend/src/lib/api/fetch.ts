@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { getAccessTokenCookie } from "@/lib/auth/tokens";
 import { retryWithRefreshOnUnauthorized } from "@/lib/auth/request";
-import { ApiError, isNotFoundError, parseApiError } from "./error";
+import { ApiError, isNotFoundError, NetworkError, parseApiError } from "./error";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { internalApiOrigin } from "./routes";
 
@@ -350,7 +350,10 @@ export async function apiFetch(
     } else {
       init.cache = options.cache ?? behavior.defaultCache;
     }
-    return fetch(url, init);
+    return fetch(url, init).catch((cause: unknown) => {
+      // `fetch` rejects with a TypeError when no answer came; an abort keeps its own error.
+      throw cause instanceof TypeError ? new NetworkError(init.method ?? "GET", cause) : cause;
+    });
   };
 
   try {
@@ -364,7 +367,7 @@ export async function apiFetch(
         });
 
     if (!response.ok && throwOnError) {
-      throw await parseApiError(response);
+      throw await parseApiError(response, options.method ?? "GET");
     }
 
     return response;

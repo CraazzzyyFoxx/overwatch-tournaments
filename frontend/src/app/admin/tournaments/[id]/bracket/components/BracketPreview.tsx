@@ -9,7 +9,7 @@ import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { BracketView, type BracketSlotRef } from "@/components/bracket/BracketView";
 import { previewToBracketMatches, type BracketMatch } from "@/lib/bracket/view";
 import { seatAt } from "@/lib/encounter/seats";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { BEST_OF_OPTIONS } from "@/lib/tournament/best-of";

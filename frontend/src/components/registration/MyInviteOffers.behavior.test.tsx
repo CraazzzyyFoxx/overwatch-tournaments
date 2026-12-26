@@ -38,7 +38,7 @@ let authUser: unknown = { id: 1 };
 
 // The factory is hoisted above the declarations above it, so it must reference
 // them lazily rather than close over their values.
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     success: (...args: unknown[]) => notifySuccess(...args),
     error: (...args: unknown[]) => notifyError(...args),

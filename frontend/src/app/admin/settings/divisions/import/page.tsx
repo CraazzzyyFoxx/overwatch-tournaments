@@ -22,7 +22,7 @@ import {
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { DivisionGridMarketplaceImportRequest } from "@/types/workspace.types";

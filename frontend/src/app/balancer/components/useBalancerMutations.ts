@@ -28,7 +28,7 @@ import type {
   SavedBalance
 } from "@/types/balancer-admin.types";
 import type { BalancerConfig, BalancerConfigResponse } from "@/types/balancer.types";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
@@ -485,9 +485,7 @@ export function useBalancerMutations({
         description: [
           t("toasts.teamsCreated", { count: exportResult.imported_teams }),
           ...exportResult.advisories
-        ].join("\n"),
-        duration: exportResult.advisories.length ? Infinity : undefined,
-        classNames: { description: "whitespace-pre-line" }
+        ].join("\n")
       });
     }
   });

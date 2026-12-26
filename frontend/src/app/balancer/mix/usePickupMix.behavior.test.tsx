@@ -19,7 +19,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type * as CustomGameModule from "@/services/custom-game.service";
 import type { CustomGame, CustomGamePlayerPatch } from "@/services/custom-game.service";
 
@@ -130,7 +130,7 @@ vi.mock("@/hooks/useRealtimeCoalescedRefetch", () => ({
   },
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() },
 }));
 // Echoes the key under `voice.` with its values, so the voice refusals and reports read as their own message keys.

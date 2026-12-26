@@ -25,7 +25,7 @@ vi.mock("@/lib/datetime/client", () => ({
   useFormatter: () => ({ number: (value: number) => String(value) })
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     message: vi.fn(),
     info: vi.fn(),

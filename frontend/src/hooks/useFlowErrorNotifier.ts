@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { flowErrorCode } from "@/lib/tournament/flow-errors";
 
 /** The translated, actionable message of a known flow refusal (`errors.flow.<code>`), or null for any other error. */

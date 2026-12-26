@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { useDraftFeasibilityQuery, useDraftJournalQuery, type DraftMutations } from "@/hooks/useDraftData";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { captainsOnline, lastResolvedPick } from "@/lib/draft/room-model";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { DraftBoard } from "@/types/draft.types";

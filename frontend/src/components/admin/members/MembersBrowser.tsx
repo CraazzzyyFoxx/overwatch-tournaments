@@ -7,7 +7,7 @@ import { DataTable, type TableCommand } from "@craazzzyyfoxx/admin-kit/data-tabl
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { usePermissions } from "@/hooks/usePermissions";
 import { rbacService } from "@/services/rbac.service";
 import workspaceService from "@/services/workspace.service";

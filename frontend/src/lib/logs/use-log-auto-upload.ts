@@ -6,7 +6,7 @@ import { create } from "zustand";
 import { liveLogReader } from "@/disciplines/registry/live-log";
 import type { LiveLogEvent, LiveLogReader } from "@/disciplines/types";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { backgroundInterval } from "@/lib/realtime/background-interval";
 import adminService from "@/services/admin.service";
 import castMatchService from "@/services/cast-match.service";

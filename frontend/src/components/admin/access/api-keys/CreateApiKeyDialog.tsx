@@ -10,7 +10,7 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useCreateAccountApiKey } from "@/hooks/useAccountApiKeys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 
 import { scopePickerCatalog } from "./model";
 

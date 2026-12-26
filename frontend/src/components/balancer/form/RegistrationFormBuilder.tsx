@@ -32,7 +32,7 @@ import { useDragSensors } from "@/hooks/useDragSensors";
 import { defaultFormSchema } from "@/lib/forms/default-schema";
 import { fieldErrorsFrom } from "@/lib/forms/form-errors";
 import { makeUniqueFieldKey } from "@/lib/forms/keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { toRegistrationFormUpsert } from "@/lib/registration/form-upsert";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";

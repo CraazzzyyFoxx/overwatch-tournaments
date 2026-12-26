@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { notifyEvaluationRun } from "@/components/admin/achievements/EvaluationRunSummary";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import tournamentService from "@/services/tournament.service";
 import { achievementQueryKeys } from "@/lib/achievements/query-keys";

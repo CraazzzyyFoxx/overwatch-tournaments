@@ -27,7 +27,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { stageNeedsWinner, type EncounterScore } from "@/lib/encounter/score";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { utcToZonedInput, zonedInputToUtc } from "@/lib/workspace/timezone";
 import { useTranslations } from "next-intl";
 import adminService from "@/services/admin.service";

@@ -24,7 +24,7 @@ import {
   waitForImages,
   waitForLayout
 } from "@/lib/image-capture";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { formatSubRoleLabel } from "@/lib/player";
 import type {

@@ -24,7 +24,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
 import { stageBestOfRoundSections } from "@/lib/tournament/best-of";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { utcToZonedInput, zonedInputToUtc } from "@/lib/workspace/timezone";
 import adminService from "@/services/admin.service";

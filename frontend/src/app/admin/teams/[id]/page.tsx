@@ -29,7 +29,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Player, Team } from "@/types/team.types";
 import type { Tournament } from "@/types/tournament.types";

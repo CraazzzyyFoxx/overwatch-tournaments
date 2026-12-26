@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { ApiError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type { CastAsset, CastAssetKind } from "@/types/cast.types";
 

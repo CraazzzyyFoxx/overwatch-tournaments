@@ -61,7 +61,7 @@ vi.mock("@/services/catalog.service", () => ({
     list: (_discipline: string, kind: string) => Promise.resolve({ results: kind === "map" ? MAPS : HEROES })
   }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ isLoaded: true, canAccessPermission: () => true })
 }));

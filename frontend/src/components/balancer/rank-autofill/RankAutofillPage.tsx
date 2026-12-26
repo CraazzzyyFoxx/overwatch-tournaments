@@ -19,7 +19,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Checkbox } from "@craazzzyyfoxx/admin-kit/ui/checkbox";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";

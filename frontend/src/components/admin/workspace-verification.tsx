@@ -16,7 +16,7 @@ import {
 import { StatusIcon } from "@/components/admin/StatusIcon";
 import { SettingRow } from "@/components/kit/SettingRow";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { Workspace, WorkspaceVerificationStatus } from "@/types/workspace.types";
 

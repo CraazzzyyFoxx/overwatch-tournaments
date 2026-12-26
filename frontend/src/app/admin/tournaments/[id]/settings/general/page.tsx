@@ -19,7 +19,7 @@ import { AuditTrailButton } from "@/components/kit/AuditTrailSheet";
 import { SettingGroup, SettingRow, SettingsGrid } from "@/components/kit/SettingRow";
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Tournament, TournamentImageSlot } from "@/types/tournament.types";
 import { flattenDivisionGridVersions, useHubDivisionGridsQuery } from "../../hubQueries";
@@ -199,17 +199,17 @@ function BrandingGroup({
   // public tournament page, so refreshing only the admin query would leave the
   // previous banner up until a reload.
   const upload = useMutation({
+    meta: { errorTitle: t("uploadError") },
     mutationFn: ({ slot, file }: { slot: TournamentImageSlot; file: File }) =>
       adminService.uploadTournamentImage(tournamentId, slot, file),
-    onSuccess: () => invalidateTournamentWorkspace(queryClient, tournamentId),
-    onError: (error) => notify.apiError(error, { title: t("uploadError") })
+    onSuccess: () => invalidateTournamentWorkspace(queryClient, tournamentId)
   });
 
   const remove = useMutation({
+    meta: { errorTitle: t("removeImageError"), retrySafe: true },
     mutationFn: (slot: TournamentImageSlot) =>
       adminService.deleteTournamentImage(tournamentId, slot),
-    onSuccess: () => invalidateTournamentWorkspace(queryClient, tournamentId),
-    onError: (error) => notify.apiError(error, { title: t("removeImageError") })
+    onSuccess: () => invalidateTournamentWorkspace(queryClient, tournamentId)
   });
 
   const busy = upload.isPending || remove.isPending;

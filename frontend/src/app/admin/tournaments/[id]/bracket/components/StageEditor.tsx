@@ -37,7 +37,7 @@ import {
 import { useFlowPath } from "@/hooks/useFlowPath";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { stepsTo } from "@/lib/tournament/flow-path";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";

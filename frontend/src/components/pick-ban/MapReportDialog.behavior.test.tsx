@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { PickBanGame } from "@/types/tournament.types";
 
 import { MapReportDialog } from "./MapReportDialog";
@@ -21,7 +21,7 @@ const reportGame = vi.fn();
 vi.mock("@/services/pickBan.service", () => ({
   default: { reportGame: (...args: unknown[]) => reportGame(...args), selectGameMap: vi.fn() }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() }
 }));
 

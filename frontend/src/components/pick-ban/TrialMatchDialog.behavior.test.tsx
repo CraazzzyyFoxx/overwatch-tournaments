@@ -5,7 +5,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 
 import pickBanService from "@/services/pickBan.service";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type {
   PickBanEntry,
   PickBanKind,
@@ -30,7 +30,7 @@ vi.mock("@/hooks/useCatalogEntities", () => ({
   })
 }));
 vi.mock("@/hooks/useDisciplineMetadata", () => ({ useDisciplineMetadata: () => ({ data: null }) }));
-vi.mock("@/lib/notify", () => ({ notify: { apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { apiError: vi.fn() } }));
 
 const round = { stage_id: 3, round: 1, third_place: false, best_of: 1 };
 const pool = (ids: number[], picked = false): PickBanEntry[] =>

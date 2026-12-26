@@ -8,7 +8,7 @@ import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useApiKeyQuota, useSetApiKeyQuota } from "@/hooks/useAccountApiKeys";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { AccountApiKey } from "@/types/auth.types";
 import { hasQuotaOverride } from "./dimensions";
 import { QuotaLimitFields } from "./QuotaLimitFields";
