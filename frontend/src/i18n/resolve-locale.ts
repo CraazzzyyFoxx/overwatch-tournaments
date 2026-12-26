@@ -3,7 +3,7 @@ export type Locale = (typeof LOCALES)[number];
 
 const DEFAULT_LOCALE: Locale = "ru";
 
-function isLocale(value: string | undefined): value is Locale {
+export function isLocale(value: string | undefined): value is Locale {
   return value === "en" || value === "ru";
 }
 

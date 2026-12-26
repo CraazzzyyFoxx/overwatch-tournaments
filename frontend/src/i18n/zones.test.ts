@@ -1,36 +1,42 @@
+import { gzipSync } from "node:zlib";
+
 import { createTranslator } from "next-intl";
 import { describe, expect, it } from "vitest";
 
-import { en as kitEn } from "@craazzzyyfoxx/admin-kit/messages";
+import { pageMessages } from "@/test/zone-messages";
 
-import appEn from "./messages/en.json";
+import { loadDictionary } from "./dictionary";
 import ZONE_NAMESPACES from "./zone-namespaces.json";
-import { pickMessages, ZONES } from "./zones";
+import { zoneMessages, ZONES, type Zone } from "./zones";
 
-// What `request.ts` serves: the app's tree plus the kit's `adminKit` namespace.
-const en = { ...appEn, ...kitEn };
+const en = await loadDictionary("en");
+const ru = await loadDictionary("ru");
 
 /**
  * The bundle *contents* are generated and drift-checked by
  * `scripts/check-zone-boundaries.mjs` (rule Z4) — it walks the import graph,
  * which a unit test cannot. What is tested here is the runtime half: that the
- * picker narrows, and the invariant that makes narrowing safe at all (a zone
- * provider replaces the root one, so every zone must carry the root bundle).
+ * picker narrows, and that a zone's file and the root one make a whole.
  */
 
-describe("pickMessages", () => {
-  it("ships the zone's namespaces and nothing else", () => {
+describe("zoneMessages", () => {
+  it("gives a page its zone's namespaces and nothing else", () => {
     for (const zone of ZONES) {
-      const picked = pickMessages(en, zone);
       // A dotted entry (`"pickBan.rules.preset"`) ships part of its namespace.
-      expect(Object.keys(picked).sort()).toEqual([...new Set(ZONE_NAMESPACES[zone].map((entry) => entry.split(".")[0]))].sort());
+      expect(Object.keys(pageMessages(en, zone)).sort()).toEqual(
+        [...new Set(ZONE_NAMESPACES[zone].map((entry) => entry.split(".")[0]))].sort()
+      );
     }
+  });
+
+  it("leaves out of a zone's file what the root file already brought", () => {
+    expect(Object.keys(zoneMessages(en, "web"))).not.toContain("common");
+    expect(Object.keys(zoneMessages(en, "web").pickBan)).not.toContain("mixBans");
   });
 
   it("aliases sub-trees instead of copying them", () => {
     // A copy would double the peak memory of every SSR render for no gain.
-    const picked = pickMessages(en, "web");
-    expect(picked.common).toBe(en.common);
+    expect(zoneMessages(en, "root").common).toBe(en.common);
   });
 
   it("actually narrows: admin-only namespaces never reach the public bundle", () => {
@@ -59,25 +65,26 @@ describe("pickMessages", () => {
     // The mix header and account settings render in tools (and root): the preset names and two labels, not the
     // ~33 kB constructor copy. Tools also ships the room copy, for the shared ban board in a mix room; root does not.
     expect(ZONE_NAMESPACES.tools).toEqual(expect.arrayContaining(["pickBan.mixBans", "pickBan.rules.preset"]));
-    const tools = pickMessages(en, "tools");
-    const t = createTranslator({ locale: "en", messages: tools as typeof en });
+    const tools = pageMessages(en, "tools");
+    const t = createTranslator({ locale: "en", messages: tools });
 
     expect(t("pickBan.rules.preset.hero_classic")).toBe(en.pickBan.rules.preset.hero_classic);
     expect(t("pickBan.mixBans.none")).toBe(en.pickBan.mixBans.none);
-    expect(tools.pickBan?.rules.preset).toBe(en.pickBan.rules.preset);
-    expect(Object.keys(tools.pickBan ?? {}).sort()).toEqual(["mixBans", "room", "rules"]);
-    expect(Object.keys(tools.pickBan?.rules ?? {})).toEqual(["preset"]);
-    expect(Object.keys(pickMessages(en, "root").pickBan ?? {}).sort()).toEqual(["mixBans", "rules"]);
+    expect(Object.keys(tools.pickBan).sort()).toEqual(["mixBans", "room", "rules"]);
+    expect(Object.keys(tools.pickBan.rules)).toEqual(["preset"]);
+    expect(Object.keys(zoneMessages(en, "root").pickBan).sort()).toEqual(["mixBans", "rules"]);
     // Projected into fresh nodes: the shared tree keeps everything.
     expect(Object.keys(en.pickBan.rules)).toContain("summary");
   });
 
-  it("keeps the public bundle materially smaller than the whole tree", () => {
-    const full = JSON.stringify(en).length;
-    const web = JSON.stringify(pickMessages(en, "web")).length;
-    // Measured at ~24% smaller. The floor guards against a change that quietly
-    // widens the web bundle back to everything.
-    expect(web).toBeLessThan(full * 0.85);
+  it("keeps every file within its weight", () => {
+    // Gzipped kB in Russian, the longer of the two; about a tenth above the weight of the day it was set. The texts
+    // had doubled before anybody looked. Over it: split a namespace (`SPLIT` in the gate) or raise the number knowingly.
+    const limits: Record<Zone, number> = { root: 75, web: 60, admin: 166, tools: 58, cast: 28 };
+    for (const zone of ZONES) {
+      const weight = Math.ceil(gzipSync(JSON.stringify(zoneMessages(ru, zone))).length / 1024);
+      expect(weight, `${zone} messages, gzipped kB`).toBeLessThanOrEqual(limits[zone]);
+    }
   });
 });
 
@@ -104,11 +111,8 @@ describe("bundle coverage", () => {
   });
 
   it("makes every zone bundle a superset of the root one", () => {
-    // `app/layout.tsx` mounts `zone="root"` for the chrome it renders outside
-    // `{children}` (auth modal, account settings, cookie notice, toaster), and
-    // each zone layout mounts its own provider INSIDE it. `use-intl`'s
-    // IntlProvider replaces `messages` instead of merging, so a root namespace
-    // missing from a zone shows dotted keys on every page of that zone.
+    // The gate lists a zone's needs in full; `zoneMessages` leaves the root ones
+    // out of its file because the root layout has already loaded them.
     for (const zone of ZONES) {
       const have = ZONE_NAMESPACES[zone];
       // Listed itself, or inside a shorter entry (`pickBan` ships `pickBan.mixBans`).
