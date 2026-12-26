@@ -260,7 +260,9 @@ REGISTRY: dict[str, EntityConfig] = {
         update_schema=schemas.TournamentUpdate,
         resolve_ws_from_id=auth.get_tournament_workspace_id,
         resolve_ws_for_create=lambda s, d: _ws_body(d),
-        service_create=lambda s, p, d: tournament_service.create_tournament(s, p),
+        service_create=lambda s, p, d: tournament_service.create_tournament(
+            s, p, viewer=rehydrate_user(d.get("identity"))
+        ),
         service_get=lambda s, i, d: tournament_service.get_tournament(s, i),
         service_update=lambda s, i, p, d: tournament_service.update_tournament(s, i, p),
         service_delete=lambda s, i, d: tournament_service.delete_tournament(s, i),

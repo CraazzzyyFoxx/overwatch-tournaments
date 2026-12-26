@@ -4,6 +4,7 @@ import type { CastObsReport, CastSceneKey } from "@/types/cast.types";
 
 interface ObsStatus {
   streaming: boolean;
+  recording?: boolean;
   replaybuffer?: boolean;
 }
 
@@ -47,9 +48,15 @@ const currentScene = (obs: ObsStudio) =>
     setTimeout(resolve, 1000, null);
   });
 
-export async function readObs(obs: ObsStudio): Promise<CastObsReport> {
+/** Held by every open layer of a community, so the other pages of this OBS know of it. */
+const liveLock = (workspaceId: number) => `owt-cast-live-${workspaceId}`;
+const isLayerOpen = async (workspaceId: number) =>
+  (await navigator.locks.query()).held?.some(({ name }) => name === liveLock(workspaceId)) ?? false;
+
+export async function readObs(obs: ObsStudio, workspaceId: number): Promise<CastObsReport> {
   const granted = await level(obs);
-  const [status, names, current] = await Promise.all([
+  const [live, status, names, current] = await Promise.all([
+    isLayerOpen(workspaceId),
     granted >= OBS_LEVEL.readObs
       ? new Promise<ObsStatus>((resolve) => obs.getStatus(resolve))
       : ({ streaming: false } satisfies ObsStatus as ObsStatus),
@@ -61,9 +68,20 @@ export async function readObs(obs: ObsStudio): Promise<CastObsReport> {
     scene: current === null ? null : castSceneOfObsName(current),
     scenes: CAST_SCENE_KEYS.filter((key) => known.has(key)),
     streaming: status.streaming,
-    replay: status.replaybuffer ?? false,
-    level: granted
+    replay: granted >= OBS_LEVEL.basic && status.replaybuffer === true,
+    level: granted,
+    live
   };
+}
+
+/** Before anybody can see or record what OBS shows. */
+export const OBS_OUTPUT_STARTS = ["obsStreamingStarting", "obsStreamingStarted", "obsRecordingStarting", "obsRecordingStarted"];
+
+/** Whether OBS streams or records now; it does for all we know where it may not tell. */
+export async function isObsOutputOn(obs: ObsStudio): Promise<boolean> {
+  if ((await level(obs)) < OBS_LEVEL.readObs) return true;
+  const { streaming, recording } = await new Promise<ObsStatus>((resolve) => obs.getStatus(resolve));
+  return streaming || recording === true;
 }
 
 /** Names the lock of a switch and the time of the last one, both shared by all scene pages of one OBS. */
@@ -76,10 +94,16 @@ const SWITCH = "owt-cast-switch";
  * again, to the same scene too. `at` is when the panel asked, and not the
  * number of the command: the last one is kept for good, and a database restored
  * from a backup counts from an older number. Without the permission, or without
- * that scene, nothing happens.
+ * that scene, nothing happens; nor beside the layer, which shows the scene
+ * itself: OBS would leave the scene it lies in, with the camera there.
  */
-export async function switchObsScene(obs: ObsStudio, key: CastSceneKey, at: number): Promise<void> {
-  if ((await level(obs)) < OBS_LEVEL.advanced) return;
+export async function switchObsScene(
+  obs: ObsStudio,
+  workspaceId: number,
+  key: CastSceneKey,
+  at: number
+): Promise<void> {
+  if ((await level(obs)) < OBS_LEVEL.advanced || (await isLayerOpen(workspaceId))) return;
   await navigator.locks.request(SWITCH, async () => {
     // A page with a slow connection would take the caster back to a scene he already left.
     if (at <= Number(localStorage.getItem(SWITCH))) return;
@@ -116,21 +140,32 @@ export function saveObsReplay(obs: ObsStudio): void {
  * Tells the panel what this OBS shows, every 20 seconds and at once on a
  * change, until stopped. All scene pages of one OBS share a browser
  * profile, so a lock leaves the reporting to one of them; when that one closes,
- * the next takes over.
+ * the next takes over. `live` is the page of the layer with every scene in it.
  */
 export function reportObs(
   obs: ObsStudio,
   workspaceId: number,
-  send: (report: CastObsReport) => Promise<void>
+  send: (report: CastObsReport) => Promise<void>,
+  live = false
 ): () => void {
   const stop = new AbortController();
   const report = async () => {
     try {
-      await send(await readObs(obs));
+      await send(await readObs(obs, workspaceId));
     } catch {
       // The next report is seconds away, and there is nobody here to tell.
     }
   };
+  if (live) {
+    const here = () => {
+      // The panel hears of the layer at once, also when a scene page is the one that reports.
+      void report();
+      return new Promise<void>((release) => stop.signal.addEventListener("abort", () => release()));
+    };
+    navigator.locks.request(liveLock(workspaceId), { mode: "shared", signal: stop.signal }, here).catch(() => {
+      // Closed before it was granted.
+    });
+  }
   const hold = () =>
     new Promise<void>((release) => {
       reporting = true;

@@ -75,7 +75,8 @@ ORM/kernel this service builds on.
   players, and set the primary player. A self-service link needs a connected identity whose unique
   handle matches the player's: Discord `username`, BattleTag, Riot ID or Steam account id (display
   names and emails prove nothing). Every link/unlink drops the account's RBAC cache.
-- **Avatar** — set/delete the current user's avatar, stored in S3.
+- **Avatar** — set/delete the current user's avatar, stored in S3 with a 128 px WebP copy for lists
+  (`shared/clients/s3/upload.py`).
 - **Service tokens** — client-credentials tokens (`service_token` / `validate_service_token`)
   used by other services (e.g. the Discord bot) to call the platform machine-to-machine.
 

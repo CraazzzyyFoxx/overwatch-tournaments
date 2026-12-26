@@ -44,6 +44,21 @@ export const ELIMINATION_TYPES: Record<string, true> = {
 export const GROUP_TYPES: Record<string, true> = { round_robin: true, swiss: true };
 
 /**
+ * Whether a finished tournament's podium needs the standings: without a bracket they are the result, and a bronze
+ * match's third place is read off them.
+ */
+export function podiumNeedsStandings(
+  stages: readonly Pick<StageSummary, "stage_type">[],
+  stage: Pick<StageSummary, "id"> | null,
+  encounters: readonly Pick<Encounter, "stage_id" | "is_third_place">[]
+): boolean {
+  return (
+    !stages.some((item) => ELIMINATION_TYPES[item.stage_type] === true) ||
+    encounters.some((match) => match.stage_id === stage?.id && match.is_third_place === true)
+  );
+}
+
+/**
  * The stage formats the overview names and explains, each with its own
  * `tournamentDetail.overview.format.types.<format>` copy. `stage_type` is a
  * free column, so an unlisted value renders the name alone instead of a raw

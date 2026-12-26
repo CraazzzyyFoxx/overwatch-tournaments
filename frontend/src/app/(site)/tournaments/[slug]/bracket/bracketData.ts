@@ -92,6 +92,27 @@ function selectBracketStageId(
   return requested?.id ?? pickCurrentStage(stages, status)?.id ?? null;
 }
 
+/** Every duel of the tournament, without its maps: the bracket's entry, which the overview reads too. */
+export function bracketEncountersQueryOptions(
+  tournament: Pick<Tournament, "id" | "workspace_id" | "status">
+) {
+  return queryOptions({
+    queryKey: tournamentQueryKeys.encounters(tournament.id, tournament.workspace_id),
+    queryFn: () =>
+      encounterService.getAll(
+        1,
+        "",
+        tournament.id,
+        -1,
+        undefined,
+        undefined,
+        tournament.workspace_id
+      ),
+    refetchInterval: getBracketRefetchInterval(tournament.status),
+    refetchIntervalInBackground: false
+  });
+}
+
 export function createBracketQueryPlan(
   tournament: Tournament,
   selectedStageParam: string | null,
@@ -111,20 +132,8 @@ export function createBracketQueryPlan(
       enabled: hasTournament
     }),
     encounters: queryOptions({
-      queryKey: tournamentQueryKeys.encounters(tournament.id, tournament.workspace_id),
-      queryFn: () =>
-        encounterService.getAll(
-          1,
-          "",
-          tournament.id,
-          -1,
-          undefined,
-          undefined,
-          tournament.workspace_id
-        ),
-      enabled: hasTournament && hasStage,
-      refetchInterval,
-      refetchIntervalInBackground: false
+      ...bracketEncountersQueryOptions(tournament),
+      enabled: hasTournament && hasStage
     }),
     standings: queryOptions({
       queryKey: tournamentQueryKeys.bracketStandings(tournament.id, tournament.workspace_id),

@@ -1,10 +1,10 @@
 Регистрация — это анкета, которую заполняет игрок, и список заявок, с которым дальше работает организатор. Здесь — как собрать форму, что делать с заявками, как подтянуть ранги и как принять команды капитанов.
 
-Всё живёт на вкладке **Registration** турнира. У неё есть разделы **Entries**, **Teams**, **Form**, **Sheets feed** и **Rank autofill**. Раздел **Teams** появляется только у турниров, где команды собираются регистрацией команд.
+Заявки живут на вкладке **<Ui k="adminTournament.shell.tabs.registration" />** турнира. У неё есть разделы **<Ui k="adminTournament.registration.tabs.entries" />**, **<Ui k="adminTournament.registration.tabs.teams" />**, **<Ui k="adminTournament.registration.tabs.feed" />** и **<Ui k="adminTournament.registration.tabs.rankAutofill" />**. Раздел **<Ui k="adminTournament.registration.tabs.teams" />** появляется только у турниров, где команды собираются регистрацией команд.
 
 ## Конструктор формы
 
-Открывается в **Registration → Form** (или из **Settings → Registration** ссылкой **Открыть конструктор формы**).
+Находится в **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.registration" />**, раздел **<Ui k="registrationFormAdmin.page.questionnaire.title" />**.
 
 Анкета состоит из **шагов**, внутри шагов — вопросы. Слева список шагов, справа вопросы выбранного шага. Вверху две вкладки: **Конструктор** и **Предпросмотр**. Предпросмотр только для чтения и показывает все вопросы, включая те, что видны только организаторам. Пустой шаг в форме регистрации пропускается.
 
@@ -41,51 +41,51 @@
 
 Меню **Шаблоны** в конструкторе умеет **Загрузить шаблон…** и **Сохранить как шаблон…**. Шаблон — это снимок **сохранённых** вопросов турнира, так что правки сначала стоит сохранить. Загрузка заменяет вопросы на экране, но ничего не записывает, пока вы не сохраните форму.
 
-Общие шаблоны воркспейса лежат в **Admin → Settings → Registration forms** — их может использовать любой турнир этого воркспейса.
+Общие шаблоны воркспейса лежат в **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.registrationForms" />** — их может использовать любой турнир этого воркспейса.
 
 Рядом с формой показывается её версия. Если часть заявок заполнена по более ранней версии, появится счётчик таких заявок: при редактировании заявка перепривязывается к текущей версии.
 
 ### Правила команд и Discord
 
-Правила, по которым заявку могут не пустить, задаются не в конструкторе, а в **Settings → Admission**. Для турниров с регистрацией команд там есть группа **Регистрация команд**:
+Правила, по которым заявку могут не пустить, задаются не в конструкторе, а в **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.admission" />**. Для турниров с регистрацией команд там есть группа **Регистрация команд**:
 
 - **Минимальный рейтинг основы**, **Максимальный рейтинг основы**, **Максимальный разброс рейтинга** — только для основы, запасные не учитываются, пустое поле означает «без ограничения».
 - **Уникальный Discord** — отклонять состав, чей Discord-ник или аккаунт уже есть в другой живой команде.
 - **Членство на Discord-сервере** — каждый игрок должен быть на Discord-сервере воркспейса; если проверку нельзя выполнить, будет отказ.
 
-Количество запасных задаётся в **Settings → Roster shape** полем **Запасных на команду**. Подробнее про допуск — в статье [Подписки и допуск](/docs/organizers/subscriptions).
+Количество запасных задаётся в **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.roster" />** полем **Запасных на команду**. Подробнее про допуск — в статье [Подписки и допуск](/docs/organizers/subscriptions).
 
 ## Заявки
 
-Раздел **Registration → Entries** — таблица всех заявок турнира.
+Раздел **<Ui k="adminTournament.shell.tabs.registration" /> → <Ui k="adminTournament.registration.tabs.entries" />** — таблица всех заявок турнира.
 
 ### Статусы
 
-Статус заявки — один из встроенных: **Pending**, **Approved**, **Rejected**, **Withdrawn**, **Banned**, **Incomplete**. Рядом идёт статус в балансировщике: **Not Added**, **Excluded**, **Incomplete**, **Ready**.
+Статус заявки — один из встроенных: **<Ui k="registrationsAdmin.status.pending" />**, **<Ui k="registrationsAdmin.status.approved" />**, **<Ui k="registrationsAdmin.status.rejected" />**, **<Ui k="registrationsAdmin.status.withdrawn" />**, **<Ui k="registrationsAdmin.status.banned" />**, **<Ui k="registrationsAdmin.status.incomplete" />**. Рядом идёт статус в балансировщике: **<Ui k="registrationsAdmin.status.notAdded" />**, **<Ui k="registrationsAdmin.status.excluded" />**, **<Ui k="registrationsAdmin.status.incomplete" />**, **<Ui k="registrationsAdmin.status.ready" />**.
 
-**Ready** и **Incomplete** в колонке балансировщика проставляются сами — они считаются по ролям и рангам игрока и вручную не выставляются. Остальные статусы можно менять.
+**<Ui k="registrationsAdmin.status.ready" />** и **<Ui k="registrationsAdmin.status.incomplete" />** в колонке балансировщика проставляются сами — они считаются по ролям и рангам игрока и вручную не выставляются. Остальные статусы можно менять.
 
-Свои статусы добавляются на уровне воркспейса в **Admin → Settings → Statuses**, отдельно для области **Registration** и области **Balancer**. Свой статус ведёт себя как **Approved**: заявка с ним доступна тем же действиям.
+Свои статусы добавляются на уровне воркспейса в **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.statuses" />**, отдельно для области **<Ui k="adminSettings.statuses.scope.registration" />** и области **<Ui k="adminSettings.statuses.scope.balancer" />**. Свой статус ведёт себя как **<Ui k="registrationsAdmin.status.approved" />**: заявка с ним доступна тем же действиям.
 
 ### Действия со строкой
 
-В меню строки доступны: **Edit**, **Change history**, **Approve**, **Reject**, **Add to balancer** / **Remove from balancer**, **Check-in** / **Uncheck-in**, **Withdraw**, **Restore**, **Delete**. **Approve** и **Reject** показываются только у заявок в статусе **Pending**.
+В меню строки доступны: **<Ui k="registrationsAdmin.actions.edit" />**, **<Ui k="registrationsAdmin.actions.history" />**, **<Ui k="registrationsAdmin.actions.approve" />**, **<Ui k="registrationsAdmin.actions.reject" />**, **<Ui k="registrationsAdmin.actions.add" />** / **<Ui k="registrationsAdmin.actions.remove" />**, **<Ui k="registrationsAdmin.actions.checkIn" />** / **<Ui k="registrationsAdmin.actions.uncheckIn" />**, **<Ui k="registrationsAdmin.actions.withdraw" />**, **<Ui k="registrationsAdmin.actions.restore" />**, **<Ui k="registrationsAdmin.actions.delete" />**. **<Ui k="registrationsAdmin.actions.approve" />** и **<Ui k="registrationsAdmin.actions.reject" />** показываются только у заявок в статусе **<Ui k="registrationsAdmin.status.pending" />**.
 
-Выделив несколько заявок, вы получите массовые действия **Approve** и **Add to Balancer**; после них несколько секунд доступна кнопка **Undo**.
+Выделив несколько заявок, вы получите массовые действия **Одобрить: N** и **Добавить в балансировщик: N**; после них несколько секунд доступна кнопка **<Ui k="registrationsAdmin.actions.undo" />**.
 
-Кнопка **Create registration** заводит заявку вручную. Селектор **Group by** группирует таблицу по чек-ину, статусу в балансировщике или допуску. Фильтры сверху: **Status**, **Admission**, **Role**, **Subscription**, **Participation**, **Source**.
+Кнопка **<Ui k="registrationsAdmin.table.create" />** заводит заявку вручную. Селектор группировки делит таблицу на части: **<Ui k="registrationsAdmin.table.groupCheckIn" />**, **<Ui k="registrationsAdmin.table.groupBalancer" />** или **<Ui k="registrationsAdmin.table.groupAdmission" />**. Фильтры сверху: **<Ui k="registrationsAdmin.filters.status" />**, **<Ui k="registrationsAdmin.filters.admission" />**, **<Ui k="registrationsAdmin.filters.role" />**, **<Ui k="registrationsAdmin.filters.subscription" />**, **<Ui k="registrationsAdmin.filters.participation" />**, **<Ui k="registrationsAdmin.filters.source" />**.
 
 Клик по строке открывает панель справа; её ширину можно менять, потянув за левый край (или стрелками, когда край в фокусе), двойной клик возвращает исходную. В шапке — статус заявки, статус в балансировщике и допуск; действия со строкой — в её меню **⋯**. Ниже идут причины отказа в допуске (если они есть), таблица рангов — роли по колонкам, а по строкам заявленный ранг и ранги из анкеты (например, максимальный за сезон), — аккаунты игрока и ответы анкеты: вопрос слева, ответ справа, свободный текст — под вопросом. Внизу — источник, время подачи и проверки и ссылка на историю рангов игрока.
 
-Над этой строкой — **Записки организаторов**: лента, которую видят только организаторы, — что случилось, о чём договорились, что ещё проверить. Поле для новой записки открывается кнопкой **New note**. Записки поддерживают Markdown и до пяти файлов каждая (изображения, PDF, TXT, CSV, ZIP, до 10 МБ на файл); колонка **Записки** показывает их число в строке. Добавить записку может любой, кто вправе редактировать заявки; менять её и прикреплять файлы — только автор, а удалять чужие записки — только с правом на удаление. У зарегистрированных команд такая же лента в панели команды.
+Над этой строкой — **Записки организаторов**: лента, которую видят только организаторы, — что случилось, о чём договорились, что ещё проверить. Поле для новой записки открывается кнопкой **<Ui k="registrationNotes.newNote" />**. Записки поддерживают Markdown и до пяти файлов каждая (изображения, PDF, TXT, CSV, ZIP, до 10 МБ на файл); колонка **Записки** показывает их число в строке. Добавить записку может любой, кто вправе редактировать заявки; менять её и прикреплять файлы — только автор, а удалять чужие записки — только с правом на удаление. У зарегистрированных команд такая же лента в панели команды.
 
 <Callout type="warning">
-**Delete** удаляет заявку насовсем. Если нужно просто вывести игрока из турнира, но сохранить запись, используйте **Withdraw** — снятую заявку потом можно вернуть действием **Restore**.
+Действие **<Ui k="registrationsAdmin.actions.delete" />** стирает заявку насовсем. Если нужно просто вывести игрока из турнира, но сохранить запись, используйте **<Ui k="registrationsAdmin.actions.withdraw" />** — снятую заявку потом можно вернуть действием **<Ui k="registrationsAdmin.actions.restore" />**.
 </Callout>
 
 ### Автоодобрение
 
-Переключатель **Автоодобрение** в **Settings → Registration** убирает ручную проверку: заявки одобряются сразу и игроки сами попадают в пул.
+Переключатель **Автоодобрение** в **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.registration" />** убирает ручную проверку: заявки одобряются сразу и игроки сами попадают в пул.
 
 Там же настраивается публичная сторона списка: **Заявленная вместимость** (показывается как «42 / 100» и ничего не ограничивает), **Скрыть список заявок** (на публичной странице остаются только количество и распределение по ролям) и **Показывать ранги игроков на странице участников**.
 
@@ -93,11 +93,11 @@
 
 ## Команды капитанов
 
-Раздел **Registration → Teams** есть только у турниров с регистрацией команд. Капитан создаёт команду на странице регистрации турнира и приглашает игроков — что при этом видит игрок, описано в статье [Команды капитанов](/docs/players/captain-teams).
+Раздел **<Ui k="adminTournament.shell.tabs.registration" /> → <Ui k="adminTournament.registration.tabs.teams" />** есть только у турниров с регистрацией команд. Капитан создаёт команду на странице регистрации турнира и приглашает игроков — что при этом видит игрок, описано в статье [Команды капитанов](/docs/players/captain-teams).
 
 Состояния команды: **Собирается**, **Состав собран**, **В турнире**, **Отклонена**, **Распущена**. Собранный состав ещё не означает участие — команду в турнир добавляет организатор.
 
-Колонка **Допуск** — ваш ручной вердикт по команде: **pending**, **accepted** или **waitlisted**. Лист ожидания (**waitlisted**) — способ придержать команду: в турнир она не попадёт, пока вы не смените допуск.
+Колонка **Допуск** — ваш ручной вердикт по команде: **<Ui k="registrationTeams.admission.pending" />**, **<Ui k="registrationTeams.admission.accepted" />** или **<Ui k="registrationTeams.admission.waitlisted" />**. **<Ui k="registrationTeams.admission.waitlisted" />** — способ придержать команду: в турнир она не попадёт, пока вы не смените допуск.
 
 Действия организатора: **Отклонить команду** (с обязательной причиной, которую увидит капитан, и выбором — отозвать заявки игроков или оставить их), **Разблокировать состав**, **Сбросить счётчик приглашений**, **Отозвать приглашение**, **Поставить игрока**, **Заметки организатора**.
 
@@ -107,14 +107,14 @@
 |---|---|
 | состав неполный | не заполнены все стартовые слоты |
 | в составе нет игроков | пустая команда |
-| команда в листе ожидания | допуск команды — **waitlisted** |
+| команда в листе ожидания | допуск команды — **<Ui k="registrationTeams.admission.waitlisted" />** |
 | подписка команды не оплачена | не выполнено требование подписки для команды |
 
 Экран также предупредит, если часть игроков не состоит ни в одной команде: их перенос не добавит.
 
 ## Автозаполнение рангов
 
-Раздел **Registration → Rank autofill** проставляет ранги заявкам.
+Раздел **<Ui k="adminTournament.shell.tabs.registration" /> → <Ui k="adminTournament.registration.tabs.rankAutofill" />** проставляет ранги заявкам.
 
 В блоке **Цепочка источников** источники перетаскиваются в нужном порядке приоритета, ненужные отключаются, а у каждого можно ограничить давность:
 
@@ -132,28 +132,28 @@
 
 ## Импорт из Google Sheets
 
-Раздел **Registration → Sheets feed** принимает заявки из таблицы Google Sheets.
+Раздел **<Ui k="adminTournament.shell.tabs.registration" /> → <Ui k="adminTournament.registration.tabs.feed" />** принимает заявки из таблицы Google Sheets.
 
-1. В блоке **Source** укажите **Sheet URL** и при желании **Title**.
-2. Переключатель **Auto-sync** включает периодическое обновление; интервал задаётся рядом в секундах.
-3. В блоке **Column mapping** сопоставьте колонки таблицы с полями заявки. Кнопка авто-подбора считывает заголовки таблицы и предлагает начальное сопоставление.
-4. В блоке **Value mapping** задайте, как значения из таблицы превращаются в роли, саброли и ранги.
-5. Блок **Preview** показывает разобранные строки: исходное и распознанное значение по каждому полю.
-6. Сохраните (**Create feed** для нового источника, **Save changes** для существующего) и нажмите **Sync now**.
+1. В блоке **<Ui k="sheetsFeed.source.title" />** укажите **<Ui k="sheetsFeed.source.sheetUrl" />** и при желании **<Ui k="sheetsFeed.source.titleLabel" />**.
+2. Переключатель **<Ui k="sheetsFeed.source.autoSync" />** включает периодическое обновление; интервал задаётся рядом в секундах.
+3. В блоке **<Ui k="sheetsFeed.columnMapping.title" />** сопоставьте колонки таблицы с полями заявки. Кнопка авто-подбора считывает заголовки таблицы и предлагает начальное сопоставление.
+4. В блоке **<Ui k="sheetsFeed.valueMapping.title" />** задайте, как значения из таблицы превращаются в роли, саброли и ранги.
+5. Блок **<Ui k="sheetsFeed.preview.title" />** показывает разобранные строки: исходное и распознанное значение по каждому полю.
+6. Сохраните (**<Ui k="sheetsFeed.saveBar.createFeed" />** для нового источника, **<Ui k="sheetsFeed.saveBar.saveChanges" />** для существующего) и нажмите **<Ui k="sheetsFeed.source.syncNow" />**.
 
-После синхронизации выводится сводка: сколько строк создано, обновлено, снято и пропущено, плюс список ошибок по строкам. Заявки, пришедшие из таблицы, помечаются в списке источником **Google Sheets**.
+После синхронизации выводится сводка: сколько строк создано, обновлено, снято и пропущено, плюс список ошибок по строкам. Заявки, пришедшие из таблицы, помечаются в списке источником **<Ui k="registrationsAdmin.columns.sheets" />**.
 
 ## Чек-ин и допуск
 
-Окно чек-ина задаётся фазой **Check-in** в **Settings → Schedule**; чек-ин работает только когда турнир находится в этой фазе и время внутри окна. Подробнее — в статье [Фазы и расписание](/docs/organizers/schedule).
+Окно чек-ина задаётся строкой **<Ui k="adminTournament.schedule.phases.check_in" />** в карточке регистрации в **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.schedule" />**; чек-ин работает, только когда регистрация в статусе **<Ui k="common.flowNode.status.check_in" />** и время внутри окна. Подробнее — в статье [Фазы и расписание](/docs/organizers/schedule).
 
-Вручную чек-ин ставится и снимается действиями **Check-in** и **Uncheck-in** в меню строки заявки. Селектор **Group by** со значением группировки по чек-ину быстро показывает, кто ещё не отметился, а строка **Check-in** в чек-листе на вкладке **Overview** показывает, сколько одобренных заявок прошли чек-ин.
+Вручную чек-ин ставится и снимается действиями **<Ui k="registrationsAdmin.actions.checkIn" />** и **<Ui k="registrationsAdmin.actions.uncheckIn" />** в меню строки заявки. Вариант **<Ui k="registrationsAdmin.table.groupCheckIn" />** в селекторе группировки быстро показывает, кто ещё не отметился, а строка **<Ui k="adminTournaments.checklist.checkIn" />** в чек-листе на вкладке **<Ui k="adminTournament.shell.tabs.overview" />** показывает, сколько одобренных заявок прошли чек-ин.
 
-Переключатель **Require check-in** в **Settings → Registration** делает чек-ин обязательным: при его включении к формированию команд (или к первой стадии личной швейцарки) переходят только одобренные заявки, прошедшие чек-ин.
+Переключатель **<Ui k="registrationFormAdmin.status.checkInLabel" />** в **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.registration" />** делает чек-ин обязательным: при его включении к формированию команд (или к первой стадии личной швейцарки) переходят только одобренные заявки, прошедшие чек-ин.
 
-Решение по допуску в панели заявки показывается как **Admitted**, **Check-in pending** или **Not admitted**, с перечнем причин отказа. Для команд допуск переключается вручную в колонке **Допуск** раздела **Teams**. Что именно проверяется и как это настроить — в статье [Подписки и допуск](/docs/organizers/subscriptions).
+Решение по допуску в панели заявки показывается как **<Ui k="common.admissionStatus.admitted" />**, **<Ui k="common.admissionStatus.pendingCheckIn" />** или **<Ui k="common.admissionStatus.notAdmitted" />**, с перечнем причин отказа. Для команд допуск переключается вручную в колонке **Допуск** раздела **<Ui k="adminTournament.registration.tabs.teams" />**. Что именно проверяется и как это настроить — в статье [Подписки и допуск](/docs/organizers/subscriptions).
 
-Опоздавших можно принять переключателем **Allow late registration** в **Settings → Schedule**: он продлевает приём заявок, не стирая объявленную дату закрытия.
+Опоздавших можно принять переключателем **<Ui k="registrationFormAdmin.status.late" />** в **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.registration" />**: он продлевает приём заявок, не стирая объявленную дату закрытия.
 
 ## См. также
 

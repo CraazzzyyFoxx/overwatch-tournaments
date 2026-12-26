@@ -211,7 +211,7 @@ via FastStream. See [`backend/shared/README.md`](../backend/shared/README.md) fo
 | [`app-service`](../backend/app-service/README.md) | RPC worker | Game catalog, player identity (directory/search/name lookup, admin, merge), workspaces, notifications + their Discord delivery, audit, binary assets |
 | [`identity-service`](../backend/identity-service/README.md) | RPC worker | JWT auth, OAuth (Discord, Twitch, Battle.net, Riot) and Steam OpenID, RBAC, workspace membership, custom domains/subdomains, API keys, player linking, service tokens, SSO |
 | [`tournament-service`](../backend/tournament-service/README.md) | RPC worker + scheduler | Tournament lifecycle, registration, brackets/standings, Challonge + Google Sheets sync, map veto, state machine, Challonge push consumer, the organizer dashboard and tournament readiness (`rpc.tournament.{admin_dashboard,admin_dashboard_trends,tournament_readiness}`) |
-| [`stats-service`](../backend/stats-service/README.md) | RPC process (`stats-svc`) + worker (`stats-worker`), one image | Canonical match ingest and match-log parsing (`stats.ingest.<discipline>`), match import by external id (`stats.match_fetch`), native rank fetch (OverFast, Riot API, deadlock-api, marvelrivalsapi.com), achievement evaluation, MVP-impact backfill; the public statistics, `/users/*` player-statistics and achievement reads (`rpc.stats.{statistics,users,achievements}.*`), their read caches, the `cache.invalidated` consumer and the `stats.mv_entity_global_stats` refresh |
+| [`stats-service`](../backend/stats-service/README.md) | RPC process (`stats-svc`) + worker (`stats-worker`), one image | Canonical match ingest and match-log parsing (`stats.ingest.<discipline>`), match import by external id (`stats.match_fetch`), native rank fetch (OverFast, Riot API, deadlock-api, RivalsTracker), achievement evaluation, MVP-impact backfill; the public statistics, `/users/*` player-statistics and achievement reads (`rpc.stats.{statistics,users,achievements}.*`), their read caches, the `cache.invalidated` consumer and the `stats.mv_entity_global_stats` refresh |
 | [`balancer-service`](../backend/balancer-service/README.md) | RPC worker | Genetic team balancing (native Rust `tournament_balancer`) + live draft + draft clock |
 | [`analytics-service`](../backend/analytics-service/README.md) | 2 workers | `analytics-svc` (RPC reads/mutations/job-control) + `analytics-worker` (heavy ML: v1 OpenSkill shifts, v2 ML pipeline) |
 | [`stream-service`](../backend/stream-service/README.md) | RPC worker + scheduler | Tournament stream live-status: Twitch Helix poll tick (app token), public `rpc.stream.*` reads, POV recordings with match timestamps (`rpc.stream.{tournament,encounter}_vods`). The communities' OBS broadcasts (`rpc.stream.cast_*`): what is on air, the caster's controls, scene styles and their files in S3 (`cast/{workspace_id}/`). Live status is Redis-only; owns the `stream` schema — the participants' observed broadcasts with their Twitch VOD ids, and the broadcasts' state, on-air log, styles and files (`stream.cast_*`) |
@@ -281,9 +281,9 @@ Full entity diagrams are in [`docs/database_erd.md`](./database_erd.md).
   per-account native reader, `steam` and the `deadlock_api` match fetcher; VALORANT declares its 25-tier ladder and
   `riot`, with no native reader (organizers enter ranks). Marvel Rivals declares a 23-tier ladder, a native reader
   that uses one rank for all three roles and `marvel_rivals` (a self-declared UID, no OAuth or verification).
-  Catalog sources are OverFast, Data Dragon, deadlock-api, valorant-api.com and marvelrivalsapi.com.
+  Catalog sources are OverFast, Data Dragon, deadlock-api, valorant-api.com and the Marvel Rivals Wiki.
   The rank collectors (OverFast for Overwatch, the Riot API for LoL, deadlock-api for Deadlock and
-  marvelrivalsapi.com for Marvel Rivals) run as module jobs inside `stats-worker` and write the shared `rank`
+  RivalsTracker for Marvel Rivals) run as module jobs inside `stats-worker` and write the shared `rank`
   schema, one `discipline` per row. These declarations are not the complete LoL, Deadlock, VALORANT or
   Marvel Rivals gameplay vertical. Marvel Rivals has no match import.
   Stats-service runs the module's sync (`rpc.stats.catalog.sync`) as a background job in its RPC process: one per
@@ -440,7 +440,8 @@ icons, match-log files, broadcast scene files). Workers that call external APIs 
 egress through the outbound `proxy` container (xray); the self-hosted OverFast runs on the
 production host and is called directly, and so are the Riot API (the LoL rank collector), deadlock-api (the
 Deadlock catalog, rank collector and match fetcher), valorant-api.com (the VALORANT catalog) and
-marvelrivalsapi.com (the Marvel Rivals catalog and rank collector; catalog images use a separate client without the API key).
+the two sources of Marvel Rivals: rivalstracker.com (the rank collector and the catalog's pictures) and the
+Marvel Rivals Wiki on Fandom (the hero list).
 
 **Releases.** Pushing a `v*` tag is the whole ritual:
 

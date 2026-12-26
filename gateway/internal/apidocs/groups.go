@@ -58,7 +58,7 @@ func Groups() (public, admin []openapi.Group) {
 			Routes: concat(tournament.PublicReadRoutes, tournament.PublicWriteRoutes, tournament.RegistrationTeamSubtreeRoutes, tournament.ScrimRoutes)},
 		{Tag: "Game Data", Description: "Heroes, maps, gamemodes, achievements & statistics (public reads).",
 			Routes: concat(app.ReadRoutes, stats.PublicReadRoutes, stats.AchievementsSubtreeRoutes)},
-		{Tag: "Analytics", Description: "Analytics reads (v1 public; v2 require analytics.read).",
+		{Tag: "Analytics", Description: "Analytics reads (v1 public; v2 require analytics.read, player flags analytics.update).",
 			Routes: analytics.ReadRoutes},
 		{Tag: "Streams", Description: "Live stream channels for a tournament and the match timestamps inside participants' POV recordings (public reads) + a community's OBS broadcast: its state, its scene style and the scene page's OBS report.",
 			Routes: concat(stream.PublicRoutes, stream.CastPublicRoutes)},

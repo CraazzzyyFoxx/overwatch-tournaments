@@ -15,7 +15,7 @@ One PostgreSQL database, one SQLAlchemy metadata (`backend/shared`). Domain boun
 | `tournament-svc` | Tournament lifecycle, registration, brackets, results, pick-ban, scrims, outbox sweeper, organizer dashboard and readiness |
 | `balancer-svc` | NSGA-II / mix balance, live draft, custom games |
 | `identity-svc` | JWT, OAuth, RBAC, hostnames, API keys, player linking |
-| `stats-svc` | Match logs, match import by external id, impact/MVP, achievements, native ranks (OverFast, Riot API, deadlock-api, marvelrivalsapi.com); public statistics, `/users/*` player statistics and achievement reads |
+| `stats-svc` | Match logs, match import by external id, impact/MVP, achievements, native ranks (OverFast, Riot API, deadlock-api, RivalsTracker); public statistics, `/users/*` player statistics and achievement reads |
 | `analytics-svc` | OpenSkill / linear / ML shifts |
 | `app-svc` | Catalogs, player identity (directory, search, merge), workspaces, notifications, assets |
 | `stream-svc` | Twitch live status (Redis), participants' POV broadcasts and their VOD ids (`stream` schema), VOD match timestamps |
@@ -116,6 +116,8 @@ Sign-up and check-in are windows of a **registration node** (`backend/shared/ser
 ### Form, intake settings and statuses
 
 The form holds the questions and the profile-level rules (open profile, rank visibility). Who may take part in an intake and when lives in the registration node's config: auto-approve, capacity, bench size, late sign-up, team rank rules, Discord-guild requirement, subscription toggle/stage/scope.
+
+A new sign-up opens with the answers of the player's newest entry in another tournament of the same game, in any community: roles, accounts, stream POV and the player's own on-call answer, cut to what the new form's validator accepts. Notes, the organizer's own questions and ranks never carry over (`services/registration/previous_answers.py`).
 
 Registration statuses are a per-workspace catalog. `ready` / `incomplete` **cannot be written by hand** — they are derived from roles + ranks.
 
@@ -497,7 +499,7 @@ The API returns the room as `teams[]` with slot numbers and `team_names`; the vi
 - `author_user_id IS NULL` = workspace canon (everyone sees it).
 - Non-null = that account's private book, used only for **their** mixes. The two dictionaries are never merged.
 
-Native snapshots (`rank.rank_snapshot`: Overwatch from OverFast, LoL Solo/Duo from the Riot API, Deadlock from deadlock-api, Marvel Rivals from marvelrivalsapi.com) are normalised onto the owner's grid of the same discipline. For Marvel Rivals the API `level` sets the tier; the score is clamped to its band (Eternity 5100–5599, One Above All 5600+). A profile with only last season's rank has no current rank.
+Native snapshots (`rank.rank_snapshot`: Overwatch from OverFast, LoL Solo/Duo from the Riot API, Deadlock from deadlock-api, Marvel Rivals from RivalsTracker) are normalised onto the owner's grid of the same discipline. For Marvel Rivals the API `level` sets the tier; the score is clamped to its band (Eternity 5100–5599, One Above All 5600+). A profile with only last season's rank, unfinished placement matches or a hidden overview has no current rank; hiding the profile also retires the rank collected before.
 
 Grids are versioned. Cosmetic tier edits apply in place; structural edits spawn a version and auto-map from used sources of the same discipline. Activation requires complete mappings and an enabled discipline. A tournament may pin `division_grid_version_id` only from its own discipline and workspace (or a system grid). Otherwise the owner resolves its discipline's workspace default, then its discipline's system default.
 

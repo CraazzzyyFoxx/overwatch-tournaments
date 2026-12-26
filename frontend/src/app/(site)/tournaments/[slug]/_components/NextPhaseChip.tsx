@@ -33,14 +33,20 @@ const STAMP = {
 
 /**
  * The one boundary ahead of the tournament, worded once for both places that
- * quote it: the overview hero and the collapsed rail's pill. Null until
- * hydration (the minute clock), and null when nothing lies ahead, so a finished
- * tournament carries no stale promise.
+ * quote it: the overview hero and the collapsed rail's pill. Null when nothing
+ * lies ahead, so a finished tournament carries no stale promise.
+ *
+ * `asOf` stands in for the minute clock until hydration, so it must be the same
+ * instant in the server's render and the browser's first one; without it there
+ * is no next phase before hydration.
  */
-export function useNextPhase(tournament: PhaseInput): NextPhase | null {
+export function useNextPhase(
+  tournament: PhaseInput,
+  asOf: number | null = null
+): NextPhase | null {
   const t = useTranslations();
   const format = useFormatter();
-  const now = useMinuteClock();
+  const now = useMinuteClock() ?? asOf;
 
   if (now === null) return null;
   const next = nextPhaseBoundary({ tournament, now });

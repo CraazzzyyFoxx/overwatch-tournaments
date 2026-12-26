@@ -21,11 +21,13 @@ from src.schemas.base import BaseRead
 __all__ = (
     "CastAssetKind",
     "CastAssetRead",
+    "CastBackdrop",
     "CastBannerLayer",
     "CastBansLayer",
     "CastBoardLayer",
     "CastBox",
     "CastBracketLayer",
+    "CastCastersLayer",
     "CastColors",
     "CastLayer",
     "CastMediaLayer",
@@ -45,28 +47,35 @@ __all__ = (
     "CastStyleRead",
     "CastStyleSummaryRead",
     "CastStyleUpdate",
+    "CastTeamsLayer",
     "CastTextLayer",
     "CastTextStyle",
+    "CastThemeKey",
     "CastTournamentStyleRead",
     "CastTournamentStyleWrite",
     "CastTransition",
 )
 
 #: The scenes a style has, in the order the panel and the editor list them.
-CastSceneKey = Literal["match", "rosters", "bans", "result", "bracket", "draft", "pause"]
+CastSceneKey = Literal["match", "rosters", "bans", "result", "bracket", "draft", "casters", "teams", "soon", "pause"]
+#: A look the platform has ready for every scene. The frontend draws it; here it is only a name.
+CastThemeKey = Literal["sunset", "poster", "arena"]
 #: Side of the screen, not a team: ``a`` is left, ``b`` is right. The caster may swap which team is where.
 CastSide = Literal["a", "b"]
 CastAssetKind = Literal["image", "video", "font"]
 
 #: ``#rrggbb``, ``#rrggbbaa`` or a shade of one of the document's three colours (``CastColors``). ``focus`` is the team
-#: the scene is about: who won on "Results", who has just picked on "Draft"; elsewhere it is ``event``.
+#: the scene is about: who won on "Results", who has just picked on "Draft"; elsewhere it is ``event``. ``-ink`` is dark
+#: or white, whatever reads on the same colour's ``-fill``.
 CastColor = Annotated[
     str,
-    Field(pattern=r"^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate))?|transparent)$"),
+    Field(
+        pattern=r"^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|(a|b|event|focus)(-(body|soft|fill|dark|plate|ink))?|transparent)$"
+    ),
 ]
 CastHex = Annotated[str, Field(pattern=r"^#[0-9a-fA-F]{6}$")]
-#: A font of the site or an uploaded one, by asset id.
-CastFont = Annotated[str, Field(pattern=r"^(onest|inter|asset:[1-9][0-9]{0,15})$")]
+#: A font of the site, one of the themes' (``wide``, ``slim``: one weight each) or an uploaded one, by asset id.
+CastFont = Annotated[str, Field(pattern=r"^(onest|inter|wide|slim|asset:[1-9][0-9]{0,15})$")]
 
 #: PostgreSQL text and JSONB cannot hold a NUL character.
 _Text = Annotated[str, Field(pattern=r"^[^\x00]*$")]
@@ -90,11 +99,13 @@ class CastBox(_Part):
     #: The side the layer dissolves towards, over ``fade_size`` percent of its width or height.
     fade: Literal["none", "left", "right", "top", "bottom"] = "none"
     fade_size: int = Field(default=45, ge=1, le=100)
+    #: The layer stands on a glossy floor: a fading reflection under it.
+    mirror: bool = False
 
 
 class CastTextStyle(_Part):
     font: CastFont = "onest"
-    size: int = Field(default=40, ge=8, le=600)
+    size: int = Field(default=40, ge=8, le=1200)
     weight: Literal[400, 600, 700, 900] = 700
     color: CastColor = "#ffffff"
     align: Literal["left", "center", "right"] = "left"
@@ -104,6 +115,8 @@ class CastTextStyle(_Part):
     #: Slant the glyphs along the same diagonal as ``CastBox.lean``.
     lean: bool = False
     shadow: bool = False
+    #: A halo in the event's colour.
+    glow: bool = False
     #: What happens to a value that is wider than its box.
     fit: Literal["shrink", "cut"] = "shrink"
 
@@ -197,6 +210,14 @@ class CastSeriesLayer(_Layer):
 class CastRosterLayer(_Layer):
     type: Literal["roster"]
     side: CastSide
+    #: A row per player, or a portrait of his hero for each: side by side, or cut along the diagonal.
+    look: Literal["rows", "tiles", "slants"] = "rows"
+    #: Between the portraits.
+    gap: int = Field(default=6, ge=-200, le=200)
+    #: Behind a name under a portrait; ``None`` for none.
+    row: CastColor | None = None
+    #: Portraits as a black and white print.
+    gray: bool = False
     style: CastTextStyle = Field(default_factory=CastTextStyle)
     captain_color: CastColor = "a"
     show_role: bool = True
@@ -296,6 +317,34 @@ class CastPicksLayer(_Layer):
     row: CastColor = "#171922"
 
 
+class CastCastersLayer(_Layer):
+    """Who casts, a frame for each: the avatar until somebody puts a camera over it in OBS."""
+
+    type: Literal["casters"]
+    look: Literal["frames", "print", "slants"] = "frames"
+    gap: int = Field(default=40, ge=-200, le=400)
+    #: The name.
+    style: CastTextStyle = Field(default_factory=lambda: CastTextStyle(size=44, weight=900))
+    #: Behind the name; ``None`` for none.
+    row: CastColor | None = None
+
+
+class CastTeamsLayer(_Layer):
+    """Every team of the tournament with its players. What does not fit comes page after page."""
+
+    type: Literal["teams"]
+    #: Cards with a row per player, large names with the players in a line, hanging flags, or the names alone in a
+    #: running line.
+    look: Literal["cards", "list", "flags", "ticker"] = "cards"
+    gap: int = Field(default=28, ge=-200, le=400)
+    #: The team's name.
+    style: CastTextStyle = Field(default_factory=lambda: CastTextStyle(size=30, weight=900))
+    #: Behind a player on a card, or the flag itself; ``None`` for none.
+    row: CastColor | None = None
+    #: The players' names.
+    row_color: CastColor = "#ffffff"
+
+
 # A plain union, not ``Field(discriminator=...)``: the schema export prefixes ``$ref`` but not a discriminator's
 # mapping, so the manifest would carry dangling names.
 CastLayer = (
@@ -313,12 +362,20 @@ CastLayer = (
     | CastResultLayer
     | CastMvpLayer
     | CastPicksLayer
+    | CastCastersLayer
+    | CastTeamsLayer
 )
+
+#: A background that moves, drawn by the graphics card in the scene's colours: a sun behind smoke (``dusk`` is a dimmer
+#: one), printed dots, or stage lights.
+CastBackdrop = Literal["sun", "dusk", "dots", "dots-ink", "dots-paper", "dots-split", "beams", "beams-teams"]
 
 
 class CastScene(_Part):
     #: ``None`` leaves the scene see-through, so the game stays visible under it.
     background: CastColor | None = None
+    #: Over the background, which is all there is where the graphics card cannot draw it.
+    backdrop: CastBackdrop | None = None
     #: Bottom to top.
     layers: list[CastLayer] = Field(max_length=80)
 
@@ -330,14 +387,18 @@ class CastScene(_Part):
 
 
 class CastScenes(_Part):
-    match: CastScene
-    rosters: CastScene
-    bans: CastScene
-    #: ``None`` in a style saved before the scene existed: the frontend draws the platform's own in its place.
+    """``None`` is drawn as the document's theme has it, and without a theme as the platform's sample has it."""
+
+    match: CastScene | None = None
+    rosters: CastScene | None = None
+    bans: CastScene | None = None
     result: CastScene | None = None
-    bracket: CastScene
+    bracket: CastScene | None = None
     draft: CastScene | None = None
-    pause: CastScene
+    casters: CastScene | None = None
+    teams: CastScene | None = None
+    soon: CastScene | None = None
+    pause: CastScene | None = None
 
 
 class CastColors(_Part):
@@ -360,6 +421,8 @@ class CastTransition(_Part):
 
 class CastStyleDocument(_Part):
     version: Literal[1] = 1
+    #: Whose scenes stand in for the ones left out, and whose transition; ``None`` is the platform's sample.
+    theme: CastThemeKey | None = None
     colors: CastColors = Field(default_factory=CastColors)
     #: Whatever changes on a scene moves into place instead of being swapped at once.
     motion: bool = True
@@ -377,6 +440,8 @@ class CastAssetRead(BaseRead):
 
 
 class CastStyleRead(BaseRead):
+    """``id`` and ``revision`` are 0 for a theme a tournament wears as it is: nobody saved it."""
+
     workspace_id: int
     name: str
     revision: int
@@ -409,19 +474,25 @@ class CastStyleUpdate(_Part):
 
 class CastTournamentStyleRead(BaseModel):
     #: ``inherit`` is the style of the community's previous tournament; ``template`` the platform's own look.
-    choice: Literal["inherit", "template", "style"]
+    choice: Literal["inherit", "template", "theme", "style"]
     #: The chosen style; ``None`` unless ``choice`` is ``style``.
     style_id: int | None
-    #: What the scenes render; ``None`` is the platform's template.
+    #: The chosen theme; ``None`` unless ``choice`` is ``theme``.
+    theme: CastThemeKey | None
+    #: What the scenes render; both ``None`` is the platform's template.
     effective_style_id: int | None
+    effective_theme: CastThemeKey | None
 
 
 class CastTournamentStyleWrite(_Part):
-    choice: Literal["inherit", "template", "style"]
+    choice: Literal["inherit", "template", "theme", "style"]
     style_id: int | None = Field(default=None, ge=1, le=_MAX_ID)
+    theme: CastThemeKey | None = None
 
     @model_validator(mode="after")
-    def _style_matches_choice(self) -> CastTournamentStyleWrite:
+    def _look_matches_choice(self) -> CastTournamentStyleWrite:
         if (self.choice == "style") != (self.style_id is not None):
             raise ValueError("style_id belongs to choice='style', and only to it")
+        if (self.choice == "theme") != (self.theme is not None):
+            raise ValueError("theme belongs to choice='theme', and only to it")
         return self

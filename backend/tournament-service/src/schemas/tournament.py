@@ -114,6 +114,9 @@ class TournamentPaginationSortSearchQueryParams(
     status: list[enums.TournamentStatus] = []
     #: ``true``: only tournaments with a registration node in ``open`` or ``check_in``; ``false`` is no filter.
     registration_open: bool = False
+    #: ``true``: only ``live`` tournaments that do more than sign players up: no registration node is ``open`` or
+    #: ``check_in``, or a stage node is ``live`` or ``completed``; ``false`` is no filter.
+    underway: bool = False
     discipline: InstalledDisciplineFilter = None
 
 
@@ -122,6 +125,7 @@ class TournamentPaginationSortSearchParams(pagination.PaginationSortSearchParams
     workspace_id: int | None = None
     status: list[enums.TournamentStatus] = field(default_factory=list)
     registration_open: bool = False
+    underway: bool = False
     discipline: str | None = None
 
     # ``per_page=-1`` ("every row") stops here, not at the shared 10,000: each row is ~100 us of serialization on
@@ -157,3 +161,5 @@ class TournamentFacets(BaseModel):
     #: Tournaments with a registration node in ``open`` or ``check_in`` (the "Registration" chip); like ``by_status``
     #: it ignores the status filter.
     registration_open: int
+    #: What the list's ``underway=true`` matches (the "Live" chip); it ignores the status filter too.
+    underway: int

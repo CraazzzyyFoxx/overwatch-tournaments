@@ -170,7 +170,7 @@ describe("a whole scene", () => {
     expect(drawn()?.size).toBeUndefined();
     expect(page.reportObs).toHaveBeenCalledTimes(1);
     press();
-    expect(page.switchObsScene).toHaveBeenCalledWith(window.obsstudio, "pause", expect.any(Number));
+    expect(page.switchObsScene).toHaveBeenCalledWith(window.obsstudio, 5, "pause", expect.any(Number));
     expect(page.saveObsReplay).toHaveBeenCalledTimes(1);
   });
 

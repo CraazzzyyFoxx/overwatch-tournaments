@@ -4,7 +4,7 @@ import type { CastAsset } from "@/types/cast.types";
 
 import { castShades } from "./palette";
 import { CAST_HEIGHT, CAST_WIDTH } from "./scenes";
-import { DOORS_END, drawDoors, stingerFileName, stingerMoments } from "./stinger";
+import { DOORS_END, drawTransition, stingerFileName, stingerMoments } from "./stinger";
 import { TEMPLATE_DOCUMENT } from "./template";
 
 const shades = castShades("#e42134");
@@ -17,7 +17,7 @@ const styleWith = (file: CastAsset | null, switch_ms = 750) => ({
 /** Whether the doors `t` seconds in cover a point: the drawing is run on a context that keeps the polygons. */
 function covers(t: number, x: number, y: number): boolean {
   const polygons: [number, number][][] = [];
-  drawDoors(
+  drawTransition(
     {
       clearRect: () => undefined,
       createLinearGradient: () => ({ addColorStop: () => undefined }),
@@ -27,8 +27,7 @@ function covers(t: number, x: number, y: number): boolean {
       fill: () => undefined
     } as unknown as CanvasRenderingContext2D,
     t,
-    shades,
-    null
+    { theme: null, shades, picture: null }
   );
   return polygons.some((corners) => {
     const sides = corners.map(([ax, ay], index) => {
@@ -81,6 +80,9 @@ describe("stingerFileName", () => {
     expect(new Set(names).size).toBe(names.length);
     expect(nameOf(null)).toBe(names[0]);
     for (const name of names) expect(name).toMatch(/^owt-gnc-transition-[0-9a-z]+\.webm$/);
+    // Another theme covers the screen its own way.
+    const themed = { ...styleWith(null), document: { ...styleWith(null).document, theme: "arena" as const } };
+    expect(names).not.toContain(stingerFileName("gnc", themed, shades, "/media/logo.png"));
     // The scenes' own colour is not in a finished video.
     expect(nameOf(asset(2, "video"), "#1fd1b8")).toBe(names.at(-1));
   });

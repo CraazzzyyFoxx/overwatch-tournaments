@@ -81,6 +81,8 @@ def changed_columns(state: CastState, change: Mapping[str, Any], *, now: datetim
     if "pause_minutes" in change:
         minutes = change["pause_minutes"]
         columns["pause_until"] = now + timedelta(minutes=minutes) if minutes else None
+    if "pause_until" in change:
+        columns["pause_until"] = change["pause_until"]
     if "swapped" in change:
         columns["swapped"] = bool(change["swapped"])
     if "mark" in change:

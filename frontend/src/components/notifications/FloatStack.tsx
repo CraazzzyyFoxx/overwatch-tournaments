@@ -31,7 +31,7 @@ import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { useNotifications } from "@/hooks/useNotifications";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
-import { rememberReleaseSeen, type Release } from "@/lib/changelog/releases";
+import { rememberFirstVisit, rememberReleaseSeen, type Release } from "@/lib/changelog/releases";
 import { useFormatter } from "@/lib/datetime/client";
 import {
   readDismissedAnnouncements,
@@ -102,6 +102,8 @@ interface FloatStackProps {
   tenantWorkspaceId: number | null;
   /** The release this browser has not seen, still within its card window; the layout's call, `null` on a tenant host. */
   release: Release | null;
+  /** The newest version, for a browser on its first visit: it counts as seen, so only later releases get a card. */
+  newcomerRelease: string | null;
 }
 
 type Row =
@@ -124,7 +126,12 @@ type Row =
  * corner under the top bar; news alone stays at the page's foot. All of it
  * floats over the page and never pushes it down.
  */
-export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }: Readonly<FloatStackProps>) {
+export function FloatStack({
+  initialAnnouncements,
+  tenantWorkspaceId,
+  release,
+  newcomerRelease
+}: Readonly<FloatStackProps>) {
   const t = useTranslations("notifications");
   const pathname = usePathname();
   const { user } = useAuthProfile();
@@ -146,6 +153,9 @@ export function FloatStack({ initialAnnouncements, tenantWorkspaceId, release }:
   useEffect(() => {
     if (release && onChangelog) rememberReleaseSeen(release.version);
   }, [release, onChangelog]);
+  useEffect(() => {
+    if (newcomerRelease) rememberFirstVisit(newcomerRelease);
+  }, [newcomerRelease]);
 
   const rows: Row[] = [];
   if (urgent.done) rows.push(urgent.done);

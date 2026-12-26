@@ -4,14 +4,21 @@ import { useMemo } from "react";
 import { useQueries, useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
-import { activePlayers, encounterQuery, heroCardQuery, inTime, MINUTE, ON_AIR, settled } from "@/hooks/cast/reads";
+import {
+  activePlayers,
+  encounterQuery,
+  heroCardQuery,
+  inTime,
+  MINUTE,
+  ON_AIR,
+  settled,
+  workspaceQuery
+} from "@/hooks/cast/reads";
 import type { ReceivedCastState } from "@/hooks/cast/useCastState";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
-import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { castFacts, type CastFact } from "@/lib/cast/facts";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import encounterService from "@/services/encounter.service";
-import workspaceService from "@/services/workspace.service";
 import type { CastMark } from "@/types/cast.types";
 import type { UserDraftCard } from "@/types/user.types";
 
@@ -46,12 +53,7 @@ export function useCastFacts(state: ReceivedCastState): CastFact[] | null {
     enabled: tournamentId !== null && encounterId !== null
   });
   const match = encounter.data;
-  const workspace = useQuery({
-    ...QUIET,
-    queryKey: adminQueryKeys.workspace(workspaceId),
-    queryFn: inTime(() => workspaceService.getById(workspaceId)),
-    enabled: match !== undefined
-  });
+  const workspace = useQuery({ ...workspaceQuery(workspaceId), ...QUIET, enabled: match !== undefined });
   const rosters = useMemo(
     () =>
       Object.fromEntries(

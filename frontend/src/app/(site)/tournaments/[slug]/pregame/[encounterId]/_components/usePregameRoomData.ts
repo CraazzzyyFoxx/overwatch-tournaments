@@ -31,7 +31,6 @@ export interface PregameRoomData {
   mapKey: unknown[];
   heroKey: unknown[];
   isPending: boolean;
-  isError: boolean;
   encounter: Encounter | null;
   mapState: PickBanState | null;
   heroState: PickBanState | null;
@@ -271,12 +270,6 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
     mapKey,
     heroKey,
     isPending: mapQuery.isPending || heroQuery.isPending || encounterQuery.isPending,
-    isError:
-      mapQuery.isError ||
-      heroQuery.isError ||
-      encounter === null ||
-      mapState === null ||
-      heroState === null,
     encounter,
     mapState,
     heroState,

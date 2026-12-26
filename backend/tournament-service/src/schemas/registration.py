@@ -163,6 +163,14 @@ class RegistrationRead(BaseModel):
     edit_writable_keys: list[str] = Field(default_factory=list)
 
 
+class PreviousAnswersRead(BaseModel):
+    """The answers of the caller's last entry in this game that this tournament's form asks and would take."""
+
+    tournament_name: str
+    submitted_at: datetime
+    answers: dict[str, Any]
+
+
 class TournamentHistoryEntry(BaseModel):
     tournament_id: int
     tournament_name: str

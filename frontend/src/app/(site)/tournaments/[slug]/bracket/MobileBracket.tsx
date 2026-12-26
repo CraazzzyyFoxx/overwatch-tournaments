@@ -49,8 +49,9 @@ type MobileBracketProps = {
  * a round switcher, instead of a 1800px tree behind a horizontal scroll. The
  * tree (`BracketView`) is untouched and still renders at ≥768px.
  *
- * Round order is play order — upper rounds ascending, then lower rounds by
- * depth — the same order the tree's columns take.
+ * The chips list the upper rounds ascending, then the lower rounds by depth,
+ * the order the tree's columns take. The round that opens first is chosen in
+ * play order, where the grand final comes after the lower final.
  */
 export function MobileBracket({
   encounters,
@@ -78,16 +79,17 @@ export function MobileBracket({
       swiss: type === "swiss" ? swissPools(upper) : null
     };
   }, [encounters, type]);
+  const playOrder = useMemo(() => orderEliminationRounds(encounters, type), [encounters, type]);
   // The tree's rule (`MatchNodeSeat.isLatest`): a team's stream is news for its
   // newest match only.
   const latestMatchByTeam = useMemo(
-    () => computeLatestMatchByTeam(encounters, orderEliminationRounds(encounters, type).matchNumbers),
-    [encounters, type]
+    () => computeLatestMatchByTeam(encounters, playOrder.matchNumbers),
+    [encounters, playOrder]
   );
 
   const initialRound =
     rounds.find((g) => g.matches.some((m) => m.id === highlightMatchId))?.round ??
-    activeRoundNumber(rounds);
+    activeRoundNumber(playOrder.groups);
   const [round, setRound] = useState<number | null>(initialRound);
   const current = rounds.find((g) => g.round === round) ?? rounds[0];
 

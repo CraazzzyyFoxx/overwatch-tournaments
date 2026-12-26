@@ -157,6 +157,16 @@ function toOption(encounter: Encounter, room: PregameRoomRow | undefined, order:
   };
 }
 
+/** When the first match nobody has begun is planned: what the clock of “Starting soon” counts to. */
+export function plannedStart(encounters: Encounter[]): number | null {
+  const times = encounters.flatMap((encounter) =>
+    encounter.scheduled_at && !isEncounterCompleted(encounter) && !isEncounterLive(encounter)
+      ? new Date(encounter.scheduled_at).getTime()
+      : []
+  );
+  return times.length === 0 ? null : Math.min(...times);
+}
+
 // ── the match on air ──────────────────────────────────────────────────────
 
 export type AirMatch = NonNullable<CastData["match"]>;
@@ -180,16 +190,24 @@ export function lastMarked(match: AirMatch): number | null {
 
 // ── scenes ────────────────────────────────────────────────────────────────
 
-/** The scene viewers see. An OBS that keeps its scenes to itself cannot say, so the last one asked for counts. */
+/**
+ * The scene viewers see. The one layer shows what was asked for last; that also
+ * counts for an OBS that keeps its scenes to itself.
+ */
 export function shownScene(obs: CastObs | null, state: Pick<CastState, "scene">): CastSceneKey | null {
-  return obs && obs.level >= OBS_LEVEL.readUser ? obs.scene : state.scene;
+  return obs && !obs.live && obs.level >= OBS_LEVEL.readUser ? obs.scene : state.scene;
 }
+
+/** Whether what `shownScene` answers is known, and not only what was asked for last. */
+export const tellsScene = (obs: CastObs | null): boolean =>
+  obs !== null && (obs.live || obs.level >= OBS_LEVEL.readUser);
 
 /** Why a scene button cannot work: no OBS, no right to switch in it, or no such scene there. */
 export type SceneBlock = "offline" | "access" | "missing";
 
 export function sceneBlock(obs: CastObs | null, scene: CastSceneKey): SceneBlock | null {
   if (!obs) return "offline";
+  if (obs.live) return null;
   if (obs.level < OBS_LEVEL.advanced) return "access";
   return obs.scenes.includes(scene) ? null : "missing";
 }

@@ -23,7 +23,12 @@ declare global {
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const { service, flow, warning } = vi.hoisted(() => ({
-  service: { createTournament: vi.fn(), createTournamentWithGroups: vi.fn(), updateTournament: vi.fn() },
+  service: {
+    createTournament: vi.fn(),
+    createTournamentWithGroups: vi.fn(),
+    updateTournament: vi.fn(),
+    getTournamentCopySources: vi.fn()
+  },
   flow: { getAdmin: vi.fn(), applyChanges: vi.fn() },
   warning: vi.fn()
 }));
@@ -65,16 +70,30 @@ async function type(id: string, value: string) {
   });
 }
 
+const LISTED: Record<string, unknown[]> = {
+  overwatch: [
+    { id: 3, name: "Funny Cup #13", start_date: "2026-10-01T00:00:00Z" },
+    { id: 5, name: "Winter Cup 2026", start_date: null }
+  ],
+  lol: []
+};
+const card = (source: string) =>
+  document.querySelector<HTMLButtonElement>(`[role="radio"][aria-labelledby="create-tournament-source-${source}-title"]`);
+const nameValue = () => (document.getElementById("create-tournament-name") as HTMLInputElement).value;
+
+const tournamentsLoaded = () => act(async () => new Promise<void>((done) => setTimeout(done, 0)));
+
 const submit = () => click(byText("button", "Create tournament"));
 
 beforeEach(async () => {
   for (const fn of [...Object.values(service), ...Object.values(flow), warning, onCreated]) fn.mockReset();
   flow.getAdmin.mockResolvedValue(starterRead());
   flow.applyChanges.mockResolvedValue({});
+  service.getTournamentCopySources.mockImplementation(async (_workspace: number, game: string) => LISTED[game]);
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  await act(async () =>
+  await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { mutations: { retry: false } } })}>
         <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
@@ -87,8 +106,9 @@ beforeEach(async () => {
           />
         </NextIntlClientProvider>
       </QueryClientProvider>
-    )
-  );
+    );
+  });
+  await tournamentsLoaded();
 });
 
 afterEach(async () => {
@@ -152,7 +172,7 @@ describe("CreateTournamentDialog", () => {
     service.createTournamentWithGroups.mockResolvedValue(imported);
     service.updateTournament.mockRejectedValue(new Error("down"));
 
-    await click(document.querySelector('[role="radio"][aria-labelledby="create-tournament-source-challonge-title"]'));
+    await click(card("challonge"));
     await type("create-tournament-challonge", "https://challonge.com/my-cup");
     await click(byText("button", "pick dates"));
     await submit();
@@ -166,5 +186,56 @@ describe("CreateTournamentDialog", () => {
     expect(flow.applyChanges).not.toHaveBeenCalled();
     expect(warning).toHaveBeenCalledOnce();
     expect(onCreated).toHaveBeenCalledWith(imported);
+  });
+
+  it("copies the newest past tournament under the next name of its series, with no preset", async () => {
+    service.createTournament.mockResolvedValue(created);
+
+    await click(card("past"));
+    expect(document.getElementById("create-tournament-past")?.textContent).toContain("Funny Cup #13");
+    expect(nameValue()).toBe("Funny Cup #14");
+    await click(byText("button", "pick dates"));
+    await submit();
+
+    expect(service.createTournament).toHaveBeenCalledWith({
+      workspace_id: 7,
+      discipline: "overwatch",
+      name: "Funny Cup #14",
+      is_hidden: true,
+      start_date: "2026-11-01",
+      end_date: "2026-11-03",
+      copy_from_id: 3
+    });
+    expect(flow.applyChanges).not.toHaveBeenCalled();
+    expect(onCreated).toHaveBeenCalledWith(created);
+  });
+
+  it("suggests no name after a year and keeps a typed one when the source changes", async () => {
+    const pick = async (name: string) => {
+      await click(document.getElementById("create-tournament-past"));
+      await click([...document.querySelectorAll('[role="option"]')].find((row) => row.textContent?.includes(name)));
+    };
+    await click(card("past"));
+    await pick("Winter Cup 2026");
+    expect(nameValue()).toBe("");
+
+    await type("create-tournament-name", "Spring Cup");
+    await pick("Funny Cup #13");
+    expect(nameValue()).toBe("Spring Cup");
+  });
+
+  it("disables the past source with the reason while the game has no tournaments", async () => {
+    expect(card("past")?.disabled).toBe(false);
+    await click(card("past"));
+    await click(document.getElementById("create-tournament-game"));
+    await click(byText('[role="option"]', "LoLLeague of Legends"));
+    await tournamentsLoaded();
+
+    expect(card("past")?.disabled).toBe(true);
+    expect(document.getElementById("create-tournament-source-past-hint")?.textContent).toBe(
+      en.adminTournaments.create.sourcePastEmpty
+    );
+    // The form falls back to the source that needs nothing.
+    expect(card("manual")?.getAttribute("aria-checked")).toBe("true");
   });
 });

@@ -4,12 +4,14 @@ import type { ReactNode } from "react";
 import { MissingPage } from "@/components/site/MissingPage";
 import { TournamentShellSkeleton } from "./_components/TournamentSkeletons";
 import { getTournamentOverviewState } from "./_data";
+import { tournamentCommunityQueryOptions } from "./_queries/community";
 import {
   tournamentStreamsQueryOptions,
   tournamentVodsQueryOptions
 } from "./_queries/tournamentStreams";
 import { createBracketQueryPlan } from "./bracket/bracketData";
 import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
+import { getPublicWorkspaces } from "@/lib/site/public-data";
 import { ffaStageQueryOptions } from "@/lib/tournament/ffa-stage-query";
 import { mapPoolConfigsQueryOptions } from "@/lib/tournament/map-pool-query";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
@@ -74,6 +76,23 @@ export default async function TournamentOverviewBoundary({
   // A failed read is just left out (`prefetchQuery` swallows it, `dehydrate`
   // drops it) and the shell retries it client-side.
   await Promise.all([
+    // The header's community. Not in the public directory (hidden), or the directory failed: the shell waits for the
+    // viewer's own list.
+    getPublicWorkspaces().then(
+      (workspaces) => {
+        const row = workspaces.find((item) => item.id === overview.workspace_id);
+        if (!row) return;
+        const { id, name, slug: communitySlug, icon_url, is_hidden } = row;
+        queryClient.setQueryData(tournamentCommunityQueryOptions(id).queryKey, {
+          id,
+          name,
+          slug: communitySlug,
+          icon_url,
+          is_hidden
+        });
+      },
+      () => undefined
+    ),
     // The Maps tab's present-or-absent gate in the nav.
     queryClient.prefetchQuery(mapPoolConfigsQueryOptions(overview.id)),
     // TournamentRegisterButton, rendered until the tournament ends.

@@ -419,6 +419,13 @@ export interface RegistrationSubmitInput {
   answers: Answers;
 }
 
+/** What a new sign-up opens with: the caller's last entry in the same game, cut to what this form asks and accepts. */
+export interface PreviousAnswers {
+  tournament_name: string;
+  submitted_at: string;
+  answers: Answers;
+}
+
 /**
  * Registration / balancer status metadata. Lives here rather than in
  * `balancer-admin.types` because the public status badges render it — they had

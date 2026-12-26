@@ -125,11 +125,11 @@ DOCS: dict[str, dict] = {
     # ── public reads (paginated) ───────────────────────────────────────────
     "rpc.tournament.list_tournaments": {
         "summary": "List tournaments",
-        "description": "Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
+        "description": "Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500.",
     },
     "rpc.tournament.tournaments_facets": {
         "summary": "Tournament facet counts",
-        "description": "Permission: public; no authentication required — every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter.",
+        "description": "Permission: public; no authentication required — every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter, and `registration_open` and `underway`, the counts behind the list's filters of the same names.",
     },
     "rpc.tournament.list_encounters": {
         "summary": "List encounters",
@@ -155,7 +155,19 @@ DOCS: dict[str, dict] = {
     # ── generic CRUD engine: tournament ────────────────────────────────────
     "rpc.tournament.admin.create#tournament": {
         "summary": "Create tournament",
-        "description": "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves.",
+        "description": (
+            "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that "
+            "a tournament holds or a slug redirect still serves. With `copy_from_id` the new tournament takes the "
+            "setup of a past one, in one transaction, instead of the starter registration → formation pair: texts "
+            "and switches (of those the request can carry, a sent one wins), team format, division grid (the workspace default when "
+            "it is a newer version of the same grid), sign-up form, active links except VOD and bracket, stages and "
+            "the flow graph with every status reset, balancer settings, pick-ban rules, report form and voice "
+            "settings. The schedule moves by whole days with `start_date` on the workspace's clock; a window that "
+            "would already have started is dropped. Entries, teams, matches, images, prizes, sponsors, the log "
+            "channel and the Challonge link are not taken. Without `is_hidden` "
+            "the copy is created hidden. The source may be hidden or finished: 404 when it is not in the same "
+            "workspace or the caller may not see it, 422 `copy_source_wrong_discipline` when it is another game's."
+        ),
     },
     "rpc.tournament.admin.get#tournament": {
         "summary": "Get tournament (admin)",
@@ -521,6 +533,11 @@ DOCS: dict[str, dict] = {
     "rpc.tournament.sponsors.logo_delete": {
         "summary": "Delete tournament sponsor logo",
         "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a sponsor's logo URL, commits, then removes its objects from S3; a failed S3 delete is logged and the request still succeeds.",
+    },
+    # ── bespoke: sources of a new tournament ───────────────────────────────
+    "rpc.tournament.tournament_copy_sources": {
+        "summary": "List tournaments to copy from",
+        "description": "Permission: workspace `tournament.create`. The workspace's tournaments of one game that `copy_from_id` of tournament creation may name, newest first: only those the caller may see, hidden ones included, never the container of scrim rooms.",
     },
     # ── bespoke: tournament archive ────────────────────────────────────────
     "rpc.tournament.tournament_archive": {
@@ -1576,6 +1593,10 @@ DOCS: dict[str, dict] = {
     "rpc.tournament.reg_pub_get_me": {
         "summary": "Get my registration",
         "description": "Permission: authenticated user; self-service — resolved from the caller's own token, never from a supplied id. Returns the calling user's registration for a tournament, or null if none.",
+    },
+    "rpc.tournament.reg_pub_previous": {
+        "summary": "Get the answers of my last entry",
+        "description": "Permission: authenticated user; self-service — resolved from the caller's own token, never from a supplied id. Returns what a new sign-up opens with: the roles, accounts, stream POV and on-call answers of the caller's newest entry in another tournament of the same game (any community), cut to what this tournament's form asks and would accept, with that tournament's name and the submission time; null when nothing carries over. Notes, the organizer's own questions and ranks are never included.",
     },
     "rpc.tournament.reg_pub_update_me": {
         "summary": "Update my registration",

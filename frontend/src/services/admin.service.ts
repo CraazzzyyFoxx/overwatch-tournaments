@@ -32,6 +32,7 @@ import type {
   TournamentLinkUpdateInput
 } from "@/types/stream.types";
 import {
+  TournamentCopySource,
   TournamentCreateInput,
   TournamentUpdateInput,
   TournamentSponsorInput,
@@ -245,6 +246,19 @@ class AdminService {
     const response = await apiFetch("/api/v1/admin/tournaments", {
       method: "POST",
       body: data
+    });
+    return response.json();
+  }
+
+  /** The past tournaments of one game a new one can be copied from (`copy_from_id`), newest first. */
+  async getTournamentCopySources(
+    workspaceId: number,
+    discipline: string,
+    signal?: AbortSignal
+  ): Promise<TournamentCopySource[]> {
+    const response = await apiFetch("/api/v1/admin/tournaments/copy-sources", {
+      signal,
+      query: { workspace_id: workspaceId, discipline }
     });
     return response.json();
   }

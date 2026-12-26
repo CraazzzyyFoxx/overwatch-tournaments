@@ -176,7 +176,7 @@ export function SwitchField({
 }
 
 const OWNERS = ["a", "b", "event", "focus"] as const;
-const SHADES = ["", "-body", "-soft", "-fill", "-dark", "-plate"] as const;
+const SHADES = ["", "-body", "-soft", "-fill", "-dark", "-plate", "-ink"] as const;
 /** What an own colour starts from when the layer wore a shade of a side. */
 const OWN_START = "#ffffff";
 

@@ -23,6 +23,7 @@ interface MasterDetailProps {
   tournamentId: number;
   teams: TeamVM[];
   canReadV2: boolean;
+  canSeeFlags: boolean;
   /** The tournament has ended: places 1–3 are medals. */
   ended: boolean;
   /** The teams span several groups, so rows carry their group chip. */
@@ -52,6 +53,7 @@ export default function MasterDetail({
   tournamentId,
   teams,
   canReadV2,
+  canSeeFlags,
   ended,
   showGroups,
   mode,
@@ -97,6 +99,7 @@ export default function MasterDetail({
           distributionByTeam={distributionByTeam}
           ontology={ontology}
           canReadV2={canReadV2}
+          canSeeFlags={canSeeFlags}
           ended={ended}
           headerEnd={viewToggle}
         />

@@ -42,11 +42,13 @@ The rank you enter a tournament with is looked up in order, and the first source
 
 1. The rank you typed into your application for that tournament.
 2. The rank your community keeps for you.
-3. Your game's own rank: for Overwatch the rank from your profile, if your BattleTag is linked; for League of Legends your Solo/Duo rank, if your Riot ID is linked; for Deadlock your rank, if your Steam account is linked; for Marvel Rivals your current-season rank, which we get from marvelrivalsapi.com using the UID on your profile. VALORANT has no such source: only the first two apply.
+3. Your game's own rank: for Overwatch the rank from your profile, if your BattleTag is linked; for League of Legends your Solo/Duo rank, if your Riot ID is linked; for Deadlock your rank, if your Steam account is linked; for Marvel Rivals your current-season rank, which we get from RivalsTracker using the UID on your profile. VALORANT has no such source: only the first two apply.
 
 An empty field in the application does not mean "unranked" — it simply falls through to the next source.
 
-**Rank history** is a chart built from snapshots of your game profile. Open it from a tournament's **Participants** list: expand a player's row (**Additional Details**). For Overwatch you can group the chart **By role** or **By account** and change the granularity — **Daily**, **Hourly** or **All points**. For League of Legends it shows Solo/Duo and Flex: tier and division, LP and wins/losses per queue, and a chart of both. For Deadlock it shows your current rank with its emblem and a chart of it. With no linked account there is no history: **Rank history is unavailable because this account is not linked to a registered site account.**
+No Marvel Rivals rank? Check three things. Your in-game profile has to be open: we take no rank from a hidden one. This season's placement matches have to be finished. And RivalsTracker has to know you: search for your in-game name on [rivalstracker.com](https://rivalstracker.com) and the site adds you to its database. While you are registered for a tournament we check an open profile every six hours, and a hidden or unknown one every two days.
+
+**Rank history** is a chart built from snapshots of your game profile. Open it from a tournament's **Participants** list: expand a player's row (**Additional Details**). For Overwatch you can group the chart **By role** or **By account** and choose the period — **2 weeks**, **3 months** or **Year**. For League of Legends it shows Solo/Duo and Flex: tier and division, LP and wins/losses per queue, and a chart of both. For Deadlock it shows your current rank with its emblem and a chart of it. With no linked account there is no history: **Rank history is unavailable because this account is not linked to a registered site account.**
 
 ## MVP and impact
 
@@ -61,7 +63,7 @@ A match where a player clearly went past their usual level is tagged **Above exp
 
 **Compare** (an entry of the site menu) puts two players side by side. Pick a **Selected user**, then name an opponent under **Compare against** — or leave it empty and you are compared against the all-players average. The **Compare scope** switch chooses between **Overall performance** and **Hero / map performance**, and the role and division filters narrow the baseline to a comparable cohort. The built-in **How it works** guide walks through the steps.
 
-**Characters leaderboard** (also a menu entry) looks at it from the other side: who plays the picked hero best. Pick a hero on the portrait rail, one row per class; a game with more than 60 characters (League of Legends) keeps a searchable picker instead. Below come the hero card (**Players ranked**, time on the hero, the median games per player under **Typical sample**, and **Best K/D** with its player), a **Top 10** chart and the table, where a cell's tint shows how many ranked players that result beats (50, 75 or 90%, with a legend). The **Rank by** chips re-order both the table and the chart, a click on a column re-ranks the table, and **Find a player** looks a player up by name while they keep their rank on the whole board.
+**Hero leaderboard** (also a menu entry) looks at it from the other side: who plays the picked hero best. Pick a hero on the portrait rail, one row per class; a game with more than 60 characters (League of Legends) keeps a searchable picker instead. Below come the hero card (**Players ranked**, time on the hero, the median games per player under **Typical sample**, and **Best K/D** with its player), a **Top 10** chart and the table, where a cell's tint shows how many ranked players that result beats (50, 75 or 90%, with a legend). The **Rank by** chips re-order both the table and the chart, a click on a column re-ranks the table, and **Find a player** looks a player up by name while they keep their rank on the whole board.
 
 Players with fewer games on the hero than **Min. games** are hidden by default: the floor is 5 games across all tournaments and 1 game when a single tournament is picked. The table's footer counts the hidden players, and **Show everyone** drops the floor to one game. The tournament filter (**All tournaments**) narrows the sample to one event. The page has no game tabs of its own: it shows the game picked in the sidebar, and under all games it takes the last game played and labels it with a **Game: …** chip that opens the choice of game.
 
@@ -92,13 +94,12 @@ With one game picked, two more sections appear: **Characters** (each character's
 
 The **Analytics** menu entry answers three questions: who surprised everyone, who is climbing or dropping, and how much those calls can be trusted. Pick a tournament and the page shows:
 
-- **Predicted vs Actual** — where a team was expected to land and where it actually did. Teams that missed the forecast by four places or more show up under **Upsets**.
+- **Predicted …** and **Finished …** in a team's card — where a team was expected to land and where it actually did. Teams that missed the forecast by four places or more show up under **Upsets**.
 - A **Predicted move** for every player: **Climb**, **Drop** or **Hold** — in other words, whether they belong in a higher or a lower division next time.
 - **Impact** and **Confidence** — the second one reflects how much played material sits behind the call. Few maps means low confidence.
-- **Flags** — automatic hints raised when results look unusual.
 
 <Callout>
-Nothing on this page is a verdict. A flag is raised automatically for review, not as a ruling, and the division call is still the organizer's. The **How this works** button in the header walks through reading the page step by step, and tapping the ⓘ next to a figure shows what it means.
+Nothing on this page is a verdict: the division call is still the organizer's. The **How this works** button in the header walks through reading the page step by step, and tapping the ⓘ next to a figure shows what it means.
 </Callout>
 
 Analytics is run by the organizer, so a tournament that just finished may not have it yet.

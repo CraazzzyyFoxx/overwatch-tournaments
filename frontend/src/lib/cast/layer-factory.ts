@@ -21,7 +21,8 @@ const BOX: CastBox = {
   radius: 0,
   lean: "none",
   fade: "none",
-  fade_size: 45
+  fade_size: 45,
+  mirror: false
 };
 
 export const TEXT_STYLE: CastTextStyle = {
@@ -34,6 +35,7 @@ export const TEXT_STYLE: CastTextStyle = {
   spacing: 0,
   lean: false,
   shadow: false,
+  glow: false,
   fit: "shrink"
 };
 
@@ -51,6 +53,10 @@ const DEFAULTS: { [T in CastLayer["type"]]: Partial<Omit<LayerOf<T>, "type">> & 
     w: 760,
     h: 370,
     side: "a",
+    look: "rows",
+    gap: 6,
+    row: null,
+    gray: false,
     style: { ...TEXT_STYLE, size: 38, weight: 400, color: "a-body" },
     captain_color: "a",
     show_role: true,
@@ -80,7 +86,17 @@ const DEFAULTS: { [T in CastLayer["type"]]: Partial<Omit<LayerOf<T>, "type">> & 
   banner: { w: 1300, h: 190, style: { ...TEXT_STYLE, size: 68, weight: 900, spacing: -2 }, fill: null },
   result: { w: 960, h: 920, gap: 6, style: { ...TEXT_STYLE, size: 32, weight: 600 }, row: "#171922" },
   mvp: { w: 780, h: 420, style: { ...TEXT_STYLE, size: 64, weight: 900, spacing: -2 }, fill: null },
-  picks: { w: 600, h: 520, rows: 5, gap: 8, style: { ...TEXT_STYLE, size: 34 }, row: "#171922" }
+  picks: { w: 600, h: 520, rows: 5, gap: 8, style: { ...TEXT_STYLE, size: 34 }, row: "#171922" },
+  casters: { w: 1660, h: 560, look: "frames", gap: 40, style: { ...TEXT_STYLE, size: 44, weight: 900 }, row: "event-plate" },
+  teams: {
+    w: 1760,
+    h: 800,
+    look: "cards",
+    gap: 28,
+    style: { ...TEXT_STYLE, size: 30, weight: 900 },
+    row: "#171922",
+    row_color: "#ffffff"
+  }
 };
 
 /** A complete layer of one kind: `init` over sensible defaults, in the middle of the canvas unless placed. */

@@ -2,15 +2,17 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Field, FieldContent, FieldDescription, FieldLabel, FieldTitle } from "@/components/ui/field";
+import { Combobox } from "@craazzzyyfoxx/admin-kit/ui/combobox";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { PresetPicker, DEFAULT_PRESET_CHOICE, presetChoiceValid } from "@/components/admin/tournaments/PresetPicker";
+import { TournamentOptions } from "@/components/admin/tournaments/TournamentOptions";
 import { GameField } from "@/components/workspace/GameField";
 import { draftFromRead, toChanges } from "@/lib/flow/flowDraft";
 import { applyPreset } from "@/lib/flow/presets";
@@ -24,13 +26,34 @@ import type { DisciplineDescriptor } from "@/types/discipline.types";
 import type { FlowChanges } from "@/types/flow.types";
 import type { Tournament } from "@/types/tournament.types";
 
-type Source = "manual" | "challonge";
+type Source = "manual" | "past" | "challonge";
 
 /** Each source as a choice card: what it is, and what it leaves for later. */
 const SOURCES = [
   { value: "manual", title: "sourceManual", hint: "sourceManualHint" },
+  { value: "past", title: "sourcePast", hint: "sourcePastHint" },
   { value: "challonge", title: "sourceChallonge", hint: "sourceChallongeHint" }
 ] as const satisfies readonly { value: Source; title: string; hint: string }[];
+
+/** What a copy takes from the past tournament, and what it leaves there. */
+const COPY_LISTS = [
+  {
+    id: "create-tournament-taken",
+    title: "taken.title",
+    items: ["taken.texts", "taken.teams", "taken.signUp", "taken.stages", "taken.matches", "taken.schedule"]
+  },
+  {
+    id: "create-tournament-from-zero",
+    title: "fromZero.title",
+    items: ["fromZero.entries", "fromZero.images", "fromZero.prizes", "fromZero.links"]
+  }
+] as const;
+
+/** "Funny Cup #13" → "Funny Cup #14". Empty when the name does not end in a number of a series (a year is not one). */
+const nextName = (name: string) =>
+  /(^|\D)\d{1,3}$/.test(name)
+    ? name.replace(/\d+$/, (number) => String(Number(number) + 1).padStart(number.length, "0"))
+    : "";
 
 /** Visual required marker; `required` on the control carries the semantics. */
 const requiredMark = (
@@ -41,8 +64,9 @@ const requiredMark = (
 
 /**
  * "Create tournament": only what a tournament cannot exist without — its game (spec §7.2), where its bracket comes
- * from, a name and dates — plus the preset its graph starts from, which decides the phases it has. It is created Unpublished;
- * the caller opens its Overview, whose checklist walks the rest of the setup.
+ * from, a name and dates — plus the preset its graph starts from, which decides the phases it has. A past tournament
+ * as the source brings its whole setup instead. It is created Unpublished; the caller opens its Overview, whose
+ * checklist walks the rest of the setup.
  */
 export function CreateTournamentDialog({
   workspaceId,
@@ -62,8 +86,11 @@ export function CreateTournamentDialog({
   const t = useTranslations("adminTournaments.create");
   const queryClient = useQueryClient();
   const [game, setGame] = useState(defaultGame);
-  const [source, setSource] = useState<Source>("manual");
-  const [name, setName] = useState("");
+  const [chosenSource, setSource] = useState<Source>("manual");
+  // `null` until typed: the name then follows the past tournament.
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const [pickedPastId, setPickedPastId] = useState<number | null>(null);
+  const [pastOpen, setPastOpen] = useState(false);
   const [challongeSlug, setChallongeSlug] = useState("");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
@@ -71,8 +98,19 @@ export function CreateTournamentDialog({
   const labels = usePresetLabels();
   const [submitted, setSubmitted] = useState(false);
 
+  const pastQuery = useQuery({
+    queryKey: [...tournamentQueryKeys.adminList(workspaceId, game), "copy-sources"],
+    queryFn: ({ signal }) => adminService.getTournamentCopySources(workspaceId, game, signal)
+  });
+  const pastTournaments = pastQuery.data ?? [];
+  const noPast = pastQuery.isLoadingError || pastQuery.data?.length === 0;
+  const source = chosenSource === "past" && noPast ? "manual" : chosenSource;
+  const past = pastTournaments.find((tournament) => tournament.id === pickedPastId) ?? pastTournaments.at(0);
+  const name = typedName ?? (source === "past" && past ? nextName(past.name) : "");
+
   const errors: Record<string, string> = {};
-  if (source === "manual" && !name.trim()) errors.name = t("validation.nameRequired");
+  if (source === "past" && !past) errors.past = t("validation.pastRequired");
+  if (source !== "challonge" && !name.trim()) errors.name = t("validation.nameRequired");
   if (source === "challonge" && !challongeSlug.trim()) errors.challongeSlug = t("validation.challongeRequired");
   if (!startDate || !endDate) errors.dates = t("validation.datesRequired");
   if (source === "manual" && !presetChoiceValid(preset)) errors.preset = t("validation.presetInvalid");
@@ -80,15 +118,17 @@ export function CreateTournamentDialog({
 
   const create = useMutation({
     mutationFn: async (): Promise<Tournament> => {
-      if (source === "manual") {
+      if (source !== "challonge") {
         const created = await adminService.createTournament({
           workspace_id: workspaceId,
           discipline: game,
           name: name.trim(),
           is_hidden: true,
           start_date: startDate,
-          end_date: endDate
+          end_date: endDate,
+          ...(source === "past" ? { copy_from_id: past?.id } : null)
         });
+        if (source === "past") return created;
         // The tournament is created with its starter registration → formation pair; the preset grows the graph.
         // A failure here must not fail the mutation: a retry would create a second tournament.
         try {
@@ -118,7 +158,9 @@ export function CreateTournamentDialog({
     },
     onSuccess: (tournament) => {
       void queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.list() });
-      notify.success(t("created"), { description: t("createdDescription") });
+      notify.success(t("created"), {
+        description: t(source === "past" ? "copiedDescription" : "createdDescription")
+      });
       onCreated(tournament);
     },
     onError: (error) => notify.apiError(error, { title: t("createError") })
@@ -135,7 +177,7 @@ export function CreateTournamentDialog({
       submitLabel={t("submit")}
       submittingLabel={t("submitting")}
       isSubmitting={create.isPending}
-      isDirty={Boolean(name.trim() || challongeSlug.trim() || startDate || endDate)}
+      isDirty={Boolean(typedName?.trim() || challongeSlug.trim() || startDate || endDate)}
       fieldErrors={shownErrors}
       onSubmit={() => {
         setSubmitted(true);
@@ -147,20 +189,30 @@ export function CreateTournamentDialog({
       <RadioGroup
         aria-label={t("source")}
         value={source}
-        onValueChange={(next) => setSource(next as Source)}
-        className="grid-cols-1 sm:grid-cols-2"
+        onValueChange={(next) => {
+          setSource(next as Source);
+          if (!typedName?.trim()) setTypedName(null);
+        }}
       >
         {SOURCES.map(({ value, title, hint }) => {
           const id = `create-tournament-source-${value}`;
+          const disabled = value === "past" && pastTournaments.length === 0;
+          const pastHint = pastQuery.isLoadingError ? "sourcePastError" : noPast ? "sourcePastEmpty" : hint;
           return (
             <FieldLabel key={value} htmlFor={id}>
-              <Field orientation="horizontal">
+              <Field orientation="horizontal" data-disabled={disabled}>
                 {/* Named by the title alone; the hint describes it, rather than both reading as one long name. */}
-                <RadioGroupItem id={id} value={value} aria-labelledby={`${id}-title`} aria-describedby={`${id}-hint`} />
+                <RadioGroupItem
+                  id={id}
+                  value={value}
+                  disabled={disabled}
+                  aria-labelledby={`${id}-title`}
+                  aria-describedby={`${id}-hint`}
+                />
                 <FieldContent>
                   <FieldTitle id={`${id}-title`}>{t(title)}</FieldTitle>
                   <FieldDescription id={`${id}-hint`} size="sm">
-                    {t(hint)}
+                    {t(value === "past" ? pastHint : hint)}
                   </FieldDescription>
                 </FieldContent>
               </Field>
@@ -177,7 +229,32 @@ export function CreateTournamentDialog({
         disabled={games.length < 2}
       />
 
-      {source === "manual" ? (
+      {source === "past" ? (
+        <div className="space-y-1.5">
+          <Label htmlFor="create-tournament-past">{t("basedOn")}</Label>
+          <Combobox
+            id="create-tournament-past"
+            open={pastOpen}
+            onOpenChange={setPastOpen}
+            label={past?.name}
+            disabled={!past}
+            aria-invalid={shownErrors.past ? true : undefined}
+            searchPlaceholder={t("basedOnSearch")}
+            emptyMessage={t("basedOnNothing")}
+          >
+            <TournamentOptions
+              tournaments={pastTournaments}
+              value={past?.id}
+              onSelect={(id) => {
+                setPickedPastId(id);
+                setPastOpen(false);
+              }}
+            />
+          </Combobox>
+        </div>
+      ) : null}
+
+      {source !== "challonge" ? (
         <div className="space-y-1.5">
           <Label htmlFor="create-tournament-name">
             {t("name")}
@@ -186,7 +263,7 @@ export function CreateTournamentDialog({
           <Input
             id="create-tournament-name"
             value={name}
-            onChange={(event) => setName(event.target.value)}
+            onChange={(event) => setTypedName(event.target.value)}
             required
             aria-invalid={shownErrors.name ? true : undefined}
           />
@@ -225,7 +302,24 @@ export function CreateTournamentDialog({
         />
       </div>
 
-      {/* A Challonge import brings its own stages, so only a manual tournament starts from a preset. */}
+      {source === "past" ? (
+        <div className="grid gap-4 text-caption sm:grid-cols-2">
+          {COPY_LISTS.map(({ id, title, items }) => (
+            <div key={id} className="space-y-1.5">
+              <p id={id} className="font-medium">
+                {t(title)}
+              </p>
+              <ul aria-labelledby={id} className="list-disc space-y-1 pl-5 text-muted-foreground">
+                {items.map((item) => (
+                  <li key={item}>{t(item)}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      {/* A copy and a Challonge import bring their own stages, so only a manual tournament starts from a preset. */}
       {source === "manual" ? (
         <fieldset className="space-y-1.5">
           <legend className="mb-1.5 text-sm font-medium">{t("preset")}</legend>

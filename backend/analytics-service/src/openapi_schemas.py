@@ -50,7 +50,7 @@ OPERATIONS: dict[str, Op] = {
         response_array=True,
         query_params=(QueryParam("tournament_id", "integer", required=True),),
     ),
-    # ── ML reads (require analytics.read) ──────────────────────────────────
+    # ── ML reads (require analytics.read; the flags analytics.update) ──────
     "rpc.analytics.performance": Op(
         response=PerformanceRow,
         response_array=True,

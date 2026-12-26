@@ -13,6 +13,8 @@ export const WIPE = "owt-cast-wipe";
 /** From and to `--cast-side`, an offset like "-100%, 0". */
 export const SLIDE_IN = "owt-cast-slide-in";
 export const SLIDE_OUT = "owt-cast-slide-out";
+/** Two equal halves: at the end the second one stands where the first began. */
+export const TICKER = "owt-cast-ticker";
 
 /** `CastSceneView` declares these. */
 export const CAST_KEYFRAMES = [
@@ -23,7 +25,8 @@ export const CAST_KEYFRAMES = [
   `@keyframes ${DROP}{from{transform:translateY(-40%);opacity:0}}`,
   `@keyframes ${WIPE}{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}`,
   `@keyframes ${SLIDE_IN}{from{transform:translate(var(--cast-side))}}`,
-  `@keyframes ${SLIDE_OUT}{to{transform:translate(var(--cast-side))}}`
+  `@keyframes ${SLIDE_OUT}{to{transform:translate(var(--cast-side))}}`,
+  `@keyframes ${TICKER}{to{transform:translateX(-50%)}}`
 ].join("\n");
 
 /** The `animation` of one move. */

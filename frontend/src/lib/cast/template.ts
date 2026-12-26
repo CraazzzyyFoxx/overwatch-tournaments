@@ -1,12 +1,16 @@
 import { bans, createLayer, NIGHT, picture, place, right, shape, text, TEXT_STYLE, type Rect } from "@/lib/cast/layer-factory";
+import { CAST_SCENE_KEYS } from "@/lib/cast/scenes";
 import { DRAFT } from "@/lib/cast/template-draft";
 import { RESULT } from "@/lib/cast/template-result";
+import { CASTERS, SOON, TEAMS } from "@/lib/cast/template-show";
+import { THEME_SCENES } from "@/lib/cast/themes";
 import type {
   CastBannerLayer,
   CastScene,
   CastSceneKey,
   CastStyleDocument,
   CastTextStyle,
+  CastThemeKey,
   StoredCastStyleDocument
 } from "@/types/cast.types";
 
@@ -24,6 +28,10 @@ const BANNER_PLACES: Record<CastSceneKey, readonly [...Rect, align?: CastTextSty
   bracket: LOWER_LEFT,
   // Under the player's name, left of the clock.
   draft: [60, 850, 1140, 190],
+  casters: [60, 850, 1300, 190],
+  teams: [60, 850, 1300, 190],
+  // Over the cover, beside the first match.
+  soon: [760, 830, 1100, 190, "right"],
   // Over the cover, beside the next match.
   pause: [760, 830, 1100, 190, "right"]
 };
@@ -37,6 +45,7 @@ export function createBanner(id: string, scene: CastSceneKey): CastBannerLayer {
 
 const MATCH: CastScene = {
   background: null,
+  backdrop: null,
   layers: [
     shape("plate-a", [0, 22, 600, 88], { fill: "a-plate" }),
     shape("shade-a", [0, 22, 378, 88], { fill: "a-dark", fill_to: "a-plate" }),
@@ -70,6 +79,7 @@ const MATCH: CastScene = {
 
 const ROSTERS: CastScene = {
   background: NIGHT,
+  backdrop: null,
   layers: [
     shape("half-a", [0, 0, 1060, 1080], { fill: "a-fill", lean: "right" }),
     shape("half-a-shade", [0, 0, 1060, 1080], { fill: "transparent", fill_to: "a-dark", lean: "right" }, { opacity: 0.55 }),
@@ -110,6 +120,7 @@ const ROSTERS: CastScene = {
 
 const BANS: CastScene = {
   background: NIGHT,
+  backdrop: null,
   layers: [
     text("name-a", "{team_a}", [80, 52, 640, 117], "a", { size: 92, weight: 900, spacing: -3 }, { wrap: true }),
     text("name-b", "{team_b}", [1200, 52, 640, 117], "b", { size: 92, weight: 900, spacing: -3, ...right }, { wrap: true }),
@@ -130,6 +141,7 @@ const BANS: CastScene = {
 
 const BRACKET: CastScene = {
   background: NIGHT,
+  backdrop: null,
   layers: [
     // The tournament's own top lies under the two halves: it shows when there is no match, because then they are not drawn.
     picture("cover", "cover", [964, 0, 956, 212], {}, { focus_y: 27 }),
@@ -157,6 +169,7 @@ const BRACKET: CastScene = {
 
 const PAUSE: CastScene = {
   background: "event-plate",
+  backdrop: null,
   layers: [
     shape("side", [700, 0, 1220, 1080], { fill: "event-dark", lean: "left" }),
     picture("cover", "cover", [700, 0, 1220, 1080], { lean: "left" }, { focus_x: 62 }),
@@ -172,49 +185,63 @@ const PAUSE: CastScene = {
   ]
 };
 
-const AUTO_COLORS = { a: null, b: null, event: null };
-const LOGO_DOORS = { asset_id: null, switch_ms: 750 };
+const plain: Omit<CastStyleDocument, "scenes"> = {
+  version: 1,
+  theme: null,
+  colors: { a: null, b: null, event: null },
+  motion: true,
+  transition: { asset_id: null, switch_ms: 750 }
+};
+
+const withBanner = (scene: CastScene, key: CastSceneKey): CastScene => ({
+  ...scene,
+  layers: [...scene.layers, createBanner("banner", key)]
+});
 
 /** What a community without a style of its own broadcasts, and the sample new styles start from. */
 export const TEMPLATE_DOCUMENT: CastStyleDocument = {
-  version: 1,
-  colors: AUTO_COLORS,
-  motion: true,
-  transition: LOGO_DOORS,
+  ...plain,
   scenes: {
     match: MATCH,
     rosters: ROSTERS,
     bans: BANS,
-    result: { ...RESULT, layers: [...RESULT.layers, createBanner("banner", "result")] },
+    result: withBanner(RESULT, "result"),
     bracket: BRACKET,
-    draft: { ...DRAFT, layers: [...DRAFT.layers, createBanner("banner", "draft")] },
+    draft: withBanner(DRAFT, "draft"),
+    casters: withBanner(CASTERS, "casters"),
+    teams: withBanner(TEAMS, "teams"),
+    soon: withBanner(SOON, "soon"),
     pause: PAUSE
   }
 };
 
-/** A stored style with what it was saved without: a scene added since then wears the platform's own look. */
-export function completeDocument({
-  motion = true,
-  transition = LOGO_DOORS,
-  scenes,
-  ...document
-}: StoredCastStyleDocument): CastStyleDocument {
-  const { result, draft } = TEMPLATE_DOCUMENT.scenes;
+/** A theme as a tournament wears it, and what a style made from it starts with; `null` is the platform's sample. */
+export const themeDocument = (theme: CastThemeKey | null): CastStyleDocument =>
+  theme === null ? TEMPLATE_DOCUMENT : { ...plain, theme, scenes: THEME_SCENES[theme] };
+
+/** A stored style with what it was saved without: a scene it does not have is drawn as its theme draws it. */
+export function completeDocument({ scenes, ...stored }: StoredCastStyleDocument): CastStyleDocument {
+  const document = { ...plain, ...stored };
+  const own = themeDocument(document.theme).scenes;
   return {
     ...document,
-    motion,
-    transition,
-    scenes: { ...scenes, result: scenes.result ?? result, draft: scenes.draft ?? draft }
+    scenes: Object.fromEntries(CAST_SCENE_KEYS.map((key) => [key, scenes[key] ?? own[key]])) as CastStyleDocument["scenes"]
   };
 }
 
-const blank = (background: CastScene["background"]): CastScene => ({ background, layers: [] });
+/** The other way round: a scene nobody changed is left to the theme, and gets better with it. */
+export function storedDocument({ scenes, ...document }: CastStyleDocument): StoredCastStyleDocument {
+  const own = themeDocument(document.theme).scenes;
+  return {
+    ...document,
+    scenes: Object.fromEntries(CAST_SCENE_KEYS.map((key) => [key, scenes[key] === own[key] ? null : scenes[key]]))
+  };
+}
+
+const blank = (background: CastScene["background"]): CastScene => ({ background, backdrop: null, layers: [] });
 
 export const BLANK_DOCUMENT: CastStyleDocument = {
-  version: 1,
-  colors: AUTO_COLORS,
-  motion: true,
-  transition: LOGO_DOORS,
+  ...plain,
   scenes: {
     match: blank(null),
     rosters: blank("event-plate"),
@@ -222,6 +249,9 @@ export const BLANK_DOCUMENT: CastStyleDocument = {
     result: blank("event-plate"),
     bracket: blank("event-plate"),
     draft: blank("event-plate"),
+    casters: blank("event-plate"),
+    teams: blank("event-plate"),
+    soon: blank("event-plate"),
     pause: blank("event-plate")
   }
 };

@@ -2,19 +2,19 @@ Two admin sections decide what the platform fills its statistics with: the catal
 
 ## Game content
 
-**Admin → Game content** holds the heroes, maps and gamemodes that log parsing and analytics rely on. These catalogues are shared by the whole platform, so the section is open to platform administrators only. It has four pages: **Heroes**, **Maps**, **Gamemodes** and **Unresolved names**.
+**Control panel → Game content** holds the heroes, maps and gamemodes that log parsing and analytics rely on. These catalogues are shared by the whole platform, so the section is open to platform administrators only. It has four tabs. The first three are named in the chosen game's own words, for Overwatch **Hero**, **Map** and **Mode**. The fourth is **Unresolved names**.
 
-### Heroes
+### Hero
 
-The hero list: icon, name and role. **Create hero**, **Edit hero** and **Delete hero**. A hero carries a name, an icon link, a role, and the colour it is highlighted with in statistics.
+The hero list: icon, name and role. **Create Hero** adds an entry; **Edit Hero** and **Delete Hero** are in the row menu. A hero carries a name, an icon link, a role, and the colour it is highlighted with in statistics.
 
-### Maps
+### Map
 
-The map list: image, name, gamemode and **Mode Pool** — **Competitive** or **Casual**. **Create map**, **Edit map** and **Delete map**. Every map picks a gamemode.
+The map list: image, name, gamemode and **Mode pool**: a **Casual** badge marks the maps outside the competitive pool. The actions are **Create Map**, **Edit Map** and **Delete Map**. Every map picks a gamemode.
 
-### Gamemodes
+### Mode
 
-The gamemode list, with **Create gamemode**, **Edit gamemode** and **Delete gamemode**.
+The gamemode list, with **Create Mode**, **Edit Mode** and **Delete Mode**.
 
 <Callout type="warning">
 Deleting a hero, map or gamemode cannot be undone. A gamemode will not delete while any map still uses it — reassign those maps first.
@@ -24,7 +24,7 @@ Deleting a hero, map or gamemode cannot be undone. A gamemode will not delete wh
 
 This is where names from match logs land when they match no hero, map or gamemode: a different client language, a typo, a new name after a game update. Until a name is resolved, the statistics line behind it is not counted.
 
-The table shows **Type** (**Hero**, **Map** or **Gamemode**), **Raw name** exactly as it appeared in the log, **Times seen**, **Last seen**, and **Last log** — a link to the log it last appeared in. The filters above are **Type** and **Include resolved**.
+The table shows **Source** — the game and the kind of name (for example, Character, Map or Mode), **Raw name** exactly as it appeared in the log, **Times seen**, **Last seen**, and **Last log** — a link to the log it last appeared in. The filters above are **Type** and **Include resolved**.
 
 To resolve a row:
 
@@ -36,7 +36,7 @@ Where the logs come from is covered in [Match logs](/docs/organizers/logs).
 
 ## Collectors
 
-**Admin → Collectors** shows whether background collection is working. Three pages: **Rank**, **Subscriptions** and **Streams**. Each has a **Status** tab; the **Settings** tab with the collection parameters is open to platform administrators only, as are the pause controls.
+**Control panel → Collectors** shows whether background collection is working. Three pages: **Rank**, **Subscriptions** and **Streams**. Each has a **Status** tab; the **Settings** tab with the collection parameters is open to platform administrators only, as are the pause controls.
 
 Collector health is one word: **Healthy**, **Degraded**, **Failing** or **Paused**.
 
@@ -48,7 +48,7 @@ The page shows **Coverage (snapshots)**, **Fetches (24h)**, **Upstream**, **Acco
 
 Below that is **Task history**: time, account, status, what triggered the run, the number of snapshots and the error text.
 
-To recheck one player, open their card in **Admin → People**. It shows their current ranks, a table of accounts with status, last check, last success and consecutive failures, plus **Collect all**, **Collect selected** and a per-row **Collect**. If a player has no account for that game there is nothing to collect — ask them to connect Battle.net (Overwatch), Riot (League of Legends) or Steam (Deadlock).
+To recheck one player, open the **Ranks** tab of their card in **Control panel → People**. It shows their current ranks, a table of accounts with status, last check and consecutive failures, plus **Collect all** and a per-row **Collect**. If a player has no account for that game there is nothing to collect — ask them to connect Battle.net (Overwatch), Riot (League of Legends) or Steam (Deadlock).
 
 ### Subscriptions
 
@@ -58,7 +58,7 @@ The page shows **Entitlements**, **Players tracked**, **Coverage (checked)** and
 
 Below that is **Check history** with **Time**, **Player**, **Provider**, **State**, **Tier**, **Trigger** and **Reason** columns. **Reason** is the same message the player sees; what each one means and how to fix it is in [Subscriptions and admission](/docs/organizers/subscriptions).
 
-The providers themselves and the subscription rule are configured elsewhere, in **Admin → Settings → Subscriptions**.
+The providers themselves and the subscription rule are configured elsewhere, in **Control panel → Settings → Subscriptions**.
 
 ### Streams
 
@@ -71,7 +71,7 @@ It shows **Last tick**, **Tournaments**, **Channels polled**, **Live now** and *
 | Problem | Fix |
 | --- | --- |
 | Hero or map numbers in statistics do not add up | Check **Unresolved names** — some log lines most likely did not resolve. |
-| A player's rank never arrives | Open their card in **Admin → People** and look at the account status; if collection is switched off, re-enable the accounts in **Collectors → Rank**. |
+| A player's rank never arrives | Open their card in **Control panel → People** and look at the account status; if collection is switched off, re-enable the accounts in **Collectors → Rank**. |
 | The subscription check blocks nobody | The provider is most likely half-configured — see [Subscriptions and admission](/docs/organizers/subscriptions). |
 | Streams do not show on a tournament page | Look at **Collectors → Streams**: if the poll is paused or failing, the tournament is not the problem. |
 | A participant's recording has no match timestamps | A map's timestamp comes from its match log (from the time in the log's file name when the log itself has no time zone) or from the pre-game room, where the bans before the map end. Without them, from the start of the pre-game phase, and without a room, from the match start set in the admin. The streamer must also keep past broadcasts on Twitch. If the timestamps are off, check the POV stream delay in the tournament's **Links** settings. |

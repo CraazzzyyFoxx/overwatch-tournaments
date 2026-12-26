@@ -1,4 +1,4 @@
-A tournament is a graph of steps. Registrations, team formations and stages are boxes; arrows between them say who moves on to the next step. The graph lives in the **Flow** sub-tab of **Bracket** (**Bracket → Flow**, after **Stages** and, for FFA, **Lobbies**). It is the advanced tool, and most tournaments never need it: every tournament starts with a **Registration** and a **Formation** box already connected, and you build ordinary shapes in **Bracket** — **Add stage** wires a new stage to the previous one, and the **Who advances** block of a stage sets who goes through (see [Stages and brackets](/docs/organizers/brackets)). The team formation method is set in the **General** card of a stage the formation feeds (row **Teams formed by**), or on the formation box here. Open **Flow** for what **Bracket** cannot express: a re-formation before the playoff, an individual Swiss with a draft, a league season that runs over several days, or a custom filter such as a range or a manual pick.
+A tournament is a graph of steps. Registrations, team formations and stages are boxes; arrows between them say who moves on to the next step. The graph lives in the **Flow** sub-tab of **Bracket** (**Bracket → Flow**, after **Stages** and, for FFA, **Lobbies**). It is the advanced tool, and most tournaments never need it: every tournament starts with a **Registration** and a **Formation** box already connected, and you build ordinary shapes on the **Stages** tab — **Add stage** wires a new stage to the previous one, and the rows **Takes participants from** and **Rule** in the stage's **General** card set who goes through (see [Stages and brackets](/docs/organizers/brackets)). The team formation method is set in the **General** card of a stage the formation feeds (row **Teams formed by**), or on the formation box here. Open **Flow** for what **Bracket** cannot express: a re-formation before the playoff, an individual Swiss with a draft, a league season that runs over several days, or a custom filter such as a range or a manual pick.
 
 <Callout type="warning">
 Everything that changes a node needs the workspace permission to update tournaments: saving the graph, a node's settings and schedule, and moving a node between statuses. A role that may only create tournaments or teams can see **Bracket → Flow** only if it can also read tournaments, and cannot change anything on it. See [Roles and permissions](/docs/organizers/roles).
@@ -23,9 +23,9 @@ The pure nodes show **Pending** (an input has no results yet), **Tentative** (re
 
 ## Building
 
-Open **Admin → Tournaments →** your tournament **→ Bracket → Flow**.
+Open **Control panel → Tournaments →** your tournament **→ Bracket → Flow**.
 
-1. Add a node from the **Nodes** palette: drag it onto the canvas, or click it. The palette has two groups, **Lifecycle** and **Transitions**. On a narrow screen the palette is the **Add node** menu at the top left of the canvas.
+1. Add a node from the palette: drag it onto the canvas, or click it. The palette has two groups, **Lifecycle** and **Transitions**. On a narrow screen the palette is the **Add node** menu at the top left of the canvas.
 2. Draw an arrow by dragging from a dot on the right side of one node to a dot on the left side of another. Dots have a colour: blue carries players, amber carries teams. You can connect dots of the same colour; the one exception is a team list into a **Formation**, which dissolves the teams back into players.
 3. Click a node to open its settings in the side panel.
 4. Watch the **Issues** panel in the top right corner of the canvas: it re-checks the graph while you work. An error blocks saving (an arrow loop, mismatched colours, two arrows into a one-input dot, an aggregate that needs more inputs than it has); a warning only points something out. The panel stays folded to its counts until an error appears. Click a row to select its node and bring it into view.
@@ -95,10 +95,10 @@ The **Table** tab shows the result live while the season runs, and the **Aggrega
 ## What players see
 
 - **Table** — the **Leaderboard**: one column per day, the results that count highlighted and marked, and above it the rule in words ("Only the best 2 results count."). Search by player name, sort by any column (places stay the official ones), and hover or tap a day for its team, role, wins–draws–losses and Buchholz. With **Ranking by role** the table has one tab per role. The tab exists only for tournaments with a leaderboard node.
-- **Format** — the graph itself, read-only: each box is a step with its status, arrows show who moves on.
+- **How it's played** — a card on the **Overview** tab: the steps of the tournament in order, the format of each stage and who goes through.
 - **Bracket** — when the tournament has several branches (for example several league days), the stages are grouped by the registrations upstream of them. With one branch, nothing changes.
 - **Registration cards** — a tournament with two or more registration nodes shows one card per open intake, for example **Register for Day 3**. With one intake the usual register button stays.
 
 <Callout>
-Group tables and FFA lobby tables draw the **advances** cut line from the filter after the stage: **Top N per group** cuts every group (every lobby) at its own N (and at **upper** when it splits the passed teams between the brackets), **Top N** cuts the table only when the stage is a single group. Every such filter draws its own line. A **Range**, a **Swiss status** or a **Manual pick** draws none.
+Group tables and FFA lobby tables draw a "Top N advance" line from the filter after the stage: **Top N per group** cuts every group (every lobby) at its own N (and at **Upper bracket per group** when it splits the passed teams between the brackets), **Top N** cuts the table only when the stage is a single group. Every such filter draws its own line. A **Range**, a **Swiss status** or a **Manual pick** draws none.
 </Callout>

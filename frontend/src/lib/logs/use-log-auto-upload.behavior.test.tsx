@@ -33,7 +33,9 @@ const folder: LogDirectoryHandle = {
 
 const upload = vi.fn();
 const reportLive = vi.fn();
-vi.mock("@/services/cast.service", () => ({ default: { reportLive: (...args: unknown[]) => reportLive(...args) } }));
+vi.mock("@/services/cast-match.service", () => ({
+  default: { reportLive: (...args: unknown[]) => reportLive(...args) }
+}));
 // happy-dom has no workers: the page's own timer, which the fake clock drives.
 vi.mock("@/lib/realtime/background-interval", async (original) => {
   const actual = await original<typeof import("@/lib/realtime/background-interval")>();
@@ -284,7 +286,9 @@ describe("while the match is on air", () => {
   });
 
   it("gives up on a request nobody answers, and goes on reading", async () => {
-    const { default: service } = await vi.importActual<typeof import("@/services/cast.service")>("@/services/cast.service");
+    const { default: service } = await vi.importActual<typeof import("@/services/cast-match.service")>(
+      "@/services/cast-match.service"
+    );
     // The browser's own clock is not the fake one.
     const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
       const controller = new AbortController();

@@ -111,7 +111,7 @@ const edges = new Map();
 const MESSAGES = join(SRC, "i18n/messages/en.json");
 const EN = JSON.parse(readFileSync(MESSAGES, "utf8"));
 const NAMESPACES = Object.keys(EN);
-const isTest = (id) => /\.(test|spec)\.|\.behavior\./.test(id);
+const isTest = (id) => /\.(test|spec)(\.|$)|\.behavior\./.test(id);
 /** Z6/Z7's exemption, exactly: `*.test.ts(x)` (incl. `*.behavior.test.tsx`) and the shared test support in `src/test/`. */
 const isTestCode = (id) => /\.test$/.test(id) || id.startsWith("test/");
 
@@ -282,6 +282,8 @@ const seeds = { web: [], admin: [], tools: [], cast: [], root: [] };
 for (const id of edges.keys()) {
   if (isTest(id) || !id.startsWith("app/")) continue;
   if (SHARED_APP_DIRS.some((d) => id.startsWith(d))) continue;
+  // They answer crawlers with a file and render no component.
+  if (id === "app/sitemap" || id === "app/robots") continue;
   seeds[zoneOf(id)]?.push(id);
 }
 

@@ -1,4 +1,4 @@
-Эта статья проводит через весь путь турнира: от диалога **Create tournament** до последнего матча. Названия разделов админки даны так, как они выглядят на экране.
+Эта статья проводит через весь путь турнира: от диалога **<Ui k="adminTournaments.create.title" />** до последнего матча. Названия разделов админки даны так, как они выглядят на экране.
 
 ## Что нужно заранее
 
@@ -6,82 +6,103 @@
 
 ## Шаг 1. Создание турнира
 
-Откройте **Admin → Tournaments** и нажмите **Create tournament**. Диалог **New tournament** спрашивает только то, без чего турнира не существует:
+Откройте **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.tournaments" />** и нажмите **<Ui k="adminTournaments.list.create" />**. Диалог **<Ui k="adminTournaments.create.title" />** спрашивает только то, без чего турнира не существует:
 
-- **Game** — игра турнира. По умолчанию — игра, по которой отфильтрован список. После создания игру не поменять.
-- **Source** — **Manual** (вручную) или **Import from Challonge**: импорт сетки Challonge с включёнными групповыми стадиями, все стадии создадутся автоматически.
-- **Name** — название. Обязательно. При импорте с Challonge вместо него спрашивается **Challonge URL or slug**.
-- **Date range** — даты начала и конца. Обязательно.
-- **Стартовый формат** — этапы, с которых начинается турнир: **Single stage**, **Groups → playoff**, **Groups → re-formation → playoff**, **Individual Swiss → draft → playoff** или **League season**. Это шаблон: после создания стадии меняются в **Bracket**, а для продвинутых схем граф — в **Bracket → Flow**. У импорта из Challonge такого выбора нет — этапы берутся из сетки.
+- **<Ui k="common.discipline.field" />** — по какой игре проводится турнир. По умолчанию — та, по которой отфильтрован список. После создания игру не поменять.
+- **<Ui k="adminTournaments.create.source" />** — **<Ui k="adminTournaments.create.sourceManual" />**, **<Ui k="adminTournaments.create.sourcePast" />**: настройки турнира, который вы уже провели, подробнее ниже, или **<Ui k="adminTournaments.create.sourceChallonge" />**: импорт сетки Challonge с включёнными групповыми стадиями, все стадии создадутся автоматически.
+- **<Ui k="adminTournaments.create.name" />** — как называется турнир. Обязательно. При импорте с Challonge вместо него спрашивается **<Ui k="adminTournaments.create.challongeSlug" />**.
+- **<Ui k="adminTournaments.create.dateRange" />** — даты начала и конца. Обязательно.
+- **Стартовый формат** — этапы, с которых начинается турнир: **<Ui k="adminTournament.flow.presets.ids.single" />**, **<Ui k="adminTournament.flow.presets.ids.groups_playoff" />**, **<Ui k="adminTournament.flow.presets.ids.groups_reformation_playoff" />**, **<Ui k="adminTournament.flow.presets.ids.swiss_draft_playoff" />** или **<Ui k="adminTournament.flow.presets.ids.league" />**. Это шаблон: после создания стадии меняются на вкладке **<Ui k="adminTournament.shell.tabs.bracket" />**, а для продвинутых схем граф — в **<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.layout.flow" />**. У импорта из Challonge и у турнира на основе прошлого такого выбора нет: этапы у них уже есть.
 
-**Create tournament** создаёт турнир скрытым и открывает его **Overview**. Всё остальное — адрес публичной страницы, описание, сетка дивизионов, очки, расписание и регистрация — настраивается в настройках турнира, а чек-лист готовности ниже ведёт к каждому из этих пунктов.
+Кнопка **<Ui k="adminTournaments.create.submit" />** заводит турнир скрытым и открывает его **<Ui k="adminTournament.shell.tabs.overview" />**. Всё остальное — адрес публичной страницы, описание, сетка дивизионов, очки, расписание и регистрация — настраивается в настройках турнира, а чек-лист готовности ниже ведёт к каждому из этих пунктов.
+
+### Турнир на основе прошлого
+
+Для следующего турнира серии выберите **<Ui k="adminTournaments.create.sourcePast" />**. В поле **<Ui k="adminTournaments.create.basedOn" />** — турниры этого воркспейса по выбранной игре, новые сверху. Если название заканчивается номером, предлагается следующий: после «Funny Cup #13» — «Funny Cup #14».
+
+**Переносится:**
+
+- описание, правила, ссылки (кроме записей и сетки) и настройки Discord;
+- состав команды и дивизионы;
+- форма заявки и требования допуска;
+- стадии и способ сбора команд;
+- карты, баны и форма отчёта о матче;
+- расписание, сдвинутое на столько же дней, что и дата начала.
+
+**Начинается с нуля:** заявки, команды и матчи; обложка и логотип; призы и спонсоры; привязка к Challonge и канал логов.
+
+Прошлый турнир не меняется, и правки нового на него не влияют. Перед публикацией проверьте:
+
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.general" />** — в описании могли остаться старые даты.
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.schedule" />** — окно, которое на новых датах уже началось бы, не переносится: задайте его вручную.
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.discord" />** — выберите канал, из которого берутся логи матчей.
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.prizes" />** — внесите призы и спонсоров этого турнира.
 
 ## Шаг 2. Настройки турнира
 
-Созданный турнир открывается своим разделом админки с вкладками **Overview**, **Registration**, **Teams**, **Bracket**, **Matches** и **Settings**. На вкладке **Settings** разделы сгруппированы так:
+Созданный турнир открывается своим разделом админки с вкладками **<Ui k="adminTournament.shell.tabs.overview" />**, **<Ui k="adminTournament.shell.tabs.registration" />**, **<Ui k="adminTournament.shell.tabs.teams" />**, **<Ui k="adminTournament.shell.tabs.bracket" />**, **<Ui k="adminTournament.shell.tabs.matches" />** и **<Ui k="adminTournament.shell.tabs.settings" />**. На вкладке **<Ui k="adminTournament.shell.tabs.settings" />** разделы сгруппированы так:
 
 | Раздел | Что решает |
 |---|---|
-| **General** | Название и описание турнира, адрес публичной страницы, сетка дивизионов и переключатели **Results**: отметить турнир завершённым и принимать загруженные логи матчей как официальные результаты. |
-| **Rules** | Документ правил, который публикуется на вкладке правил турнира. |
-| **Schedule** | Даты турнира, окна регистрации и чек-ина, автоматические переходы фаз. |
-| **Roster shape** | Сколько игроков каждой роли выставляет команда и сколько может взять запасных. |
-| **Registration** | Принимаются ли заявки автоматически, обязателен ли чек-ин и сколько из списка участников видит публика. |
-| **Admission** | Все правила, по которым заявку могут не пустить: профиль, подписка и проверки команды перед добавлением в турнир. |
+| **<Ui k="adminTournament.settings.sections.general" />** | Название и описание турнира, адрес публичной страницы, сетка дивизионов и переключатели группы **<Ui k="adminTournament.scoring.results" />**: отметить турнир завершённым и принимать загруженные логи матчей как официальные результаты. |
+| **<Ui k="adminTournament.settings.sections.rules" />** | Документ правил, который публикуется на вкладке правил турнира. |
+| **<Ui k="adminTournament.settings.sections.schedule" />** | Даты турнира, окна регистрации и чек-ина, автоматические переходы фаз. |
+| **<Ui k="adminTournament.settings.sections.roster" />** | Сколько игроков каждой роли выставляет команда и сколько может взять запасных. |
+| **<Ui k="adminTournament.settings.sections.registration" />** | Принимаются ли заявки автоматически, обязателен ли чек-ин и сколько из списка участников видит публика. |
+| **<Ui k="adminTournament.settings.sections.admission" />** | Все правила, по которым заявку могут не пустить: профиль, подписка и проверки команды перед добавлением в турнир. |
 | **Карты и баны** | Как команды выбирают карты и банят героев. Правила одни на весь турнир, для этапа или раунда можно задать отдельные. |
-| **Match report form** | Что капитаны заполняют, когда сдают результат матча. |
-| **Links** | Discord, трансляции, записи, сетка и правила, которые показываются на странице турнира. Здесь же задержка POV-трансляций участников: на неё сдвигаются таймкоды матчей в записях их эфиров. |
-| **Challonge** | Сетка на Challonge, из которой турнир импортируется и в которую выгружается. |
-| **Discord** | Что турнир публикует и присылает в Discord и, если бот читает логи этой игры, из какого канала их забирает. |
-| **Preview allowlist** | Показывать ли турнир публике и кто видит его, пока он скрыт. |
-| **Delete tournament** | Удаление турнира и всего, что за ним записано. |
+| **<Ui k="adminTournament.settings.sections.reportForm" />** | Что капитаны заполняют, когда сдают результат матча. |
+| **<Ui k="adminTournament.settings.sections.links" />** | Discord, трансляции, записи, сетка и правила, которые показываются на странице турнира. Здесь же задержка POV-трансляций участников: на неё сдвигаются таймкоды матчей в записях их эфиров. |
+| **<Ui k="adminTournament.settings.sections.challonge" />** | Сетка на Challonge, из которой турнир импортируется и в которую выгружается. |
+| **<Ui k="adminTournament.settings.sections.discord" />** | Что турнир публикует и присылает в Discord и, если бот читает логи этой игры, из какого канала их забирает. |
+| **<Ui k="adminTournament.settings.sections.preview" />** | Показывать ли турнир публике и кто видит его, пока он скрыт. |
+| **<Ui k="adminTournament.settings.sections.danger" />** | Удаление турнира и всего, что за ним записано. |
 
 Подробности — в отдельных статьях: [Регистрация и заявки](/docs/organizers/registration), [Подписки и допуск](/docs/organizers/subscriptions), [Ранги и дивизионы](/docs/organizers/divisions), [Стадии и сетка](/docs/organizers/brackets), [Проведение матчей](/docs/organizers/matches).
 
 <Callout type="warning">
-**Delete tournament** удаляет турнир вместе со стадиями, командами, встречами и строками таблицы. Отменить это нельзя — поэтому в подтверждении требуется вручную ввести название турнира.
+Кнопка **<Ui k="adminTournament.danger.delete" />** стирает турнир вместе со стадиями, командами, встречами и строками таблицы. Отменить это нельзя — поэтому в подтверждении требуется вручную ввести название турнира.
 </Callout>
 
 ## Шаг 3. Чек-лист готовности
 
-Вкладка **Overview** показывает, где турнир находится и чего ему не хватает:
+Вкладка **<Ui k="adminTournament.shell.tabs.overview" />** показывает, где турнир находится и чего ему не хватает:
 
-- Наверху — **Next action**: одно ближайшее дело со ссылкой на нужный экран.
-- Полоса фаз: пройденные, текущая и будущие. Если турнир перевели в фазу, которой нет в его цепочке, рядом появится пометка **Off track**.
-- Сам чек-лист, разбитый на группы **Setup**, **Registration**, **Team formation**, **Bracket**, **Live** и **Finish**.
-- Плитки **Stages**, **Challonge**, **Discord** и **Log coverage** — короткая сводка по стадиям, интеграциям и покрытию матчей логами.
+- Наверху — **<Ui k="adminTournament.overview.nextAction" />**: одно ближайшее дело со ссылкой на нужный экран.
+- Полоса фаз: пройденные, текущая и будущие.
+- Сам чек-лист, разбитый на группы **<Ui k="adminTournament.lifecycle.phases.setup" />**, **<Ui k="adminTournament.lifecycle.phases.registration" />**, **<Ui k="adminTournament.lifecycle.phases.formation" />**, **<Ui k="adminTournament.lifecycle.phases.bracket" />**, **<Ui k="adminTournament.lifecycle.phases.matches" />** и **<Ui k="adminTournament.lifecycle.phases.wrap_up" />**.
 
-Каждая строка чек-листа помечена состоянием: **Done**, **To do**, **Attention**, **Skipped** или **No access** (последнее — если у вас нет прав на этот раздел).
+Каждая строка чек-листа помечена состоянием: **<Ui k="adminTournament.lifecycle.states.done" />**, **<Ui k="adminTournament.lifecycle.states.todo" />**, **<Ui k="adminTournament.lifecycle.states.warn" />**, **<Ui k="adminTournament.lifecycle.states.skipped" />** или **<Ui k="adminTournament.lifecycle.states.noAccess" />** (последнее — если у вас нет прав на этот раздел).
 
 | Группа | Строки |
 |---|---|
-| **Setup** | **Phase schedule**, **Division grid**, **Registration form**, **Registration open** |
-| **Registration** | **Approved registrations**, **Ranks covered**, **Check-in** |
-| **Team formation** | **Player pool ready**, **Balance saved**, **Balance exported** — либо **Draft completed**, если команды собираются драфтом |
-| **Bracket** | **Stages configured**, **Карты и баны**, **Stage slots filled**, **Bracket generated**, **Tournament live** |
-| **Live** | **Logs cover matches** |
-| **Finish** | **Completed**, **Archived** |
+| **<Ui k="adminTournament.lifecycle.phases.setup" />** | **<Ui k="adminTournaments.checklist.phaseSchedule" />**, **<Ui k="adminTournaments.checklist.divisionGrid" />**, **<Ui k="adminTournaments.checklist.registrationForm" />** |
+| **<Ui k="adminTournament.lifecycle.phases.registration" />** | **<Ui k="adminTournaments.checklist.registrationsReviewed" />**, **<Ui k="adminTournaments.checklist.ranksCovered" />**, **<Ui k="adminTournaments.checklist.checkIn" />** |
+| **<Ui k="adminTournament.lifecycle.phases.formation" />** | **<Ui k="adminTournaments.checklist.playerPoolReady" />**, **<Ui k="adminTournaments.checklist.balanceSaved" />**, **<Ui k="adminTournaments.checklist.balanceExported" />** — либо **<Ui k="adminTournaments.checklist.draftCompleted" />**, если команды собираются драфтом |
+| **<Ui k="adminTournament.lifecycle.phases.bracket" />** | **<Ui k="adminTournaments.checklist.stagesConfigured" />**, **Карты и баны**, **<Ui k="adminTournaments.checklist.stageSlotsFilled" />**, **<Ui k="adminTournaments.checklist.bracketGenerated" />** |
+| **<Ui k="adminTournament.lifecycle.phases.matches" />** | **<Ui k="adminTournaments.checklist.resultsConfirmed" />**, **<Ui k="adminTournaments.checklist.logsCoverMatches" />** |
+| **<Ui k="adminTournament.lifecycle.phases.wrap_up" />** | **<Ui k="adminTournaments.checklist.achievementsEvaluated" />**, **<Ui k="adminTournaments.checklist.standingsRecalculated" />** |
 
-Строки про форму регистрации не показываются, если сетка турнира приходит с Challonge: своя анкета такому турниру не нужна. Строка **Check-in** помечается как **Skipped**, если фаза чек-ина не запланирована. **Approved registrations** — справочная строка, она не требует какого-то минимума. **Карты и баны** требует внимания, если в каких-то раундах комната не откроется. Что с этим делать, описано в статье [Проведение матчей](/docs/organizers/matches).
+Строка **<Ui k="adminTournaments.checklist.registrationForm" />** не показывается, если сетка турнира приходит с Challonge: своя анкета такому турниру не нужна. Строка **<Ui k="adminTournaments.checklist.checkIn" />** справочная: она показывает, сколько заявок прошли чек-ин, и состояния у неё нет. Строка **<Ui k="adminTournaments.checklist.logsCoverMatches" />** помечается как **<Ui k="adminTournament.lifecycle.states.skipped" />**, если в турнир не загружали логи. **<Ui k="adminTournaments.checklist.registrationsReviewed" />** требует внимания, пока есть непроверенные заявки. **Карты и баны** требует внимания, если в каких-то раундах комната не откроется. Что с этим делать, описано в статье [Проведение матчей](/docs/organizers/matches).
 
 ## Шаг 4. Публикация
 
-Пока турнир скрыт, публичный сайт его не показывает вообще. Управляет этим галочка **Hidden (preview) — not visible to the public** в разделе **Settings → Preview allowlist**.
+Пока турнир скрыт, публичный сайт его не показывает вообще. Управляет этим переключатель **<Ui k="adminTournament.previewExtra.hidden" />** в разделе **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.preview" />**.
 
-Пока галочка стоит, ниже можно добавить участников воркспейса в список предпросмотра — они увидят страницу турнира до публикации. Добавление и удаление применяются сразу, отдельно сохранять их не нужно. Снимите галочку, когда турнир готов к публикации.
+Пока он включён, ниже можно добавить участников воркспейса в список предпросмотра — они увидят страницу турнира до публикации. Добавление и удаление применяются сразу, отдельно сохранять их не нужно. Выключите его, когда турнир готов к публикации.
 
 ## Шаг 5. Запуск и доведение до конца
 
-Статус турнира переключается селектором в шапке раздела турнира. Публичная страница следует за статусом, а ручная смена статуса выключает автоматические переходы фаз.
+Статус турнира складывается сам из того, что происходит с регистрацией, командами и стадиями. Регистрацию и формирование команд переводят кнопки в шапке раздела турнира, стадию — её кнопки на вкладке **<Ui k="adminTournament.shell.tabs.bracket" />**. Публичная страница следует за статусом.
 
 Дальше порядок обычно такой:
 
-1. Открывается регистрация, заявки собираются на вкладке **Registration** — см. [Регистрация и заявки](/docs/organizers/registration).
+1. Открывается регистрация, заявки собираются на вкладке **<Ui k="adminTournament.shell.tabs.registration" />** — см. [Регистрация и заявки](/docs/organizers/registration).
 2. Собираются команды: балансировщиком, драфтом или из команд капитанов — см. [Балансировщик и команды](/docs/organizers/team-formation) и [Драфт капитанов](/docs/organizers/draft).
 3. Настраиваются стадии и сетка — см. [Стадии и сетка](/docs/organizers/brackets).
-4. Турнир переходит в фазу **Live**, и первый групповой этап стартует сам.
+4. Первая стадия запускается кнопкой **<Ui k="adminBracket.editor.start" />** или сама, если она готова к старту и в расписании задано её время.
 5. Идут матчи, принимаются отчёты и логи — см. [Проведение матчей](/docs/organizers/matches) и [Логи и импакт](/docs/organizers/logs).
-6. Турнир переводится в **Completed**, при желании потом в **Archived**.
+6. Когда всё сыграно, турнир получает статус **<Ui k="common.statusBadge.completed" />**. После этого его можно убрать кнопкой **<Ui k="adminTournament.hubActions.archive" />**.
 
 ## См. также
 

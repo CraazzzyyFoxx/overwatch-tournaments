@@ -96,6 +96,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Skip API route handlers, Next internals, and static assets.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|webp|svg|ico)).*)"],
+  // Skip API route handlers, the message files, Next internals, and static assets.
+  matcher: ["/((?!api|bff/messages/|_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|jpeg|webp|svg|ico)).*)"],
 };

@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import MixBalancerSection from "@/components/account-settings/MixBalancerSection";
 import en from "@/i18n/messages/en.json";
-import { pickMessages } from "@/i18n/zones";
+import { pageMessages } from "@/test/zone-messages";
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean;
@@ -78,7 +78,7 @@ describe.each(["root", "tools", "web"] as const)("the per-game ban default under
     await act(async () => {
       createRoot(container).render(
         // A missing message renders its dotted key instead of the copy; the assertions read the copy.
-        <NextIntlClientProvider locale="en" messages={pickMessages(en, zone)} onError={() => undefined}>
+        <NextIntlClientProvider locale="en" messages={pageMessages(en, zone)} onError={() => undefined}>
           <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
             <MixBalancerSection />
           </QueryClientProvider>

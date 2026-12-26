@@ -13,14 +13,14 @@ Until a series has parsed logs, its encounter page says the player statistics ar
 
 ## Uploading in the admin
 
-In the admin, open **Tournaments**, pick the tournament, go to the **Matches** tab and then to **Logs**. That is the processing console: **Log processing**.
+In the admin, open **Tournaments**, pick the tournament, go to the **Matches** tab and then to **Logs**. That is the log processing console.
 
 1. Press **Upload logs**.
-2. Under **Files**, pick one or more files. `.log`, `.txt` and `.csv` are accepted.
-3. Under **Attached encounter**, name the encounter the files belong to, or leave **No encounter**.
-4. Press **Upload**.
+2. Press **Choose files** and pick one or more files. `.log`, `.txt` and `.csv` are accepted.
+3. Under **Encounter**, name the encounter the files belong to, or leave **Match by team names**.
+4. Press **Upload … files**.
 
-Two files with the same name in one upload are refused — the dialog shows **Duplicate file names**. Rename them or upload them one at a time.
+Two files with the same name in one upload are refused — the dialog says **Files with the same name are selected: …**. Rename them or upload them one at a time.
 
 You can also upload from an encounter: on **Encounters**, open a row and press **Upload log** — the encounter is filled in for you.
 
@@ -30,14 +30,15 @@ You can also upload from an encounter: on **Encounters**, open a row and press *
 | --- | --- |
 | **Queued** | The file is accepted and waiting. |
 | **Processing** | The file is being parsed. |
+| **Awaiting link** | The platform could not tell which game this is. The log has to be attached by hand. |
 | **Processed** | The file is parsed and its statistics are recorded. |
 | **Failed** | Parsing failed. |
 
-The same words are the filter chips, and search covers the file name, the error text, the uploader and the encounter. A failed row expands to show its error. Each unfinished row has a **⋯** menu (also on right-click): **Retry log** queues the file again (**Requeue log** on a row that never finished), and **Attach to encounter…** files it under the encounter you pick and reprocesses it. To retry several at once, tick their rows and press **Retry …**; **Show failed** narrows the list to the failures.
+The list filters by these statuses, and search covers the file name, the error text, the uploader and the encounter. A failed row expands to show its error. Each unfinished row has a **⋯** menu (also on right-click): **Retry log** queues the file again (on a row without an error it is called **Requeue log**), and **Attach to game…** attaches the log to the game of an encounter you pick and reprocesses it. To retry several at once, tick their rows and press **Retry …**; **Show failed** narrows the list to the failures.
 
 ### Which encounter a log lands in
 
-Without an attached encounter, the log's two teams pick it. When they meet more than once — groups and then playoffs, a lower-bracket rematch — the map decides: the log goes to the encounter whose round map pool contains it, and an encounter that already has that map from another log is passed over. If both still fit, the log fails with **play several encounters** and waits for you to attach it.
+If no encounter is named, the players of the log's two teams decide it. When the teams meet more than once — groups and then playoffs, a lower-bracket rematch — the map decides: the log goes to the encounter whose round map pool contains it. If both fit, the log gets the status **Awaiting link** and waits for you to attach it by hand.
 
 ## Logs that upload themselves after a map
 
@@ -70,7 +71,7 @@ If the bot neither replies nor reacts, check that it is allowed to post messages
 
 ## Parsed maps
 
-**Matches → Parsed maps** shows one row per map played: the map, the score, the log it came from and its provenance. The filters are **Map**, **Ingestion status** (**Pending**, **Processing**, **Done**, **Failed**) and the **Provenance unresolved** toggle, which keeps the maps with no upload record behind them. Clicking a row opens the map's detail.
+**Matches → Parsed maps** shows one row per map played: the map, the score, the log it came from and its provenance. The filters are **Map**, **Ingestion status** (**Pending**, **Processing**, **Awaiting link**, **Done**, **Failed**) and the **Raw log unavailable** toggle, which keeps the maps without a source log file. Clicking a row opens the map's detail.
 
 The same list in short form sits in the encounter panel, under **Parsed maps**.
 
@@ -78,7 +79,7 @@ The same list in short form sits in the encounter panel, under **Parsed maps**.
 
 Sometimes a log carries a map, hero or gamemode name the platform does not know — a differently localized client, for instance. Those names collect in the **Game content → Unresolved names** queue, which platform administrators own.
 
-The table shows **Type** (**Hero**, **Map**, **Gamemode**), **Raw name** exactly as the log spelled it, **Times seen**, **Last seen**, and a **Last log** link into that tournament's processing console.
+The table shows **Source** — the game and the kind of name (for example, Character, Map or Mode), **Raw name** exactly as the log spelled it, **Times seen**, **Last seen**, and a **Last log** link into that tournament's processing console.
 
 To clear one:
 
@@ -94,7 +95,7 @@ The number of open rows shows as a badge on the **Unresolved names** tab.
 | --- | --- |
 | A log is stuck on **Queued** or **Processing** | Stalled files are requeued automatically; to skip the wait, press **Requeue log**. |
 | A log is **Failed** | Expand the error text on the row and press **Retry log**. |
-| A log failed with **play several encounters** | The teams meet more than once and the map fits both. Open the row's **⋯** menu, choose **Attach to encounter…** and pick the right one. |
+| A log is **Awaiting link** | Most often the teams meet more than once and the map fits both encounters. Open the row's **⋯** menu, choose **Attach to game…** and pick the right encounter and game. |
 | An encounter has no logs | On **Encounters**, apply the **No logs** filter and upload what is missing. |
 | A map or hero is missing from the statistics | Check the **Unresolved names** queue — the name may not have been recognised. |
 | The same map appears twice | Identical files are skipped; if maps still doubled up, check **Parsed maps** and the provenance of each row. |

@@ -29,7 +29,7 @@ def used_assets(document: Mapping[str, Any]) -> UsedAssets:
     media: set[int] = set()
     pictures: set[int] = set()
     fonts: set[int] = set()
-    # ``None`` is a scene the style was saved without: it draws the platform's own, which has no uploaded file.
+    # ``None`` is a scene the style leaves to its theme or the platform's sample: neither has an uploaded file.
     for scene in filter(None, document["scenes"].values()):
         for layer in scene["layers"]:
             if layer["type"] == "media":

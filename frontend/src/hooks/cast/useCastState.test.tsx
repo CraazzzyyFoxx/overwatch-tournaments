@@ -52,7 +52,9 @@ const state = (revision: number, overrides: Partial<CastState> = {}): CastState 
   wait_until: null,
   caster_hosts: false,
   banner: null,
+  casters: [],
   replay_command: 0,
+  theme: null,
   style_id: null,
   style_revision: null,
   server_time: at(0),
@@ -261,6 +263,17 @@ describe("useCastStyle", () => {
     expect(seen.style).toBe(second);
     await flush(1100);
     expect(seen.style).toBe(first);
+  });
+
+  it("wears a ready theme without a read, and the tournament's own style over it", async () => {
+    api.getState.mockResolvedValue(state(1, { theme: "poster" }));
+    await mount(<Styled />);
+    expect(seen.style?.document.theme).toBe("poster");
+    expect(api.getCurrentStyle).not.toHaveBeenCalled();
+    const own = style(1, 1);
+    api.getCurrentStyle.mockResolvedValue(own);
+    await publish(state(2, { theme: "poster", style_id: 1, style_revision: 1 }));
+    expect(seen.style).toBe(own);
   });
 
   it("holds the last style while the next one is read", async () => {

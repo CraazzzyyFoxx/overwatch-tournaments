@@ -10,7 +10,15 @@ import { nextStep, offerMatch } from "./steps";
 
 const RED = 71;
 const BLUE = 72;
-const obs: CastObs = { scene: null, scenes: [...CAST_SCENE_KEYS], streaming: true, replay: true, level: 4, seen_at: "" };
+const obs: CastObs = {
+  scene: null,
+  scenes: [...CAST_SCENE_KEYS],
+  streaming: true,
+  replay: true,
+  level: 4,
+  live: false,
+  seen_at: ""
+};
 
 interface Air {
   bestOf?: number;

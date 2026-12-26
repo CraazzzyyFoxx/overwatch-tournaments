@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`finish01`** (216 revisions in `backend/migrations/versions/`).
+Alembic head: **`cast04`** (217 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -3961,6 +3961,7 @@ erDiagram
         varchar(64) invite_tag "nullable"
         boolean caster_hosts
         jsonb banner "nullable"
+        jsonb casters
         jsonb live_logs
         int replay_command
         int revision
@@ -3980,6 +3981,7 @@ erDiagram
         timestamptz updated_at "nullable"
         bigint tournament_id FK,UK
         bigint style_id FK "nullable"
+        varchar(16) theme "nullable"
     }
     STREAM_SESSION {
         bigint id PK

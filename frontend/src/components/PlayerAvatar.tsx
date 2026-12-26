@@ -1,4 +1,9 @@
+"use client";
+
+import { useState } from "react";
+
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { smallAvatarUrl } from "@/lib/avatar-url";
 import { cn, initials } from "@/lib/utils";
 
 /** The minimum a surface needs to draw a player's identity. */
@@ -21,6 +26,12 @@ export function PlayerAvatar({
   named = false,
   className
 }: Readonly<{ user: Pick<PlayerIdentity, "name" | "avatar_url">; size?: number; named?: boolean; className?: string }>) {
+  const original = user.avatar_url;
+  const small = original && smallAvatarUrl(original, size);
+  // An upload from before the small copies has none until the backfill: show the original.
+  const [missing, setMissing] = useState<string | null>(null);
+  const src = small === missing ? original : small;
+
   return (
     <Avatar
       aria-hidden={named ? undefined : true}
@@ -28,7 +39,7 @@ export function PlayerAvatar({
       className={cn("shrink-0 border border-[color:var(--aqt-border)]", className)}
       style={{ width: size, height: size }}
     >
-      {user.avatar_url ? <AvatarImage src={user.avatar_url} alt={named ? user.name : ""} /> : null}
+      {src ? <AvatarImage src={src} alt={named ? user.name : ""} onError={() => setMissing(small)} /> : null}
       <AvatarFallback className="font-bold">
         {initials(user.name)}
       </AvatarFallback>

@@ -15,6 +15,7 @@ import {
 import { DRAFT_WIDE_QUERY } from "@/hooks/useDraftLayerPad";
 import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useTurnAlert } from "@/hooks/useTurnAlert";
 import { canConfirmPick, type DraftGating } from "@/lib/draft/logic";
 import {
   actingTeamId,
@@ -106,6 +107,7 @@ export function DraftWorkspace({
   const t = useTranslations("draftRedesign");
   const sessionId = board.session.id;
   const seat = seatOf(gating);
+  useTurnAlert(gating.isMyPick, `● ${t("yourTurn")}`, String(board.current_pick?.id ?? ""));
   // One tree at a time: the pool is the heaviest list in the app, and mounting it
   // twice (desktop + tabs) doubled every re-render.
   const wide = useMediaQuery(DRAFT_WIDE_QUERY);

@@ -16,14 +16,12 @@ import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { showsRoles } from "@/lib/roster/ontology";
 import { isRoleSlot } from "@/lib/roster/shape";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
-import meService from "@/services/me.service";
 import registrationService from "@/services/registration.service";
 import registrationTeamService from "@/services/registration-team.service";
 import type { RegistrationForm, RegistrationSubmitInput } from "@/types/registration.types";
 
 import RegistrationSchemaForm from "./RegistrationSchemaForm";
 import type { RoleCode } from "./types";
-import { userQueryKeys } from "@/lib/users/query-keys";
 
 interface InviteAcceptWizardProps {
   workspaceId: number;
@@ -71,12 +69,6 @@ export default function InviteAcceptWizard({
   const [error, setError] = useState<string | null>(null);
   const [declineOpen, setDeclineOpen] = useState(false);
 
-  const userQuery = useQuery({
-    queryKey: userQueryKeys.mySocial(),
-    queryFn: () => meService.getSocialAccounts(),
-    enabled: !!authUser,
-    staleTime: 60_000,
-  });
 
   const reference = token ? { token } : { invite_id: inviteId };
 
@@ -198,7 +190,6 @@ export default function InviteAcceptWizard({
           registrationNodeId={registrationNodeId}
           form={form}
           tournamentName={tournamentName}
-          userProfile={userQuery.data}
           lockedRole={lockedRole}
           onSubmit={async ({ form_version_id, answers }) => {
             setError(null);

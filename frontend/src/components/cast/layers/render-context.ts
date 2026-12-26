@@ -14,6 +14,8 @@ export interface CastRender {
   fontsVersion: number;
   /** The plate over the scene; `null` most of the time. */
   plate: CastPlate | null;
+  /** A picture to look at, not a broadcast: it stays as it is. */
+  still: boolean;
   /** Pictures fade into each other. Off in a still picture, and where the style or this computer wants no motion. */
   fades: boolean;
   /** What changes now moves into place: `fades`, and the change is news (`useSettled`). */
@@ -47,6 +49,8 @@ export function boxStyle(box: CastBox, width: number, height: number, palette: C
   const mask =
     box.fade === "none" ? undefined : `linear-gradient(to ${box.fade}, #000 ${100 - box.fade_size}%, transparent)`;
   return {
+    // Not a standard, but OBS and every browser except Firefox draw it.
+    WebkitBoxReflect: box.mirror ? "below 4px linear-gradient(transparent 58%, rgba(0, 0, 0, 0.42))" : undefined,
     background: to ? `linear-gradient(${box.angle}deg, ${fill ?? "transparent"}, ${to})` : (fill ?? undefined),
     borderRadius: box.radius || undefined,
     clipPath: leanPath(width, height, box.lean),
@@ -55,13 +59,13 @@ export function boxStyle(box: CastBox, width: number, height: number, palette: C
   };
 }
 
-export const castFontFamily = (assetId: number) => `cast-font-${assetId}`;
+export const castFontFamily = (assetId: number | string) => `cast-font-${assetId}`;
 
-/** Onest stands behind every font: it draws the letters an uploaded one lacks. */
+/** Onest stands behind every font: it draws the letters another one lacks. */
 export function fontFamily(font: CastFont): string {
   const onest = "var(--font-onest), sans-serif";
   if (font === "onest") return onest;
-  return font === "inter" ? `var(--font-inter), ${onest}` : `${castFontFamily(Number(font.slice(6)))}, ${onest}`;
+  return `${font === "inter" ? "var(--font-inter)" : castFontFamily(font.replace("asset:", ""))}, ${onest}`;
 }
 
 /** The look of a text except its size, which `FitText` sets; lengths are in em so they shrink with it. */
@@ -74,7 +78,10 @@ export function textStyle(style: CastTextStyle, palette: CastPalette): CSSProper
     textTransform: style.uppercase ? "uppercase" : undefined,
     letterSpacing: `${style.spacing / style.size}em`,
     transform: style.lean ? `skewX(-${LEAN_DEGREES}deg)` : undefined,
-    textShadow: style.shadow ? "0 0.04em 0.12em rgba(0, 0, 0, 0.65)" : undefined
+    textShadow:
+      [style.glow && `0 0 0.42em ${palette.event.fill}b0`, style.shadow && "0 0.04em 0.12em rgba(0, 0, 0, 0.65)"]
+        .filter(Boolean)
+        .join(", ") || undefined
   };
 }
 

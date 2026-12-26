@@ -1,7 +1,7 @@
 import { cache } from "react";
 import { getAccessTokenCookie } from "@/lib/auth/tokens";
 import { retryWithRefreshOnUnauthorized } from "@/lib/auth/request";
-import { parseApiError } from "./error";
+import { ApiError, isNotFoundError, parseApiError } from "./error";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import { internalApiOrigin } from "./routes";
 
@@ -223,6 +223,32 @@ async function resolveBaseUrl(): Promise<string> {
   return origin;
 }
 
+// ─── Failure log ────────────────────────────────────────────────────────────
+
+/** Paths whose next segment is a capability token: whoever holds it can open the room or the card. */
+const TOKEN_SEGMENT = /\/(scrims|recap\/cards)\/[^/?]+/;
+
+/**
+ * One line per failed server-side read. Many server components hide a block
+ * whose read failed (`.catch(() => null)`), so without it nobody learns that
+ * the block is broken. Signed out, forbidden and not found are answers.
+ */
+function logServerFailure(method: string, pathWithQuery: string, error: unknown, timedOutAfterMs?: number): void {
+  let reason: string;
+  if (error instanceof ApiError) {
+    if (error.status === 401 || error.status === 403 || isNotFoundError(error)) return;
+    reason = `${error.status} ${error.message}`;
+  } else if (timedOutAfterMs !== undefined) {
+    reason = `no answer in ${timedOutAfterMs} ms`;
+  } else {
+    // Node's own message is "fetch failed"; what went wrong is in the cause.
+    const { message, cause } = error as Error & { cause?: { code?: string; message?: string } };
+    reason = [message, cause?.code ?? cause?.message].filter(Boolean).join(": ");
+  }
+  const target = pathWithQuery.replace(TOKEN_SEGMENT, "/$1/***");
+  console.error(`[apiFetch] ${method} ${target} failed: ${reason.replace(/\s+/g, " ")}`);
+}
+
 // ─── Main Function ──────────────────────────────────────────────────────────
 
 export async function apiFetch(
@@ -272,7 +298,8 @@ export async function apiFetch(
   // Build URL
   const baseUrl = await resolveBaseUrl();
   const qs = params.toString();
-  const url = qs ? `${baseUrl}${cleanPath}?${qs}` : `${baseUrl}${cleanPath}`;
+  const pathWithQuery = qs ? `${cleanPath}?${qs}` : cleanPath;
+  const url = `${baseUrl}${pathWithQuery}`;
 
   // Auth token. `skipAuth` avoids reading the cookie (a dynamic API) — required
   // for callers inside `unstable_cache` (e.g. the sitemap's public fetch).
@@ -295,9 +322,10 @@ export async function apiFetch(
 
   const effectiveTimeout =
     options.timeout ?? (typeof window === "undefined" ? DEFAULT_SERVER_TIMEOUT_MS : undefined);
-  if (effectiveTimeout && !signal) {
+  if (effectiveTimeout) {
+    // Beside the caller's own signal: React Query hands one to every prefetch, and it never fires on the server.
     abortController = new AbortController();
-    signal = abortController.signal;
+    signal = signal ? AbortSignal.any([signal, abortController.signal]) : abortController.signal;
     timeoutId = setTimeout(() => abortController!.abort(), effectiveTimeout);
   }
 
@@ -340,6 +368,16 @@ export async function apiFetch(
     }
 
     return response;
+  } catch (error) {
+    if (typeof window === "undefined" && throwOnError && !options.signal?.aborted) {
+      logServerFailure(
+        options.method || "GET",
+        pathWithQuery,
+        error,
+        abortController?.signal.aborted ? effectiveTimeout : undefined
+      );
+    }
+    throw error;
   } finally {
     if (timeoutId) clearTimeout(timeoutId);
   }

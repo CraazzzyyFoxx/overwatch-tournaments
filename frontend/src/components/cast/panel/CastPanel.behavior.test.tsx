@@ -12,6 +12,7 @@ import adminService from "@/services/admin.service";
 import castService from "@/services/cast.service";
 import encounterService from "@/services/encounter.service";
 import tournamentService from "@/services/tournament.service";
+import workspaceService from "@/services/workspace.service";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 import type { CastControl, CastObs, CastState } from "@/types/cast.types";
@@ -39,11 +40,23 @@ vi.mock("@/hooks/cast/useCastData", async (original) => ({
 vi.mock("@/services/encounter.service", () => ({ default: { getAll: vi.fn(), getEncounter: vi.fn() } }));
 vi.mock("@/services/admin.service", () => ({ default: { getPregameRooms: vi.fn() } }));
 vi.mock("@/services/cast.service", () => ({
-  default: { getState: vi.fn(), getControl: vi.fn(), getCurrentStyle: vi.fn(), update: vi.fn() }
+  default: { getState: vi.fn(), getControl: vi.fn(), getCurrentStyle: vi.fn(), setTournamentStyle: vi.fn(), update: vi.fn() }
+}));
+// It plays a whole broadcast: the panel's own business is which theme it plays.
+vi.mock("@/components/cast/live/Example", () => ({
+  ThemeExample: ({ theme }: { theme: string }) => <output data-playing={theme} />
+}));
+vi.mock("@/services/workspace.service", () => ({
+  default: { getById: vi.fn().mockResolvedValue({ id: 3, disciplines_enabled: ["overwatch"] }) }
 }));
 vi.mock("@/services/tournament.service", () => ({
   default: { getAll: vi.fn().mockResolvedValue({ results: [] }), getPublicOverview: vi.fn().mockResolvedValue({}) }
 }));
+// happy-dom has no workers.
+vi.mock("@/lib/realtime/background-interval", async (original) => {
+  const actual = await original<typeof import("@/lib/realtime/background-interval")>();
+  return { ...actual, backgroundInterval: actual.pageInterval };
+});
 const { makeStinger } = vi.hoisted(() => ({ makeStinger: vi.fn() }));
 // Only a real browser can encode a video.
 vi.mock("@/lib/cast/stinger", async (original) => ({
@@ -51,7 +64,7 @@ vi.mock("@/lib/cast/stinger", async (original) => ({
   makeStinger
 }));
 const { notify } = vi.hoisted(() => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
+  notify: { success: vi.fn(), info: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/lib/notify", () => ({ notify }));
 
@@ -73,7 +86,9 @@ const state: CastState = {
   wait_until: null,
   caster_hosts: false,
   banner: null,
+  casters: [],
   replay_command: 0,
+  theme: null,
   style_id: null,
   style_revision: null,
   server_time: "2026-01-01T00:00:00Z"
@@ -84,6 +99,7 @@ const obs: CastObs = {
   streaming: true,
   replay: false,
   level: 4,
+  live: false,
   seen_at: "2026-01-01T00:00:00Z"
 };
 const caster: AuthProfile = {
@@ -104,7 +120,15 @@ const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve
 
 async function render(control: Partial<CastControl> = {}) {
   vi.mocked(castService.getState).mockResolvedValue(control.state ?? state);
-  vi.mocked(castService.getControl).mockResolvedValue({ state, obs, invite_tag: null, aired: [], players: [], ...control });
+  vi.mocked(castService.getControl).mockResolvedValue({
+    state,
+    obs,
+    invite_tag: null,
+    aired: [],
+    players: [],
+    crew: [],
+    ...control
+  });
   await mount();
 }
 
@@ -210,6 +234,166 @@ it.each([
   expect(castService.update).toHaveBeenCalledWith(3, { pause_minutes: 5 });
 });
 
+describe("with the layer in OBS", () => {
+  const layer = { ...obs, scene: null, scenes: [], level: 1, live: true };
+  beforeEach(() => void vi.mocked(castService.update).mockResolvedValue({ ...state, revision: 2 }));
+
+  it("every scene can be pressed, and the one on can be taken off", async () => {
+    await render({ obs: layer });
+    expect(button("Карты и баны")?.getAttribute("aria-pressed")).toBe("true");
+    for (const scene of ["Матч", "Кастеры", "Команды", "Скоро начнём"]) expect(button(scene)?.disabled).toBe(false);
+    await act(async () => button(ru.cast.panel.scene.clear)?.click());
+    expect(castService.update).toHaveBeenCalledWith(3, { scene: null });
+  });
+
+  it("there is nothing to take off where OBS keeps the scenes itself, or nothing is on", async () => {
+    await render();
+    expect(button(ru.cast.panel.scene.clear)).toBeUndefined();
+    await render({ obs: layer, state: { ...state, scene: null } });
+    expect(button(ru.cast.panel.scene.clear)).toBeUndefined();
+  });
+
+  it("tells how to let it save a replay", async () => {
+    await render({ obs: layer, state: { ...state, tournament_id: 50, encounter_id: 7 } });
+    expect(host.textContent).toContain(ru.cast.panel.moment.noAccess);
+  });
+});
+
+describe("the countdown to the start", () => {
+  const planned = (hours: number) => {
+    const scheduled_at = new Date(Date.now() + hours * 3_600_000).toISOString();
+    vi.mocked(encounterService.getAll).mockResolvedValue({
+      results: [{ id: 1, slot_count: 2, scoring_preset: "wins", round: 1, status: "open", teams: [], scheduled_at }]
+    } as never);
+    return scheduled_at;
+  };
+  beforeEach(() => void vi.mocked(castService.update).mockResolvedValue({ ...state, revision: 2 }));
+
+  it("runs to the first match of the day", async () => {
+    const pause_until = planned(2);
+    await render({ state: { ...state, tournament_id: 50 } });
+    await act(async () => button("Скоро начнём")?.click());
+    expect(castService.update).toHaveBeenCalledWith(3, { scene: "soon", pause_until });
+  });
+
+  it.each([
+    ["the first match is late already", -1],
+    ["it is days away", 40]
+  ])("runs for the chosen minutes when %s", async (_case, hours) => {
+    planned(hours);
+    await render({ state: { ...state, tournament_id: 50 } });
+    await act(async () => button("Скоро начнём")?.click());
+    expect(castService.update).toHaveBeenCalledWith(3, { scene: "soon", pause_minutes: 5 });
+  });
+});
+
+describe("who casts", () => {
+  const t = ru.cast.panel.casters;
+  const rowan = { user_id: 1, name: "Rowan", avatar_url: "/rowan.png" };
+  const sage = { user_id: 2, name: "Sage", avatar_url: null };
+  const open = async (casters: CastState["casters"]) => {
+    vi.mocked(castService.update).mockResolvedValue({ ...state, revision: 2 });
+    await render({ state: { ...state, casters }, crew: [rowan, sage] });
+    await act(async () =>
+      [...host.querySelectorAll("button")].find(({ textContent }) => textContent?.startsWith(t.title))?.click()
+    );
+  };
+  const named = ({ name, avatar_url }: typeof rowan | typeof sage) => ({ name, avatar_url });
+
+  it("sends everybody on the list: accounts by id, guests by name", async () => {
+    await open([named(rowan), { name: "Guest", avatar_url: null }]);
+    await act(async () => host.querySelector<HTMLElement>('[aria-label="Убрать: Guest"]')?.click());
+    expect(castService.update).toHaveBeenCalledWith(3, { casters: [{ user_id: 1 }] });
+  });
+
+  it("adds a guest to those already there", async () => {
+    await open([named(rowan)]);
+    const label = [...host.querySelectorAll("label")].find(({ textContent }) => textContent === t.guest)!;
+    const field = document.getElementById(label.htmlFor) as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, " Juno ");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => field.form!.requestSubmit());
+    await settle();
+    expect(castService.update).toHaveBeenCalledWith(3, { casters: [{ user_id: 1 }, { name: "Juno" }] });
+    expect(field.value).toBe("");
+  });
+
+  it("takes no more than the scene has room for", async () => {
+    await open([named(rowan), named(sage), { name: "A", avatar_url: null }, { name: "B", avatar_url: null }]);
+    expect(host.textContent).toContain(t.full);
+    expect(button(t.addGuest)).toBeUndefined();
+  });
+});
+
+describe("the look of the broadcast", () => {
+  const t = ru.cast.panel.setup.look;
+  const mayStyle = { ...caster, workspaces: [{ ...caster.workspaces[0], permissions: ["cast.control", "cast.style"] }] };
+  const openSetup = async (own: Partial<CastState>) => {
+    await render({ state: { ...state, tournament_id: 50, ...own } });
+    await act(async () => button("Настройка OBS")?.click());
+    await settle();
+  };
+  const playing = () => host.querySelector<HTMLElement>("[data-playing]")?.dataset.playing;
+
+  it("shows a theme before it is put on", async () => {
+    useAuthProfileStore.setState({ user: mayStyle });
+    vi.mocked(castService.setTournamentStyle).mockResolvedValue({} as never);
+    await openSetup({ theme: "sunset" });
+    expect(playing()).toBe("sunset");
+    expect(button("«Закат» включена")?.disabled).toBe(true);
+    await act(async () => [...host.querySelectorAll<HTMLElement>('[role="radio"]')].find((o) => o.textContent === "Арена")?.click());
+    expect(playing()).toBe("arena");
+    expect(castService.setTournamentStyle).not.toHaveBeenCalled();
+    await act(async () => button("Включить «Арена»")?.click());
+    expect(castService.setTournamentStyle).toHaveBeenCalledExactlyOnceWith(3, 50, { choice: "theme", theme: "arena" });
+  });
+
+  it.each([
+    ["by a caster who may not change it", caster, 50, t.forbidden],
+    ["without a tournament", mayStyle, null, t.noTournament]
+  ])("is only looked at %s", async (_case, user, tournament_id, reason) => {
+    useAuthProfileStore.setState({ user });
+    await openSetup({ tournament_id });
+    expect(playing()).toBe("sunset");
+    expect(host.textContent).toContain(reason);
+    expect(host.textContent).not.toContain("Включить «");
+  });
+});
+
+it("asks to prepare a game only where the community plays it", async () => {
+  const { title } = ru.cast.panel.setup.game;
+  await render();
+  await act(async () => button("Настройка OBS")?.click());
+  await vi.waitFor(async () => {
+    await settle();
+    expect(host.textContent).toContain(title);
+  });
+
+  vi.mocked(workspaceService.getById).mockResolvedValueOnce({ id: 3, disciplines_enabled: ["lol", "chess"] } as never);
+  await act(async () => client.refetchQueries());
+  await settle();
+  expect(host.textContent).not.toContain(title);
+});
+
+it("gives the layer's address to drag into OBS, and says when it is there", async () => {
+  const t = ru.cast.panel.setup.layer;
+  await render();
+  await act(async () => button("Настройка OBS")?.click());
+  const link = [...host.querySelectorAll("a")].find((candidate) => candidate.textContent === t.drag)!;
+  expect(link.getAttribute("href")).toBe(`${window.location.origin}/cast/3/live?layer-name=Kacheli`);
+  expect(host.textContent).toContain(t.waiting);
+  await act(async () =>
+    topics.get("workspace:3:cast")?.({
+      event_type: "cast.obs",
+      data: { ...obs, live: true, seen_at: "2026-01-01T00:01:00Z" }
+    })
+  );
+  await settle();
+  expect(host.textContent).toContain(t.on);
+});
+
 it("explains a refusal in words the caster can act on", async () => {
   const { ApiError } = await import("@/lib/api/error");
   vi.mocked(castService.update).mockRejectedValue(
@@ -232,7 +416,7 @@ describe("an OBS report from a read", () => {
         data: { ...obs, scene: "bracket", seen_at: "2026-01-01T00:01:00Z" }
       })
     );
-    await act(async () => answer({ state, obs: late, invite_tag: null }));
+    await act(async () => answer({ state, obs: late, invite_tag: null, aired: [], players: [], crew: [] }));
     await settle();
   };
 
@@ -247,7 +431,14 @@ describe("an OBS report from a read", () => {
 
   it("is believed when it was asked for after the last event", async () => {
     await answerLate(null);
-    vi.mocked(castService.getControl).mockResolvedValue({ state, obs: null, invite_tag: null });
+    vi.mocked(castService.getControl).mockResolvedValue({
+      state,
+      obs: null,
+      invite_tag: null,
+      aired: [],
+      players: [],
+      crew: []
+    });
     await act(async () => client.refetchQueries());
     await settle();
     expect(host.textContent).toContain("OBS не на связи");
@@ -368,6 +559,28 @@ describe("the match on air", () => {
     await act(async () => button(ru.cast.panel.step.action.mapResult)?.click());
     expect(castService.update).toHaveBeenCalledTimes(1);
     expect(castService.update).toHaveBeenCalledWith(3, { scene: "result", seen_encounter_id: 9 });
+  });
+
+  it("keeps the autopilot off until the caster turns it on, and remembers that for this community", async () => {
+    const isOn = () => host.querySelector('[role="switch"]')?.getAttribute("aria-checked");
+    await render({ state: onAir });
+    expect(isOn()).toBe("false");
+    await act(async () => host.querySelector<HTMLElement>('[role="switch"]')?.click());
+    expect(isOn()).toBe("true");
+    expect(button(ru.cast.panel.autopilot.skip)).toBeDefined();
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(isOn()).toBe("true");
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    localStorage.setItem("owt-cast-autopilot:4", "true");
+    localStorage.removeItem("owt-cast-autopilot:3");
+    await mount();
+    expect(isOn()).toBe("false");
+    localStorage.clear();
   });
 
   it("offers the results of a map once, and again when its mark was a mistake", async () => {
@@ -596,6 +809,7 @@ describe("the files for OBS", () => {
   const openSetup = async () => {
     await render();
     await act(async () => button("Настройка OBS")?.click());
+    await act(async () => button(ru.cast.panel.setup.separate.title)?.click());
   };
   const download = async (name: string) => {
     await act(async () => button(name)?.click());
@@ -628,6 +842,7 @@ describe("the files for OBS", () => {
 it("lists the parts of the style on air by scene, each with its own address", async () => {
   await render();
   await act(async () => button("Настройка OBS")?.click());
+  await act(async () => button(ru.cast.panel.setup.single.title)?.click());
   await act(async () => button("Сетка")?.click());
   const copy = host.querySelector(`[aria-label="Скопировать: Сетка, ${ru.cast.layers.data.bracket}"]`);
   const { w, h } = TEMPLATE_DOCUMENT.scenes.bracket.layers.find((layer) => layer.type === "bracket")!;
@@ -638,7 +853,7 @@ it("lists the parts of the style on air by scene, each with its own address", as
 it("offers no address of the previous style while the next one is on its way", async () => {
   const styleOf = (id: number, name: string) => {
     const layer = { ...TEMPLATE_DOCUMENT.scenes.bracket.layers.find(({ type }) => type === "bracket")!, name };
-    const scenes = { ...TEMPLATE_DOCUMENT.scenes, bracket: { background: null, layers: [layer] } };
+    const scenes = { ...TEMPLATE_DOCUMENT.scenes, bracket: { background: null, backdrop: null, layers: [layer] } };
     return { id, revision: 1, assets: [], document: { ...TEMPLATE_DOCUMENT, scenes } } as never;
   };
   const showsBracketOf = async (name: string) => {
@@ -652,6 +867,7 @@ it("offers no address of the previous style while the next one is on its way", a
     .mockReturnValueOnce(new Promise((resolve) => (arrive = resolve)));
   await render({ state: { ...state, style_id: 1, style_revision: 1 } });
   await act(async () => button("Настройка OBS")?.click());
+  await act(async () => button(ru.cast.panel.setup.single.title)?.click());
   await settle();
   expect(await showsBracketOf("First")).toBe(true);
 

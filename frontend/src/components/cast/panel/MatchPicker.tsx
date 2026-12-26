@@ -29,6 +29,7 @@ import { useCastUpdate } from "./hooks";
 import { selectableTournaments, type MatchOption } from "./model";
 import { NextStep } from "./NextStep";
 import type { Offer, Step } from "./steps";
+import type { AutopilotChoice } from "./useAutopilot";
 import type { CastMatches } from "./useCastMatches";
 
 const HEADING = "text-caption font-semibold text-[color:var(--aqt-fg-muted)]";
@@ -42,8 +43,16 @@ export function MatchPicker({
   matches,
   offer,
   step,
+  autopilot,
   children
-}: PickerProps & Readonly<{ offer: Offer | null; step: Step; /** The teams of the offered match. */ children: ReactNode }>) {
+}: PickerProps &
+  Readonly<{
+    offer: Offer | null;
+    step: Step;
+    autopilot: AutopilotChoice;
+    /** The teams of the offered match. */
+    children: ReactNode;
+  }>) {
   const t = useTranslations("cast.panel");
   const workspaceId = state.workspace_id;
   const list = (
@@ -55,7 +64,7 @@ export function MatchPicker({
   if (!offer) {
     return (
       <div className="space-y-4">
-        {step.hint.length > 0 ? <NextStep workspaceId={workspaceId} onAirId={null} step={step} /> : null}
+        {step.hint.length > 0 ? <NextStep state={state} onAirId={null} step={step} autopilot={null} /> : null}
         {list}
       </div>
     );
@@ -64,7 +73,7 @@ export function MatchPicker({
   return (
     <section aria-label={t("next.title")} className="space-y-4">
       {children ?? <p className="font-display text-heading font-bold wrap-anywhere">{t("pair", pairOf(match))}</p>}
-      <NextStep workspaceId={workspaceId} onAirId={null} step={step} />
+      <NextStep state={state} onAirId={null} step={step} autopilot={autopilot} />
       {warned ? (
         <div className="flex gap-2">
           {/* The caster need not wait for the teams: the step alone has nothing to press yet. */}

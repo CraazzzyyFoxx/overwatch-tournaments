@@ -1,44 +1,44 @@
-Все настройки сообщества собраны в разделе **Settings** админки. Слева — список страниц, разбитый на группы: Workspace, Competitive и Entitlements. Эта статья проходит по каждой странице и объясняет, на что она влияет.
+Все настройки сообщества собраны в разделе **<Ui k="adminShell.nav.settings" />** админки. Слева — список страниц, разбитый на группы <Ui k="adminWorkspace.workspaceSettings.sections.workspace" /> и <Ui k="adminWorkspace.workspaceSettings.sections.competitive" />. Три страницы делятся на вкладки: **<Ui k="adminWorkspace.workspaceSettings.pages.profile" />** — на **<Ui k="adminWorkspace.workspaceSettings.sections.general" />**, **<Ui k="adminWorkspace.workspaceSettings.sections.branding" />** и **<Ui k="adminWorkspace.workspaceSettings.sections.visibility" />**, **<Ui k="adminWorkspace.workspaceSettings.pages.roles" />** — на **<Ui k="adminWorkspace.workspaceSettings.sections.subRoles" />** и **<Ui k="adminWorkspace.workspaceSettings.sections.statuses" />**, **<Ui k="adminWorkspace.workspaceSettings.pages.access" />** — на **<Ui k="adminWorkspace.workspaceSettings.sections.subscriptions" />** и **<Ui k="adminWorkspace.workspaceSettings.sections.quota" />**. Эта статья проходит по каждой странице и объясняет, на что она влияет.
 
 Почти везде действует одно правило: изменения не сохраняются сами. Внизу появляется полоса **Несохранённые изменения** с кнопками **Сохранить изменения** и **Отменить**; при уходе со страницы система спросит «Отменить несохранённые изменения?».
 
-## General
+## <Ui k="adminWorkspace.workspaceSettings.sections.general" />
 
 Название, тексты и ссылки страницы сообщества, часовой пояс и иконка воркспейса.
 
-- **Name** и **Description** — как сообщество называется и что о нём написано. Описание стоит под названием на странице сообщества и в каталоге.
-- **Tagline** — короткая строка (до 120 символов) рядом с «С \<год> года» над названием на странице сообщества.
-- **About** — развёрнутый текст в Markdown (до 4000 символов) для раздела **О сообществе** на странице сообщества; рядом с ним — список тех, кто ведёт сообщество: владелец, администраторы и судьи, у которых есть профиль игрока.
-- **Discord**, **Twitch**, **Boosty** — ссылки сообщества. Они появляются кнопками на странице сообщества и в подвале вашего собственного адреса. Принимаются только ссылки `https://` на discord.gg / discord.com, twitch.tv и boosty.to.
-- **Timezone** — часовой пояс воркспейса. Расписание турниров вводится и показывается в нём, так что менять его посреди сезона не стоит.
-- **Icon** — картинка сообщества: PNG, JPEG, WebP или GIF до 2 МБ. Она сохраняется сразу после выбора файла, отдельной кнопки для неё нет.
-- **Owner** — аккаунт, отвечающий за воркспейс.
+- **<Ui k="adminWorkspace.workspaceSettings.general.name" />** и **<Ui k="adminWorkspace.workspaceSettings.general.description" />** — как сообщество называется и что о нём написано. Описание стоит под названием на странице сообщества и в каталоге.
+- **<Ui k="adminWorkspace.workspaceSettings.general.tagline" />** — короткая строка (до 120 символов) рядом с «С \<год> года» над названием на странице сообщества.
+- **<Ui k="adminWorkspace.workspaceSettings.general.about" />** — развёрнутый текст в Markdown (до 4000 символов) для раздела **О сообществе** на странице сообщества; рядом с ним — список тех, кто ведёт сообщество: владелец, администраторы и судьи, у которых есть профиль игрока.
+- **<Ui k="adminWorkspace.workspaceSettings.general.linkLabels.discord" />**, **<Ui k="adminWorkspace.workspaceSettings.general.linkLabels.twitch" />**, **<Ui k="adminWorkspace.workspaceSettings.general.linkLabels.boosty" />** — ссылки сообщества. Они появляются кнопками на странице сообщества и в подвале вашего собственного адреса. Принимаются только ссылки `https://` на discord.gg / discord.com, twitch.tv и boosty.to.
+- **<Ui k="adminWorkspace.workspaceSettings.general.timezone" />** — в нём вводится и показывается расписание турниров, так что менять его посреди сезона не стоит.
+- **<Ui k="adminWorkspace.workspaceSettings.setup.items.icon" />** — картинка сообщества: PNG, JPEG, WebP или GIF до 2 МБ. Она сохраняется сразу после выбора файла, отдельной кнопки для неё нет.
+- **<Ui k="adminWorkspace.workspaceSettings.general.owner" />** — аккаунт, отвечающий за воркспейс.
 
 Пока воркспейс не проверен командой платформы, вверху страницы висит заметка о том, что в публичном списке сообществ он пока не показывается. На работу это не влияет: турниры можно проводить, ссылкой делиться.
 
 Кнопка журнала на этой же странице показывает, кто и когда менял настройки воркспейса.
 
-## Branding
+## <Ui k="adminWorkspace.workspaceSettings.sections.branding" />
 
 Цветовая тема, которой публичный сайт рисует ваш воркспейс.
 
-- Переключатель **Site branding** включает или выключает свою палитру.
-- **Seed colours** — четыре базовых цвета: **Primary accent**, **Secondary accent**, **Background** и **Surface**.
-- **Core palette · optional overrides** — шесть необязательных уточнений (**Accent**, **Foreground (text)**, **Muted surface**, **Border**, **Focus ring**, **Destructive**). Пустое поле выводится из базовых цветов.
-- Блок **Preview** показывает, что получится, ещё до сохранения.
+- Переключатель **<Ui k="adminWorkspace.workspaceSettings.branding.siteBranding" />** включает или выключает свою палитру.
+- **<Ui k="adminWorkspace.workspaceSettings.branding.seedColours" />** — четыре базовых цвета: **<Ui k="adminWorkspace.workspaceSettings.branding.primaryAccent" />**, **<Ui k="adminWorkspace.workspaceSettings.branding.secondaryAccent" />**, **<Ui k="adminWorkspace.workspaceSettings.branding.background" />** и **<Ui k="adminWorkspace.workspaceSettings.branding.surface" />**.
+- **<Ui k="adminWorkspace.workspaceSettings.branding.corePalette" />** — шесть необязательных уточнений (**<Ui k="adminWorkspace.workspaceSettings.branding.accent" />**, **<Ui k="adminWorkspace.workspaceSettings.branding.foreground" />**, **<Ui k="adminWorkspace.workspaceSettings.branding.mutedSurface" />**, **<Ui k="adminWorkspace.workspaceSettings.branding.border" />**, **<Ui k="adminWorkspace.workspaceSettings.branding.focusRing" />**, **<Ui k="adminWorkspace.workspaceSettings.branding.destructive" />**). Пустое поле выводится из базовых цветов.
+- Блок **<Ui k="adminWorkspace.workspaceSettings.branding.preview" />** показывает, что получится, ещё до сохранения.
 
-## Visibility
+## <Ui k="adminWorkspace.workspaceSettings.sections.visibility" />
 
 Кто может найти воркспейс и кто считается в нём новичком.
 
-- **Hidden** убирает воркспейс из списка сообществ и из чужого бокового меню. Участники воркспейса его по-прежнему видят, а прямые ссылки — страница по адресу, поддомен, собственный домен — продолжают работать.
-- **Newcomer scope** решает, чью историю учитывать, когда собирается состав. **Platform-wide** — учитывается опыт игрока в любом воркспейсе, **This workspace only** — только здесь; во втором случае ветеран другого сообщества при первом появлении у вас будет считаться новичком.
+- Переключатель **<Ui k="adminWorkspace.workspaceSettings.visibility.hidden" />** убирает воркспейс из списка сообществ и из чужого бокового меню. Участники воркспейса его по-прежнему видят, а прямые ссылки — страница по адресу, поддомен, собственный домен — продолжают работать.
+- **<Ui k="adminWorkspace.workspaceSettings.visibility.newcomerScope" />** решает, чью историю учитывать, когда собирается состав. **<Ui k="adminWorkspace.workspaceSettings.visibility.platformWide" />** — учитывается опыт игрока в любом воркспейсе, **<Ui k="adminWorkspace.workspaceSettings.visibility.workspaceOnly" />** — только здесь; во втором случае ветеран другого сообщества при первом появлении у вас будет считаться новичком.
 
-## Domain
+## <Ui k="adminWorkspace.workspaceSettings.sections.domain" />
 
 Адрес, по которому открывается ваш сайт, и текст, который показывают поисковики.
 
-**Subdomain** — имя третьего уровня на платформе. Правила простые:
+**<Ui k="adminWorkspace.workspaceSettings.domain.subdomain" />** — имя третьего уровня на платформе. Правила простые:
 
 - от 1 до 63 символов;
 - только строчные латинские буквы, цифры и дефис;
@@ -47,18 +47,18 @@
 
 Под полем сразу показывается получившийся адрес. Пустое поле означает, что воркспейс открывается только по обычной ссылке платформы.
 
-**SEO title** и **SEO description** — заголовок и описание, которые видны во вкладке браузера и в результатах поиска.
+**<Ui k="adminWorkspace.workspaceSettings.domain.seoTitle" />** и **<Ui k="adminWorkspace.workspaceSettings.domain.seoDescription" />** — то, что видно во вкладке браузера и в результатах поиска.
 
-**Custom domain** — собственный домен сообщества. Он проходит три шага: **Add domain**, **Add DNS records**, **Verified**.
+**<Ui k="adminWorkspace.workspaceSettings.domain.customDomain" />** проходит три шага: **<Ui k="adminWorkspace.workspaceSettings.domain.addDomain" />**, **<Ui k="adminWorkspace.workspaceSettings.domain.addDns" />**, **<Ui k="adminWorkspace.workspaceSettings.domain.verifyLabel" />**.
 
-1. Введите домен и нажмите **Save domain**.
+1. Введите домен и нажмите **<Ui k="adminWorkspace.workspaceSettings.domain.saveDomain" />**.
 2. Добавьте у своего DNS-провайдера две записи, которые появятся на экране: запись TXT, подтверждающую владение доменом, и запись CNAME, направляющую домен на платформу. Значение TXT копируется кнопкой рядом.
-3. Записи расходятся по сети несколько минут. Платформа перепроверяет их сама, а кнопка **Verify now** запускает проверку немедленно.
+3. Записи расходятся по сети несколько минут. Платформа перепроверяет их сама, а кнопка **<Ui k="adminWorkspace.workspaceSettings.domain.verifyNow" />** запускает проверку немедленно.
 
 Пока проверка не пройдена, воркспейс по этому домену не открывается — работает обычный адрес платформы.
 
 <Callout type="warning">
-Кнопка **Remove domain** отключает домен сразу: посетители снова попадают на адрес платформы. Вернуть домен можно, но записи придётся подтверждать заново.
+Кнопка **<Ui k="adminWorkspace.workspaceSettings.domain.removeDomain" />** отключает домен сразу: посетители снова попадают на адрес платформы. Вернуть домен можно, но записи придётся подтверждать заново.
 </Callout>
 
 ## Discord
@@ -68,66 +68,66 @@
 ### Сервер
 
 1. Пока сервер не привязан, страница показывает серверы, которыми вы управляете: свои либо те, где у вас есть право управления сервером. Если список пуст, привяжите или переподключите Discord в настройках аккаунта и вернитесь.
-2. Нажмите **Link this server** у нужного сервера. После этого страница показывает привязанный сервер и его статус: **Ownership verified** и есть ли на сервере бот.
-3. Если бота нет, нажмите **Add bot to server** в предупреждении. Без бота логи матчей не читаются, объявления не публикуются и игроки миксов не перемещаются.
-4. **Change server** снова открывает список, чтобы перейти на другой сервер. В меню **⋯** лежат **Re-invite bot** и **Unlink server**.
+2. Нажмите **<Ui k="adminWorkspace.workspaceSettings.discord.linkServer" />** у нужного сервера. После этого страница показывает привязанный сервер и предупреждает, если на нём нет бота. Если право на сервер не подтверждено, рядом стоит пометка **<Ui k="adminWorkspace.workspaceSettings.discord.ownershipNotVerified" />**.
+3. Если бота нет, нажмите **<Ui k="adminWorkspace.workspaceSettings.discord.addBot" />** в предупреждении. Без бота логи матчей не читаются, объявления не публикуются и игроки миксов не перемещаются.
+4. **<Ui k="adminWorkspace.workspaceSettings.discord.changeServer" />** снова открывает список, чтобы перейти на другой сервер. В меню **⋯** лежат **<Ui k="adminWorkspace.workspaceSettings.discord.reinvite" />** и **<Ui k="adminWorkspace.workspaceSettings.discord.unlink" />**.
 
 Роли Discord платформа только читает, например чтобы понять, есть ли у человека роль подписчика. Сами роли на сервере она не раздаёт и не снимает.
 
 <Callout type="warning">
-**Unlink server** отвязывает сервер сразу: ролям подписчиков, логам матчей, объявлениям и миксам становится некуда идти. Привязать сервер заново можно в любой момент.
+**<Ui k="adminWorkspace.workspaceSettings.discord.unlink" />** действует сразу: ролям подписчиков, логам матчей, объявлениям и миксам становится некуда идти. Привязать сервер заново можно в любой момент.
 </Callout>
 
 ### Объявления турниров
 
-Блок **Tournament announcements** появляется после привязки сервера.
+Блок **<Ui k="adminWorkspace.workspaceSettings.discord.announcements" />** появляется после привязки сервера.
 
-- **Channel**: общий канал для объявлений. Если нет ни его, ни своего канала у игры, бот не пишет ничего; личные уведомления и входящие на сайте от этого не зависят.
-- **Channels by game**: свой канал для каждой игры. Строка есть, когда в воркспейсе включены хотя бы две игры; игра без своего канала пишет в общий.
-- **Events**: галочки по событиям: **Registration opened**, **Check-in opened**, **Predictions opened**, **Tournament finished**, **Match scheduled**. Запланированная встреча означает одно сообщение на каждую встречу, поэтому целый раунд превращается в целый раунд сообщений; по умолчанию она выключена.
-- **Language**: язык сообщений в канале, **Russian** или **English**. Время каждый читатель видит в своём часовом поясе независимо от языка.
+- **<Ui k="adminWorkspace.workspaceSettings.discord.channel" />**: общий канал для объявлений. Если нет ни его, ни своего канала у игры, бот не пишет ничего; личные уведомления и входящие на сайте от этого не зависят.
+- **<Ui k="adminWorkspace.workspaceSettings.discord.gameChannels" />**: свой канал для каждой игры. Строка есть, когда в воркспейсе включены хотя бы две игры; игра без своего канала пишет в общий.
+- **<Ui k="adminWorkspace.workspaceSettings.discord.events" />**: галочки **<Ui k="adminWorkspace.content.fields.registrationOpened" />**, **<Ui k="adminWorkspace.content.fields.checkInOpened" />**, **<Ui k="adminWorkspace.content.fields.predictionsOpened" />**, **<Ui k="adminWorkspace.content.fields.tournamentFinished" />**, **<Ui k="adminWorkspace.content.fields.encounterScheduled" />**. Запланированная встреча означает одно сообщение на каждую встречу, поэтому целый раунд превращается в целый раунд сообщений; по умолчанию она выключена.
+- **<Ui k="adminWorkspace.workspaceSettings.discord.language" />**: язык сообщений в канале, **<Ui k="adminWorkspace.workspaceSettings.discord.russian" />** или **<Ui k="adminWorkspace.workspaceSettings.discord.english" />**. Время каждый читатель видит в своём часовом поясе независимо от языка.
 
 Скрытые турниры в канал не попадают, что бы ни было отмечено.
 
 ### Миксы
 
-- **Announcement channel**: общий канал, куда миксы публикуют карточку записи и составы.
-- **Channels by game**: свой канал миксов для каждой игры, по тем же правилам, что у объявлений.
-- **Voice category**: категория, через которую миксы перемещают игроков. Боту нужны View Channel, Connect и Move Members на ней.
-- **General voices**: голосовые каналы этой категории, в которых игроки ждут; нажатие на канал включает или выключает его. Остальные голосовые каналы категории считаются командными. Канал, на котором боту не хватает прав, помечен, а недостающие права перечислены под списком.
+- **<Ui k="adminWorkspace.workspaceSettings.discord.announcementChannel" />**: общий канал, куда миксы публикуют карточку записи и составы.
+- **<Ui k="adminWorkspace.workspaceSettings.discord.gameChannels" />**: свой канал миксов для каждой игры, по тем же правилам, что у объявлений.
+- **<Ui k="adminWorkspace.workspaceSettings.discord.voiceCategory" />**: через неё миксы перемещают игроков. Боту нужны на ней права «<Ui k="adminWorkspace.workspaceSettings.discord.viewChannel" />», «<Ui k="adminWorkspace.workspaceSettings.discord.connect" />» и «<Ui k="adminWorkspace.workspaceSettings.discord.moveMembers" />».
+- **<Ui k="adminWorkspace.workspaceSettings.discord.generalVoices" />**: в этих каналах категории игроки ждут; нажатие на канал включает или выключает его. Остальные голосовые каналы категории считаются командными. Канал, на котором боту не хватает прав, помечен, а недостающие права перечислены под списком.
 
 ## Стили эфира
 
 Как выглядят ваши сцены в OBS и какие файлы в них есть. Подробно — в статье [Эфир турнира в OBS](/docs/organizers/broadcast).
 
-## Divisions
+## <Ui k="adminWorkspace.workspaceSettings.sections.divisions" />
 
 Ранговые дивизионы, по которым раскладываются игроки, и версия, которую читают турниры. Подробно — в статье [Дивизионы](/docs/organizers/divisions).
 
-## Player statuses
+## <Ui k="adminWorkspace.workspaceSettings.sections.statuses" />
 
-Каталог статусов, общий для всех турниров воркспейса. У статуса есть область: **Registration** — статусы регистрации, **Balancer** — статусы, которые учитывает балансировщик.
+Каталог статусов, общий для всех турниров воркспейса. У статуса есть область: **<Ui k="adminSettings.statuses.scope.registration" />** — статусы регистрации, **<Ui k="adminSettings.statuses.scope.balancer" />** — статусы, которые учитывает балансировщик.
 
 - Системные статусы можно переименовать, переописать и сменить им значок, а потом вернуть к исходному виду.
-- Свои статусы создаются и удаляются целиком. У статуса балансировщика есть два переключателя: **Excludes from balancer pool** — игрок с этим статусом считается исключённым из пула, и **Blocks Ready** — такая регистрация никогда не считается готовой, даже если все роли заполнены.
+- Свои статусы создаются и удаляются целиком. У статуса балансировщика есть два переключателя: **<Ui k="adminSettings.statuses.form.excludesPool" />** — игрок с этим статусом считается исключённым из пула, и **<Ui k="adminSettings.statuses.form.blocksReady" />** — такая регистрация никогда не считается готовой, даже если все роли заполнены.
 
 Статусы «готов» и «не заполнено» выставляются автоматически: они выводятся из ролей и рангов регистрации и вручную не ставятся.
 
-## Sub-roles
+## <Ui k="adminWorkspace.workspaceSettings.sections.subRoles" />
 
-Саб-роли внутри основных ролей — Танк, Дамаг, Саппорт. Каталог общий для всего воркспейса: он используется анкетами регистрации, составами и отчётами.
+Подроли внутри основных ролей — Танк, Дамаг, Саппорт. Каталог общий для всего воркспейса: он используется анкетами регистрации, составами и отчётами.
 
-Имя саб-роли правится прямо в списке, переключатель рядом выключает её. Выключенная саб-роль исчезает из всех списков выбора, но остаётся у игроков, которым уже проставлена. Какие именно саб-роли предлагает конкретный турнир, выбирается в его анкете регистрации.
+Имя подроли правится прямо в списке, переключатель рядом выключает её. Выключенная подроль исчезает из всех списков выбора, но остаётся у игроков, которым уже проставлена. Какие именно подроли предлагает конкретный турнир, выбирается в его анкете регистрации.
 
-## Registration forms
+## <Ui k="adminWorkspace.workspaceSettings.sections.registrationForms" />
 
 Сохранённые анкеты, с которых может начинать любой турнир воркспейса. Подробно — в статье [Регистрация](/docs/organizers/registration).
 
-## Subscriptions
+## <Ui k="adminWorkspace.workspaceSettings.sections.subscriptions" />
 
 Сервисы подписки, дающие привилегии в этом воркспейсе. Подробно — в статье [Подписки](/docs/organizers/subscriptions).
 
-## Rate limits
+## <Ui k="adminWorkspace.workspaceSettings.sections.quota" />
 
 Сколько запросов воркспейс расходует на автоматических обращениях — это важно, только если вы пользуетесь ключами для интеграций.
 

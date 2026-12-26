@@ -19,8 +19,9 @@ const NO_MAP_BANS: TournamentInsights["mapBans"] = [];
 
 /**
  * The per-player ranks, the bans and the draft the overview, statistics and participants views read beyond their
- * own tabs' queries. Fetched in the browser only; until (or unless) a read answers, its part is empty, so a view
- * shows its empty state. `isPending`: the stats or the bans are still on their way.
+ * own tabs' queries. The overview and the finished participants have theirs read on the server; until (or unless) a
+ * read answers, its part is empty, so a view shows its empty state. `isPending`: the stats or the bans are still on
+ * their way.
  */
 export function useTournamentInsights(
   tournament: Pick<Tournament, "id" | "status">

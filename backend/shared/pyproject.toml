@@ -52,6 +52,8 @@ dependencies = [
     "opentelemetry-instrumentation-httpx>=0.48b0",
     "opentelemetry-instrumentation-sqlalchemy>=0.48b0",
     "opentelemetry-exporter-otlp>=1.27.0",
+    # Small copies of avatars (shared/clients/s3/upload.py).
+    "pillow>=12.3.0",
     # `faststream run` picks it up when installed (faststream/_internal/cli/main.py).
     "uvloop; platform_system == 'Linux'",
 ]

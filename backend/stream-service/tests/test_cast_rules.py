@@ -121,11 +121,17 @@ class ChangedColumnsTests(TestCase):
     def test_every_scene_press_is_a_new_command(self) -> None:
         state = _state(scene="match")
         self.assertEqual(self.change(state, scene="match"), {"scene": "match", "scene_at": NOW, "scene_command": 5})
-        self.assertNotIn("scene_command", self.change(state, scene=None))
+
+    def test_the_scene_is_taken_off_without_a_new_command(self) -> None:
+        self.assertEqual(self.change(_state(scene="match"), scene=None), {"scene": None, "scene_at": None})
 
     def test_a_break_counts_from_now_and_zero_ends_it(self) -> None:
         self.assertEqual(self.change(pause_minutes=5), {"pause_until": NOW + timedelta(minutes=5)})
         self.assertEqual(self.change(pause_minutes=0), {"pause_until": None})
+
+    def test_a_clock_set_along_with_another_tournament_stays(self) -> None:
+        start = NOW + timedelta(hours=2)
+        self.assertEqual(self.change(tournament_id=8, pause_until=start)["pause_until"], start)
 
     def test_marks_are_added_taken_back_and_never_mutated_in_place(self) -> None:
         state = _state()
