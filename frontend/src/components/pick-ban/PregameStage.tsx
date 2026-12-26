@@ -73,7 +73,7 @@ interface PregameStageItem {
 
 /** Where the series stands: the score, every map of it, and what the room is waiting for right now. */
 export function PregameStage(props: Readonly<PregameStageProps>) {
-  const { encounter, loop, series, seriesScore, playing, actions, scrim, returnTo } = props;
+  const { encounter, loop, seriesScore, actions, scrim, returnTo } = props;
   const t = useTranslations("pickBan.room");
   const tMatch = useTranslations("encounters");
   const [one, two] = duelSeats(encounter.teams);
@@ -81,10 +81,8 @@ export function PregameStage(props: Readonly<PregameStageProps>) {
   const official = encounter.result_status === "confirmed";
   const standing: Duel<number> = { one: one?.score ?? 0, two: two?.score ?? 0 };
   const score = official ? standing : (seriesScore ?? standing);
-  const picture =
-    playing?.picture ??
-    [...series].reverse().find((map) => map.item?.image_path)?.item?.image_path ??
-    ("tournament" in encounter ? encounter.tournament?.cover_image_url : null);
+  // Never a map: the current one is on its own card, and the page would repeat it.
+  const picture = "tournament" in encounter ? encounter.tournament?.cover_image_url : null;
 
   return (
     <>
