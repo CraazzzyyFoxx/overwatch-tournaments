@@ -84,6 +84,11 @@ function Probe({ from, needs }: Readonly<{ from: CastSource; needs: readonly Cas
   return <output ref={() => void Object.assign(drawn, { data })} />;
 }
 const flush = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+/** The next event comes a second later: `readAfresh` merges those of one second. */
+const later = () => {
+  const now = performance.now.bind(performance);
+  performance.now = () => now() + 1_000;
+};
 async function show(from: CastSource, needs: readonly CastNeed[] = ["series"]) {
   act(() =>
     root.render(
@@ -138,8 +143,10 @@ describe("useCastData", () => {
   it("shows a new score when the tournament says it changed, and the old one when that read fails", async () => {
     await show(source(1));
     api.encounter.mockImplementation(async (id: number) => encounter(id, 1));
-    const changed = () =>
+    const changed = () => {
+      later();
       act(() => api.topics.get("tournament:72:invalidation")!({ data: { resources: ["tournament.encounters"] } }));
+    };
     changed();
     await flush();
     expect(drawn.data?.match?.score).toEqual({ a: 1, b: 0 });
@@ -369,6 +376,7 @@ describe("the result", () => {
     return rows && [rows.a, rows.b].map((side) => side.map(({ name }) => name));
   };
   const changed = async () => {
+    later();
     act(() => api.topics.get("tournament:72:invalidation")!({ data: { resources: ["tournament.encounters"] } }));
     await flush();
   };

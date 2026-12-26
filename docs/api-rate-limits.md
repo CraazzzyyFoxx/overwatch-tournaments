@@ -300,8 +300,8 @@ identity-service's `OPERATIONS`/`DOCS` tables, so they appear in the generated r
 
 - **Anonymous public reads.** Tournament pages, standings and other unauthenticated `GET`s spend no
   quota (with edge metering they are *counted* per workspace as public traffic, §11, but never
-  refused). They are bounded at the edge instead: nginx allows 40 r/s per client IP across the whole API
-  with a burst of 120, 10 r/m on the upload endpoints, and 100 concurrent in-flight requests per IP
+  refused). They are bounded at the edge instead: nginx allows 80 r/s per client IP across the whole API
+  with a burst of 240, 10 r/m on the upload endpoints, and 300 concurrent in-flight requests per IP
   (`nginx/nginx.conf`, the `req_edge` / `req_upload` / `conn_edge` zones). The gateway additionally
   has a per-IP anonymous bucket, disabled by default (`GATEWAY_ANON_RATE_LIMIT`,
   `gateway/internal/config/config.go`).

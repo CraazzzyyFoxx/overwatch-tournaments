@@ -197,6 +197,9 @@ it("reads the draft afresh after a reconnect, and keeps the old picture while th
   await flush();
   expect(drawn).toMatchObject({ settled: true, draft: { made: [{ player: "Player 2" }, {}] } });
 
+  // A second later: `readAfresh` merges the reads of one second.
+  const now = performance.now.bind(performance);
+  performance.now = () => now() + 1_000;
   api.board.mockResolvedValue(board(4, 20, { status: "completed" }));
   act(() => api.confirmed.get(TOPIC)!());
   await flush();
