@@ -95,6 +95,10 @@ export const tournamentQueryKeys = {
     registrationNodeId === undefined
       ? (["registration", workspaceId, tournamentId] as const)
       : (["registration", workspaceId, tournamentId, registrationNodeId] as const),
+  /** A viewer's last entry elsewhere, for a new sign-up here. The account can change in another tab under an open form,
+   *  so it is in the key. */
+  registrationPrevious: (tournamentId: number, viewerId: number | null) =>
+    ["registration-previous", tournamentId, viewerId] as const,
   registrationsList: (workspaceId: number, tournamentId: number, registrationNodeId?: number) =>
     registrationNodeId === undefined
       ? (["registrations-list", workspaceId, tournamentId] as const)

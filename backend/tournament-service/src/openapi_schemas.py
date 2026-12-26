@@ -416,6 +416,7 @@ OPERATIONS: dict[str, Op] = {
     ),
     # ── public registration (captain/self-service) ─────────────────────────
     "rpc.tournament.reg_pub_create": Op(request=reg_schemas.RegistrationSubmit, response=reg_schemas.RegistrationRead),
+    "rpc.tournament.reg_pub_previous": Op(response=reg_schemas.PreviousAnswersRead),
     "rpc.tournament.reg_pub_update_me": Op(
         request=reg_schemas.RegistrationUpdate, response=reg_schemas.RegistrationRead
     ),

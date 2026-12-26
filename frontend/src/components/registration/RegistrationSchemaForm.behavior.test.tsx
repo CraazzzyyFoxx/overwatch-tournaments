@@ -1,9 +1,9 @@
-import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Window } from "happy-dom";
 import { act, cloneElement, createContext, useContext, type ReactElement, type ReactNode } from "react";
 
 import type { FormField, FormSchema } from "@/types/forms.types";
-import type { Registration, RegistrationForm } from "@/types/registration.types";
+import type { PreviousAnswers, Registration, RegistrationForm } from "@/types/registration.types";
 
 import type { RegistrationFormSubmit } from "./RegistrationSchemaForm";
 import type { AdminRegistration } from "@/types/balancer-admin.types";
@@ -16,6 +16,7 @@ vi.mock("next-intl", () => ({
   useLocale: () => "en",
   useTranslations: () => Object.assign((key: string) => key, { has: () => true }),
 }));
+vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ dateTime: () => "a date" }) }));
 // Radix portals and pointer measurement do not work under happy-dom; these two
 // primitives are stood in by the contracts the form actually uses.
 vi.mock("@craazzzyyfoxx/admin-kit/ui/select", () => ({
@@ -53,8 +54,17 @@ vi.mock("@craazzzyyfoxx/admin-kit/ui/popover", () => ({
   floatingPanelFadeClass: "",
 }));
 vi.mock("@/services/registration.service", () => ({
-  default: { getMySubscriptionStatus: async () => ({ required: false, verdicts: {} }) },
+  default: {
+    getMySubscriptionStatus: async () => ({ required: false, verdicts: {} }),
+    getPreviousAnswers: (tournamentId: number) => getPreviousAnswers(tournamentId),
+  },
 }));
+const getPreviousAnswers = vi.fn<(tournamentId: number) => Promise<PreviousAnswers | null>>(async () => null);
+const getSocialAccounts = vi.fn(async () => ({ social_accounts: [] as object[] }));
+vi.mock("@/services/me.service", () => ({ default: { getSocialAccounts: () => getSocialAccounts() } }));
+/** The signed-in account, as every host of the public form requires. */
+let viewer: { id: number } | undefined = { id: 1 };
+vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => ({ user: viewer }) }));
 // The registration node the form reads its sign-up window from rides on the public tournament read.
 const getPublicOverview = vi.fn(async () => ({ flow_nodes: [] as unknown[] }));
 vi.mock("@/services/tournament.service", () => ({ default: { getPublicOverview: () => getPublicOverview() } }));
@@ -184,7 +194,7 @@ describe("RegistrationSchemaForm", () => {
   it("requires the LoL identity rather than accepting a Battle.net answer", async () => {
     testWindow.localStorage.clear();
     testWindow.localStorage.setItem(
-      "aqt:registration-draft:7",
+      "aqt:registration-draft:7:1",
       JSON.stringify({ identity_battlenet: ["Player#1234"] })
     );
     let submitted: { answers: Record<string, unknown> } | null = null;
@@ -260,7 +270,7 @@ describe("RegistrationSchemaForm", () => {
       );
     });
     expect(submitted).toBe(true);
-    expect(testWindow.localStorage.getItem("aqt:registration-draft:7")).toBeNull();
+    expect(testWindow.localStorage.getItem("aqt:registration-draft:7:1")).toBeNull();
 
     // …and a fresh registration after that one opens empty.
     act(() => root.unmount());
@@ -284,13 +294,14 @@ const STORED = {
  * The form asks its owner game's metadata before anything renders (a role matrix is seeded from it), so
  * every mount waits for that read to settle.
  */
-async function mountForm(props: Record<string, unknown>) {
+async function mountForm(props: Record<string, unknown>): Promise<(changed: Record<string, unknown>) => void> {
   container = testWindow.document.createElement("div");
   testWindow.document.body.appendChild(container);
   root = createRoot(container as unknown as Element);
-  act(() => {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const render = (changed: Record<string, unknown>) =>
     root.render(
-      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <QueryClientProvider client={client}>
         <RegistrationSchemaForm
           mode="public"
           form={FORM}
@@ -298,10 +309,11 @@ async function mountForm(props: Record<string, unknown>) {
           onSubmit={async () => {}}
           onCancel={() => {}}
           {...props}
+          {...changed}
         />
       </QueryClientProvider>,
     );
-  });
+  act(() => render({}));
   for (let attempt = 0; attempt < 20 && container.querySelectorAll("button").length === 0; attempt += 1) {
     await act(async () => {
       const { promise, resolve } = Promise.withResolvers<void>();
@@ -309,9 +321,225 @@ async function mountForm(props: Record<string, unknown>) {
       await promise;
     });
   }
+  return (changed) => act(() => render(changed));
 }
 
 afterEach(() => act(() => root.unmount()));
+
+describe("RegistrationSchemaForm opening with the last entry", () => {
+  const ASKS = {
+    ...FORM,
+    form_schema: {
+      schema_version: 1,
+      sections: [
+        {
+          key: "all",
+          title: "All",
+          fields: [
+            field({ key: "identity_battlenet", kind: "builtin" }),
+            field({ key: "roles", kind: "builtin", params: { top_heroes: { enabled: true } } }),
+            field({ key: "reserve", kind: "builtin" }),
+            field({ key: "public_notes", kind: "builtin" }),
+          ],
+        },
+      ],
+    },
+  } as unknown as RegistrationForm;
+  const ROLES = [
+    { role: "tank", is_primary: true, top_heroes: ["rein"] },
+    { role: "damage", is_primary: false, top_heroes: ["genji"] },
+  ];
+  const linked = (username: string) => ({
+    social_accounts: [{ id: 1, provider: "battlenet", username, is_verified: true, is_primary: true }],
+  });
+  let submitted: Record<string, unknown> | null = null;
+
+  const mount = (props: Record<string, unknown> = {}) =>
+    mountForm({
+      form: ASKS,
+      onSubmit: async (input: { answers: Record<string, unknown> }) => {
+        submitted = input.answers;
+      },
+      ...props,
+    });
+  const click = (button: Element | undefined) =>
+    act(async () => {
+      button!.dispatchEvent(new testWindow.MouseEvent("click", { bubbles: true }) as unknown as Event);
+    });
+  /** What the form holds, read off the submit; every form here is one step, so its last button sends it. */
+  const sent = async () => {
+    await click([...container.querySelectorAll("button")].at(-1));
+    return submitted!;
+  };
+  const notice = () => container.textContent!.includes("registration.previous.notice");
+  const settle = async (done: () => boolean) => {
+    for (let attempt = 0; attempt < 20 && !done(); attempt += 1) {
+      await act(async () => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        setTimeout(resolve, 5);
+        await promise;
+      });
+    }
+  };
+  const startOver = () =>
+    click([...container.querySelectorAll("button")].find((b) => b.textContent === "registration.previous.startOver"));
+
+  beforeEach(() => {
+    testWindow.localStorage.clear();
+    submitted = null;
+    viewer = { id: 1 };
+    getSocialAccounts.mockResolvedValue(linked("New#1234"));
+    getPreviousAnswers.mockReset();
+    getPreviousAnswers.mockResolvedValue({
+      tournament_name: "Winter Cup",
+      submitted_at: "2026-11-02T10:00:00Z",
+      answers: { identity_battlenet: ["Old#1234", "Smurf#1111"], roles: ROLES, reserve: true },
+    });
+  });
+  afterEach(() => {
+    viewer = { id: 1 };
+    getSocialAccounts.mockResolvedValue({ social_accounts: [] });
+    getPreviousAnswers.mockResolvedValue(null);
+  });
+
+  it("holds its answers behind the linked account and says where they come from", async () => {
+    await mount();
+
+    expect(notice()).toBe(true);
+    expect(await sent()).toEqual({
+      identity_battlenet: ["New#1234", "Smurf#1111"],
+      roles: ROLES,
+      reserve: true,
+      public_notes: null,
+    });
+  });
+
+  it("starts over with the form a first sign-up opens with, and stays that way", async () => {
+    await mount();
+    await startOver();
+
+    expect(notice()).toBe(false);
+    const fresh = { identity_battlenet: ["New#1234"], roles: [], reserve: null, public_notes: null };
+    // Closed and opened again: the answers the player threw away do not come back.
+    act(() => root.unmount());
+    await mount();
+    expect(notice()).toBe(false);
+    expect(await sent()).toEqual(fresh);
+  });
+
+  it("still says so on the next opening while nothing was changed", async () => {
+    await mount();
+    act(() => root.unmount());
+    await mount();
+    expect(notice()).toBe(true);
+  });
+
+  it("yields to a draft", async () => {
+    testWindow.localStorage.setItem("aqt:registration-draft:7:1", JSON.stringify({ public_notes: "half" }));
+    await mount();
+
+    expect(notice()).toBe(false);
+    expect(await sent()).toEqual({
+      identity_battlenet: ["New#1234"],
+      roles: [],
+      reserve: null,
+      public_notes: "half",
+    });
+  });
+
+  it("takes only the dictated role's heroes along, and follows the captain to another slot", async () => {
+    const change = await mount({ lockedRole: "damage" });
+    expect((await sent()).roles).toEqual([{ role: "damage", is_primary: true, top_heroes: ["genji"] }]);
+
+    change({ lockedRole: "tank" });
+    expect((await sent()).roles).toEqual([{ role: "tank", is_primary: true, top_heroes: ["rein"] }]);
+  });
+
+  it("gives the captain back what they answered on a slot, until they start over", async () => {
+    const change = await mount({ lockedRole: "tank" });
+    await click(container.querySelector('button[aria-label^="registration.roles.matrix.heroesLabel"]')!);
+    await settle(() => container.querySelector('button[title="Haze"]') !== null);
+    await click(container.querySelector('button[title="Haze"]')!);
+
+    // An open slot asks for the whole matrix, not for the one role left behind.
+    change({ lockedRole: null });
+    expect((await sent()).roles).toEqual(ROLES);
+    change({ lockedRole: "damage" });
+    expect((await sent()).roles).toEqual([{ role: "damage", is_primary: true, top_heroes: ["genji"] }]);
+    change({ lockedRole: "tank" });
+    expect((await sent()).roles).toEqual([{ role: "tank", is_primary: true, top_heroes: ["rein", "haze"] }]);
+
+    change({ lockedRole: "damage" });
+    await startOver();
+    change({ lockedRole: "tank" });
+    expect((await sent()).roles).toEqual([{ role: "tank", is_primary: true }]);
+  });
+
+  it("opens anew for another account that signed in meanwhile", async () => {
+    const change = await mount({ userProfile: linked("New#1234") });
+    viewer = { id: 2 };
+    getSocialAccounts.mockResolvedValue(linked("Other#1234"));
+    getPreviousAnswers.mockResolvedValue({
+      tournament_name: "Spring Cup",
+      submitted_at: "2026-11-03T10:00:00Z",
+      answers: { roles: [{ role: "support", is_primary: true }] },
+    });
+    change({});
+    await settle(notice);
+
+    expect(await sent()).toEqual({
+      identity_battlenet: ["Other#1234"],
+      roles: [{ role: "support", is_primary: true }],
+      reserve: null,
+      public_notes: null,
+    });
+  });
+
+  it("leaves another account's draft alone", async () => {
+    await mount();
+    type(container.querySelector("textarea")!, "mine");
+    act(() => root.unmount());
+
+    viewer = { id: 2 };
+    await mount();
+    expect(notice()).toBe(true);
+    expect((await sent()).public_notes).toBeNull();
+
+    act(() => root.unmount());
+    viewer = { id: 1 };
+    await mount();
+    expect((await sent()).public_notes).toBe("mine");
+  });
+
+  it("says nothing when the dictated role leaves none of it in the form", async () => {
+    getPreviousAnswers.mockResolvedValue({
+      tournament_name: "Winter Cup",
+      submitted_at: "2026-11-02T10:00:00Z",
+      answers: { roles: ROLES },
+    });
+    await mount({ lockedRole: "support" });
+    expect(notice()).toBe(false);
+  });
+
+  it("opens the usual form when the read fails", async () => {
+    getPreviousAnswers.mockRejectedValue(new Error("down"));
+    await mount();
+
+    expect(notice()).toBe(false);
+    expect((await sent()).roles).toEqual([]);
+  });
+
+  it("is not asked for an edit, an organizer or a guest", async () => {
+    await mount({ initial: STORED, writableKeys: ["public_notes"] });
+    act(() => root.unmount());
+    await mount({ mode: "admin" });
+    act(() => root.unmount());
+    viewer = undefined;
+    await mount();
+
+    expect(getPreviousAnswers).not.toHaveBeenCalled();
+  });
+});
 
 describe("RegistrationSchemaForm editing an existing registration", () => {
   it("renders every key outside the server's allowlist read-only", async () => {
@@ -672,11 +900,11 @@ describe("RegistrationSchemaForm in a one-role game", () => {
     });
     // Closed mid-form: the pick is in the draft.
     act(() => root.unmount());
-    const draft = JSON.parse(testWindow.localStorage.getItem("aqt:registration-draft:7") ?? "{}");
+    const draft = JSON.parse(testWindow.localStorage.getItem("aqt:registration-draft:7:1") ?? "{}");
     expect(draft.roles).toEqual([{ role: "agent", is_primary: true, top_heroes: ["haze"] }]);
     // A draft from before the game lost its other roles: only the one role's own entry may come back, primary.
     draft.roles = [{ role: "tank", is_primary: true }, { role: "agent", is_primary: false, top_heroes: ["haze"] }];
-    testWindow.localStorage.setItem("aqt:registration-draft:7", JSON.stringify(draft));
+    testWindow.localStorage.setItem("aqt:registration-draft:7:1", JSON.stringify(draft));
 
     let submitted: { answers: Record<string, unknown> } | null = null;
     await mountForm({

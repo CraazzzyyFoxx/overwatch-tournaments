@@ -645,6 +645,7 @@ export const ROUTES: Route[] = [
   {"method":"PATCH","pattern":"/api/v1/tournaments/{tournament_id}/registration/me","auth":"required","success":200,"table":"tournament.PublicWriteRoutes"},
   {"method":"POST","pattern":"/api/v1/tournaments/{tournament_id}/registration/me/check-in","auth":"required","success":200,"table":"tournament.PublicWriteRoutes"},
   {"method":"POST","pattern":"/api/v1/tournaments/{tournament_id}/registration/me/recheck","auth":"required","success":204,"table":"tournament.PublicWriteRoutes"},
+  {"method":"GET","pattern":"/api/v1/tournaments/{tournament_id}/registration/previous","auth":"required","success":200,"table":"tournament.PublicWriteRoutes"},
   {"method":"GET","pattern":"/api/v1/tournaments/{tournament_id}/subscription/me","auth":"required","success":200,"table":"tournament.PublicWriteRoutes"},
   {"method":"POST","pattern":"/api/v1/tournaments/{tournament_id}/subscription/redeem-code","auth":"required","success":200,"table":"tournament.PublicWriteRoutes"},
   {"method":"GET","pattern":"/api/v1/tournaments/facets","auth":"optional","success":200,"table":"tournament.PublicReadRoutes"},

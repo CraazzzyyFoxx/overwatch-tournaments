@@ -18,6 +18,7 @@ vi.mock("next-intl", () => ({
   useLocale: () => "en",
   useTranslations: () => Object.assign((key: string) => key, { has: () => true }),
 }));
+vi.mock("@/lib/datetime/client", () => ({ useFormatter: () => ({ dateTime: () => "a date" }) }));
 // Radix portals and pointer measurement do not work under happy-dom; these two
 // primitives are stood in by the contracts the form actually uses.
 vi.mock("@craazzzyyfoxx/admin-kit/ui/select", () => ({

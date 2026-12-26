@@ -69,7 +69,7 @@ var PublicWriteRoutes = []edge.RouteSpec{
 	{Method: "PUT", Pattern: "/api/v1/tournaments/{id}/predictions/mine", Queue: "rpc.tournament.predictions_put_mine", IDParam: "id", Body: true, Auth: edge.AuthRequired},
 
 	// registration.py — public user sign-up (prefix /tournaments/{tournament_id}/registration).
-	// The three cheap public reads carry regReadTimeout, not the 120s edge
+	// The cheap public reads carry regReadTimeout, not the 120s edge
 	// default: they are the registration-open / check-in herd (every realtime
 	// registrations event stales the viewer's own card on every open page), and
 	// at the default a call that the browser abandoned still pinned one of the
@@ -80,6 +80,8 @@ var PublicWriteRoutes = []edge.RouteSpec{
 	{Method: "GET", Pattern: "/api/v1/tournaments/{tournament_id}/registration/form", Queue: "rpc.tournament.reg_pub_form", Path: []string{"tournament_id"}, Auth: edge.AuthOptional, Timeout: regReadTimeout},
 	{Method: "POST", Pattern: "/api/v1/tournaments/{tournament_id}/registration", Queue: "rpc.tournament.reg_pub_create", Path: []string{"tournament_id"}, Body: true, Query: []string{"registration_node_id"}, Auth: edge.AuthRequired, Success: 201},
 	{Method: "GET", Pattern: "/api/v1/tournaments/{tournament_id}/registration/me", Queue: "rpc.tournament.reg_pub_get_me", Path: []string{"tournament_id"}, Query: []string{"registration_node_id"}, Auth: edge.AuthRequired, Timeout: regReadTimeout},
+	// The answers of the caller's last entry elsewhere: what a new sign-up opens with. No node: the form is the tournament's.
+	{Method: "GET", Pattern: "/api/v1/tournaments/{tournament_id}/registration/previous", Queue: "rpc.tournament.reg_pub_previous", Path: []string{"tournament_id"}, Auth: edge.AuthRequired, Timeout: regReadTimeout},
 	{Method: "PATCH", Pattern: "/api/v1/tournaments/{tournament_id}/registration/me", Queue: "rpc.tournament.reg_pub_update_me", Path: []string{"tournament_id"}, Body: true, Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
 	{Method: "DELETE", Pattern: "/api/v1/tournaments/{tournament_id}/registration/me", Queue: "rpc.tournament.reg_pub_withdraw_me", Path: []string{"tournament_id"}, Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},
 	{Method: "POST", Pattern: "/api/v1/tournaments/{tournament_id}/registration/me/check-in", Queue: "rpc.tournament.reg_pub_check_in", Path: []string{"tournament_id"}, Query: []string{"registration_node_id"}, Auth: edge.AuthRequired},

@@ -117,6 +117,8 @@ Sign-up and check-in are windows of a **registration node** (`backend/shared/ser
 
 The form holds the questions and the profile-level rules (open profile, rank visibility). Who may take part in an intake and when lives in the registration node's config: auto-approve, capacity, bench size, late sign-up, team rank rules, Discord-guild requirement, subscription toggle/stage/scope.
 
+A new sign-up opens with the answers of the player's newest entry in another tournament of the same game, in any community: roles, accounts, stream POV and the player's own on-call answer, cut to what the new form's validator accepts. Notes, the organizer's own questions and ranks never carry over (`services/registration/previous_answers.py`).
+
 Registration statuses are a per-workspace catalog. `ready` / `incomplete` **cannot be written by hand** — they are derived from roles + ranks.
 
 One registration per player per tournament (partial unique). Withdrawal is **final** — an invite cannot revive a withdrawn/rejected row.
