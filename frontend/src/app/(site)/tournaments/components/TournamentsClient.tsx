@@ -92,7 +92,7 @@ const TournamentsClient = ({
   const { searchParams, setParams } = useQueryParams();
 
   const statusParam = searchParams?.get("status");
-  // `registration` is not a stored status: it asks for the tournaments whose registration node is open or in check-in.
+  // `registration` and `live` are phases the server derives, not the stored status (see `StatusFilter`).
   const statusFilter: StatusFilter =
     statusParam && (["registration", ...TOURNAMENT_PHASES] as string[]).includes(statusParam)
       ? (statusParam as StatusFilter)
@@ -138,7 +138,8 @@ const TournamentsClient = ({
 
   const filterQuery = {
     workspaceId,
-    status: statusFilter === "all" || statusFilter === "registration" ? undefined : statusFilter,
+    status:
+      statusFilter === "all" || statusFilter === "registration" || statusFilter === "live" ? undefined : statusFilter,
     query: query || undefined,
     discipline: disciplineFilter
   };
@@ -161,6 +162,7 @@ const TournamentsClient = ({
         {
           ...filterQuery,
           registrationOpen: statusFilter === "registration",
+          underway: statusFilter === "live",
           ...SORT_QUERY[sortBy],
           page: pageParam,
           perPage: PER_PAGE
@@ -245,7 +247,11 @@ const TournamentsClient = ({
 
       <TournamentsFilters
         total={facets?.total ?? 0}
-        statusCounts={{ ...(facets?.by_status ?? NO_STATUS_COUNTS), registration: facets?.registration_open ?? 0 }}
+        statusCounts={{
+          ...(facets?.by_status ?? NO_STATUS_COUNTS),
+          registration: facets?.registration_open ?? 0,
+          live: facets?.underway ?? 0
+        }}
         statusFilter={statusFilter}
         onStatusChange={(value) => setParams({ status: value === "all" ? null : value })}
         search={searchInput}

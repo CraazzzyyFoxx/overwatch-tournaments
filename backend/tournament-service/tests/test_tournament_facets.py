@@ -71,11 +71,11 @@ class _RecordingSession:
         return _Rows(self._results[len(self.statements) - 1])
 
 
-#: Enough rows to satisfy all three queries: per-status groups, then the single (total, live) row.
+#: Enough rows to satisfy all three queries: per-status groups, the (total, live) row, the (registration, underway) row.
 _DEFAULT_RESULTS = [
     [(STATUS.LIVE, 3), (STATUS.COMPLETED, 30)],
     [(42, 3)],
-    [(5,)],
+    [(5, 2)],
 ]
 
 
@@ -117,13 +117,14 @@ def test_totals_ignore_every_filter_but_never_visibility() -> None:
     assert "FILTER (WHERE" in totals_sql
 
 
-def test_registration_open_counts_registering_tournaments_under_search_but_not_status() -> None:
-    facets, (_, _, registration_sql) = asyncio.run(_run_facets(status=STATUS.LIVE, query="cup", workspace_id=4))
+def test_phase_chips_count_under_search_but_not_status() -> None:
+    facets, (_, _, phase_sql) = asyncio.run(_run_facets(status=STATUS.LIVE, query="cup", workspace_id=4))
 
-    assert facets.registration_open == 5
-    assert "tournament.flow_node.status IN" in registration_sql
-    assert "strpos(" in registration_sql
-    assert "tournament.status = " not in registration_sql
+    assert (facets.registration_open, facets.underway) == (5, 2)
+    assert "tournament.flow_node.status IN" in phase_sql
+    assert "strpos(" in phase_sql
+    # Only the underway aggregate reads the status; the visitor's filter does not.
+    assert phase_sql.count("tournament.status = ") == 1
 
 
 def test_visibility_predicate_is_on_every_query() -> None:

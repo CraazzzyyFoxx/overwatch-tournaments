@@ -30,7 +30,7 @@ from src.services.registration_team_guards import has_registered_teams, register
 from src.services.team.service import team_service
 
 from .cache_resources import DETAIL, tournament_generations
-from .service import TournamentService, registering_tournament, tournament_service
+from .service import TournamentService, registering_tournament, tournament_service, underway_tournament
 
 #: The entities ``to_pydantic`` honours: all a cached read's key keeps of the client's list (``canonical_entities``).
 READ_ENTITIES = frozenset(
@@ -419,17 +419,21 @@ class TournamentFlowsService:
                 ).where(*scope)
             )
         ).one()
-        registration_open = (
+        registration_open, underway = (
             await session.execute(
-                sa.select(sa.func.count(models.Tournament.id)).where(*scope, *search, registering_tournament())
+                sa.select(
+                    sa.func.count(models.Tournament.id).filter(registering_tournament()),
+                    sa.func.count(models.Tournament.id).filter(underway_tournament()),
+                ).where(*scope, *search)
             )
-        ).one()[0]
+        ).one()
 
         return schemas.TournamentFacets(
             total=int(totals[0]),
             live=int(totals[1]),
             by_status=by_status,
             registration_open=int(registration_open),
+            underway=int(underway),
         )
 
     async def get_stages_read(self, session: AsyncSession, tournament_id: int) -> list[schemas.StageRead]:

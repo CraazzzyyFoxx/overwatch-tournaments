@@ -16,7 +16,10 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
-/** A stored status, or `registration`: tournaments whose registration node is open or in check-in (a derived phase). */
+/**
+ * A stored status, except two derived phases: `registration` is the tournaments whose registration node is open or in
+ * check-in, `live` the stored `live` ones without those that only sign players up.
+ */
 export type StatusFilter = "all" | TournamentStatus | "registration";
 export type SortBy = "latest" | "oldest" | "participants";
 export type ViewMode = "cards" | "list";
@@ -32,7 +35,7 @@ const VARIANT_DOT: Record<"live" | "upcoming" | "finished", string> = {
   finished: "var(--aqt-fg-dim)"
 };
 
-/** The chips, in the order the bar lists them. `registration` is the derived sign-up phase; the rest are stored statuses. */
+/** The chips, in the order the bar lists them. */
 const STATUS_CHIPS = [
   "registration",
   "live",

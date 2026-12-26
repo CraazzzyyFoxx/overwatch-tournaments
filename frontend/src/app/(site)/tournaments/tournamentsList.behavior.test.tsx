@@ -143,8 +143,10 @@ function facets(over: Partial<TournamentFacets> = {}): TournamentFacets {
     total: 42,
     live: 3,
     registration_open: 2,
+    underway: 2,
     by_status: {
-      live: 2,
+      // One more than `underway`: a tournament that is only signing players up is stored as `live` too.
+      live: 3,
       announcement: 5,
       completed: 30,
       archived: 4
@@ -277,8 +279,8 @@ beforeEach(() => {
   });
   replace.mockClear();
   listTournaments.mockReset().mockImplementation(
-    async ({ page = 1, status }: { page?: number; status?: TournamentStatus }) => {
-      const pool = status ? LIVE_POOL : POOL;
+    async ({ page = 1, underway }: { page?: number; underway?: boolean }) => {
+      const pool = underway ? LIVE_POOL : POOL;
       const start = (page - 1) * 12;
       return {
         page,
@@ -362,7 +364,7 @@ describe("tournaments list", () => {
     // 2, not 26: the pages fetched under the previous filter belong to a
     // different list and must not carry over.
     expect(cards(container)).toHaveLength(2);
-    expect(listCalls().at(-1)).toMatchObject({ page: 1, status: "live" });
+    expect(listCalls().at(-1)).toMatchObject({ page: 1, underway: true, status: undefined });
   });
 
   it("changes layout without re-fetching or losing scroll depth", async () => {
