@@ -119,8 +119,6 @@ _GOVERNANCE_RESOURCES = frozenset(("role", "permission"))
 _PLAYER_READ_RESOURCES = frozenset(
     (
         "workspace",
-        "tournament",
-        "stage",
         "standing",
         "custom_game",
         "analytics",
@@ -131,9 +129,11 @@ _PLAYER_READ_RESOURCES = frozenset(
     )
 )
 # Reads behind the organizer's pages: members' emails, registrations with organizers-only answers and staff notes,
-# draft fit and suggestions, the pre-game rooms board and history.
+# draft fit and suggestions, the pre-game rooms board and history, the flow and stages of a hidden tournament.
 _STAFF_READ_RESOURCES = frozenset(
     (
+        "tournament",
+        "stage",
         "workspace_member",
         "user",
         "team",

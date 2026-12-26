@@ -1,7 +1,7 @@
 import { test, expect } from "../support/fixtures";
 import { poll } from "../support/api";
 import { createTournament, createWorkspace } from "../support/seed";
-import { freshSession } from "../support/workspace";
+import { playerSession } from "../support/workspace";
 import {
   act,
   actingSeat,
@@ -362,7 +362,7 @@ test("organizer overrides: readiness, pause, extend, act, cancel, reset — on t
 test("captains read neither the organizer's rooms board nor a room's history", async ({ adminApi, makeUser }) => {
   const [a, b] = [await makeUser("capa"), await makeUser("capb")];
   const room = await seedRoom(adminApi, a, b);
-  const captain = await freshSession(a);
+  const captain = await playerSession(a, room.tournament.workspace_id);
   for (const url of [`${adminEnc(room.encounterId)}/room-history`, `/api/v1/admin/tournaments/${room.tournament.id}/pregame-rooms`]) {
     const res = await captain.raw("GET", url);
     expect.soft(res.status(), `GET ${url} ${(await res.text()).slice(0, 300)}`).toBe(403);

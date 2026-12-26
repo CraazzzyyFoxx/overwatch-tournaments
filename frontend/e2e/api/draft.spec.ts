@@ -1,7 +1,7 @@
 import { expect, test } from "../support/fixtures";
 import { listTeams } from "../support/flows";
 import { draftBoard, pickFirstSafe, seedDraft, type DraftSession, type PickOptions } from "../support/team-formation";
-import { freshSession } from "../support/workspace";
+import { playerSession } from "../support/workspace";
 
 // Live draft (schemasplit01 moved it into the `draft` schema): seed → start →
 // captain picks with the server clock and admin controls → export into
@@ -142,7 +142,7 @@ test("a captain reads neither the other team's fit nor the organizer's suggestio
   const d = await seedDraft(adminApi, makeUser, { start: true });
   const sid = d.session.id;
   const [team1] = (await draftBoard(anonApi, sid)).teams;
-  const captain2 = await freshSession(d.captains[1]);
+  const captain2 = await playerSession(d.captains[1], d.tournament.workspace_id);
   for (const url of [`/api/v1/balancer/draft/sessions/${sid}/teams/${team1.id}/fit`, `/api/v1/balancer/draft/sessions/${sid}/suggestions`]) {
     const res = await captain2.raw("GET", url);
     expect.soft(res.status(), `GET ${url} ${(await res.text()).slice(0, 300)}`).toBe(403);
