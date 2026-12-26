@@ -9,12 +9,34 @@
 Откройте **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.tournaments" />** и нажмите **<Ui k="adminTournaments.list.create" />**. Диалог **<Ui k="adminTournaments.create.title" />** спрашивает только то, без чего турнира не существует:
 
 - **<Ui k="common.discipline.field" />** — по какой игре проводится турнир. По умолчанию — та, по которой отфильтрован список. После создания игру не поменять.
-- **<Ui k="adminTournaments.create.source" />** — **<Ui k="adminTournaments.create.sourceManual" />** или **<Ui k="adminTournaments.create.sourceChallonge" />**: импорт сетки Challonge с включёнными групповыми стадиями, все стадии создадутся автоматически.
+- **<Ui k="adminTournaments.create.source" />** — **<Ui k="adminTournaments.create.sourceManual" />**, **<Ui k="adminTournaments.create.sourcePast" />**: настройки турнира, который вы уже провели, подробнее ниже, или **<Ui k="adminTournaments.create.sourceChallonge" />**: импорт сетки Challonge с включёнными групповыми стадиями, все стадии создадутся автоматически.
 - **<Ui k="adminTournaments.create.name" />** — как называется турнир. Обязательно. При импорте с Challonge вместо него спрашивается **<Ui k="adminTournaments.create.challongeSlug" />**.
 - **<Ui k="adminTournaments.create.dateRange" />** — даты начала и конца. Обязательно.
-- **Стартовый формат** — этапы, с которых начинается турнир: **<Ui k="adminTournament.flow.presets.ids.single" />**, **<Ui k="adminTournament.flow.presets.ids.groups_playoff" />**, **<Ui k="adminTournament.flow.presets.ids.groups_reformation_playoff" />**, **<Ui k="adminTournament.flow.presets.ids.swiss_draft_playoff" />** или **<Ui k="adminTournament.flow.presets.ids.league" />**. Это шаблон: после создания стадии меняются на вкладке **<Ui k="adminTournament.shell.tabs.bracket" />**, а для продвинутых схем граф — в **<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.layout.flow" />**. У импорта из Challonge такого выбора нет — этапы берутся из сетки.
+- **Стартовый формат** — этапы, с которых начинается турнир: **<Ui k="adminTournament.flow.presets.ids.single" />**, **<Ui k="adminTournament.flow.presets.ids.groups_playoff" />**, **<Ui k="adminTournament.flow.presets.ids.groups_reformation_playoff" />**, **<Ui k="adminTournament.flow.presets.ids.swiss_draft_playoff" />** или **<Ui k="adminTournament.flow.presets.ids.league" />**. Это шаблон: после создания стадии меняются на вкладке **<Ui k="adminTournament.shell.tabs.bracket" />**, а для продвинутых схем граф — в **<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.layout.flow" />**. У импорта из Challonge и у турнира на основе прошлого такого выбора нет: этапы у них уже есть.
 
 Кнопка **<Ui k="adminTournaments.create.submit" />** заводит турнир скрытым и открывает его **<Ui k="adminTournament.shell.tabs.overview" />**. Всё остальное — адрес публичной страницы, описание, сетка дивизионов, очки, расписание и регистрация — настраивается в настройках турнира, а чек-лист готовности ниже ведёт к каждому из этих пунктов.
+
+### Турнир на основе прошлого
+
+Для следующего турнира серии выберите **<Ui k="adminTournaments.create.sourcePast" />**. В поле **<Ui k="adminTournaments.create.basedOn" />** — турниры этого воркспейса по выбранной игре, новые сверху. Если название заканчивается номером, предлагается следующий: после «Funny Cup #13» — «Funny Cup #14».
+
+**Переносится:**
+
+- описание, правила, ссылки (кроме записей и сетки) и настройки Discord;
+- состав команды и дивизионы;
+- форма заявки и требования допуска;
+- стадии и способ сбора команд;
+- карты, баны и форма отчёта о матче;
+- расписание, сдвинутое на столько же дней, что и дата начала.
+
+**Начинается с нуля:** заявки, команды и матчи; обложка и логотип; призы и спонсоры; привязка к Challonge и канал логов.
+
+Прошлый турнир не меняется, и правки нового на него не влияют. Перед публикацией проверьте:
+
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.general" />** — в описании могли остаться старые даты.
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.schedule" />** — окно, которое на новых датах уже началось бы, не переносится: задайте его вручную.
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.discord" />** — выберите канал, из которого берутся логи матчей.
+- **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.prizes" />** — внесите призы и спонсоров этого турнира.
 
 ## Шаг 2. Настройки турнира
 

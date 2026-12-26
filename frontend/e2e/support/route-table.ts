@@ -225,6 +225,7 @@ export const ROUTES: Route[] = [
   {"method":"GET","pattern":"/api/v1/admin/tournaments/{tournament_id}/voice","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"PUT","pattern":"/api/v1/admin/tournaments/{tournament_id}/voice","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/tournaments/{tournament_id}/voice/sync","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
+  {"method":"GET","pattern":"/api/v1/admin/tournaments/copy-sources","auth":"required","success":200,"table":"tournament.AdminMiscRoutes"},
   {"method":"GET","pattern":"/api/v1/admin/users","auth":"required","success":200,"table":"app.UsersAdminRoutes"},
   {"method":"POST","pattern":"/api/v1/admin/users","auth":"required","success":200,"table":"app.UsersAdminRoutes"},
   {"method":"DELETE","pattern":"/api/v1/admin/users/{id}","auth":"required","success":204,"table":"app.UsersAdminRoutes"},

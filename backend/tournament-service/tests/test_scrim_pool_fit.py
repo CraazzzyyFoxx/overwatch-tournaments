@@ -293,7 +293,7 @@ class _Fixture:
         return self.session.get(models.Encounter, ENCOUNTER_ID)
 
     def slot_config(self, *, slots: list[list[int]], kind: PickBanKind = PickBanKind.MAP) -> None:
-        """A slot-mode config exactly as ``_clone_config`` writes one: pinned to the
+        """A slot-mode config exactly as ``clone_config`` writes one: pinned to the
         room's stage, round-less."""
         config_id = self._id()
         self.insert(
@@ -472,7 +472,10 @@ class ACopiedRoundWithAClosedKind(IsolatedAsyncioTestCase):
         closed_maps = row(PickBanKind.MAP, {"version": 2, "phases": []}, [])
         heroes = row(PickBanKind.HERO, FLAT_RULESET, [1, 2])
         pick_ban = SimpleNamespace(
-            config=SimpleNamespace(tournament_discipline=AsyncMock(return_value="overwatch")),
+            config=SimpleNamespace(
+                tournament_discipline=AsyncMock(return_value="overwatch"),
+                clone_config=scrim._pick_ban().config.clone_config,
+            ),
             sessions=SimpleNamespace(resolve_config_at_level=AsyncMock(side_effect=[closed_maps, heroes])),
         )
         with (

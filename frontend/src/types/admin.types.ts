@@ -292,6 +292,9 @@ export type PlayerStanding = components["schemas"]["tournament.PlayerStandingRea
 export type QualificationLock = components["schemas"]["tournament.QualificationLockRead"];
 export type PlayerStandingPin = components["schemas"]["tournament.PlayerStandingPinWrite"];
 
+/** A past tournament `TournamentCreateInput.copy_from_id` may name. */
+export type TournamentCopySource = components["schemas"]["tournament.TournamentCopySource"];
+
 export interface TournamentCreateInput {
   workspace_id: number;
   /** The game the tournament is played in: always the creator's explicit choice. */
@@ -306,6 +309,8 @@ export interface TournamentCreateInput {
   end_date: string;
   auto_transitions_enabled?: boolean;
   division_grid_version_id?: number | null;
+  /** A past tournament of the same workspace and game whose setup the new one takes; a field sent here wins. */
+  copy_from_id?: number;
 }
 
 export interface TournamentUpdateInput {

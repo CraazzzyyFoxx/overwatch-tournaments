@@ -81,7 +81,7 @@ Method groups:
 | Encounters and results | `encounter_*`, `admin_encounter_reports_*`, `admin_match*`, `report_form_*` | Admin result writes, the result audit trail, the captain-report form, parsed-match reads, an organizer's match import by external id (`admin_match_import(s)`, with the stats warnings) |
 | Captain surfaces | `captain_*` | A captain's own role, readiness, map reports, report submission, match import by external id (`captain_match_import(s)`), pick-ban state and actions |
 | Pick/ban | `get_pick_ban_configs`, `admin_pick_ban_*` | Config CRUD, admin acting, opener election, session reset |
-| Lifecycle | `tournament_archive` | Archive / unarchive a completed tournament |
+| Lifecycle | `tournament_copy_sources`, `tournament_archive` | The past tournaments a new one can be copied from; archive / unarchive a completed tournament |
 | Individual Swiss | `get_player_standings`, `get_individual_rounds`, `player_standing_pins_set`, `individual_swiss_lock_qualification` | The personal table and round teams (public reads), organizer pins, and the qualification lock |
 | Podium predictions | `predictions_*` | A tournament's predictions, its table and the community's all-time one (public reads); the caller's own save |
 | Flow | get_flow, flow_get, flow_apply, flow_node_transition, flow_node_schedule_set | The tournament's node graph with resolved ports and per-node results (public read; admin read adds validation issues and the port catalogue), graph edits under the frozen-node rules, node lifecycle moves and node schedules |
@@ -403,6 +403,19 @@ Candidates are selected with one coarse SQL filter, then each is handled in its 
 locked first and the node second (the order of `FlowNodeService.transition`), the due-ness is re-checked under the
 locks, and the node moves through `FlowNodeService.transition(automated=True)` — one transaction per node, so a
 failure on one never aborts the rest of the tick and two replicas never move the same node twice.
+
+## A tournament from a past one
+
+`copy_from_id` on tournament creation replaces the starter registration → formation pair with the setup of a past
+tournament of the same workspace and game (`TournamentCopyService`, `services/admin/tournament_copy.py`), in the
+transaction that creates the tournament. The caller must be allowed to see the source (404 otherwise), whose row stays
+locked while its setup is read, and the copy is hidden unless the request says otherwise. Stages get new items without seats and a scoring rule of their own, the flow
+graph starts over (`draft` / `pending`, no pins or manual picks), and the sign-up form starts at version 1 with the
+source's current questions. The schedule moves by whole days with `start_date` on the wall clock of the workspace's
+`timezone`; a start already past on the new dates is dropped, since the tick would act on it at once. Balancer settings
+(`balancer.tournament_config`) are inserted here too, to stay in that transaction. What is copied and what is left out,
+by table and by tournament column, is listed in `tests/test_tournament_copy.py`; a new table or column fails there
+until it is put on one side.
 
 ## The transactional outbox
 
