@@ -99,7 +99,7 @@ export interface paths {
         };
         /**
          * Tournament analytics
-         * @description Permission: public; no authentication required. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing.
+         * @description Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.
          *
          *     RPC subject: `rpc.analytics.get_analytics`
          */
@@ -281,7 +281,7 @@ export interface paths {
         };
         /**
          * Match quality
-         * @description Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id.
+         * @description Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id. `anomaly_flags` are null unless the caller also holds global `analytics.update`.
          *
          *     RPC subject: `rpc.analytics.match_quality`
          */
@@ -325,7 +325,7 @@ export interface paths {
         };
         /**
          * Player anomalies
-         * @description Permission: global `analytics.read`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.
+         * @description Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.
          *
          *     RPC subject: `rpc.analytics.player_anomalies`
          */
@@ -347,7 +347,7 @@ export interface paths {
         };
         /**
          * List anomaly feedback
-         * @description Permission: global `analytics.read`. Returns all anomaly-feedback rows recorded for a tournament.
+         * @description Permission: global `analytics.update`. Returns all anomaly-feedback rows recorded for a tournament.
          *
          *     RPC subject: `rpc.analytics.feedback_list`
          */
@@ -3787,7 +3787,7 @@ export interface paths {
         };
         /**
          * List tournaments
-         * @description Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.
+         * @description Permission: public; no authentication required — the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500.
          *
          *     RPC subject: `rpc.tournament.list_tournaments`
          */
@@ -3809,7 +3809,7 @@ export interface paths {
         };
         /**
          * Tournament facet counts
-         * @description Permission: public; no authentication required — every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter.
+         * @description Permission: public; no authentication required — every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter, and `registration_open` and `underway`, the counts behind the list's filters of the same names.
          *
          *     RPC subject: `rpc.tournament.tournaments_facets`
          */
@@ -25307,6 +25307,8 @@ export interface components {
             registration_open: number;
             /** Total */
             total: number;
+            /** Underway */
+            underway: number;
         };
         /**
          * TournamentFlowNodeRead
@@ -50667,6 +50669,7 @@ export interface operations {
                 workspace_id?: number | null;
                 status?: components["schemas"]["tournament.TournamentStatus"][];
                 registration_open?: boolean;
+                underway?: boolean;
                 discipline?: string | null;
             };
             header?: never;

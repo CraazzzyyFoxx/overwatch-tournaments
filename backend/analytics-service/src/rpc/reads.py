@@ -4,9 +4,13 @@ Each handler calls a flow/query and coerces the result through its response
 model (``src/schemas/analytics_read.py``, ``src/schemas/ml.py``) with the
 default ``exclude_none=False``.
 
-Auth: rating reads are public (gateway ``AuthNone``); ML + job reads require
-a global ``analytics.read`` permission (gateway ``AuthRequired`` +
-``has_permission``).
+Auth: rating reads are public (gateway ``AuthNone``). The tournament analytics
+read is public too, but ``AuthOptional``: only a viewer who may update
+analytics in the tournament's own workspace gets the anomaly flags, everybody
+else gets the same shape with none. ML + job reads require a global
+``analytics.read`` permission (gateway ``AuthRequired`` + ``has_permission``);
+the reads of the flags themselves (``player_anomalies``, ``feedback_list`` and
+``anomaly_flags`` of ``match_quality``) require a global ``analytics.update``.
 """
 
 from __future__ import annotations
@@ -74,6 +78,7 @@ def register(broker: Any, logger: Any) -> None:
                 _req_int(data, "tournament_id"),
                 _req_int(data, "algorithm"),
                 workspace_id=c.q1(data, "workspace_id", int),
+                viewer=c.optional_actor(data),
             )
 
         return await c.envelope(logger, "get_analytics", op, session_factory=sf)
@@ -85,7 +90,7 @@ def register(broker: Any, logger: Any) -> None:
 
         return await c.envelope(logger, "get_streaks", op, session_factory=sf)
 
-    # ── ML reads (require analytics.read) ──────────────────────────────
+    # ── ML reads (require analytics.read; the flags analytics.update) ──
 
     @broker.subscriber("rpc.analytics.performance")
     async def _performance(data: dict, msg: RabbitMessage) -> dict:
@@ -116,11 +121,13 @@ def register(broker: Any, logger: Any) -> None:
     @broker.subscriber("rpc.analytics.match_quality")
     async def _match_quality(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            c.require_permission(c.actor(data), "analytics", "read")
+            user = c.actor(data)
+            c.require_permission(user, "analytics", "read")
             rows = await flows_service.list_match_quality(
                 session,
                 _req_int(data, "tournament_id"),
                 algorithm_id=c.q1(data, "algorithm_id", int),
+                with_flags=user.has_permission("analytics", "update"),
             )
             return [MatchQualityRow.model_validate(r, from_attributes=True) for r in rows]
 
@@ -129,7 +136,7 @@ def register(broker: Any, logger: Any) -> None:
     @broker.subscriber("rpc.analytics.player_anomalies")
     async def _player_anomalies(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            c.require_permission(c.actor(data), "analytics", "read")
+            c.require_permission(c.actor(data), "analytics", "update")
             rows = await flows_service.list_player_anomalies(
                 session,
                 _req_int(data, "tournament_id"),
@@ -143,7 +150,7 @@ def register(broker: Any, logger: Any) -> None:
     @broker.subscriber("rpc.analytics.feedback_list")
     async def _feedback_list(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            c.require_permission(c.actor(data), "analytics", "read")
+            c.require_permission(c.actor(data), "analytics", "update")
             rows = await flows_service.list_feedback(session, _req_int(data, "tournament_id"))
             return [AnomalyFeedbackRow.model_validate(r, from_attributes=True) for r in rows]
 

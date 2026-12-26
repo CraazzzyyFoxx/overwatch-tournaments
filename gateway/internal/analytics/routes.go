@@ -15,15 +15,18 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 // ReadRoutes are the migrated read endpoints (typed RPC).
 //
 // Rating reads (/analytics algorithms, standings, streaks) are public
-// (AuthNone); ML + job reads require a global analytics.read permission
-// (AuthRequired here + has_permission in the handler).
+// (AuthNone). The tournament read is public but AuthOptional: the worker adds
+// the anomaly flags for those who may update the tournament's analytics, so its
+// body is per-viewer and must never get a respcache AuthedRead grant. ML + job
+// reads require a global analytics.read permission, the reads of the flags a
+// global analytics.update (AuthRequired here + has_permission in the handler).
 var ReadRoutes = []edge.RouteSpec{
 	// rating reads (public)
 	{Method: "GET", Pattern: "/api/v1/analytics/algorithms", Queue: "rpc.analytics.list_algorithms", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/analytics/algorithms/{id}", Queue: "rpc.analytics.get_algorithm", IDParam: "id", Auth: edge.AuthNone},
-	{Method: "GET", Pattern: "/api/v1/analytics", Queue: "rpc.analytics.get_analytics", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/analytics", Queue: "rpc.analytics.get_analytics", AllQuery: true, NoWorkspaceFill: true, Auth: edge.AuthOptional},
 	{Method: "GET", Pattern: "/api/v1/analytics/streaks", Queue: "rpc.analytics.get_streaks", AllQuery: true, Auth: edge.AuthNone},
-	// ML reads (require analytics.read)
+	// ML reads (require analytics.read; player-anomalies* analytics.update)
 	{Method: "GET", Pattern: "/api/v1/analytics/performance", Queue: "rpc.analytics.performance", AllQuery: true, Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/analytics/standings/distribution", Queue: "rpc.analytics.standings", AllQuery: true, Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/analytics/match-quality", Queue: "rpc.analytics.match_quality", AllQuery: true, Auth: edge.AuthRequired},
