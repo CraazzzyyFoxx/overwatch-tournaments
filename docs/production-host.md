@@ -25,7 +25,7 @@ Where the numbers come from:
 - **Disk.** One release's image set is ~9 GB unpacked, and earlier releases stay on disk for
   rollback until the daily [`disk-cleanup.md`](./disk-cleanup.md) job removes them.
   Container logs are capped at 150 MB each. On top of that: the Postgres data, up to 2 GB
-  of WAL (`max_wal_size`), and the nightly dump staged in `ops/backup/tmp` before upload.
+  of WAL (`max_wal_size`), and the dump staged in `ops/backup/tmp` before upload.
 - **SSD.** The bundled Postgres is tuned for it (`random_page_cost=1.1`,
   `effective_io_concurrency=200`).
 - **x86_64 only.** CI builds `linux/amd64` images

@@ -79,10 +79,14 @@ docker run --rm -v "${REPO_DIR}/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" "${NG
 # project ships is additive, so old code tolerates the new schema, while new
 # code cannot tolerate the old one.
 #
+# Under the lock ops/backup/backup.sh holds: an ALTER TABLE queues behind a
+# running pg_dump, and every read queues behind the ALTER.
+#
 # `-T` and `</dev/null`: `run` attaches the container to this script's stdin
 # otherwise, and when the script itself arrives on stdin the container swallows
 # the rest of it.
-docker compose -f "${COMPOSE_FILE}" run --rm --no-deps -T app-svc alembic upgrade head </dev/null
+flock -w 900 /run/lock/owt-db.lock \
+    docker compose -f "${COMPOSE_FILE}" run --rm --no-deps -T app-svc alembic upgrade head </dev/null
 
 # Statements prepared before the migration would fail on a retyped column until
 # their pgBouncer backend is recycled: RECONNECT the bundled pooler (`db`

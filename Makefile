@@ -217,8 +217,9 @@ maint-off:
 migrate:
 	$(COMPOSE) exec app-svc alembic upgrade head
 
+# Under the lock ops/backup/backup.sh holds: an ALTER TABLE queues behind a running pg_dump, and every read behind it.
 prod-migrate:
-	$(PROD_COMPOSE) run --rm --no-deps app-svc alembic upgrade head
+	flock -w 900 /run/lock/owt-db.lock $(PROD_COMPOSE) run --rm --no-deps app-svc alembic upgrade head
 	@$(MAKE) --no-print-directory prod-pgbouncer-reconnect
 
 # The services keep prepared statements behind pgBouncer, and so do the backends
@@ -372,7 +373,7 @@ backup-run:
 	ENVFILE=$(BACKUP_ENV) ops/backup/backup.sh
 
 backup-ls:
-	@bash -c 'set -a; . $(BACKUP_ENV); set +a; docker run --rm --env-file $(BACKUP_ENV) rclone/rclone lsf "tw:$$BUCKET/pg/" -R'
+	@bash -c 'set -a; . $(BACKUP_ENV); set +a; docker run --rm --env-file $(BACKUP_ENV) rclone/rclone lsf "tw:$$BUCKET" -R --files-only --include "/pg*/**"'
 
 backup-restore-local:
 	ENVFILE=$(BACKUP_ENV) DUMP=$(DUMP) ops/backup/restore-local.sh
