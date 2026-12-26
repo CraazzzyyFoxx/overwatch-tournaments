@@ -199,7 +199,9 @@ async def stop_worker() -> None:
 async def close_resources() -> None:
     # Only once broker.stop() has let the in-flight handlers finish: they use these.
     # A release starts the new copy beside this one, so this one cached entries after that copy's flush.
-    await _flush_read_caches()
-    await clients.s3_client.close()
-    # Process-global redis client behind the quota gate (see configure_quota).
-    await close_quota()
+    try:
+        await _flush_read_caches()
+    finally:
+        await clients.s3_client.close()
+        # Process-global redis client behind the quota gate (see configure_quota).
+        await close_quota()

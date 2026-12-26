@@ -14,6 +14,23 @@ from faststream.rabbit import Channel, RabbitBroker
 GRACEFUL_TIMEOUT_SECONDS = 20
 
 
+class _DrainingBroker(RabbitBroker):
+    """Stops taking messages before it waits for the running handlers.
+
+    FastStream waits first and cancels its consumers after, dropping without an ack whatever RabbitMQ delivers
+    meanwhile. Those messages come back only once the channel closes: during a release one slow handler of the old
+    copy held every other request of that queue for as long as it ran, although the new copy was idle.
+    """
+
+    async def stop(self, *exc_info: Any) -> None:
+        for subscriber in self.subscribers:
+            queue, tag = subscriber._queue_obj, subscriber._consumer_tag
+            if queue is not None and tag is not None and not queue.channel.is_closed:
+                await queue.cancel(tag)
+                subscriber._consumer_tag = None  # what FastStream's own stop() would cancel again
+        await super().stop(*exc_info)
+
+
 def make_rabbit_broker(
     url: str,
     *,
@@ -59,7 +76,7 @@ def make_rabbit_broker(
         kwargs.setdefault("default_channel", Channel(prefetch_count=prefetch_count))
         configure_rpc_concurrency(prefetch_count)
     kwargs.setdefault("graceful_timeout", GRACEFUL_TIMEOUT_SECONDS)
-    return RabbitBroker(url, logger=logger, log_level=log_level, middlewares=middlewares, **kwargs)
+    return _DrainingBroker(url, logger=logger, log_level=log_level, middlewares=middlewares, **kwargs)
 
 
 # ── Process-global worker broker registry ──────────────────────────────────

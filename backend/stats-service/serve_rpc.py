@@ -116,5 +116,7 @@ async def stop_rpc() -> None:
 @app.after_shutdown
 async def close_rpc_resources() -> None:
     # A release starts the new copy beside this one, so this one cached entries after that copy's flush.
-    await _flush_read_caches()
-    await close_clients()
+    try:
+        await _flush_read_caches()
+    finally:
+        await close_clients()
