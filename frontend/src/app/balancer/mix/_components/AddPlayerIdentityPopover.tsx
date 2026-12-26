@@ -13,6 +13,7 @@ import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { SocialIcon } from "@/components/social/SocialIcon";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { displaySocialHandle, getSocialProviderConfig } from "@/lib/social/providers";
 import { cn } from "@/lib/utils";
 import { workspacePlayerKeys, workspacePlayerService } from "@/services/workspace-player.service";
@@ -38,6 +39,7 @@ export function AddPlayerIdentityPopover({
 }>) {
   const t = useTranslations("mixes.identity");
   const tCommon = useTranslations("common");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const [handle, setHandle] = useState("");
   const [addError, setAddError] = useState<string | null>(null);
@@ -59,7 +61,8 @@ export function AddPlayerIdentityPopover({
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(input.workspaceId) });
       input.onAdded?.(member.member_id);
     },
-    onError: (error) => notify.apiError(error)
+    onError: (error) => setAddError(describeError(error).message),
+    meta: { suppressErrorToast: true }
   });
 
   const submitIdentity = () => {
@@ -125,6 +128,7 @@ export function AddPlayerIdentityPopover({
             </Button>
           </div>
           <p
+            role={addError ? "alert" : undefined}
             className={cn(
               "text-label",
               addError ? "text-rose-200" : "text-[color:var(--aqt-fg-dim)]"

@@ -84,7 +84,9 @@ export function useRegistrationMutations({
       onCreated();
       notify.success(t("created"));
       revalidateRegistrations();
-    }
+    },
+    // `RegistrationSchemaForm` shows a refusal: on the field it names, or by its own toast.
+    meta: { suppressErrorToast: true }
   });
 
   const updateMutation = useMutation({
@@ -99,7 +101,8 @@ export function useRegistrationMutations({
       onUpdated();
       notify.success(t("updated"));
       revalidateRegistrations();
-    }
+    },
+    meta: { suppressErrorToast: true }
   });
 
   const approveMutation = useMutation({
@@ -109,7 +112,8 @@ export function useRegistrationMutations({
       patchRegistrationInCache(updated);
       notify.success(t("approved"));
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.approve") }
   });
 
   const rejectMutation = useMutation({
@@ -118,7 +122,8 @@ export function useRegistrationMutations({
       patchRegistrationInCache(updated);
       notify.success(t("rejected"));
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.reject") }
   });
 
   const withdrawMutation = useMutation({
@@ -128,7 +133,8 @@ export function useRegistrationMutations({
       patchRegistrationInCache(updated);
       notify.success(t("withdrawn"));
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.withdraw") }
   });
 
   const restoreMutation = useMutation({
@@ -138,7 +144,8 @@ export function useRegistrationMutations({
       patchRegistrationInCache(updated);
       notify.success(t("restored"));
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.restore") }
   });
 
   const deleteMutation = useMutation({
@@ -148,7 +155,8 @@ export function useRegistrationMutations({
       onDeleted();
       notify.success(t("deleted"));
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.delete"), retrySafe: true }
   });
 
   const bulkApproveMutation = useMutation({
@@ -171,12 +179,17 @@ export function useRegistrationMutations({
                 revalidateRegistrations();
                 notify.success(t("approvalUndone"));
               })
-              .catch((error: unknown) => notify.apiError(error));
+              .catch((error: unknown) => {
+                // One request per player: some are back to pending already.
+                revalidateRegistrations();
+                notify.apiError(error, { title: t("failed.undoApprove") });
+              });
           }
         }
       });
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.bulkApprove") }
   });
 
   const balancerInclusionMutation = useMutation({
@@ -193,7 +206,8 @@ export function useRegistrationMutations({
       patchRegistrationInCache(updated);
       notify.success(t("balancerUpdated"));
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.balancer") }
   });
 
   const checkInMutation = useMutation({
@@ -203,6 +217,10 @@ export function useRegistrationMutations({
       patchRegistrationInCache(updated);
       notify.success(variables.checkedIn ? t("checkedIn") : t("checkInRemoved"));
       revalidateRegistrations();
+    },
+    meta: {
+      errorTitle: ({ checkedIn }: { checkedIn: boolean }) => t(checkedIn ? "failed.checkIn" : "failed.checkInRemove"),
+      retrySafe: true
     }
   });
 
@@ -229,12 +247,13 @@ export function useRegistrationMutations({
                 revalidateRegistrations();
                 notify.success(t("balancerUndone"));
               })
-              .catch((error: unknown) => notify.apiError(error));
+              .catch((error: unknown) => notify.apiError(error, { title: t("failed.undoBalancer") }));
           }
         }
       });
       revalidateRegistrations();
-    }
+    },
+    meta: { errorTitle: t("failed.bulkAdd") }
   });
 
   return {

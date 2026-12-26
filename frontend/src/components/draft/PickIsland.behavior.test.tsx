@@ -356,7 +356,7 @@ describe("captain", () => {
     expect(body.querySelector("[aria-live='polite']")?.textContent).toBe('pickSuccess:{"player":"Ana"}');
   });
 
-  it("toasts an api error instead of closing the card", async () => {
+  it("reads a refused pick out and keeps the card open; the toast is the mutation's", async () => {
     const { mutations: m, onPicked } = await open({
       gating: CAPTAIN_ON_TURN,
       actingTeamId: 1,
@@ -367,7 +367,8 @@ describe("captain", () => {
     const error = new Error("stale");
     await act(async () => m.makePick.mutate.mock.calls[0][1].onError(error));
 
-    expect(notifyApiError).toHaveBeenCalledWith(error);
+    expect(document.body.querySelector("[aria-live='polite']")?.textContent).toBe("stale");
+    expect(notifyApiError).not.toHaveBeenCalled();
     expect(onPicked).not.toHaveBeenCalled();
   });
 
@@ -535,8 +536,11 @@ describe("career stats", () => {
     getDraftCard.mockRejectedValue(new Error("boom"));
     const { body } = await open({ subject: player({ user_id: 42 }) });
 
-    expect(body.innerHTML).toContain("profile.stats.error");
-    expect(body.innerHTML).toContain("profile.stats.retry");
+    const note = [...body.querySelectorAll("[role='alert']")].find((node) =>
+      node.textContent?.includes("profile.stats.error")
+    );
+    await click(note!.querySelector("button")!);
+    expect(getDraftCard).toHaveBeenCalledTimes(2);
   });
 });
 

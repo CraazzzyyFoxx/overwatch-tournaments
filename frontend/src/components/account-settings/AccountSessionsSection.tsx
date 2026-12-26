@@ -155,7 +155,6 @@ export default function AccountSessionsSection() {
   const hasOthers = active.some((session) => !session.is_current);
   const ended = sessions.filter((session) => session.status !== "active");
 
-  // Revoke failures surface through the global MutationCache toast.
   const handleRevoke = (sessionId: string) => {
     revoke.mutate(sessionId, {
       onSuccess: () => notify.success(t("revokedToast"), { description: t("revokedToastDesc") })

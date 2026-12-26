@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
@@ -30,7 +31,10 @@ vi.mock("@/hooks/useCatalogEntities", () => ({
   })
 }));
 vi.mock("@/hooks/useDisciplineMetadata", () => ({ useDisciplineMetadata: () => ({ data: null }) }));
-vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { apiError: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
+}));
 
 const round = { stage_id: 3, round: 1, third_place: false, best_of: 1 };
 const pool = (ids: number[], picked = false): PickBanEntry[] =>
@@ -156,7 +160,10 @@ let client: QueryClient;
 async function open() {
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
-  client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
   const render = (open: boolean) =>
     root.render(
       <QueryClientProvider client={client}>
@@ -231,10 +238,19 @@ it("plays both captains on the room board, rewinds and restarts without writing 
   expect([inFooter("Oasis"), inFooter("Pick Oasis")]).toEqual([false, true]);
   preview.mockRejectedValueOnce(refused);
   await click("Pick Oasis");
-  await until(() => expect(notify.apiError).toHaveBeenCalledWith(refused, expect.anything()));
+  await until(() =>
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(refused, expect.objectContaining({ title: "Action failed" }))
+  );
   expect(button("Undo move").disabled).toBe(true);
   await click("Pick Oasis");
   await until(() => expect(document.querySelector('input[type="search"]')).not.toBeNull());
+  preview.mockRejectedValueOnce(refused);
+  await click("Undo move");
+  await until(() => expect(notify.apiError).toHaveBeenCalledTimes(2));
+  expect(notify.apiError).toHaveBeenLastCalledWith(refused, { title: "Couldn’t apply that move" });
+  // "Refresh data" on such a toast must not start the trial over.
+  await act(async () => client.invalidateQueries());
+  expect(last()).toHaveLength(1);
   const search = document.querySelector<HTMLInputElement>('input[type="search"]')!;
   await act(async () => {
     search.focus();

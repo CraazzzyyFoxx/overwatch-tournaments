@@ -233,7 +233,7 @@ export function useBalancerMutations({
       notify.success(t("toasts.registrationUpdated"));
     },
     // The roles may be saved and only the move into the pool refused.
-    onError: invalidateRegistrations,
+    onError: () => void invalidateRegistrations(),
     meta: { errorTitle: t("failed.player") }
   });
 
@@ -329,7 +329,7 @@ export function useBalancerMutations({
       notify.success(t("toasts.bulkStatusUpdated", { count: result.updated }));
     },
     // One request per player: some may have gone through.
-    onError: invalidateRegistrations,
+    onError: () => void invalidateRegistrations(),
     meta: { errorTitle: t("failed.bulkStatus"), retrySafe: true }
   });
 

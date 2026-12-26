@@ -26,7 +26,7 @@ import {
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useFilePicker } from "@/components/ui/file-button";
 import { Progress } from "@/components/ui/progress";
 import { Switch } from "@/components/ui/switch";
@@ -224,7 +224,8 @@ export function PresetRunPanel({
       </p>
       {jobStatus === "failed" ? (
         <Alert tone="danger">
-          <AlertDescription>{jobMessage ?? t("job.failed")}</AlertDescription>
+          <AlertTitle>{t("job.failed")}</AlertTitle>
+          {jobMessage ? <AlertDescription>{jobMessage}</AlertDescription> : null}
         </Alert>
       ) : null}
     </>

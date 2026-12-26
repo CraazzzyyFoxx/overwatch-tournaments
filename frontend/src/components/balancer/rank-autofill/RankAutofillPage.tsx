@@ -15,6 +15,7 @@ import {
   setStageOwValue
 } from "./rank-autofill-stages";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Checkbox } from "@craazzzyyfoxx/admin-kit/ui/checkbox";
@@ -107,15 +108,12 @@ export default function RankAutofillPage({
   }
 
   const applyMutation = useMutation({
-    mutationFn: () => {
-      if (!tournamentId || registrationNodeId === null) {
-        throw new Error(t("rankAutofill.noTournamentTitle"));
-      }
-      return balancerAdminService.applyRegistrationRankAutofill(tournamentId, registrationNodeId, {
+    // Offered only for the players a preview listed, and a preview needs both ids.
+    mutationFn: () =>
+      balancerAdminService.applyRegistrationRankAutofill(tournamentId as number, registrationNodeId as number, {
         ...previewRequest,
         registration_ids: Array.from(selectedIds)
-      });
-    },
+      }),
     onSuccess: async (result) => {
       await queryClient.invalidateQueries({
         queryKey: balancerQueryKeys.registrations(tournamentId, registrationNodeId)
@@ -133,7 +131,7 @@ export default function RankAutofillPage({
             : "")
       });
     },
-    onError: (error: unknown) => notify.apiError(error, { title: t("rankAutofill.errorTitle") })
+    meta: { errorTitle: t("rankAutofill.errorTitle") }
   });
 
   const handleToggleStage = (source: Parameters<typeof setStageEnabled>[1], enabled: boolean) =>
@@ -344,14 +342,11 @@ export default function RankAutofillPage({
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto">
             {previewQuery.isError ? (
-              <Alert tone="danger">
-                <AlertTitle>{t("rankAutofill.previewErrorTitle")}</AlertTitle>
-                <AlertDescription>
-                  {previewQuery.error instanceof Error
-                    ? previewQuery.error.message
-                    : t("rankAutofill.previewErrorGeneric")}
-                </AlertDescription>
-              </Alert>
+              <LoadErrorNote
+                title={t("rankAutofill.previewErrorTitle")}
+                error={previewQuery.error}
+                onRetry={() => void previewQuery.refetch()}
+              />
             ) : (
               <RankAutofillPreviewTables
                 discipline={tournamentQuery.data?.discipline}

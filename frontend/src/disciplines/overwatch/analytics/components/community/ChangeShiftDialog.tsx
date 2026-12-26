@@ -39,7 +39,7 @@ function ShiftForm({ player, onSaved }: Readonly<{ player: PlayerAnalytics; onSa
       await queryClient.invalidateQueries({ queryKey: analyticsQueryKeys.all() });
       onSaved();
     } catch (error) {
-      notify.apiError(error);
+      notify.apiError(error, { title: t("analytics.standings.shiftFailed") });
     } finally {
       setSaving(false);
     }

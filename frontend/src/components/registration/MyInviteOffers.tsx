@@ -10,10 +10,10 @@ import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
+import { useTeamFailureToast } from "@/hooks/useTeamFailure";
 import { useViewerRegistrationNode } from "@/hooks/useViewerRegistrationNode";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsRoles } from "@/lib/roster/ontology";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import registrationTeamService from "@/services/registration-team.service";
 import type { RegistrationTeamInviteOffer } from "@/types/registration-team.types";
@@ -29,7 +29,9 @@ import type { Tournament } from "@/types/tournament.types";
 export default function MyInviteOffers({ tournament }: Readonly<{ tournament: Tournament }>) {
   const format = useFormatter();
   const t = useTranslations("registrationTeams");
-  const tErrors = useTranslations("registrationTeams.errors");
+  // The list is a snapshot: the server can still refuse with `player_not_free` if another captain recruited the viewer
+  // meanwhile, so every failure is said.
+  const failure = useTeamFailureToast();
   // The owner game's role names, the same vocabulary the roster panel and the public tab use,
   // so one tournament never shows two spellings of a slot.
   const metadata = useDisciplineMetadata(tournament.workspace_id, tournament.discipline);
@@ -69,12 +71,6 @@ export default function MyInviteOffers({ tournament }: Readonly<{ tournament: To
         queryKey: tournamentQueryKeys.registration(tournament.workspace_id, tournament.id),
       }),
     ]);
-
-  /** The list is a snapshot: the server can still refuse with `player_not_free`
-   *  if another captain recruited the viewer meanwhile, so failures must surface
-   *  through the code→i18n map rather than be swallowed. */
-  const failure = (title: string) => (err: unknown) =>
-    notify.error(title, { description: translateRegistrationTeamError(tErrors, err) });
 
   const acceptMutation = useMutation({
     // No registration body: an invitee who is already registered is a free agent

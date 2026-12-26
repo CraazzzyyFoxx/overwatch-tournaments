@@ -10,9 +10,9 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
+import { useTeamFailureText, useTeamFailureToast } from "@/hooks/useTeamFailure";
 import { ApiError } from "@/lib/api/error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { showsRoles } from "@/lib/roster/ontology";
 import { isRoleSlot } from "@/lib/roster/shape";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -63,7 +63,8 @@ export default function InviteAcceptWizard({
   onClose,
 }: Readonly<InviteAcceptWizardProps>) {
   const t = useTranslations("registrationTeams");
-  const tErrors = useTranslations("registrationTeams.errors");
+  const failureText = useTeamFailureText();
+  const failure = useTeamFailureToast();
   const { user: authUser } = useAuthProfile();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
@@ -104,21 +105,20 @@ export default function InviteAcceptWizard({
     // produce the field-less kind.
     onError: (err: unknown) => {
       if (err instanceof ApiError && err.details.some((detail) => detail.field)) return;
-      setError(translateRegistrationTeamError(tErrors, err));
+      setError(failureText(err));
     },
   });
 
   const declineMutation = useMutation({
     mutationFn: () => registrationTeamService.decline(reference),
-    // `onError` words it from the team table.
+    // `onError` says it.
     meta: { suppressErrorToast: true },
     onSuccess: async () => {
       notify.success(t("accept.declineSuccess"));
       await invalidate();
       onClose();
     },
-    onError: (err: unknown) =>
-      notify.error(t("accept.declineFailed"), { description: translateRegistrationTeamError(tErrors, err) }),
+    onError: failure(t("accept.declineFailed")),
   });
 
   // `flex` has no matrix row, and a role-less roster asks no role question at all,

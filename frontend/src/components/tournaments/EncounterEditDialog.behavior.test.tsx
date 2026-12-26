@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // Real copy: these assertions are about the label an admin reads in the status
 // field, so an empty message set would only verify missing-message fallbacks.
 import messages from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
 import { utcToZonedInput, zonedInputToUtc } from "@/lib/workspace/timezone";
 import { EncounterEditDialog } from "@/components/tournaments/EncounterEditDialog";
 import type { CaptainReport, Encounter, EncounterTeam } from "@/types/encounter.types";
@@ -35,7 +38,8 @@ vi.mock("@/services/captain.service", () => ({
 }));
 
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
+  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
 }));
 
 /** The two live seats, slot 1 Alpha and slot 2 Bravo, standing `one` – `two`. */
@@ -96,7 +100,10 @@ async function flush() {
 async function mount(node: ReactNode) {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
   await act(async () => {
     createRoot(container).render(
       <NextIntlClientProvider locale="en" messages={messages}>
@@ -239,6 +246,25 @@ describe("EncounterEditDialog result", () => {
         { encounter_team_id: 2, score: 1 }
       ]
     });
+  });
+
+  it("says a refused write in the dialog, over its own button, and nowhere else", async () => {
+    getReports.mockResolvedValue({ reports: [report()], form: undefined });
+    setEncounterResult.mockRejectedValue(new ApiError(409, [{ code: "stale_state", msg: "The match has moved on" }]));
+    updateEncounter.mockRejectedValue(new ApiError(400, [{ code: "error", msg: "Best of is locked" }]));
+    await mount(<EncounterEditDialog open onOpenChange={() => {}} encounter={encounter()} />);
+
+    await typeReason("log review");
+    await click(findButton(confirmLabel(2, 0)));
+    await clickSave();
+
+    const alerts = [...document.body.querySelectorAll('[role="alert"]')].map((alert) => alert.textContent);
+    expect(alerts).toEqual([
+      `${messages.matchEdit.confirmErrorMessage}The match has moved on`,
+      `${messages.matchEdit.saveErrorMessage}Best of is locked`
+    ]);
+    expect(notify.apiError).not.toHaveBeenCalled();
+    expect(notify.error).not.toHaveBeenCalled();
   });
 
   it("will not confirm without a reason: the server refuses one", async () => {

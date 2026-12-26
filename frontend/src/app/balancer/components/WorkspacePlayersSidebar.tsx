@@ -33,6 +33,7 @@ import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useDivisionGrid } from "@/hooks/useCurrentWorkspace";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { registrationRoles, roleTint, type RoleOntology } from "@/lib/roster/ontology";
 import { displaySocialHandle, getSocialProviderConfig } from "@/lib/social/providers";
 import { cn } from "@/lib/utils";
@@ -173,6 +174,7 @@ export function WorkspacePlayersSidebar({
 }: Readonly<WorkspacePlayersSidebarProps>) {
   const t = useTranslations("balancerTool.pool.roster");
   const tCommon = useTranslations("common");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const metadata = useDisciplineMetadata(workspaceId, discipline);
   const ontology = metadata.data ?? null;
@@ -206,7 +208,8 @@ export function WorkspacePlayersSidebar({
       notify.success(t("added", { handle: input.identity.handle }));
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(input.workspaceId) });
     },
-    onError: (error) => notify.apiError(error),
+    onError: (error) => setAddError(describeError(error).message),
+    meta: { suppressErrorToast: true },
   });
 
   /**
@@ -225,7 +228,7 @@ export function WorkspacePlayersSidebar({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(workspaceId) });
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: t("rankFailed"), retrySafe: true },
   });
 
   const pageData = membersQuery.data;
@@ -341,6 +344,7 @@ export function WorkspacePlayersSidebar({
                   </div>
                   <p
                     id={handleHintId}
+                    role={addError ? "alert" : undefined}
                     className={cn(
                       "text-label",
                       addError ? "text-rose-200" : "text-[color:var(--aqt-fg-dim)]",

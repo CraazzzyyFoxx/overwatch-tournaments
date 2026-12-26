@@ -61,7 +61,6 @@
     "next": "Next",
     "submit": "Submit",
     "loading": "Loading…",
-    "error": "Error",
     "retry": "Retry",
     "registered": "registered",
     "inTeams": "in teams",
@@ -499,7 +498,9 @@
     "sortDirection": "Sort direction: {current}. Switch to {next}.",
     "favorite": {
       "add": "Add to favorites",
-      "remove": "Remove from favorites"
+      "remove": "Remove from favorites",
+      "addFailed": "Could not add to favorites",
+      "removeFailed": "Could not remove from favorites"
     },
     "formationMode": {
       "balancer": "Balancer",
@@ -1277,7 +1278,8 @@
           "desc": "When they enter a tournament, start playing, stream or finish on the podium. Off by default."
         }
       },
-      "footnote": "A closed Discord inbox (or no server in common with the bot) stops delivery on its own — nothing is queued and nothing is retried."
+      "footnote": "A closed Discord inbox (or no server in common with the bot) stops delivery on its own — nothing is queued and nothing is retried.",
+      "saveFailed": "Could not save the notification settings"
     },
     "favorites": {
       "title": "Favorites",
@@ -1336,7 +1338,8 @@
         "label": "Teams in new mixes of this game"
       },
       "defaultsTitle": "Defaults for a new mix",
-      "defaultsDesc": "Copied into each new mix of this game; change them in the mix's header any time."
+      "defaultsDesc": "Copied into each new mix of this game; change them in the mix's header any time.",
+      "saveFailed": "Could not save your mix preferences"
     },
     "name": {
       "label": "Your name",
@@ -1362,7 +1365,9 @@
       "remove": "Remove",
       "unsupported": "Choose a PNG, JPEG, WebP or GIF image.",
       "tooLarge": "Choose an image under {mb} MB.",
-      "replace": "Replace"
+      "replace": "Replace",
+      "uploadFailed": "Could not change the avatar",
+      "removeFailed": "Could not remove the avatar"
     },
     "linked": {
       "title": "Linked accounts",
@@ -1390,7 +1395,11 @@
       "disconnectBody": "The account stays on your profile, unverified, until you connect it again. Only an administrator can remove it from your profile completely.",
       "connectableTitle": "Available to connect",
       "connect": "Connect",
-      "ingestHint": "To have {game} mix matches found automatically, install the game's match uploader and keep it running while you play."
+      "ingestHint": "To have {game} mix matches found automatically, install the game's match uploader and keep it running while you play.",
+      "primaryFailed": "Could not make the account primary",
+      "showFailed": "Could not show the account on your profile",
+      "hideFailed": "Could not hide the account from your profile",
+      "disconnectFailed": "Could not disconnect the account"
     },
     "sessionsVisibility": {
       "title": "Play sessions",
@@ -1414,7 +1423,8 @@
       "currentPassword": "Current password",
       "wrongPassword": "That password is not correct.",
       "reauthRequired": "Deleting an account needs a recent sign-in. Sign in again, then delete the account within 10 minutes.",
-      "signInAgain": "Sign in again"
+      "signInAgain": "Sign in again",
+      "failed": "Could not delete the account"
     },
     "sessions": {
       "activeTitle": "Active sessions",
@@ -1432,7 +1442,8 @@
       "historyTitle": "Ended sessions",
       "loadFailed": "Unable to load sessions",
       "revokedToast": "Session signed out",
-      "revokedToastDesc": "That device has been signed out."
+      "revokedToastDesc": "That device has been signed out.",
+      "revokeFailed": "Could not sign out the device"
     },
     "identity": {
       "title": "Name and avatar"
@@ -1442,7 +1453,8 @@
       "personal": "Personal"
     },
     "back": "All sections",
-    "publicProfile": "Public profile"
+    "publicProfile": "Public profile",
+    "privacyFailed": "Could not save the privacy setting"
   },
   "draft": {
     "loading": "Loading draft…",
@@ -1984,7 +1996,21 @@
       "checkInRemoved": "Check-in removed",
       "balancerUndone": "Balancer change undone",
       "bulkApproved": "{approved} approved, {skipped} skipped",
-      "bulkAdded": "{updated} added to balancer, {skipped} skipped"
+      "bulkAdded": "{updated} added to balancer, {skipped} skipped",
+      "failed": {
+        "approve": "Could not approve the registration",
+        "reject": "Could not reject the registration",
+        "withdraw": "Could not withdraw the registration",
+        "restore": "Could not restore the registration",
+        "delete": "Could not delete the registration",
+        "balancer": "Could not change the balancer status",
+        "checkIn": "Could not check the player in",
+        "checkInRemove": "Could not remove the check-in",
+        "bulkApprove": "Could not approve the registrations",
+        "undoApprove": "Could not undo the approval",
+        "bulkAdd": "Could not add the players to the balancer",
+        "undoBalancer": "Could not undo the balancer change"
+      }
     },
     "bulk": {
       "approve": "Approve {count}",
@@ -2087,7 +2113,6 @@
     "noMatches": "No players match the filters.",
     "previewNotLoaded": "Preview not loaded.",
     "previewErrorTitle": "Failed to load preview",
-    "previewErrorGeneric": "Request error",
     "selectedCount": "Selected players: {count}",
     "apply": "Apply to {count}",
     "noTournamentTitle": "Select a tournament",
@@ -2211,7 +2236,8 @@
       "editManualShift": "Edit manual shift",
       "save": "Save changes",
       "localPercentileTitle": "Local percentile {value} / n={n}",
-      "shiftBreakdownTooltip": "Context, not part of the forecast: balancer {balancer} · manual {manual}"
+      "shiftBreakdownTooltip": "Context, not part of the forecast: balancer {balancer} · manual {manual}",
+      "shiftFailed": "Could not save the manual shift"
     },
     "forecast": {
       "up": "Moving up",
@@ -2252,7 +2278,8 @@
       "noData": "No match-quality rows yet.",
       "confirm": "Confirm — true positive",
       "dismiss": "Dismiss — false positive",
-      "vs": "vs"
+      "vs": "vs",
+      "verdictFailed": "Could not save the verdict"
     },
     "anomalyReason": {
       "top_impact": "Among the strongest performers in their role",
@@ -2273,7 +2300,8 @@
       "lowered": "lowered",
       "loading": "Loading…",
       "unavailable": "No explanation available yet.",
-      "otherFeature": "Another stat"
+      "otherFeature": "Another stat",
+      "failed": "Could not load the explanation"
     },
     "features": {
       "final_blows_p10": "Final blows / 10 min",
@@ -2569,7 +2597,9 @@
         "running": "Running",
         "done": "Done",
         "failed": "Failed"
-      }
+      },
+      "trainingFailed": "Could not start the training",
+      "recalculationFailed": "Could not start the recalculation"
     },
     "meta": {
       "title": "Tournaments Analytics",
@@ -6534,12 +6564,12 @@
       "empty": "No sessions seen yet. The first will appear after the next games. The profile is checked about every two hours.",
       "noDay": "No games were seen on this day.",
       "failed": "Could not load sessions.",
-      "retry": "Try again",
       "refreshing": "Updating figures…",
       "fresh": "Last checked: {date}",
       "ownOnly": "Only you can see your sessions.",
       "everyone": "Everyone can see your sessions.",
-      "privacy": "Privacy settings"
+      "privacy": "Privacy settings",
+      "refreshFailed": "Could not refresh the sessions"
     },
     "profile": {
       "meta": {
@@ -7873,8 +7903,7 @@
       "answersHeading": "Registration answers",
       "stats": {
         "loading": "Loading statistics",
-        "error": "Could not load this player's statistics.",
-        "retry": "Try again"
+        "error": "Could not load this player's statistics."
       }
     },
     "openProfile": "Open {player}'s profile",
@@ -8267,6 +8296,21 @@
       "notStarted": "{seconds} s for every pick. The organizer starts the draft when everyone is ready.",
       "overtime": "Main time is up, the autopick is next.",
       "overtimeAutopick": "Main time is up, the autopick takes {player}."
+    },
+    "failed": {
+      "pick": "Could not make the pick",
+      "autopick": "Could not make the autopick",
+      "override": "Could not pick for the captain",
+      "extend": "Could not add time to the clock",
+      "role": "Could not add the role to the player",
+      "queue": "Could not save your list",
+      "lifecycle": {
+        "start": "Could not start the draft",
+        "pause": "Could not pause the draft",
+        "resume": "Could not resume the draft",
+        "cancel": "Could not cancel the draft",
+        "rollback": "Could not roll the pick back"
+      }
     }
   },
   "auth": {
@@ -9095,7 +9139,7 @@
       "namePlaceholder": "e.g. Open cup, no streams",
       "saveConfirm": "Save template",
       "savedToast": "Template saved",
-      "saveFailed": "Could not save the template"
+      "loadFailed": "Could not load the templates"
     },
     "page": {
       "admission": {
@@ -9646,8 +9690,7 @@
       "working": "Working…",
       "checkedIn": "Checked in",
       "accepted": "You accepted the invite",
-      "declined": "You declined the invite",
-      "failed": "Could not complete the action. Try again."
+      "declined": "You declined the invite"
     },
     "floatStack": {
       "label": "Important",
@@ -9878,7 +9921,11 @@
       "title": "Get Discord messages about favourite players?",
       "description": "We will tell you when they enter, play, stream or finish on the podium.",
       "action": "Turn on",
-      "enabled": "Messages about favourite players are on"
+      "enabled": "Messages about favourite players are on",
+      "enableFailed": "Could not turn on messages about favourite players"
+    },
+    "announcement": {
+      "dismissFailed": "Could not hide the announcement"
     }
   },
   "mixes": {
@@ -10641,7 +10688,9 @@
         "offRoleHint": "Players seated outside their first-choice role.",
         "offRoleForced": "{count} of them are forced: no split avoids those.",
         "offRoleFloorHint": "These people cannot be seated any more comfortably."
-      }
+      },
+      "imageCopied": "Image copied",
+      "imageCopyFailed": "Could not copy the image"
     },
     "matchHistory": {
       "title": "Match history",
@@ -10732,6 +10781,51 @@
         "argentina": "Argentina",
         "south_america": "South America"
       }
+    },
+    "failed": {
+      "roster": "Could not update the roster",
+      "player": "Could not update the player",
+      "tickAll": "Could not put everyone in play",
+      "hints": "Could not apply the hints",
+      "teamName": "Could not rename the team",
+      "rename": "Could not rename the mix",
+      "postToDiscord": "Could not send to Discord",
+      "transferHost": "Could not transfer the mix to the new host",
+      "addCoHost": "Could not add the co-host",
+      "removeCoHost": "Could not remove the co-host",
+      "swapSeats": "Could not swap the players",
+      "balance": "Could not build the teams",
+      "recordResult": "Could not record the result",
+      "startMatch": "Could not start the match",
+      "cancelMatch": "Could not cancel the match",
+      "captain": "Could not change the captain",
+      "undoMatch": "Could not undo the recorded match",
+      "nextMap": "Could not change the next map",
+      "lobbyCode": "Could not save the lobby code",
+      "botLobby": "Could not create the lobby through the bot",
+      "variant": "Could not switch the team option",
+      "lobbyCount": "Could not change the number of lobbies",
+      "close": "Could not close the mix",
+      "delete": "Could not delete the mix",
+      "ranks": "Could not save your ranks for the player",
+      "join": "Could not join the mix",
+      "leave": "Could not leave the mix",
+      "mySeat": "Could not save your roles",
+      "away": "Could not change your status in the mix",
+      "signupSettings": "Could not save the signup settings",
+      "banSettings": "Could not save the ban settings",
+      "draftSettings": "Could not save the draft settings",
+      "seedDraft": "Could not prepare the draft",
+      "splitPool": "Could not split the players into drafts",
+      "addDraftPlayer": "Could not add the player to the draft",
+      "postSignup": "Could not open signup in Discord",
+      "deletePost": "Could not remove the post from Discord",
+      "voiceSettings": "Could not save the voice channels",
+      "voiceMove": "Could not move the players to their voices",
+      "voiceReturn": "Could not return the players to the general voice",
+      "pauseBans": "Could not pause the bans",
+      "resumeBans": "Could not resume the bans",
+      "extendBans": "Could not add time to the bans"
     }
   },
   "quota": {
@@ -16151,7 +16245,6 @@
   "sheetsFeed": {
     "notifications": {
       "feedSaved": "Google Sheets feed saved",
-      "mappingInvalid": "Mapping is invalid",
       "syncComplete": "Google Sheets sync complete",
       "syncSummary": "{created} created, {updated} updated, {withdrawn} withdrawn, {skipped} skipped",
       "autoSuggestApplied": "Auto-suggest applied",
@@ -16160,10 +16253,11 @@
     "errors": {
       "selectTournament": "Select a tournament",
       "selectTournamentDescription": "Choose a tournament in the sidebar before configuring the Google Sheets feed.",
-      "reload": "Reload and try again.",
       "loadFailed": "Failed to load the Google Sheets feed",
       "sheetUrlRequired": "A sheet URL is required.",
-      "mappingSaveFailed": "Mapping could not be saved"
+      "syncFailed": "Could not sync the sheet",
+      "suggestFailed": "Could not suggest a mapping",
+      "previewFailed": "Could not load the preview"
     },
     "loading": {
       "mapping": "Loading mapping…"
@@ -16305,6 +16399,18 @@
       "total": "Total",
       "rowErrors": "{count, plural, one {# row error} other {# row errors}}",
       "rowPrefix": "Row {index}"
+    },
+    "issues": {
+      "unknown_target": "This field is no longer available",
+      "invalid_target": "This field is set up incorrectly",
+      "invalid_mode": "This mapping mode is not supported",
+      "unknown_parser": "This format is not supported",
+      "invalid_parser_for_target": "This format does not suit this field",
+      "missing_columns": "Choose at least one column",
+      "too_many_columns": "This field takes one column",
+      "unknown_column": "The sheet has no column “{column}”",
+      "missing_constant_value": "Enter the value",
+      "unknown_subrole": "The workspace has no such sub-role"
     }
   },
   "bracketEditor": {
@@ -16545,7 +16651,8 @@
         "empty": "No workspace players yet",
         "emptyHintEditor": "Add a player handle above to start the roster this workspace balances from.",
         "emptyHintViewer": "Players added to this workspace will appear here.",
-        "listLabel": "Workspace players"
+        "listLabel": "Workspace players",
+        "rankFailed": "Could not save the rank"
       },
       "sheet": {
         "eyebrow": "Player ranks",
@@ -16613,7 +16720,6 @@
         "running": "Balancing teams…",
         "completed": "Balance completed",
         "failed": "Balance failed",
-        "resultFetchFailed": "Failed to fetch balance result",
         "realtimeUnavailable": "Realtime updates unavailable",
         "realtimeForbidden": "You don't have access to live balancer updates for this tournament."
       },
@@ -16648,7 +16754,6 @@
         "noPlayers": "No players available to balance",
         "rolesLoading": "The game's roles are still loading; try the import again in a moment",
         "exportFailed": "Failed to export teams to the tournament",
-        "importFailed": "Failed to read the balance JSON",
         "poolLoadFailed": "Failed to load the player pool",
         "ratedDimensionUnknown": "The game's rated role dimension is not known yet"
       },
@@ -16773,7 +16878,6 @@
         "fullCopied": "Full image copied",
         "generating": "Generating images…",
         "failed": "Could not generate balance images.",
-        "failedToast": "Image export failed",
         "copyUnavailable": "Clipboard image copy unavailable",
         "image": "Image {index}",
         "imageCopied": "Image {index} copied",
@@ -16814,6 +16918,18 @@
         "missing": "Ready but not in the balance ({count}): {names}",
         "outside": "In the balance but not in the pool ({count}): {names}",
         "hint": "Run the balance again before exporting."
+      },
+      "failed": {
+        "player": "Could not save the player",
+        "include": "Could not move the player into the pool",
+        "exclude": "Could not remove the player from the pool",
+        "status": "Could not change the balancer status",
+        "bulkInclude": "Could not move the players into the pool",
+        "bulkExclude": "Could not remove the players from the pool",
+        "bulkStatus": "Could not change the balancer statuses",
+        "saveBalance": "Could not save the balance",
+        "settings": "Could not save the balancer settings",
+        "exportPlayers": "Could not export the players"
       }
     },
     "playerEdit": {

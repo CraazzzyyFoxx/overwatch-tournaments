@@ -65,21 +65,21 @@ export default function MyAccountSection() {
         : t("name.errors.chars");
   const nameError = refusal ?? (touched && changed ? issue : undefined);
 
-  // Avatar failures surface via the global MutationCache.onError toast (see
-  // providers.tsx), so these only need to refresh the profile on success.
   const avatarUpload = useMutation({
     mutationFn: (file: File) => meService.setAvatar(file),
     onSuccess: () => {
       void revalidateUser();
       fetchMe({ force: true });
-    }
+    },
+    meta: { errorTitle: t("avatar.uploadFailed") }
   });
   const avatarDelete = useMutation({
     mutationFn: () => meService.deleteAvatar(),
     onSuccess: () => {
       void revalidateUser();
       fetchMe({ force: true });
-    }
+    },
+    meta: { errorTitle: t("avatar.removeFailed"), retrySafe: true }
   });
   const rename = useMutation({
     mutationFn: (username: string) => meService.updateUsername(username),

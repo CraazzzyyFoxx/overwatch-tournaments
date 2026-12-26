@@ -1,22 +1,32 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { useDraftBoardQuery, useDraftPickOptionsQuery, useDraftRealtime } from "@/hooks/useDraftData";
+import { useDraftBoardQuery, useDraftMutations, useDraftPickOptionsQuery, useDraftRealtime } from "@/hooks/useDraftData";
+import en from "@/i18n/messages/en.json";
 import { draftChatRoom, roomChatQueryKey } from "@/lib/realtime/chat-rooms";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { useRealtimeStore } from "@/stores/realtime.store";
-import type { DraftBoard, DraftEventData } from "@/types/draft.types";
+import type { DraftBoard, DraftEventData, DraftLifecycleAction } from "@/types/draft.types";
 import type { RealtimeEventEnvelope } from "@/types/realtime.types";
 
 const getSessionBoard = vi.fn();
 const getPickOptions = vi.fn();
+const lifecycle = vi.fn();
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { apiError: vi.fn(), success: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
+}));
 vi.mock("@/services/draft.service", () => ({
   default: {
     getSessionBoard: (...args: unknown[]) => getSessionBoard(...args),
-    getPickOptions: (...args: unknown[]) => getPickOptions(...args)
+    getPickOptions: (...args: unknown[]) => getPickOptions(...args),
+    lifecycle: (...args: unknown[]) => lifecycle(...args)
   }
 }));
 
@@ -151,6 +161,39 @@ describe("useDraftRealtime topic", () => {
 
     expect(container.textContent).toBe("4");
     expect(subscribe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("useDraftMutations lifecycle", () => {
+  const NAMED: [DraftLifecycleAction, string][] = [
+    ["start", en.draftRedesign.failed.lifecycle.start],
+    ["pause", en.draftRedesign.failed.lifecycle.pause],
+    ["resume", en.draftRedesign.failed.lifecycle.resume],
+    ["rollback", en.draftRedesign.failed.lifecycle.rollback],
+    ["cancel", en.draftRedesign.failed.lifecycle.cancel]
+  ];
+
+  it.each(NAMED)("names a refused %s in its one toast", async (action, title) => {
+    const refusal = new Error("refused");
+    lifecycle.mockRejectedValue(refusal);
+    function Controls() {
+      const mutations = useDraftMutations(tournamentQueryKeys.draftSessionBoard(SESSION_ID));
+      return <button onClick={() => mutations.lifecycle.mutate({ sessionId: SESSION_ID, action })} />;
+    }
+    await act(async () =>
+      root.render(
+        <NextIntlClientProvider locale="en" messages={en}>
+          <QueryClientProvider client={new QueryClient({ mutationCache: new MutationCache(mutationFailures) })}>
+            <Controls />
+          </QueryClientProvider>
+        </NextIntlClientProvider>
+      )
+    );
+    act(() => container.querySelector("button")!.click());
+    await settle();
+
+    expect(notify.apiError).toHaveBeenCalledTimes(1);
+    expect(notify.apiError).toHaveBeenCalledWith(refusal, expect.objectContaining({ title }));
   });
 });
 

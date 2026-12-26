@@ -8,6 +8,7 @@
 //   3. Discard puts the source fields back to the saved feed and hides the bar;
 //   4. the roles targets are grouped, and the value maps speak, by the TOURNAMENT'S OWN roles — League's five
 //      positions, not a fixed tank/damage/support.
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -219,6 +220,39 @@ describe("Sheets feed › save bar", () => {
       95,
       expect.objectContaining({ source_url: "https://docs.google.com/spreadsheets/d/moved" })
     );
+  });
+});
+
+describe("Sheets feed › a refused save", () => {
+  it("says it in the save bar and on the field, in the reader's language, with no toast", async () => {
+    getTournamentSheet.mockResolvedValue(FEED);
+    upsertTournamentSheetWithValidation.mockResolvedValue({
+      ok: false,
+      status: 422,
+      error: {
+        message: "Invalid mapping configuration",
+        errors: [
+          {
+            target: "identity_battlenet",
+            column: "Tag",
+            code: "unknown_column",
+            message: "Column 'Tag' is not present in the sheet."
+          }
+        ]
+      }
+    });
+    await render();
+
+    await type(urlInput(), "https://docs.google.com/spreadsheets/d/moved");
+    await act(async () => {
+      button("Save changes")!.click();
+    });
+    await settle(2);
+
+    expect(saveBar()?.textContent).toContain(en.adminErrors.sheet_mapping_invalid);
+    expect(container.textContent).toContain(en.sheetsFeed.issues.unknown_column.replace("{column}", "Tag"));
+    expect(container.textContent).not.toContain("Invalid mapping configuration");
+    expect(notify.error).not.toHaveBeenCalled();
   });
 });
 

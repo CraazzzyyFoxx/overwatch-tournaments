@@ -179,6 +179,10 @@ export default function MLAdminToolbar({ tournamentId, workspaceId }: Readonly<M
           description: t("analytics.job.dispatchedDescription", { id: job.id })
         }
       );
+    },
+    meta: {
+      errorTitle: ({ kind }: JobMutationVariables) =>
+        t(kind === "train_ml" ? "analytics.job.trainingFailed" : "analytics.job.recalculationFailed")
     }
   });
 

@@ -47,7 +47,7 @@ describe("balancer export advisories", () => {
     callback.onSuccess({ savedBalance: {}, exportResult: result });
     if (hasAdvisories) {
       expect(notify.warning).toHaveBeenCalledWith("Teams exported to tournament", expect.objectContaining({
-        description: expect.stringContaining(advisories.join("\n")), duration: Infinity
+        description: expect.stringContaining(advisories.join("\n"))
       }));
       expect(notify.success).not.toHaveBeenCalled();
     } else {

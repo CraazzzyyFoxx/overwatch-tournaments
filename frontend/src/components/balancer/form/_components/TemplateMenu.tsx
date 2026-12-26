@@ -5,7 +5,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Save, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { EmptyNote, LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { FieldError } from "@/components/ui/field";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Dialog,
@@ -24,7 +25,7 @@ import {
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
-import { fieldErrorsFrom } from "@/lib/forms/form-errors";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import registrationFormTemplatesService from "@/services/registration-form-templates.service";
@@ -63,7 +64,7 @@ export function TemplateMenu({
   onLoad: (schema: FormSchema) => void;
 }>) {
   const t = useTranslations("registrationFormAdmin.templates");
-  const tErrors = useTranslations("forms.errors");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
 
   const [loadOpen, setLoadOpen] = useState(false);
@@ -89,7 +90,7 @@ export function TemplateMenu({
       setName("");
       notify.success(t("savedToast"));
     },
-    onError: (error) => notify.error(fieldErrorsFrom(error, tErrors).form ?? t("saveFailed"))
+    meta: { suppressErrorToast: true }
   });
 
   const templates = listQuery.data ?? [];
@@ -113,7 +114,13 @@ export function TemplateMenu({
             <Upload className="mr-2 size-3.5" aria-hidden />
             {t("load")}
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={dirty} onSelect={() => setSaveOpen(true)}>
+          <DropdownMenuItem
+            disabled={dirty}
+            onSelect={() => {
+              saveMutation.reset();
+              setSaveOpen(true);
+            }}
+          >
             <Save className="mr-2 size-3.5" aria-hidden />
             {t("saveAs")}
           </DropdownMenuItem>
@@ -134,6 +141,12 @@ export function TemplateMenu({
                 <Skeleton key={row} aria-hidden className="h-14 w-full rounded-lg" />
               ))}
             </div>
+          ) : listQuery.isError && !listQuery.data ? (
+            <LoadErrorNote
+              title={t("loadFailed")}
+              error={listQuery.error}
+              onRetry={() => void listQuery.refetch()}
+            />
           ) : templates.length === 0 ? (
             <EmptyNote title={t("emptyTitle")}>{t("emptyHint")}</EmptyNote>
           ) : (
@@ -190,8 +203,16 @@ export function TemplateMenu({
               id="registration-template-name"
               value={name}
               placeholder={t("namePlaceholder")}
-              onChange={(event) => setName(event.target.value)}
+              aria-invalid={saveMutation.isError || undefined}
+              aria-describedby={saveMutation.isError ? "registration-template-error" : undefined}
+              onChange={(event) => {
+                setName(event.target.value);
+                if (saveMutation.isError) saveMutation.reset();
+              }}
             />
+            {saveMutation.isError ? (
+              <FieldError id="registration-template-error">{describeError(saveMutation.error).message}</FieldError>
+            ) : null}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setSaveOpen(false)}>

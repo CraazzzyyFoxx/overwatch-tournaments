@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { isCheckInKind } from "@/components/notifications/notification-kinds";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
+import { useTeamFailureText } from "@/hooks/useTeamFailure";
 import { cn } from "@/lib/utils";
 import registrationTeamService from "@/services/registration-team.service";
 import registrationService from "@/services/registration.service";
@@ -32,7 +32,7 @@ interface NotificationActionsProps {
  */
 export function NotificationActions({ item, done, onResolved, className }: NotificationActionsProps) {
   const t = useTranslations("notifications.actions");
-  const tErrors = useTranslations("registrationTeams.errors");
+  const failureText = useTeamFailureText();
 
   const tournamentId = item.payload.tournament_id;
   const inviteId = item.payload.invite_id;
@@ -115,7 +115,7 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
       </div>
       {error ? (
         <p role="alert" className="text-caption text-[color:var(--aqt-rose-text)]">
-          {translateRegistrationTeamError(tErrors, error, t("failed"))}
+          {failureText(error)}
         </p>
       ) : null}
     </div>

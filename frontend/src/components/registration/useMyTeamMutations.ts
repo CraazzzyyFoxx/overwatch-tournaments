@@ -4,16 +4,15 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
+import { useTeamFailureToast } from "@/hooks/useTeamFailure";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import registrationTeamService from "@/services/registration-team.service";
 
 interface MyTeamRefresh {
   /** Re-reads every list one roster write can move. */
   invalidate: () => Promise<unknown>;
-  /** Reports a failed write under `title`, through the code→i18n map: the
-   *  server's `msg` is English and this is a public, Russian-first surface. Its
-   *  mutation suppresses the global toast, which would show that `msg`. */
+  /** Reports a failed write under `title` (`useTeamFailureToast`). Its mutation
+   *  suppresses the global toast, which would show the server's English `msg`. */
   failure: (title: string) => (err: unknown) => void;
 }
 
@@ -27,7 +26,7 @@ export function useMyTeamRefresh(
   registrationNodeId: number,
   teamId: number,
 ): MyTeamRefresh {
-  const tErrors = useTranslations("registrationTeams.errors");
+  const failure = useTeamFailureToast();
   const queryClient = useQueryClient();
 
   return {
@@ -51,8 +50,7 @@ export function useMyTeamRefresh(
           queryKey: tournamentQueryKeys.registrationFreeAgents(workspaceId, tournamentId, registrationNodeId),
         }),
       ]),
-    failure: (title) => (err) =>
-      notify.error(title, { description: translateRegistrationTeamError(tErrors, err) }),
+    failure,
   };
 }
 

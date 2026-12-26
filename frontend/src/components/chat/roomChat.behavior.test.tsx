@@ -5,13 +5,16 @@
 // reply + socket, or a catch-up read) must not double-print, a viewer the room
 // refuses must see no trace of the panel, and the three things the `viewer`
 // block decides — composer, muted notice, moderation — must follow it.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
 import { encounterChatRoom } from "@/lib/realtime/chat-rooms";
 import type { RealtimeEventEnvelope } from "@/types/realtime.types";
 
@@ -48,7 +51,8 @@ vi.mock("@/hooks/useAuthProfile", () => ({
   useAuthProfile: () => ({ status: "authenticated", user: { id: 42 } })
 }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
-  notify: { error: vi.fn(), apiError: vi.fn(), success: vi.fn(), info: vi.fn() }
+  notify: { error: vi.fn(), apiError: vi.fn(), success: vi.fn(), info: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
 }));
 
 const CHAT = en.chat;
@@ -114,7 +118,10 @@ async function settle(ticks = 3) {
 }
 
 async function render() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
@@ -282,6 +289,31 @@ describe("room chat", () => {
 
     expect(deleteMessage).toHaveBeenCalledWith(ROOM, 1);
     expect(document.body.textContent).not.toContain("ready?");
+  });
+
+  it.each([
+    ["the throttle", new ApiError(429, [{ msg: "slow down", code: "rate_limited" }]), CHAT.throttled],
+    ["a mute mid-compose", new ApiError(403, [{ msg: "muted", code: "chat_muted" }]), CHAT.sendMuted],
+    ["any other refusal", new ApiError(500, [{ msg: "boom", code: "error" }]), null]
+  ])("says %s once and keeps the draft", async (_name, error, reason) => {
+    getEnvelope.mockResolvedValue(envelope());
+    postMessage.mockRejectedValue(error);
+    await render();
+
+    const input = document.body.querySelector<HTMLTextAreaElement>("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(input, "gl hf");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      input.form?.requestSubmit();
+    });
+    await settle();
+
+    expect(postMessage).toHaveBeenCalledWith(ROOM, "gl hf");
+    expect(vi.mocked(notify.error).mock.calls).toEqual(reason ? [[CHAT.sendFailed, { description: reason }]] : []);
+    expect(vi.mocked(notify.apiError).mock.calls).toEqual(reason ? [] : [[error, { title: CHAT.sendFailed }]]);
+    expect(input.value).toBe("gl hf");
   });
 });
 

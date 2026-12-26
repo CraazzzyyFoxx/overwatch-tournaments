@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import messages from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
 import { ScrimCreateDialog } from "./ScrimCreateDialog";
 
-const { lookup } = vi.hoisted(() => ({ lookup: vi.fn().mockResolvedValue([]) }));
+const { lookup, createRoom } = vi.hoisted(() => ({ lookup: vi.fn().mockResolvedValue([]), createRoom: vi.fn() }));
+vi.mock("@/services/scrim.service", () => ({ default: { createRoom } }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/services/tournament.service", () => ({ default: { lookup } }));
 
@@ -104,6 +108,62 @@ it("starts all-mode creation without a local fallback and scopes lookup only aft
     expect(lookup).toHaveBeenCalledWith(4);
     expect(lookup).not.toHaveBeenCalledWith(3);
   } finally {
+    await act(async () => root.unmount());
+    client.clear();
+    container.remove();
+  }
+});
+
+it("says a refused creation in the dialog, once, with the server's own reason", async () => {
+  const apiError = vi.spyOn(notify, "apiError");
+  lookup.mockResolvedValueOnce([{ id: 9, name: "Autumn Cup" }]);
+  createRoom.mockRejectedValue(new ApiError(409, [{ code: "error", msg: "You already have 3 open rooms" }]));
+  const container = document.createElement("div");
+  document.body.appendChild(container);
+  const root = createRoot(container);
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
+  const settle = () =>
+    act(async () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(resolve, 0);
+      await promise;
+    });
+  const byText = (selector: string, text: string) =>
+    [...document.body.querySelectorAll<HTMLElement>(selector)].find((element) => element.textContent?.trim() === text);
+  try {
+    await act(async () => {
+      root.render(
+        <NextIntlClientProvider locale="en" messages={messages} timeZone="UTC">
+          <QueryClientProvider client={client}>
+            <ScrimCreateDialog workspaceId={4} workspaces={[{ id: 4, name: "Overwatch club" }]} />
+          </QueryClientProvider>
+        </NextIntlClientProvider>
+      );
+    });
+    await settle();
+    await press(container.querySelector("button"));
+    await settle();
+    for (const input of document.body.querySelectorAll<HTMLInputElement>('input[maxlength="120"]')) {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Name");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await press(document.body.querySelector('button[role="combobox"][id$="-tournament"]'));
+    await press(byText('[role="option"]', "Autumn Cup"));
+    await press(byText("button", messages.scrims.create.submit));
+    await settle();
+
+    expect(createRoom).toHaveBeenCalledTimes(1);
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toBe(
+      `${messages.scrims.create.failed}You already have 3 open rooms`
+    );
+    expect(apiError).not.toHaveBeenCalled();
+  } finally {
+    apiError.mockRestore();
     await act(async () => root.unmount());
     client.clear();
     container.remove();

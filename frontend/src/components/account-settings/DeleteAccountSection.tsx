@@ -69,7 +69,7 @@ export default function DeleteAccountSection() {
         return;
       }
       setDialogOpen(false);
-      notify.apiError(error);
+      notify.apiError(error, { title: t("failed") });
     }
   });
 

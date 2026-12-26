@@ -169,7 +169,6 @@ export function BalanceImageExportDialog({
 
         if (!cancelled) {
           setError(t("failed"));
-          notify.error(t("failedToast"));
         }
       } finally {
         if (!cancelled) {

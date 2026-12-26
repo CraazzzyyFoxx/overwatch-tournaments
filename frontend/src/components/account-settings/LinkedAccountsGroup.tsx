@@ -98,14 +98,18 @@ export function LinkedAccountsGroup() {
     queryClient.setQueryData(userQueryKeys.mySocial(), user);
   };
 
-  // Failures surface via the global MutationCache.onError toast (see providers.tsx).
   const setPrimary = useMutation({
     mutationFn: (id: number) => meService.setSocialPrimary(id),
-    onSuccess: writeSocial
+    onSuccess: writeSocial,
+    meta: { errorTitle: t("linked.primaryFailed"), retrySafe: true }
   });
   const setVisibility = useMutation({
     mutationFn: ({ id, visible }: { id: number; visible: boolean }) => meService.setSocialVisibility(id, visible),
-    onSuccess: writeSocial
+    onSuccess: writeSocial,
+    meta: {
+      errorTitle: ({ visible }: { visible: boolean }) => t(visible ? "linked.showFailed" : "linked.hideFailed"),
+      retrySafe: true
+    }
   });
 
   // One confirmation for the whole group. The target outlives `open` so the
@@ -113,15 +117,15 @@ export function LinkedAccountsGroup() {
   const [unlinkTarget, setUnlinkTarget] = useState<SocialProvider | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   // Self-service OAuth unlink. Returns no body (204), so refetch the list rather
-  // than writing it back; errors (e.g. "set a password first") surface via the
-  // global mutation toast.
+  // than writing it back.
   const unlink = useMutation({
     mutationFn: (provider: string) => meService.unlinkOAuth(provider),
     onSuccess: () => {
       void revalidateUser();
       void queryClient.invalidateQueries({ queryKey: userQueryKeys.mySocial() });
     },
-    onSettled: () => setConfirmOpen(false)
+    onSettled: () => setConfirmOpen(false),
+    meta: { errorTitle: t("linked.disconnectFailed"), retrySafe: true }
   });
 
   const data = socialQuery.data;

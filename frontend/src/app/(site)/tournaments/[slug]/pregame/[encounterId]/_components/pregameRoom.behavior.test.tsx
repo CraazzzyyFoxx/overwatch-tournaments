@@ -5,7 +5,8 @@
 // button, captain-only visibility) and sequential map -> hero phase
 // selection. Grid/timeline grouping logic is already exhaustively covered by
 // pick-ban-model.test.ts against the same unmodified components.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -162,7 +163,8 @@ vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => usePermissionsMock()
 }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
-  notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() }
+  notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
 }));
 // A player's previous-map heroes are the game's match module's `matchCharacters` slot. The module and its lazy slot
 // are two chunk loads, each a module-runner round trip that settled outside the room's acts. The module is loaded in
@@ -534,7 +536,10 @@ async function debounce() {
 }
 
 async function render({ air, ...room }: { seriesReport?: boolean; air?: Partial<OnAirMatches> } = {}) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
   roomClient = client;
   await act(async () => {
     root.render(
@@ -3109,7 +3114,9 @@ describe("side selection", () => {
       await settle();
 
       expect(correctGameResult).toHaveBeenCalledWith(4242, 901, expect.objectContaining({ reason: "wrong winner" }));
-      expect(notify.error).toHaveBeenCalledWith(ROOM.admin.dependentRoundStarted);
+      expect(notify.error).toHaveBeenCalledExactlyOnceWith(ROOM.admin.correctFailed, {
+        description: ROOM.admin.dependentRoundStarted
+      });
       expect(notify.apiError).not.toHaveBeenCalled();
     });
 

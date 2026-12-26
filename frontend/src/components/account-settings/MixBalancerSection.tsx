@@ -27,7 +27,7 @@ import { useRoleName } from "@/hooks/useRoleName";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { BanPresetSelect } from "@/components/pick-ban/BanPresetSelect";
 import { MixFormationControl } from "@/components/mix/MixFormationControl";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import {
   mixPreferencesKeys,
   mixPreferencesService,
@@ -76,6 +76,7 @@ export default function MixBalancerSection() {
   const gameScope = useGameScope({ pageClass: "platform", axis: "all" });
   const code = gameScope.game;
   const metadata = useDisciplineMetadata(gameScope.axis, code);
+  useErrorShown(metadata.error);
   const rated = metadata.data ? ratedDimension(metadata.data) : null;
   const roleT = useTranslations("common.roleOntology");
   const nameOf = useRoleName();
@@ -105,7 +106,7 @@ export default function MixBalancerSection() {
   const save = useMutation({
     mutationFn: (body: MixBalancerPreferences) => mixPreferencesService.update(body),
     onSuccess: (saved) => queryClient.setQueryData(mixPreferencesKeys.all, saved),
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: t("mixBalancer.saveFailed"), retrySafe: true },
   });
 
   // Debounced on the serialised payload, so dragging the slider across the

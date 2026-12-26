@@ -49,7 +49,7 @@ import MyTeamSection from "@/components/registration/MyTeamSection";
 import MyInviteOffers from "@/components/registration/MyInviteOffers";
 import RegistrationTeamsList from "@/components/registration/RegistrationTeamsList";
 import type { Tournament } from "@/types/tournament.types";
-import type { RegistrationStatus } from "@/types/registration.types";
+import type { Registration, RegistrationStatus } from "@/types/registration.types";
 
 import ColumnPicker from "./ColumnPicker";
 import { buildParticipantColumns } from "./participantsColumns";
@@ -87,6 +87,9 @@ import {
   STATUS_FILTER_ORDER,
   type StatusFilter
 } from "../participants.model";
+
+/** One identity, so the memos over the list hold while it is empty. */
+const NO_REGISTRATIONS: Registration[] = [];
 
 function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tournament }>) {
   const t = useTranslations();
@@ -178,7 +181,7 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
   // Empty by construction when the organizer hid the list: the server ships no
   // rows, so every filter, column and view below has nothing to operate on and
   // the summary card replaces them.
-  const registrations = registrationList?.registrations ?? [];
+  const registrations = registrationList?.registrations ?? NO_REGISTRATIONS;
   const listHidden = registrationList?.hidden === true;
   // Only for a viewer this render knows is signed in. The shell fetches the
   // same entry as soon as the profile resolves — often before this tab

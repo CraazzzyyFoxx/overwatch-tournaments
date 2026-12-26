@@ -14,6 +14,7 @@ import {
 import { recalculateBalanceStatistics } from "@/components/balancer/balance-editor-helpers";
 import { normalizeInternalPayload } from "@/components/balancer/workspace-helpers";
 import { solverSlotCode } from "@/lib/roster/shape";
+import { WordedError } from "@/lib/worded-error";
 
 /** The `balancerTool.page.importErrors` translator the import hands its error messages to. */
 export type ImportTranslator = ReturnType<typeof useTranslations<"balancerTool.page.importErrors">>;
@@ -84,7 +85,7 @@ function parseTeam(
     (roleKey) => !slotCodes.includes(solverSlotCode(roleKey))
   );
   if (unknownRole !== undefined) {
-    throw new Error(
+    throw new WordedError(
       t("unsupportedRole", { team: name, role: unknownRole, codes: slotCodes.join(", ") })
     );
   }
