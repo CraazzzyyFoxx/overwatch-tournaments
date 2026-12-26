@@ -331,7 +331,12 @@ export default function TournamentClientLayout({
         hasRules={Boolean(tournament.rules?.trim())}
         hasMapPool={hasMapPool}
         hasLeaderboard={(tournament.flow_nodes ?? []).some((n) => kindOf(n) === "leaderboard")}
-        hasPredictions={predictions?.state === "open" || (predictions?.total ?? 0) > 0}
+        // The reader's own tab is there before the read that says whether there are predictions.
+        hasPredictions={
+          pathname?.split("/")[3] === "predictions" ||
+          predictions?.state === "open" ||
+          (predictions?.total ?? 0) > 0
+        }
       />
 
       {/* The docks are fixed to the bottom-trailing corner, so they take no

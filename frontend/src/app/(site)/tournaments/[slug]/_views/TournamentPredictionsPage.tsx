@@ -1,47 +1,66 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
+import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import PlayerName from "@/components/PlayerName";
 import { CardSurface } from "@/components/profile/atoms";
-import TeamName from "@/components/TeamName";
+import { BlankPodium, Podium } from "@/components/site/Podium";
+import TeamName, { TeamLogo } from "@/components/TeamName";
+import { PlaceBadge } from "@/components/ui/place-badge";
 import { useFormatter } from "@/lib/datetime/client";
+import { formatPercent } from "@/lib/format";
 import {
   PREDICTIONS_PER_PAGE,
   predictionLeaderboardQueryOptions,
   workspacePredictionLeaderboardQueryOptions
 } from "@/lib/tournament/predictions-query";
+import { tournamentStandingsQueryOptions } from "@/lib/tournament/standings-query";
+import { cn } from "@/lib/utils";
 import type { PaginatedResponse } from "@/types/pagination.types";
 import type { Team } from "@/types/team.types";
 import type {
+  Standings,
   Tournament,
   TournamentPredictionRow,
-  TournamentPredictions,
-  WorkspacePredictionRow
+  TournamentPredictions
 } from "@/types/tournament.types";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { DataPagination } from "@craazzzyyfoxx/admin-kit/ui/data-pagination";
-import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 
 import { TournamentPageState } from "../_components/TournamentPageState";
 import {
-  TournamentPredictionsSkeleton,
-  TournamentPredictionTableSkeleton
+  PREDICTIONS_GRID,
+  TournamentPredictionListSkeleton,
+  TournamentPredictionsSkeleton
 } from "../_components/TournamentSkeletons";
 import { UpdatingBadge } from "../_components/UpdatingBadge";
 import { readViewParam, ViewSegment } from "../_components/ViewSegment";
 import { usePredictionTeams, useTournamentPredictions } from "../_hooks/useTournamentPredictions";
-import { SectionLink } from "./_components/OverviewCards";
 import { PickPoints } from "./_components/PickPoints";
-import { SortableTable, type SortableColumn } from "./_components/SortableTable";
+import {
+  endsInStandings,
+  finalPodium,
+  votedPodium,
+  type PodiumStep
+} from "./tournamentPredictions.model";
 
 const TABS = ["tournament", "all"] as const;
-/** Teams a place names before the rest fold into one line. */
-const TOP_TEAMS = 5;
+/** Teams listed under a step before the rest fold into one line. */
+const LISTED = 5;
+/** The medal's colour on the number of a predicted place. */
+const PLACE_COLOR = [
+  "text-[color:var(--aqt-medal-gold)]",
+  "text-[color:var(--aqt-medal-silver)]",
+  "text-[color:var(--aqt-medal-bronze)]"
+];
 
-/** The podium predictions: this tournament's shares and table, and the community's all-time one. */
+type Teams = ReadonlyMap<number, Team>;
+
+/** The podium predictions: this tournament's podium beside everybody's picks, and the community's all-time list. */
 export default function TournamentPredictionsPage({
   tournament
 }: Readonly<{ tournament: Tournament }>) {
@@ -76,7 +95,15 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
   const { data } = query;
   const teamsQuery = usePredictionTeams(tournament, data?.team_ids ?? []);
   const { teams } = teamsQuery;
-  const failed = [query, teamsQuery].filter((item) => item.isError);
+  // The real places. Not the teams' own `placement`: neither a result nor its correction refreshes that read.
+  const ended = data?.state === "finished" && data.total > 0 && endsInStandings(tournament);
+  const standingsQuery = useQuery({
+    ...tournamentStandingsQueryOptions(tournament),
+    enabled: ended
+  });
+  const failed = [query, teamsQuery, ...(ended ? [standingsQuery] : [])].filter(
+    (item) => item.isError
+  );
   const retry = () => failed.forEach((item) => void item.refetch());
 
   if (!data || !teams) {
@@ -97,21 +124,42 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
   }
 
   const content = (
-    <div className="grid gap-4 *:min-w-0">
+    <div className={PREDICTIONS_GRID}>
       {query.isFetching && !query.isError ? <UpdatingBadge /> : null}
-      <SharesCard
-        predictions={data}
-        teams={teams}
-        overviewHref={`/tournaments/${tournament.slug}`}
-      />
-      {data.state === "open" ? (
-        <TournamentPageState
-          state="empty"
-          title={t("tableHidden.title")}
-          description={t("tableHidden.description")}
-        />
+      {data.shares === null ? (
+        <CardSurface title={t("openPodium")} subtitle={t("total", { count: data.total })}>
+          <BlankPodium places={data.places} />
+          <div className="grid justify-items-center gap-3 pt-4.5 text-center">
+            <p className="text-caption text-[color:var(--aqt-fg-muted)]">{t("sharesHidden")}</p>
+            <Button asChild>
+              <HoverPrefetchLink href={`/tournaments/${tournament.slug}`}>
+                {t("predict")}
+              </HoverPrefetchLink>
+            </Button>
+          </div>
+        </CardSurface>
       ) : (
-        <TournamentTable tournamentId={tournament.id} predictions={data} teams={teams} />
+        <PodiumCard
+          predictions={data}
+          standings={ended ? standingsQuery.data : undefined}
+          teams={teams}
+        />
+      )}
+      {data.state === "open" ? (
+        <CardSurface title={t(data.mine ? "myTitle" : "all")} flush>
+          {data.mine ? (
+            <Picks
+              picks={data.mine.picks}
+              teams={teams}
+              className="border-b border-[color:var(--aqt-border)] px-4.5 py-3"
+            />
+          ) : null}
+          <p className="px-4.5 py-4 text-caption text-[color:var(--aqt-fg-muted)]">
+            {t("othersHidden")}
+          </p>
+        </CardSurface>
+      ) : (
+        <TournamentPeople tournamentId={tournament.id} teams={teams} />
       )}
     </div>
   );
@@ -128,128 +176,175 @@ function TournamentTab({ tournament }: Readonly<{ tournament: Tournament }>) {
   );
 }
 
-function SharesCard({
+/** The podium the votes make; after the tournament the one it ended with, and how many people guessed it. */
+function PodiumCard({
   predictions,
-  teams,
-  overviewHref
+  standings,
+  teams
 }: Readonly<{
   predictions: TournamentPredictions;
-  teams: ReadonlyMap<number, Team>;
-  overviewHref: string;
+  standings: readonly Standings[] | undefined;
+  teams: Teams;
 }>) {
   const t = useTranslations("tournamentDetail.predictions");
   const tPlace = useTranslations("kit.ui.place");
   const format = useFormatter();
-  const { shares, total, places } = predictions;
-  const percent = (count: number) =>
-    format.number(total > 0 ? count / total : 0, { style: "percent", maximumFractionDigits: 0 });
+  const { total } = predictions;
+  const final = standings ? finalPodium(predictions, standings) : null;
+  const steps = final ?? votedPodium(predictions);
+  // The cached teams can lack a winner, whose votes count all the same: the standings carry the team too.
+  const teamOf = (id: number) =>
+    teams.get(id) ?? standings?.find((row) => row.team_id === id)?.team;
+  const percent = (votes: number) => formatPercent(format, votes / total);
 
   return (
     <CardSurface
-      title={t("shares")}
+      title={t(final ? "finalPodium" : "podium")}
       subtitle={t("total", { count: total })}
-      action={
-        shares === null ? (
-          <SectionLink href={overviewHref}>{t("toOverview")}</SectionLink>
-        ) : undefined
-      }
+      // Under the pinned rail, beside a list several screens long.
+      className="lg:sticky lg:top-31"
+      bodyClassName="@container"
     >
-      {shares === null ? (
-        <p className="text-caption text-[color:var(--aqt-fg-muted)]">{t("sharesHidden")}</p>
-      ) : (
-        <div className="grid gap-x-10 gap-y-6 md:auto-cols-fr md:grid-flow-col">
-          {Array.from({ length: places }, (_, index) => {
-            const place = index + 1;
-            const rows = shares
-              .filter((row) => row.place === place)
-              .sort((left, right) => right.count - left.count);
-            const rest = rows.slice(TOP_TEAMS);
-            return (
-              <section key={place} className="grid min-w-0 content-start gap-3">
-                <Eyebrow as="h3">{tPlace("place", { place })}</Eyebrow>
-                <ul className="grid gap-2.5">
-                  {rows.slice(0, TOP_TEAMS).map((row) => (
-                    <li
-                      key={row.team_id}
-                      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1"
-                    >
-                      <TeamName team={teams.get(row.team_id)} className="text-caption" />
-                      <span className="aqt-tnum text-caption font-semibold">
-                        {percent(row.count)}
-                      </span>
-                      <span
-                        aria-hidden
-                        className="col-span-2 block h-1.5 overflow-hidden rounded-full bg-[color:var(--aqt-overlay-2)]"
-                      >
-                        <span
-                          className="block h-full rounded-full bg-[color:var(--aqt-teal)]"
-                          style={{ width: `${(row.count / rows[0].count) * 100}%` }}
-                        />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-                {rest.length > 0 ? (
-                  <p className="aqt-tnum flex justify-between gap-3 text-caption text-[color:var(--aqt-fg-muted)]">
-                    <span>{t("moreTeams", { count: rest.length })}</span>
-                    <span>{percent(rest.reduce((sum, row) => sum + row.count, 0))}</span>
-                  </p>
+      <Podium
+        crowned={final !== null}
+        places={steps.map(({ place, teamIds, votes }) => {
+          const standing = teamIds.flatMap((id) => teamOf(id) ?? []);
+          const empty = teamIds.length === 0;
+          return {
+            key: place,
+            href: null,
+            name: teamIds.map((id) => teamOf(id)?.name ?? "—").join(", ") || "—",
+            mark: (
+              <>
+                <span className="sr-only">{tPlace("place", { place })}</span>
+                {standing.some((team) => team.image_url) ? (
+                  <span className="mb-2.5 flex gap-2">
+                    {standing.map((team) => (
+                      <TeamLogo key={team.id} team={team} size="lg" />
+                    ))}
+                  </span>
                 ) : null}
-              </section>
-            );
-          })}
-        </div>
-      )}
+              </>
+            ),
+            count: Math.round((votes / total) * 100),
+            shown: empty ? "" : percent(votes),
+            unit: empty
+              ? ""
+              : final
+                ? t("guessed", { count: votes, total })
+                : t("votes", { count: votes })
+          };
+        })}
+      />
+      <div className="mt-4 grid gap-2 @md:grid-cols-[minmax(0,1fr)_minmax(0,1.14fr)_minmax(0,1fr)] @md:gap-x-2.5">
+        {steps.map((step) => (
+          <OtherTeams key={step.place} step={step} teams={teams} percent={percent} />
+        ))}
+      </div>
     </CardSurface>
   );
 }
 
-function TournamentTable({
-  tournamentId,
-  predictions,
-  teams
-}: Readonly<{
-  tournamentId: number;
-  predictions: TournamentPredictions;
-  teams: ReadonlyMap<number, Team>;
-}>) {
+/** Who else is put on a place: a column under its step, a line of text where the card is too narrow for three. */
+function OtherTeams({
+  step: { place, rest },
+  teams,
+  percent
+}: Readonly<{ step: PodiumStep; teams: Teams; percent: (votes: number) => string }>) {
   const t = useTranslations("tournamentDetail.predictions");
   const tPlace = useTranslations("kit.ui.place");
+  // #2 stands on the left of #1. An empty column still holds its step's width.
+  const column = place === 2 && "@md:order-first";
+  if (rest.length === 0) return <span className={cn("hidden @md:block", column)} />;
+
+  // "1 more team" takes the line the team itself would.
+  const listed = rest.length > LISTED + 1 ? rest.slice(0, LISTED) : rest;
+  const folded = rest.slice(listed.length);
+  return (
+    <div className={cn("flex items-baseline gap-2 text-caption", column)}>
+      <span
+        aria-hidden
+        className={cn("aqt-tnum text-label font-bold @md:hidden", PLACE_COLOR[place - 1])}
+      >
+        {place}
+      </span>
+      <ul
+        aria-label={t("otherVotes", { place: tPlace("place", { place }) })}
+        className="flex min-w-0 flex-1 flex-wrap gap-x-3 gap-y-0.5 @md:grid @md:gap-1.5 @md:px-3"
+      >
+        {listed.map((row) => (
+          <li key={row.team_id} className="flex min-w-0 justify-between gap-1.5 @md:gap-2.5">
+            <TeamName
+              team={teams.get(row.team_id)}
+              size="xs"
+              nameClassName="whitespace-normal hyphens-auto wrap-anywhere"
+            />
+            <span className="aqt-tnum shrink-0 text-[color:var(--aqt-fg-muted)]">
+              {percent(row.count)}
+            </span>
+          </li>
+        ))}
+        {folded.length > 0 ? (
+          <li className="aqt-tnum flex justify-between gap-1.5 text-[color:var(--aqt-fg-muted)] @md:gap-2.5">
+            <span>{t("moreTeams", { count: folded.length })}</span>
+            <span className="shrink-0">
+              {percent(folded.reduce((sum, row) => sum + row.count, 0))}
+            </span>
+          </li>
+        ) : null}
+      </ul>
+    </div>
+  );
+}
+
+/** Somebody's podium in a line: short names keep to columns, a long one moves the next instead of breaking. */
+function Picks({
+  picks,
+  teams,
+  className
+}: Readonly<{ picks: TournamentPredictionRow["picks"]; teams: Teams; className?: string }>) {
+  const tPlace = useTranslations("kit.ui.place");
+  return (
+    <ol className={cn("flex flex-wrap gap-x-2 gap-y-0.5 text-caption", className)}>
+      {picks.map(({ place, team_id, points }) => (
+        <li key={place} className="flex min-w-[30%] max-w-full items-center gap-1.5">
+          <span className="sr-only">{tPlace("place", { place })}</span>
+          <span
+            aria-hidden
+            className={cn(
+              "aqt-tnum text-label font-bold",
+              points === 0 ? "text-[color:var(--aqt-fg-faint)]" : PLACE_COLOR[place - 1]
+            )}
+          >
+            {place}
+          </span>
+          <TeamName
+            team={teams.get(team_id)}
+            size="xs"
+            nameClassName={points === 0 ? "text-[color:var(--aqt-fg-dim)]" : undefined}
+          />
+          {points ? <PickPoints points={points} /> : null}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function TournamentPeople({
+  tournamentId,
+  teams
+}: Readonly<{ tournamentId: number; teams: Teams }>) {
+  const t = useTranslations("tournamentDetail.predictions");
   const [page, setPage] = useState(1);
   const query = useQuery(predictionLeaderboardQueryOptions(tournamentId, page));
-  const scored = predictions.state === "finished";
-
-  const columns: SortableColumn<TournamentPredictionRow>[] = [
-    ...(scored ? [rankColumn<TournamentPredictionRow>()] : []),
-    personColumn(t("table.person")),
-    // Before the picks: on a phone those scroll off the edge, the score must not.
-    ...(scored ? [pointsColumn<TournamentPredictionRow>(t("table.points"))] : []),
-    ...Array.from({ length: predictions.places }, (_, index) => {
-      const place = index + 1;
-      return {
-        key: `place-${place}`,
-        label: tPlace("place", { place }),
-        cell: (row: TournamentPredictionRow) => {
-          const pick = row.picks.find((item) => item.place === place);
-          if (!pick) return "—";
-          return (
-            <span className="flex min-w-0 items-center gap-2">
-              <TeamName team={teams.get(pick.team_id)} size="xs" nameClassName="max-w-[12rem]" />
-              {pick.points === null ? null : <PickPoints points={pick.points} />}
-            </span>
-          );
-        }
-      };
-    })
-  ];
 
   return (
-    <PredictionTable
+    <PeoplePages
       query={query}
       page={page}
       onPageChange={setPage}
-      columns={columns}
-      label={t("table.label")}
+      title={t("all")}
+      loading={<TournamentPredictionListSkeleton />}
       empty={
         <TournamentPageState
           state="empty"
@@ -257,7 +352,21 @@ function TournamentTable({
           description={t("empty.description")}
         />
       }
-    />
+    >
+      {(rows) => (
+        <ol aria-label={t("table.label")} className="@container">
+          {rows.map((row, index) => (
+            <PersonRow key={index} row={row} medal className="first:border-t-0">
+              <Picks
+                picks={row.picks}
+                teams={teams}
+                className={cn("col-span-full", row.rank !== null && "@md:col-start-2")}
+              />
+            </PersonRow>
+          ))}
+        </ol>
+      )}
+    </PeoplePages>
   );
 }
 
@@ -266,33 +375,12 @@ function AllTimeTab({ workspaceId }: Readonly<{ workspaceId: number }>) {
   const [page, setPage] = useState(1);
   const query = useQuery(workspacePredictionLeaderboardQueryOptions(workspaceId, page));
 
-  const columns: SortableColumn<WorkspacePredictionRow>[] = [
-    rankColumn(),
-    personColumn(t("table.person")),
-    pointsColumn(t("table.points")),
-    {
-      key: "tournaments",
-      label: t("table.tournaments"),
-      title: t("table.tournamentsHint"),
-      numeric: true,
-      cell: (row) => row.tournaments
-    },
-    {
-      key: "champions",
-      label: t("table.champions"),
-      title: t("table.championsHint"),
-      numeric: true,
-      cell: (row) => row.champions
-    }
-  ];
-
   return (
-    <PredictionTable
+    <PeoplePages
       query={query}
       page={page}
       onPageChange={setPage}
-      columns={columns}
-      label={t("table.allTimeLabel")}
+      loading={<TournamentPredictionListSkeleton split />}
       empty={
         <TournamentPageState
           state="empty"
@@ -300,78 +388,117 @@ function AllTimeTab({ workspaceId }: Readonly<{ workspaceId: number }>) {
           description={t("allTimeEmpty.description")}
         />
       }
-    />
+    >
+      {(rows) => {
+        const half = Math.ceil(rows.length / 2);
+        return (
+          <ol
+            aria-label={t("table.allTimeLabel")}
+            style={{ "--rows": half } as CSSProperties}
+            className="lg:grid lg:auto-cols-fr lg:grid-flow-col lg:grid-rows-[repeat(var(--rows),auto)]"
+          >
+            {rows.map((row, index) => (
+              <PersonRow
+                key={index}
+                row={row}
+                className={cn(
+                  "first:border-t-0",
+                  index === half && "lg:border-t-0",
+                  // On the left column, the longer of the two: the rule runs to the foot of the card.
+                  index < half && rows.length > 1 && "lg:border-r"
+                )}
+              >
+                <p className="col-start-2 col-end-[-1] text-caption text-[color:var(--aqt-fg-muted)]">
+                  {t("record", { tournaments: row.tournaments, champions: row.champions })}
+                </p>
+              </PersonRow>
+            ))}
+          </ol>
+        );
+      }}
+    </PeoplePages>
   );
 }
 
-type LeaderboardRow = Pick<TournamentPredictionRow, "rank" | "person" | "points">;
-
-/** The rank is the server's: equal points share a place, so it is never the row's number. */
-function rankColumn<R extends LeaderboardRow>(): SortableColumn<R> {
-  return {
-    key: "rank",
-    label: "#",
-    className: "aqt-tnum w-12 text-[color:var(--aqt-fg-faint)]",
-    cell: (row) => row.rank
-  };
+/**
+ * One person: their name, their place and points once there are any, and a line of `children` under it. The rank is
+ * the server's: equal points share a place, so it is never the row's number. `medal` is for a finished tournament.
+ */
+function PersonRow({
+  row: { rank, person, points },
+  medal = false,
+  className,
+  children
+}: Readonly<{
+  row: Pick<TournamentPredictionRow, "rank" | "person" | "points">;
+  medal?: boolean;
+  className?: string;
+  children: ReactNode;
+}>) {
+  const t = useTranslations("tournamentDetail.predictions");
+  return (
+    <li
+      className={cn(
+        "grid items-center gap-x-3 gap-y-1 border-t border-[color:var(--aqt-border)] px-4.5 py-2.5",
+        rank === null ? "grid-cols-1" : "grid-cols-[1.375rem_minmax(0,1fr)_auto]",
+        className
+      )}
+    >
+      {rank === null ? null : medal && rank <= 3 ? (
+        <PlaceBadge place={rank} />
+      ) : (
+        <span className="aqt-tnum text-center text-caption text-[color:var(--aqt-fg-faint)]">
+          {rank}
+        </span>
+      )}
+      <PlayerName display={person} className="text-body" />
+      {points === null ? null : (
+        <p className="text-label text-[color:var(--aqt-fg-muted)]">
+          {t.rich("points", {
+            count: points,
+            n: (chunks) => (
+              <b className="font-display text-heading font-bold tabular-nums text-[color:var(--aqt-fg)]">
+                {chunks}
+              </b>
+            )
+          })}
+        </p>
+      )}
+      {children}
+    </li>
+  );
 }
 
-function personColumn<R extends LeaderboardRow>(label: string): SortableColumn<R> {
-  return {
-    key: "person",
-    label,
-    className: "w-full",
-    cell: (row) => (
-      <PlayerName display={row.person} className="max-w-[9rem] text-caption sm:max-w-[16rem]" />
-    )
-  };
-}
-
-function pointsColumn<R extends LeaderboardRow>(label: string): SortableColumn<R> {
-  return {
-    key: "points",
-    label,
-    numeric: true,
-    cell: (row) => <span className="font-semibold">{row.points}</span>
-  };
-}
-
-function PredictionTable<R extends LeaderboardRow>({
+/** A page of people with its own loading, failure and emptiness; `children` draws the rows. */
+function PeoplePages<R>({
   query,
   page,
   onPageChange,
-  columns,
-  label,
-  empty
+  title,
+  loading,
+  empty,
+  children
 }: Readonly<{
   query: UseQueryResult<PaginatedResponse<R>>;
   page: number;
   onPageChange: (page: number) => void;
-  columns: readonly SortableColumn<R>[];
-  label: string;
+  title?: string;
+  loading: ReactNode;
   empty: ReactNode;
+  children: (rows: readonly R[]) => ReactNode;
 }>) {
   if (!query.data) {
     return query.isError ? (
       <TournamentPageState state="initial-error" error={query.error} onRetry={() => void query.refetch()} />
     ) : (
-      <TournamentPredictionTableSkeleton />
+      loading
     );
   }
   if (query.data.total === 0) return empty;
 
-  const rows = query.data.results.map((row, index) => ({ ...row, index }));
   const content = (
-    <CardSurface flush>
-      <SortableTable
-        rows={rows}
-        columns={columns}
-        rowKey={(row) => row.index}
-        defaultSort={{ key: "rank", ascending: true }}
-        label={label}
-        empty=""
-        numbered={false}
-      />
+    <CardSurface title={title} flush>
+      {children(query.data.results)}
       <DataPagination
         page={page}
         totalPages={Math.ceil(query.data.total / PREDICTIONS_PER_PAGE)}

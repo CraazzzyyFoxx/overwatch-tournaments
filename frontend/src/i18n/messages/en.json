@@ -4024,28 +4024,27 @@
       "total": "{count, plural, one {# prediction} other {# predictions}}",
       "share": "picked by {share}",
       "all": "All predictions",
-      "tabsLabel": "Prediction table",
+      "tabsLabel": "Which predictions to show",
       "tabs": {
         "tournament": "This tournament",
         "all": "All time"
       },
-      "shares": "How people voted",
+      "podium": "Predicted podium",
+      "finalPodium": "Final podium",
+      "openPodium": "Who makes the podium?",
+      "predict": "Make a prediction",
+      "votes": "{count, plural, one {# vote} other {# votes}}",
+      "guessed": "{count, plural, =0 {nobody guessed} other {guessed by # of {total}}}",
       "sharesHidden": "The votes open once you make your own prediction.",
-      "toOverview": "To the overview",
+      "othersHidden": "Other people's predictions open when the first match starts.",
+      "otherVotes": "Other votes for {place}",
       "moreTeams": "{count, plural, one {# more team} other {# more teams}}",
-      "tableHidden": {
-        "title": "The table is still hidden",
-        "description": "Other people's predictions open when the first match starts."
-      },
+      "points": "{count, plural, one {<n>#</n> point} other {<n>#</n> points}}",
+      "record": "{tournaments, plural, one {# tournament} other {# tournaments}}{champions, plural, =0 {} one { · # champion guessed} other { · # champions guessed}}",
       "table": {
         "label": "Tournament predictions",
         "allTimeLabel": "All-time predictions",
-        "person": "Participant",
-        "points": "Points",
-        "tournaments": "Tournaments",
-        "tournamentsHint": "Finished tournaments with a prediction",
-        "champions": "Champions",
-        "championsHint": "How many times the champion was guessed"
+        "points": "Points"
       },
       "empty": {
         "title": "No predictions",
