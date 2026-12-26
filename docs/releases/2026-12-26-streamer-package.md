@@ -23,7 +23,11 @@ Release as usual, all services from one tag. `cast04` adds `stream.cast_state.ca
 `stream.cast_tournament_style.theme` with a check that a tournament has a style or a theme, not both. Both are tiny
 tables, and nothing is rewritten.
 
-A panel that stayed open during the deploy has to be reloaded once.
+If the migration ends with `canceling statement due to lock timeout`, something held one of the two tables for more than
+three seconds. Nothing has changed, run the deploy again.
+
+A panel that stayed open during the deploy has to be reloaded once, and so does an OBS with our scenes: a page from
+before the deploy does not tell the panel about the layer beside it.
 
 ## After the deploy
 

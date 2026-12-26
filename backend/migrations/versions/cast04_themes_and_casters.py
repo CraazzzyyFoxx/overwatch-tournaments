@@ -24,6 +24,8 @@ ONE_LOOK = "ck_stream_cast_tournament_style_one_look"
 
 
 def upgrade() -> None:
+    # Every page in OBS reads the state: whoever holds the table must not have them all queue behind this.
+    op.execute("SET LOCAL lock_timeout = '3s'")
     op.add_column(
         "cast_state",
         sa.Column(
