@@ -17,9 +17,13 @@ cd "$(dirname "$0")/../.."
 LIVE=nginx/live
 READY_SECONDS=${READY_SECONDS:-180}
 # Consumers first, so nobody receives a message of a version it does not know. These three run in one copy only (a bot
-# session, two schedulers) and restart in place; no API request waits for them.
+# session, two schedulers) and restart in place. The admin's Discord pickers ask the bot, so they wait for it.
 SINGLETONS=(discord-worker stats-worker analytics-worker)
 ROLLED=(identity-svc identity-auth-svc app-svc tournament-svc stats-svc balancer-svc analytics-svc stream-svc)
+SCALE=("$@")
+
+exec 8>/run/lock/owt-rollout.lock
+flock -n 8 || { echo "another rollout is running" >&2; exit 1; }
 
 compose() { docker compose -f docker-compose.production.yml "$@"; }
 names() { compose ps --all --format '{{.Name}}' "$1" | sort -V; }
@@ -28,11 +32,17 @@ wanted() {
     for arg in "${SCALE[@]}"; do [ "${arg%=*}" != "$1" ] || { echo "${arg#*=}"; return; }; done
     echo 1
 }
-SCALE=("$@")
 
+# `-s reload` only checks the config and sends a signal; a master that then cannot apply it keeps the old workers.
 reload_nginx() {
+    local log=logs/nginx/error.log seen=0
+    [ ! -f "$log" ] || seen=$(wc -c <"$log")
     compose exec -T nginx nginx -s reload
     sleep 2 # new workers up and the pinned names resolved
+    if [ -f "$log" ] && tail -c "+$((seen + 1))" "$log" | grep -F '[emerg]' >&2; then
+        echo "nginx did not take the new config" >&2
+        return 1
+    fi
 }
 
 # Only the named copies get HTTP traffic ("Which copies take traffic" in nginx/nginx.conf). RabbitMQ needs no such
@@ -58,7 +68,20 @@ unpin() {
     rm -f "$LIVE"/*.conf
     reload_nginx
 }
-trap unpin EXIT
+
+# Whatever stops the script: copies that never took over go first, only then may the service name serve again.
+starting='' old=()
+abort() {
+    local copy
+    if [ -n "$starting" ]; then
+        echo "$starting: removing the new copies, the old ones keep serving" >&2
+        for copy in $(names "$starting"); do
+            [[ " ${old[*]} " == *" $copy "* ]] || docker rm --force "$copy" >/dev/null
+        done
+    fi
+    unpin
+}
+trap abort EXIT
 
 ready() {
     case $1 in
@@ -67,34 +90,45 @@ ready() {
         *) [ "$(docker inspect -f '{{.State.Health.Status}}' "$2")" = healthy ] ;;
     esac
 }
+all_ready() {
+    local service=$1 copy
+    shift
+    for copy in "$@"; do ready "$service" "$copy" || { echo "$copy"; return 1; }; done
+}
 
 roll() {
-    local service=$1 hash old new copy deadline
+    local service=$1 list hash copy late new=() serving=() count deadline
     compose rm --force "$service" >/dev/null 2>&1 # stopped leftovers; `up` would start them again
-    mapfile -t old < <(names "$service")
-    [ ${#old[@]} -gt 0 ] || return 0 # not running yet: `prod-up` starts it
+    list=$(names "$service") # its own line: a failure here must stop the script, not look like "no copies"
+    [ -n "$list" ] || return 0 # not running yet: `prod-up` starts it
+    mapfile -t old <<<"$list"
     hash=$(compose config --hash "$service")
-    if [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "${old[@]}" | sort -u)" = "${hash##* }" ]; then
+    if [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "${old[@]}" | sort -u)" = "${hash##* }" ] &&
+        [ ${#old[@]} -eq "$(wanted "$service")" ] && all_ready "$service" "${old[@]}" >/dev/null; then
         echo "$service: already on this release"
         return 0
     fi
 
-    pin "$service" "${old[@]}"
-    compose up -d --no-deps --no-recreate --scale "$service=$((${#old[@]} + $(wanted "$service")))" "$service"
-    mapfile -t new < <(names "$service" | grep -vxFf <(printf '%s\n' "${old[@]}"))
+    # An interrupted run can leave copies that never got ready: they are replaced too, but take no traffic.
+    for copy in "${old[@]}"; do if ready "$service" "$copy"; then serving+=("$copy"); fi; done
+    [ ${#serving[@]} -eq 0 ] || pin "$service" "${serving[@]}"
+    count=$(wanted "$service")
+    starting=$service
+    compose up -d --no-deps --no-recreate --scale "$service=$((${#old[@]} + count))" "$service"
+    list=$(names "$service")
+    for copy in $list; do [[ " ${old[*]} " == *" $copy "* ]] || new+=("$copy"); done
+    [ ${#new[@]} -eq "$count" ] || { echo "$service: wanted $count new copies, got ${#new[@]}" >&2; exit 1; }
     deadline=$((SECONDS + READY_SECONDS))
-    for copy in "${new[@]}"; do
-        until ready "$service" "$copy"; do
-            if ((SECONDS >= deadline)); then
-                echo "$copy did not get ready in ${READY_SECONDS}s; removing the new copies, the old ones keep serving" >&2
-                docker logs --tail 50 "$copy" >&2
-                docker rm --force "${new[@]}" >/dev/null
-                exit 1
-            fi
-            sleep 1
-        done
+    until late=$(all_ready "$service" "${new[@]}"); do
+        if ((SECONDS >= deadline)); then
+            echo "$late did not get ready in ${READY_SECONDS}s" >&2
+            docker logs --tail 50 "$late" >&2
+            exit 1
+        fi
+        sleep 1
     done
     pin "$service" "${new[@]}"
+    starting=''
     docker stop "${old[@]}" >/dev/null
     docker rm "${old[@]}" >/dev/null
     echo "$service: ${old[*]} -> ${new[*]}"
@@ -102,8 +136,12 @@ roll() {
 
 compose up -d --no-deps --wait "${SINGLETONS[@]}"
 for service in "${ROLLED[@]}"; do roll "$service"; done
-# Recreated only when its config or image changed. A stopping nginx refuses new connections while it waits for the open
-# ones, WebSockets included: one second, which HAProxy's retries bridge, instead of Docker's ten.
+# nginx's healthcheck goes through the gateway: without one, `--wait` below would never end well.
+gateway=$(names gateway)
+[ -n "$gateway" ] || compose up -d --no-deps gateway
+# Recreated only when its config or image changed, about one release in forty. A stopping nginx refuses new connections
+# while it waits for the open ones, WebSockets included: one second, which HAProxy's retries bridge, instead of Docker's
+# ten. A request still running after that second is lost.
 compose up -d --no-deps --wait --timeout 1 nginx
 roll gateway
 roll frontend

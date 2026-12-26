@@ -172,6 +172,7 @@ prod-up:
 # whatever is left. A release that is not additive (old code cannot live with the new schema or messages) needs the
 # maintenance page and a plain `prod-up` instead.
 prod-rollout:
+	@test -n "$(PROD_SCALE)" || (echo "unknown PROD_SIZE=$(PROD_SIZE) (want small|medium|large)"; exit 1)
 	ops/deploy/rollout.sh $(PROD_SCALE)
 	@$(MAKE) --no-print-directory prod-up
 

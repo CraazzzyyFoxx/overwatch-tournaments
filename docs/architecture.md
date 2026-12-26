@@ -470,8 +470,8 @@ stats-worker and analytics-worker run in one copy each and restart in place.
 
 Old and new code therefore work side by side for a few minutes, so migrations, RPC payloads and events
 must be additive. A release that cannot be needs a maintenance window: set `DEPLOY_FREEZE=true`, push the
-tag, then on the host `make maint-on`, check the tag out, `make prod-migrate`, `make prod-up`,
-`make maint-off`.
+tag, then on the host `export IMAGE_TAG=<tag>`, `make maint-on`, check the tag out, `make prod-migrate`,
+`make prod-up PROD_SIZE=<the host's size>`, `make maint-off`.
 
 The `stats01` maintenance cutover is an exception: this ordinary rolling sequence is insufficient.
 All writers must be drained for reviewed preparation, upgrade and immutable initial receipt capture;

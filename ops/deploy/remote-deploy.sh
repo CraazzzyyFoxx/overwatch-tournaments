@@ -27,6 +27,11 @@ COMPOSE_FILE="docker-compose.production.yml"
 
 cd "$REPO_DIR"
 
+# One deploy at a time from here to the end: a second one, started by hand or left over from a cancelled workflow run,
+# would move this checkout under the first.
+exec 7>/run/lock/owt-deploy.lock
+flock -n 7 || { echo "another deploy is running on this host" >&2; exit 1; }
+
 # The tag decides the code AND the images. Checking it out keeps the compose
 # file, the Makefile and the migrations in step with what CI built; a dirty tree
 # fails here on purpose instead of being forced over -- host-specific knobs
