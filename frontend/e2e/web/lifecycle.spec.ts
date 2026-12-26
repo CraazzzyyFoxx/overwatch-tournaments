@@ -39,7 +39,8 @@ const header = (page: Page) => page.getByRole("main").locator("header").first();
 
 // tournament-section-nav.ts: Participants second before play, last from LIVE.
 const PRE_PLAY_RAIL = ["Overview", "Participants", "Teams", "Bracket", "Matches", "Statistics"];
-const PLAY_RAIL = ["Overview", "Bracket", "Teams", "Matches", "Statistics", "Participants"];
+// Predictions joins once a match with both teams can be predicted.
+const PLAY_RAIL = ["Overview", "Bracket", "Teams", "Matches", "Statistics", "Predictions", "Participants"];
 const COMPETITION = ["Bracket", "Matches", "Statistics"];
 
 async function expectRail(page: Page, labels: string[], locked: string[]) {

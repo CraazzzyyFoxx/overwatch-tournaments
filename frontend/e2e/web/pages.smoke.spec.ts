@@ -223,6 +223,8 @@ async function useWorkspace(page: Page, workspaceId: number) {
 
 /** Failed reads that ARE the expected outcome: a refused zone read on a denial screen, the 404 behind a not-found page. */
 const REFUSED = /Failed to load resource: the server responded with a status of 40[134]/;
+/** The teams page calls notFound() after its loading shell was streamed; Next reports that boundary as React #419. */
+const STREAMED_NOT_FOUND = /Minified React error #419/;
 
 async function visit(page: Page, route: PageRoute, smoke: SmokeData, viewer: ViewerKind, errors: string[]) {
   const url = route.url(smoke);
@@ -300,9 +302,11 @@ for (const status of TOURNAMENT_CASES) {
         const slug = smoke.tournaments[status].slug;
         const url = `/tournaments/${slug}${tab ? `/${tab}` : ""}`;
         await openPage(page, url);
-        if (status === "hidden" || (tab === "teams" && NO_ROSTER.includes(status))) {
+        const noRoster = tab === "teams" && NO_ROSTER.includes(status);
+        if (status === "hidden" || noRoster) {
           await expectNotFound(page, url);
-          pageErrors.splice(0, pageErrors.length, ...pageErrors.filter((error) => !REFUSED.test(error)));
+          const unexpected = pageErrors.filter((error) => !REFUSED.test(error) && !(noRoster && STREAMED_NOT_FOUND.test(error)));
+          pageErrors.splice(0, pageErrors.length, ...unexpected);
           return;
         }
         await expect(page, `${url}: stays on the tournament`).toHaveURL(new RegExp(`/tournaments/${slug}`));
