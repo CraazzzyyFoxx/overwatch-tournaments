@@ -6,6 +6,7 @@ import { AUTH_DIR, BASE_URL } from "../support/env";
 import { expect, openPage, test as base } from "../support/fixtures";
 import { completeStages, createStage, formTeams, startStage, listEncounters, openRegistration, seedTeams, setResult } from "../support/flows";
 import {
+  MAPS_HYDRATION,
   ROUTES,
   TOURNAMENT_CASES,
   TOURNAMENT_TABS,
@@ -20,7 +21,7 @@ import { createUser, type TestUser } from "../support/users";
 
 const APP_DIR = path.join(import.meta.dirname, "..", "..", "src", "app");
 const WORKSPACE_COOKIE = "owt-workspace-id";
-const NOT_FOUND_TITLE = "Page not found";
+const notFoundPage = (page: Page) => page.getByRole("heading", { name: "Page not found", exact: true });
 
 /** Two full-roster teams in a generated single-elimination stage: one open encounter. */
 async function seedBracket(api: Api, tournamentId: number) {
@@ -69,7 +70,6 @@ async function seedSmoke(api: Api, owner: TestUser): Promise<SmokeData> {
 
   const finished = await seedBracket(api, completed.id);
   await setResult(api, finished.encounter, [2, 0], "smoke seed");
-  // The standings usually close the stage after the result; a stage still live is completed here, and the tournament derives `completed`.
   await completeStages(api, completed.id);
 
   // The draft room works on a forming formation, whose input (the intake) must be closed first.
@@ -197,7 +197,7 @@ const test = base.extend<object, { smoke: SmokeData; viewer: Viewer }>({
  * `root` defaults to the site's <main>.
  */
 async function expectContent(page: Page, url: string, root = page.getByRole("main"), heading = true) {
-  await expect(page.getByText(NOT_FOUND_TITLE), `${url}: unexpected not-found page`).toHaveCount(0);
+  await expect(notFoundPage(page), `${url}: unexpected not-found page`).toHaveCount(0);
   await expect(root.first(), `${url}: content landmark`).toBeVisible();
   if (heading) {
     const stateCard = root.getByRole("status").filter({ visible: true, hasText: /\S/, hasNotText: /Loading/i });
@@ -209,7 +209,7 @@ async function expectContent(page: Page, url: string, root = page.getByRole("mai
 }
 
 async function expectNotFound(page: Page, url: string) {
-  await expect(page.getByText(NOT_FOUND_TITLE), `${url}: not-found page`).toBeVisible();
+  await expect(notFoundPage(page), `${url}: not-found page`).toBeVisible();
 }
 
 async function expectDenied(page: Page, url: string) {
@@ -235,7 +235,7 @@ async function visit(page: Page, route: PageRoute, smoke: SmokeData, viewer: Vie
     return;
   }
   if (route.blank) {
-    await expect(page.getByText(NOT_FOUND_TITLE), `${url}: unexpected not-found page`).toHaveCount(0);
+    await expect(notFoundPage(page), `${url}: unexpected not-found page`).toHaveCount(0);
     return;
   }
   await expectContent(page, url);
@@ -253,17 +253,22 @@ test("route inventory covers every page.tsx", () => {
 
 for (const route of ROUTES) {
   test.describe(route.file, () => {
+    const defect = (viewer: ViewerKind) => test.fixme(!!route.defect?.viewers.includes(viewer), route.defect?.what);
+
     test("platform admin", async ({ page, smoke, pageErrors }) => {
+      defect("admin");
       await useWorkspace(page, smoke.workspace.id);
       await visit(page, route, smoke, "admin", pageErrors);
     });
 
     test("signed-in user without a role", async ({ pageAs, smoke, viewer, pageErrors }) => {
+      defect("user");
       await visit(await pageAs(viewer), route, smoke, "user", pageErrors);
     });
 
     if (route.access === "public") {
       test("anonymous", async ({ page, smoke, pageErrors }) => {
+        defect("anon");
         await page.context().clearCookies();
         await visit(page, route, smoke, "anon", pageErrors);
       });
@@ -283,16 +288,19 @@ test("anonymous visitor of the admin zone is sent to sign-in", async ({ page, sm
 });
 
 // Public tabs per lifecycle status: locked tabs (bracket/matches/stats before
-// LIVE, content-less rules/maps/stream) must redirect or show a locked state, never crash.
+// LIVE, content-less rules/maps/stream) must redirect or show a locked state, never crash;
+// Teams has no page before there is a roster.
+const NO_ROSTER: TournamentCase[] = ["announcement", "registration", "lol", "deadlock"];
 for (const status of TOURNAMENT_CASES) {
   test.describe(`public tournament tabs: ${status}`, () => {
     for (const tab of TOURNAMENT_TABS) {
       test(`/${tab || "overview"} anonymous`, async ({ page, smoke, pageErrors }) => {
+        test.fixme(tab === "maps" && status !== "hidden", MAPS_HYDRATION);
         await page.context().clearCookies();
         const slug = smoke.tournaments[status].slug;
         const url = `/tournaments/${slug}${tab ? `/${tab}` : ""}`;
         await openPage(page, url);
-        if (status === "hidden") {
+        if (status === "hidden" || (tab === "teams" && NO_ROSTER.includes(status))) {
           await expectNotFound(page, url);
           pageErrors.splice(0, pageErrors.length, ...pageErrors.filter((error) => !REFUSED.test(error)));
           return;

@@ -395,8 +395,9 @@ export async function startStage(api: Api, stage: Pick<Stage, "node_id">): Promi
   for (const status of ["ready", "live"]) await transitionNode(api, stage.node_id, status);
 }
 
-/** Completes the stage nodes still `live` (the standings job closes most on its own); the tournament then derives `completed`. */
+/** Completes the stage nodes the standings job leaves `live` (it closes most on its own); the tournament then derives `completed`. */
 export async function completeStages(api: Api, tournamentId: number): Promise<void> {
+  await settleStandings(api, tournamentId);
   for (const node of await flowNodes(api, tournamentId)) {
     if (node.kind === "stage" && node.status === "live") await transitionNode(api, node.id, "completed");
   }
