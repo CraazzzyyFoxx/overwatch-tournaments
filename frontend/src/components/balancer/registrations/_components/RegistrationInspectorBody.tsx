@@ -27,6 +27,7 @@ import type { FormField } from "@/types/forms.types";
 import type { RequirementVerdict, SubroleCatalog } from "@/types/registration.types";
 
 import type { CareerUserSignals } from "@/types/career-signals.types";
+import type { DivisionGrid } from "@/types/workspace.types";
 
 import { formatSubmittedAt } from "../registrationsTable.model";
 import RegistrationCareerSection from "./RegistrationCareerSection";
@@ -190,19 +191,22 @@ function RolesRanksList({
   roles,
   rankSources,
   discipline,
+  divisionGrid,
   ontology,
   catalog
 }: Readonly<{
   roles: AdminRegistration["roles"];
   rankSources: readonly RankSource[];
   discipline: string;
+  divisionGrid?: DivisionGrid;
   ontology: LadderedOntology | null;
   catalog?: SubroleCatalog;
 }>) {
   const i18n = useTranslations("registrationsAdmin");
   const tRows = useTranslations("common.roleRankRows");
   const nameOf = useRoleName();
-  const grid = useDivisionGrid(discipline);
+  const workspaceGrid = useDivisionGrid(discipline);
+  const grid = divisionGrid ?? workspaceGrid;
   // A `role_ranks` answer is on the game's own scale, so its crest comes off the
   // native ladder, never the workspace grid (see `AnswerValue`).
   const nativeLadder = ontology?.native_ladder.length ? { tiers: [...ontology.native_ladder] } : undefined;
@@ -323,9 +327,12 @@ export default function RegistrationInspectorBody({
   catalog,
   schemaFields,
   schemaKnown,
+  divisionGrid,
   canWriteNotes,
   canModerateNotes,
   careerSignals,
+  afterRoles,
+  linkTarget,
   t
 }: Readonly<{
   registration: AdminRegistration;
@@ -337,12 +344,18 @@ export default function RegistrationInspectorBody({
   /** Whether the tournament's schema has actually been read. While it has not,
    *  no answer may be called dropped — there is nothing to have dropped it. */
   schemaKnown: boolean;
+  /** The grid the rank crests resolve in, where the tournament pins its own; the workspace's otherwise. */
+  divisionGrid?: DivisionGrid;
   /** `registration.update`: add organizer notes. */
   canWriteNotes: boolean;
   /** `registration.delete`: remove other organizers' notes. */
   canModerateNotes: boolean;
   /** The registrant's game-career signals; absent when the game collects none, the viewer may not read them or they are not in yet. */
   careerSignals?: CareerUserSignals | null;
+  /** A section of the screen's own, right under the ranks: the balancer's tournament statistics. */
+  afterRoles?: ReactNode;
+  /** `_blank` where leaving the page would lose work on it (the balancer's unsaved teams). */
+  linkTarget?: "_blank";
   t: AdmissionTranslator;
 }>) {
   const i18n = useTranslations("registrationsAdmin");
@@ -403,7 +416,7 @@ export default function RegistrationInspectorBody({
               canvas for a time series, and the person page already draws it. */}
           {registration.user_id != null ? (
             <Button asChild variant="link" size="sm" className="h-auto shrink-0 gap-1 p-0 text-xs">
-              <Link href={`/admin/people/${registration.user_id}`}>
+              <Link href={`/admin/people/${registration.user_id}`} target={linkTarget}>
                 {i18n("inspector.openRankHistory")}
                 <ArrowRight className="size-3.5" aria-hidden />
               </Link>
@@ -415,12 +428,15 @@ export default function RegistrationInspectorBody({
           rankSources={rankSources}
           catalog={catalog}
           discipline={discipline}
+          divisionGrid={divisionGrid}
           ontology={ontology}
         />
       </section>
 
+      {afterRoles}
+
       {careerSignals ? (
-        <RegistrationCareerSection ontology={ontology} signals={careerSignals} />
+        <RegistrationCareerSection ontology={ontology} signals={careerSignals} linkTarget={linkTarget} />
       ) : null}
 
       {hasQuestionnaire ? (

@@ -11,6 +11,8 @@ function combine(results: UseQueryResult<AdminRegistration[]>[]) {
   const rows = results.flatMap((result) => result.data ?? []).filter((row) => !seen.has(row.id) && seen.add(row.id));
   return {
     data: results.some((result) => result.data) ? rows : undefined,
+    /** Whether every node has answered: until then `data` is a part of the pool that looks like all of it. */
+    isComplete: results.length > 0 && results.every((result) => result.data),
     isLoading: results.some((result) => result.isLoading),
     isError: results.some((result) => result.isError),
     refetch: () => results.forEach((result) => void result.refetch())

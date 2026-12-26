@@ -10,9 +10,8 @@ import { cn } from "@/lib/utils";
 import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 
 /**
- * A balanced team's card head: the accent `#id` chip, the name, and its total
- * and average rating. The editor's team card and the exported image draw the
- * same head, so it is one component.
+ * A balanced team's head on the exported image: the accent `#id` chip, the name,
+ * and its total and average rating. The editor's card has a denser one of its own.
  */
 export function BalanceTeamHeader({
   team,

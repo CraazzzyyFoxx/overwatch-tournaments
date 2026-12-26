@@ -27,7 +27,6 @@ export type BalancerPageCollections = {
   playerValidationStates: PlayerValidationState[];
   readyPlayers: BalancerPlayerRecord[];
   invalidPlayerStates: PlayerValidationState[];
-  flexPoolCount: number;
 };
 
 export function buildBalancerPageCollections(
@@ -77,7 +76,6 @@ export function buildBalancerPageCollections(
     .filter((state) => state.issues.length === 0)
     .map((state) => state.player);
   const invalidPlayerStates = playerValidationStates.filter((state) => state.issues.length > 0);
-  const flexPoolCount = poolPlayers.filter((player) => player.is_flex).length;
 
   return {
     registrationsById,
@@ -90,7 +88,6 @@ export function buildBalancerPageCollections(
     playerValidationStates,
     readyPlayers,
     invalidPlayerStates,
-    flexPoolCount,
   };
 }
 
@@ -110,16 +107,6 @@ function buildPlayerValidationStates(
       slotLabel,
     ),
   }));
-}
-
-export function getDefaultCollapsedTeamIds(variant: BalanceVariant | null): number[] {
-  if (!variant?.payload.teams.length) {
-    return [];
-  }
-
-  const teamIds = variant.payload.teams.map((team) => team.id);
-  const expandedByDefault = new Set(teamIds.slice(0, 4));
-  return teamIds.filter((teamId) => !expandedByDefault.has(teamId));
 }
 
 export function getCanRunBalance(options: {
@@ -149,15 +136,6 @@ export function getPresetOptions(
 ): string[] {
   const options = Object.keys(presets ?? {});
   return options.length > 0 ? options : ["DEFAULT"];
-}
-
-export function toggleCollapsedTeamId(
-  collapsedTeamIds: number[],
-  teamId: number,
-): number[] {
-  return collapsedTeamIds.includes(teamId)
-    ? collapsedTeamIds.filter((id) => id !== teamId)
-    : [...collapsedTeamIds, teamId];
 }
 
 export function replaceVariantPayload(

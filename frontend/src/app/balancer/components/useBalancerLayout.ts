@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef } from "react";
-import type { GroupImperativeHandle, Layout } from "react-resizable-panels";
+import type { PanelImperativeHandle } from "react-resizable-panels";
 
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 
@@ -21,67 +21,56 @@ export function getErrorMessage(error: unknown, fallback: string): string {
 }
 
 /**
- * The Balancing Pool sidebar only sits beside the balance editor at desktop
- * widths (Tailwind's `xl` breakpoint, 1280px); narrower viewports stack the
- * two panels in a single column instead. Defaults to `true` (desktop-first)
- * so the common case matches between server render and hydration.
+ * The pool, the teams and the player's card stand side by side from Tailwind's `lg` (1024px), the width the shell
+ * stops scrolling at and the card docks at; narrower viewports stack the pool over the teams and open the card as a
+ * sheet. Defaults to `true` (desktop-first) so the common case matches between server render and hydration.
  */
 export function useIsWideBalancerLayout(): boolean {
-  return useMediaQuery("(min-width: 1280px)", true);
+  return useMediaQuery("(min-width: 1024px)", true);
 }
 
 /**
  * Panel sizes: `react-resizable-panels` reads a bare number as pixels, so the
- * fixed widths on this page — the 56px collapsed rail, the width a sidebar row
- * stops fitting at — are passed as numbers; proportional sizes are `"NN%"` strings.
+ * fixed widths on this page are passed as numbers; proportional sizes are `"NN%"` strings.
  */
 export const RAIL_WIDTH_PX = 56;
-/** Below this a sidebar row clips its own controls (measured at 200px: 4px over). */
-export const SIDEBAR_MIN_PX = 260;
+/** Below this a pool row clips its own controls (measured at 200px: 4px over). */
+export const POOL_MIN_PX = 260;
+export const POOL_DEFAULT_PX = 320;
 
-export const POOL_PANEL_ID = "balancer-pool-sidebar-panel";
-export const CONTENT_PANEL_ID = "balancer-pool-content-panel";
-export const PLAYERS_PANEL_ID = "balancer-players-sidebar-panel";
+const POOL_WIDTH_KEY = "balancer-pool-width";
 
 /**
- * Remembers the panel layout across visits. The saved layout is applied after mount,
- * not handed to the group as `defaultLayout`: that is read from `localStorage` during
- * render, so a returning visitor's first client render would disagree with the server
- * HTML and React keeps the server's stale `flex-basis` styles on the panels.
- * Panel sets differ per tournament state, so each id set has its own entry. `active` is whether
- * the group is mounted at all (it only is at wide widths).
+ * Remembers the pool's width across visits, in pixels: the group it is a share of narrows whenever a player's card
+ * opens beside it, so a remembered percentage would come back as another width. For the same reason `saveWidth` is
+ * for the separator's own events, not the group's `onLayoutChanged`: that one reports the card opening and closing
+ * too, before the pixels have settled. Applied after mount, not as the panel's `defaultSize`: `localStorage` read
+ * during render disagrees with the server HTML, and React keeps the server's stale `flex-basis` on the panels.
+ * `active` is whether the panels are mounted at all.
  */
-export function usePersistedPanelLayout(groupId: string, panelIds: readonly string[], active: boolean) {
-  const groupRef = useRef<GroupImperativeHandle>(null);
-  const storageKey = `${groupId}:${panelIds.join(":")}`;
-  // Until the saved layout is applied, the group's own initial layout reports are not worth saving.
-  const restoredKey = useRef<string | null>(null);
+export function usePersistedPoolWidth(active: boolean) {
+  const panelRef = useRef<PanelImperativeHandle>(null);
 
   useEffect(() => {
-    if (!active) {
-      restoredKey.current = null;
-      return;
-    }
+    if (!active) return;
     try {
-      const saved = window.localStorage.getItem(storageKey);
-      if (saved) groupRef.current?.setLayout(JSON.parse(saved));
+      const saved = Number(window.localStorage.getItem(POOL_WIDTH_KEY));
+      if (saved > 0) panelRef.current?.resize(saved);
     } catch {
-      // Unreadable or stale entry (or no storage): keep the default layout.
+      // No storage: the default width.
     }
-    restoredKey.current = storageKey;
-  }, [active, storageKey]);
+  }, [active]);
 
-  const onLayoutChanged = useCallback(
-    (layout: Layout) => {
-      if (restoredKey.current !== storageKey) return;
-      try {
-        window.localStorage.setItem(storageKey, JSON.stringify(layout));
-      } catch {
-        // Storage full or unavailable: the layout just is not remembered.
-      }
-    },
-    [storageKey]
-  );
+  const saveWidth = useCallback(() => {
+    const width = panelRef.current?.getSize().inPixels ?? 0;
+    // Folded to its rail the pool has no width of its own to remember.
+    if (width < POOL_MIN_PX) return;
+    try {
+      window.localStorage.setItem(POOL_WIDTH_KEY, String(Math.round(width)));
+    } catch {
+      // Storage full or unavailable: the width just is not remembered.
+    }
+  }, []);
 
-  return { groupRef, onLayoutChanged };
+  return { panelRef, saveWidth };
 }

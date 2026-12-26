@@ -82,7 +82,7 @@ test("roster tab opens the tournament balancer with the registration pool", asyn
   await expect(page).toHaveURL(new RegExp(`/balancer\\?tournament=${t.id}`), { timeout: 240_000 });
   const players = page.getByRole("list", { name: "Pool players" });
   for (const reg of pool) {
-    await expect(players.getByRole("button", { name: `Select ${reg.primary_handle}` })).toBeVisible();
+    await expect(players.getByRole("checkbox", { name: `Select ${reg.primary_handle}` })).toBeVisible();
   }
   await page.getByRole("banner").getByRole("button", { name: "Run balance" }).click();
   await page.getByRole("button", { name: "Save", exact: true }).click({ timeout: 120_000 });

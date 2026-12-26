@@ -4,7 +4,7 @@
 // moves `NODE_TRANSITIONS` allows from there; moves that announce or freeze ask first, the rest are one `transitionNode`
 // call; a lone node reads as its kind, several by name; Reopen is withheld once play started; `node` limits it to one.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,7 +47,10 @@ const click = (element: Element | null | undefined) =>
 const tournament = (nodes: TournamentFlowNode[], status = "live") => ({ id: 7, status, flow_nodes: nodes }) as Tournament;
 const mounted: Root[] = [];
 
-async function mount(subject: Tournament, props: { node?: TournamentFlowNode; canUpdate?: boolean } = {}) {
+async function mount(
+  subject: Tournament,
+  props: Partial<ComponentProps<typeof FlowNodeControls>> = {}
+) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -56,7 +59,7 @@ async function mount(subject: Tournament, props: { node?: TournamentFlowNode; ca
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
-        <FlowNodeControls tournament={subject} node={props.node} canUpdate={props.canUpdate ?? true} />
+        <FlowNodeControls tournament={subject} canUpdate {...props} />
       </QueryClientProvider>
     );
   });
@@ -144,6 +147,23 @@ describe("FlowNodeControls", () => {
     await mount(tournament([node(21, "registration", "draft"), forming]), { node: forming });
 
     expect(labels()).toEqual(["Reopen"]);
+  });
+
+  it("as a menu, says the status on its button and still asks before a move that freezes", async () => {
+    await mount(tournament([node(22, "formation", "forming")]), { variant: "menu", hint: "No teams yet." });
+
+    expect(labels()).toEqual(["Forming"]);
+    const trigger = document.querySelector("button")!;
+    expect(trigger.getAttribute("aria-label")).toBe("Teams: Forming");
+    await act(async () => {
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    });
+    expect(document.querySelector("[role=menu]")?.textContent).toContain("No teams yet.");
+
+    await click([...document.querySelectorAll("[role=menuitem]")].find((item) => item.textContent === "Complete"));
+    expect(transitionNode).not.toHaveBeenCalled();
+    await click([...document.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "Complete").at(-1));
+    expect(transitionNode).toHaveBeenCalledWith(22, "completed");
   });
 
   it("shows the status but no moves without tournament.update", async () => {

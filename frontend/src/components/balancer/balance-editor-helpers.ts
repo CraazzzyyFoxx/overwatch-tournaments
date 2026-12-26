@@ -381,15 +381,24 @@ function recalculateBalancePayloadStats(
     };
   });
 
-  next.statistics = recalculateBalanceStatistics(next);
+  next.statistics = { ...recalculateBalanceStatistics(next), ...UNSOLVED };
   return next;
 }
+
+/** The solver's own scores of the rosters it returned. Moved by hand, they are other rosters, saved ones included. */
+const UNSOLVED = {
+  balance_objective: null,
+  comfort_objective: null,
+  balance_objective_norm: null,
+  comfort_objective_norm: null,
+  composite_score: null,
+};
 
 /**
  * Recompute the aggregate statistics block from the current rosters, mirroring
  * `result_serializer.teams_to_json`. Solver-only objective scores
- * (balance/comfort/composite) cannot be recomputed client-side and are
- * preserved from the previous statistics (they reflect the original solve).
+ * (balance/comfort/composite) cannot be recomputed client-side and are left
+ * as they were given.
  */
 export function recalculateBalanceStatistics(
   payload: InternalBalancePayload,
@@ -400,6 +409,7 @@ export function recalculateBalanceStatistics(
     return previous;
   }
 
+  const { feasibility } = previous;
   const teamAverages = teams.map((team) => calculateTeamAverageValueFromPayload(team));
   const teamTotals = teams.map((team) => calculateTeamTotalFromPayload(team));
   const totalPlaced = teams.reduce((sum, team) => sum + countTeamPlayers(team), 0);
@@ -426,6 +436,10 @@ export function recalculateBalanceStatistics(
     max_total_rating_gap: teamTotals.length > 0 ? Math.max(...teamTotals) - Math.min(...teamTotals) : 0,
     off_role_count: offRoleCount,
     off_role_rate: totalPlaced > 0 ? offRoleCount / totalPlaced : 0,
+    // How far above the least this pool allows: the floor is the pool's, so it outlives a move, the distance does not.
+    ...(feasibility
+      ? { off_role_above_minimum: Math.max(0, offRoleCount - feasibility.structural_min_off_role) }
+      : undefined),
     sub_role_collision_count: subRoleCollisions,
   };
 }

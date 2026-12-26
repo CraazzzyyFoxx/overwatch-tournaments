@@ -165,13 +165,13 @@ const MENTION = NAMESPACES.map((ns) => [ns, new RegExp(`["'\`]${ns}[."'\`]`)]);
  * subtrees -- the whole namespace only when one of them names it bare. The mix
  * header and account settings render in the tools and root zones and need two
  * labels and the preset names, not the ~33 kB constructor and room copy; the
- * shared rank controls need `balancerTool.playerEdit.rank`, not the whole tool. `cast` is the editor for the admin and
- * the scenes for OBS.
+ * shared rank controls need `balancerTool.playerEdit.rank`, not the whole tool; the markdown editor needs
+ * `adminBracket.markdownEditor`, not the bracket's. `cast` is the editor for the admin and the scenes for OBS.
  *
  * A dotted literal with no message under it is another vocabulary (`"cast.control"` is a permission) and ships nothing.
  */
 const SPLIT = new Map(
-  ["pickBan", "balancerTool", "cast"].map((ns) => [ns, new RegExp(`["'\`](${ns}(?:\\.[A-Za-z0-9_]+)*)(?=[."'\`])`, "g")]),
+  ["pickBan", "balancerTool", "cast", "adminBracket"].map((ns) => [ns, new RegExp(`["'\`](${ns}(?:\\.[A-Za-z0-9_]+)*)(?=[."'\`])`, "g")]),
 );
 
 /** The deepest message node a dotted literal names: a full key ships itself, a literal past the tree its parent. */
