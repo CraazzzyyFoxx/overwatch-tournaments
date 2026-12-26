@@ -126,14 +126,14 @@ export function RegistrationNotesPanel({
     onSettled: refresh
   });
   const updateMutation = useMutation({
-    meta: { errorTitle: t("saveFailed"), retrySafe: true },
+    meta: { errorTitle: t("saveFailed") },
     mutationFn: (input: { id: number; body: string }) =>
       registrationNoteService.update(tournamentId, input.id, input.body.trim()),
     onSuccess: () => setEditing(null),
     onSettled: refresh
   });
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteFailed"), retrySafe: true },
+    meta: { errorTitle: t("deleteFailed") },
     mutationFn: (noteId: number) => registrationNoteService.remove(tournamentId, noteId),
     onSuccess: () => setPendingDelete(null),
     onSettled: refresh

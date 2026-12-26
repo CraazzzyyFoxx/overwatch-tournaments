@@ -109,7 +109,7 @@ export default function AccessAdminRolesPage() {
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteError"), retrySafe: true },
+    meta: { errorTitle: t("deleteError") },
     mutationFn: (roleId: number) => rbacService.deleteRole(roleId),
     onSuccess: async (_result, roleId) => {
       await Promise.all([

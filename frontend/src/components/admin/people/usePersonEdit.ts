@@ -38,12 +38,12 @@ export function usePersonEdit(personId: number, onUpdated?: (user: User) => void
     onSuccess: saved
   });
   const deleteAvatar = useMutation({
-    meta: { errorTitle: t("avatarUpdateError"), retrySafe: true },
+    meta: { errorTitle: t("avatarUpdateError") },
     mutationFn: () => adminService.deleteUserAvatar(personId),
     onSuccess: saved
   });
   const rename = useMutation({
-    meta: { errorTitle: t("saveError"), retrySafe: true },
+    meta: { errorTitle: t("saveError") },
     mutationFn: (name: string) => adminService.updateUser(personId, { name }),
     onSuccess: saved
   });

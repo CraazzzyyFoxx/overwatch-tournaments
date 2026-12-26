@@ -70,7 +70,7 @@ export function DraftHistoryPanel({
   };
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("history.deleteFailed"), retrySafe: true },
+    meta: { errorTitle: t("history.deleteFailed") },
     mutationFn: (sessionId: number) => draftService.deleteSession(tournamentId, sessionId),
     onSuccess: async (_result, sessionId) => {
       setPendingDelete(null);

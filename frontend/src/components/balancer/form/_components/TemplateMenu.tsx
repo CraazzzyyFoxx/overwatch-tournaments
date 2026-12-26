@@ -191,7 +191,7 @@ export function TemplateMenu({
         </DialogContent>
       </Dialog>
 
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
+      <Dialog open={saveOpen} onOpenChange={(open) => setSaveOpen(open || saveMutation.isPending)}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t("saveAsTitle")}</DialogTitle>
@@ -215,7 +215,7 @@ export function TemplateMenu({
             ) : null}
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setSaveOpen(false)}>
+            <Button variant="outline" disabled={saveMutation.isPending} onClick={() => setSaveOpen(false)}>
               {t("cancel")}
             </Button>
             <Button

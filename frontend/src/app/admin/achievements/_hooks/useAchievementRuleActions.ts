@@ -87,7 +87,7 @@ export function useAchievementRuleActions({
     });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("errors.delete"), retrySafe: true },
+    meta: { errorTitle: t("errors.delete") },
     mutationFn: ({ scope, id }: { scope: RuleScope; id: number }) =>
       adminService.deleteAchievementRule(scope.workspaceId, id),
     onSuccess: (_data, { scope }) => {

@@ -106,7 +106,7 @@ export function useAchievementDetailMutations({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("errors.delete"), retrySafe: true },
+    meta: { errorTitle: t("errors.delete") },
     mutationFn: () => adminService.deleteAchievementRule(workspaceId!, ruleId),
     onSuccess: () => {
       invalidateLists();

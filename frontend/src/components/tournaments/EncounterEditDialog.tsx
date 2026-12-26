@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -139,6 +139,9 @@ function WriteFailure({ title, error }: Readonly<{ title: string; error: unknown
   );
 }
 
+/** Shared by the dialog's writes: each says its failure on its own tab, so neither the tab nor the dialog is left meanwhile. */
+const writeKey = (encounterId: number) => ["encounter-edit", encounterId] as const;
+
 export function EncounterEditDialog({
   open,
   onOpenChange,
@@ -156,12 +159,15 @@ export function EncounterEditDialog({
       : (encounter.scheduled_at ?? "none")
   ].join(":");
 
+  const writing = useIsMutating({ mutationKey: writeKey(encounter.id) }) > 0;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => onOpenChange(next || writing)}>
       {open ? (
         <EncounterEditDialogBody
           key={resetKey}
           encounter={encounter}
+          writing={writing}
           onOpenChange={onOpenChange}
           canEditStructure={canEditStructure}
           stageType={stageType}
@@ -180,10 +186,11 @@ export function EncounterEditDialog({
  */
 function EncounterEditDialogBody({
   encounter,
+  writing,
   onOpenChange,
   canEditStructure = true,
   stageType = null
-}: Readonly<Omit<EncounterEditDialogProps, "open">>) {
+}: Readonly<Omit<EncounterEditDialogProps, "open"> & { writing: boolean }>) {
   const qc = useQueryClient();
   const t = useTranslations();
   const seats = seatsBySlot(encounter.teams);
@@ -244,6 +251,7 @@ function EncounterEditDialogBody({
   }
 
   const saveMutation = useMutation({
+    mutationKey: writeKey(encounter.id),
     // Said over its button, like the two below.
     meta: { suppressErrorToast: true },
     mutationFn: async () => {
@@ -266,6 +274,7 @@ function EncounterEditDialogBody({
   });
 
   const confirmMutation = useMutation({
+    mutationKey: writeKey(encounter.id),
     meta: { suppressErrorToast: true },
     mutationFn: (choice: ResultChoice) => {
       if (!pair) throw new Error("An encounter with an empty seat has no result to confirm");
@@ -292,6 +301,7 @@ function EncounterEditDialogBody({
   });
 
   const reopenMutation = useMutation({
+    mutationKey: writeKey(encounter.id),
     meta: { suppressErrorToast: true },
     mutationFn: () => adminService.reopenEncounterResult(encounter.id, reason.trim()),
     onSuccess: async () => {
@@ -323,8 +333,8 @@ function EncounterEditDialogBody({
 
       <Tabs defaultValue="result" className="mt-2">
         <TabsList>
-          <TabsTrigger value="result">{t("matchEdit.resultSection")}</TabsTrigger>
-          <TabsTrigger value="settings">{t("matchEdit.settingsSection")}</TabsTrigger>
+          <TabsTrigger value="result" disabled={writing}>{t("matchEdit.resultSection")}</TabsTrigger>
+          <TabsTrigger value="settings" disabled={writing}>{t("matchEdit.settingsSection")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="result" forceMount className={tabContentClass}>

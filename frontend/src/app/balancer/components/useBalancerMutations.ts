@@ -32,6 +32,7 @@ import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
+import { settleAll } from "@/lib/settle-all";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { WordedError } from "@/lib/worded-error";
 
@@ -271,7 +272,7 @@ export function useBalancerMutations({
       patchRegistrationInCache(registration);
       notify.success(t("toasts.statusUpdated"));
     },
-    meta: { errorTitle: t("failed.status"), retrySafe: true }
+    meta: { errorTitle: t("failed.status") }
   });
 
   const bulkPoolMembershipMutation = useMutation({
@@ -283,7 +284,7 @@ export function useBalancerMutations({
         const nodeId = nodeOf(id);
         byNode.set(nodeId, [...(byNode.get(nodeId) ?? []), id]);
       }
-      const results = await Promise.all(
+      const results = await settleAll(
         [...byNode].map(([nodeId, ids]) =>
           isInPool
             ? balancerAdminService.bulkAddToBalancer(tournamentId, nodeId, ids)
@@ -317,7 +318,7 @@ export function useBalancerMutations({
       playerIds: number[];
       balancerStatus: string;
     }) => {
-      const registrations = await Promise.all(
+      const registrations = await settleAll(
         playerIds.map((playerId) =>
           balancerAdminService.setBalancerStatus(playerId, nodeOf(playerId), balancerStatus)
         )
@@ -330,7 +331,7 @@ export function useBalancerMutations({
     },
     // One request per player: some may have gone through.
     onError: () => void invalidateRegistrations(),
-    meta: { errorTitle: t("failed.bulkStatus"), retrySafe: true }
+    meta: { errorTitle: t("failed.bulkStatus") }
   });
 
   const invalidateTournamentExportQueries = async () => {

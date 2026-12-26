@@ -34,7 +34,7 @@ export function TournamentStatusControl({
   const archived = tournament.status === "archived";
 
   const mutation = useMutation({
-    meta: { errorTitle: archived ? t("unarchiveError") : t("archiveError"), retrySafe: true },
+    meta: { errorTitle: archived ? t("unarchiveError") : t("archiveError") },
     mutationFn: () => adminService.setArchived(tournament.id, !archived),
     onSuccess: () => {
       setConfirming(false);

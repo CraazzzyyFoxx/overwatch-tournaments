@@ -124,7 +124,7 @@ export function AccountRestrictions({
   );
 
   const toggle = useMutation({
-    meta: { errorTitle: t("error"), retrySafe: true },
+    meta: { errorTitle: t("error") },
     // The scope is sent along, so a retry writes to the scope it was pressed in, not the one picked since.
     mutationFn: ({
       permissionId,

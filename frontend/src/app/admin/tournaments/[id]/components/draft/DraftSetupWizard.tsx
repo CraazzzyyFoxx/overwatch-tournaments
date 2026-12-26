@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { ConfirmDialog, type ConfirmIntent } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { WizardShell, type WizardStep } from "@/components/kit/WizardShell";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -133,7 +134,7 @@ export function DraftSetupWizard({
     includeDeleted: true,
     queryKey: (nodeId) => balancerQueryKeys.draftSetupPool(tournamentId, nodeId)
   });
-  const allRegistrations = poolQuery.data ?? [];
+  const allRegistrations = useMemo(() => poolQuery.data ?? [], [poolQuery.data]);
   const pool = useMemo(() => allRegistrations.filter(isInDraftPool), [allRegistrations]);
 
   // A draft that follows an individual Swiss starts from the playoff captains its tables name. Read once,
@@ -488,7 +489,12 @@ export function DraftSetupWizard({
             {t(`stepDescriptions.${step}`)}
           </p>
         )}
-        <div className="mt-6">
+        <div className="mt-6 space-y-6">
+          {/* The pool step says it in place of its own numbers; every later one, and a reseed from "ready", would only
+              look empty. */}
+          {poolQuery.error && step !== "config" && step !== "pool" ? (
+            <LoadErrorNote title={t("poolLoadFailed")} error={poolQuery.error} onRetry={poolQuery.refetch} />
+          ) : null}
           {step === "config" && (
             <DraftConfigStep
               value={config}

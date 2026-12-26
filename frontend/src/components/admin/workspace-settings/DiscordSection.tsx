@@ -118,7 +118,7 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
   });
 
   const unlink = useMutation({
-    meta: { errorTitle: t("unlinkError"), retrySafe: true },
+    meta: { errorTitle: t("unlinkError") },
     mutationFn: () => workspaceService.clearDiscordGuild(workspaceId as number),
     onSuccess: () => {
       setUnlinkOpen(false);

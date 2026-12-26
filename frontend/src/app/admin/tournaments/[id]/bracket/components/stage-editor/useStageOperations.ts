@@ -89,7 +89,7 @@ export function useStageOperations({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteStageError"), retrySafe: true },
+    meta: { errorTitle: t("deleteStageError") },
     mutationFn: () => adminService.deleteStage(stage.id),
     onSuccess: () => {
       setPendingOp(null);
@@ -126,7 +126,7 @@ export function useStageOperations({
   });
 
   const deleteItemMutation = useMutation({
-    meta: { errorTitle: t("deleteItemError"), retrySafe: true },
+    meta: { errorTitle: t("deleteItemError") },
     mutationFn: (stageItemId: number) => adminService.deleteStageItem(stageItemId),
     onSuccess: () => {
       setPendingOp(null);
@@ -135,7 +135,7 @@ export function useStageOperations({
   });
 
   const removeInputMutation = useMutation({
-    meta: { errorTitle: t("removeSlotError"), retrySafe: true },
+    meta: { errorTitle: t("removeSlotError") },
     mutationFn: (inputId: number) => adminService.deleteStageItemInput(inputId),
     onSuccess: () => {
       setPendingOp(null);

@@ -285,8 +285,11 @@ export function WorkspacePlayersSidebar({
               so it lives behind an icon instead of a permanent three-row form. */}
           {canEdit ? (
             <Popover
+              // Modal: the switch beside it replaces this panel, and the refusal with it.
+              modal
               open={isAddOpen}
               onOpenChange={(open) => {
+                if (addPlayer.isPending) return;
                 setIsAddOpen(open);
                 if (!open) setAddError(null);
               }}

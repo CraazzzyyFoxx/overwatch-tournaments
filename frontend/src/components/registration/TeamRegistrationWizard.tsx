@@ -105,6 +105,7 @@ export default function TeamRegistrationWizard({
   const showNameError = nameTouched && nameError !== null;
 
   const mutation = useMutation({
+    mutationKey: tournamentQueryKeys.registrationSubmit(tournamentId),
     // Said in the wizard.
     meta: { suppressErrorToast: true },
     mutationFn: async (registration: RegistrationSubmitInput) => {

@@ -216,6 +216,7 @@ export function ScrimCreateDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (createMutation.isPending) return;
         setOpen(next);
         // The last attempt's refusal must not greet the next one.
         if (next && createMutation.isError) createMutation.reset();
@@ -460,7 +461,7 @@ export function ScrimCreateDialog({
         ) : null}
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => setOpen(false)}>
+          <Button variant="outline" disabled={createMutation.isPending} onClick={() => setOpen(false)}>
             {t("cancel")}
           </Button>
           <Button onClick={submit} disabled={!canSubmit || createMutation.isPending}>

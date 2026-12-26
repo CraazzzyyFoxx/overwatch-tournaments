@@ -239,6 +239,7 @@ async function mount(current: Stage = stage()) {
   // Two queries settle in sequence: the encounters list decides whether the
   // projection is requested at all.
   await settle();
+  return client;
 }
 
 beforeEach(() => {
@@ -294,6 +295,19 @@ describe("Bracket preview", () => {
     // The generated bracket is the truth: the projection is never requested.
     expect(container.textContent).toContain("2");
     expect(getStageBracketPreview).not.toHaveBeenCalled();
+    expect(container.querySelector("a[href='/encounters/900']")).not.toBeNull();
+  });
+
+  it("forgets a failed skeleton once the stage has matches", async () => {
+    getStageBracketPreview.mockRejectedValue(new Error("No connection"));
+    const client = await mount();
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("No connection");
+
+    getAllEncounters.mockResolvedValue({ results: [generatedEncounter()], total: 1 });
+    await act(async () => client.invalidateQueries());
+    await settle();
+
+    expect(container.querySelector('[role="alert"]')).toBeNull();
     expect(container.querySelector("a[href='/encounters/900']")).not.toBeNull();
   });
 

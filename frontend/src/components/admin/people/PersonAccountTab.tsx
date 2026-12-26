@@ -102,7 +102,7 @@ function UnlinkAccount({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const unlink = useMutation({
-    meta: { errorTitle: t("unlinkError"), retrySafe: true },
+    meta: { errorTitle: t("unlinkError") },
     mutationFn: () => rbacService.removeLinkedPlayer(account.id, personId),
     onSuccess: async () => {
       await invalidateAccount(queryClient);

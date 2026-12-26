@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { settleAll } from "@/lib/settle-all";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {
   AdminRegistration,
@@ -156,7 +157,7 @@ export function useRegistrationMutations({
       notify.success(t("deleted"));
       revalidateRegistrations();
     },
-    meta: { errorTitle: t("failed.delete"), retrySafe: true }
+    meta: { errorTitle: t("failed.delete") }
   });
 
   const bulkApproveMutation = useMutation({
@@ -170,7 +171,7 @@ export function useRegistrationMutations({
           onClick: () => {
             // Only pending rows are selectable, so `pending` is the prior
             // status of every id in the batch.
-            void Promise.all(
+            void settleAll(
               registrationIds.map((id) =>
                 balancerAdminService.updateRegistration(id, registrationNodeId as number, { status: "pending" })
               )
@@ -219,8 +220,7 @@ export function useRegistrationMutations({
       revalidateRegistrations();
     },
     meta: {
-      errorTitle: ({ checkedIn }: { checkedIn: boolean }) => t(checkedIn ? "failed.checkIn" : "failed.checkInRemove"),
-      retrySafe: true
+      errorTitle: ({ checkedIn }: { checkedIn: boolean }) => t(checkedIn ? "failed.checkIn" : "failed.checkInRemove")
     }
   });
 

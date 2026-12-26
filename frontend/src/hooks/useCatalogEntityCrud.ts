@@ -82,7 +82,7 @@ export function useCatalogEntityCrud<TEntity extends { id: number }, TCreate, TU
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("catalog.entity.deleteError"), retrySafe: true },
+    meta: { errorTitle: t("catalog.entity.deleteError") },
     mutationFn: ({ scope, id }: { scope: Submitted; id: number }) =>
       service.delete(scope.discipline, scope.kind, id),
     onSuccess: (_result, { scope }) => {

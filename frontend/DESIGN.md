@@ -565,8 +565,15 @@ system.
 - **A failed mutation toasts itself.** Every `useMutation` declares
   `meta.errorTitle` ("Could not delete the team") or, when its form or dialog
   says it, `meta.suppressErrorToast`. Never a toast in `onError`: that is a
-  second one. `meta.retrySafe` offers "Retry" and is only for a mutation whose
-  every request sets values or deletes.
+  second one. `meta.retrySafe` offers "Retry" and is only for a one-click
+  control that sets a value on one row, or removes it, by the row's own id.
+  Not for a list or a document (it would undo what others changed since), "the
+  current" image or connection (another one by now), a step or a sync. A dialog
+  and an editor stay open with their own button and need no second one.
+- **Where a failure will be said stays on screen until the answer comes.** A
+  dialog, wizard step or tab that says its own failure cannot be closed or
+  switched while the request is on its way, Escape included (`EntityFormDialog`
+  and `ConfirmDialog pending` do it by themselves).
 - **An error says why and what to do first**, in the reader's language. In the
   admin the text comes from `adminErrors.<code>`, the code from the server
   (`Refusal` in `backend/shared/core/errors.py`); a failure without one is

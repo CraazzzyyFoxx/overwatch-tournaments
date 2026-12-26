@@ -146,7 +146,7 @@ function AccountRow({
   const invalidate = () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.users() });
 
   const updateMutation = useMutation({
-    meta: { errorTitle: t("updateFailed", { username: account.username }), retrySafe: true },
+    meta: { errorTitle: t("updateFailed", { username: account.username }) },
     mutationFn: (username: string) => adminService.updateSocialAccount(userId, account.id, { username }),
     onSuccess: (user) => {
       invalidate();
@@ -155,7 +155,7 @@ function AccountRow({
     }
   });
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteFailed", { username: account.username }), retrySafe: true },
+    meta: { errorTitle: t("deleteFailed", { username: account.username }) },
     mutationFn: () => adminService.deleteSocialAccount(userId, account.id),
     onSuccess: (user) => {
       invalidate();

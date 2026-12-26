@@ -73,7 +73,7 @@ export function MembersBrowser({
   }, [queryClient, workspaceId]);
 
   const removeMemberMutation = useMutation({
-    meta: { errorTitle: tm("removeError"), retrySafe: true },
+    meta: { errorTitle: tm("removeError") },
     mutationFn: (authUserId: number) => workspaceService.removeMember(workspaceId, authUserId),
     onSuccess: () => {
       invalidateMembers();

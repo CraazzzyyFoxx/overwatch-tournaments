@@ -15,7 +15,8 @@ function combine(results: UseQueryResult<AdminRegistration[]>[]) {
     isComplete: results.length > 0 && results.every((result) => result.data),
     isLoading: results.some((result) => result.isLoading),
     isError: results.some((result) => result.isError),
-    error: results.find((result) => result.error)?.error ?? null,
+    /** A node with nothing to show comes before one whose refetch failed over the entries it already has. */
+    error: (results.find((result) => result.error && !result.data) ?? results.find((result) => result.error))?.error ?? null,
     refetch: () => results.forEach((result) => void result.refetch())
   };
 }

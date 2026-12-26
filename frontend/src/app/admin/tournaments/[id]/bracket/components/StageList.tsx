@@ -36,6 +36,7 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
+import { settleAll } from "@/lib/settle-all";
 import { nextStageOrder, phaseOrderForArrangement, phasesBesideAbove } from "@/lib/tournament/stages";
 import adminService from "@/services/admin.service";
 import flowService from "@/services/flow.service";
@@ -165,10 +166,10 @@ export function StageList({
   });
 
   const reorderMutation = useMutation({
-    meta: { errorTitle: t("reorderError"), retrySafe: true },
+    meta: { errorTitle: t("reorderError") },
     mutationFn: (arrangement: Stage[]) => {
       const phases = phaseOrderForArrangement(arrangement);
-      return Promise.all(
+      return settleAll(
         arrangement
           .filter((stage) => phases.get(stage.id) !== stage.order)
           .map((stage) => adminService.updateStage(stage.id, { order: phases.get(stage.id) ?? stage.order }))
@@ -182,9 +183,9 @@ export function StageList({
   });
 
   const phaseMutation = useMutation({
-    meta: { errorTitle: t("phaseError"), retrySafe: true },
+    meta: { errorTitle: t("phaseError") },
     mutationFn: (phases: Map<number, number>) =>
-      Promise.all([...phases].map(([id, order]) => adminService.updateStage(id, { order }))),
+      settleAll([...phases].map(([id, order]) => adminService.updateStage(id, { order }))),
     onSettled: () => onChanged()
   });
 

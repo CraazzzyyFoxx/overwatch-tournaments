@@ -294,7 +294,8 @@ function AdmissionForm({
         onDirtyChange={reportUnsaved}
         dirty={dirty || intake.dirty}
         summary={[dirty ? summary : null, intake.dirty ? intake.summary : null].filter(Boolean).join(" · ")}
-        error={saveError ?? intake.error}
+        // Two writes, each refused for its own reason; the same one is said once.
+        error={[...new Set([saveError, intake.error].filter(Boolean))].join("\n") || null}
         saving={saving || intake.saving}
         onDiscard={() => {
           discard();

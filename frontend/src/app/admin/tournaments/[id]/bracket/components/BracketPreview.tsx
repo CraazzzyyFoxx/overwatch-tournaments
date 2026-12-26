@@ -100,8 +100,11 @@ export function BracketPreview({
 
   const matches: BracketMatch[] = generated.length > 0 ? generated : projected;
   const isLoading = encountersQuery.isPending || (previewQuery.isPending && previewQuery.isFetching);
-  // Matches first: without them nobody knows whether the skeleton is still the truth.
-  const failedQuery = [encountersQuery, previewQuery].find((query) => query.isLoadingError);
+  // Matches first: without them nobody knows whether the skeleton is still the truth. With them the skeleton is not
+  // drawn, and neither is its old failure.
+  const failedQuery = [encountersQuery, ...(generated.length > 0 ? [] : [previewQuery])].find(
+    (query) => query.isLoadingError
+  );
   const bestOf = useBracketBestOf({ stage, matches, generated, onSaved: onBestOfSaved });
 
   // Generated matches are real rows, so their slots can be rearranged from

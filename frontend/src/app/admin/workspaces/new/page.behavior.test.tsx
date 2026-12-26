@@ -61,6 +61,7 @@ const notify = vi.hoisted(() => ({
 }));
 const create = vi.fn();
 const getById = vi.fn();
+const verifyDiscordGuild = vi.fn();
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/workspaces/new",
@@ -83,7 +84,9 @@ vi.mock("@/services/workspace.service", () => ({
     create: (...args: unknown[]) => create(...args),
     getById: (...args: unknown[]) => getById(...args),
     update: vi.fn(),
-    uploadIcon: vi.fn()
+    uploadIcon: vi.fn(),
+    myDiscordGuilds: async () => [{ guild_id: "77", name: "Cup server", icon_url: null, can_manage: true }],
+    verifyDiscordGuild: (...args: unknown[]) => verifyDiscordGuild(...args)
   }
 }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify, showFailure: vi.fn() }));
@@ -214,6 +217,27 @@ describe("NewWorkspacePage", () => {
     expect(container.textContent).toContain(text);
     expect(container.textContent).not.toContain(msg);
     expect(notify.apiError).not.toHaveBeenCalled();
+  });
+
+  it("holds the Discord step until the binding has its answer", async () => {
+    const answer = Promise.withResolvers<never>();
+    verifyDiscordGuild.mockReturnValue(answer.promise);
+    await render("?id=8&step=discord");
+    const connect = container.querySelector('p[title="Cup server"]')?.closest("li")?.querySelector("button");
+    await act(async () => connect?.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    await settle();
+
+    expect(verifyDiscordGuild).toHaveBeenCalledWith(8, "77");
+    expect(button("Saving…")?.disabled).toBe(true);
+    expect(button("Skip")?.disabled).toBe(true);
+    expect(button("Back")).toBeUndefined();
+
+    await act(async () => answer.reject(new ApiError(503, [{ msg: "Discord is down", code: "error" }])));
+    await settle();
+
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+    expect(button("Continue")?.disabled).toBe(false);
+    expect(button("Skip")?.disabled).toBe(false);
   });
 
   it("falls back to basics for a later step without an id", async () => {

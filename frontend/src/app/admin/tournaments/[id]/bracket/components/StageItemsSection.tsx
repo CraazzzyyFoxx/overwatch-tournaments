@@ -111,7 +111,7 @@ export function StageItemsSection({
   });
 
   const updateInputMutation = useMutation({
-    meta: { errorTitle: t("changeTeamError"), retrySafe: true },
+    meta: { errorTitle: t("changeTeamError") },
     mutationFn: ({ inputId, teamId }: { inputId: number; teamId: number }) =>
       adminService.updateStageItemInput(inputId, { team_id: teamId, input_type: "final" }),
     onSuccess: () => {
@@ -148,7 +148,7 @@ export function StageItemsSection({
   });
 
   const moveSeedMutation = useMutation({
-    meta: { errorTitle: t("moveError"), retrySafe: true },
+    meta: { errorTitle: t("moveError") },
     mutationFn: ({
       inputId,
       stageItemId,

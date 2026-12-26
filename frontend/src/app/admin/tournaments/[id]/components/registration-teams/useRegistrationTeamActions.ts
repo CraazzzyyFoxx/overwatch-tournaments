@@ -53,8 +53,7 @@ export interface RegistrationTeamActions {
   isFetching: boolean;
   error: unknown;
   refetch: () => void;
-  /** The last refusal, in the organizer's language: a toast expires before it
-   *  has been read, and the server's English `msg` must never reach them. */
+  /** The last refusal of the open dialog, in the organizer's language. */
   actionError: string | null;
   setActionError: (message: string | null) => void;
   /** The last export's report (added, replaced, skipped with reasons): kept on
@@ -68,14 +67,14 @@ export interface RegistrationTeamActions {
   isRejecting: boolean;
   reject: (input: { teamId: number; withdrawMembers: boolean; reason: string }) => void;
   exportTeams: (teamIds: number[], onSuccess?: () => void) => void;
-  revokeInvite: (input: { teamId: number; inviteId: number }) => void;
+  revokeInvite: (input: { team: RegistrationTeam; inviteId: number }) => void;
   resetCap: (team: RegistrationTeam) => void;
   unlock: (team: RegistrationTeam) => void;
   setAdmission: (input: {
-    teamId: number;
+    team: RegistrationTeam;
     admission: "pending" | "accepted" | "waitlisted";
   }) => void;
-  setNotes: (input: { teamId: number; notes: string | null }) => void;
+  setNotes: (input: { team: RegistrationTeam; notes: string | null }) => void;
   isRenaming: boolean;
   rename: (input: { teamId: number; name: string }) => void;
   isPlacing: boolean;
@@ -145,7 +144,8 @@ export function useRegistrationTeamActions({
     invalidateRegistrationTeams(queryClient, workspaceId, tournamentId, registrationNodeIds);
   };
 
-  // Shown in the dialog or inspector the act came from.
+  // Shown in the dialog the act came from. The inspector's own acts toast: it can be closed or moved to another team
+  // before the answer.
   const meta = { suppressErrorToast: true };
   const reportError = (error: unknown) =>
     setActionError(translateRegistrationTeamError(tErr, error, describeError(error).message));
@@ -193,14 +193,15 @@ export function useRegistrationTeamActions({
   };
 
   const revokeInviteMutation = useMutation({
-    meta,
-    mutationFn: (input: { teamId: number; inviteId: number }) =>
+    meta: {
+      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.revokeInviteFailed", { team: team.name })
+    },
+    mutationFn: (input: { team: RegistrationTeam; inviteId: number }) =>
       registrationTeamService.revokeInviteAdmin(tournamentId, input.inviteId),
     onSuccess: (_result, input) => {
-      invalidateTeamInvites(input.teamId);
+      invalidateTeamInvites(input.team.id);
       notify.success(t("admin.revokeInviteSuccess"));
-    },
-    onError: reportError
+    }
   });
 
   /**
@@ -234,25 +235,27 @@ export function useRegistrationTeamActions({
   });
 
   const admissionMutation = useMutation({
-    meta,
-    mutationFn: (input: { teamId: number; admission: "pending" | "accepted" | "waitlisted" }) =>
-      registrationTeamService.setAdmission(tournamentId, input.teamId, input.admission),
+    meta: {
+      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.admissionFailed", { team: team.name })
+    },
+    mutationFn: (input: { team: RegistrationTeam; admission: "pending" | "accepted" | "waitlisted" }) =>
+      registrationTeamService.setAdmission(tournamentId, input.team.id, input.admission),
     onSuccess: () => {
       invalidateTeams();
       notify.success(t("admin.admissionSuccess"));
-    },
-    onError: reportError
+    }
   });
 
   const notesMutation = useMutation({
-    meta,
-    mutationFn: (input: { teamId: number; notes: string | null }) =>
-      registrationTeamService.setNotes(tournamentId, input.teamId, input.notes),
+    meta: {
+      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.notesFailed", { team: team.name })
+    },
+    mutationFn: (input: { team: RegistrationTeam; notes: string | null }) =>
+      registrationTeamService.setNotes(tournamentId, input.team.id, input.notes),
     onSuccess: () => {
       invalidateTeams();
       notify.success(t("admin.notesSuccess"));
-    },
-    onError: reportError
+    }
   });
 
   const renameMutation = useMutation({

@@ -155,7 +155,7 @@ export function EncountersBrowser({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteError"), retrySafe: true },
+    meta: { errorTitle: t("deleteError") },
     mutationFn: (encounterId: number) => adminService.deleteEncounter(encounterId),
     onSuccess: () => {
       const removed = pendingDelete;

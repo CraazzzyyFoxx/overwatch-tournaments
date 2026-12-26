@@ -5,8 +5,8 @@
 // button, captain-only visibility) and sequential map -> hero phase
 // selection. Grid/timeline grouping logic is already exhaustively covered by
 // pick-ban-model.test.ts against the same unmodified components.
-import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
-import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures, queryFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -20,6 +20,7 @@ import { ApiError } from "@/lib/api/error";
 import * as browserDirectory from "@/lib/logs/browser-directory";
 import { canonicalDisplay } from "@/lib/player";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { Toaster } from "@craazzzyyfoxx/admin-kit/ui/toaster";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { CastState } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
@@ -74,6 +75,7 @@ const routerPush = vi.fn();
 let search = new URLSearchParams();
 
 vi.mock("next/navigation", () => ({
+  usePathname: () => "/tournaments/cup/pregame/4242",
   useSearchParams: () => search,
   useRouter: () => ({ push: (...args: unknown[]) => routerPush(...args) })
 }));
@@ -538,6 +540,7 @@ async function debounce() {
 async function render({ air, ...room }: { seriesReport?: boolean; air?: Partial<OnAirMatches> } = {}) {
   const client = new QueryClient({
     mutationCache: new MutationCache(mutationFailures),
+    queryCache: new QueryCache(queryFailures()),
     defaultOptions: { queries: { retry: false } }
   });
   roomClient = client;
@@ -548,12 +551,15 @@ async function render({ air, ...room }: { seriesReport?: boolean; air?: Partial<
           <OnAirContext.Provider value={{ encounterId: null, nextEncounterId: null, ...air }}>
             <PregameRoom encounterId={4242} {...room} />
           </OnAirContext.Provider>
+          <Toaster />
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
   });
   await settle();
 }
+
+const toasts = () => [...document.body.querySelectorAll("[data-sonner-toast]")].map((toast) => toast.textContent);
 
 const adminToggle = () =>
   Array.from(document.body.querySelectorAll("button")).find(
@@ -594,6 +600,16 @@ describe("readiness gate", () => {
 
     expect(document.body.textContent).toContain(ROOM.notReadyTitle);
     expect(document.body.textContent).toContain(ROOM.notReadyHint);
+  });
+
+  it("leaves a failed metadata read to the shared toast: no notice of its own stands here", async () => {
+    mockStates(unavailableState("not_ready"), unavailableState("not_configured"));
+    getMetadata.mockRejectedValue(new Error("metadata down"));
+    await render();
+    await debounce();
+
+    expect(document.body.textContent).toContain(ROOM.notReadyTitle);
+    expect(toasts()).toEqual([expect.stringContaining("metadata down")]);
   });
 
   it("shows the ready button for a captain who has not confirmed yet", async () => {
@@ -2257,10 +2273,11 @@ describe("phase selection", () => {
         screen();
         getMetadata.mockRejectedValue(new Error("metadata down"));
         await render();
-        await settle(5);
+        await debounce();
 
         const alert = document.body.querySelector('[role="alert"]');
         expect(alert?.textContent).toContain(ROOM.heroBans.metadataError);
+        expect(toasts()).toEqual([]);
         expect(document.body.querySelector("[data-character-bans]")).toBeNull();
         // The rest of the screen is intact: only the bans' display settings are missing.
         expect(document.body.textContent).toContain(marker);

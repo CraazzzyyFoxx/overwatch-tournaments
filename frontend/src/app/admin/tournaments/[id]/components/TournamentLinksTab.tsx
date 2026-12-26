@@ -102,7 +102,7 @@ export function TournamentLinksTab({
   // through it (and stays gated by `tournament_link.delete`) while restoring is
   // a plain update — same split as the workspace sub-role catalog.
   const deactivateMutation = useMutation({
-    meta: { errorTitle: t("archiveError"), retrySafe: true },
+    meta: { errorTitle: t("archiveError") },
     mutationFn: (id: number) => adminService.deleteTournamentLink(id),
     onSuccess: async () => {
       await invalidateLinks();

@@ -81,7 +81,7 @@ export function useGridActions({
   });
 
   const remove = useMutation({
-    meta: { errorTitle: t("errors.gridDelete"), retrySafe: true },
+    meta: { errorTitle: t("errors.gridDelete") },
     mutationFn: (input: { grid: DivisionGridEntity; force: boolean }) =>
       workspaceService.deleteDivisionGrid(input.grid.id, input.force),
     onSuccess: async (_deleted, input) => {

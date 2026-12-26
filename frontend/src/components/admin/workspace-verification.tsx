@@ -81,7 +81,7 @@ export function WorkspaceVerificationControl({
 }: Readonly<{ workspace: Workspace; isSuperuser: boolean; onChanged: () => void }>) {
   const t = useTranslations("adminAccess.verification");
   const mutation = useMutation({
-    meta: { errorTitle: t("error"), retrySafe: true },
+    meta: { errorTitle: t("error") },
     mutationFn: (status: WorkspaceVerificationStatus) =>
       workspaceService.setVerificationStatus(workspace.id, status),
     onSuccess: (updated) => {

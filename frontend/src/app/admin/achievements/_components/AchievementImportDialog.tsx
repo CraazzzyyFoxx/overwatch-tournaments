@@ -108,7 +108,8 @@ export function AchievementImportDialog({
 
   const libraryError = libraryMutation.error ? describeError(libraryMutation.error).message : null;
   const shownError = source === "file" ? error : libraryError;
-  const pending = source === "file" ? isImportingFile : libraryMutation.isPending;
+  // Either one holds the dialog and the source: each source says its own refusal.
+  const pending = isImportingFile || libraryMutation.isPending;
   const canSubmit =
     source === "file" ? file !== null : !!sourceWorkspaceId && selectedSlugs.size > 0;
 
@@ -163,12 +164,14 @@ export function AchievementImportDialog({
             >
               <ToggleGroupItem
                 value="workspace"
-                disabled={discipline === null}
+                disabled={pending || discipline === null}
                 aria-describedby={discipline === null ? workspaceReasonId : undefined}
               >
                 {t("import.fromWorkspace")}
               </ToggleGroupItem>
-              <ToggleGroupItem value="file">{t("import.fromFile")}</ToggleGroupItem>
+              <ToggleGroupItem value="file" disabled={pending}>
+                {t("import.fromFile")}
+              </ToggleGroupItem>
             </ToggleGroup>
             {discipline === null && (
               <p id={workspaceReasonId} className="text-caption text-muted-foreground">

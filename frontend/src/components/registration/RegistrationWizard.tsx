@@ -35,6 +35,7 @@ export default function RegistrationWizard({
 
 
   const mutation = useMutation({
+    mutationKey: tournamentQueryKeys.registrationSubmit(tournamentId),
     mutationFn: (payload: RegistrationSubmitInput) =>
       registrationService.register(tournamentId, registrationNodeId, payload),
     // Said in the wizard.

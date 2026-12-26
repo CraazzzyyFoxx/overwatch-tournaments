@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { PermissionGate } from "@/components/admin/PermissionGate";
@@ -25,7 +25,7 @@ import { useWorkspaceStore } from "@/stores/workspace.store";
 
 import { BasicsStep, type BasicsValue } from "./steps/BasicsStep";
 import { BrandingStep } from "./steps/BrandingStep";
-import { DiscordStep } from "./steps/DiscordStep";
+import { DiscordStep, discordBindKey } from "./steps/DiscordStep";
 import { DoneStep } from "./steps/DoneStep";
 import { ProfileStep } from "./steps/ProfileStep";
 import {
@@ -111,8 +111,8 @@ export default function NewWorkspacePage() {
 
   const refresh = (workspaceId: number) => {
     void queryClient.invalidateQueries({ queryKey: adminQueryKeys.workspaces() });
-    void queryClient.invalidateQueries({ queryKey: adminQueryKeys.workspace(workspaceId) });
     void fetchWorkspaces();
+    return queryClient.invalidateQueries({ queryKey: adminQueryKeys.workspace(workspaceId) });
   };
 
   const advance = (from: WizardStep, skip: boolean) => {
@@ -149,7 +149,7 @@ export default function NewWorkspacePage() {
     },
     onSuccess: (workspaceId) => {
       setBasics((current) => current && { ...current, icon: null });
-      refresh(workspaceId);
+      void refresh(workspaceId);
       setParams({ id: workspaceId, step: nextWizardStep("basics") });
     },
     onError: (error, value) => {
@@ -160,7 +160,7 @@ export default function NewWorkspacePage() {
   });
 
   const patchMutation = useMutation({
-    meta: { errorTitle: t("saveError"), retrySafe: true },
+    meta: { errorTitle: t("saveError") },
     mutationFn: async ({
       payload
     }: {
@@ -170,12 +170,13 @@ export default function NewWorkspacePage() {
       if (Object.keys(payload).length > 0) await workspaceService.update(id as number, payload);
     },
     onSuccess: (_, { step }) => {
-      refresh(id as number);
+      void refresh(id as number);
       advance(step, false);
     }
   });
 
-  const pending = basicsMutation.isPending || patchMutation.isPending;
+  const binding = useIsMutating({ mutationKey: discordBindKey(id) }) > 0;
+  const pending = basicsMutation.isPending || patchMutation.isPending || binding;
   const locked = workspace !== undefined;
 
   const problems = validateBasics(basics);
@@ -251,7 +252,7 @@ export default function NewWorkspacePage() {
           }
           footer={{
             back:
-              activeStep !== "basics" && activeStep !== "done"
+              activeStep !== "basics" && activeStep !== "done" && !binding
                 ? () => setParams({ step: previousWizardStep(activeStep) })
                 : undefined,
             secondary: skippable ? (

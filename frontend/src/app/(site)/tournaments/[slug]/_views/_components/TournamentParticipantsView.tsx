@@ -138,7 +138,7 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
   });
 
   const withdrawMutation = useMutation({
-    meta: { errorTitle: t("common.withdrawFailed"), retrySafe: true },
+    meta: { errorTitle: t("common.withdrawFailed") },
     mutationFn: () => registrationService.withdrawMyRegistration(tournament.id, registrationNodeId!),
     onSuccess: async () => {
       setIsWithdrawDialogOpen(false);
@@ -596,6 +596,7 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
       <AlertDialog
         open={isCheckInDialogOpen}
         onOpenChange={(open) => {
+          if (checkInMutation.isPending) return;
           setIsCheckInDialogOpen(open);
           // A stale refusal from the previous attempt must not greet the next one:
           // the whole point of the phrase field is that the answer changes.

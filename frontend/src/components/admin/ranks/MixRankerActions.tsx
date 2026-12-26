@@ -80,7 +80,7 @@ export function MixRankerActions({ workspaceId }: Readonly<{ workspaceId: number
   });
 
   const save = useMutation({
-    meta: { errorTitle: t("saveError"), retrySafe: true },
+    meta: { errorTitle: t("saveError") },
     mutationFn: (body: WorkspaceRankerUpsert) =>
       balancerAdminService.upsertWorkspaceRanker(workspaceId, body),
     onSuccess: (saved) => {

@@ -152,7 +152,7 @@ export function useDraftMutations({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("errors.discard"), retrySafe: true },
+    meta: { errorTitle: t("errors.discard") },
     mutationFn: () => workspaceService.deleteDivisionGridVersion(version.id),
     onSuccess: async () => {
       await invalidate();

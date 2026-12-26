@@ -24,6 +24,7 @@ import {
   TableRow
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
+import { settleAll } from "@/lib/settle-all";
 import { stageBestOfRoundSections } from "@/lib/tournament/best-of";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -304,14 +305,11 @@ export function useRoundSchedule({
         return planned.length;
       }
       const batch = overwriteMoved ? writes : writes.filter((write) => !write.moved);
-      // All of them, or the refetch after a refusal would run before the other lobbies are written.
-      const results = await Promise.allSettled(
+      await settleAll(
         batch.map((write) =>
           adminService.updateEncounter(write.encounterId, { scheduled_at: write.iso })
         )
       );
-      const refused = results.find((result) => result.status === "rejected");
-      if (refused) throw refused.reason;
       return batch.length;
     },
     onSuccess: (count) => {

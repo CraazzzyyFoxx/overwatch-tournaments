@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { isCheckInKind } from "@/components/notifications/notification-kinds";
-import { useTeamFailureText } from "@/hooks/useTeamFailure";
+import { useTeamFailureToast } from "@/hooks/useTeamFailure";
 import { cn } from "@/lib/utils";
 import registrationTeamService from "@/services/registration-team.service";
 import registrationService from "@/services/registration.service";
@@ -32,7 +32,10 @@ interface NotificationActionsProps {
  */
 export function NotificationActions({ item, done, onResolved, className }: NotificationActionsProps) {
   const t = useTranslations("notifications.actions");
-  const failureText = useTeamFailureText();
+  const tTeams = useTranslations("registrationTeams");
+  const tCommon = useTranslations("common");
+  // A toast, not a line in the row: the bell and the floating card can be gone before the answer.
+  const failure = useTeamFailureToast();
 
   const tournamentId = item.payload.tournament_id;
   const inviteId = item.payload.invite_id;
@@ -42,7 +45,8 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
   const checkIn = useMutation({
     mutationFn: () => registrationService.checkInMyRegistration(tournamentId as number, registrationNodeId as number),
     meta: { suppressErrorToast: true },
-    onSuccess: () => onResolved("checkedIn")
+    onSuccess: () => onResolved("checkedIn"),
+    onError: failure(tCommon("checkInFailed"))
   });
   const answerInvite = useMutation({
     mutationFn: async (answer: "accepted" | "declined") => {
@@ -51,7 +55,9 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
       return answer;
     },
     meta: { suppressErrorToast: true },
-    onSuccess: (answer) => onResolved(answer)
+    onSuccess: (answer) => onResolved(answer),
+    onError: (error, answer) =>
+      failure(tTeams(answer === "accepted" ? "offers.acceptFailed" : "accept.declineFailed"))(error)
   });
 
   if (done) {
@@ -74,50 +80,42 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
   if (!isCheckIn && !isInvite) return null;
 
   const pending = checkIn.isPending || answerInvite.isPending;
-  const error = checkIn.error ?? answerInvite.error;
 
   return (
-    <div className={cn("flex flex-col gap-1.5", className)}>
-      <div className="flex flex-wrap items-center gap-2">
-        {isCheckIn ? (
+    <div className={cn("flex flex-wrap items-center gap-2", className)}>
+      {isCheckIn ? (
+        <Button
+          size="sm"
+          className="px-3"
+          aria-busy={pending}
+          disabled={pending}
+          onClick={() => checkIn.mutate()}
+        >
+          {t(pending ? "working" : "checkIn")}
+        </Button>
+      ) : (
+        <>
           <Button
             size="sm"
             className="px-3"
-            aria-busy={pending}
+            aria-busy={answerInvite.isPending && answerInvite.variables === "accepted"}
             disabled={pending}
-            onClick={() => checkIn.mutate()}
+            onClick={() => answerInvite.mutate("accepted")}
           >
-            {t(pending ? "working" : "checkIn")}
+            {t("accept")}
           </Button>
-        ) : (
-          <>
-            <Button
-              size="sm"
-              className="px-3"
-              aria-busy={answerInvite.isPending && answerInvite.variables === "accepted"}
-              disabled={pending}
-              onClick={() => answerInvite.mutate("accepted")}
-            >
-              {t("accept")}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-[color:var(--aqt-border-2)] px-3"
-              aria-busy={answerInvite.isPending && answerInvite.variables === "declined"}
-              disabled={pending}
-              onClick={() => answerInvite.mutate("declined")}
-            >
-              {t("decline")}
-            </Button>
-          </>
-        )}
-      </div>
-      {error ? (
-        <p role="alert" className="text-caption text-[color:var(--aqt-rose-text)]">
-          {failureText(error)}
-        </p>
-      ) : null}
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-[color:var(--aqt-border-2)] px-3"
+            aria-busy={answerInvite.isPending && answerInvite.variables === "declined"}
+            disabled={pending}
+            onClick={() => answerInvite.mutate("declined")}
+          >
+            {t("decline")}
+          </Button>
+        </>
+      )}
     </div>
   );
 }

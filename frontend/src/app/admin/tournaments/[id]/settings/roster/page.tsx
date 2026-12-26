@@ -147,7 +147,8 @@ function RosterForm({
                 .filter(Boolean)
                 .join(" · ")
         }
-        error={error ?? bench.error}
+        // Two writes, each refused for its own reason; the same one is said once.
+        error={[...new Set([error, bench.error].filter(Boolean))].join("\n") || null}
         saving={saving || bench.saving}
         onDiscard={() => {
           discard();

@@ -59,7 +59,7 @@ export function TournamentVoiceSection({
   const status = statusQuery.data;
 
   const putMutation = useMutation({
-    meta: { errorTitle: t("saveError"), retrySafe: true },
+    meta: { errorTitle: t("saveError") },
     mutationFn: (settings: VoiceSettings) => adminService.putVoice(tournamentId, settings),
     onSuccess: (next) => {
       queryClient.setQueryData(queryKey, next);

@@ -95,6 +95,8 @@ export const tournamentQueryKeys = {
     registrationNodeId === undefined
       ? (["registration", workspaceId, tournamentId] as const)
       : (["registration", workspaceId, tournamentId, registrationNodeId] as const),
+  /** The sign-up wizards' submit, a mutation key: the dialog around one stays open while it is on the way. */
+  registrationSubmit: (tournamentId: number) => ["registration-submit", tournamentId] as const,
   /** A viewer's last entry elsewhere, for a new sign-up here. The account can change in another tab under an open form,
    *  so it is in the key. */
   registrationPrevious: (tournamentId: number, viewerId: number | null) =>

@@ -150,8 +150,8 @@ export function RegistrationTeamsBrowser({
     : -1;
 
   const disabled = actions.busy || actions.isFetching;
-  // Shown inside the dialog or inspector the refused act came from, which stays
-  // open on a refusal; the page itself carries no alert stack.
+  // Shown inside the dialog the refused act came from, which stays open on a
+  // refusal; the page itself carries no alert stack.
   const inlineError = actions.actionError ? (
     <Alert tone="danger"><AlertDescription>{actions.actionError}</AlertDescription></Alert>
   ) : null;
@@ -278,10 +278,7 @@ export function RegistrationTeamsBrowser({
             emptyMessage={t("list.empty")}
             columnsStorageKey="registration-teams-table-columns"
             inspectorId={openId}
-            onRowClick={(row) => {
-              setActionError(null);
-              setParams({ id: String(row.original.id) });
-            }}
+            onRowClick={(row) => setParams({ id: String(row.original.id) })}
             // Only a roster the server would actually materialize can be
             // picked: selecting one it will skip is an export that silently
             // did nothing.
@@ -338,8 +335,6 @@ export function RegistrationTeamsBrowser({
               canModerateNotes={canAccessPermission("team.delete", workspaceId)}
               disabled={disabled}
               ontology={ontology}
-              // An open dialog shows its own refusal.
-              inlineError={confirm || renameTarget || placeTarget ? null : inlineError}
               actions={actions}
             />
           ) : null}

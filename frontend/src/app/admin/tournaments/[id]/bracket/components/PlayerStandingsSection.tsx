@@ -201,7 +201,7 @@ export function PlayerStandingsSection({
   };
 
   const saveMutation = useMutation({
-    meta: { errorTitle: t("pinsError"), retrySafe: true },
+    meta: { errorTitle: t("pinsError") },
     mutationFn: () =>
       adminService.setPlayerStandingPins(stage.tournament_id, stage.id, pinsPayload(stageRows, edits)),
     onSuccess: (pins) => {

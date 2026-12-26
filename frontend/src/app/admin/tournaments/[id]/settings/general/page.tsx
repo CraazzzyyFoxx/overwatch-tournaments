@@ -206,7 +206,7 @@ function BrandingGroup({
   });
 
   const remove = useMutation({
-    meta: { errorTitle: t("removeImageError"), retrySafe: true },
+    meta: { errorTitle: t("removeImageError") },
     mutationFn: (slot: TournamentImageSlot) =>
       adminService.deleteTournamentImage(tournamentId, slot),
     onSuccess: () => invalidateTournamentWorkspace(queryClient, tournamentId)

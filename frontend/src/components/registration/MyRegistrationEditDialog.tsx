@@ -113,6 +113,7 @@ export default function MyRegistrationEditDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
+        if (mutation.isPending) return;
         onOpenChange(next);
         // A refusal from the previous attempt must not greet the next one.
         if (!next) setError(null);

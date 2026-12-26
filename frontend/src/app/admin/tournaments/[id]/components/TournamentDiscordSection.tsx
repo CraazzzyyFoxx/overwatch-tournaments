@@ -94,7 +94,7 @@ export function TournamentDiscordSection({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: tx("removeError"), retrySafe: true },
+    meta: { errorTitle: tx("removeError") },
     mutationFn: () => adminService.deleteDiscordChannel(tournamentId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.discordChannel });

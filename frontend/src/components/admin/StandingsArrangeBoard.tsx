@@ -143,7 +143,7 @@ function ArrangeCard({
 
   const mutation = useMutation({
     // The whole set of pins is replaced, so sending it again is safe.
-    meta: { errorTitle: t("saveError"), retrySafe: true },
+    meta: { errorTitle: t("saveError") },
     mutationFn: (next: Draft & { message: string }) => {
       const pinnedIds = new Set(next.pinned);
       return adminService.setStandingPins(table.stageId, {

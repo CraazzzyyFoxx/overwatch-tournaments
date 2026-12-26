@@ -125,7 +125,7 @@ export function LinkedAccountsGroup() {
       void queryClient.invalidateQueries({ queryKey: userQueryKeys.mySocial() });
     },
     onSettled: () => setConfirmOpen(false),
-    meta: { errorTitle: t("linked.disconnectFailed"), retrySafe: true }
+    meta: { errorTitle: t("linked.disconnectFailed") }
   });
 
   const data = socialQuery.data;

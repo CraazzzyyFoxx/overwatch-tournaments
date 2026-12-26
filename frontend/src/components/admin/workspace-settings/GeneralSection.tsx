@@ -145,7 +145,7 @@ export function GeneralSection({ workspaceId }: Readonly<{ workspaceId: number |
   });
 
   const deleteIcon = useMutation({
-    meta: { errorTitle: t("removeIconError"), retrySafe: true },
+    meta: { errorTitle: t("removeIconError") },
     mutationFn: () => workspaceService.deleteIcon(workspaceId as number),
     onSuccess: () => {
       invalidate();

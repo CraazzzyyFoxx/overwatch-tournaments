@@ -116,7 +116,7 @@ export function TournamentSponsorsTable({
     }
   });
   const remove = useMutation({
-    meta: { errorTitle: t("deleteError"), retrySafe: true },
+    meta: { errorTitle: t("deleteError") },
     mutationFn: (id: number) => adminService.deleteSponsor(id),
     onSuccess: () => {
       refresh();

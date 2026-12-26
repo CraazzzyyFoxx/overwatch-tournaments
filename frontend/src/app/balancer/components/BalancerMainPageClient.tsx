@@ -437,7 +437,7 @@ export function BalancerMainPageClient() {
       });
       notify.success(t("toasts.settingsSaved"));
     },
-    meta: { errorTitle: t("failed.settings"), retrySafe: true }
+    meta: { errorTitle: t("failed.settings") }
   });
 
   const exportPlayersMutation = useMutation({

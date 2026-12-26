@@ -132,7 +132,7 @@ export function DomainSection({ workspaceId }: Readonly<{ workspaceId: number | 
   });
 
   const clearMutation = useMutation({
-    meta: { errorTitle: t("removeError"), retrySafe: true },
+    meta: { errorTitle: t("removeError") },
     mutationFn: () => workspaceService.clearCustomDomain(workspaceId as number),
     onSuccess: (updated) => {
       applyDomain(updated);

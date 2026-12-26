@@ -114,10 +114,11 @@ it("starts all-mode creation without a local fallback and scopes lookup only aft
   }
 });
 
-it("says a refused creation in the dialog, once, with the server's own reason", async () => {
+it("stays open while the room is being created, then says a refusal in the dialog, once", async () => {
   const apiError = vi.spyOn(notify, "apiError");
   lookup.mockResolvedValueOnce([{ id: 9, name: "Autumn Cup" }]);
-  createRoom.mockRejectedValue(new ApiError(409, [{ code: "error", msg: "You already have 3 open rooms" }]));
+  const answer = Promise.withResolvers<never>();
+  createRoom.mockReturnValue(answer.promise);
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -155,6 +156,16 @@ it("says a refused creation in the dialog, once, with the server's own reason", 
     await press(document.body.querySelector('button[role="combobox"][id$="-tournament"]'));
     await press(byText('[role="option"]', "Autumn Cup"));
     await press(byText("button", messages.scrims.create.submit));
+    await settle();
+
+    // Closed now, the dialog would take the answer with it.
+    expect((byText("button", messages.scrims.create.cancel) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await act(async () => {
+      answer.reject(new ApiError(409, [{ code: "error", msg: "You already have 3 open rooms" }]));
+    });
     await settle();
 
     expect(createRoom).toHaveBeenCalledTimes(1);

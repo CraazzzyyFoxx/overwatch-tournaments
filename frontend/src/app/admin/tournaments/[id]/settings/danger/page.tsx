@@ -35,7 +35,7 @@ function DeleteTournament({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteError"), retrySafe: true },
+    meta: { errorTitle: t("deleteError") },
     mutationFn: () => adminService.deleteTournament(tournamentId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.list() });

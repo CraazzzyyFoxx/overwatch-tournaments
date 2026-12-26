@@ -267,6 +267,31 @@ describe("EncounterEditDialog result", () => {
     expect(notify.error).not.toHaveBeenCalled();
   });
 
+  it("keeps the dialog and its tab until a write has its answer", async () => {
+    getReports.mockResolvedValue({ reports: [report()], form: undefined });
+    const answer = Promise.withResolvers<never>();
+    setEncounterResult.mockReturnValue(answer.promise);
+    const onOpenChange = vi.fn();
+    await mount(<EncounterEditDialog open onOpenChange={onOpenChange} encounter={encounter()} />);
+    await typeReason("log review");
+    await click(findButton(confirmLabel(2, 0)));
+
+    expect(findButton(messages.matchEdit.settingsSection)?.disabled).toBe(true);
+    const escape = () =>
+      act(async () => {
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+    await escape();
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+
+    await act(async () => answer.reject(new ApiError(409, [{ code: "stale_state", msg: "The match has moved on" }])));
+    await flush();
+    expect(document.body.querySelector('[role="alert"]')?.textContent).toContain("The match has moved on");
+    expect(findButton(messages.matchEdit.settingsSection)?.disabled).toBe(false);
+    await escape();
+    expect(onOpenChange).toHaveBeenLastCalledWith(false);
+  });
+
   it("will not confirm without a reason: the server refuses one", async () => {
     getReports.mockResolvedValue({ reports: [report()], form: undefined });
     await mount(<EncounterEditDialog open onOpenChange={() => {}} encounter={encounter()} />);

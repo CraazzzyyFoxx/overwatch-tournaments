@@ -115,7 +115,7 @@ export function StatusesBrowser({ workspaceId }: Readonly<{ workspaceId: number 
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("errors.delete"), retrySafe: true },
+    meta: { errorTitle: t("errors.delete") },
     mutationFn: (statusId: number) =>
       balancerAdminService.deleteCustomStatus(workspaceId, statusId),
     onSuccess: async () => {
@@ -126,7 +126,7 @@ export function StatusesBrowser({ workspaceId }: Readonly<{ workspaceId: number 
   });
 
   const resetBuiltinMutation = useMutation({
-    meta: { errorTitle: t("errors.reset"), retrySafe: true },
+    meta: { errorTitle: t("errors.reset") },
     mutationFn: ({ scope, slug }: { scope: StatusScope; slug: string }) =>
       balancerAdminService.resetBuiltinStatusOverride(workspaceId, scope, slug),
     onSuccess: async () => {

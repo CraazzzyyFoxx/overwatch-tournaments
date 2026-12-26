@@ -30,6 +30,9 @@ const USERNAME_MIN = 3;
 const USERNAME_MAX = 32;
 const USERNAME_RE = /^[\p{L}\p{N}_.-]+$/u;
 
+/** The settings dialog holds this section open while a rename is on the way: its refusal stands under the field. */
+export const renameKey = ["account-rename"] as const;
+
 export default function MyAccountSection() {
   const t = useTranslations("accountSettings");
   const user = useAuthProfileStore((s) => s.user);
@@ -79,9 +82,10 @@ export default function MyAccountSection() {
       void revalidateUser();
       fetchMe({ force: true });
     },
-    meta: { errorTitle: t("avatar.removeFailed"), retrySafe: true }
+    meta: { errorTitle: t("avatar.removeFailed") }
   });
   const rename = useMutation({
+    mutationKey: renameKey,
     mutationFn: (username: string) => meService.updateUsername(username),
     // A refusal belongs under the field it is about, not in a toast.
     meta: { suppressErrorToast: true },

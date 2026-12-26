@@ -117,7 +117,7 @@ export function TeamRosterEditor({
   });
 
   const removePlayer = useMutation({
-    meta: { errorTitle: t("removeError"), retrySafe: true },
+    meta: { errorTitle: t("removeError") },
     mutationFn: (id: number) => adminService.deletePlayer(id),
     onSuccess: async () => {
       setDraft(null);

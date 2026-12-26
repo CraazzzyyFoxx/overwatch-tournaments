@@ -122,7 +122,7 @@ export function useRenameAccountApiKey(workspaceId: number | null) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    meta: { errorTitle: t("renameError"), retrySafe: true },
+    meta: { errorTitle: t("renameError") },
     mutationFn: renameApiKey,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [...ACCOUNT_API_KEYS_QUERY_KEY, workspaceId] });
@@ -135,7 +135,7 @@ export function useRevokeAccountApiKey(workspaceId: number | null) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    meta: { errorTitle: t("revokeError"), retrySafe: true },
+    meta: { errorTitle: t("revokeError") },
     mutationFn: revokeApiKey,
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: [...ACCOUNT_API_KEYS_QUERY_KEY, workspaceId] });

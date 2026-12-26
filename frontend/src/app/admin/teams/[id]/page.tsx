@@ -130,7 +130,7 @@ export default function AdminTeamWorkspacePage() {
   });
 
   const deleteImage = useMutation({
-    meta: { errorTitle: t("imageRemoveError"), retrySafe: true },
+    meta: { errorTitle: t("imageRemoveError") },
     mutationFn: () => adminService.deleteTeamImage(teamId),
     onSuccess: async () => {
       await invalidateTeam();
@@ -139,7 +139,7 @@ export default function AdminTeamWorkspacePage() {
   });
 
   const deleteTeam = useMutation({
-    meta: { errorTitle: t("deleteError"), retrySafe: true },
+    meta: { errorTitle: t("deleteError") },
     mutationFn: () => adminService.deleteTeam(teamId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.teamsAll() });

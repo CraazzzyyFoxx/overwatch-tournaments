@@ -79,7 +79,7 @@ export function WorkspaceBalancerConfigDialog({
       notify.success(t("saved"));
       onOpenChange(false);
     },
-    meta: { errorTitle: t("saveFailed"), retrySafe: true }
+    meta: { errorTitle: t("saveFailed") }
   });
 
   return (

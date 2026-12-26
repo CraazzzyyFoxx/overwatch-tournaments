@@ -12,6 +12,9 @@ import { userQueryKeys } from "@/lib/users/query-keys";
 import workspaceService from "@/services/workspace.service";
 import type { Workspace } from "@/types/workspace.types";
 
+/** The binding on the way: the wizard may not leave the step before its answer, which only the step says. */
+export const discordBindKey = (workspaceId: number | null) => ["workspace-discord-bind", workspaceId] as const;
+
 /**
  * Step 4: bind the community's Discord server, through the same picker as
  * Settings > Discord. Once bound, the step only names the server: the bot,
@@ -20,7 +23,11 @@ import type { Workspace } from "@/types/workspace.types";
 export function DiscordStep({
   workspace,
   onLinked
-}: Readonly<{ workspace: Workspace; onLinked: () => void }>) {
+}: Readonly<{
+  workspace: Workspace;
+  /** Resolves once the bound workspace is read again: Continue tells a bound server from a skipped step by it. */
+  onLinked: () => Promise<void>;
+}>) {
   const t = useTranslations("adminWorkspace.workspaceSettings.discord");
   const tw = useTranslations("adminWorkspace.newWorkspace.discord");
   const describeError = useDescribeError();
@@ -33,11 +40,12 @@ export function DiscordStep({
   });
 
   const bind = useMutation({
+    mutationKey: discordBindKey(workspace.id),
     meta: { suppressErrorToast: true },
     mutationFn: (guildId: string) => workspaceService.verifyDiscordGuild(workspace.id, guildId),
     onSuccess: () => {
       setError(null);
-      onLinked();
+      return onLinked();
     },
     onError: (cause) => setError(bindFailure(cause, t, describeError))
   });

@@ -78,8 +78,11 @@ export function AddPlayerIdentityPopover({
 
   return (
     <Popover
+      // Modal: a click beside it must not close the dialog under it either, and the refusal with it.
+      modal
       open={isAddOpen}
       onOpenChange={(next) => {
+        if (addIdentity.isPending) return;
         setIsAddOpen(next);
         if (!next) setAddError(null);
       }}

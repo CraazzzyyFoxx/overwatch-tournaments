@@ -11,7 +11,9 @@
 //     consequence is opt-in;
 //  5. "Place player" takes a PLAYER (a free agent of this tournament) and sends
 //     their registration id — the field used to ask for that id directly.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { Toaster } from "@craazzzyyfoxx/admin-kit/ui/toaster";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -68,6 +70,7 @@ const renameAdmin = vi.fn();
 const notifySuccess = vi.fn();
 const notifyInfo = vi.fn();
 const notifyError = vi.fn();
+const setNotes = vi.fn();
 let nodeIds = [7];
 
 vi.mock("@/services/registration-team.service", () => ({
@@ -84,14 +87,16 @@ vi.mock("@/services/registration-team.service", () => ({
     unlockRoster: vi.fn(),
     renameAdmin: (...args: unknown[]) => renameAdmin(...args),
     setAdmission: vi.fn(),
-    setNotes: vi.fn()
+    setNotes: (...args: unknown[]) => setNotes(...args)
   }
 }));
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ canAccessPermission: () => true, isLoaded: true, isSuperuser: true })
 }));
-vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", async (original) => ({
   notify: {
+    // Real: what a failed mutation is reported through, onto the `Toaster` below.
+    ...(await original<typeof import("@craazzzyyfoxx/admin-kit/kit/notify")>()).notify,
     success: (...args: unknown[]) => notifySuccess(...args),
     info: (...args: unknown[]) => notifyInfo(...args),
     error: (...args: unknown[]) => notifyError(...args)
@@ -190,7 +195,10 @@ async function mount(search = "") {
   window.history.replaceState(null, "", `${PATH}${search}`);
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false, gcTime: 0 } }
+  });
   const root = createRoot(container);
   mounted.push({ root, container });
   await act(async () => {
@@ -198,6 +206,7 @@ async function mount(search = "") {
       <QueryClientProvider client={client}>
         <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
           <Harness />
+          <Toaster />
         </NextIntlClientProvider>
       </QueryClientProvider>
     );
@@ -550,6 +559,23 @@ describe("RegistrationTeamsBrowser", () => {
     await click(document.body.querySelector("button[aria-label='Withdraw invite']"));
 
     expect(revokeInviteAdmin).toHaveBeenCalledWith(TOURNAMENT_ID, 5);
+  });
+
+  it("names the team whose notes were refused, even when the inspector has moved on", async () => {
+    const answer = Promise.withResolvers<never>();
+    setNotes.mockReturnValue(answer.promise);
+    const scope = await mount();
+    await click(row(scope, "Team Alpha"));
+    await click(buttonWithText(document.body, "Save notes"));
+    await click(row(scope, "Team Beta"));
+
+    await act(async () =>
+      answer.reject(new ApiError(409, [{ msg: "This team is already rejected", code: "team_not_forming" }]))
+    );
+    await settle();
+
+    const toasts = [...document.body.querySelectorAll("[data-sonner-toast]")].map((toast) => toast.textContent);
+    expect(toasts).toEqual([expect.stringContaining("Could not save the notes on Team Alpha")]);
   });
 
   it("resets a team's invite count only after a confirmation", async () => {

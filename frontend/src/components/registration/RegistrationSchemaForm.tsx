@@ -614,6 +614,7 @@ function RegistrationSchemaFormBody({
         // Close registration and open account settings on the Profile tab;
         // linking there redirects through OAuth and returns via
         // `?settings=profile`.
+        if (submitPending) return;
         onCancel();
         openAccountSettings("profile");
       };
@@ -946,6 +947,7 @@ function RegistrationSchemaFormBody({
         <Button
           type="button"
           variant="outline"
+          disabled={submitPending}
           onClick={() => {
             if (!state.canGoBack) {
               onCancel();

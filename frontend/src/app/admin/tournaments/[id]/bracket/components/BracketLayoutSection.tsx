@@ -139,7 +139,7 @@ export function BracketLayoutSection({
   });
 
   const resetMutation = useMutation({
-    meta: { errorTitle: t("resetError"), retrySafe: true },
+    meta: { errorTitle: t("resetError") },
     mutationFn: () => adminService.clearStageBracketTemplate(stage.id),
     onSuccess: () => {
       saveMutation.reset();

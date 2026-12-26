@@ -390,7 +390,7 @@ export default function BalancerPickupListPage() {
         </SectionStack>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={(open) => setCreateOpen(open || createGame.isPending)}>
         {createOpen && gameScope.games ? (
           <PickupCreateMixDialog
             games={loadedGames}

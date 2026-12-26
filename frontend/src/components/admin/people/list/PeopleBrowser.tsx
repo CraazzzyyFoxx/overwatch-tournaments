@@ -156,7 +156,7 @@ export function PeopleBrowser({ workspaceId }: Readonly<{ workspaceId: number | 
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteError"), retrySafe: true },
+    meta: { errorTitle: t("deleteError") },
     mutationFn: (id: number) => adminService.deleteUser(id),
     onSuccess: () => {
       const removed = pendingDelete;

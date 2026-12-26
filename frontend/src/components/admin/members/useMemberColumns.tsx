@@ -35,7 +35,7 @@ function MemberRolesCell({
   const held = member.rbac_roles.map((role) => role.id);
 
   const update = useMutation({
-    meta: { errorTitle: tm("rolesError", { member: memberLabel(member) }), retrySafe: true },
+    meta: { errorTitle: tm("rolesError", { member: memberLabel(member) }) },
     mutationFn: (roleIds: number[]) =>
       workspaceService.updateMemberRole(workspaceId, member.auth_user_id, roleIds),
     // Pending until the list has refetched: the next click must start from the
