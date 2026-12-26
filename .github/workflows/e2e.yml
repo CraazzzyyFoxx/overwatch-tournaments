@@ -18,10 +18,6 @@ on:
         description: "Extra Playwright arguments, e.g. --grep 'draft room'"
         required: false
         type: string
-  # Bring-up only.
-  push:
-    branches:
-      - ci/e2e-nightly
 
 concurrency:
   group: e2e-${{ github.ref }}
@@ -53,7 +49,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'push' && github.sha || inputs.ref || 'develop' }}
+          ref: ${{ inputs.ref || 'develop' }}
           persist-credentials: false
 
       # Nine images plus BuildKit's copy of their layers do not fit the ~14 GB
