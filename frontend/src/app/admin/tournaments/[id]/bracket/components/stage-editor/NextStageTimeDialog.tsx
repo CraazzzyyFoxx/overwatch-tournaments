@@ -9,6 +9,8 @@ import { DateTimePicker } from "@/components/ui/date-picker";
 import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useWorkspaceTimezone } from "@/hooks/useWorkspaceTimezone";
 import { getApiErrorMessage } from "@/lib/api/error";
+import { notify } from "@/lib/notify";
+import { flowErrorCode } from "@/lib/tournament/flow-errors";
 import { nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { getUtcOffsetLabel, zonedInputToUtc } from "@/lib/workspace/timezone";
 import adminService from "@/services/admin.service";
@@ -41,8 +43,8 @@ export function NextStageTimeDialog({
   stage,
   stages,
   tournament,
-  onSaved
-}: Readonly<{ stage: Stage; stages: readonly Stage[]; tournament: Tournament; onSaved: () => void }>) {
+  onChanged
+}: Readonly<{ stage: Stage; stages: readonly Stage[]; tournament: Tournament; onChanged: () => void }>) {
   const t = useTranslations("adminBracket.nextStageTime");
   const tSchedule = useTranslations("adminTournament.schedule");
   const timezone = useWorkspaceTimezone();
@@ -55,18 +57,27 @@ export function NextStageTimeDialog({
   const [open, setOpen] = useState(true);
   const [startsAt, setStartsAt] = useState("");
 
-  // A save replaces the node's whole schedule: once the stage got a time or moved on elsewhere, there is nothing to ask.
+  // Once the stage got a time or moved on elsewhere, there is nothing to ask.
   const current = nodesOfKind(tournament, "stage").find((node) => node.id === next?.id);
   if (open && !(current && isWaiting(current) && !hasStart(current))) setOpen(false);
 
   const saveMutation = useMutation({
     mutationFn: (nodeId: number) =>
-      adminService.setNodeSchedule(nodeId, [
-        { phase: "start", starts_at: zonedInputToUtc(startsAt, timezone) ?? startsAt, ends_at: null }
-      ]),
+      adminService.setNodeSchedule(
+        nodeId,
+        [{ phase: "start", starts_at: zonedInputToUtc(startsAt, timezone) ?? startsAt, ends_at: null }],
+        { onlyIfUnscheduled: true }
+      ),
     onSuccess: () => {
       setOpen(false);
-      onSaved();
+      onChanged();
+    },
+    onError: (error) => {
+      // Another organizer was first: their schedule stands, and this page has yet to read it.
+      if (flowErrorCode(error) !== "node_already_scheduled") return;
+      setOpen(false);
+      notify.error(flowMessage(error) ?? getApiErrorMessage(error));
+      onChanged();
     },
     meta: { suppressErrorToast: true }
   });

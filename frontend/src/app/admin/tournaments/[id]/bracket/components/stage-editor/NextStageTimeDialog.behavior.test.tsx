@@ -7,6 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import en from "@/i18n/messages/en.json";
+import { ApiError } from "@/lib/api/error";
+import { notify } from "@/lib/notify";
 import adminService from "@/services/admin.service";
 import type { FlowNodeRead } from "@/types/flow.types";
 import type { Stage, StageNodeStatus, Tournament } from "@/types/tournament.types";
@@ -160,9 +162,11 @@ describe("the question for the next stage's time", () => {
     await typeTime("19:30");
     await click("Save", dialog()!);
 
-    expect(setNodeSchedule).toHaveBeenCalledExactlyOnceWith(2, [
-      { phase: "start", starts_at: expect.stringContaining("T16:30:00"), ends_at: null }
-    ]);
+    expect(setNodeSchedule).toHaveBeenCalledExactlyOnceWith(
+      2,
+      [{ phase: "start", starts_at: expect.stringContaining("T16:30:00"), ends_at: null }],
+      { onlyIfUnscheduled: true }
+    );
     expect(onChanged).toHaveBeenCalledOnce();
     expect(dialog()).toBeNull();
   });
@@ -186,6 +190,21 @@ describe("the question for the next stage's time", () => {
 
     expect(dialog()?.querySelector('[role="alert"]')?.textContent).toContain("The stage is gone");
     expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  it("closes, says why and refetches when another organizer was first", async () => {
+    setNodeSchedule.mockRejectedValue(
+      new ApiError(409, [{ code: "node_already_scheduled", msg: "The node already has a schedule or has started" }])
+    );
+    await startGroups([{ name: "Playoff", order: 1, status: "draft" }]);
+
+    await typeTime("19:30");
+    await click("Save", dialog()!);
+
+    expect(dialog()).toBeNull();
+    expect(notify.error).toHaveBeenCalledExactlyOnceWith(en.errors.flow.node_already_scheduled);
+    expect(setNodeSchedule).toHaveBeenCalledOnce();
+    expect(onChanged).toHaveBeenCalledOnce();
   });
 
   it.each([

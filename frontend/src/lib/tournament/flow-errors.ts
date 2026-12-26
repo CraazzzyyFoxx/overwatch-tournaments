@@ -16,7 +16,8 @@ export const FLOW_ERROR_CODES = [
   "formation_wrong_mode",
   "qualification_not_locked",
   "boundary_tie",
-  "node_has_dependents"
+  "node_has_dependents",
+  "node_already_scheduled"
 ] as const;
 
 export type FlowErrorCode = (typeof FLOW_ERROR_CODES)[number];

@@ -8514,7 +8514,8 @@
       "formation_wrong_mode": "This team formation works in another mode, so this export is not available here.",
       "qualification_not_locked": "Lock the qualification before completing this stage.",
       "boundary_tie": "Players are tied at the qualification cut-off. Resolve the tie before continuing.",
-      "node_has_dependents": "This step still has data attached to it (teams, registrations or sheet feeds). Remove or move that data first, then delete the step."
+      "node_has_dependents": "This step still has data attached to it (teams, registrations or sheet feeds). Remove or move that data first, then delete the step.",
+      "node_already_scheduled": "Your time was not saved: this stage has already been given a time or has started."
     },
     "boundary": {
       "title": "Something went wrong",

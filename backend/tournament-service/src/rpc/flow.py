@@ -87,7 +87,9 @@ def register(broker: Any, logger: Any) -> None:
                 entity_id=node_id,
                 after=body.model_dump(mode="json"),
             )
-            await flow_node_schedule_service.set_schedule(session, node_id, body.schedule)
+            await flow_node_schedule_service.set_schedule(
+                session, node_id, body.schedule, only_if_unscheduled=body.only_if_unscheduled
+            )
             await session.commit()
             return _dump(await flow_service.get_node_read(session, tournament_id, node_id))
 

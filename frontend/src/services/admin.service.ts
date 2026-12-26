@@ -1648,11 +1648,18 @@ class AdminService {
     return response.json();
   }
 
-  /** Replaces a lifecycle node's schedule: one row per phase (`SCHEDULE_PHASES` of its kind) the scheduler moves it on. */
-  async setNodeSchedule(nodeId: number, schedule: FlowNodeScheduleEntry[]): Promise<FlowNodeRead> {
+  /**
+   * Replaces a lifecycle node's schedule: one row per phase (`SCHEDULE_PHASES` of its kind) the scheduler moves it on.
+   * `onlyIfUnscheduled` replaces nothing: 409 `node_already_scheduled` once the node has a schedule or has started.
+   */
+  async setNodeSchedule(
+    nodeId: number,
+    schedule: FlowNodeScheduleEntry[],
+    { onlyIfUnscheduled = false }: { onlyIfUnscheduled?: boolean } = {}
+  ): Promise<FlowNodeRead> {
     const response = await apiFetch(`/api/v1/admin/flow-nodes/${nodeId}/schedule`, {
       method: "PUT",
-      body: { schedule }
+      body: { schedule, only_if_unscheduled: onlyIfUnscheduled }
     });
     return response.json();
   }

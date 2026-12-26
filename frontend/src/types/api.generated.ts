@@ -7316,7 +7316,7 @@ export interface paths {
         get?: never;
         /**
          * Set a flow node's schedule
-         * @description Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open.
+         * @description Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open. With `only_if_unscheduled` nothing is replaced: 409 `node_already_scheduled` when the node already has a schedule or has started.
          *
          *     RPC subject: `rpc.tournament.flow_node_schedule_set`
          */
@@ -33996,8 +33996,15 @@ export interface components {
         /**
          * FlowNodeScheduleSet
          * @description A node's whole schedule; replaces the stored one.
+         *
+         *     With ``only_if_unscheduled`` the write is refused once the node has a schedule or has started.
          */
         "tournament.FlowNodeScheduleSet": {
+            /**
+             * Only If Unscheduled
+             * @default false
+             */
+            only_if_unscheduled: boolean;
             /** Schedule */
             schedule: components["schemas"]["tournament.FlowNodeScheduleEntry"][];
         };

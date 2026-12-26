@@ -634,7 +634,7 @@ export function StageEditor({
       />
 
       {canUpdateTournament && tournament && transitionMutation.isSuccess && transitionMutation.variables === "live" ? (
-        <NextStageTimeDialog stage={stage} stages={stages} tournament={tournament} onSaved={onChanged} />
+        <NextStageTimeDialog stage={stage} stages={stages} tournament={tournament} onChanged={onChanged} />
       ) : null}
     </div>
   );
