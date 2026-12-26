@@ -61,7 +61,7 @@ jobs:
           # Every request has to reach a worker: no response cache, no sign-in limit.
           sed -i 's|^GATEWAY_RESPONSE_CACHE_TTL=.*|GATEWAY_RESPONSE_CACHE_TTL=0|
             s|^GATEWAY_AUTH_RATE_LIMIT=.*|GATEWAY_AUTH_RATE_LIMIT=1000000|' backend/env/gateway.env
-          printf '%s\n' COMPOSE_PROFILES=db POSTGRES_USER=owt APP_PORT=8888 \
+          printf '%s\n' COMPOSE_PROFILES=db POSTGRES_USER=owt APP_PORT=8888 ANALYTICS_WORKER_CPUS=2 \
             RABBITMQ_DEFAULT_USER=admin RABBITMQ_DEFAULT_PASS=secure_password > .env
           echo '{"inbounds":[{"listen":"0.0.0.0","port":1080,"protocol":"socks"}],"outbounds":[{"protocol":"blackhole"}]}' > proxy/xray.json
           mkdir -p logs/gateway && chmod -R 777 logs
