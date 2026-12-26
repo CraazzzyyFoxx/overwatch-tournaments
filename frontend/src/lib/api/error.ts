@@ -16,15 +16,18 @@ interface RequestFacts {
 }
 
 /**
- * No answer came: the browser is offline, or the connection dropped. A write may still have reached the server, so
- * `method` says whether that is worth checking. Everything else about it is the `TypeError` that `fetch` threw.
+ * No answer came: the browser is offline, the connection dropped, or our own deadline passed (`timedOut`). A write may
+ * still have reached the server, so `method` says whether that is worth checking. Everything else about it is the error
+ * that `fetch` threw.
  */
 export class NetworkError extends TypeError {
   readonly method: string;
+  readonly timedOut: boolean;
 
-  constructor(method: string, { message, cause }: TypeError) {
+  constructor(method: string, { message, cause }: Error, timedOut = false) {
     super(message, { cause });
     this.method = method;
+    this.timedOut = timedOut;
   }
 }
 
@@ -179,7 +182,7 @@ export function errorBodyFields(body: unknown): Record<string, unknown>[] {
 }
 
 /**
- * Parse a non-ok Response into an ApiError.
+ * What an error body says, item by item.
  *
  * Expected backend shapes (see backend/shared/core/errors.py & middleware.py,
  * and backend/shared/rpc/common.py::http_error for the RPC path):
@@ -190,38 +193,33 @@ export function errorBodyFields(body: unknown): Record<string, unknown>[] {
  *   { "detail": ["some string"] } / { "detail": "string" } – wrapped HTTPException
  *   { "message": "some string" }                            – fallback
  */
-export async function parseApiError(response: Response, method?: string): Promise<ApiError> {
-  let details: ApiErrorDetail[];
-  let parsed: unknown;
+function errorDetails(body: unknown): ApiErrorDetail[] {
+  // Only entries that look like an error item: a `fields` key also exists on
+  // unrelated bodies, and one without a `msg` says nothing a user can read.
+  const fields = errorBodyFields(body).filter((entry) => typeof entry.msg === "string");
+  const { detail, message, code } = (asRecord(body) ?? {}) as Record<string, unknown>;
+  const raw = fields.length > 0 ? fields : (detail ?? message);
 
-  try {
-    const body = await response.json();
-    parsed = body;
-    // Only entries that look like an error item: a `fields` key also exists on
-    // unrelated bodies, and one without a `msg` says nothing a user can read.
-    const fields = errorBodyFields(body).filter((entry) => typeof entry.msg === "string");
-    const raw = fields.length > 0 ? fields : (body?.detail ?? body?.message);
+  if (typeof raw === "string") return [{ msg: raw, code: typeof code === "string" && code ? code : "error" }];
+  const details = Array.isArray(raw) ? raw.flatMap(normalizeDetailItem) : [];
+  return details.length > 0 ? details : [{ msg: "An error occurred", code: "unknown" }];
+}
 
-    if (Array.isArray(raw)) {
-      details = raw.flatMap(normalizeDetailItem);
-      if (details.length === 0) {
-        details = [{ msg: "An error occurred", code: "unknown" }];
-      }
-    } else if (typeof raw === "string") {
-      const code = typeof body?.code === "string" && body.code ? body.code : "error";
-      details = [{ msg: raw, code }];
-    } else {
-      details = [{ msg: "An error occurred", code: "unknown" }];
-    }
-  } catch {
-    details = [{ msg: "An error occurred", code: "unknown" }];
-  }
-
-  return new ApiError(response.status, details, parsed, {
+/** Parse a non-ok Response into an ApiError. `method`: a refused write is told apart from a failed read. */
+export async function parseApiError(response: Response, method: string): Promise<ApiError> {
+  const body: unknown = await response.json().catch(() => undefined);
+  return new ApiError(response.status, errorDetails(body), body, {
     method,
     requestId: response.headers.get("X-Request-ID") ?? undefined
   });
 }
+
+/**
+ * A refusal that came as data, not as the answer to a request: what a background job kept, one file of a batch. `body`
+ * is an error body like any other.
+ */
+export const storedRefusal = (body: unknown, status = 422) =>
+  new ApiError(status, errorDetails(body), body, { method: "POST" });
 
 // ─── Presentation helpers ──────────────────────────────────────────────────────
 

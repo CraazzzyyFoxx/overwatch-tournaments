@@ -5,10 +5,15 @@ import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 
 import { ApiError } from "@/lib/api/error";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
+import { registrationTeamErrorCode, translateRegistrationTeamError } from "@/lib/registration/team-errors";
 
-/** The server answered "no", as opposed to not answering or failing itself. */
-const isRefusal = (error: unknown) => error instanceof ApiError && error.status < 500;
+/**
+ * The server answered "no", as opposed to not answering, failing itself, or asking to sign in first. A code of the team
+ * table is a "no" at any status: invites that cannot be metered are refused with a 503.
+ */
+const isRefusal = (error: unknown) =>
+  registrationTeamErrorCode(error) !== null ||
+  (error instanceof ApiError && error.status < 500 && error.status !== 401);
 
 /**
  * Why a team or invite action failed, on a public page. A refusal goes through the team table, because the server's own

@@ -133,7 +133,7 @@ async def _get_source_workspace_or_404(
     if source_workspace_id == target_workspace_id:
         raise HTTPException(
             status_code=400,
-            detail=Refusal("grid_import_same_workspace", "Source and target workspace must be different"),
+            detail=Refusal("source_workspace_same", "Source and target workspace must be different"),
         )
     source_workspace = await _get_workspace_or_404(session, source_workspace_id)
     require_marketplace_source_access(

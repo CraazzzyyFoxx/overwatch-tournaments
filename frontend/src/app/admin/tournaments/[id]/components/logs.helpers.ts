@@ -10,6 +10,7 @@ export const LOG_OPERATION_ERROR_CODES: readonly LogOperationErrorCode[] = [
   "stale_revision",
   "stale_binding",
   "binding_mismatch",
+  "binding_map_mismatch",
   "identity_conflict",
   "invalid_team_map",
   "binding_target_not_found",

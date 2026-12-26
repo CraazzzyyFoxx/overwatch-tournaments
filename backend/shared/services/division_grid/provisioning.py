@@ -59,7 +59,7 @@ async def create_workspace_grid(
         slug = unique_slug(slug_base or f"{discipline}-grid", taken)
     elif slug in taken:
         raise HTTPException(
-            status_code=400, detail=Refusal("slug_taken", "Division grid slug already exists in workspace", slug=slug)
+            status_code=400, detail=Refusal("slug_taken", "Division grid slug already exists in workspace")
         )
     if source is None:
         label, tiers = default_version_label(discipline), native_ladder_tiers(discipline)

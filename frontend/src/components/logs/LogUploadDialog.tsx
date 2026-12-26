@@ -23,7 +23,7 @@ import {
   type LogDirectoryHandle, type LogFileEntry
 } from "@/lib/logs/browser-directory";
 import {
-  useLogAutoUpload, useLogAutoUploadStore,
+  refusedFile, useLogAutoUpload, useLogAutoUploadStore,
   type AutoUploadEntryState, type LiveMatch
 } from "@/lib/logs/use-log-auto-upload";
 import { useLogDirectory } from "@/lib/logs/use-log-directory";
@@ -255,7 +255,7 @@ function DirectoryUploadDialog({
           {autoUpload ? (
             <TabsList variant="pill" aria-label={t("tabs.label")}>
               <TabsTrigger value="manual">{t("tabs.manual")}</TabsTrigger>
-              <TabsTrigger value="auto" dot={watching ? { tone: "accent", label: t("tabs.autoOn") } : undefined}>
+              <TabsTrigger value="auto" disabled={uploadMutation.isPending} dot={watching ? { tone: "accent", label: t("tabs.autoOn") } : undefined}>
                 {t("tabs.auto")}
               </TabsTrigger>
             </TabsList>
@@ -356,7 +356,7 @@ function DirectoryUploadDialog({
                 <p className="font-medium">{t("partial")}</p>
                 <p>{t("partialDescription", { uploaded: uploadMutation.data.uploaded.length, failed: uploadMutation.data.errors.length })}</p>
                 <ul className="space-y-1">
-                  {uploadMutation.data.errors.map((failure, index) => <li key={index} className="break-all">{failure.filename ? `${failure.filename}: ` : ""}{failure.error}</li>)}
+                  {uploadMutation.data.errors.map((failure, index) => <li key={index} className="break-all">{failure.filename ? `${failure.filename}: ` : ""}{describeError(refusedFile(failure)).message}</li>)}
                 </ul>
               </div>
             ) : null}
@@ -428,6 +428,7 @@ function DirectoryUploadDialog({
 function AutoUploadFeed() {
   const t = useTranslations("accountSettings.logDirectory.auto");
   const format = useFormatter();
+  const describeError = useDescribeError();
   const entries = useLogAutoUploadStore((state) => state.entries);
 
   if (!entries.length) return <p className="text-caption text-pretty text-[color:var(--aqt-fg-muted)]">{t("feedEmpty")}</p>;
@@ -441,7 +442,7 @@ function AutoUploadFeed() {
               {t(`state.${entry.state}`, { time: format.dateTime(new Date(entry.at), { timeStyle: "short" }) })}
             </span>
           </div>
-          {entry.detail ? <p className="text-caption text-pretty text-[color:var(--aqt-fg-dim)]">{entry.detail}</p> : null}
+          {entry.failure ? <p className="text-caption text-pretty text-[color:var(--aqt-fg-dim)]">{describeError(entry.failure).message}</p> : null}
         </li>
       ))}
     </ul>

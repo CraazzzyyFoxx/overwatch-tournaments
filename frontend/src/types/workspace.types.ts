@@ -138,6 +138,8 @@ export interface DivisionGridImportJob {
   progress: number;
   result: DivisionGridMarketplaceImportResult | null;
   error: string | null;
+  /** The `fields` of a refusal; null unless the import was refused (a crash has none). */
+  error_fields: Record<string, unknown>[] | null;
   created_at: string;
   started_at: string | null;
   finished_at: string | null;

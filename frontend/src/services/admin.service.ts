@@ -1,4 +1,5 @@
 import type { CareerSignalsResponse } from "@/types/career-signals.types";
+import { NetworkError, storedRefusal } from "@/lib/api/error";
 import { apiFetch } from "@/lib/api/fetch";
 import { teamFormatPayload, type TeamFormatRead, type TeamFormatWrite } from "@/lib/roster/team-format";
 import { PaginatedResponse } from "@/types/pagination.types";
@@ -220,21 +221,17 @@ class AdminService {
 
     while (job.status === "pending" || job.status === "running") {
       if (Date.now() >= deadline) {
-        throw new Error(`Tournament computation job ${job.id} timed out`);
+        throw new NetworkError("POST", new Error(`Tournament computation job ${job.id} timed out`), true);
       }
       await new Promise((resolve) => setTimeout(resolve, 750));
       job = await this.getTournamentJob(job.id);
     }
 
     if (job.status !== "succeeded") {
-      const message = job.error || `Tournament computation job ${job.id} ${job.status}`;
-      const error = new Error(message) as Error & {
-        detail?: { code: string; message: string };
-      };
-      if (message.includes("upstream_stages_not_completed")) {
-        error.detail = { code: "upstream_stages_not_completed", message };
-      }
-      throw error;
+      // Only a refused job keeps `fields`: a crash has none.
+      const fields = job.result_json?.fields;
+      const detail = job.error || `Tournament computation job ${job.id} ${job.status}`;
+      throw storedRefusal({ detail, fields }, fields ? 422 : 500);
     }
 
     return job;

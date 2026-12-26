@@ -141,6 +141,6 @@ async def resolve_role_ref(
     if top_level_only and row.parent_role_id is not None:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=Refusal("unknown_role", f"unknown_role: {ref.role!r} is a sub-role"),
+            detail=Refusal("top_level_role_required", f"unknown_role: {ref.role!r} is a sub-role"),
         )
     return row

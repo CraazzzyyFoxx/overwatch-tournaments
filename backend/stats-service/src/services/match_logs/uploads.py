@@ -321,7 +321,10 @@ class UploadService:
                 )
             except HTTPException as exc:
                 await session.rollback()
-                errors.append(schemas.LogUploadError(filename=filename, error=str(exc.detail)))
+                failure = schemas.LogUploadError(filename=filename, error=str(exc.detail))
+                if isinstance(exc.detail, Refusal):
+                    failure.code, failure.values = exc.detail.code, exc.detail.values
+                errors.append(failure)
             except Exception as exc:  # noqa: BLE001 - collected per file
                 await session.rollback()
                 logger.exception("Failed to upload and queue admin log {}", filename)

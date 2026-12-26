@@ -1,4 +1,4 @@
-import { parseApiError } from "@/lib/api/error";
+import { errorBodyFields, parseApiError } from "@/lib/api/error";
 import { apiFetch } from "@/lib/api/fetch";
 import { rehydrateHistoryGrids } from "@/services/registration.helpers";
 import type { DivisionGridVersion } from "@/types/workspace.types";
@@ -171,11 +171,12 @@ export default class balancerAdminService {
       return { ok: true, feed: (await response.json()) as AdminGoogleSheetFeed };
     }
 
-    // The mapping validator answers `{ message, errors }`, under `detail` or at the top; any other refusal is an
-    // ordinary failed request.
+    // The mapping validator answers `{ message, errors }`: relayed as the one entry of `fields`, else under `detail` or
+    // at the top. Any other refusal is an ordinary failed request.
     const body = (await response.clone().json().catch(() => null)) as { detail?: unknown } | null;
-    const error = [body?.detail, body].find((source): source is AdminGoogleSheetMappingValidationError =>
-      Array.isArray((source as Partial<AdminGoogleSheetMappingValidationError> | null | undefined)?.errors)
+    const error = [errorBodyFields(body)[0], body?.detail, body].find(
+      (source): source is AdminGoogleSheetMappingValidationError =>
+        Array.isArray((source as Partial<AdminGoogleSheetMappingValidationError> | null | undefined)?.errors)
     );
     if (response.status !== 422 || !error) throw await parseApiError(response, "PUT");
     return { ok: false, status: response.status, error };

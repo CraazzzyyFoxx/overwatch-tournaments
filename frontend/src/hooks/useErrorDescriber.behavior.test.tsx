@@ -53,6 +53,13 @@ it("says a known refusal in the reader's language, with its values", async () =>
   await leave();
 });
 
+it("says one sentence for several rows refused alike", async () => {
+  const { describe, leave } = await describer(true);
+  const rows = ["A", "B"].map((name) => ({ code: "formation_not_forming", msg: `Row ${name} is draft` }));
+  expect(describe(new ApiError(409, rows, undefined, { method: "POST" })).message).toBe("Press Start forming first.");
+  await leave();
+});
+
 it("the admin words an unknown refusal by its status and keeps the server's text for the details", async () => {
   const { describe, leave } = await describer(true);
   expect(describe(refusal(409, "conflict", "slug_taken_elsewhere", "PATCH"))).toEqual({
@@ -73,6 +80,7 @@ it("the public site shows a refused write as it came, never a failed read or the
     "That side was just claimed"
   );
   expect(describe(refusal(404, "not_found", "Tournament not found", "GET")).message).toBe("");
+  expect(describe(new ApiError(404, [{ code: "not_found", msg: "Tournament not found" }])).message).toBe("");
   expect(describe(refusal(503, "unavailable", "service unavailable", "POST"))).toMatchObject({
     message: "",
     detail: "service unavailable"
@@ -91,5 +99,6 @@ it("a request without an answer is a lost connection, and worth checking only af
   const { describe, leave } = await describer(false);
   expect(describe(new NetworkError("POST", new TypeError("Failed to fetch")))).toEqual({ kind: "network", write: true });
   expect(describe(new NetworkError("GET", new TypeError("Load failed")))).toEqual({ kind: "network", write: false });
+  expect(describe(new NetworkError("POST", new Error("aborted"), true))).toEqual({ kind: "timeout", write: true });
   await leave();
 });

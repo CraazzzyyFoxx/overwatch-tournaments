@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { fieldErrorsFrom, type Translate } from "@/lib/forms/form-errors";
-import { parseApiError } from "@/lib/api/error";
+import { parseApiError, storedRefusal } from "@/lib/api/error";
 
 /**
  * The point of this file: a per-field rejection must survive the gateway's error
@@ -34,7 +34,7 @@ const REGISTRATION_422 = {
 
 describe("parseApiError", () => {
   it("keeps each field rejection's own code and field", async () => {
-    const error = await parseApiError(response(422, REGISTRATION_422));
+    const error = await parseApiError(response(422, REGISTRATION_422), "POST");
 
     expect(error.status).toBe(422);
     expect(error.details).toEqual([
@@ -48,7 +48,7 @@ describe("parseApiError", () => {
       has: () => true,
     }) as Translate;
 
-    const result = fieldErrorsFrom(await parseApiError(response(422, REGISTRATION_422)), t);
+    const result = fieldErrorsFrom(await parseApiError(response(422, REGISTRATION_422), "POST"), t);
 
     expect(result.fields).toEqual({
       identity_battlenet: "ru:invalid_format",
@@ -70,6 +70,7 @@ describe("parseApiError", () => {
           },
         ],
       }),
+      "POST"
     );
 
     expect(error.details).toEqual([
@@ -93,6 +94,7 @@ describe("parseApiError", () => {
           },
         },
       }),
+      "POST"
     );
 
     expect(error.details).toEqual([
@@ -118,7 +120,7 @@ describe("parseApiError", () => {
   });
 
   it("falls back to detail when nothing structured came with it", async () => {
-    const error = await parseApiError(response(404, { detail: "Tournament not found", code: "not_found" }));
+    const error = await parseApiError(response(404, { detail: "Tournament not found", code: "not_found" }), "POST");
 
     expect(error.details).toEqual([{ msg: "Tournament not found", code: "not_found" }]);
   });
@@ -128,6 +130,7 @@ describe("parseApiError", () => {
     // are not rejections and must not replace the real message.
     const error = await parseApiError(
       response(400, { detail: "bad request", code: "bad_request", fields: ["name", "size"] }),
+      "POST"
     );
 
     expect(error.details).toEqual([{ msg: "bad request", code: "bad_request" }]);
@@ -135,7 +138,7 @@ describe("parseApiError", () => {
 
   it("drops pydantic's error type from a validator's message", async () => {
     const fields = [{ field: "link", msg: "Value error, must be an https link", code: "value_error" }];
-    const error = await parseApiError(response(422, { detail: "Value error, must be an https link", fields }));
+    const error = await parseApiError(response(422, { detail: "Value error, must be an https link", fields }), "POST");
 
     expect(error.details).toMatchObject([{ msg: "must be an https link", code: "value_error", field: "link" }]);
   });
@@ -143,8 +146,20 @@ describe("parseApiError", () => {
   it("still expands a pydantic detail array", async () => {
     const error = await parseApiError(
       response(422, { detail: [{ msg: [{ loc: ["body", "name"], msg: "Field required" }], code: "invalid" }] }),
+      "POST"
     );
 
     expect(error.details).toEqual([{ msg: "name: Field required", code: "invalid", field: "name" }]);
   });
+});
+
+it("reads a refusal a job kept like the answer to a request", () => {
+  const kept = storedRefusal({
+    detail: "Group A needs 2 teams",
+    fields: [{ msg: "Group A needs 2 teams", code: "group_not_enough_teams", field: null, group: "A" }]
+  });
+  expect(kept.details[0]).toMatchObject({ code: "group_not_enough_teams", values: { group: "A" } });
+  expect(kept).toMatchObject({ status: 422, method: "POST" });
+  // A row written before refusals had codes.
+  expect(storedRefusal({ detail: "RuntimeError: boom" }, 500).details).toEqual([{ msg: "RuntimeError: boom", code: "error" }]);
 });

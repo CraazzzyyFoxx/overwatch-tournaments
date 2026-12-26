@@ -172,7 +172,7 @@ class AchievementRuleService:
         )
         if existing is not None and existing.id != except_rule_id:
             raise HTTPException(
-                status_code=409, detail=Refusal("slug_taken", f"Slug '{slug}' already exists in workspace", slug=slug)
+                status_code=409, detail=Refusal("slug_taken", f"Slug '{slug}' already exists in workspace")
             )
 
     async def create_rule(

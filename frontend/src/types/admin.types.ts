@@ -1623,6 +1623,7 @@ export type LogOperationErrorCode =
   | "stale_revision"
   | "stale_binding"
   | "binding_mismatch"
+  | "binding_map_mismatch"
   | "identity_conflict"
   | "invalid_team_map"
   | "binding_target_not_found"
@@ -1671,9 +1672,12 @@ interface LogUploadItem {
   attached_encounter_id: number | null;
 }
 
-interface LogUploadError {
+export interface LogUploadError {
   filename: string | null;
   error: string;
+  /** A named refusal: its code and the values its sentence needs. */
+  code?: string | null;
+  values?: Record<string, unknown> | null;
 }
 
 export interface LogUploadResponse {

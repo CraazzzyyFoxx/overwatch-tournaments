@@ -25,6 +25,9 @@ export function lendAdminRefusals(dictionary: RefusalDictionary | null) {
   adminRefusals = dictionary;
 }
 
+/** One sentence for the same refusal of several rows. */
+const lines = (texts: string[]) => [...new Set(texts)].join("\n");
+
 /**
  * What admin-kit says about a failed request: `AdminKitProvider describeError`, and through it every toast and every
  * `useDescribeError()` in the app.
@@ -38,7 +41,9 @@ export function useErrorDescriber(): (error: unknown) => ErrorDescription {
   return useCallback(
     (error) => {
       if (error instanceof WordedError) return { message: error.message };
-      if (error instanceof NetworkError) return { kind: "network", write: error.method !== "GET" };
+      if (error instanceof NetworkError) {
+        return { kind: error.timedOut ? "timeout" : "network", write: error.method !== "GET" };
+      }
       if (!(error instanceof ApiError)) {
         return { detail: error instanceof Error ? error.message : String(error) };
       }
@@ -51,13 +56,14 @@ export function useErrorDescriber(): (error: unknown) => ErrorDescription {
         else raw.push(msg);
       }
 
-      const asItCame = adminRefusals === null && error.status < 500 && error.method !== "GET";
+      const write = error.method !== undefined && error.method !== "GET";
+      const asItCame = adminRefusals === null && error.status < 500 && write;
       return {
         status: error.status,
         requestId: error.requestId,
-        write: error.method !== undefined && error.method !== "GET",
-        message: (asItCame ? [...known, ...raw] : known).join("\n"),
-        detail: asItCame ? undefined : raw.join("\n")
+        write,
+        message: lines(asItCame ? [...known, ...raw] : known),
+        detail: asItCame ? undefined : lines(raw)
       };
     },
     [flow]

@@ -234,7 +234,7 @@ export default function SheetsFeedPage({
       }
     },
     // It reads the sheet and writes nothing.
-    meta: { errorTitle: t("errors.previewFailed"), retrySafe: true }
+    meta: { errorTitle: t("errors.previewFailed") }
   });
 
   if (!tournamentId) {

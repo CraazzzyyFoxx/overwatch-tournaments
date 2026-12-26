@@ -16,6 +16,7 @@ from shared.observability import observe_scheduled_job
 from shared.repository import DivisionGridImportJobRepository, WorkspaceRepository
 from src import schemas
 from src.core import config, db
+from src.services.computation.jobs import refusal_json
 from src.services.division_grid.marketplace import MarketplaceService, marketplace_service
 
 __all__ = (
@@ -57,9 +58,10 @@ def _idempotency_key(
 
 
 def to_read(job: models.DivisionGridImportJob) -> schemas.DivisionGridImportJobRead:
+    failed = job.status == "failed"
     result = (
         schemas.DivisionGridMarketplaceImportResult.model_validate(job.result_json)
-        if job.result_json is not None
+        if job.result_json is not None and not failed
         else None
     )
     return schemas.DivisionGridImportJobRead(
@@ -71,6 +73,7 @@ def to_read(job: models.DivisionGridImportJob) -> schemas.DivisionGridImportJobR
         progress=job.progress,
         result=result,
         error=job.error,
+        error_fields=job.result_json["fields"] if failed and job.result_json is not None else None,
         created_at=job.created_at,
         started_at=job.started_at,
         finished_at=job.finished_at,
@@ -278,6 +281,7 @@ class ImportJobsService:
                     failed_job,
                     {
                         "status": "failed",
+                        "result_json": refusal_json(exc),
                         "error": str(exc)[:2000],
                         "finished_at": datetime.now(UTC),
                     },

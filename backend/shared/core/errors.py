@@ -1,6 +1,6 @@
 from typing import Self
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 __all__ = (
     "ApiExc",
@@ -22,11 +22,9 @@ class Refusal(str):
 
     code: str
     field: str | None
-    values: dict[str, str | int | float | bool | None]
+    values: dict[str, JsonValue]
 
-    def __new__(
-        cls, code: str, text: str, *, field: str | None = None, **values: str | int | float | bool | None
-    ) -> Self:
+    def __new__(cls, code: str, text: str, *, field: str | None = None, **values: JsonValue) -> Self:
         self = super().__new__(cls, text)
         self.code = code
         self.field = field

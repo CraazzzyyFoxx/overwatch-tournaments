@@ -41,7 +41,7 @@ def register(broker: Any, logger: Any) -> None:
                 raise HTTPException(
                     status_code=403,
                     detail=Refusal(
-                        "permission_required",
+                        "permission_any_required",
                         f"Permission denied for workspace {ws}: tournament.read or team.read required",
                         permission="tournament.read, team.read",
                     ),
@@ -73,7 +73,7 @@ def register(broker: Any, logger: Any) -> None:
                 raise HTTPException(
                     status_code=403,
                     detail=Refusal(
-                        "permission_required",
+                        "permission_any_required",
                         f"Permission denied for workspace {workspace_id}: "
                         "tournament.read, team.read, match.read, user.read or achievement.read required",
                         permission="tournament.read, team.read, match.read, user.read, achievement.read",

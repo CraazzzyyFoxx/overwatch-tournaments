@@ -137,7 +137,7 @@ def register(broker: Any, logger: Any) -> None:
                 raise HTTPException(
                     status_code=403,
                     detail=Refusal(
-                        "permission_required",
+                        "permission_any_required",
                         "registration.read or team.read required",
                         permission="registration.read, team.read",
                     ),

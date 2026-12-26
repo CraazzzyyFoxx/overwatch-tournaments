@@ -44,6 +44,7 @@ from src.schemas.ingest import BindIngestRequest, GameObservationRead, IngestJob
 from src.services.ingest.binding import (
     BindingMismatch,
     GameSeats,
+    MapMismatch,
     MapNotInPool,
     ModeNotInPool,
     bound_match,
@@ -168,6 +169,7 @@ def classify(exc: BaseException) -> Failure:
 _ADMIN_STATUS = {
     "invalid_team_map": 422,
     "binding_mismatch": 409,
+    "binding_map_mismatch": 409,
     "identity_conflict": 409,
     "binding_stale": 409,
     "map_not_in_pool": 400,
@@ -545,7 +547,7 @@ async def _run_admin(
         )
         # A position that names no map yet (e.g. one a whole-series report cancelled) accepts the log's map.
         if not fits(game, validated):
-            raise BindingMismatch("the target game is played on another map or mode than the document's")
+            raise MapMismatch("the target game is played on another map or mode than the document's")
         check_forced_teams(validated.doc, known, game, admin.teams)
         await check_roster_owners(
             session, workspace_id=job.workspace_id, doc=validated.doc, known=known, game=game, teams=admin.teams

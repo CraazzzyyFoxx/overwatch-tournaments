@@ -71,11 +71,16 @@ it("ignores existing files, waits for quiet, uploads once, retries a rejected fi
   await tick(5_000); // seen, waiting
   expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ name: "live.log", state: "waiting" });
 
-  upload.mockResolvedValueOnce({ uploaded: [], errors: [{ filename: "live.log", error: "not finished" }] });
+  upload.mockResolvedValueOnce({ uploaded: [], errors: [{ filename: "live.log", error: "not finished", code: "log_match_not_finished" }] });
   await tick(25_000); // quiet window passes → one rejected attempt
   expect(upload).toHaveBeenCalledTimes(1);
   expect(upload.mock.calls[0][0]).toMatchObject({ tournamentId: 42, encounterId: 7 });
-  expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "rejected", detail: "not finished" });
+  expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({
+    state: "rejected",
+    failure: expect.objectContaining({
+      details: [expect.objectContaining({ code: "log_match_not_finished", msg: "not finished" })]
+    })
+  });
 
   await tick(30_000); // unchanged after rejection: no retry
   expect(upload).toHaveBeenCalledTimes(1);

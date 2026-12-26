@@ -170,7 +170,14 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
         data = envelope["data"]
         self.assertEqual(["done.log"], [item["filename"] for item in data["uploaded"]])
         self.assertEqual(
-            [{"filename": "live.log", "error": uploads.MATCH_NOT_FINISHED_MESSAGE}],
+            [
+                {
+                    "filename": "live.log",
+                    "error": uploads.MATCH_NOT_FINISHED_MESSAGE,
+                    "code": "log_match_not_finished",
+                    "values": {},
+                }
+            ],
             data["errors"],
         )
         self.assertEqual(["done.log"], [call.kwargs["filename"] for call in store_mock.await_args_list])

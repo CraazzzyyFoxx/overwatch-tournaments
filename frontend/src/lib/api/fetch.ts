@@ -351,8 +351,11 @@ export async function apiFetch(
       init.cache = options.cache ?? behavior.defaultCache;
     }
     return fetch(url, init).catch((cause: unknown) => {
-      // `fetch` rejects with a TypeError when no answer came; an abort keeps its own error.
-      throw cause instanceof TypeError ? new NetworkError(init.method ?? "GET", cause) : cause;
+      const timedOut = abortController?.signal.aborted;
+      // `fetch` rejects with a TypeError when no answer came; the caller's own abort keeps its error.
+      throw timedOut || cause instanceof TypeError
+        ? new NetworkError(init.method ?? "GET", cause as Error, timedOut)
+        : cause;
     });
   };
 

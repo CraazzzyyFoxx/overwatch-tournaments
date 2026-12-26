@@ -341,14 +341,16 @@ class SheetSyncService:
         if issues:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail={
-                    "code": "sheet_mapping_invalid",
-                    "message": "Invalid mapping configuration",
-                    "errors": [
+                # "error" is the message this refusal has always had on the wire.
+                detail=Refusal(
+                    "sheet_mapping_invalid",
+                    "error",
+                    message="Invalid mapping configuration",
+                    errors=[
                         {"code": issue.code, "target": issue.target, "column": issue.column, "message": issue.message}
                         for issue in issues
                     ],
-                },
+                ),
             )
 
     async def upsert_google_sheet_feed(
@@ -1010,18 +1012,21 @@ class SheetSyncService:
             await session.rollback()
             feed.last_synced_at = now
             feed.last_sync_status = "failed"
-            feed.last_error = str(exc.detail)
+            detail = exc.detail
+            # The column has no room for values, and a translated sentence cannot do without them.
+            feed.last_error = (
+                f"{detail.code}: {detail}" if isinstance(detail, Refusal) and not detail.values else str(detail)
+            )
             await session.commit()
             raise
         except httpx.HTTPError as exc:
+            logger.warning("Failed to fetch the Google Sheet of tournament %s: %r", tournament_id, exc)
+            refusal = Refusal("sheet_fetch_failed", "Failed to fetch Google Sheet")
             feed.last_synced_at = now
             feed.last_sync_status = "failed"
-            feed.last_error = str(exc)
+            feed.last_error = f"{refusal.code}: {refusal}"
             await session.commit()
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail=Refusal("sheet_fetch_failed", "Failed to fetch Google Sheet"),
-            ) from exc
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=refusal) from exc
 
 
 sheet_sync_service = SheetSyncService()

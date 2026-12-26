@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 
 import { WizardShell, type WizardStep } from "@/components/kit/WizardShell";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
@@ -22,6 +23,7 @@ import {
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { usePermissions } from "@/hooks/usePermissions";
+import { storedRefusal } from "@/lib/api/error";
 import workspaceService from "@/services/workspace.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { DivisionGridMarketplaceImportRequest } from "@/types/workspace.types";
@@ -45,6 +47,7 @@ type StepKey = (typeof STEPS)[number];
  */
 export default function DivisionGridImportPage() {
   const t = useTranslations("adminSettings.divisionsImport");
+  const describeError = useDescribeError();
   const router = useRouter();
   const { searchParams, setParams } = useQueryParams();
   const { isSuperuser, canAccessPermission } = usePermissions();
@@ -366,7 +369,11 @@ export default function DivisionGridImportPage() {
               <PageStateCard
                 state="error"
                 title={t("importFailed")}
-                description={[t("importFailedDescription"), job.error].filter(Boolean).join(" ")}
+                description={`${t("importFailedDescription")} ${
+                  describeError(
+                    storedRefusal({ detail: job.error, fields: job.error_fields }, job.error_fields ? 422 : 500)
+                  ).message
+                }`}
               />
             ) : job.status === "completed" ? (
               <Card className="p-3 text-sm">

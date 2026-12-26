@@ -43,6 +43,7 @@ from src.services.ingest.validation import ValidatedDocument
 __all__ = (
     "BindingMismatch",
     "InvalidTeamMap",
+    "MapMismatch",
     "MapNotInPool",
     "ModeNotInPool",
     "check_pool",
@@ -64,6 +65,12 @@ class BindingMismatch(ValueError):
     """A hint or an operator's team map names a game the document's own participants contradict."""
 
     code = "binding_mismatch"
+
+
+class MapMismatch(BindingMismatch):
+    """The named game is played on another map or mode than the document's."""
+
+    code = "binding_map_mismatch"
 
 
 class MapNotInPool(ValueError):
@@ -354,7 +361,7 @@ async def find_binding(
         candidates = await search(include_cancelled=True)
     if hint is not None and hint.encounter_game_id is not None and not candidates:
         # The hint names a game of this workspace (validated) that the document's map/mode does not fit.
-        raise BindingMismatch("the attached game is played on another map or mode than the log's")
+        raise MapMismatch("the attached game is played on another map or mode than the log's")
     verdicts = [(game, *match_teams(doc.doc, known_players, game)) for game in candidates]
     fitting = [(game, teams) for game, verdict, teams in verdicts if verdict == "bound"]
     if hint is not None and not fitting:

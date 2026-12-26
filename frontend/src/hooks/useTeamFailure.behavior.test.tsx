@@ -13,7 +13,8 @@ import { useTeamFailureText, useTeamFailureToast } from "./useTeamFailure";
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { error: vi.fn(), apiError: vi.fn() } }));
 
 const TEXTS = en.registrationTeams.errors;
-const refusal = (code: string) => new ApiError(409, [{ code, msg: "English server text" }], undefined, { method: "POST" });
+const refusal = (code: string, status = 409) =>
+  new ApiError(status, [{ code, msg: "English server text" }], undefined, { method: "POST" });
 
 let text: (error: unknown) => string;
 let failure: (title: string) => (error: unknown) => void;
@@ -42,10 +43,19 @@ beforeEach(async () => {
 it("words a refusal from the team table, a new code included, and never in the server's English", () => {
   expect(text(refusal("slot_taken"))).toBe(TEXTS.slot_taken);
   expect(text(refusal("brand_new_code"))).toBe(TEXTS.request_failed);
+  // Refused before anything was written, though the status is that of an outage.
+  expect(text(refusal("rate_limit_unavailable", 503))).toBe(TEXTS.rate_limit_unavailable);
 
   failure("Could not leave the team")(refusal("slot_taken"));
   expect(notify.error).toHaveBeenCalledExactlyOnceWith("Could not leave the team", { description: TEXTS.slot_taken });
   expect(notify.apiError).not.toHaveBeenCalled();
+});
+
+it("an ended session goes to the toast that offers to sign in", () => {
+  const ended = refusal("unauthorized", 401);
+  failure("Could not leave the team")(ended);
+  expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(ended, { title: "Could not leave the team" });
+  expect(notify.error).not.toHaveBeenCalled();
 });
 
 it("a lost connection says that the team may have been created, not just to try again", () => {

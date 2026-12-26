@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -103,6 +104,9 @@ class LogUploadItem(BaseModel):
 class LogUploadError(BaseModel):
     filename: str | None
     error: str
+    #: The code and values of a named refusal (``shared.core.errors.Refusal``).
+    code: str | None = None
+    values: dict[str, Any] | None = None
 
 
 class LogUploadResponse(BaseModel):
