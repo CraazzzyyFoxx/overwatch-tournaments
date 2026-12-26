@@ -63,6 +63,8 @@ class CastState(db.TimeStampIntegerMixin):
     caster_hosts: Mapped[bool] = mapped_column(Boolean(), server_default="false", default=False)
     #: The plate over the scenes (``CastBannerRead``), on screen until its own ``until``; ``None`` once taken off.
     banner: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    #: ``[{"name", "avatar_url"}]``: who casts, as they were named when the caster chose them. Outlives the tournament.
+    casters: Mapped[list[dict[str, Any]]] = mapped_column(JSONB(), server_default=text("'[]'::jsonb"), default=list)
     #: ``{"<log file>": <map position>}`` of the match on air: a log reported twice is still the same map.
     live_logs: Mapped[dict[str, int]] = mapped_column(JSONB(), server_default=text("'{}'::jsonb"), default=dict)
     #: Bumped by every moment: tells the scene pages to have OBS save its replay buffer.
@@ -136,19 +138,24 @@ class CastStyle(db.TimeStampIntegerMixin):
 
 
 class CastTournamentStyle(db.TimeStampIntegerMixin):
-    """The style an organizer chose for one tournament.
+    """The style, or the platform's theme as it is, that an organizer chose for one tournament.
 
-    No row means "as in the previous tournament"; a row with ``style_id`` NULL
-    means the platform's template was chosen on purpose.
+    No row means "as in the previous tournament"; a row with neither ``style_id``
+    nor ``theme`` means the platform's template was chosen on purpose.
     """
 
     __tablename__ = "cast_tournament_style"
-    __table_args__ = ({"schema": "stream"},)
+    __table_args__ = (
+        CheckConstraint("theme IS NULL OR style_id IS NULL", name="ck_stream_cast_tournament_style_one_look"),
+        {"schema": "stream"},
+    )
 
     tournament_id: Mapped[int] = mapped_column(ForeignKey("tournament.tournament.id", ondelete="CASCADE"), unique=True)
     style_id: Mapped[int | None] = mapped_column(
         ForeignKey("stream.cast_style.id", ondelete="CASCADE"), nullable=True, index=True
     )
+    #: ``CastThemeKey``.
+    theme: Mapped[str | None] = mapped_column(String(16), nullable=True)
 
 
 class CastAsset(db.TimeStampIntegerMixin):

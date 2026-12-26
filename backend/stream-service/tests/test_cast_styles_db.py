@@ -157,8 +157,10 @@ class CastStylesDbTest(IsolatedAsyncioTestCase):
         payload = {"name": name, "document": _document(*layers)}
         return (await rpc.cast_style_create(self.session, self._data(workspace_id, payload))).id
 
-    async def _choose(self, tournament_id: int, choice: str, style_id: int | None = None) -> Any:
-        payload = {"choice": choice, "style_id": style_id}
+    async def _choose(
+        self, tournament_id: int, choice: str, style_id: int | None = None, theme: str | None = None
+    ) -> Any:
+        payload = {"choice": choice, "style_id": style_id, "theme": theme}
         return await rpc.cast_tournament_style_set(
             self.session, self._data(tournament_id=tournament_id, payload=payload)
         )
@@ -217,6 +219,34 @@ class CastStylesDbTest(IsolatedAsyncioTestCase):
         read = await self._choose(third, "inherit")
         self.assertEqual((read.choice, read.style_id, read.effective_style_id), ("inherit", None, new))
 
+    async def test_a_theme_is_a_choice_like_any_other(self) -> None:
+        first, second = [await self._tournament(day) for day in (1, 2)]
+        style = await self._style()
+        await self._on_air(second)
+        anonymous = {"workspace_id": str(self.ws)}
+
+        def look(read: Any) -> tuple:
+            return read.choice, read.style_id, read.theme, read.effective_style_id, read.effective_theme
+
+        async def second_look() -> tuple:
+            return look(await rpc.cast_tournament_style(self.session, self._data(tournament_id=second)))
+
+        read = await self._choose(first, "theme", theme="poster")
+        self.assertEqual(look(read), ("theme", None, "poster", None, "poster"))
+        self.assertEqual(await second_look(), ("inherit", None, None, None, "poster"))
+        shown = await rpc.cast_current_style(self.session, anonymous)
+        self.assertEqual((shown.id, shown.revision, shown.name, shown.assets), (0, 0, "poster", []))
+        self.assertEqual(shown.document, CastStyleDocument.model_validate({"theme": "poster", "scenes": {}}))
+        (summary,) = await rpc.cast_styles(self.session, self._data())
+        self.assertFalse(summary.on_air)
+
+        self.assertEqual(look(await self._choose(first, "style", style)), ("style", style, None, style, None))
+        self.assertEqual(await second_look(), ("inherit", None, None, style, None))
+        await self._choose(first, "theme", theme="arena")
+        await self._choose(second, "template")
+        self.assertEqual(await second_look(), ("template", None, None, None, None))
+        self.assertIsNone(await rpc.cast_current_style(self.session, anonymous))
+
     async def test_summaries_name_the_tournaments_and_the_style_on_air(self) -> None:
         first, second, third = [await self._tournament(day) for day in (1, 2, 3)]
         used, spare = await self._style("Used"), await self._style("Spare")
@@ -263,7 +293,7 @@ class CastStylesDbTest(IsolatedAsyncioTestCase):
 
     async def test_a_style_deleted_during_the_public_read_is_the_template(self) -> None:
         await self._on_air(await self._tournament(1))
-        gone = AsyncMock(return_value=EffectiveStyle(id=2**62, revision=1))
+        gone = AsyncMock(return_value=EffectiveStyle(id=2**62, revision=1, theme=None))
         with patch.object(service._styles, "effective", gone):
             self.assertIsNone(await rpc.cast_current_style(self.session, {"workspace_id": str(self.ws)}))
 
@@ -511,6 +541,10 @@ class CastStylesDbTest(IsolatedAsyncioTestCase):
         await told(False, "the choice is the style already inherited", self._choose(on_air, "style", shown))
         await told(False, "the previous tournament no longer matters", self._choose(previous, "template"))
         await told(True, "back to inheriting, now the template", self._choose(on_air, "inherit"))
+        await told(True, "the previous tournament picks a theme", self._choose(previous, "theme", theme="sunset"))
+        await told(True, "another theme", self._choose(previous, "theme", theme="arena"))
+        await told(False, "the theme already inherited", self._choose(on_air, "theme", theme="arena"))
+        await told(False, "back to inheriting it", self._choose(on_air, "inherit"))
         await told(True, "the previous tournament picks another", self._choose(previous, "style", spare))
         await told(True, "the style is deleted", rpc.cast_style_delete(self.session, self._data(style_id=spare)))
         await told(False, "an unused one is deleted", rpc.cast_style_delete(self.session, self._data(style_id=shown)))
@@ -555,7 +589,15 @@ class CastStylesDbTest(IsolatedAsyncioTestCase):
                 await connection.execute(sa.delete(models.Workspace).where(models.Workspace.slug == slug))
             await engine.dispose()
 
-    async def test_a_choice_must_name_its_style(self) -> None:
+    async def test_a_choice_must_name_its_look_and_no_other(self) -> None:
         tournament = await self._tournament(1)
-        with self.assertRaises(ValidationError):
-            await self._choose(tournament, "style")
+        for choice, style_id, theme in (
+            ("style", None, None),
+            ("style", 1, "arena"),
+            ("theme", None, None),
+            ("theme", 1, "arena"),
+            ("theme", None, "neon"),
+            ("template", None, "arena"),
+        ):
+            with self.subTest(choice=choice, style_id=style_id, theme=theme), self.assertRaises(ValidationError):
+                await self._choose(tournament, choice, style_id, theme)

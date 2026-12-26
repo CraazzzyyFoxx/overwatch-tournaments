@@ -16,6 +16,7 @@ from unittest.mock import AsyncMock, patch
 
 import fakeredis.aioredis
 import sqlalchemy as sa
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
@@ -25,7 +26,7 @@ from shared.models.identity.auth_user import AuthUser
 from shared.models.identity.rbac import role_permissions
 from shared.models.platform.notification import Notification
 from shared.models.stream.cast import CastMatch, CastMoment, CastState, CastStyle, CastTournamentStyle
-from shared.rbac import ensure_workspace_system_roles
+from shared.rbac import assign_workspace_system_role, ensure_workspace_system_roles
 from shared.repository.cast import CastRepository
 from shared.rpc.identity import MissingIdentityError
 from shared.testing import create_test_async_engine, ensure_test_postgres
@@ -648,6 +649,87 @@ class CastDbTest(CastDbCase):
         self.cup.is_hidden = False
         other = await self._tournament("other")
         self.assertTrue((await self._patch(tournament_id=other.id)).caster_hosts)
+
+    async def _crew_member(self, name: str, role: str, *, player: str | None = None, **columns: Any) -> int:
+        """An account with a workspace role, and with a player when ``player`` names one."""
+        account = AuthUser(email=f"{name}-{self.tag}@example.com", username=f"{name}-{self.tag}", **columns)
+        await self._add(account)
+        if player is not None:
+            await self._add(
+                models.User(name=f"{player}-{self.tag}", auth_user_id=account.id, avatar_url=f"https://a.test/{name}")
+            )
+        await assign_workspace_system_role(self.session, user_id=account.id, workspace_id=self.ws.id, role_name=role)
+        return account.id
+
+    async def test_the_crew_is_whoever_may_run_the_broadcast(self) -> None:
+        caster = await self._crew_member("z", "caster", player="Anna")
+        owner = await self._crew_member("bob", "owner")
+        admin = await self._crew_member("carl", "admin")
+        await self._crew_member("viewer", "player")
+        await self._crew_member("gone", "caster", is_active=False)
+
+        control = await rpc.cast_control(self.session, self.redis, self._request())
+
+        self.assertEqual(
+            [member.model_dump() for member in control.crew],
+            [
+                {"user_id": caster, "name": f"Anna-{self.tag}", "avatar_url": "https://a.test/z"},
+                {"user_id": owner, "name": f"bob-{self.tag}", "avatar_url": None},
+                {"user_id": admin, "name": f"carl-{self.tag}", "avatar_url": None},
+            ],
+        )
+
+    async def test_the_casters_stay_until_the_caster_changes_them(self) -> None:
+        anna = await self._crew_member("anna", "caster", player="Anna")
+        viewer = await self._crew_member("viewer", "player")
+        both = [
+            {"name": "Guest", "avatar_url": None},
+            {"name": f"Anna-{self.tag}", "avatar_url": "https://a.test/anna"},
+        ]
+        await self._patch(casters=[{"name": " Guest "}, {"user_id": anna}])
+        await self._refused(422, "cast_caster_unknown", casters=[{"name": "x"}, {"user_id": viewer}])
+
+        await self._patch(tournament_id=self.cup.id, encounter_id=self.first.id)
+        self.cup.is_hidden = True
+        await self.session.flush()
+        self.assertEqual([caster.model_dump() for caster in (await self._public()).casters], both)
+        self.assertEqual(self.emitted[-1][1].payload["casters"], both)
+
+        # Another picture on the account, and the panel sends the name alone: the one on air stays.
+        kept = await self._patch(casters=[{"name": f"Anna-{self.tag}"}, {"name": "Newcomer"}])
+        self.assertEqual(
+            [caster.model_dump() for caster in kept.casters], [both[1], {"name": "Newcomer", "avatar_url": None}]
+        )
+
+        for nobody in (None, []):
+            await self._patch(casters=[{"name": "Guest"}])
+            self.assertEqual((await self._patch(casters=nobody)).casters, [])
+
+        for wrong in ({}, {"user_id": anna, "name": "x"}, {"name": " "}, {"name": "x" * 41}):
+            with self.subTest(wrong), self.assertRaises(ValidationError):
+                await self._patch(casters=[wrong])
+        with self.assertRaises(ValidationError):
+            await self._patch(casters=[{"name": "x"}] * 5)
+
+    async def test_the_clock_runs_to_a_moment_of_the_next_day_at_most(self) -> None:
+        now = datetime.now(UTC)
+        start = now + timedelta(hours=23)
+        state = await self._patch(scene="soon", pause_until=start.isoformat())
+        self.assertEqual((state.scene, state.pause_until), ("soon", start))
+        for wrong in (now - timedelta(seconds=1), now + timedelta(hours=25)):
+            await self._refused(422, "cast_pause_until", pause_until=wrong.isoformat())
+        for payload in (
+            {"pause_until": start.isoformat(), "pause_minutes": 5},
+            {"pause_until": start.replace(tzinfo=None).isoformat()},
+        ):
+            with self.subTest(payload), self.assertRaises(ValidationError):
+                await self._patch(**payload)
+        self.assertIsNone((await self._patch(pause_until=None)).pause_until)
+
+    async def test_a_tournament_in_a_theme_has_no_style(self) -> None:
+        await self._add(CastTournamentStyle(tournament_id=self.cup.id, theme="arena"))
+        state = await self._patch(tournament_id=self.cup.id)
+        self.assertEqual((state.theme, state.style_id, state.style_revision), ("arena", None, None))
 
     async def test_the_matches_shown_are_listed_once_in_their_order(self) -> None:
         async def aired() -> list[int]:
