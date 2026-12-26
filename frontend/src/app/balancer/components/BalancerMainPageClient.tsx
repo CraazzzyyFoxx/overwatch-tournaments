@@ -54,6 +54,7 @@ import type { StatusScope } from "@/types/registration.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
@@ -147,6 +148,7 @@ export function BalancerMainPageClient() {
   const flowPath = useFlowPath(tournamentId);
   const tPath = useTranslations("common.flowPath");
   const tRegistrations = useTranslations("registrationsAdmin");
+  const tCommon = useTranslations("common");
   const currentUserId = useAuthProfileStore((state) => state.user?.id ?? null);
   const queryClient = useQueryClient();
   const sidebarRef = useRef<BalancingPoolSidebarHandle>(null);
@@ -809,8 +811,6 @@ export function BalancerMainPageClient() {
           onToggleCollapsed={togglePoolCollapsed}
           isLoading={isPoolLoading}
           isFailed={failedPoolRead !== undefined}
-          // With no teams on screen their place says it: the same failure in both panels reads as two.
-          onRetry={failedPoolRead && activeVariant ? () => void failedPoolRead.refetch() : undefined}
           allPlayerValidationStates={enrichedPlayerValidationStates}
           ontology={ontology}
           divisionGrid={divisionGrid}
@@ -844,6 +844,19 @@ export function BalancerMainPageClient() {
 
   const notices = (
     <>
+      {/* Over the teams, or in their place while there are none (`BalancerEditorPanel`): the pool's own panel may be
+          folded or behind the players' list. */}
+      {failedPoolRead ? (
+        <Alert tone="danger">
+          <AlertTriangle aria-hidden />
+          <AlertTitle>{t("errors.poolLoadFailed")}</AlertTitle>
+          <AlertDescription>
+            <Button variant="outline" size="sm" className="mt-2" onClick={() => void failedPoolRead.refetch()}>
+              {tCommon("retry")}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
       <UnlinkedRegistrationsNotice count={countUnlinkedRegistrations(registrations)} />
       {activeMismatch ? (
         <Alert tone="warning">

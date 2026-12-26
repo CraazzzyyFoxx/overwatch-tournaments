@@ -16124,6 +16124,7 @@
         "rolesLoading": "The game's roles are still loading; try the import again in a moment",
         "exportFailed": "Failed to export teams to the tournament",
         "importFailed": "Failed to read the balance JSON",
+        "poolLoadFailed": "Failed to load the player pool",
         "ratedDimensionUnknown": "The game's rated role dimension is not known yet"
       },
       "operation": {

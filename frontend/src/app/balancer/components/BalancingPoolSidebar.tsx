@@ -32,7 +32,6 @@ import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { PageStateCard } from "@/components/ui/page-state-card";
 import type { AdminRegistration, BalancerApplication, WorkspaceBalancerConfig } from "@/types/balancer-admin.types";
 import type { StatusMeta } from "@/types/registration.types";
 import type { PlayerValidationState, PoolView, PoolSortValue } from "@/components/balancer/balancer-page-helpers";
@@ -62,10 +61,8 @@ type BalancingPoolSidebarProps = {
   onToggleCollapsed?: () => void;
   /** The pool has not been read yet: an empty list would claim there is nobody in it. */
   isLoading?: boolean;
-  /** Reading the pool failed: nothing is known of it, an empty list included. */
+  /** Reading the pool failed: nothing is known of it, an empty list included. The page says so, this panel can be folded. */
   isFailed?: boolean;
-  /** Says so in the list's place and tries again; without it the page says it elsewhere. */
-  onRetry?: () => void;
   allPlayerValidationStates: PlayerValidationState[];
   /** The tournament owner's role dictionary: role names, glyphs and tints. `null` while it loads. */
   ontology: RoleOntology | null;
@@ -136,7 +133,6 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
       onToggleCollapsed,
       isLoading = false,
       isFailed = false,
-      onRetry,
       allPlayerValidationStates,
       ontology,
       divisionGrid,
@@ -157,7 +153,6 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
     ref,
   ) {
     const t = useTranslations("balancerTool.pool");
-    const tCommon = useTranslations("common");
     const slotLabel = useSlotLabel(ontology);
     const isPoolKnown = !isLoading && !isFailed;
     const [poolView, setPoolView] = useState<PoolView>("all");
@@ -321,17 +316,19 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
               {t("sidebar.railLabel")}
             </Eyebrow>
           </div>
-          <div className="flex flex-col items-center gap-1.5 text-label tabular-nums">
-            <span className="text-[color:var(--aqt-fg-muted)]">{poolPlayers.length}</span>
-            {invalidPlayers.length > 0 ? (
-              <span
-                className={TONE_TEXT.warning}
-                title={t("sidebar.needFixCount", { count: invalidPlayers.length })}
-              >
-                {invalidPlayers.length}
-              </span>
-            ) : null}
-          </div>
+          {isPoolKnown ? (
+            <div className="flex flex-col items-center gap-1.5 text-label tabular-nums">
+              <span className="text-[color:var(--aqt-fg-muted)]">{poolPlayers.length}</span>
+              {invalidPlayers.length > 0 ? (
+                <span
+                  className={TONE_TEXT.warning}
+                  title={t("sidebar.needFixCount", { count: invalidPlayers.length })}
+                >
+                  {invalidPlayers.length}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
         </Card>
       );
     }
@@ -501,17 +498,7 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
         </p>
 
         <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
-          {isFailed ? (
-            onRetry && (
-              <PageStateCard
-                state="error"
-                title={tCommon("loadError")}
-                actionLabel={tCommon("retry")}
-                onAction={onRetry}
-                className="px-4 py-8"
-              />
-            )
-          ) : isLoading ? (
+          {isFailed ? null : isLoading ? (
             <div aria-hidden className="space-y-0.5 overflow-hidden">
               {[0, 1, 2, 3, 4, 5].map((row) => (
                 <Skeleton key={row} className="h-13 w-full rounded-lg" />
