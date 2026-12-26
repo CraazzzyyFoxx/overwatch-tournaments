@@ -27,6 +27,8 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     navigationTimeout: 240_000,
+    // A control that is gone fails its step, not the whole test's budget.
+    actionTimeout: 30_000,
     locale: "en-US",
   },
   projects: [

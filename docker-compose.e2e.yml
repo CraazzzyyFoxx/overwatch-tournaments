@@ -18,6 +18,8 @@ x-e2e-env: &e2e-env
   # Uploads must never reach the real bucket the dev env names. A refused
   # local port fails at once; an unresolvable host waits on DNS for ~50 s.
   S3_ENDPOINT_URL: http://127.0.0.1:9
+  # Pages link images there; support/fixtures.ts expects this host to fail.
+  S3_PUBLIC_URL: https://s3.invalid/aqt
   # Its default is the live OverFast instance.
   OVERFAST_BASE_URL: http://127.0.0.1:9
   OWT_APPLY_LEGACY_DROP: "1"
