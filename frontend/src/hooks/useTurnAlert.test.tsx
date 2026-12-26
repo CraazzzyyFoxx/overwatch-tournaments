@@ -10,8 +10,8 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-function Probe({ active, turn = "1:0:1" }: { active: boolean; turn?: string }) {
-  useTurnAlert(active, "Your ban", turn);
+function Probe({ active, turn = "1:0:1", title = "Your ban" }: { active: boolean; turn?: string; title?: string }) {
+  useTurnAlert(active, title, turn);
   return null;
 }
 
@@ -46,7 +46,8 @@ async function mount(active: boolean) {
   const root = createRoot(container);
   await act(async () => root.render(<Probe active={active} />));
   return {
-    rerender: (next: boolean, turn?: string) => act(async () => root.render(<Probe active={next} turn={turn} />)),
+    rerender: (next: boolean, turn?: string, title?: string) =>
+      act(async () => root.render(<Probe active={next} turn={turn} title={title} />)),
     unmount: () => act(async () => root.unmount()),
   };
 }
@@ -77,6 +78,21 @@ describe("useTurnAlert", () => {
   it("gives the title back when the turn passes", async () => {
     document.title = "Mix";
     const probe = await mount(true);
+    await probe.rerender(false);
+    expect(document.title).toBe("Mix");
+  });
+
+  it("translates the title mid-turn without alerting again", async () => {
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+    document.title = "Mix";
+    const probe = await mount(true);
+
+    await probe.rerender(true, undefined, "Ваш бан");
+    expect(document.title).toBe("Ваш бан");
+    expect(vibrate).toHaveBeenCalledTimes(1);
+    expect(SuspendedAudioContext.made).toHaveLength(1);
+
     await probe.rerender(false);
     expect(document.title).toBe("Mix");
   });

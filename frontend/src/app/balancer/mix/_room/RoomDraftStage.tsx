@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Pause, Play } from "lucide-react";
 
-import { useTurnAlert } from "@/app/balancer/mix/_hooks/useTurnAlert";
+import { useTurnAlert } from "@/hooks/useTurnAlert";
 import { teamAccent } from "@/app/balancer/mix/pickup-chrome";
 import type { MixOwner } from "@/app/balancer/mix/pickup-lineup";
 import { PersonLabel } from "@/components/PlayerName";
