@@ -7,11 +7,14 @@
 //     and the URL gains the new id and step 2, so a reload keeps the place;
 //  3. every step past basics edits an existing workspace, so `?step=` without
 //     an `?id=` falls back to basics instead of rendering a form with no target.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, useEffect, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/api/error";
+import { DescribedErrors } from "@/test/described-errors";
 import type { Workspace } from "@/types/workspace.types";
 import NewWorkspacePage from "./page";
 
@@ -50,6 +53,12 @@ const created = {
   discord_guild_id: null
 } as Workspace;
 
+const notify = vi.hoisted(() => ({
+  success: vi.fn(),
+  error: vi.fn(),
+  apiError: vi.fn(),
+  dismissFailures: vi.fn()
+}));
 const create = vi.fn();
 const getById = vi.fn();
 
@@ -77,9 +86,7 @@ vi.mock("@/services/workspace.service", () => ({
     uploadIcon: vi.fn()
   }
 }));
-vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
-}));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify, showFailure: vi.fn() }));
 
 let container: HTMLElement;
 let root: Root;
@@ -114,11 +121,16 @@ async function render(search = "") {
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    mutationCache: new MutationCache(mutationFailures)
+  });
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
-        <Harness />
+        <DescribedErrors>
+          <Harness />
+        </DescribedErrors>
       </QueryClientProvider>
     );
   });
@@ -148,6 +160,7 @@ function heading() {
 beforeEach(() => {
   mayCreate = true;
   navigate.mockClear();
+  notify.apiError.mockClear();
   create.mockReset().mockResolvedValue(created);
   getById.mockReset().mockResolvedValue(created);
 });
@@ -184,6 +197,23 @@ describe("NewWorkspacePage", () => {
     expect(params.get("id")).toBe("8");
     expect(params.get("step")).toBe("profile");
     expect(heading()).toBe("Profile");
+  });
+
+  it.each([
+    ["slug_taken", "Workspace with this slug already exists", undefined, "already taken by another community"],
+    ["workspace_create_limit_reached", "workspace_create_limit_reached", { limit: 1 }, "You already own as many"]
+  ])("says a refused Create (%s) once, on the step", async (code, msg, values, text) => {
+    create.mockRejectedValue(new ApiError(400, [{ msg, code, values }], undefined, { method: "POST" }));
+    await render();
+    await type(container.querySelector<HTMLInputElement>("#workspace-name")!, "Cup");
+    await act(async () => {
+      button("Create")?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+    await settle();
+
+    expect(container.textContent).toContain(text);
+    expect(container.textContent).not.toContain(msg);
+    expect(notify.apiError).not.toHaveBeenCalled();
   });
 
   it("falls back to basics for a later step without an id", async () => {

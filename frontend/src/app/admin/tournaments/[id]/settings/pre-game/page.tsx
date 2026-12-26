@@ -101,7 +101,7 @@ function PreGame({ tournament }: Readonly<{ tournament: Tournament }>) {
       <PageStateCard
         state="error"
         title={t("loadFailed")}
-        error={failed[0]?.error ?? layout.error}
+        error={[...failed.map((query) => query.error), layout.error]}
         onAction={() => {
           failed.forEach((query) => void query.refetch());
           layout.retry();

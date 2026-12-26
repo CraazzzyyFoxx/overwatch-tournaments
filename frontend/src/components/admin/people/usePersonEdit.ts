@@ -5,8 +5,6 @@ import { useTranslations } from "next-intl";
 
 import { revalidateUser } from "@/app/actions/users";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { User } from "@/types/user.types";
 
@@ -33,27 +31,21 @@ export function usePersonEdit(personId: number, onUpdated?: (user: User) => void
     void queryClient.invalidateQueries({ queryKey: adminQueryKeys.users() });
     applyUser(user);
   };
-  // One toast: what failed as its title, the server's reason under it.
-  const failed = (title: string) => (error: unknown) =>
-    notify.error(title, { description: getApiErrorMessage(error, "") || undefined });
 
   const uploadAvatar = useMutation({
-    meta: { suppressErrorToast: true },
+    meta: { errorTitle: t("avatarUpdateError") },
     mutationFn: (file: File) => adminService.uploadUserAvatar(personId, file),
-    onSuccess: saved,
-    onError: failed(t("avatarUpdateError"))
+    onSuccess: saved
   });
   const deleteAvatar = useMutation({
-    meta: { suppressErrorToast: true },
+    meta: { errorTitle: t("avatarUpdateError"), retrySafe: true },
     mutationFn: () => adminService.deleteUserAvatar(personId),
-    onSuccess: saved,
-    onError: failed(t("avatarUpdateError"))
+    onSuccess: saved
   });
   const rename = useMutation({
-    meta: { suppressErrorToast: true },
+    meta: { errorTitle: t("saveError"), retrySafe: true },
     mutationFn: (name: string) => adminService.updateUser(personId, { name }),
-    onSuccess: saved,
-    onError: failed(t("saveError"))
+    onSuccess: saved
   });
 
   return {

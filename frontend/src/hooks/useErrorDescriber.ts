@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import type { ErrorDescription } from "@craazzzyyfoxx/admin-kit/provider";
 
 import { ApiError, NetworkError, type ApiErrorDetail } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 
 /** A namespace of refusals addressed by the code the server sent, a plain string next-intl's typed keys refuse. */
 export interface RefusalDictionary {
@@ -36,6 +37,7 @@ export function useErrorDescriber(): (error: unknown) => ErrorDescription {
   const flow = useTranslations("errors.flow") as unknown as RefusalDictionary;
   return useCallback(
     (error) => {
+      if (error instanceof WordedError) return { message: error.message };
       if (error instanceof NetworkError) return { kind: "network", write: error.method !== "GET" };
       if (!(error instanceof ApiError)) {
         return { detail: error instanceof Error ? error.message : String(error) };

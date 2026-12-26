@@ -60,6 +60,7 @@ export function OAuthConnectionsBrowser() {
   const openIndex = openRow ? pageRows.indexOf(openRow) : -1;
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: to("removeError"), retrySafe: true },
     mutationFn: (connectionId: number) => rbacService.deleteOAuthConnection(connectionId),
     onSuccess: async () => {
       const removed = pendingDelete;
@@ -67,8 +68,7 @@ export function OAuthConnectionsBrowser() {
       setPendingDelete(null);
       if (removed && String(removed.id) === openId) setParams({ id: null });
       notify.success(to("removed"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const columns = useOAuthConnectionColumns({

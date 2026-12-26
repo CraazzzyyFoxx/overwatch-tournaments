@@ -2,7 +2,8 @@
 //
 // Access › Permissions — the access map: one row per permission, one column
 // per role. What is pinned here: a role marks the permissions it holds, and a
-// held `resource.*` wildcard marks every action of that resource it covers.
+// held `resource.*` wildcard marks every action of that resource it covers;
+// a role whose grants could not be read never reads as granting nothing.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -70,10 +71,11 @@ const GRANTS: Record<number, typeof PERMISSIONS> = {
   2: [PERMISSIONS[0]]
 };
 
+const getRole = vi.fn();
 vi.mock("@/services/rbac.service", () => ({
   rbacService: {
     listRolesAll: async () => [role(1, "caster"), role(2, "viewer")],
-    getRole: async (id: number) => ({ ...role(id, ""), permissions: GRANTS[id] }),
+    getRole: (id: number) => getRole(id),
     listPermissionsAll: async () => PERMISSIONS
   }
 }));
@@ -115,6 +117,9 @@ function marks(container: HTMLElement, permissionId: number) {
 }
 
 beforeEach(() => {
+  getRole
+    .mockReset()
+    .mockImplementation(async (id: number) => ({ ...role(id, ""), permissions: GRANTS[id] }));
   document.body.innerHTML = "";
   window.matchMedia = ((query: string) => ({
     matches: query.includes("min-width"),
@@ -147,5 +152,13 @@ describe("Access › Permissions · access map", () => {
     expect(marks(container, 4)).toEqual(["Not granted", "Not granted"]);
     // The wildcard itself is not a row.
     expect(marks(container, 3)).toBeNull();
+  });
+
+  it("says a role's failed read instead of marking its permissions as not granted", async () => {
+    getRole.mockRejectedValue(new Error("no answer"));
+    const container = await mount();
+
+    expect(container.textContent).toContain("no answer");
+    expect(marks(container, 1)).toBeNull();
   });
 });

@@ -40,6 +40,7 @@ function useCatalogEntity(
     // A 404 is an answer (the id is not in this game); any other failure surfaces as an explicit error with a
     // retry action (`useCatalogSelection().refetch`) instead of a silent wait.
     retry: false,
+    meta: { quietNotFound: true },
     enabled: enabled && Boolean(discipline) && id != null
   });
 }
@@ -52,6 +53,8 @@ function useCatalogEntity(
 export type CatalogSelection = {
   status: "none" | "loading" | "valid" | "invalid" | "error";
   entity: CatalogEntityRead | null;
+  /** Why the check failed (`error` only). */
+  error: Error | null;
   /** Re-run the check (after an `error`). */
   refetch: () => void;
 };
@@ -64,9 +67,11 @@ export function useCatalogSelection(
 ): CatalogSelection {
   const query = useCatalogEntity(discipline, kind, id, { enabled });
   const refetch = () => void query.refetch();
-  if (!enabled || id == null) return { status: "none", entity: null, refetch };
+  if (!enabled || id == null) return { status: "none", entity: null, error: null, refetch };
   // A cached entity of another scope never answers for this one: the key carries the discipline.
-  if (query.data) return { status: "valid", entity: query.data, refetch };
-  if (query.error instanceof ApiError && query.error.status === 404) return { status: "invalid", entity: null, refetch };
-  return { status: query.isError ? "error" : "loading", entity: null, refetch };
+  if (query.data) return { status: "valid", entity: query.data, error: null, refetch };
+  if (query.error instanceof ApiError && query.error.status === 404) {
+    return { status: "invalid", entity: null, error: null, refetch };
+  }
+  return { status: query.isError ? "error" : "loading", entity: null, error: query.error, refetch };
 }

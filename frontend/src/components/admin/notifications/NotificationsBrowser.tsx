@@ -74,6 +74,7 @@ export function NotificationsBrowser({
   const kindFilter = KINDS.includes(requested as (typeof KINDS)[number]) ? requested : null;
 
   const retire = useMutation({
+    meta: { errorTitle: t("notifications.workspaceAdmin.retire.error") },
     mutationFn: (target: { ids?: number[]; kind?: string }) =>
       notificationService.retireWorkspaceNotifications({
         workspaceId,

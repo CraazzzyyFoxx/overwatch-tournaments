@@ -27,6 +27,8 @@ function useWorkspaceOwner(workspaceId: number | null) {
     queryKey: adminQueryKeys.workspaceOwner(workspaceId),
     queryFn: () => workspaceService.getOwner(workspaceId as number),
     enabled: workspaceId != null,
+    // An informational line: a caller without the permission sees no owner, and no failure either.
+    meta: { suppressErrorToast: true },
     retry: false,
     staleTime: 5 * 60 * 1000
   });
@@ -88,6 +90,7 @@ export function WorkspaceOwnerControl({
   const owner = useWorkspaceOwner(workspaceId).data;
 
   const mutation = useMutation({
+    meta: { errorTitle: t("changedError") },
     mutationFn: (authUserId: number | null) =>
       workspaceService.setOwner(workspaceId as number, authUserId),
     onSuccess: (next) => {
@@ -99,8 +102,7 @@ export function WorkspaceOwnerControl({
             })
           : t("cleared")
       );
-    },
-    onError: (error) => notify.apiError(error, { title: t("changedError") })
+    }
   });
 
   if (!isSuperuser || workspaceId == null) return null;
@@ -155,6 +157,7 @@ export function WorkspaceOwnerTransferControl({
   const [target, setTarget] = useState<AuthUserOption | null>(null);
 
   const mutation = useMutation({
+    meta: { errorTitle: t("transferError") },
     mutationFn: (authUserId: number) =>
       workspaceService.transferOwnership(workspaceId as number, authUserId),
     onSuccess: (next) => {
@@ -165,8 +168,7 @@ export function WorkspaceOwnerTransferControl({
           owner: next.username ? `@${next.username}` : `#${next.auth_user_id}`
         })
       );
-    },
-    onError: (error) => notify.apiError(error, { title: t("transferError") })
+    }
   });
 
   const isOwner = currentUserId != null && owner?.auth_user_id === currentUserId;

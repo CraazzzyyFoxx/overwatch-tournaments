@@ -11,7 +11,6 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { accessQueryKeys } from "@/lib/access/query-keys";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import notificationService from "@/services/notification.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type {
@@ -110,10 +109,10 @@ export function AccountNotifications({
   const data = query.data;
 
   const save = useMutation({
+    meta: { errorTitle: t("dmSettingError"), retrySafe: true },
     mutationFn: (body: NotificationPreferencesUpdate) =>
       notificationService.updateAdminUserPreferences(userId, body),
-    onSuccess: (saved: AdminUserNotifications) => queryClient.setQueryData(queryKey, saved),
-    onError: (error) => notify.apiError(error, { title: t("dmSettingError") })
+    onSuccess: (saved: AdminUserNotifications) => queryClient.setQueryData(queryKey, saved)
   });
 
   return (
@@ -124,7 +123,11 @@ export function AccountNotifications({
       {query.isLoading ? (
         <Skeleton className="h-24 w-full" />
       ) : !data ? (
-        <LoadErrorNote title={t("loadError")} onRetry={() => void query.refetch()} />
+        <LoadErrorNote
+          title={t("loadError")}
+          error={query.error}
+          onRetry={() => void query.refetch()}
+        />
       ) : (
         <div className="space-y-3">
           {!data.discord_linked ? (

@@ -54,21 +54,21 @@ export function AccountRoles({
   };
 
   const assign = useMutation({
+    meta: { errorTitle: t("assignError") },
     mutationFn: (roleId: number) => rbacService.assignRole({ user_id: userId, role_id: roleId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("assigned"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const remove = useMutation({
+    meta: { errorTitle: t("removeError"), retrySafe: true },
     mutationFn: (roleId: number) => rbacService.removeRole({ user_id: userId, role_id: roleId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("removed"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const assigned = new Set(roles.map((role) => role.id));

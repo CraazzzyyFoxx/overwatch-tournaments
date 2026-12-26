@@ -59,13 +59,13 @@ function LinkAccount({ personId }: Readonly<{ personId: number }>) {
   const [picked, setPicked] = useState<AuthUserOption | null>(null);
 
   const link = useMutation({
+    meta: { errorTitle: t("linkError") },
     mutationFn: (authUserId: number) =>
       rbacService.assignLinkedPlayer(authUserId, { player_id: personId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("linked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   return (
@@ -102,13 +102,13 @@ function UnlinkAccount({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const unlink = useMutation({
+    meta: { errorTitle: t("unlinkError"), retrySafe: true },
     mutationFn: () => rbacService.removeLinkedPlayer(account.id, personId),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       setConfirmOpen(false);
       notify.success(t("unlinked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   return (
@@ -183,6 +183,7 @@ export function PersonAccountTab({
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={accountsQuery.error}
         onAction={() => void accountsQuery.refetch()}
         actionLabel={t("retry")}
       />

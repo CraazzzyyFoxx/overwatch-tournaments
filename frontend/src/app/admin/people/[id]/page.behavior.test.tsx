@@ -330,6 +330,17 @@ describe("person hub", () => {
     expect(getUsers).not.toHaveBeenCalled();
   });
 
+  it("tells an identity that does not exist from a list that failed to load", async () => {
+    getUsers.mockResolvedValue({ results: [], total: 0, page: 1, per_page: -1 });
+    const missing = await mount();
+    expect(missing.container.textContent).toContain("No such player identity");
+
+    getUsers.mockRejectedValueOnce(new Error("the list is down"));
+    const { container } = await mount();
+    expect(container.textContent).not.toContain("No such player identity");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("the list is down");
+  });
+
   it("caches the person under the key the breadcrumb reads", async () => {
     const { client } = await mount();
     await waitFor(() => client.getQueryData(["admin", "person", 42]), "the person in the cache");

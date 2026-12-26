@@ -60,6 +60,7 @@ export function PersonPastRanks({
       {query.isError || metadata.isError ? (
         <LoadErrorNote
           title={tOverview("loadError")}
+          error={[query.error, metadata.error]}
           onRetry={() => {
             void query.refetch();
             void metadata.refetch();

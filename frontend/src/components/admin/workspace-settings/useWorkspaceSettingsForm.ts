@@ -30,7 +30,8 @@ export interface WorkspaceSettingsForm
   extends ScopedSettingsForm<WorkspaceSettingsFormState, Partial<WorkspaceSettingsFormState>> {
   workspace: Workspace | undefined;
   isLoading: boolean;
-  isError: boolean;
+  /** Why the workspace read failed; `error` is the save's. */
+  loadError: Error | null;
   /** Re-runs the workspace read after a failed load. */
   refetch: () => void;
   /** Re-read `admin-workspaces`, `admin-workspace`, the community's game list and the picker store. */
@@ -98,7 +99,7 @@ export function useWorkspaceSettingsForm(
     ...settings,
     workspace,
     isLoading: query.isLoading,
-    isError: query.isError,
+    loadError: query.error,
     refetch: () => void query.refetch(),
     invalidate
   };

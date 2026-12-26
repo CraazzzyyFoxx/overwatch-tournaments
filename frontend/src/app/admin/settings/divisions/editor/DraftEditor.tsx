@@ -7,6 +7,7 @@ import { LinkTabs, type LinkTabItem } from "@/components/kit/LinkTabs";
 import { ConfirmDialog, type ConfirmIntent } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { EntityHubHeader } from "@/components/kit/EntityHubHeader";
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useFilePicker } from "@/components/ui/file-button";
@@ -110,6 +111,7 @@ export function DraftEditor({
   onReload
 }: Readonly<DraftEditorProps>) {
   const reportUnsaved = useUnsavedReporter();
+  const describeError = useDescribeError();
   const t = useTranslations("adminSettings.divisions");
   // The game's short name ("OW", "LoL") for the copy that names its ladder; the code until descriptors load.
   const game = useGameDescriptors().get(discipline)?.short_name || discipline;
@@ -398,6 +400,7 @@ export function DraftEditor({
           onDirtyChange={reportUnsaved}
           dirty={dirty}
           saving={saveMutation.isPending}
+          error={saveMutation.error ? describeError(saveMutation.error).message : null}
           primaryLabel={t("editor.saveDraft")}
           summary={t("impact.editCount", { count: state.history.length + pickedCount })}
           onDiscard={() => onReload()}

@@ -22,7 +22,7 @@ export function ServerPicker({
   boundId,
   guilds,
   loading,
-  failed,
+  loadError,
   onRetry,
   pendingId,
   error,
@@ -31,10 +31,12 @@ export function ServerPicker({
   boundId: string | null;
   guilds: ManageableDiscordGuild[];
   loading: boolean;
-  failed: boolean;
+  /** Why the server list could not be read. */
+  loadError: Error | null;
   /** Re-reads the server list after a failed load. */
   onRetry?: () => void;
   pendingId: string | null;
+  /** Why the last link was refused. */
   error: string | null;
   onBind: (guildId: string) => void;
 }>) {
@@ -56,10 +58,11 @@ export function ServerPicker({
         </ul>
       ) : null}
 
-      {failed ? (
+      {loadError ? (
         <PageStateCard
           state="error"
           title={t("unreachable")}
+          error={loadError}
           onAction={onRetry}
           className="border-0 bg-transparent py-6"
         />
@@ -67,7 +70,7 @@ export function ServerPicker({
 
       {/* No administered server is not an error: most often the Discord account
           simply is not linked yet, and the fix is one screen away. */}
-      {!loading && !failed && guilds.length === 0 ? (
+      {!loading && !loadError && guilds.length === 0 ? (
         <div className="max-w-prose">
           <p className="text-sm">{t("none")}</p>
           <p className="mt-1 text-xs text-muted-foreground">

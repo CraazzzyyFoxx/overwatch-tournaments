@@ -9,6 +9,7 @@ import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { BracketView, type BracketSlotRef } from "@/components/bracket/BracketView";
 import { previewToBracketMatches, type BracketMatch } from "@/lib/bracket/view";
 import { seatAt } from "@/lib/encounter/seats";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@craazzzyyfoxx/admin-kit/ui/select";
@@ -99,6 +100,8 @@ export function BracketPreview({
 
   const matches: BracketMatch[] = generated.length > 0 ? generated : projected;
   const isLoading = encountersQuery.isPending || (previewQuery.isPending && previewQuery.isFetching);
+  // Matches first: without them nobody knows whether the skeleton is still the truth.
+  const failedQuery = [encountersQuery, previewQuery].find((query) => query.isLoadingError);
   const bestOf = useBracketBestOf({ stage, matches, generated, onSaved: onBestOfSaved });
 
   // Generated matches are real rows, so their slots can be rearranged from
@@ -238,6 +241,12 @@ export function BracketPreview({
       <div className="mt-3 border-t border-border pt-3">
         {isLoading ? (
           <Skeleton className="h-64 w-full rounded-xl" />
+        ) : failedQuery ? (
+          <LoadErrorNote
+            title={t("loadError")}
+            error={failedQuery.error}
+            onRetry={() => void failedQuery.refetch()}
+          />
         ) : groupSections ? (
           <div className="space-y-4">
             {groupSections.map((section) => (

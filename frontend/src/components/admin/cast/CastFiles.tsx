@@ -50,7 +50,7 @@ export function CastFiles({
       {assets.isPending ? (
         <Skeleton className="h-40 w-full rounded-lg" />
       ) : assets.isError ? (
-        <LoadErrorNote onRetry={() => void assets.refetch()} />
+        <LoadErrorNote error={assets.error} onRetry={() => void assets.refetch()} />
       ) : assets.data.length === 0 ? (
         <EmptyNote>{t("empty")}</EmptyNote>
       ) : (

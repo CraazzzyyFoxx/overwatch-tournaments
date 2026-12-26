@@ -6,6 +6,7 @@ import { expect, it } from "vitest";
 import type { ErrorDescription } from "@craazzzyyfoxx/admin-kit/provider";
 
 import { ApiError, NetworkError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 
 import { useAdminRefusals } from "./useAdminRefusals";
 import { useErrorDescriber } from "./useErrorDescriber";
@@ -76,6 +77,13 @@ it("the public site shows a refused write as it came, never a failed read or the
     message: "",
     detail: "service unavailable"
   });
+  await leave();
+});
+
+it("takes the text of our own check as the reason, never that of a bug", async () => {
+  const { describe, leave } = await describer(true);
+  expect(describe(new WordedError("Choose a tournament first"))).toEqual({ message: "Choose a tournament first" });
+  expect(describe(new TypeError("x is undefined"))).toEqual({ detail: "x is undefined" });
   await leave();
 });
 

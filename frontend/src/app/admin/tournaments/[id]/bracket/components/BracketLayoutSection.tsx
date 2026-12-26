@@ -9,9 +9,12 @@ import {
   draftFromTemplate,
   draftReducer,
   draftToTemplate,
+  unusedSeeds,
   type Draft
 } from "@/components/bracket/editor/templateDraft";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -107,7 +110,6 @@ export function BracketLayoutSection({
   const t = useTranslations("adminBracket.layoutSection");
   const queryClient = useQueryClient();
   const { templateQuery, template, draft, dispatch } = state;
-  const [problems, setProblems] = useState<TemplateProblem[]>([]);
   const [highlightMatchId, setHighlightMatchId] = useState<number | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
 
@@ -123,29 +125,45 @@ export function BracketLayoutSection({
   };
 
   const saveMutation = useMutation({
-    mutationFn: () => adminService.setStageBracketTemplate(stage.id, payload!),
+    // The validator's list above the canvas says it; any other failure has no place here and is toasted.
+    meta: { suppressErrorToast: true, errorTitle: t("saveError") },
+    mutationFn: (sent: Draft) => adminService.setStageBracketTemplate(stage.id, draftToTemplate(sent)!),
     onSuccess: () => {
-      setProblems([]);
       setHighlightMatchId(null);
       invalidate();
       notify.success(t("save"));
     },
     onError: (error) => {
-      setProblems(templateProblems(error));
-      notify.apiError(error, { title: t("saveError") });
+      if (templateProblems(error).length === 0) notify.apiError(error, { title: t("saveError") });
     }
   });
 
   const resetMutation = useMutation({
+    meta: { errorTitle: t("resetError"), retrySafe: true },
     mutationFn: () => adminService.clearStageBracketTemplate(stage.id),
     onSuccess: () => {
-      setProblems([]);
+      saveMutation.reset();
       setResetOpen(false);
       invalidate();
       notify.success(t("reset"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("resetError") })
+    }
   });
+
+  // Worded from the layout that was refused: the draft may have been edited since.
+  const refused = saveMutation.variables;
+  const problemText = ({ code, match_id, slot }: TemplateProblem) => {
+    const key = `problem.${code}` as "problem.seed_unused";
+    const text = t(t.has(key) ? key : "problem.other", {
+      slot: slot ?? 0,
+      seed: refused?.matches.find((match) => match.id === match_id)?.slots[(slot ?? 0) - 1]?.seed ?? "",
+      seeds: refused ? unusedSeeds(refused).join(", ") : ""
+    });
+    return match_id === null ? text : `M${match_id}: ${text}`;
+  };
+  // By text: the server names every unused seed on its own, the sentence names them all.
+  const problems = new Map(
+    templateProblems(saveMutation.error).map((problem) => [problemText(problem), problem])
+  );
 
   const seeds = templateQuery.data?.seeds;
   // `draft.matches` is empty for the one render between the fetch landing and
@@ -168,6 +186,12 @@ export function BracketLayoutSection({
 
       {templateQuery.isPending ? (
         <Skeleton className="h-64 w-full rounded-xl" />
+      ) : templateQuery.isLoadingError ? (
+        <LoadErrorNote
+          title={t("loadError")}
+          error={templateQuery.error}
+          onRetry={() => void templateQuery.refetch()}
+        />
       ) : template === null ? (
         <p className="text-sm text-muted-foreground">
           {t("empty")}
@@ -225,7 +249,7 @@ export function BracketLayoutSection({
               <Button
                 type="button"
                 size="sm"
-                onClick={() => saveMutation.mutate()}
+                onClick={() => saveMutation.mutate(draft)}
                 disabled={payload === null || saveMutation.isPending}
               >
                 {t("saveButton")}
@@ -239,32 +263,35 @@ export function BracketLayoutSection({
             </p>
           ) : null}
 
+          {problems.size > 0 ? (
+            <Alert tone="danger">
+              <AlertTitle>{t("saveError")}</AlertTitle>
+              <AlertDescription>
+                <ul className="space-y-1 text-xs" aria-label={t("problems")}>
+                  {[...problems].map(([text, problem]) => (
+                    <li key={text}>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="inline"
+                        className={cn("whitespace-normal text-left", TONE_TEXT.danger)}
+                        onClick={() => setHighlightMatchId(problem.match_id)}
+                      >
+                        {text}
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
           <BracketTemplateEditor
             draft={draft}
             stageType={stage.stage_type}
             dispatch={dispatch}
             highlightMatchId={highlightMatchId}
           />
-
-          {problems.length > 0 ? (
-            <ul className="space-y-1 text-xs" aria-label={t("problems")}>
-              {problems.map((problem, index) => (
-                <li key={`${problem.code}-${problem.match_id}-${index}`}>
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="inline"
-                    className={cn("whitespace-normal text-left", TONE_TEXT.danger)}
-                    onClick={() => setHighlightMatchId(problem.match_id)}
-                  >
-                    {problem.match_id === null
-                      ? problem.message
-                      : `M${problem.match_id}: ${problem.message}`}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
         </>
       )}
 

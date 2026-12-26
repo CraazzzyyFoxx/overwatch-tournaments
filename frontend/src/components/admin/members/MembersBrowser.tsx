@@ -73,16 +73,17 @@ export function MembersBrowser({
   }, [queryClient, workspaceId]);
 
   const removeMemberMutation = useMutation({
+    meta: { errorTitle: tm("removeError"), retrySafe: true },
     mutationFn: (authUserId: number) => workspaceService.removeMember(workspaceId, authUserId),
     onSuccess: () => {
       invalidateMembers();
       setPendingRemoval(null);
       notify.success(tw("memberRemoved"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const autofillMutation = useMutation({
+    meta: { errorTitle: tm("fillMissingError") },
     mutationFn: () => workspaceService.autofillMemberRoles(workspaceId),
     onSuccess: ({ assigned }) => {
       invalidateMembers();
@@ -91,8 +92,7 @@ export function MembersBrowser({
           ? tm("assignedPlayer", { count: assigned })
           : tm("everyoneHasRole")
       );
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const columns = useMemberColumns({

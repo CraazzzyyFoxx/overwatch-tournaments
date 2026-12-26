@@ -21,7 +21,8 @@ import {
   type PlayerFormMode,
   type PlayerFormState
 } from "@/components/admin/people/PlayerForm";
-import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { SettingGroup } from "@/components/kit/SettingRow";
 import DivisionIcon from "@/components/DivisionIcon";
 import RosterSlotGlyph from "@/components/registration/RosterSlotGlyph";
@@ -69,11 +70,9 @@ function mergeCareers(results: UseQueryResult<UserTournamentList>[]) {
   return {
     data: results.flatMap((result) => result.data?.results ?? []),
     gridVersions: results.flatMap((result) => result.data?.division_grid_versions ?? []),
-    isError: results.some((result) => result.isError),
+    errors: results.flatMap((result) => result.error ?? []),
     isLoading: results.some((result) => result.isLoading),
-    refetchFailed: () => {
-      for (const result of results) if (result.isError) void result.refetch();
-    }
+    refetch: () => Promise.all(results.map((result) => result.refetch()))
   };
 }
 
@@ -120,6 +119,7 @@ export function PersonParticipationsTab({
   const t = useTranslations("adminPeople.participations");
   const formT = useTranslations("adminPeople.form");
   const roleT = useTranslations("common.roleOntology");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const { canAccessPermission } = usePermissions();
   const canCreate = canAccessPermission("player.create", workspaceId);
@@ -144,14 +144,7 @@ export function PersonParticipationsTab({
     combine: mergeCareers
   });
   const participations = careers.data;
-  const participationsQuery = {
-    isError: installedQuery.isError || careers.isError,
-    isLoading: installedQuery.isLoading || careers.isLoading,
-    refetch: () => {
-      void installedQuery.refetch();
-      careers.refetchFailed();
-    }
-  };
+  const readErrors = installedQuery.error ? [installedQuery.error, ...careers.errors] : careers.errors;
 
   const tournamentsQuery = useQuery({
     queryKey: tournamentQueryKeys.list(),
@@ -175,6 +168,8 @@ export function PersonParticipationsTab({
     queryFn: ({ signal }) => adminService.getPlayerSubRoles({ workspace_id: ownerWorkspaceId!, discipline: discipline! }, signal),
     enabled: formMode !== null && ownerWorkspaceId != null && Boolean(discipline)
   });
+  // The form's error line says both.
+  useErrorShown([subRolesQuery.error, ownerMetadata.error]);
 
   const teamsQuery = useQuery({
     queryKey: tournamentQueryKeys.teams(form.tournament_id || null),
@@ -234,10 +229,11 @@ export function PersonParticipationsTab({
       closeForm();
       notify.success(created ? t("added") : t("updated"));
     },
-    onError: (error: Error) => setSaveError(t("saveError", { message: error.message }))
+    onError: (error) => setSaveError(t("saveError", { message: describeError(error).message }))
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("removeError"), retrySafe: true },
     mutationFn: (playerId: number) => adminService.deletePlayer(playerId),
     onSuccess: () => {
       invalidate();
@@ -380,7 +376,7 @@ export function PersonParticipationsTab({
   );
 
   return (
-    // Flush while the table shows: its own toolbar and rows run edge to edge.
+    // Flush: the table's own toolbar and rows run edge to edge.
     <SettingGroup
       id="participations"
       title={t("title")}
@@ -392,48 +388,46 @@ export function PersonParticipationsTab({
           </Button>
         ) : null
       }
-      flush={!participationsQuery.isError}
+      flush
     >
-      {participationsQuery.isError ? (
-        <LoadErrorNote title={t("loadError")} onRetry={() => void participationsQuery.refetch()} />
-      ) : (
-        <DataTable<ParticipationRow>
-          framed={false}
-          rows={rows}
-          isLoading={participationsQuery.isLoading}
-          columns={columns}
-          initialPageSize={20}
-          getRowId={(row) => String(row.id)}
-          searchPlaceholder={t("search")}
-          emptyMessage={t("empty")}
-          onRowDoubleClick={canUpdate ? (row) => openEdit(row.original) : undefined}
-          renderMobileCard={(row) => {
-            const alias = aliasOf(row.original);
-            const subRole = formatSubRoleLabel(subRoleOf(row.original.role));
-            return (
-              <div className="min-w-0 flex-1">
-                <Link
-                  className="block truncate text-body font-medium underline-offset-4 hover:underline"
-                  href={`/admin/tournaments/${row.original.tournament_id}/overview`}
-                >
-                  {row.original.tournament_name}
-                </Link>
-                <p className="truncate text-caption text-muted-foreground">
-                  {row.original.team_name}
-                  {alias ? ` · ${alias}` : ""}
-                </p>
-                <div className="flex items-center gap-2 text-caption text-muted-foreground">
-                  <span>
-                    <ParticipationRole row={row.original} named />
-                    {subRole ? ` · ${subRole}` : ""} · <span className="tabular-nums">{row.original.rank ?? "—"}</span>
-                  </span>
-                  <ParticipationFlags row={row.original} />
-                </div>
+      <DataTable<ParticipationRow>
+        framed={false}
+        rows={rows}
+        isLoading={installedQuery.isLoading || careers.isLoading}
+        error={readErrors.length > 0 ? readErrors : null}
+        onRetry={() => Promise.all([installedQuery.refetch(), careers.refetch()])}
+        columns={columns}
+        initialPageSize={20}
+        getRowId={(row) => String(row.id)}
+        searchPlaceholder={t("search")}
+        emptyMessage={t("empty")}
+        onRowDoubleClick={canUpdate ? (row) => openEdit(row.original) : undefined}
+        renderMobileCard={(row) => {
+          const alias = aliasOf(row.original);
+          const subRole = formatSubRoleLabel(subRoleOf(row.original.role));
+          return (
+            <div className="min-w-0 flex-1">
+              <Link
+                className="block truncate text-body font-medium underline-offset-4 hover:underline"
+                href={`/admin/tournaments/${row.original.tournament_id}/overview`}
+              >
+                {row.original.tournament_name}
+              </Link>
+              <p className="truncate text-caption text-muted-foreground">
+                {row.original.team_name}
+                {alias ? ` · ${alias}` : ""}
+              </p>
+              <div className="flex items-center gap-2 text-caption text-muted-foreground">
+                <span>
+                  <ParticipationRole row={row.original} named />
+                  {subRole ? ` · ${subRole}` : ""} · <span className="tabular-nums">{row.original.rank ?? "—"}</span>
+                </span>
+                <ParticipationFlags row={row.original} />
               </div>
-            );
-          }}
-        />
-      )}
+            </div>
+          );
+        }}
+      />
 
       <EntityFormDialog
         open={formMode != null}

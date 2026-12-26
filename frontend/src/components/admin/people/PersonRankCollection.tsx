@@ -50,13 +50,13 @@ function CollectionList({ personId, game }: Readonly<{ personId: number; game: s
   const rows = statusQuery.data ?? [];
 
   const trigger = useMutation({
+    meta: { errorTitle: t("queueError") },
     mutationFn: (socialAccountIds: number[] | null) =>
       adminService.triggerRankCollection(game, { user_id: personId, social_account_ids: socialAccountIds }),
     onSuccess: (result) => {
       notify.success(t("queued", { count: result.enqueued }));
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.rank() });
-    },
-    onError: (error) => notify.apiError(error, { title: t("queueError") })
+    }
   });
 
   return (
@@ -78,7 +78,7 @@ function CollectionList({ personId, game }: Readonly<{ personId: number; game: s
           <Skeleton className="h-10 w-full" />
         </div>
       ) : statusQuery.isError ? (
-        <LoadErrorNote onRetry={() => void statusQuery.refetch()} />
+        <LoadErrorNote error={statusQuery.error} onRetry={() => void statusQuery.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyNote size="sm">{t("noTags")}</EmptyNote>
       ) : (

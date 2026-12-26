@@ -60,7 +60,7 @@ export function FlowEditor({ tournamentId }: Readonly<{ tournamentId: number }>)
   const canUpdate = canAccessPermission("tournament.update", workspaceId);
   const { read, draft, keyed, dirty, changes, apply } = editor;
 
-  if (editor.isError) return tabError(() => editor.refetch());
+  if (editor.isError) return tabError(() => editor.refetch(), editor.readError);
   if (!read || !draft || !keyed) return tabFallback;
 
   const readOnly = !canUpdate;

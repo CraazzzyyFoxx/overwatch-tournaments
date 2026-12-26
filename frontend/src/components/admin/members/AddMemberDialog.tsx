@@ -13,6 +13,7 @@ import {
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import workspaceService from "@/services/workspace.service";
 import type { WorkspaceSystemRole } from "@/types/workspace.types";
 import { useTranslations } from "next-intl";
@@ -40,8 +41,11 @@ export function AddMemberDialog({
   const [user, setUser] = useState<AuthUserOption | null>(null);
   // One system role to start with; any further roles are added from the row's editor.
   const [role, setRole] = useState<WorkspaceSystemRole>("player");
+  const [formError, setFormError] = useState<string | null>(null);
+  const describeError = useDescribeError();
 
   const addMemberMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: ({ userId, roleId }: { userId: number; roleId: number }) =>
       workspaceService.addMember(workspaceId, userId, roleId),
     onSuccess: () => {
@@ -50,34 +54,39 @@ export function AddMemberDialog({
       notify.success(tw("memberAdded"));
       onAdded();
     },
-    onError: (error) => notify.apiError(error)
+    onError: (error) => setFormError(describeError(error).message)
   });
 
   // Validated on submit rather than by disabling the button, so the reason the
   // form will not go through is spoken instead of silently greyed out.
   const submit = () => {
     if (!user) {
-      notify.error(tw("pickUser"));
+      setFormError(tw("pickUser"));
       return;
     }
     const roleId = systemRoleId(role);
     if (roleId == null) {
-      notify.error(tw("roleNotConfigured"));
+      setFormError(tw("roleNotConfigured"));
       return;
     }
+    setFormError(null);
     addMemberMutation.mutate({ userId: user.id, roleId });
   };
 
   return (
     <EntityFormDialog
       open={open}
-      onOpenChange={onOpenChange}
+      onOpenChange={(next) => {
+        setFormError(null);
+        onOpenChange(next);
+      }}
       title={t("addMember")}
       description={tm("addDescription")}
       onSubmit={submit}
       submitLabel={t("addMember")}
       submittingLabel={tm("adding")}
       isSubmitting={addMemberMutation.isPending}
+      errorMessage={formError ?? undefined}
       contentClassName="max-w-md"
     >
       <div className="flex flex-col gap-1.5">

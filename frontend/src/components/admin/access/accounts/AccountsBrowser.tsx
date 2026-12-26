@@ -75,6 +75,7 @@ export function AccountsBrowser() {
   const openIndex = openRow ? pageRows.indexOf(openRow) : -1;
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: ta("deleteError"), retrySafe: true },
     mutationFn: (userId: number) => rbacService.deleteUser(userId),
     onSuccess: async () => {
       const removed = pendingDelete;
@@ -82,8 +83,7 @@ export function AccountsBrowser() {
       setPendingDelete(null);
       if (removed && String(removed.id) === openId) setParams({ id: null });
       notify.success(ta("accountDeleted"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const columns = useAccountColumns({ canReadPeople, isSuperuser, onDelete: setPendingDelete });

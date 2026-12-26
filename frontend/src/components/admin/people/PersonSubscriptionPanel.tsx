@@ -154,7 +154,7 @@ function PlayerCheckTimeline({ userId }: Readonly<{ userId: number }>) {
       {query.isLoading ? (
         <RowsSkeleton rows={4} />
       ) : query.isError ? (
-        <LoadErrorNote onRetry={() => void query.refetch()} />
+        <LoadErrorNote error={query.error} onRetry={() => void query.refetch()} />
       ) : runs.length === 0 ? (
         <EmptyNote>{t("emptyHistory")}</EmptyNote>
       ) : (
@@ -194,6 +194,7 @@ export function SubscriptionPlayerPanel({
   const rows = statusQuery.data ?? [];
 
   const triggerMutation = useMutation({
+    meta: { errorTitle: t("recheckError") },
     mutationFn: (providers: string[] | null) =>
       adminService.triggerSubscriptionCollection({ user_id: userId, providers }),
     onSuccess: (result) => {
@@ -203,9 +204,7 @@ export function SubscriptionPlayerPanel({
           : t("checked", { count: result.checked })
       );
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.subscriptions() });
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: t("recheckError") })
+    }
   });
 
   return (
@@ -228,7 +227,7 @@ export function SubscriptionPlayerPanel({
         {statusQuery.isLoading ? (
           <RowsSkeleton rows={1} />
         ) : statusQuery.isError ? (
-          <LoadErrorNote onRetry={() => void statusQuery.refetch()} />
+          <LoadErrorNote error={statusQuery.error} onRetry={() => void statusQuery.refetch()} />
         ) : rows.length === 0 ? (
           <EmptyNote>{t("empty")}</EmptyNote>
         ) : (

@@ -6,7 +6,9 @@
 //  2. a re-fetch is posted under the game the list shows, for one account or for all of them;
 //  3. "No account linked" is a fact about a successful read of a game that collects ranks. While the read runs, when
 //     it fails, or for a game that collects no ranks, the list says that instead.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -36,7 +38,8 @@ vi.mock("@/services/admin.service", () => ({
   }
 }));
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn(), warning: vi.fn() }
+  notify: { success: vi.fn(), apiError: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
 }));
 
 const account = (id: number, handle: string, overrides: Partial<RankCollectionStatusRow> = {}): RankCollectionStatusRow => ({
@@ -94,7 +97,11 @@ const collectAll = () =>
   [...container.querySelectorAll("button")].find((button) => button.textContent === en.adminPeople.rank.collectAll);
 
 beforeEach(() => {
-  client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  vi.mocked(notify.apiError).mockClear();
+  client = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 } },
+    mutationCache: new MutationCache(mutationFailures)
+  });
   getRankCollectionStatus.mockReset().mockImplementation(async (_userId: number, discipline: string) =>
     discipline === "overwatch"
       ? [
@@ -136,6 +143,19 @@ describe("PersonRankCollection", () => {
     expect(getRankCollectionStatus).toHaveBeenLastCalledWith(42, "lol");
     await click(collectAll());
     expect(triggerRankCollection).toHaveBeenLastCalledWith("lol", { user_id: 42, social_account_ids: null });
+  });
+
+  it("says once that a re-fetch was not queued, and offers no blind retry of it", async () => {
+    const failure = new Error("boom");
+    triggerRankCollection.mockRejectedValue(failure);
+    await render();
+    await click(collectAll());
+
+    expect(notify.apiError).toHaveBeenCalledOnce();
+    expect(notify.apiError).toHaveBeenCalledWith(
+      failure,
+      expect.objectContaining({ title: en.adminPeople.rank.queueError, retry: undefined })
+    );
   });
 
   it("shows the error, not an empty account list, when the read fails", async () => {

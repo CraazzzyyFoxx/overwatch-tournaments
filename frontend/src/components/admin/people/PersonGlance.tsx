@@ -10,6 +10,7 @@ import { StatusIcon } from "@/components/admin/StatusIcon";
 import { PROVIDER_LABELS } from "@/components/admin/collectors/subscription-shared";
 import { useLinkedAccount } from "@/components/admin/people/PersonAccountTab";
 import { SubscriptionStateIcon } from "@/components/admin/people/PersonSubscriptionPanel";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -60,8 +61,10 @@ function GlanceRow({
   );
 }
 
-function RowError({ onRetry }: Readonly<{ onRetry: () => void }>) {
+/** One line for a row whose reads failed; the tab it links to gives the reason. */
+function RowError({ errors, onRetry }: Readonly<{ errors: readonly unknown[]; onRetry: () => void }>) {
   const t = useTranslations("adminPeople.glance");
+  useErrorShown(errors);
   return (
     <p className={`flex flex-wrap items-center gap-x-2 ${MUTED}`}>
       <AlertCircle aria-hidden className="size-4 shrink-0 text-danger" />
@@ -164,7 +167,10 @@ export function PersonGlance({
         {gamesQuery.isLoading || currentRanks.some((query) => query.isLoading) ? (
           <Skeleton className="h-5 w-48" />
         ) : gamesQuery.isError || currentRanks.some((query) => query.isError) ? (
-          <RowError onRetry={retryFailed(currentRanks)} />
+          <RowError
+            errors={[gamesQuery.error, ...currentRanks.map((query) => query.error)]}
+            onRetry={retryFailed(currentRanks)}
+          />
         ) : rankLines.length === 0 ? (
           <p className={MUTED}>{t("noRank")}</p>
         ) : (
@@ -186,7 +192,10 @@ export function PersonGlance({
         {gamesQuery.isLoading || careers.some((query) => query.isLoading) ? (
           <Skeleton className="h-5 w-48" />
         ) : gamesQuery.isError || careers.some((query) => query.isError) ? (
-          <RowError onRetry={retryFailed(careers)} />
+          <RowError
+            errors={[gamesQuery.error, ...careers.map((query) => query.error)]}
+            onRetry={retryFailed(careers)}
+          />
         ) : !latest ? (
           <p className={MUTED}>{t("noParticipations")}</p>
         ) : (
@@ -206,7 +215,7 @@ export function PersonGlance({
         {achievementsQuery.isLoading ? (
           <Skeleton className="h-5 w-16" />
         ) : achievementsQuery.isError ? (
-          <RowError onRetry={() => void achievementsQuery.refetch()} />
+          <RowError errors={[achievementsQuery.error]} onRetry={() => void achievementsQuery.refetch()} />
         ) : achievementCount === 0 ? (
           <p className={MUTED}>{t("noAchievements")}</p>
         ) : (
@@ -218,7 +227,7 @@ export function PersonGlance({
         {subscriptionsQuery.isLoading ? (
           <Skeleton className="h-5 w-48" />
         ) : subscriptionsQuery.isError ? (
-          <RowError onRetry={() => void subscriptionsQuery.refetch()} />
+          <RowError errors={[subscriptionsQuery.error]} onRetry={() => void subscriptionsQuery.refetch()} />
         ) : subscriptions.length === 0 ? (
           <p className={MUTED}>{t("noVerdict")}</p>
         ) : (
@@ -246,7 +255,7 @@ export function PersonGlance({
           {accountsQuery.isLoading ? (
             <Skeleton className="h-5 w-48" />
           ) : accountsQuery.isError ? (
-            <RowError onRetry={() => void accountsQuery.refetch()} />
+            <RowError errors={[accountsQuery.error]} onRetry={() => void accountsQuery.refetch()} />
           ) : !linked ? (
             <p className={MUTED}>{t("noAccount")}</p>
           ) : (

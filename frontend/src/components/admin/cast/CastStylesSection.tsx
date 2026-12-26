@@ -100,7 +100,12 @@ export function CastStylesSection({ workspaceId }: Readonly<{ workspaceId: numbe
           <Skeleton className="h-72 rounded-xl" />
         </div>
       ) : styles.isError ? (
-        <PageStateCard state="error" headingLevel={2} onAction={() => void styles.refetch()} />
+        <PageStateCard
+          state="error"
+          headingLevel={2}
+          error={styles.error}
+          onAction={() => void styles.refetch()}
+        />
       ) : styles.data.length === 0 ? (
         <div className="flex flex-col items-start gap-4">
           <p className="max-w-prose text-body text-[color:var(--aqt-fg-muted)]">{t("empty")}</p>

@@ -258,6 +258,15 @@ afterEach(() => {
 });
 
 describe("Bracket preview", () => {
+  it("says a failed read instead of drawing a bracket the matches may contradict", async () => {
+    getAllEncounters.mockRejectedValue(new Error("No connection"));
+
+    await mount();
+
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("No connection");
+    expect(container.querySelector("[data-match-id]")).toBeNull();
+    expect(container.textContent).not.toContain(en.adminBracket.preview.emptyBracket);
+  });
   it("draws the generator's skeleton, hints included, with no links out", async () => {
     await mount();
 
@@ -417,5 +426,18 @@ describe("Best-of on the bracket", () => {
 
     expect(savedBestOf().by_round).toEqual({ "1": 5 });
     expect(applyStageBestOf).toHaveBeenCalledWith(5);
+  });
+
+  it("hands on the saved stage even when its matches refuse the new length", async () => {
+    getAllEncounters.mockResolvedValue({
+      results: [{ ...generatedEncounter(), status: "open", result_status: "none", teams: [] }],
+      total: 1
+    });
+    applyStageBestOf.mockRejectedValue(new Error("refused"));
+    await mount();
+
+    await pick(1, "Bo5");
+
+    expect(onBestOfSaved).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ best_of: savedBestOf() }));
   });
 });

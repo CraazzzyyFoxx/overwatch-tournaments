@@ -16,9 +16,9 @@ import {
   StatusForm,
   type StatusFormState
 } from "@/components/admin/statuses/StatusForm";
-import { PageStateCard } from "@/components/ui/page-state-card";
 import { usePermissions } from "@/hooks/usePermissions";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {
   BalancerCustomStatus,
@@ -66,33 +66,37 @@ export function StatusesBrowser({ workspaceId }: Readonly<{ workspaceId: number 
     });
   };
 
+  const describeError = useDescribeError();
+  // Creating and editing share one dialog, so a refusal of either is said in it.
+  const sayInDialog = {
+    meta: { suppressErrorToast: true },
+    onError: (error: Error) => setFormError(describeError(error).message)
+  };
+
   const createMutation = useMutation({
+    ...sayInDialog,
     mutationFn: (data: BalancerCustomStatusCreateInput) =>
       balancerAdminService.createCustomStatus(workspaceId, data),
     onSuccess: async () => {
       await invalidateStatuses();
       setDialogOpen(false);
       notify.success(t("toast.customCreated"));
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("errors.create") });
     }
   });
 
   const updateMutation = useMutation({
+    ...sayInDialog,
     mutationFn: ({ statusId, data }: { statusId: number; data: BalancerCustomStatusUpdateInput }) =>
       balancerAdminService.updateCustomStatus(workspaceId, statusId, data),
     onSuccess: async () => {
       await invalidateStatuses();
       setDialogOpen(false);
       notify.success(t("toast.customUpdated"));
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("errors.save") });
     }
   });
 
   const updateBuiltinMutation = useMutation({
+    ...sayInDialog,
     mutationFn: ({
       scope,
       slug,
@@ -107,35 +111,28 @@ export function StatusesBrowser({ workspaceId }: Readonly<{ workspaceId: number 
       await invalidateStatuses();
       setDialogOpen(false);
       notify.success(t("toast.systemUpdated"));
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("errors.systemSave") });
     }
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("errors.delete"), retrySafe: true },
     mutationFn: (statusId: number) =>
       balancerAdminService.deleteCustomStatus(workspaceId, statusId),
     onSuccess: async () => {
       await invalidateStatuses();
       setPendingStatus(null);
       notify.success(t("toast.customDeleted"));
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("errors.delete") });
     }
   });
 
   const resetBuiltinMutation = useMutation({
+    meta: { errorTitle: t("errors.reset"), retrySafe: true },
     mutationFn: ({ scope, slug }: { scope: StatusScope; slug: string }) =>
       balancerAdminService.resetBuiltinStatusOverride(workspaceId, scope, slug),
     onSuccess: async () => {
       await invalidateStatuses();
       setPendingStatus(null);
       notify.success(t("toast.systemReset"));
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("errors.reset") });
     }
   });
 
@@ -267,22 +264,13 @@ export function StatusesBrowser({ workspaceId }: Readonly<{ workspaceId: number 
     }
   ];
 
-  if (statusesQuery.isError) {
-    return (
-      <PageStateCard
-        state="error"
-        title={t("loadError.title")}
-        onAction={() => void statusesQuery.refetch()}
-        actionLabel={t("tryAgain")}
-      />
-    );
-  }
-
   return (
     <div className="space-y-4">
       <DataTable<BalancerCustomStatus>
         rows={rows}
         isLoading={statusesQuery.isLoading}
+        error={statusesQuery.error}
+        onRetry={() => statusesQuery.refetch()}
         columns={columns}
         getRowId={(row) => `${row.kind}:${row.scope}:${row.slug}`}
         filterKey={filters.filterKey}

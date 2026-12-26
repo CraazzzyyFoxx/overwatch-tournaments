@@ -59,38 +59,35 @@ export function RankHealthDashboard({ discipline }: Readonly<{ discipline: strin
   const stats = statsQuery.data;
 
   const reenableMutation = useMutation({
+    meta: { errorTitle: t("reenableError") },
     mutationFn: () => adminService.reenableDisabledRankCollection(discipline, false),
     onSuccess: (result) => {
       notify.success(t("reenabled", { count: result.reenabled }));
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.rank() });
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: t("reenableError") })
+    }
   });
 
   const toggleMutation = useMutation({
-    mutationFn: async () => {
+    meta: { errorTitle: tCommon("collectionToggleError"), retrySafe: true },
+    // The state asked for, not "the other one": a retry must not flip it back.
+    mutationFn: async (enabled: boolean) => {
       const settingKey = rankCollectionKey(discipline);
       const setting = await adminService.getSetting(settingKey);
-      const value = { ...(setting.value ?? {}), enabled: !(stats?.enabled ?? false) };
+      const value = { ...(setting.value ?? {}), enabled };
       return adminService.updateSetting(settingKey, { value });
     },
-    onSuccess: () => {
-      notify.success(
-        tCommon(stats?.enabled ? "collectionPaused" : "collectionResumed")
-      );
+    onSuccess: (_setting, enabled) => {
+      notify.success(tCommon(enabled ? "collectionResumed" : "collectionPaused"));
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.rankStatsAll() });
       // The Settings slot saves the whole value, `enabled` included: it must
       // not save back the state this button just flipped.
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.settings() });
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: tCommon("collectionToggleError") })
+    }
   });
 
   if (!stats) {
     return statsQuery.isError ? (
-      <PageStateCard state="error" onAction={() => statsQuery.refetch()} />
+      <PageStateCard state="error" error={statsQuery.error} onAction={() => statsQuery.refetch()} />
     ) : (
       <StatTileGridSkeleton />
     );
@@ -130,7 +127,7 @@ export function RankHealthDashboard({ discipline }: Readonly<{ discipline: strin
             variant="outline"
             size="sm"
             disabled={toggleMutation.isPending}
-            onClick={() => toggleMutation.mutate()}
+            onClick={() => toggleMutation.mutate(!stats.enabled)}
           >
             {toggleMutation.isPending ? <Spinner className="mr-1.5" /> : null}
             {tCommon(stats.enabled ? "pauseCollection" : "resumeCollection")}

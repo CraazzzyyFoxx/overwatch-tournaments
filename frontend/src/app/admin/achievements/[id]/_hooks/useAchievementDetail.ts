@@ -29,7 +29,7 @@ export function useAchievementDetailData({
   workspaceId: number | null;
   ruleId: number;
 }) {
-  const { data: rule, isLoading, isError, refetch } = useQuery({
+  const { data: rule, isLoading, isError, error, refetch } = useQuery({
     queryKey: achievementQueryKeys.rule(workspaceId, ruleId),
     queryFn: () => adminService.getAchievementRule(workspaceId!, ruleId),
     enabled: !!workspaceId
@@ -56,6 +56,7 @@ export function useAchievementDetailData({
     rule,
     isLoading,
     isError,
+    error,
     refetch,
     // Only the rule's own game's tournaments can be picked or named on its page.
     tournaments: (tournaments?.results ?? []).filter((tournament) => tournament.discipline === discipline),
@@ -94,6 +95,7 @@ export function useAchievementDetailMutations({
   };
 
   const saveTreeMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (conditionTree: Record<string, unknown>) =>
       adminService.updateAchievementRule(workspaceId!, ruleId, { condition_tree: conditionTree }),
     onSuccess: () => {
@@ -104,6 +106,7 @@ export function useAchievementDetailMutations({
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("errors.delete"), retrySafe: true },
     mutationFn: () => adminService.deleteAchievementRule(workspaceId!, ruleId),
     onSuccess: () => {
       invalidateLists();
@@ -112,6 +115,10 @@ export function useAchievementDetailMutations({
   });
 
   const toggleMutation = useMutation({
+    meta: {
+      errorTitle: (enabled: boolean) => t(enabled ? "errors.enable" : "errors.disable"),
+      retrySafe: true
+    },
     mutationFn: (enabled: boolean) =>
       adminService.updateAchievementRule(workspaceId!, ruleId, { enabled }),
     onSuccess: () => {
@@ -121,6 +128,7 @@ export function useAchievementDetailMutations({
   });
 
   const evaluateMutation = useMutation({
+    meta: { errorTitle: t("errors.evaluate") },
     mutationFn: (tournamentId?: number) =>
       adminService.evaluateAchievements(workspaceId!, discipline!, {
         tournament_id: tournamentId,
@@ -135,6 +143,7 @@ export function useAchievementDetailMutations({
   });
 
   const testMutation = useMutation({
+    meta: { errorTitle: t("errors.test") },
     mutationFn: (tournamentId?: number) =>
       adminService.testAchievementRule(workspaceId!, ruleId, tournamentId),
     onSuccess: (data) => {
@@ -145,12 +154,14 @@ export function useAchievementDetailMutations({
   });
 
   const overrideMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (draft: AchievementOverrideCreateInput) =>
       adminService.createAchievementOverride(workspaceId!, draft),
     onSuccess: onOverrideSaved
   });
 
   const deleteOverrideMutation = useMutation({
+    meta: { errorTitle: t("errors.removeOverride"), retrySafe: true },
     mutationFn: (id: number) => adminService.deleteAchievementOverride(workspaceId!, id),
     onSuccess: onOverrideRemoved
   });

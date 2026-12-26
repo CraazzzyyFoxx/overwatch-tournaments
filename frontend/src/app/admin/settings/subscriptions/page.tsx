@@ -8,6 +8,7 @@ import SubscriptionProvidersCard, {
   type ProviderDraft
 } from "@/components/admin/subscriptions/SubscriptionProviderCard";
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { SettingsGrid } from "@/components/kit/SettingRow";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { usePermissions } from "@/hooks/usePermissions";
@@ -67,6 +68,7 @@ export default function WorkspaceSubscriptionsSettingsPage() {
  */
 function SubscriptionsSettings({ workspaceId }: Readonly<{ workspaceId: number }>) {
   const reportUnsaved = useUnsavedReporter();
+  const describeError = useDescribeError();
   const tBar = useTranslations("admin.saveBar");
   const tProviders = useTranslations("subscriptionProviders");
   const tRequirement = useTranslations("subscriptionWorkspace");
@@ -106,6 +108,7 @@ function SubscriptionsSettings({ workspaceId }: Readonly<{ workspaceId: number }
     ]);
 
   const save = useMutation({
+    meta: { suppressErrorToast: true },
     // Providers first: the rule may name a provider this save is enabling.
     mutationFn: async () => {
       for (const draft of drafts) {
@@ -123,10 +126,7 @@ function SubscriptionsSettings({ workspaceId }: Readonly<{ workspaceId: number }
       notify.success(tBar("saved"));
     },
     // What did save re-keys from the refetched config; what did not stays a draft.
-    onError: async (error: unknown) => {
-      await refetch();
-      notify.error(error instanceof Error ? error.message : tBar("saveFailed"));
-    }
+    onError: () => refetch()
   });
 
   return (
@@ -148,7 +148,11 @@ function SubscriptionsSettings({ workspaceId }: Readonly<{ workspaceId: number }
         dirty={dirty}
         summary={summary}
         saving={save.isPending}
-        onDiscard={discard}
+        error={save.error ? describeError(save.error).message : null}
+        onDiscard={() => {
+          save.reset();
+          discard();
+        }}
         onSave={() => {
           if (blocked) {
             notify.error(tProviders("warnings.duplicateRole"));

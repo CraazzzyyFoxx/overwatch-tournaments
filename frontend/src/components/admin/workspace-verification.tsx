@@ -81,13 +81,13 @@ export function WorkspaceVerificationControl({
 }: Readonly<{ workspace: Workspace; isSuperuser: boolean; onChanged: () => void }>) {
   const t = useTranslations("adminAccess.verification");
   const mutation = useMutation({
+    meta: { errorTitle: t("error"), retrySafe: true },
     mutationFn: (status: WorkspaceVerificationStatus) =>
       workspaceService.setVerificationStatus(workspace.id, status),
     onSuccess: (updated) => {
       onChanged();
       notify.success(t("changed", { tier: t(updated.verification_status) }));
-    },
-    onError: (error) => notify.apiError(error, { title: t("error") })
+    }
   });
 
   if (!isSuperuser) return null;

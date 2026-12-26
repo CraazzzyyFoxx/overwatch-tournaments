@@ -40,23 +40,23 @@ export function AccountLinkedPlayer({
   const linkedPlayer = getSingleLinkedPlayer(account.linked_players);
 
   const link = useMutation({
+    meta: { errorTitle: t("linkError") },
     mutationFn: (playerId: number) =>
       rbacService.assignLinkedPlayer(account.id, { player_id: playerId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       setPicked(null);
       notify.success(t("linked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const unlink = useMutation({
+    meta: { errorTitle: t("unlinkError"), retrySafe: true },
     mutationFn: (playerId: number) => rbacService.removeLinkedPlayer(account.id, playerId),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("unlinked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   return (
@@ -136,7 +136,7 @@ export function AccountSignInMethods({ userId }: Readonly<{ userId: number }>) {
       {query.isLoading ? (
         <Skeleton className="h-12 w-full" />
       ) : query.isError ? (
-        <LoadErrorNote onRetry={() => void query.refetch()} />
+        <LoadErrorNote error={query.error} onRetry={() => void query.refetch()} />
       ) : connections.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t("noOauth")}

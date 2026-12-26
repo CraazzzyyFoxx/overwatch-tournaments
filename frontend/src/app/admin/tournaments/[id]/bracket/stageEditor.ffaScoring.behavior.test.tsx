@@ -452,6 +452,13 @@ describe("Stage editor, FFA league scoring", () => {
     expect(errorFor(area("Points formula"))).toBe(
       "Position 13: unknown name kils. Use a column key, place, place_pts or teams."
     );
+    // The save bar, which can be a screen away from the field, says the save failed and not the reason again.
+    const bar = () => container.querySelector('[aria-label="Unsaved changes"] [role="alert"]');
+    expect(bar()?.textContent).toBe(en.adminBracket.editor.saveError);
+
+    await type(area("Points formula"), "place_pts + kills");
+    expect(bar()).toBeNull();
+    expect(errorFor(area("Points formula"))).toBe("");
   });
 
   it("keeps the block out of a stage that is not an FFA league", async () => {

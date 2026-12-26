@@ -7,6 +7,7 @@ import { CircleOff, FileJson } from "lucide-react";
 
 import { StatusIcon } from "@/components/admin/StatusIcon";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Checkbox } from "@craazzzyyfoxx/admin-kit/ui/checkbox";
 import { FileButton } from "@/components/ui/file-button";
@@ -60,6 +61,7 @@ export function AchievementImportDialog({
 }>) {
   const t = useTranslations("adminAchievements");
   const tGame = useTranslations("common.discipline");
+  const describeError = useDescribeError();
   const workspaceReasonId = useId();
   const queryClient = useQueryClient();
   const [source, setSource] = useState<ImportSource>(discipline === null ? "file" : "workspace");
@@ -81,6 +83,7 @@ export function AchievementImportDialog({
 
   // A failed import keeps the selection: nothing was imported, and the admin can fix the cause and retry.
   const libraryMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (data: { source_workspace_id: number; slugs: string[] }) =>
       adminService.importAchievementLibraryRules(workspaceId, { ...data, discipline: discipline! }),
     onSuccess: (data) => {
@@ -103,11 +106,7 @@ export function AchievementImportDialog({
     });
   };
 
-  const libraryError = libraryMutation.isError
-    ? libraryMutation.error instanceof Error
-      ? libraryMutation.error.message
-      : t("list.importFailed")
-    : null;
+  const libraryError = libraryMutation.error ? describeError(libraryMutation.error).message : null;
   const shownError = source === "file" ? error : libraryError;
   const pending = source === "file" ? isImportingFile : libraryMutation.isPending;
   const canSubmit =

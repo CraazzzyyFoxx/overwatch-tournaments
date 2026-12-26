@@ -9,6 +9,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AdminPageHeader } from "@/components/admin/AdminPageHeader";
 import { PermissionGate } from "@/components/admin/PermissionGate";
 import { WizardShell } from "@/components/kit/WizardShell";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
@@ -17,7 +18,6 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { SLUG_MAX_LENGTH } from "@/lib/workspace/slug";
 import workspaceService from "@/services/workspace.service";
@@ -66,6 +66,7 @@ const EMPTY_BASICS: BasicsValue = {
  */
 export default function NewWorkspacePage() {
   const t = useTranslations("adminWorkspace.newWorkspace");
+  const describeError = useDescribeError();
   const router = useRouter();
   const queryClient = useQueryClient();
   const { canUseCapability, isLoaded } = usePermissions();
@@ -120,6 +121,8 @@ export default function NewWorkspacePage() {
   };
 
   const basicsMutation = useMutation({
+    // The step says it: under the address when that is what was refused, else under the form.
+    meta: { suppressErrorToast: true },
     mutationFn: async (value: BasicsValue): Promise<number> => {
       let workspaceId: number;
       if (workspace) {
@@ -150,18 +153,14 @@ export default function NewWorkspacePage() {
       setParams({ id: workspaceId, step: nextWizardStep("basics") });
     },
     onError: (error, value) => {
-      if (workspace) {
-        notify.apiError(error, { title: t("saveError") });
-        return;
-      }
-      const code = createRefusal(error);
-      if (code === "limit") setFormError(t("validation.limit"));
-      else if (code) setRefusal({ slug: value.slug, code });
-      else setFormError(getApiErrorMessage(error, t("validation.createError")));
+      const code = workspace ? null : createRefusal(error);
+      if (code) setRefusal({ slug: value.slug, code });
+      else setFormError(describeError(error).message);
     }
   });
 
   const patchMutation = useMutation({
+    meta: { errorTitle: t("saveError"), retrySafe: true },
     mutationFn: async ({
       payload
     }: {
@@ -173,8 +172,7 @@ export default function NewWorkspacePage() {
     onSuccess: (_, { step }) => {
       refresh(id as number);
       advance(step, false);
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveError") })
+    }
   });
 
   const pending = basicsMutation.isPending || patchMutation.isPending;
@@ -292,7 +290,11 @@ export default function NewWorkspacePage() {
           {id !== null && !workspace ? (
             workspaceQuery.isError ? (
               <div className="mt-5">
-                <PageStateCard state="error" onAction={() => void workspaceQuery.refetch()} />
+                <PageStateCard
+                  state="error"
+                  error={workspaceQuery.error}
+                  onAction={() => void workspaceQuery.refetch()}
+                />
               </div>
             ) : (
               <Skeleton className="mt-5 h-64 w-full rounded-xl" />

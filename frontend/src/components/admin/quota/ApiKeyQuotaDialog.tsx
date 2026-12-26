@@ -103,6 +103,7 @@ export function ApiKeyQuotaDialog({
             <PageStateCard
               state="error"
               title={t("loadFailed")}
+              error={usageQuery.error}
               onAction={() => void usageQuery.refetch()}
             />
           )}

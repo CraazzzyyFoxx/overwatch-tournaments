@@ -206,7 +206,7 @@ export function StyleEditor({
   const saveAsNew = useMutation({
     mutationFn: (copy: { name: string; document: CastStyleDocument }) =>
       castService.createStyle(workspaceId, copy),
-    meta: { suppressErrorToast: true },
+    meta: { errorTitle: t("saveFailed") },
     onSuccess: (_, sent) => {
       dropDraftOf(workspaceId, style.id, sent.document);
       dispatch({ type: "saved", document: sent.document });
@@ -214,8 +214,7 @@ export function StyleEditor({
         queryKey: castQueryKeys.styles(workspaceId),
         exact: true
       });
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveFailed") })
+    }
   });
   const load = useMutation({
     mutationFn: onReload,

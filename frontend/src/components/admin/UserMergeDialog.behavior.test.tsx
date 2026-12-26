@@ -286,6 +286,20 @@ describe("profile/auth merge review boundaries", () => {
     expect(executeMerge).not.toHaveBeenCalled();
   });
 
+  it("says why a preview failed once, before and after there is a preview to replace", async () => {
+    previewMerge.mockRejectedValueOnce(new Error("no preview"));
+    await prepare();
+    const alerts = () => Array.from(document.body.querySelectorAll('[role="alert"]')).map((item) => item.textContent);
+    expect(alerts()).toEqual(["no preview"]);
+
+    await click(button("Preview merge"));
+    expect(alerts()).toEqual([]);
+    await pick("Surviving player owner", "incoming-auth (#11)");
+    previewMerge.mockRejectedValueOnce(new Error("no second preview"));
+    await click(button("Preview merge"));
+    expect(alerts()).toEqual(["no second preview"]);
+  });
+
   it("requires reviewed conflict choices instead of treating a draft resolution as approved", async () => {
     previewMerge.mockImplementation((request: UserMergePreviewRequest) => {
       const result = preview(request.target_user_id, request.auth_policy ?? policy());

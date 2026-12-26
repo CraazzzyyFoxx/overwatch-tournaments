@@ -63,6 +63,7 @@ export function AccountInspector({
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={accountQuery.error}
         onAction={() => void accountQuery.refetch()}
       />
     );

@@ -11,6 +11,7 @@ import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useCreateAccountApiKey } from "@/hooks/useAccountApiKeys";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 
 import { scopePickerCatalog } from "./model";
 
@@ -45,6 +46,7 @@ export function CreateApiKeyDialog({
   const createNameId = useId();
   const superuserId = useId();
   const createMutation = useCreateAccountApiKey();
+  const describeError = useDescribeError();
 
   // `available_scopes` is computed per workspace, so moving the chip drops the
   // draft selection: keeping it would offer the previous workspace's grants.
@@ -62,6 +64,7 @@ export function CreateApiKeyDialog({
       submitLabel={t("createKey")}
       submittingLabel={ta("creating")}
       isSubmitting={createMutation.isPending}
+      errorMessage={createMutation.error ? describeError(createMutation.error).message : undefined}
       isDirty={createName.trim().length > 0 || createScopes.size > 0 || createSuperuser}
       contentClassName="!max-w-2xl"
       onSubmit={(event: FormEvent) => {

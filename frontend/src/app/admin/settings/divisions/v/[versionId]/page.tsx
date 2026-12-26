@@ -121,7 +121,7 @@ export default function DivisionDraftEditorPage() {
         state="error"
         headingLevel={1}
         title={t("versionLoadError.title")}
-        description={t("versionLoadError.description")}
+        error={versionQuery.error}
         actionLabel={t("retry")}
         onAction={() => void versionQuery.refetch()}
       />
@@ -140,14 +140,17 @@ export default function DivisionDraftEditorPage() {
   // Editing needs the grid's discipline and its native-ladder declaration: without them a save would
   // rewrite stored native links as unlinked, so the editor stays closed instead of guessing.
   if (discipline === null || metadataQuery.isError || metadataInvalid) {
+    // Without a discipline there is no metadata to ask for: the grid list is what should have named it.
+    const { error, refetch } = discipline === null ? gridsQuery : metadataQuery;
     return (
       <PageStateCard
         state="error"
         headingLevel={1}
         title={t("versionLoadError.title")}
-        description={t("versionLoadError.description")}
+        description={error ? undefined : t("versionLoadError.description")}
+        error={error}
         actionLabel={t("retry")}
-        onAction={() => void metadataQuery.refetch()}
+        onAction={() => void refetch()}
       />
     );
   }

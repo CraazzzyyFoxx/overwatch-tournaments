@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { bindFailure } from "@/components/admin/workspace-settings/discord/errors";
 import { GuildMark } from "@/components/admin/workspace-settings/discord/GuildMark";
 import { ServerPicker } from "@/components/admin/workspace-settings/discord/ServerPicker";
@@ -22,6 +23,7 @@ export function DiscordStep({
 }: Readonly<{ workspace: Workspace; onLinked: () => void }>) {
   const t = useTranslations("adminWorkspace.workspaceSettings.discord");
   const tw = useTranslations("adminWorkspace.newWorkspace.discord");
+  const describeError = useDescribeError();
   const [error, setError] = useState<string | null>(null);
 
   const guildsQuery = useQuery({
@@ -31,12 +33,13 @@ export function DiscordStep({
   });
 
   const bind = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (guildId: string) => workspaceService.verifyDiscordGuild(workspace.id, guildId),
     onSuccess: () => {
       setError(null);
       onLinked();
     },
-    onError: (cause) => setError(bindFailure(cause, t))
+    onError: (cause) => setError(bindFailure(cause, t, describeError))
   });
 
   // Only servers this account can manage are bindable; the rest would be a
@@ -65,7 +68,8 @@ export function DiscordStep({
       boundId={null}
       guilds={manageable}
       loading={guildsQuery.isLoading}
-      failed={guildsQuery.isError}
+      loadError={guildsQuery.error}
+      onRetry={() => void guildsQuery.refetch()}
       pendingId={bind.isPending ? (bind.variables ?? null) : null}
       error={error}
       onBind={(guildId) => bind.mutate(guildId)}

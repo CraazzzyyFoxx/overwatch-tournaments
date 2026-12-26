@@ -202,6 +202,9 @@ export function SubscriptionTaskHistory() {
       <DataTable<SubscriptionCheckLogRow>
         rows={query.data ?? []}
         isLoading={query.isLoading}
+        // It polls: a refetch that failed keeps the rows and says nothing.
+        error={query.data ? null : query.error}
+        onRetry={() => query.refetch()}
         columns={columns}
         initialPageSize={20}
         pageSizeOptions={[20, 50, 100, 200]}

@@ -10,8 +10,6 @@ import type { DivisionGridEntity, DivisionGridPortableImportDocument } from "@/t
 
 import type { GridFormValues } from "./GridFormDialog";
 
-type DivisionsT = ReturnType<typeof useTranslations<"adminSettings.divisions">>;
-
 /**
  * Captured when a write is submitted: a game or workspace switch while it is in flight must not redirect what it
  * refreshes (§2.6).
@@ -19,15 +17,6 @@ type DivisionsT = ReturnType<typeof useTranslations<"adminSettings.divisions">>;
 export interface SubmitScope {
   workspaceId: number;
   discipline: string;
-}
-
-export function reportFailure(title: string, t: DivisionsT) {
-  return (error: unknown) =>
-    notify.error(title, {
-      description: t("failureDescription", {
-        reason: error instanceof Error ? error.message : t("operationFailed")
-      })
-    });
 }
 
 /**
@@ -57,6 +46,7 @@ export function useGridActions({
   });
 
   const create = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (input: { workspaceId: number; values: GridFormValues }) =>
       workspaceService.createDivisionGrid(input.workspaceId, {
         name: input.values.name,
@@ -71,6 +61,7 @@ export function useGridActions({
   });
 
   const rename = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (input: { grid: DivisionGridEntity; name: string }) =>
       workspaceService.updateDivisionGrid(input.grid.id, { name: input.name }),
     onSuccess: async (grid, input) => {
@@ -80,47 +71,43 @@ export function useGridActions({
   });
 
   const archive = useMutation({
+    meta: { errorTitle: t("errors.gridArchive"), retrySafe: true },
     mutationFn: (input: { grid: DivisionGridEntity; archived: boolean }) =>
       workspaceService.updateDivisionGrid(input.grid.id, { archived: input.archived }),
     onSuccess: async (grid, input) => {
       await refresh(scopeOf(input.grid));
       notify.success(t(input.archived ? "toast.gridArchived" : "toast.gridRestored", { name: grid.name }));
-    },
-    onError: reportFailure(t("errors.gridArchive"), t)
+    }
   });
 
   const remove = useMutation({
+    meta: { errorTitle: t("errors.gridDelete"), retrySafe: true },
     mutationFn: (input: { grid: DivisionGridEntity; force: boolean }) =>
       workspaceService.deleteDivisionGrid(input.grid.id, input.force),
     onSuccess: async (_deleted, input) => {
       await refresh(scopeOf(input.grid));
       notify.success(t("toast.gridDeleted", { name: input.grid.name }));
       onDeleted(input.grid);
-    },
-    onError: reportFailure(t("errors.gridDelete"), t)
+    }
   });
 
   const importPortable = useMutation({
+    meta: { errorTitle: t("errors.jsonImport") },
     mutationFn: (input: { workspaceId: number; document: DivisionGridPortableImportDocument }) =>
       workspaceService.importDivisionGridPortable(input.workspaceId, input.document),
     onSuccess: async (grid, input) => {
       await refresh({ workspaceId: input.workspaceId, discipline: grid.discipline });
       notify.success(t("toast.jsonImported"));
       onOpen(grid);
-    },
-    onError: reportFailure(t("errors.jsonImport"), t)
+    }
   });
 
   const importFile = async (file: File) => {
     let document: DivisionGridPortableImportDocument;
     try {
       document = JSON.parse(await file.text()) as DivisionGridPortableImportDocument;
-    } catch (error) {
-      notify.error(t("errors.invalidJson"), {
-        description: t("errors.invalidJsonDescription", {
-          reason: error instanceof Error ? error.message : t("errors.invalidJsonReason")
-        })
-      });
+    } catch {
+      notify.error(t("errors.invalidJson"), { description: t("errors.invalidJsonDescription") });
       return;
     }
     importPortable.mutate({ workspaceId, document });
@@ -138,7 +125,7 @@ export function useGridActions({
       anchor.click();
       URL.revokeObjectURL(url);
     } catch (error) {
-      reportFailure(t("errors.jsonExport"), t)(error);
+      notify.apiError(error, { title: t("errors.jsonExport") });
     } finally {
       setExporting(false);
     }

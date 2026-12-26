@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import adminService from "@/services/admin.service";
 import { achievementQueryKeys } from "@/lib/achievements/query-keys";
 import { ALL_DISCIPLINES } from "@/lib/site/discipline-scope";
@@ -60,6 +62,7 @@ export function useAchievementRuleActions({
   onEvaluated: () => void;
 }) {
   const t = useTranslations("adminAchievements");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
 
   const [evaluationResult, setEvaluationResult] = useState<EvaluationRunRead | null>(null);
@@ -84,6 +87,7 @@ export function useAchievementRuleActions({
     });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("errors.delete"), retrySafe: true },
     mutationFn: ({ scope, id }: { scope: RuleScope; id: number }) =>
       adminService.deleteAchievementRule(scope.workspaceId, id),
     onSuccess: (_data, { scope }) => {
@@ -93,11 +97,13 @@ export function useAchievementRuleActions({
   });
 
   const seedMutation = useMutation({
+    meta: { errorTitle: t("errors.seed") },
     mutationFn: (scope: RuleScope) => adminService.seedAchievementRules(scope.workspaceId, scope.discipline),
     onSuccess: (_data, scope) => invalidateRules(scope),
   });
 
   const hardResetMutation = useMutation({
+    meta: { errorTitle: t("errors.reset") },
     mutationFn: (scope: RuleScope) => adminService.hardResetAchievementRules(scope.workspaceId, scope.discipline),
     onSuccess: (data, scope) => {
       invalidateRules(scope);
@@ -107,6 +113,7 @@ export function useAchievementRuleActions({
   });
 
   const importMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (data: AchievementRuleExportEnvelope) => adminService.importAchievementRules(workspaceId!, data),
     onSuccess: (data) => {
       // The file names its own games, so every game's list may have moved.
@@ -119,11 +126,13 @@ export function useAchievementRuleActions({
       // The server refused the whole file (unsupported format, a missing or foreign
       // character, a disabled game): say so, and report no success.
       setImportResult(null);
-      setImportError(error instanceof Error ? error.message : t("list.importFailed"));
+      setImportError(describeError(error).message);
     },
   });
 
   const evaluateMutation = useMutation({
+    // Its dialog stays open and says why.
+    meta: { suppressErrorToast: true },
     mutationFn: ({ scope, params }: { scope: RuleScope; params: { tournament_id?: number; rule_ids?: number[] } }) =>
       adminService.evaluateAchievements(scope.workspaceId, scope.discipline, params),
     onSuccess: (data) => {
@@ -133,6 +142,7 @@ export function useAchievementRuleActions({
   });
 
   const testMutation = useMutation({
+    meta: { errorTitle: t("errors.test") },
     mutationFn: (ruleId: number) => adminService.testAchievementRule(workspaceId!, ruleId),
     // A new run replaces the last result: the panel shows it pending, not the previous rule's sample.
     onMutate: () => setTestResult(null),
@@ -141,12 +151,17 @@ export function useAchievementRuleActions({
   });
 
   const toggleMutation = useMutation({
+    meta: {
+      errorTitle: ({ enabled }: { enabled: boolean }) => t(enabled ? "errors.enable" : "errors.disable"),
+      retrySafe: true,
+    },
     mutationFn: ({ scope, id, enabled }: { scope: RuleScope; id: number; enabled: boolean }) =>
       adminService.updateAchievementRule(scope.workspaceId, id, { enabled }),
     onSuccess: (_data, { scope }) => invalidateRules(scope),
   });
 
   const deleteOverrideMutation = useMutation({
+    meta: { errorTitle: t("errors.removeOverride"), retrySafe: true },
     mutationFn: ({ scope, id }: { scope: RuleScope; id: number }) =>
       adminService.deleteAchievementOverride(scope.workspaceId, id),
     onSuccess: (_data, { scope }) => invalidateOverrides(scope),
@@ -154,15 +169,19 @@ export function useAchievementRuleActions({
 
   /** Streams the selected game's rules to the browser as the v2 JSON the importer reads back. */
   const exportRules = async () => {
-    const { blob, filename } = await adminService.exportAchievementRules(workspaceId!, discipline!);
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(objectUrl);
+    try {
+      const { blob, filename } = await adminService.exportAchievementRules(workspaceId!, discipline!);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      notify.apiError(error, { title: t("errors.export") });
+    }
   };
 
   /**

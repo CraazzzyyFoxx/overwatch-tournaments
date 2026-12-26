@@ -29,7 +29,8 @@ export function usePeopleColumns({
   canEditProfile: boolean;
   canMerge: boolean;
   canDelete: boolean;
-  authByPlayerId: ReadonlyMap<number, AuthAdminUser>;
+  /** `null` while the accounts are not known. */
+  authByPlayerId: ReadonlyMap<number, AuthAdminUser> | null;
   onEdit: (person: User) => void;
   onMerge: (person: User) => void;
   onDelete: (person: User) => void;
@@ -85,6 +86,7 @@ export function usePeopleColumns({
               header: t("columns.account"),
               enableSorting: false,
               cell: ({ row }) => {
+                if (authByPlayerId === null) return null;
                 const account = authByPlayerId.get(row.original.id);
                 if (!account) {
                   return <span className="text-sm text-muted-foreground">{t("notLinked")}</span>;

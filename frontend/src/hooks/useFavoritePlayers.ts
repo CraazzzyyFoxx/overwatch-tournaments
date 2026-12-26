@@ -81,6 +81,7 @@ export function useFavoritePlayers() {
     toggle: (id: number) => (favoriteIds.has(id) ? remove.mutate(id) : add.mutate(id)),
     isLoading: query.isLoading,
     isError: query.isError,
+    error: query.error,
     refetch: query.refetch,
   };
 }

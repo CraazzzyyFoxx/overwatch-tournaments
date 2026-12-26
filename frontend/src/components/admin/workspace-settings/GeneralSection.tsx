@@ -136,21 +136,21 @@ export function GeneralSection({ workspaceId }: Readonly<{ workspaceId: number |
   const { patch, invalidate, errors, reveal } = settings;
 
   const uploadIcon = useMutation({
+    meta: { errorTitle: t("uploadIconError") },
     mutationFn: (file: File) => workspaceService.uploadIcon(workspaceId as number, file),
     onSuccess: () => {
       invalidate();
       notify.success(t("iconUpdated"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("uploadIconError") })
+    }
   });
 
   const deleteIcon = useMutation({
+    meta: { errorTitle: t("removeIconError"), retrySafe: true },
     mutationFn: () => workspaceService.deleteIcon(workspaceId as number),
     onSuccess: () => {
       invalidate();
       notify.success(t("iconRemoved"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("removeIconError") })
+    }
   });
 
   return (

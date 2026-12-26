@@ -56,7 +56,13 @@ export function PersonAchievementsTab({ personId }: Readonly<{ personId: number 
 
   let body: ReactNode;
   if (achievementsQuery.isError) {
-    body = <LoadErrorNote title={t("loadError")} onRetry={() => void achievementsQuery.refetch()} />;
+    body = (
+      <LoadErrorNote
+        title={t("loadError")}
+        error={achievementsQuery.error}
+        onRetry={() => void achievementsQuery.refetch()}
+      />
+    );
   } else if (achievementsQuery.isLoading) {
     body = (
       <ul aria-hidden className={GRID}>

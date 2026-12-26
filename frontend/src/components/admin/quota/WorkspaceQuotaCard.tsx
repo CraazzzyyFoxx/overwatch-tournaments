@@ -112,6 +112,7 @@ export function WorkspaceQuotaCard({ workspaceId }: Readonly<{ workspaceId: numb
       <PageStateCard
         state="error"
         title={t("loadFailed")}
+        error={usageQuery.error}
         onAction={() => void usageQuery.refetch()}
       />
     );

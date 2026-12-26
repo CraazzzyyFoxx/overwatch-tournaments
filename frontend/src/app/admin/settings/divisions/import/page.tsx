@@ -22,7 +22,6 @@ import {
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { usePermissions } from "@/hooks/usePermissions";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { DivisionGridMarketplaceImportRequest } from "@/types/workspace.types";
@@ -115,14 +114,9 @@ export default function DivisionGridImportPage() {
   });
 
   const importMutation = useMutation({
+    meta: { errorTitle: t("errors.start") },
     mutationFn: () => workspaceService.importDivisionGridMarketplace(workspaceId!, request!),
-    onSuccess: (started) => setParams({ step: "create", job: String(started.id) }),
-    onError: (error) =>
-      notify.error(t("errors.start"), {
-        description: t("errors.startDescription", {
-          reason: error instanceof Error ? error.message : t("errors.requestFailed")
-        })
-      })
+    onSuccess: (started) => setParams({ step: "create", job: String(started.id) })
   });
 
   /**
@@ -206,6 +200,12 @@ export default function DivisionGridImportPage() {
           <div className="flex flex-col gap-3">
             {workspacesQuery.isLoading ? (
               <Skeleton className="h-10 w-full rounded-md" />
+            ) : workspacesQuery.error && !workspacesQuery.data ? (
+              <PageStateCard
+                state="error"
+                error={workspacesQuery.error}
+                onAction={() => void workspacesQuery.refetch()}
+              />
             ) : (workspacesQuery.data ?? []).length === 0 ? (
               <PageStateCard
                 state="empty"
@@ -321,7 +321,7 @@ export default function DivisionGridImportPage() {
               <PageStateCard
                 state="error"
                 title={t("previewUnavailable.title")}
-                description={t("previewUnavailable.description")}
+                error={preflightQuery.error}
                 actionLabel={t("retry")}
                 onAction={() => void preflightQuery.refetch()}
               />
@@ -353,14 +353,20 @@ export default function DivisionGridImportPage() {
         {step === "create" ? (
           <div className="flex flex-col gap-3">
             {job === null ? (
-              <Skeleton className="h-20 w-full rounded-xl" />
+              jobQuery.error ? (
+                <PageStateCard
+                  state="error"
+                  error={jobQuery.error}
+                  onAction={() => void jobQuery.refetch()}
+                />
+              ) : (
+                <Skeleton className="h-20 w-full rounded-xl" />
+              )
             ) : job.status === "failed" ? (
               <PageStateCard
                 state="error"
                 title={t("importFailed")}
-                description={
-                  job.error ?? t("importFailedDescription")
-                }
+                description={[t("importFailedDescription"), job.error].filter(Boolean).join(" ")}
               />
             ) : job.status === "completed" ? (
               <Card className="p-3 text-sm">

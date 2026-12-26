@@ -6,12 +6,23 @@
 //  2. a pending domain re-checks DNS on its own, without anyone pressing
 //     "Verify now", and moves the stepper to "Verified" when the check passes;
 //  3. removing a live domain goes through a confirmation: it takes the
-//     workspace off its own address, which no misclick should be able to do.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+//     workspace off its own address, which no misclick should be able to do;
+//  4. a refused domain is said under its field and nowhere else, and the
+//     background re-check, refused until the record is in DNS, says nothing.
+import { mutationFailures, queryFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import * as kitNotify from "@craazzzyyfoxx/admin-kit/kit/notify";
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  QueryClientProvider
+} from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { ApiError } from "@/lib/api/error";
+import { DescribedErrors } from "@/test/described-errors";
 import type { Workspace } from "@/types/workspace.types";
 import { DomainSection } from "./DomainSection";
 
@@ -50,7 +61,14 @@ vi.mock("@/hooks/usePermissions", () => ({
 }));
 
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() }
+  notify: {
+    success: vi.fn(),
+    error: vi.fn(),
+    warning: vi.fn(),
+    apiError: vi.fn(),
+    dismissFailures: vi.fn()
+  },
+  showFailure: vi.fn()
 }));
 
 const fetchWorkspaces = vi.fn();
@@ -58,16 +76,6 @@ vi.mock("@/stores/workspace.store", () => ({
   useWorkspaceStore: (selector: (state: { fetchWorkspaces: () => void }) => unknown) =>
     selector({ fetchWorkspaces })
 }));
-
-vi.mock("next-intl", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("next-intl")>();
-  const { default: en } = await import("@/i18n/messages/en.json");
-  return {
-    ...actual,
-    useTranslations: (namespace?: string) =>
-      actual.createTranslator({ locale: "en", messages: en, namespace: namespace as never })
-  };
-});
 
 const WORKSPACE: Workspace = {
   id: 7,
@@ -133,9 +141,17 @@ async function render() {
   await act(async () => {
     root.render(
       <QueryClientProvider
-        client={new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })}
+        client={
+          new QueryClient({
+            queryCache: new QueryCache(queryFailures()),
+            mutationCache: new MutationCache(mutationFailures),
+            defaultOptions: { queries: { retry: false, gcTime: 0 } }
+          })
+        }
       >
-        <DomainSection workspaceId={7} />
+        <DescribedErrors>
+          <DomainSection workspaceId={7} />
+        </DescribedErrors>
       </QueryClientProvider>
     );
   });
@@ -168,6 +184,8 @@ function buttonIn(scope: ParentNode, label: string) {
 const domainInput = () => container.querySelector<HTMLInputElement>("#workspace-custom-domain")!;
 
 beforeEach(() => {
+  vi.mocked(kitNotify.notify.apiError).mockReset();
+  vi.mocked(kitNotify.showFailure).mockReset();
   fetchWorkspaces.mockReset();
   getById.mockReset().mockResolvedValue(WORKSPACE);
   update.mockReset().mockResolvedValue(WORKSPACE);
@@ -210,6 +228,42 @@ describe("Workspace settings › Domain", () => {
     expect(verifyCustomDomain).toHaveBeenCalledWith(7);
     expect(container.querySelector('[aria-current="step"]')?.textContent).toContain("Verified");
     expect(domainInput().disabled).toBe(true);
+  });
+
+  it("says a refused domain under its field, and only there", async () => {
+    setCustomDomain.mockRejectedValue(
+      new ApiError(409, [{ msg: "already claimed", code: "custom_domain_taken" }])
+    );
+    await render();
+
+    await type(domainInput(), "tourney.example.com");
+    await click(buttonIn(container, "Save domain"));
+
+    expect(container.textContent).toContain("Another workspace already uses this domain");
+    expect(kitNotify.notify.apiError).not.toHaveBeenCalled();
+  });
+
+  it("re-checks quietly while the record is not in DNS, and says so once when asked", async () => {
+    getById.mockResolvedValue(PENDING);
+    verifyCustomDomain.mockRejectedValue(
+      new ApiError(400, [{ msg: "not found yet", code: "custom_domain_txt_missing" }])
+    );
+    await render();
+    // The kit waits 300 ms for a screen to say a failed read itself before it toasts it.
+    await act(async () => {
+      const { promise, resolve } = Promise.withResolvers<void>();
+      setTimeout(resolve, 350);
+      await promise;
+    });
+    expect(kitNotify.showFailure).not.toHaveBeenCalled();
+
+    await click(buttonIn(container, "Verify now"));
+
+    expect(kitNotify.notify.apiError).toHaveBeenCalledTimes(1);
+    expect(kitNotify.notify.apiError).toHaveBeenCalledWith(
+      expect.any(ApiError),
+      expect.objectContaining({ title: "Could not verify the domain" })
+    );
   });
 
   it("will not remove a live domain without a confirmation", async () => {

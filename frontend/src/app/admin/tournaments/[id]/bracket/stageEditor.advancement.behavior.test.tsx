@@ -11,6 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { DescribedErrors } from "@/test/described-errors";
 import { ApiError } from "@/lib/api/error";
 import type { FlowRead } from "@/types/flow.types";
 import type { Stage } from "@/types/tournament.types";
@@ -182,7 +183,9 @@ async function mount(flow: FlowRead) {
     root.render(
       <NextIntlClientProvider locale="en" messages={en}>
         <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
-          <BracketTabPage />
+          <DescribedErrors>
+            <BracketTabPage />
+          </DescribedErrors>
         </QueryClientProvider>
       </NextIntlClientProvider>
     );
@@ -265,7 +268,9 @@ describe("Stage editor · who advances", () => {
     await type(labelled("How many advance from each group") as HTMLInputElement, "3");
     await save();
 
-    expect(document.querySelector('[role="alert"]')?.textContent).toBe(en.errors.flow.node_frozen);
+    expect(document.querySelector('[aria-label="Unsaved changes"] [role="alert"]')?.textContent).toBe(
+      en.errors.flow.node_frozen
+    );
   });
 
   it("shows a wiring it cannot express in words, with a link into Flow, and edits nothing", async () => {
