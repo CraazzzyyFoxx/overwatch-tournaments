@@ -187,15 +187,19 @@ describe("BalancingPoolSidebar", () => {
   });
 
   it("claims an empty pool neither while it loads nor when it could not be read", async () => {
+    const claim = /\d|No approved registrations|No players/;
     const loading = await mount({ allPlayerValidationStates: [], isLoading: true });
-    expect(loading.textContent).not.toContain("No players in the pool");
-    expect(loading.textContent).not.toMatch(/\d/);
+    expect(loading.textContent).not.toMatch(claim);
 
     const onRetry = vi.fn();
-    const failed = await mount({ allPlayerValidationStates: [], onRetry });
-    expect(failed.textContent).not.toContain("No players in the pool");
+    const failed = await mount({ allPlayerValidationStates: [], isFailed: true, onRetry });
+    expect(failed.textContent).not.toMatch(claim);
     await click(pill(failed, "Retry"));
     expect(onRetry).toHaveBeenCalled();
+
+    const toldElsewhere = await mount({ allPlayerValidationStates: [], isFailed: true });
+    expect(toldElsewhere.textContent).not.toMatch(claim);
+    expect(toldElsewhere.querySelector("[role=alert]")).toBeNull();
   });
 
   it("opens the player's card on one row click, but not from a row action", async () => {

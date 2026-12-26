@@ -62,7 +62,9 @@ type BalancingPoolSidebarProps = {
   onToggleCollapsed?: () => void;
   /** The pool has not been read yet: an empty list would claim there is nobody in it. */
   isLoading?: boolean;
-  /** Set when reading the pool failed: says so and tries again. */
+  /** Reading the pool failed: nothing is known of it, an empty list included. */
+  isFailed?: boolean;
+  /** Says so in the list's place and tries again; without it the page says it elsewhere. */
   onRetry?: () => void;
   allPlayerValidationStates: PlayerValidationState[];
   /** The tournament owner's role dictionary: role names, glyphs and tints. `null` while it loads. */
@@ -133,6 +135,7 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
       collapsed = false,
       onToggleCollapsed,
       isLoading = false,
+      isFailed = false,
       onRetry,
       allPlayerValidationStates,
       ontology,
@@ -156,7 +159,7 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
     const t = useTranslations("balancerTool.pool");
     const tCommon = useTranslations("common");
     const slotLabel = useSlotLabel(ontology);
-    const isPoolKnown = !isLoading && !onRetry;
+    const isPoolKnown = !isLoading && !isFailed;
     const [poolView, setPoolView] = useState<PoolView>("all");
     const [configDialogOpen, setConfigDialogOpen] = useState(false);
     const [poolSort, setPoolSort] = useState<PoolSortValue>("division_asc");
@@ -498,14 +501,16 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
         </p>
 
         <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
-          {onRetry ? (
-            <PageStateCard
-              state="error"
-              title={tCommon("loadError")}
-              actionLabel={tCommon("retry")}
-              onAction={onRetry}
-              className="px-4 py-8"
-            />
+          {isFailed ? (
+            onRetry && (
+              <PageStateCard
+                state="error"
+                title={tCommon("loadError")}
+                actionLabel={tCommon("retry")}
+                onAction={onRetry}
+                className="px-4 py-8"
+              />
+            )
           ) : isLoading ? (
             <div aria-hidden className="space-y-0.5 overflow-hidden">
               {[0, 1, 2, 3, 4, 5].map((row) => (
