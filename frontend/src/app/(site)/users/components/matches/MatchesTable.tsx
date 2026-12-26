@@ -8,7 +8,7 @@ import { DataPagination } from "@craazzzyyfoxx/admin-kit/ui/data-pagination";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { CardSurface } from "@/components/profile/atoms";
-import MatchRow from "@/app/(site)/users/components/matches/MatchRow";
+import MatchRow, { MatchListRow } from "@/app/(site)/users/components/matches/MatchRow";
 import MatchesFilterBar, { type Filter } from "@/app/(site)/users/components/matches/MatchesFilterBar";
 import MatchesSidebars, {
   type OpponentStat,
@@ -118,7 +118,19 @@ const MatchesTable = ({
 
       <div className="grid grid-cols-1 items-start gap-3.5 xl:grid-cols-[1fr_320px]">
         <CardSurface flush>
-          <Table className="aqt-tnum border-collapse text-body">
+          {/* Seven columns cannot be read on a phone: below `md` the same series are a list, the table is not displayed. */}
+          {encounters.length > 0 ? (
+            <ul className="divide-y divide-[color:var(--aqt-border)] md:hidden">
+              {encounters.map((enc) => (
+                <MatchListRow key={enc.id} enc={enc} selfUserId={selfUserId} showGame={allGames} />
+              ))}
+            </ul>
+          ) : (
+            <p className="px-3.5 py-10 text-center text-body text-[color:var(--aqt-fg-dim)] md:hidden">
+              {t("users.matches.noMatches")}
+            </p>
+          )}
+          <Table wrapperClassName="max-md:hidden" className="aqt-tnum border-collapse text-body">
             <TableHeader>
               <TableRow>
                 {headers.map((h) => (

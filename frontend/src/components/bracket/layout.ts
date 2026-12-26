@@ -4,6 +4,7 @@
  * test the way a viewer sees it — column x, card y, which edges exist.
  */
 import type { BracketRoundLabelFormatter } from "@/hooks/useBracketRoundLabel";
+import type { ByesByRound } from "@/lib/tournament/byes";
 import type { StageType } from "@/types/tournament.types";
 
 import {
@@ -27,6 +28,11 @@ export const GUTTER_WIDTH = 26;
 export const CARD_WIDTH = 210 + GUTTER_WIDTH;
 export const CARD_HEIGHT = 84;
 export const CARD_ROW_HEIGHT = 30;
+/**
+ * A 24px target around a card's 20px icon link. The box takes 20px of width, and 23px of height: the strip under the
+ * rows is 24px with its top line, so the target fills it exactly and the card's edge clips nothing.
+ */
+export const CARD_LINK_TARGET = "-mx-0.5 -mt-px box-content p-0.5";
 export const ROUND_GAP_X = 48;
 export const MATCH_GAP_Y = 10;
 export const HEADER_HEIGHT = 24;
@@ -38,6 +44,8 @@ export const PADDING_Y = 14;
 // A Swiss pool's record chip ("1-0") above its cards, and the gap between pools.
 export const POOL_HEADER_HEIGHT = 30;
 export const POOL_GAP_Y = 18;
+/** A Swiss bye under its round's cards: two caption lines, so a long name never cuts the words after it. */
+export const BYE_HEIGHT = 38;
 
 /** One row of a match card: a seat of the duel. */
 interface MatchNodeSeat {
@@ -97,10 +105,19 @@ export interface LayoutHeader {
   pool?: true;
 }
 
+interface LayoutBye {
+  id: string;
+  x: number;
+  y: number;
+  team: string;
+}
+
 export interface BracketLayout {
   nodes: LayoutNode[];
   edges: LayoutEdge[];
   headers: LayoutHeader[];
+  /** Teams sitting a Swiss round out, under that round's cards. */
+  byes?: LayoutBye[];
   width: number;
   height: number;
 }
@@ -326,7 +343,7 @@ export function buildLayout(
   encounters: BracketMatch[],
   type: StageType,
   roundLabel: BracketRoundLabelFormatter,
-  options: { includeLoserEdges?: boolean } = {}
+  options: { includeLoserEdges?: boolean; byes?: ByesByRound } = {}
 ): BracketLayout {
   const hasBracketConnections = type === "single_elimination" || type === "double_elimination";
   const isDE = type === "double_elimination";
@@ -352,6 +369,7 @@ export function buildLayout(
   const nodes: LayoutNode[] = [];
   const edges: LayoutEdge[] = [];
   const headers: LayoutHeader[] = [];
+  const byes: LayoutBye[] = [];
 
   const matchNumbers = computeMatchNumbers(upperRounds, lowerRounds, finalRounds);
   const slotHints = computeSlotHints(
@@ -375,7 +393,13 @@ export function buildLayout(
       0
     );
   const upperSectionHeight = swiss
-    ? Math.max(CARD_HEIGHT, ...swiss.rounds.map((round) => poolColumnHeight(round.pools)))
+    ? Math.max(
+        CARD_HEIGHT,
+        ...swiss.rounds.map(({ round, pools }) => {
+          const byeCount = options.byes?.get(round)?.length ?? 0;
+          return poolColumnHeight(pools) + (byeCount > 0 ? MATCH_GAP_Y + byeCount * BYE_HEIGHT : 0);
+        })
+      )
     : sectionHeight(upperBaseMatches);
   const widestUpperRoundIndex = Math.max(
     0,
@@ -426,6 +450,10 @@ export function buildLayout(
         }
         y += POOL_GAP_Y - MATCH_GAP_Y;
       }
+      y += MATCH_GAP_Y - POOL_GAP_Y;
+      options.byes?.get(group.round)?.forEach((team, index) => {
+        byes.push({ id: `bye-${group.round}-${index}`, x, y: y + index * BYE_HEIGHT, team });
+      });
       return;
     }
 
@@ -540,5 +568,5 @@ export function buildLayout(
 
   const height = fullContentHeight + PADDING_Y;
 
-  return { nodes, edges, headers, width, height };
+  return { nodes, edges, headers, byes, width, height };
 }
