@@ -82,6 +82,7 @@ describe("displayStatus", () => {
   it("shows live once a stage has completed, and when the read has no nodes", () => {
     expect(show("live", [node(1, "registration", "closed"), node(2, "stage", "completed")])).toBe("live");
     expect(show("live")).toBe("live");
+    expect(show("live", [])).toBe("live");
   });
 
   it("shows forming while live with registration closed and no stage started", () => {

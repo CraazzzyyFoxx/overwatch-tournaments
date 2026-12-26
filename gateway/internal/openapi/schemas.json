@@ -67586,6 +67586,14 @@
           ],
           "title": "Buchholz"
         },
+        "bye_rounds": {
+          "default": [],
+          "items": {
+            "type": "integer"
+          },
+          "title": "Bye Rounds",
+          "type": "array"
+        },
         "draw": {
           "title": "Draw",
           "type": "integer"

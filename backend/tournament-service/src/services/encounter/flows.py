@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from shared import models
 from shared.core import errors, pagination, utils
-from shared.core.enums import EncounterGameState
+from shared.core.enums import EncounterGameState, EncounterStatus
 from shared.repository import (
     BracketEncounterRepository,
     EncounterGameTeamRepository,
@@ -26,7 +26,8 @@ from src import schemas
 from src.core import config
 from src.core.caching import single_flight
 from src.services.bracket.advancement import SlotSource, resolve_slot_sources
-from src.services.encounter.service import STRIP_ENTITIES, EncounterService, encounter_is_live, encounter_service
+from src.services.encounter.live import encounter_is_live
+from src.services.encounter.service import STRIP_ENTITIES, EncounterService, encounter_service
 from src.services.map.flows import map_to_read
 from src.services.team.flows import TeamFlowsService
 from src.services.team.flows import flows_service as team_flows_service
@@ -38,10 +39,11 @@ from src.services.tournament.flows import flows_service as tournament_flows_serv
 # the dumped wire dicts in a persistent Redis that outlives a deploy, and cashews returns a value as it was stored, so
 # a wire change to those models needs a new namespace (``native_``, then ``:v2``, ``:v3`` for ``played_at`` and
 # ``is_live``, ``:v4`` for ``is_final`` and the overview's counts, ``:v5``/insights ``:v2`` for storing the wire dict
-# instead of the pickled model, ``:v6``/insights ``:v3`` for roster ``display``, then ``:v7``/insights ``:v4`` for
-# bronze), not a TTL wait. The key names EVERY query param that changes the SQL: one without the
-# game served the first game's page to every other game for the whole TTL. The viewer is in it for ``scope=my_team``
-# only: every other scope is passed ``None`` (``scope_viewer``), so logged-in readers share one entry.
+# instead of the pickled model, ``:v6``/insights ``:v3`` for roster ``display``, ``:v7``/insights ``:v4`` for
+# bronze, then ``:v8``/insights ``:v5`` for ``is_live`` by the room and a live series' ``games``), not a TTL wait.
+# ``native_match_stats`` nests the read too and moves with it. The key names EVERY query param that changes the SQL:
+# one without the game served the first game's page to every other game for the whole TTL. The viewer is in it for
+# ``scope=my_team`` only: every other scope is passed ``None`` (``scope_viewer``), so logged-in readers share one entry.
 # ``ENCOUNTERS`` (``tournament/cache_resources.py``) names the writes that miss all three;
 # ``tests/test_encounter_cache_namespaces.py`` pins that against the keys cashews renders from these templates.
 _ENCOUNTER_QUERY_KEY = (
@@ -50,9 +52,9 @@ _ENCOUNTER_QUERY_KEY = (
     "{params.best_of}:{params.status}:{params.has_logs}:{params.is_final}:{params.is_upset}:{params.closeness_min}:"
     "{params.closeness_max}:{params.scope}:{params.discipline}:{params.slot_count}:{params.player_id}:{viewer_auth_user_id}"
 )
-ENCOUNTERS_CACHE_KEY = f"native_encounters:v7:{_ENCOUNTER_QUERY_KEY}"
-ENCOUNTERS_OVERVIEW_CACHE_KEY = f"native_encounters_overview:v7:{_ENCOUNTER_QUERY_KEY}"
-ENCOUNTERS_INSIGHTS_CACHE_KEY = f"native_encounters_insights:v4:{_ENCOUNTER_QUERY_KEY}"
+ENCOUNTERS_CACHE_KEY = f"native_encounters:v8:{_ENCOUNTER_QUERY_KEY}"
+ENCOUNTERS_OVERVIEW_CACHE_KEY = f"native_encounters_overview:v8:{_ENCOUNTER_QUERY_KEY}"
+ENCOUNTERS_INSIGHTS_CACHE_KEY = f"native_encounters_insights:v5:{_ENCOUNTER_QUERY_KEY}"
 
 #: The entities an encounter read honours: all a cached read's key keeps of the client's list (``canonical_entities``).
 READ_ENTITIES = frozenset({"tournament", "teams", "matches", "stage", "stage_item"})
@@ -133,7 +135,8 @@ def _games(encounter: models.Encounter, entities: list[str]) -> list[models.Enco
 @dataclass(frozen=True, slots=True)
 class _Facts:
     """What an ``EncounterRead`` reads besides its own row, fetched for every row of a page at once -- one statement
-    per kind -- so a page costs the same statements at any size. Each map holds only what ``entities`` asked for."""
+    per kind -- so a page costs the same statements at any size. Each map holds only what ``entities`` asked for, but
+    ``live``, and the ``games`` of a live series, are always there."""
 
     positions: typing.Mapping[int, models.BracketEncounter]
     stages: typing.Mapping[int, schemas.StageSummaryRead]
@@ -142,6 +145,10 @@ class _Facts:
     teams: typing.Mapping[int, schemas.TeamRead]
     #: By match id.
     matches: typing.Mapping[int, schemas.MatchRead]
+    #: The series in play.
+    live: typing.Container[int]
+    #: The series' positions in order, by encounter id.
+    games: typing.Mapping[int, list[models.EncounterGame]]
     #: By game id.
     game_lines: typing.Mapping[int, list[schemas.EncounterGameTeamRead]]
     # The browse's own facts; a match's nested encounter goes without them.
@@ -151,33 +158,30 @@ class _Facts:
     is_final: typing.Mapping[int, bool] = field(default_factory=dict)
 
 
-def _encounter_read(
-    encounter: models.Encounter, entities: list[str], facts: _Facts, now: datetime
-) -> schemas.EncounterRead:
+def _encounter_read(encounter: models.Encounter, entities: list[str], facts: _Facts) -> schemas.EncounterRead:
     """One row as ``EncounterRead``: no IO, everything it reads is already in ``facts``."""
     position = facts.positions.get(encounter.id)
-    games_read: list[schemas.EncounterGameRead] = []
     matches_read: list[schemas.MatchRead] = []
     if "matches" in entities:
         matches_read = [facts.matches[match.id] for match in encounter.matches if match.id in facts.matches]
-        # Same entity switch as ``matches``: the read carries both what the tournament DECIDED per position (games)
-        # and what a parsed log OBSERVED (matches), so a position can be named before any log exists.
-        games_read = [
-            schemas.EncounterGameRead(
-                id=game.id,
-                position=game.position,
-                map_id=game.map_id,
-                map=map_to_read(game.map, []) if game.map is not None else None,
-                mode_id=game.mode_id,
-                mode=CatalogEntityRead.from_entity(game.mode, with_parent=False) if game.mode is not None else None,
-                state=game.state.value,
-                result_source=game.result_source.value if game.result_source is not None else None,
-                result_version=game.result_version,
-                confirmed_at=game.confirmed_at,
-                teams=facts.game_lines.get(game.id, []),
-            )
-            for game in _games(encounter, entities)
-        ]
+    # What the tournament DECIDED per position, beside what a parsed log OBSERVED (matches): a position can be named
+    # before any log exists.
+    games_read = [
+        schemas.EncounterGameRead(
+            id=game.id,
+            position=game.position,
+            map_id=game.map_id,
+            map=map_to_read(game.map, []) if game.map is not None else None,
+            mode_id=game.mode_id,
+            mode=CatalogEntityRead.from_entity(game.mode, with_parent=False) if game.mode is not None else None,
+            state=game.state.value,
+            result_source=game.result_source.value if game.result_source is not None else None,
+            result_version=game.result_version,
+            confirmed_at=game.confirmed_at,
+            teams=facts.game_lines.get(game.id, []),
+        )
+        for game in facts.games.get(encounter.id, ())
+    ]
 
     encounter_dict = encounter.to_dict()
     # ``challonge_id`` (a bracket key) is derived from challonge_match_mapping; ``None`` when not prefetched.
@@ -185,7 +189,7 @@ def _encounter_read(
     # Computed properties are not part of the persisted column dictionary.
     encounter_dict["has_logs"] = encounter.has_logs
     encounter_dict["scoring_preset"] = encounter.scoring_preset
-    encounter_dict["is_live"] = encounter_is_live(encounter, now)
+    encounter_dict["is_live"] = encounter.id in facts.live
     encounter_dict["played_at"] = facts.played_at.get(encounter.id)
     encounter_dict["is_final"] = facts.is_final.get(encounter.id, False)
     sources = facts.slot_sources.get(encounter.id, ())
@@ -325,6 +329,12 @@ class EncounterFlowsService:
                 for row, read in zip(rows, await self.teams.to_pydantic_many(session, rows, nested), strict=True):
                     teams[row.id] = read
 
+        now = datetime.now(UTC)
+        began = await self.encounters.room_began_by_encounter(
+            session, [encounter.id for encounter in encounters if encounter.status != EncounterStatus.COMPLETED]
+        )
+        live = {encounter.id for encounter in encounters if encounter_is_live(encounter, now, began.get(encounter.id))}
+
         matches: dict[int, schemas.MatchRead] = {}
         game_lines: dict[int, list[schemas.EncounterGameTeamRead]] = {}
         if "matches" in entities:
@@ -335,20 +345,24 @@ class EncounterFlowsService:
                     matches[context.match.id] = await self.to_pydantic_match(
                         session, context, nested, team_cache=teams, tournament_cache=tournaments
                     )
-            game_ids = [game.id for encounter in encounters for game in _games(encounter, entities)]
-            for line in await self.game_team_repo.list_for_games(session, game_ids):
-                game_lines.setdefault(line.game_id, []).append(
-                    schemas.EncounterGameTeamRead(
-                        encounter_team_id=line.encounter_team_id,
-                        score=line.score,
-                        placement=line.placement,
-                        column_values=dict(line.column_values or {}),
-                        starting_side=line.starting_side,
-                        replay_code=line.replay_code,
-                    )
+            games = {encounter.id: _games(encounter, entities) for encounter in encounters}
+        else:
+            games = await self.encounters.games_by_encounter(session, sorted(live))
+        for line in await self.game_team_repo.list_for_games(
+            session, [game.id for played in games.values() for game in played]
+        ):
+            game_lines.setdefault(line.game_id, []).append(
+                schemas.EncounterGameTeamRead(
+                    encounter_team_id=line.encounter_team_id,
+                    score=line.score,
+                    placement=line.placement,
+                    column_values=dict(line.column_values or {}),
+                    starting_side=line.starting_side,
+                    replay_code=line.replay_code,
                 )
+            )
 
-        facts = _Facts(positions, stages, stage_items, tournaments, teams, matches, game_lines)
+        facts = _Facts(positions, stages, stage_items, tournaments, teams, matches, live, games, game_lines)
         if not page:
             return facts
         return replace(
@@ -375,8 +389,7 @@ class EncounterFlowsService:
         facts = await self._facts(
             session, encounters, entities, page=page, tournament_cache=tournament_cache, team_cache=team_cache
         )
-        now = datetime.now(UTC)
-        return [_encounter_read(encounter, entities, facts, now) for encounter in encounters]
+        return [_encounter_read(encounter, entities, facts) for encounter in encounters]
 
     async def to_pydantic(
         self,
@@ -725,7 +738,7 @@ class EncounterFlowsService:
         # No tournament_id in the args, so this key can't carry a tournament's
         # cache generations — staleness is bounded by the short TTL.
         # ``native_`` namespaces the participant/fact document shape: a cached value of another shape is never read.
-        key="native_match_stats:v4:{match_id}:{entities}:{workspace_id}",
+        key="native_match_stats:v5:{match_id}:{entities}:{workspace_id}",
         prefix="fastapi:",
     )
     async def get_match_with_stats(

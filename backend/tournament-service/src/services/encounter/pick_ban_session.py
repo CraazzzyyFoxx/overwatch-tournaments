@@ -80,6 +80,7 @@ from src.services.encounter.games import (
     encounter_game_service,
     normalize_results,
 )
+from src.services.encounter.live import invalidate_encounter_lists
 from src.services.encounter.realtime_commit import emit_pick_ban_update
 from src.services.encounter.room_journal import record_room_event
 from src.services.encounter.room_owner import mix_ban_config, mix_fearless_exclusions
@@ -754,6 +755,9 @@ class PickBanSessionService:
                 actor_auth_user_id=actor_auth_user_id,
             )
             await emit_pick_ban_update(session, encounter.id, kind="map")
+            # No session opens before every seat is ready, so the last confirmation is what starts the series.
+            if await self.all_ready(session, encounter.id):
+                await invalidate_encounter_lists(session, encounter)
             await session.commit()
         return await self.get_readiness(session, encounter.id)
 
@@ -779,6 +783,7 @@ class PickBanSessionService:
                     status_code=409,
                     detail="Pick-ban session has already started; reset it instead of clearing readiness",
                 )
+        had_begun = await self.all_ready(session, encounter.id)
         await self.readiness_repo.delete_for_team(
             session, encounter_id=encounter.id, encounter_team_id=encounter_team_id
         )
@@ -792,6 +797,8 @@ class PickBanSessionService:
             actor_auth_user_id=actor_auth_user_id,
         )
         await emit_pick_ban_update(session, encounter.id, kind="map")
+        if had_begun:
+            await invalidate_encounter_lists(session, encounter)
         await session.commit()
         return await self.get_readiness(session, encounter.id)
 

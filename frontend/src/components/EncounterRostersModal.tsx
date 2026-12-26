@@ -16,10 +16,12 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { CARD_LINK_TARGET } from "@/components/bracket/layout";
 import EncounterRosterPanel from "@/components/match/EncounterRosterPanel";
 import encounterService from "@/services/encounter.service";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { seatAt } from "@/lib/encounter/seats";
+import { cn } from "@/lib/utils";
 
 interface EncounterRostersModalProps {
   encounterId: number;
@@ -63,7 +65,7 @@ export function EncounterRostersModal({
           <Button
             variant="ghost"
             size="icon-xs"
-            className="text-[color:var(--aqt-fg-muted)]"
+            className={cn(CARD_LINK_TARGET, "text-[color:var(--aqt-fg-muted)]")}
             aria-label={t("bracket.viewRosters")}
             onClick={(e) => {
               // Keep any future card-level click handler from also firing.

@@ -1,4 +1,4 @@
-import { mapWithModeName } from "@/lib/catalog/mode";
+import { buildSeriesSlots, liveMap } from "@/lib/encounter/detail";
 import type { Encounter } from "@/types/encounter.types";
 import type { Tournament } from "@/types/tournament.types";
 
@@ -34,8 +34,5 @@ export function groupLiveByTournament(live: ReadonlyArray<Encounter>): LiveTourn
 
 // Current-map name from the live encounter, if a map is in progress.
 export function currentMapName(encounter: Encounter): string | null {
-  const index = encounter.current_map_index;
-  if (index == null) return null;
-  const match = encounter.matches?.[index];
-  return mapWithModeName(match?.map, match?.mode);
+  return liveMap(buildSeriesSlots(encounter))?.map ?? null;
 }

@@ -13,6 +13,7 @@ each test seeds its own workspace and drops it in ``finally``.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import sys
 import uuid
 from pathlib import Path
@@ -27,8 +28,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from shared.core import enums  # noqa: E402
 from shared.models.encounter import ScoringRule  # noqa: E402
 from shared.models.tenancy.workspace import Workspace  # noqa: E402
-from shared.models.tournament import Stage, StageItem, SwissStoppedScope, Team, Tournament  # noqa: E402
+from shared.models.tournament import Stage, StageItem, Standing, SwissStoppedScope, Team, Tournament  # noqa: E402
 from src.services.bracket import swiss_state  # noqa: E402
+from src.services.standings.flows import StandingsFlowsService, flows_service  # noqa: E402
 
 
 async def _seed(session: Any) -> SimpleNamespace:
@@ -66,6 +68,7 @@ async def _seed(session: Any) -> SimpleNamespace:
     await session.commit()
     return SimpleNamespace(
         workspace_id=workspace.id,
+        tournament_id=tournament.id,
         stage_id=stage.id,
         a=items[0].id,
         b=items[1].id,
@@ -139,6 +142,63 @@ def test_a_deleted_team_takes_its_byes_with_it(db_session) -> None:
             await _drop(db_session, seeded)
 
     assert asyncio.run(_run()) == {}
+
+
+def test_the_standings_name_the_rounds_a_swiss_team_sat_out(db_session) -> None:
+    read = inspect.unwrap(StandingsFlowsService.get_by_tournament)
+    bye_reads: list[str] = []
+
+    def record(conn, cursor, statement, parameters, context, executemany) -> None:
+        if "swiss_bye " in statement:
+            bye_reads.append(statement)
+
+    async def _rounds(seeded: SimpleNamespace) -> tuple[list[list[int]], int]:
+        bye_reads.clear()
+        rows = await read(flows_service, db_session, seeded.tournament_id, [])
+        rounds = {row["team_id"]: row["bye_rounds"] for row in rows}
+        return [rounds[team_id] for team_id in seeded.teams], len(bye_reads)
+
+    async def _run() -> tuple:
+        seeded = await _seed(db_session)
+        engine = db_session.bind.sync_engine
+        sa.event.listen(engine, "before_cursor_execute", record)
+        try:
+            db_session.add_all(
+                Standing(
+                    tournament_id=seeded.tournament_id,
+                    team_id=team_id,
+                    stage_id=seeded.stage_id,
+                    stage_item_id=seeded.a,
+                    position=position,
+                    matches=0,
+                    points=0,
+                )
+                for position, team_id in enumerate(seeded.teams, 1)
+            )
+            first, second, _ = seeded.teams
+            for round_number in (4, 1):
+                await swiss_state.record_swiss_bye(
+                    db_session, seeded.stage_id, seeded.a, first, round_number=round_number
+                )
+            # Recorded before rounds were tracked: no round to name.
+            await db_session.execute(
+                sa.text("insert into tournament.swiss_bye (stage_id, stage_item_id, team_id) values (:s, :i, :t)"),
+                {"s": seeded.stage_id, "i": seeded.a, "t": second},
+            )
+            await db_session.commit()
+            swiss = await _rounds(seeded)
+
+            stage = await db_session.get(Stage, seeded.stage_id)
+            stage.stage_type = enums.StageType.ROUND_ROBIN
+            await db_session.commit()
+            return swiss, await _rounds(seeded)
+        finally:
+            sa.event.remove(engine, "before_cursor_execute", record)
+            await _drop(db_session, seeded)
+
+    swiss, round_robin = asyncio.run(_run())
+    assert swiss == ([[1, 4], [], []], 1)
+    assert round_robin == ([[], [], []], 0)
 
 
 def test_stopped_scopes_are_one_row_per_scope_the_whole_stage_included(db_session) -> None:

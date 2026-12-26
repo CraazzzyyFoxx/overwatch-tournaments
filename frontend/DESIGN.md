@@ -677,8 +677,10 @@ game narrows every block but the last (`home-scope.ts`). In order:
    button. While it registers, the roles it still needs (`RoleIntake`). Other
    active ones stand beside it. With nothing active, the last tournament and
    who won it.
-2. **The reader's own line** (`MyPanel`): their next match, then the last four
-   with their results. A guest has none.
+2. **The reader's own line** (`MyPanel`): at most two next steps in their
+   running tournaments (`NextStepCard`: check in, open the match room, wait
+   for the teams), then their next match no step already shows and the last
+   four with their results. A guest has none.
 3. **The latest champions** (`Champions`): four finished tournaments, each told
    by who won it, under its picture.
 4. **The platform in numbers** (`PlatformNumbers`): what all of it adds up to,

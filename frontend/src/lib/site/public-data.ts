@@ -1,6 +1,7 @@
 import { cache } from "react";
 
 import statisticsService from "@/services/statistics.service";
+import streamService from "@/services/stream.service";
 import tournamentService from "@/services/tournament.service";
 import workspaceService from "@/services/workspace.service";
 import type { WorkspaceListItem } from "@/types/workspace.types";
@@ -12,6 +13,11 @@ import type { WorkspaceListItem } from "@/types/workspace.types";
 export const getPublicWorkspaces = cache(() => workspaceService.getAll("public"));
 export const getActiveTournaments = cache(() =>
   tournamentService.getActive({ skipWorkspace: true })
+);
+
+/** Who streams a tournament now. Every page that asks stands without it, so a slow answer counts as a failed one. */
+export const getLiveStreams = cache((tournamentId: number) =>
+  streamService.getTournamentStreams(tournamentId, { timeout: 2_000 })
 );
 
 /** A public community with its own all-time totals; `null` where its statistics read failed. */

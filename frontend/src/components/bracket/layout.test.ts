@@ -4,6 +4,7 @@ import type { BracketMatch } from "@/lib/bracket/view";
 
 import {
   buildLayout,
+  BYE_HEIGHT,
   CARD_HEIGHT,
   CARD_WIDTH,
   HEADER_GAP_Y,
@@ -164,6 +165,19 @@ describe("buildLayout", () => {
     expect(nodeOf(layout, 4).y).toBe(pools[1].y + POOL_HEADER_HEIGHT);
     expect(pools[1].y).toBe(nodeOf(layout, 3).y + CARD_HEIGHT + POOL_GAP_Y);
     expect(layout.edges).toEqual([]);
+  });
+
+  it("puts a Swiss round's byes under that round's last card and keeps them inside the canvas", () => {
+    const rounds = [match(1, 1), match(2, 1), match(3, 2), match(4, 2)];
+    const layout = buildLayout(rounds, "swiss", label, { byes: new Map([[2, ["Nova", "Void"]]]) });
+
+    const lastCard = Math.max(nodeOf(layout, 3).y, nodeOf(layout, 4).y);
+    const top = lastCard + CARD_HEIGHT + MATCH_GAP_Y;
+    expect(layout.byes).toEqual([
+      expect.objectContaining({ x: columnX(1), y: top, team: "Nova" }),
+      expect.objectContaining({ x: columnX(1), y: top + BYE_HEIGHT, team: "Void" })
+    ]);
+    expect(layout.height).toBe(top + 2 * BYE_HEIGHT + PADDING_Y);
   });
 
   // The team path highlight follows a connector only once the source is played:

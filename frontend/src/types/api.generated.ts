@@ -25258,6 +25258,11 @@ export interface components {
         "tournament.StandingRead": {
             /** Buchholz */
             buchholz: number | null;
+            /**
+             * Bye Rounds
+             * @default []
+             */
+            bye_rounds: number[];
             /** Draw */
             draw: number;
             /**

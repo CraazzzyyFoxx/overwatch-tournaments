@@ -55,7 +55,7 @@ export default function TournamentOverviewPage({
     stage: data.stage,
     stageId: data.stageId,
     roundShapeByStage: data.roundShapeByStage,
-    liveTeamStreams: data.liveTeamStreams
+    liveTeamChannels: data.liveTeamChannels
   });
 
   const { tournament, variant, stage, presentation, primary } = data;
@@ -163,6 +163,7 @@ export default function TournamentOverviewPage({
         stage={stage}
         stageEncounters={data.stageEncounters}
         stageStandings={data.stageStandings}
+        standings={data.standings}
         miniBracket={miniBracket}
         ffaTable={data.hasFfaTable ? groupTable : null}
         presenter={presenter}

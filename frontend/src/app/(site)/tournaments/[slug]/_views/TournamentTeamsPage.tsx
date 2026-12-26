@@ -84,6 +84,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
 
   // A sort that cannot reorder anything is not offered.
   const hasPlacement = teams.some((team) => team.placement != null);
+  const hasDraws = [...(records?.values() ?? [])].some((record) => record.drawn > 0);
   const sortOptions = TEAMS_SORTS.filter(
     (sort) => (sort !== "placement" || hasPlacement) && (sort !== "group" || groups.length > 1)
   );
@@ -286,13 +287,18 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
             </div>
           ) : (
             <Card className="overflow-hidden">
-              <TeamListHead tournament={tournament} hasPlacement={hasPlacement} />
+              <TeamListHead
+                tournament={tournament}
+                hasPlacement={hasPlacement}
+                hasDraws={hasDraws}
+              />
               {visibleTeams.map((team) => (
                 <TeamListRow
                   key={team.id}
                   team={team}
                   tournament={tournament}
                   hasPlacement={hasPlacement}
+                  hasDraws={hasDraws}
                   slug={slug}
                   record={records?.get(team.id) ?? null}
                   needle={needle}

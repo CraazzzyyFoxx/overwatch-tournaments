@@ -77,6 +77,20 @@ vi.mock("@/services/registration-team.service", () => ({
   default: { listPublic: (...args: unknown[]) => listPublicTeams(...args) }
 }));
 
+// What the roster view reads once play has started.
+const getTeams = vi.fn();
+const getBoard = vi.fn();
+const getPlayerStats = vi.fn();
+vi.mock("@/services/team.service", () => ({
+  default: { getAll: (...args: unknown[]) => getTeams(...args) }
+}));
+vi.mock("@/services/draft.service", () => ({
+  default: { getTournamentBoard: (...args: unknown[]) => getBoard(...args) }
+}));
+vi.mock("@/services/tournament.service", () => ({
+  default: { getPlayerStats: (...args: unknown[]) => getPlayerStats(...args) }
+}));
+
 // Signed in, because an anonymous visitor has no registration to check in. The
 // real store, not a stubbed hook: a hydrating render reads its INITIAL
 // ("idle") state, exactly as the server did, and that is behaviour under test.
@@ -915,6 +929,131 @@ describe("editing your own registration", () => {
     // The response IS the updated row, so the card behind the dialog re-reads
     // it without a second round trip — here, as a reserve.
     expect(container.querySelector("[data-registration-reserve]")).not.toBeNull();
+  });
+});
+
+describe("once play has started", () => {
+  const rosterPlayer = (id: number, name: string) => ({
+    id,
+    user_id: id + 500,
+    name,
+    display: canonicalDisplay(name),
+    rank: 3000,
+    division: null,
+    role: { dimension: "player_role", role: "damage" },
+    is_substitution: false
+  });
+  // The places run against the names: sorting by either shows which one the table used.
+  const TEAMS = [
+    { id: 1, name: "Zeta", placement: 1, avg_sr: 3000, group: null, players: [rosterPlayer(11, "Zed#1")] },
+    { id: 2, name: "Alpha", placement: 2, avg_sr: 3400, group: null, players: [rosterPlayer(21, "Abe#1")] }
+  ];
+  const BOARD = {
+    session: { rounds: 1 },
+    current_pick: null,
+    teams: [
+      { id: 7, name: "Zeta", captain_user_id: 511, draft_position: 1, exported_team_id: 1 },
+      // A captain who never made it into the rosters.
+      { id: 8, name: "Gone", captain_user_id: 999, draft_position: 2, exported_team_id: null }
+    ],
+    players: [{ id: 71, user_id: 521, is_captain: false, display: canonicalDisplay("Abe#1"), effective_rank: 3000 }],
+    picks: [
+      { id: 1, overall_no: 1, round_no: 1, pick_in_round: 1, draft_team_id: 7, picked_player_id: 71, is_autopick: false }
+    ]
+  };
+  const STATS = {
+    total_players: 2,
+    players: [511, 521].map((id, index) => ({
+      player_id: id,
+      display: canonicalDisplay(`P${id}#1`),
+      maps: 3,
+      stats: { impact_rank: { value: index + 1.5, rank: index + 1 } }
+    }))
+  };
+
+  /** The sign-up is behind, as a stage cannot start before it closes. */
+  function playing(overrides: Partial<Tournament> = {}, intake: "solo" | "team" = "solo"): Tournament {
+    const base = makeTournament("registration", CLOSED_WINDOW);
+    return {
+      ...base,
+      teams_count: 2,
+      stages: [{ id: 1, name: "Groups", order: 0, status: "live" }] as unknown as Tournament["stages"],
+      flow_nodes: [
+        { ...base.flow_nodes![0]!, status: "closed", config: { intake } },
+        { id: 22, kind: "formation", name: "Teams", status: "completed", config: { mode: "draft" }, schedule: [], stage_id: null }
+      ] as Tournament["flow_nodes"],
+      ...overrides
+    };
+  }
+
+  const results = en.tournamentDetail.participants.results;
+  const headers = () => Array.from(container.querySelectorAll("th")).map((th) => th.textContent ?? "");
+  const signUps = () => container.querySelector('[data-testid="roster"]');
+
+  beforeEach(() => {
+    getTeams.mockResolvedValue({ results: TEAMS });
+    getBoard.mockResolvedValue(BOARD);
+    getPlayerStats.mockResolvedValue(STATS);
+  });
+
+  it("shows who plays for which team, and nothing that waits for the final places", async () => {
+    tournament = playing();
+    await mount();
+
+    expect(signUps()).toBeNull();
+    const text = container.textContent ?? "";
+    for (const shown of ["Zed", "Zeta", "Abe", "Alpha", "pick 1"]) expect(text).toContain(shown);
+    expect(headers().map((label) => label.trim())).toEqual([
+      results.draft,
+      en.tournamentDetail.stats.players.player,
+      results.rank,
+      results.team
+    ]);
+    for (const verdict of [results.strength, results.bestByRound, results.footnote, "1 played"]) {
+      expect(text).not.toContain(verdict);
+    }
+    expect(getPlayerStats).not.toHaveBeenCalled();
+  });
+
+  it("orders the teams by name, not by a place that still moves", async () => {
+    getBoard.mockResolvedValue(null);
+    tournament = playing();
+    await mount();
+
+    const rows = Array.from(container.querySelectorAll("tbody tr")).map((row) => row.textContent ?? "");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Alpha");
+    expect(rows[1]).toContain("Zeta");
+  });
+
+  it("keeps the places, the impact and the verdicts for the finished tournament", async () => {
+    tournament = playing({ status: "completed" });
+    await mount();
+
+    const text = container.textContent ?? "";
+    for (const verdict of [results.strength, results.bestByRound, results.footnote, results.vsPick, "1 played"]) {
+      expect(text).toContain(verdict);
+    }
+    expect(headers()[0]).toBe("#");
+  });
+
+  it.each([
+    ["no team exists yet", () => playing({ teams_count: 0 })],
+    ["whole teams signed up", () => playing({}, "team")],
+    [
+      "the next wave is checking in",
+      () => {
+        const base = playing();
+        const node = makeTournament("check_in", OPEN_WINDOW).flow_nodes![0]!;
+        return { ...base, flow_nodes: [...base.flow_nodes!, { ...node, id: 31 }] };
+      }
+    ]
+  ])("keeps the sign-up list when %s", async (_, make) => {
+    tournament = make();
+    await mount();
+
+    expect(signUps()).not.toBeNull();
+    expect(getTeams).not.toHaveBeenCalled();
   });
 });
 

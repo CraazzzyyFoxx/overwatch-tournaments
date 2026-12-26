@@ -3,6 +3,7 @@
 import { BracketView, type BracketSlotRef } from "@/components/bracket/BracketView";
 import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useIsMobile } from "@/hooks/useMobile";
+import type { ByesByRound } from "@/lib/tournament/byes";
 import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry } from "@/types/stream.types";
 import type { StageType } from "@/types/tournament.types";
@@ -12,6 +13,8 @@ import { MobileBracket } from "./MobileBracket";
 type ResponsiveBracketProps = {
   encounters: Encounter[];
   type: StageType;
+  /** Who sits each Swiss round out. */
+  byes?: ByesByRound;
   onEdit?: (encounter: Encounter) => void;
   onReport?: (encounter: Encounter) => void;
   canEdit?: (encounter: Encounter) => boolean;
@@ -40,12 +43,18 @@ export function ResponsiveBracket({ interactive = true, ...props }: Readonly<Res
   const isMobile = useIsMobile();
   const view: Omit<ResponsiveBracketProps, "interactive"> = interactive
     ? props
-    : { encounters: props.encounters, type: props.type, highlightMatchId: props.highlightMatchId };
+    : {
+        encounters: props.encounters,
+        type: props.type,
+        byes: props.byes,
+        highlightMatchId: props.highlightMatchId
+      };
   if (isMobile) {
     return (
       <MobileBracket
         encounters={view.encounters}
         type={view.type}
+        byes={view.byes}
         highlightMatchId={view.highlightMatchId}
         interactive={interactive}
         onEdit={view.onEdit}

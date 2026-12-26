@@ -8,7 +8,12 @@ import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import { withReturnTo } from "@/lib/auth/return-to";
 import type { BracketMatch } from "@/lib/bracket/view";
 import { duelSeats } from "@/lib/encounter/seats";
+import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+
+import { CARD_LINK_TARGET } from "./layout";
+
+const LINK_CLASS = cn(CARD_LINK_TARGET, "text-[color:var(--aqt-fg-muted)]");
 
 /**
  * Where a match card leads: the match, its rosters, its pre-game room. Handed to
@@ -26,7 +31,7 @@ export function MatchLinks({
   const t = useTranslations();
   return (
     <>
-      <Button asChild variant="ghost" size="icon-xs" className="text-[color:var(--aqt-fg-muted)]">
+      <Button asChild variant="ghost" size="icon-xs" className={LINK_CLASS}>
         <HoverPrefetchLink
           href={`/encounters/${encounter.id}`}
           aria-label={t("bracket.viewMatch")}
@@ -45,7 +50,7 @@ export function MatchLinks({
           duelSeats(encounter.teams)[1]?.name ?? t("common.tbd")
         ]}
       />
-      <Button asChild variant="ghost" size="icon-xs" className="text-[color:var(--aqt-fg-muted)]">
+      <Button asChild variant="ghost" size="icon-xs" className={LINK_CLASS}>
         <HoverPrefetchLink
           href={withReturnTo(`/tournaments/${encounter.tournament_id}/pregame/${encounter.id}`, returnTo)}
           aria-label={t("bracket.pregameRoom")}

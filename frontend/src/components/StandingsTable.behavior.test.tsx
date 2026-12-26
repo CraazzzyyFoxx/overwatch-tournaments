@@ -29,7 +29,7 @@ afterEach(() => {
   container.remove();
 });
 
-function renderTable(stageType: StageType, enabled: boolean, groups = true) {
+function renderTable(stageType: StageType, enabled: boolean, groups = true, byes: Record<number, number[]> = {}) {
   const stages = [
     { id: 1, stage_type: "swiss", scoring: {} },
     { id: 2, stage_type: stageType, scoring: {} }
@@ -46,6 +46,7 @@ function renderTable(stageType: StageType, enabled: boolean, groups = true) {
     win: 1,
     draw: 1,
     lose: 0,
+    bye_rounds: byes[position] ?? [],
     tiebreak_order: enabled ? ["points", "progressive_score"] : ["points"],
     tb_metrics: enabled ? { progressive_score: position === 1 ? 3.5 : 0 } : null,
     progressive_rounds: !enabled ? null : position === 1 ? { 10: 2.5, 2: 1, 1: 0 } : {}
@@ -69,6 +70,26 @@ function renderTable(stageType: StageType, enabled: boolean, groups = true) {
     rows: container.querySelectorAll("tbody tr")
   };
 }
+
+describe("the group table's first columns", () => {
+  it("puts the points it is sorted by right after the team", () => {
+    const { headers, rows } = renderTable("round_robin", false);
+    expect(headers.slice(0, 4)).toEqual(["#", en.standings.colTeam, en.standings.colPts, en.standings.colWDL]);
+    expect(Array.from(rows[0].children, (cell) => cell.textContent).slice(1, 4)).toEqual(["Team 1", "2.5", "1·1·0"]);
+  });
+
+  it("names the rounds a team sat out under that team only", () => {
+    const { rows } = renderTable("swiss", false, true, { 1: [1], 3: [1, 4] });
+    const notes = Array.from(rows, (row) => row.querySelector("[data-bye]")?.textContent ?? null);
+    // Rows 1 and 3 of the DOM are the cut lines.
+    expect(notes).toEqual(["bye in round 1", null, null, null, "byes in rounds 1, 4"]);
+  });
+
+  it("leaves the byes out of the overall table", () => {
+    renderTable("swiss", false, false, { 1: [1] });
+    expect(container.querySelector("[data-bye]")).toBeNull();
+  });
+});
 
 describe("team Swiss progress", () => {
   it("aligns tied rows and both cut lines and opens cumulative scores in round order", async () => {

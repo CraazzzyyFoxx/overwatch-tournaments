@@ -33,6 +33,7 @@ import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { cn } from "@/lib/utils";
 import type { DuelSlot } from "@/lib/encounter/seats";
+import type { ByesByRound } from "@/lib/tournament/byes";
 import type { StreamEntry } from "@/types/stream.types";
 import type { StageType } from "@/types/tournament.types";
 
@@ -59,6 +60,8 @@ export interface BracketSlotRef<M extends BracketMatch = BracketMatch> {
 export interface BracketViewProps<M extends BracketMatch> {
   encounters: M[];
   type: StageType;
+  /** Who sits each Swiss round out. */
+  byes?: ByesByRound;
   onEdit?: (encounter: M) => void;
   onReport?: (encounter: M) => void;
   canEdit?: (encounter: M) => boolean;
@@ -145,6 +148,7 @@ export const slotCollision: CollisionDetection = (args) =>
 export function BracketView<M extends BracketMatch>({
   encounters,
   type,
+  byes,
   onEdit,
   onReport,
   canEdit,
@@ -173,7 +177,10 @@ export function BracketView<M extends BracketMatch>({
   // The tree draws the upper bracket as its own labelled row of columns, so a
   // "UB " prefix on every header repeats what the picture already says.
   const roundLabel = useBracketRoundLabel({ bareUpper: true });
-  const layout = useMemo(() => buildLayout(encounters, type, roundLabel), [encounters, type, roundLabel]);
+  const layout = useMemo(
+    () => buildLayout(encounters, type, roundLabel, { byes }),
+    [encounters, type, roundLabel, byes]
+  );
 
   // Where the tree opens when nothing is deep-linked: the top-left corner of
   // the round in play. A finished round 1 is not what a viewer came for, and

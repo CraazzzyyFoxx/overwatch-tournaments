@@ -111,7 +111,13 @@ export function StreamRow({ entry, isSelected, onSelect, now }: Readonly<StreamR
             </span>
           ) : null}
           {uptime ? (
-            <span className="aqt-tnum shrink-0 text-label tabular-nums text-[color:var(--aqt-fg-faint)]">
+            <span
+              className={cn(
+                "aqt-tnum shrink-0 text-label tabular-nums",
+                // The faint tone falls under 4.5:1 on the selected row's teal wash.
+                isSelected ? "text-[color:var(--aqt-fg-dim)]" : "text-[color:var(--aqt-fg-faint)]"
+              )}
+            >
               <span className="sr-only">{t("stream.card.onAir", { duration: uptime })}</span>
               <span aria-hidden>{uptime}</span>
             </span>

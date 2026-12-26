@@ -27,19 +27,57 @@ interface MatchRowProps {
   showGame?: boolean;
 }
 
+/** The series as both widths tell it: whose side, against whom, how it ended and where it was played. */
+function useMatchFacts(enc: EncounterWithUserStats, selfUserId: number) {
+  const t = useTranslations();
+  const { opponent, userScore, oppScore, kind: scoreKind } = encounterPerspective(enc, selfUserId);
+  const stageName = enc.stage_item?.name ?? enc.stage?.name;
+  return {
+    opponent,
+    scoreKind,
+    resKind: scoreKind === "win" ? ("w" as const) : scoreKind === "loss" ? ("l" as const) : ("d" as const),
+    score: scoreKind ? `${userScore}–${oppScore}` : "—",
+    tournamentName: enc.tournament?.name ?? `#${enc.tournament_id}`,
+    stage: stageName ? groupDisplayName(stageName, t("common.group")) : null
+  };
+}
+
+/** The phone's row: the result first, the whole row one link to the series. */
+export const MatchListRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
+  const t = useTranslations();
+  const { opponent, scoreKind, resKind, score, tournamentName, stage } = useMatchFacts(enc, selfUserId);
+
+  return (
+    <li>
+      <HoverPrefetchLink
+        href={`/encounters/${enc.id}`}
+        className="grid grid-cols-[1.125rem_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-0.5 px-3.5 py-3 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--aqt-teal)]"
+      >
+        {scoreKind ? <ResTag kind={resKind} /> : null}
+        <span className="col-start-2 truncate text-ui font-medium">
+          {opponent ? t("users.matches.against", { opponent: opponent.name }) : enc.name}
+        </span>
+        <ScoreCell kind={scoreKind} value={score} />
+        <span className="col-span-2 col-start-2 flex min-w-0 items-center gap-1.5 text-caption text-[color:var(--aqt-fg-muted)]">
+          {showGame ? <GameIcon slug={enc.discipline} /> : null}
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {[tournamentName, stage].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+      </HoverPrefetchLink>
+    </li>
+  );
+};
+
 const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
   const router = useRouter();
   const t = useTranslations();
   const format = useFormatter();
-  const { opponent, userScore, oppScore, kind: scoreKind } = encounterPerspective(enc, selfUserId);
-  const resKind = scoreKind === "win" ? "w" : scoreKind === "loss" ? "l" : "d";
+  const { opponent, scoreKind, resKind, score, tournamentName, stage } = useMatchFacts(enc, selfUserId);
   const title = scoreKind ? `${t("common.vs")} ${opponent?.name ?? ""}` : enc.name;
-  const tournamentName = enc.tournament?.name ?? `#${enc.tournament_id}`;
   // `viewer.characters` is already the viewer's characters for each match (the module's eligibility rule is
   // applied server-side from native character facts).
   const heroList = uniqueViewerCharacters(enc);
-  const stageName = enc.stage_item?.name ?? enc.stage?.name;
-  const stage = stageName ? groupDisplayName(stageName, t("common.group")) : null;
 
   const observedMatches = (enc.matches ?? []).filter((m) => m.viewer != null);
 
@@ -73,7 +111,7 @@ const MatchRow = ({ enc, selfUserId, showGame = false }: MatchRowProps) => {
         </span>
       </TableCell>
       <TableCell className="px-3.5 py-3">
-        <ScoreCell kind={scoreKind} value={scoreKind ? `${userScore}–${oppScore}` : "—"} />
+        <ScoreCell kind={scoreKind} value={score} />
       </TableCell>
       <TableCell className="px-3.5 py-3">
         <CatalogEntityStrip entities={heroList} size="sm" limit={4} />

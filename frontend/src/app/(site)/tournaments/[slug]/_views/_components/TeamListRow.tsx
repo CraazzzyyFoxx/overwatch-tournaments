@@ -39,9 +39,9 @@ import { overviewVariant } from "../tournamentOverview.model";
  * can read in the source.
  */
 const ROW_COLUMNS = {
-  pr: "grid-cols-[2.25rem_minmax(0,1fr)_2.5rem_1rem] sm:grid-cols-[2.75rem_minmax(0,1fr)_5.5rem_3.5rem_1rem]",
+  pr: "grid-cols-[2.25rem_minmax(0,1fr)_3rem_1rem] sm:grid-cols-[2.75rem_minmax(0,1fr)_5.5rem_3.5rem_1rem]",
   p: "grid-cols-[2.25rem_minmax(0,1fr)_1rem] sm:grid-cols-[2.75rem_minmax(0,1fr)_5.5rem_1rem]",
-  r: "grid-cols-[minmax(0,1fr)_2.5rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_3.5rem_1rem]",
+  r: "grid-cols-[minmax(0,1fr)_3rem_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_3.5rem_1rem]",
   none: "grid-cols-[minmax(0,1fr)_1rem] sm:grid-cols-[minmax(0,1fr)_5.5rem_1rem]"
 } as const;
 const ROW_CLASS = "grid items-center gap-2.5 px-3.5 sm:gap-4 sm:px-4.5";
@@ -61,8 +61,9 @@ const columnsOf = (tournament: Tournament, hasPlacement: boolean) => {
 /** The list's one head: the columns are named here, not on every team. */
 export function TeamListHead({
   tournament,
-  hasPlacement
-}: Readonly<{ tournament: Tournament; hasPlacement: boolean }>) {
+  hasPlacement,
+  hasDraws
+}: Readonly<{ tournament: Tournament; hasPlacement: boolean; hasDraws: boolean }>) {
   const t = useTranslations();
   const { showsRecord, grid } = columnsOf(tournament, hasPlacement);
   return (
@@ -82,7 +83,9 @@ export function TeamListHead({
       <span>{t("standings.colTeam")}</span>
       <span className="text-right max-sm:hidden">{t("teams.roster.avgSr")}</span>
       {showsRecord ? (
-        <span className="text-right">{t("tournamentDetail.teams.record")}</span>
+        <span className="text-right">
+          {t(hasDraws ? "tournamentDetail.teams.recordWithDraws" : "tournamentDetail.teams.record")}
+        </span>
       ) : null}
       <span />
     </div>
@@ -101,6 +104,7 @@ export const TeamListRow = ({
   team,
   tournament,
   hasPlacement,
+  hasDraws,
   slug,
   record,
   needle,
@@ -114,6 +118,8 @@ export const TeamListRow = ({
   tournament: Tournament;
   /** Some listed team has a place, so the column is drawn. */
   hasPlacement: boolean;
+  /** Some team of the tournament drew a series, so every record names its draws. */
+  hasDraws: boolean;
   slug: string;
   record: TeamRecord | null | undefined;
   needle: string;
@@ -211,7 +217,11 @@ export const TeamListRow = ({
           </span>
           {showsRecord ? (
             <span className="aqt-tnum text-right text-body font-semibold">
-              {record ? `${record.won}–${record.lost}` : "—"}
+              {!record
+                ? "—"
+                : hasDraws
+                  ? `${record.won}–${record.drawn}–${record.lost}`
+                  : `${record.won}–${record.lost}`}
             </span>
           ) : null}
           <ChevronDown className={disclosureChevronClass} aria-hidden />
