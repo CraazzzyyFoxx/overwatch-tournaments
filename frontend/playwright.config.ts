@@ -16,7 +16,12 @@ export default defineConfig({
   fullyParallel: false,
   workers: process.env.E2E_WORKERS ? Number(process.env.E2E_WORKERS) : 2,
   retries: 0,
-  reporter: [["list"], ["html", { outputFolder: "./e2e/.report", open: "never" }]],
+  reporter: [
+    ["list"],
+    ["html", { outputFolder: "./e2e/.report", open: "never" }],
+    // The nightly workflow lists the failed tests from it.
+    ["json", { outputFile: "./e2e/.results/results.json" }],
+  ],
   use: {
     baseURL: BASE_URL,
     trace: "retain-on-failure",

@@ -18,6 +18,8 @@ PROD_COMPOSE = docker compose -f docker-compose.production.yml
 #   make e2e-up E2E_TREE=../owt-e2e-tree
 E2E_TREE ?= .
 E2E_COMPOSE = cd $(E2E_TREE) && docker compose -p owt-e2e -f docker-compose.yml -f docker-compose.e2e.yml
+# Empty in CI, which builds the images beforehand from the registry cache.
+E2E_BUILD ?= --build
 # nginx.conf is bind-mounted as a single file, so a new checkout swaps the inode
 # under the running container and nothing restarts it: the old config keeps
 # serving. Its hash is stamped on the nginx service as a label
@@ -135,7 +137,7 @@ dev-health:
 e2e-up:
 	$(E2E_COMPOSE) up -d --wait postgres
 	$(E2E_COMPOSE) run --rm --no-deps -v "$$(pwd)/backend/migrations:/app/migrations" app-svc alembic upgrade head
-	$(E2E_COMPOSE) up -d --build --wait
+	$(E2E_COMPOSE) up -d $(E2E_BUILD) --wait
 
 e2e-down:
 	$(E2E_COMPOSE) down --remove-orphans
