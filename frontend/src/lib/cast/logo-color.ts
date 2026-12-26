@@ -26,9 +26,11 @@ export function strongestColor(pixels: Uint8ClampedArray): string | null {
     hue.weight += weight;
     hue.count += 1;
   }
-  const large = hues.filter(({ count }) => count >= (pixels.length / 4) * MIN_SHARE);
-  if (large.length === 0) return null;
-  const best = large.reduce((most, hue) => (hue.weight > most.weight ? hue : most));
+  const best = hues
+    .filter(({ count }) => count >= (pixels.length / 4) * MIN_SHARE)
+    .sort((left, right) => right.weight - left.weight)
+    .at(0);
+  if (!best) return null;
   const channel = (sum: number) =>
     Math.round((sum / best.weight) * 255)
       .toString(16)

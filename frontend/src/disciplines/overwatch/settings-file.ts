@@ -10,7 +10,7 @@ const COPY_KEY = "owt-overwatch-settings";
 
 // ── the text ──────────────────────────────────────────────────────────────
 
-const LINE = /[^\r\n]*(?:\r\n|\r|\n)|[^\r\n]+$/g;
+const LINE = /[^\r\n]+(?:\r\n?|\n)?|\r\n?|\n/g;
 const SECTION = /^\[(.*)\]$/;
 /** Everything up to the value, the value, and whatever ends the line, also after an empty value. */
 const MARGIN = new RegExp(`^(\\s*${KEY}\\s*=[^\\S\\r\\n]*)(.*?)(\\s*)$`, "i");

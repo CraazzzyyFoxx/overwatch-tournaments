@@ -175,7 +175,7 @@ function createPainter(): Painter | null {
 let painter: Painter | null | undefined;
 let hasDrawn = false;
 
-const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16) / 255);
+const rgb = (hex: string) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16) / 255);
 
 /** The clock the pictures move by. It starts over once a day, before a float runs out of digits. */
 const seconds = () => (performance.now() / 1000) % 86_400;
