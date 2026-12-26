@@ -4,9 +4,6 @@ import { cn } from "@/lib/utils";
 import { TEAM_BADGE_ACCENTS, calculateTeamAverageFromPayload } from "@/components/balancer/balancer-page-helpers";
 import type { InternalBalanceTeam } from "@/types/balancer-admin.types";
 
-/** Share of the scale one badge takes, in %: a team closer to the last one than that goes a line lower. */
-const BADGE_SHARE = 7;
-
 /** Every team where its average puts it, from the weakest to the strongest. No badge covers another. */
 export function TeamDistribution({ teams }: Readonly<{ teams: InternalBalanceTeam[] }>) {
   const t = useTranslations("balancerTool.page.distribution");
@@ -19,14 +16,17 @@ export function TeamDistribution({ teams }: Readonly<{ teams: InternalBalanceTea
     .sort((a, b) => a.average - b.average);
   const min = ranked[0]?.average ?? 0;
   const max = ranked.at(-1)?.average ?? 0;
+  // Share of the scale one badge takes, in %: a team closer to the last one than that goes a line lower. The longest
+  // number has to fit it on a phone too, where the scale is 250px: an imported balance numbers its teams as it likes.
+  const share = 1 + 3 * Math.max(2, ...ranked.map(({ id }) => String(id).length));
 
   /** Where the last badge of each line ends. */
   const lines: number[] = [];
   const badges = ranked.map((team) => {
-    const left = max === min ? 0 : ((team.average - min) / (max - min)) * (100 - BADGE_SHARE);
+    const left = max === min ? 0 : ((team.average - min) / (max - min)) * (100 - share);
     const free = lines.findIndex((end) => end <= left);
     const line = free === -1 ? lines.length : free;
-    lines[line] = left + BADGE_SHARE;
+    lines[line] = left + share;
     return { ...team, left, line };
   });
 
@@ -43,7 +43,7 @@ export function TeamDistribution({ teams }: Readonly<{ teams: InternalBalanceTea
                 "absolute flex h-6 items-center justify-center rounded-md border text-label font-semibold tabular-nums",
                 accent
               )}
-              style={{ left: `${left}%`, top: `${line * 1.75}rem`, width: `${BADGE_SHARE}%` }}
+              style={{ left: `${left}%`, top: `${line * 1.75}rem`, width: `${share}%` }}
             >
               <span aria-hidden>{id}</span>
               <span className="sr-only">{label}</span>

@@ -154,8 +154,8 @@ describe("balancer page in Russian", () => {
     for (const figure of ["2200", "400", "(+2)"]) expect(stats(null)).toContain(figure);
   });
 
-  it("puts teams of near averages on separate lines, at any width of the chart", () => {
-    const html = inRussian(<TeamDistribution teams={[1000, 1000, 1008, 1080, 1100, 2000].map((rating, i) => team(i + 1, rating))} />);
+  it.each([1, 100])("puts teams of near averages on separate lines, at any width of the chart, numbered from %i", (first) => {
+    const html = inRussian(<TeamDistribution teams={[1000, 1000, 1008, 1080, 1100, 2000].map((rating, i) => team(first + i, rating))} />);
     // Places and widths are all shares of the chart: a badge of fixed pixels ran over its neighbour on a phone.
     const badges = [...html.matchAll(/left:([\d.]+)%;top:([\d.]+)(?:rem)?;width:([\d.]+)%/g)].map(([, left, top, width]) => ({
       from: Number(left),
@@ -166,6 +166,8 @@ describe("balancer page in Russian", () => {
     expect(badges).toHaveLength(6);
     for (const [i, a] of badges.entries()) {
       expect(a.to).toBeLessThanOrEqual(100);
+      // Its number fits it on a 320px phone: the scale is some 250px there, a digit 7px.
+      expect((a.to - a.from) * 2.5).toBeGreaterThan(String(first).length * 7);
       for (const b of badges.slice(i + 1)) if (a.top === b.top) expect(b.from).toBeGreaterThanOrEqual(a.to);
     }
     expect(html).not.toMatch(/min-w-/);

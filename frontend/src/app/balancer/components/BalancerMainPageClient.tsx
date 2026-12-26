@@ -151,7 +151,6 @@ export function BalancerMainPageClient() {
   const queryClient = useQueryClient();
   const sidebarRef = useRef<BalancingPoolSidebarHandle>(null);
   const isWideLayout = useIsWideBalancerLayout();
-  const { panelRef: poolPanelRef, saveWidth: savePoolWidth } = usePersistedPoolWidth(isWideLayout);
 
   const [selectedPreset, setSelectedPreset] = useState("DEFAULT");
   const [jobState, dispatchJob] = useBalancerJob();
@@ -210,6 +209,21 @@ export function BalancerMainPageClient() {
     enabled: tournamentId !== null && formationNodeId !== null,
     refetchOnWindowFocus: false
   });
+
+  // Not a part of the pool while a node has yet to answer: a balance would be run from that part.
+  const poolRegistrations = registrationsQuery.isComplete ? registrationsQuery.data : undefined;
+  // The registration nodes to read are known only with the tournament: the pool waits for both, and fails with either.
+  const isPoolLoading = tournamentQuery.isLoading || registrationsQuery.isLoading;
+  const failedPoolRead =
+    tournamentQuery.isError && !tournamentQuery.data
+      ? tournamentQuery
+      : registrationsQuery.isError && !poolRegistrations
+        ? registrationsQuery
+        : undefined;
+  const failedRead = failedPoolRead ?? (savedBalanceQuery.isError && !savedBalanceQuery.data ? savedBalanceQuery : undefined);
+  // Neither a pool nor teams to show: one failure across the page, not the same one in both panels.
+  const hasPoolPanel = !failedPoolRead || variants.length > 0;
+  const { panelRef: poolPanelRef, saveWidth: savePoolWidth } = usePersistedPoolWidth(isWideLayout && hasPoolPanel);
 
   const tournamentConfigQuery = useQuery({
     queryKey: balancerQueryKeys.tournamentConfig(tournamentId, formationNodeId),
@@ -312,11 +326,7 @@ export function BalancerMainPageClient() {
   }, [savedBalanceQuery.data]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // The registration nodes to read are known only with the tournament: the pool waits for both, and fails with either.
-  const isPoolLoading = tournamentQuery.isLoading || registrationsQuery.isLoading;
-  const failedPoolRead = [tournamentQuery, registrationsQuery].find((query) => query.isError && !query.data);
-  const failedRead = failedPoolRead ?? [savedBalanceQuery].find((query) => query.isError && !query.data);
-  const registrations = registrationsQuery.data ?? [];
+  const registrations = poolRegistrations ?? [];
   const {
     registrationsById,
     applications,
@@ -353,8 +363,8 @@ export function BalancerMainPageClient() {
   // Only once the pool has loaded: an empty pool would put every placed player "outside" it.
   const activeMismatch = useMemo(
     () =>
-      activeVariant && registrationsQuery.data ? poolMismatch(activeVariant.payload, readyPlayers, poolPlayers) : null,
-    [activeVariant, registrationsQuery.data, readyPlayers, poolPlayers]
+      activeVariant && poolRegistrations ? poolMismatch(activeVariant.payload, readyPlayers, poolPlayers) : null,
+    [activeVariant, poolRegistrations, readyPlayers, poolPlayers]
   );
   // The persisted balance is only "current" while the active variant is the saved
   // one and nobody has edited it since. Any editor change or a regenerated variant
@@ -364,8 +374,8 @@ export function BalancerMainPageClient() {
   const inspectedRegistration = selectedPlayerId !== null ? registrationsById.get(selectedPlayerId) : undefined;
   const inspectedState = enrichedPlayerValidationStates.find(({ player }) => player.id === selectedPlayerId);
   const poolUserIds = useMemo(
-    () => (registrationsQuery.data ?? []).flatMap((registration) => registration.user_id ?? []),
-    [registrationsQuery.data]
+    () => (poolRegistrations ?? []).flatMap((registration) => registration.user_id ?? []),
+    [poolRegistrations]
   );
   const quickEditRegistration = useMemo(
     () => (editingPlayerId !== null ? (registrationsById.get(editingPlayerId) ?? null) : null),
@@ -1065,7 +1075,7 @@ export function BalancerMainPageClient() {
 
       {/* Pool, teams and the open player's card, side by side: reading about a player covers neither list. */}
       <div className="flex min-h-0 w-full flex-1 gap-3" onPointerOver={handlePlayerHover}>
-        {isWideLayout ? (
+        {isWideLayout && hasPoolPanel ? (
           <ResizablePanelGroup orientation="horizontal" className="min-h-0 min-w-0 flex-1">
             {/* v4 reads a bare number as pixels. The pool is collapsed exactly when it sits at the rail
                 width, which `onResize` reports, and keeps its pixels when the player's card opens. */}
@@ -1092,7 +1102,7 @@ export function BalancerMainPageClient() {
           </ResizablePanelGroup>
         ) : (
           <div className="grid min-h-0 min-w-0 flex-1 gap-3">
-            {leftPanelElement}
+            {hasPoolPanel ? leftPanelElement : null}
             {balancerContentElement}
           </div>
         )}

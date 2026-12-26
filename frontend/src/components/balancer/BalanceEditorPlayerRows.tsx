@@ -181,9 +181,9 @@ function BalanceEditorPlayerTableRow({
           <span className="min-w-0 truncate font-medium text-[color:var(--aqt-fg)]" title={player.name}>
             {nameOf(player.name)}
           </span>
-          {/* Gives way first: the name is what a row is found by. */}
+          {/* Only what the name leaves: sharing the shortage, even 999 to 1, cuts the name by a hair and costs it three letters. */}
           {subRoleLabel ? (
-            <span className="min-w-0 shrink-[999] truncate text-label text-[color:var(--aqt-fg-dim)]" title={subRoleLabel}>
+            <span className="min-w-0 flex-1 truncate text-label text-[color:var(--aqt-fg-dim)]" title={subRoleLabel}>
               {subRoleLabel}
             </span>
           ) : null}

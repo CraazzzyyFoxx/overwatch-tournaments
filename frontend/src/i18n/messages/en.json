@@ -15912,7 +15912,7 @@
             "description": "Try another handle, role, or division."
           },
           "none": {
-            "title": "No registrations yet",
+            "title": "No approved registrations yet",
             "description": "Players appear here once you approve their registrations."
           },
           "all": {
