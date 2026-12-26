@@ -14,7 +14,7 @@ for (const { game, role, roleLabel } of [
     const ws = await createWorkspace(adminApi);
     await enableGames(adminApi, ws.id);
     const t = await createTournament(adminApi, ws.id, { discipline: game });
-    const version = await openRegistration(adminApi, t.id, { form: ROLES_FORM, autoApprove: true });
+    const { versionId: version } = await openRegistration(adminApi, t.id, { form: ROLES_FORM, autoApprove: true });
     const player = await makeUser(game);
     await player.api.post(`/api/v1/tournaments/${t.id}/registration`, { form_version_id: version, answers: { roles: [{ role, is_primary: true }] } }, 201);
 

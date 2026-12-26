@@ -1,6 +1,7 @@
 import { expect, test } from "../support/fixtures";
 import { listTeams } from "../support/flows";
 import { draftBoard, pickFirstSafe, seedDraft, type DraftSession, type PickOptions } from "../support/team-formation";
+import { freshSession } from "../support/workspace";
 
 // Live draft (schemasplit01 moved it into the `draft` schema): seed → start →
 // captain picks with the server clock and admin controls → export into
@@ -36,10 +37,9 @@ test("captains draft in snake order; admin extend/autopick/pause/resume/rollback
   expect(board.picks[0]).toMatchObject({ status: "completed", picked_player_id: first.player_id, picked_by_user_id: expect.any(Number), is_autopick: false });
   expect(board.current_pick).toMatchObject({ overall_no: 2, draft_team_id: team2 });
 
-  // Captain-private reads: own fit/queue yes, the other team's no; suggestions/journal are staff reads.
+  // Captain-private reads: own fit/queue yes, the other team's queue no; the journal is a staff read.
   const fit = await c2.api.get<{ scores: { player_id: number }[] }>(`/api/v1/balancer/draft/sessions/${sid}/teams/${team2}/fit`);
   expect(fit.scores.length).toBeGreaterThan(0);
-  expect((await c2.api.raw("GET", `/api/v1/balancer/draft/sessions/${sid}/teams/${team1}/fit`)).status()).toBe(403);
   const queueHead = available().at(-1)!;
   await c2.api.put(`/api/v1/balancer/draft/sessions/${sid}/teams/${team2}/queue`, { player_ids: [queueHead] });
   expect(await c2.api.get(`/api/v1/balancer/draft/sessions/${sid}/teams/${team2}/queue`)).toMatchObject({
@@ -138,6 +138,18 @@ test("the server clock autopicks an expired pick", async ({ adminApi, anonApi, m
   await adminApi.post(`${d.lifecycle}/cancel`);
 });
 
+test("a captain reads neither the other team's fit nor the organizer's suggestions", async ({ adminApi, anonApi, makeUser }) => {
+  const d = await seedDraft(adminApi, makeUser, { start: true });
+  const sid = d.session.id;
+  const [team1] = (await draftBoard(anonApi, sid)).teams;
+  const captain2 = await freshSession(d.captains[1]);
+  for (const url of [`/api/v1/balancer/draft/sessions/${sid}/teams/${team1.id}/fit`, `/api/v1/balancer/draft/sessions/${sid}/suggestions`]) {
+    const res = await captain2.raw("GET", url);
+    expect.soft(res.status(), `GET ${url} ${(await res.text()).slice(0, 300)}`).toBe(403);
+  }
+  await captain2.dispose();
+});
+
 test("session lifecycle guards: one active draft, delete needs a stopped draft, seed needs captains, preview writes nothing", async ({
   adminApi,
   anonApi,
@@ -148,7 +160,7 @@ test("session lifecycle guards: one active draft, delete needs a stopped draft, 
   const captainRegs = (await draftBoard(anonApi, d.session.id)).players
     .filter((p) => p.is_captain)
     .map((p) => ({ registration_id: p.registration_id }));
-  expect((await adminApi.raw("POST", sessions, { body: { pool_source: "manual" } })).status(), "a second active draft").toBe(409);
+  expect((await adminApi.raw("POST", sessions, { body: { pool_source: "manual", formation_node_id: d.formationNodeId } })).status(), "a second active draft").toBe(409);
 
   expect((await adminApi.post<DraftSession>(`${d.lifecycle}/start`)).status).toBe("live");
   expect((await adminApi.raw("DELETE", d.base)).status(), "delete while live").toBe(409);
@@ -159,7 +171,7 @@ test("session lifecycle guards: one active draft, delete needs a stopped draft, 
   expect((await adminApi.post<DraftSession>(`${d.lifecycle}/cancel`)).status).toBe("cancelled");
   await adminApi.delete(d.base, 204);
 
-  const fresh = await adminApi.post<DraftSession>(sessions, { pool_source: "manual" });
+  const fresh = await adminApi.post<DraftSession>(sessions, { pool_source: "manual", formation_node_id: d.formationNodeId });
   const base = `${sessions}/${fresh.id}`;
   expect((await adminApi.raw("POST", `${base}/seed`, { body: { pool_captains: [] } })).status()).toBe(422);
   expect((await adminApi.raw("POST", `/api/v1/balancer/draft/sessions/${fresh.id}/start`)).status(), "start from setup").toBe(400);

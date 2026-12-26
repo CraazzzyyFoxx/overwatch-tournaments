@@ -207,7 +207,7 @@ for (const [table, routes] of Map.groupBy(ROUTES, (r) => r.table)) {
       test(probe.title, async ({ adminApi, anonApi }) => {
         test.fixme(
           table === "discord.Routes" && probe.caller !== "anonymous",
-          "discord-service is not part of the e2e stack: its RPC queue has no consumer, so every authenticated call 504s after 120 s"
+          "discord-service is not part of the e2e stack: its RPC queue has no consumer, so every authenticated call answers 503"
         );
         const outsiderApi = await Api.create(outsider.accessToken);
         const api = { anonymous: anonApi, outsider: outsiderApi, admin: adminApi }[probe.caller];

@@ -21,6 +21,8 @@ const IGNORED_CONSOLE = [
   /Failed to load resource: .*401.* @ \S*\/(api\/v1\/auth\/me|auth\/refresh)(\?|$)/,
   // AchievementArt tries `/achievements/<slug>.webp` and falls back to a monogram by design.
   /Failed to load resource: .*400.* @ \S*\/_next\/image\?url=%2Fachievements%2F/,
+  // discord-service is not part of the stack, so the community's Discord server cannot be read.
+  /Failed to load resource: .*503.* @ \S*\/api\/v1\/workspaces\/\d+\/discord\/guild/,
 ];
 
 type Fixtures = {
@@ -104,7 +106,7 @@ function watchErrors(page: Page, sink: string[]) {
     const text = msg.text();
     const where = `${text} @ ${msg.location().url ?? ""}`;
     if (IGNORED_CONSOLE.some((re) => re.test(where))) return;
-    sink.push(`console ${page.url()}: ${text.slice(0, 500)}`);
+    sink.push(`console ${page.url()}: ${where.slice(0, 500)}`);
   });
 }
 

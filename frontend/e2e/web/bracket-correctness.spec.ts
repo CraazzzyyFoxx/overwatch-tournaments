@@ -45,7 +45,7 @@ async function expectTable(table: Locator, rows: TableStanding[], names: Map<num
   const rank = (row: TableStanding) => (opts.groups ? row.position : row.overall_position);
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b));
   // Cut lines ("top 2 advance") are rows of a single cell.
-  const trs = table.locator("tbody tr").filter({ hasNot: table.page().locator("td.st-cut") });
+  const trs = table.locator("tbody tr").filter({ hasNot: table.page().locator("td[data-cut]") });
   await expect(trs).toHaveCount(rows.length);
   for (const [i, row] of sorted.entries()) {
     const cells = trs.nth(i).locator("td");

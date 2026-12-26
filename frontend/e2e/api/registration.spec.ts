@@ -13,6 +13,7 @@ import {
   type PublicForm,
 } from "../support/registration";
 import { configureNode, createTournament, createWorkspace, flowNodes, nodeOf, transitionNode, uniq } from "../support/seed";
+import { freshSession } from "../support/workspace";
 
 // Individual registration after schemasplit01 moved it into the `registration`
 // schema: organizer form + templates + status catalog, the player's own
@@ -391,12 +392,15 @@ test.describe("organizer: review queue", () => {
     const [other, player] = [await makeUser("nr"), await makeUser("nr")];
     await other.api.post(pub(t.id), { form_version_id: version, answers: fullAnswers(other.username, { staff_note: "secret" }) }, 201);
     await player.api.post(pub(t.id), { form_version_id: version, answers: fullAnswers(player.username) }, 201);
+    // The sign-up made them a member; a session opened after it carries the `player` role's grants for certain.
+    const member = await freshSession(player);
     for (const url of [adminRegs(t.id), adminForm(t.id)]) {
-      const res = await player.api.raw("GET", url);
+      const res = await member.raw("GET", url);
       const body = await res.text();
       expect.soft(body, `GET ${url}: another player's organizers-only answer`).not.toContain("secret");
       expect.soft(res.status(), `GET ${url}`).toBe(403);
     }
+    await member.dispose();
   });
 
   test("rank autofill preview/apply keeps organizer ranks; rank history reads past registrations of one game", async ({ adminApi, makeUser }) => {
