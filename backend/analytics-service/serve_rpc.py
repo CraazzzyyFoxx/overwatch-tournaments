@@ -13,6 +13,7 @@ from faststream import FastStream
 
 from shared.messaging.outbox import drain_outbox
 from shared.observability import (
+    Readiness,
     make_rabbit_broker,
     setup_logging,
     setup_sentry,
@@ -37,6 +38,8 @@ broker = make_rabbit_broker(
     config.settings.rabbitmq_url, logger=logger, prefetch_count=config.settings.rpc_prefetch_count
 )
 app = FastStream(broker)
+# ``GET /health`` on the metrics port: unready until the consumers run, again once shutdown begins.
+readiness = Readiness(broker)
 
 # Separate process from the heavy worker, so it configures the realtime rail
 # independently -- job-control mutations stage events on their own sessions.
@@ -89,12 +92,18 @@ async def start_worker() -> None:
         release=config.settings.sentry_release,
         engine=db.async_engine,
     )
-    if config.settings.worker_metrics_port is not None:
-        start_worker_metrics_server(config.settings.worker_metrics_port)
+    readiness.bind()
+    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
     _outbox_drain.start(drain_outbox, seconds=1, args=(db.async_session_maker, broker))
     logger.info("Analytics RPC service (analytics-svc) started")
 
 
+@app.after_startup
+async def serve_worker() -> None:
+    readiness.serving(True)
+
+
 @app.on_shutdown
 async def stop_worker() -> None:
+    readiness.serving(False)
     _outbox_drain.shutdown()

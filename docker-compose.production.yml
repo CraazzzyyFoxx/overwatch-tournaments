@@ -580,7 +580,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9109/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -629,7 +629,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9100/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -684,7 +684,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9106/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -733,7 +733,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9108/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -785,7 +785,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9111/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -926,7 +926,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9107/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -978,7 +978,7 @@ services:
     networks:
       - app-network
     healthcheck:
-      test: ["CMD", "python", "-c", "import sys; sys.exit(0)"]
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:9112/health', timeout=5)"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -1053,7 +1053,7 @@ services:
     stop_grace_period: 40s
 
   nginx:
-    image: nginx:1.31-alpine
+    image: dockerhub.timeweb.cloud/library/nginx:1.31.11-alpine
     logging: *log-rotate
     deploy:
       resources:
@@ -1086,6 +1086,9 @@ services:
       # A directory mount, unlike nginx.conf: files created or replaced on the
       # host are visible at once, which is what `make maint-on|eta|off` rely on.
       - ./nginx/maintenance:/etc/nginx/maintenance:ro
+      # Which copies of the gateway and the frontend take traffic while a release
+      # rolls (ops/deploy/rollout.sh); empty otherwise.
+      - ./nginx/live:/etc/nginx/live:ro
       # Structured JSON access log + error log, tailed by Promtail into Loki
       # (promtail mounts ./logs as /var/log/app). Mounting over /var/log/nginx
       # replaces the image's stdout symlinks with real files, so `docker logs

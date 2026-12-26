@@ -609,6 +609,14 @@ func run() error {
 		WriteTimeout:      cfg.WriteTimeout,
 	}
 
+	// Docker's DNS lists this copy from its first moment, and server-side rendering calls `gateway` directly. A refused
+	// connection sends that caller on to the copy still serving, a 503 does not, so the port opens once RPC is
+	// connected. Bounded, but longer than ops/deploy/rollout.sh waits for a copy: without a broker /health has to answer
+	// in the end.
+	for deadline := time.Now().Add(200 * time.Second); !rpcClient.Ready() && time.Now().Before(deadline) && rootCtx.Err() == nil; {
+		time.Sleep(50 * time.Millisecond)
+	}
+
 	serveErr := make(chan error, 1)
 	go func() {
 		logger.Info("gateway listening", "port", cfg.Port)

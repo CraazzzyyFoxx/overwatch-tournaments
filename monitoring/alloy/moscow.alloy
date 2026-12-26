@@ -126,9 +126,11 @@ discovery.relabel "replicas" {
 		target_label  = "job"
 	}
 
+	// "/owt-stats-svc-1" -> "stats-svc-1". Not compose's container number: it grows with every rolling release
+	// (ops/deploy/rollout.sh), which then renames the copies back to 1..N.
 	rule {
-		source_labels = ["__meta_docker_container_label_com_docker_compose_service", "__meta_docker_container_label_com_docker_compose_container_number"]
-		separator     = "-"
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/[^-]+-(.+)"
 		target_label  = "instance"
 	}
 

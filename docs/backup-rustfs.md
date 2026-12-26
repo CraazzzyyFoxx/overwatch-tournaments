@@ -1,21 +1,31 @@
 # Backups: Postgres dumps to S3
 
-`ops/backup/backup.sh` dumps every database to an S3 bucket through rclone. It is meant to
-run once a day from cron on the production host, for example:
+`ops/backup/backup.sh` dumps every database to an S3 bucket through rclone, from cron on the production
+host:
 
 ```
-30 4 * * * <path>/ops/backup/backup.sh >> /var/log/pg-backup.log 2>&1
+30 4 * * *         <path>/backup.sh        >> /var/log/pg-backup.log 2>&1
+30 0-3,5-23 * * *  <path>/backup.sh hourly >> /var/log/pg-backup.log 2>&1
 ```
 
-Not PITR. Granularity is one day. Durability is whatever the bucket provides; the job does
-not replicate to a second site.
+| Run | Prefix | Kept |
+|---|---|---|
+| daily | `pg/` | 30 days in the bucket, 90 in the [second copy](#second-copy) |
+| hourly | `pg-hourly/` | 3 days |
+
+Not PITR: up to an hour of changes is lost. The hourly dump leaves out the rows of `stats.fact`, which is
+frozen and most of the database; the daily one has them.
+
+`pg_dump` holds a lock on every table until it ends. An `ALTER TABLE` would wait behind it and every read
+behind the `ALTER`, so a run and a release's migration take turns on `/run/lock/owt-db.lock`
+(`ops/deploy/remote-deploy.sh`, `make prod-migrate`).
 
 ---
 
 ## Layout
 
 ```
-s3://$BUCKET/pg/<host>/<YYYY-MM-DD>/
+s3://$BUCKET/<prefix>/<host>/<YYYY-MM-DD>/
   globals-<stamp>.sql.gz
   <db>-<stamp>.dump
 ```
@@ -24,8 +34,27 @@ s3://$BUCKET/pg/<host>/<YYYY-MM-DD>/
 (`pg_dump -Fc -Z6 --statistics`). Cluster roles go in `globals-*.sql.gz`. The planner statistics are in the dump because
 `pg_restore` refreshes the materialized views before anything is analyzed; without them that step alone takes minutes.
 
-Each dump is checked with `pg_restore -l` from the image the database container runs before upload. Objects older than 30 days
-under `pg/<host>/` are deleted (`rclone delete --min-age 30d`).
+Each dump is checked with `pg_restore -l` from the image the database container runs before upload. Older objects
+under `<prefix>/<host>/` are deleted (`rclone delete --min-age`).
+
+---
+
+## Second copy
+
+Everything above lives at one provider, next to the server. Once a day the monitoring host pulls the daily dumps and
+the uploaded files (avatars, covers, match logs) with `ops/backup/mirror.sh`; it copies and never deletes what
+disappears from the bucket.
+
+The monitoring host has no S3 key: whoever breaks into it must not be able to empty the bucket too. It has an ssh key
+that production accepts for one command, `ops/backup/serve-mirror.sh`, a read-only sftp server over the buckets.
+
+Set up, on the monitoring host: an ssh key, `known_hosts` with **all** host keys of production, `mirror.env` (keys in
+the head of `mirror.sh`), the crontab line. On production: `serve-mirror.sh` in `/root/pg-backup/` and in
+`/root/.ssh/authorized_keys`
+
+```
+restrict,command="/root/pg-backup/serve-mirror.sh" ssh-ed25519 <key> owt-mirror
+```
 
 ---
 
@@ -51,8 +80,9 @@ tail -n 50 /var/log/pg-backup.log
 ```
 
 Prometheus (`monitoring/prometheus/rules/backup.yml`) watches
-`owt_backup_last_success_timestamp_seconds` written by the script into
-`/var/lib/node_exporter/textfile/owt_backup.prom`.
+`owt_backup_last_success_timestamp_seconds` and `owt_backup_hourly_last_success_timestamp_seconds`, written by the
+script into `/var/lib/node_exporter/textfile/`, and `owt_backup_mirror_last_success_timestamp_seconds`, which
+`mirror.sh` pushes.
 
 ---
 
@@ -62,7 +92,7 @@ Prometheus (`monitoring/prometheus/rules/backup.yml`) watches
 set -a; . ops/backup/s3.env; set +a
 mkdir -p /srv/restore
 docker run --rm --env-file ops/backup/s3.env -v /srv/restore:/data rclone/rclone \
-  copy "tw:$BUCKET/pg/<host>/<YYYY-MM-DD>/" /data
+  copy "tw:$BUCKET/<prefix>/<host>/<YYYY-MM-DD>/" /data --include "*-<stamp>.*"
 
 gunzip -c /srv/restore/globals-*.sql.gz | docker exec -i <container> psql -U <superuser> -d postgres
 docker exec <container> psql -U <superuser> -d postgres -c 'CREATE DATABASE <db>_restore'
@@ -103,7 +133,8 @@ Stop on any `MergeError` or deferred-constraint `IntegrityError` and record the 
 
 | Symptom | Where |
 |---|---|
-| `BackupMissing` | cron / `/var/log/pg-backup.log` |
+| `BackupMissing`, `BackupHourlyMissing` | cron / `/var/log/pg-backup.log`; `flock` gave up after 30 minutes: a hung run or migration holds the lock |
+| `BackupMirrorMissing` | the monitoring host's cron and `mirror.sh` log; production's `authorized_keys` |
 | `BackupRunFailed` | same log; rclone credentials / Postgres container down |
 | `pg_restore -l` failed | truncated dump (disk, interrupted `docker exec`) |
 | `BackupDumpSuspiciouslySmall` | wrong database or empty dump |

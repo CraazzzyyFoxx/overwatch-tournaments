@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 backend_root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(backend_root))
 
 import pytest  # noqa: E402
+from faststream.rabbit import RabbitBroker  # noqa: E402
 from loguru import logger  # noqa: E402
 
 from shared.observability import make_rabbit_broker  # noqa: E402
@@ -18,6 +21,26 @@ from shared.rpc.deadline import DeadlineDropMiddleware  # noqa: E402
 def test_deadline_middleware_always_installed() -> None:
     broker = make_rabbit_broker("amqp://guest:guest@localhost:5672", logger=logger)
     assert DeadlineDropMiddleware in list(broker.config.broker_middlewares)
+
+
+def test_stop_cancels_the_consumers_before_it_waits_for_running_handlers(monkeypatch: pytest.MonkeyPatch) -> None:
+    order: list[str] = []
+
+    class Queue:
+        channel = SimpleNamespace(is_closed=False)
+
+        async def cancel(self, tag: str) -> None:
+            order.append(f"cancel {tag}")
+
+    async def wait_for_handlers(self: RabbitBroker, *_: object) -> None:
+        order.append("wait")
+
+    broker = make_rabbit_broker("amqp://guest:guest@localhost:5672", logger=logger)
+    subscribers = [SimpleNamespace(_queue_obj=Queue(), _consumer_tag=tag) for tag in ("a", "b")]
+    monkeypatch.setattr(type(broker), "subscribers", property(lambda _: subscribers))
+    monkeypatch.setattr(RabbitBroker, "stop", wait_for_handlers)
+    asyncio.run(broker.stop())
+    assert order == ["cancel a", "cancel b", "wait"]
 
 
 def test_extra_middlewares_are_kept() -> None:
@@ -41,7 +64,7 @@ def test_prefetch_passes_default_channel(monkeypatch: pytest.MonkeyPatch) -> Non
     import shared.observability.broker as broker_mod
     import shared.rpc.deadline as deadline_mod
 
-    monkeypatch.setattr(broker_mod, "RabbitBroker", FakeBroker)
+    monkeypatch.setattr(broker_mod, "_DrainingBroker", FakeBroker)
     # prefetch_count also sizes the process-wide RPC permits; keep that global out of other tests.
     monkeypatch.setattr(deadline_mod, "_permits", None)
     broker_mod.make_rabbit_broker("amqp://x", logger=logger, prefetch_count=16)
@@ -57,7 +80,7 @@ def test_no_prefetch_means_no_default_channel(monkeypatch: pytest.MonkeyPatch) -
 
     import shared.observability.broker as broker_mod
 
-    monkeypatch.setattr(broker_mod, "RabbitBroker", FakeBroker)
+    monkeypatch.setattr(broker_mod, "_DrainingBroker", FakeBroker)
     broker_mod.make_rabbit_broker("amqp://x", logger=logger)
     assert "default_channel" not in captured
 

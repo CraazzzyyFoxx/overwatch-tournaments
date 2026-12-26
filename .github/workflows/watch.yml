@@ -1,0 +1,67 @@
+name: Watch production
+
+# The only check that does not run on our own hosts. Every alert rule is evaluated on the monitoring host at home, so
+# nothing tells when that host is down, nor when production goes down meanwhile (monitoring/README.md).
+#
+# The memory between runs is an open issue labelled `watch`: opened when a target stops answering (GitHub mails it),
+# closed when it answers again. Both messages also go to Discord once the secret DISCORD_ALERT_WEBHOOK exists.
+# GitHub starts scheduled runs from the default branch only, and often late.
+on:
+  schedule:
+    - cron: "3/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: watch-production
+
+jobs:
+  probe:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 9
+    steps:
+      - name: Open the site and the monitoring host
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tell() {
+            [ -z "$WEBHOOK" ] || jq -n --arg content "$1" '{$content}' |
+              curl --silent --show-error --fail --max-time 20 -H 'Content-Type: application/json' -d @- "$WEBHOOK"
+          }
+          # watch <title> <what it means> [curl options] <url>...
+          watch() {
+            local title=$1 meaning=$2 answers='' issue status=0
+            shift 2
+            for _ in 1 2 3 4; do
+              curl --silent --show-error --max-time 20 "$@" > /dev/null && answers=yes && break
+              sleep 25
+            done
+            issue=$(gh issue list --label watch --state open --json number,title \
+              --jq ".[] | select(.title == \"$title\") | .number") || status=1
+            echo "$title: ${answers:-no} (open issue: ${issue:-none})"
+            if [ -z "$answers" ] && [ -z "$issue" ]; then
+              gh label create watch --color B60205 --description "Opened and closed by the Watch production workflow" --force
+              gh issue create --label watch --title "$title" \
+                --body "@$GITHUB_REPOSITORY_OWNER four attempts in two minutes failed. $meaning [Run]($RUN_URL)" || status=1
+              tell "🔴 **$title.** $meaning" || status=1
+            elif [ -n "$answers" ] && [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "It answers again. [Run]($RUN_URL)" || status=1
+              tell "🟢 **$title:** it answers again." || status=1
+            fi
+            return $status
+          }
+
+          # `||`: trouble with one target, or with Discord, must not skip the other; the run still fails, which GitHub
+          # mails. A page (the frontend) and a public read (gateway, RabbitMQ, a worker, the database).
+          failed=0
+          watch "The site does not answer" "Visitors cannot open it." --fail --fail-early \
+            https://owt.craazzzyyfoxx.me/privacy https://owt.craazzzyyfoxx.me/api/v1/workspaces || failed=1
+          # Any HTTP answer will do: the address only lets production in.
+          watch "The monitoring host does not answer" "No other alert works until it is back." \
+            https://ingest.owt.craazzzyyfoxx.me/ || failed=1
+          exit $failed

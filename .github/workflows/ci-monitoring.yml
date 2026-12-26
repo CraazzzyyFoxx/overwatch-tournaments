@@ -1,0 +1,40 @@
+name: CI Monitoring
+
+# A rule file Prometheus cannot read stops every alert, and ops/monitoring/sync.sh on the monitoring host then refuses
+# the whole release's rules with nobody to tell. The agent's config restarts Alloy on production the same way.
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - "monitoring/**"
+      - "docker-compose.monitoring.yml"
+      - "docker-compose.production.yml"
+      - ".github/workflows/ci-monitoring.yml"
+  pull_request:
+    types:
+      - opened
+      - synchronize
+    paths:
+      - "monitoring/**"
+      - "docker-compose.monitoring.yml"
+      - "docker-compose.production.yml"
+      - ".github/workflows/ci-monitoring.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  configs:
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Prometheus reads its config and rules
+        run: >-
+          docker compose -f docker-compose.monitoring.yml run --rm --no-deps -T --entrypoint promtool
+          prometheus check config /etc/prometheus/prometheus.home.yml
+      - name: Alloy reads the production agent's config
+        run: |
+          image=$(sed -n 's/^ *image: *\(.*grafana\/alloy:.*\)$/\1/p' docker-compose.production.yml)
+          docker run --rm -v "$PWD/monitoring/alloy:/etc/alloy:ro" "$image" validate /etc/alloy/moscow.alloy

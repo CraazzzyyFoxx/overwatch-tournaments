@@ -246,9 +246,8 @@ faststream run serve:app
 ```
 
 Under Compose, dev adds `--reload --reload-dir /app/stream-service --reload-dir /app/shared`;
-production runs the bare command with a no-op `python -c "import sys; sys.exit(0)"`
-healthcheck, since there is no port to probe. No profile — the service is in the default
-set.
+production runs the bare command with a healthcheck on `GET :9111/health` (broker connection and
+consumers). No profile — the service is in the default set.
 
 ## Operational notes
 

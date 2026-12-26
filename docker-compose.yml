@@ -719,7 +719,7 @@ services:
   nginx:
     # Pinned to the same tag as production: nginx.conf is shared between the two,
     # so a version skew here means dev validates a config prod does not run.
-    image: nginx:1.31-alpine
+    image: nginx:1.31.11-alpine
     ports:
       - "${APP_PORT:-80}:80"
     volumes:
