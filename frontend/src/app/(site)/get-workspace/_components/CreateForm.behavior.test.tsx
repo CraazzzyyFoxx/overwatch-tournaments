@@ -17,7 +17,8 @@ const push = vi.fn();
 let auth: { user: { id: number } | undefined };
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
-vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => auth }));
+const refetchProfile = vi.fn();
+vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => ({ ...auth, refetch: refetchProfile }) }));
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ isDenied: () => false }) }));
 vi.mock("@/stores/auth-modal.store", () => ({
   useAuthModalStore: (select: (state: { open: typeof openAuthModal }) => unknown) =>
@@ -103,6 +104,8 @@ describe("the organizer page's create form", () => {
     await submit();
     expect(create).toHaveBeenCalledWith({ name: "Funny Cup", slug: "funny-cup" });
     expect(push).toHaveBeenCalledWith("/admin/workspaces/new?id=42&step=profile");
+    // Without the new community's rights the next screens offer its owner nothing to do.
+    expect(refetchProfile).toHaveBeenCalled();
 
     leave();
     load();
