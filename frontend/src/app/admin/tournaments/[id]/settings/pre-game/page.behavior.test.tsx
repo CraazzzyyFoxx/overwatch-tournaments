@@ -512,6 +512,22 @@ describe("Maps and bans", () => {
     expect(document.querySelectorAll('[id^="round-10:"]')).toHaveLength(rounds);
   });
 
+  it.each([
+    { what: "the longer run of a group added since", groups: [4, 6], rounds: 5 },
+    { what: "nothing for teams a group got since", groups: [6], rounds: 3 }
+  ])("adds $what to the generated rounds of a round robin", async ({ groups, rounds }) => {
+    const items = groups.map((teams, index) => ({
+      id: index + 1,
+      inputs: Array.from({ length: teams }, (_, team) => ({ team_id: team + 1 }))
+    }));
+    getStages.mockResolvedValue([{ ...PLAYOFFS, stage_type: "round_robin", items }]);
+    getEncounters.mockResolvedValue({
+      results: [1, 2, 3].map((round) => ({ stage_id: 10, stage_item_id: 1, round, best_of: 3 }))
+    });
+    await open(document_([SAVED[0]]));
+    expect(document.querySelectorAll('[id^="round-10:"]')).toHaveLength(rounds);
+  });
+
   it("keeps the edits and says why when somebody else saved first", async () => {
     saveRules.mockRejectedValue(new ApiError(409, [{ msg: "changed", code: "pick_ban_rules_changed" }]));
     await open(document_(SAVED));

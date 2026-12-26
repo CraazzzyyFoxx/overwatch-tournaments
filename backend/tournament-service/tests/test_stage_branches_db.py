@@ -221,42 +221,70 @@ class StageBranchesTests(FlowCase):
         swiss_id, _ = await self.stage(SWISS, max_rounds=3)
         self.assertEqual((True, [(swiss_id, 3, 0)]), await self._pregame())
 
-    async def test_the_checklist_asks_for_the_maps_of_every_group_until_its_last_round(self) -> None:
+    async def _group(self, stage_id: int, name: str, teams: str = "") -> int:
+        async with self.Session() as s:
+            group = await stage_service.create_stage_item(s, stage_id, schemas.StageItemCreate(name=name, type=GROUP))
+            await self._seed(s, group.id, teams)
+            return group.id
+
+    async def _play(self, group: int, round_: int) -> None:
+        """The group is done with everything up to this round."""
         position, encounter = models.BracketEncounter, models.Encounter
+        async with self.Session() as s:
+            matches = sa.select(position.encounter_id).where(position.stage_item_id == group)
+            await s.execute(
+                sa.update(encounter)
+                .where(encounter.id.in_(matches))
+                .values(
+                    status=enums.EncounterStatus.COMPLETED,
+                    result_status=enums.EncounterResultStatus.CONFIRMED,
+                    result_source=enums.EncounterResultSource.ADMIN,
+                )
+            )
+            await s.execute(sa.update(position).where(position.stage_item_id == group).values(round=round_))
+            await s.commit()
+
+    async def test_the_checklist_asks_for_the_maps_of_every_group_until_its_last_round(self) -> None:
         stage_id, _ = await self.stage(SWISS, max_rounds=3)
+        groups = [await self._group(stage_id, "A", "CDEFGH"), await self._group(stage_id, "B", "IJKLMN")]
         async with self.Session() as s:
             s.add(self._rules())
-            groups = [
-                (await stage_service.create_stage_item(s, stage_id, schemas.StageItemCreate(name=name, type=GROUP))).id
-                for name in "AB"
-            ]
-            for group, names in zip(groups, ("CDEFGH", "IJKLMN"), strict=True):
-                await self._seed(s, group, names)
             await stage_service.generate_encounters(s, stage_id)
 
-        async def play(group: int, round_: int) -> None:
-            """The group is done with everything up to this round."""
-            async with self.Session() as s:
-                matches = sa.select(position.encounter_id).where(position.stage_item_id == group)
-                await s.execute(
-                    sa.update(encounter)
-                    .where(encounter.id.in_(matches))
-                    .values(
-                        status=enums.EncounterStatus.COMPLETED,
-                        result_status=enums.EncounterResultStatus.CONFIRMED,
-                        result_source=enums.EncounterResultSource.ADMIN,
-                    )
-                )
-                await s.execute(sa.update(position).where(position.stage_item_id == group).values(round=round_))
-                await s.commit()
-
         # A is through round 2 while B still plays round 1: rounds 2 and 3 are ahead of B.
-        await play(groups[0], 2)
+        await self._play(groups[0], 2)
         self.assertEqual((True, [(stage_id, 3, 0)]), await self._pregame())
         # Everything is played: no round waits for maps, and none is unknown.
         for group in groups:
-            await play(group, 3)
+            await self._play(group, 3)
         self.assertEqual((True, []), await self._pregame())
+
+    async def test_a_group_added_to_a_running_stage_has_all_its_rounds_ahead(self) -> None:
+        async with self.Session() as s:
+            s.add(self._rules())
+            await s.commit()
+        round_robin = enums.StageType.ROUND_ROBIN
+        for kind, first, played, left, late, ahead in (
+            # The first group has a round of its own left, the third; the new one has to start from the first.
+            (SWISS, "ABCDEF", 2, 1, "GHIJKL", 3),
+            # A round robin is generated whole, and a larger group plays longer than the one before it.
+            (round_robin, "ABCD", 3, 0, "GHIJKL", 5),
+        ):
+            with self.subTest(kind=kind):
+                stage_id, _ = await self.stage(kind, name=kind.value, max_rounds=3)
+
+                async def blocked(of: int = stage_id) -> int:
+                    return sum(rounds for stage, rounds, _ in (await self._pregame())[1] if stage == of)
+
+                group = await self._group(stage_id, "A", first)
+                async with self.Session() as s:
+                    await stage_service.generate_encounters(s, stage_id)
+                await self._play(group, played)
+                self.assertEqual(left, await blocked())
+                await self._group(stage_id, "Empty")
+                self.assertEqual(left, await blocked())
+                await self._group(stage_id, "B", late)
+                self.assertEqual(ahead, await blocked())
 
     async def test_planned_series_reach_the_longest_match_of_a_round(self) -> None:
         async def planned(kind: enums.StageType, names: str = "", **fields) -> dict[int, int]:
@@ -271,7 +299,7 @@ class StageBranchesTests(FlowCase):
                 elif names:
                     await self._seed(s, stage.items[0].id, names)
                 stage = await stage_service.get_stage(s, stage_id, populate_existing=True)
-                return {one["round"]: one["best_of"] for one in await stage_service.planned_series(s, stage)}
+                return {one["round"]: one["best_of"] for one in await stage_service.planned_series(s, stage, {})}
 
         self.assertEqual({1: 3, 2: 7}, await planned(SE, "ABCD", best_of={"default": 3, "final": 7}))
         self.assertEqual({}, await planned(DE))
@@ -303,7 +331,7 @@ class StageBranchesTests(FlowCase):
                     {"id": 1, "round": 2, "slots": last},
                 ],
             }
-            (duel,) = await stage_service.planned_series(s, stage)
+            (duel,) = await stage_service.planned_series(s, stage, {})
             self.assertEqual((2, 7), (duel["round"], duel["best_of"]))
 
     async def test_an_active_job_of_the_other_operation_refuses_the_request(self) -> None:

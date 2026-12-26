@@ -366,7 +366,7 @@ def test_pregame_counts_open_rounds_with_a_problem_and_loads_pools_only_when_the
 
     def blocked(found: list[dict], *, configured: bool, status: str = "live") -> int:
         # The open rounds as mappings; as plain rows, the last round stage 1 has generated.
-        result = SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: found), all=lambda: [(1, 2)])
+        result = SimpleNamespace(mappings=lambda: SimpleNamespace(all=lambda: found), all=lambda: [(1, None, 2)])
         session = SimpleNamespace(execute=AsyncMock(return_value=result))
         tournament = SimpleNamespace(id=7, discipline="overwatch")
         stages = [SimpleNamespace(id=1, stage_type=enums.StageType.SINGLE_ELIMINATION, status=status)]

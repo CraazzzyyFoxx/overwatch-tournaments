@@ -19,7 +19,7 @@ fetched for its cards, so a card costs no statement of its own.
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable, Mapping
 from datetime import UTC, datetime
 from functools import partial
@@ -311,17 +311,20 @@ class ReadinessService:
             raise HTTPException(status_code=404, detail="Tournament not found")
         return tournament
 
-    async def _generated_rounds(self, session: AsyncSession, tournament_id: int) -> dict[int, int]:
-        """The last round each stage has matches of; with several groups, of the one furthest behind."""
+    async def _generated_rounds(
+        self, session: AsyncSession, tournament_id: int
+    ) -> dict[int | None, dict[int | None, int]]:
+        """By stage, the last round of every group that has matches."""
         position = models.BracketEncounter
-        groups = (
-            sa.select(position.stage_id, sa.func.max(position.round).label("last"))
+        rows = await session.execute(
+            sa.select(position.stage_id, position.stage_item_id, sa.func.max(position.round))
             .where(position.tournament_id == tournament_id, position.stage_id.is_not(None))
             .group_by(position.stage_id, position.stage_item_id)
-            .subquery()
         )
-        stages = sa.select(groups.c.stage_id, sa.func.min(groups.c.last)).group_by(groups.c.stage_id)
-        return dict((await session.execute(stages)).all())
+        found: defaultdict[int | None, dict[int | None, int]] = defaultdict(dict)
+        for stage_id, stage_item_id, last in rows.all():
+            found[stage_id][stage_item_id] = last
+        return found
 
     async def _pregame(
         self, session: AsyncSession, tournament: models.Tournament, *, configured: bool
@@ -349,15 +352,8 @@ class ReadinessService:
         playing = {stage.id for stage in stages}
         rounds = [one for one in rounds if one["stage_id"] in playing]
         generated = await self._generated_rounds(session, tournament.id)
-        # The matches still to come too: of a whole bracket at once, of a Swiss one round at a time.
-        rounds += [
-            series
-            for stage in stages
-            if stage.id not in generated
-            or stage.stage_type in (enums.StageType.SWISS, enums.StageType.INDIVIDUAL_SWISS)
-            for series in await stage_service.planned_series(session, stage)
-            if stage.id not in generated or series["round"] > generated[stage.id]
-        ]
+        for stage in stages:
+            rounds += await stage_service.planned_series(session, stage, generated.get(stage.id, {}))
         configs = await self.configs.list_by_tournament(session, tournament.id, options=CONFIG_ROOM_LOAD)
         maps = {
             item.item_id

@@ -1,5 +1,6 @@
 """A stage's bracket before it is generated: planned rounds, preview, custom template."""
 
+from collections.abc import Mapping
 from dataclasses import asdict
 from typing import Any
 
@@ -33,6 +34,31 @@ from src.services.admin.stage_common import (
     _bracket_seeds,
 )
 from src.services.individual_swiss.standings import DEFAULT_PLAYOFF_TEAMS
+
+
+def _rounds_ahead(stage: models.Stage, generated: Mapping[int | None, int]) -> list[int]:
+    """The rounds a round robin or a Swiss has matches still to generate in; ``generated`` is the last round of every
+    group that has any. A group may be added while the others are already playing."""
+    round_robin = stage.stage_type == enums.StageType.ROUND_ROBIN
+    sizes = {item.id: len(collect_item_team_ids(item)) or len(item.inputs) for item in stage.items}
+    if stage.stage_type == enums.StageType.INDIVIDUAL_SWISS or max(sizes.values(), default=0) < 2:
+        # One table for everybody, or nobody seated yet: the stage's own setting is all there is to go by.
+        last = max(generated.values(), default=0)
+        return [] if round_robin and generated else list(range(last + 1, stage.max_rounds + 1))
+
+    rounds: set[int] = set()
+    for item_id, teams in sizes.items():
+        # Matches of no group count for all of them.
+        last = generated.get(item_id, generated.get(None, 0))
+        if teams < 2 or (round_robin and last):
+            continue  # nobody to play, or generated whole
+        # Everyone meets everyone, a team resting each round when they are odd. A Swiss given that many rounds is
+        # generated as the same circle, unless its thresholds take teams out on the way.
+        count = teams - 1 + teams % 2
+        if not round_robin:
+            count = stage.max_rounds if SwissThresholds.of(stage) else min(stage.max_rounds, count)
+        rounds.update(range(last + 1, count + 1))
+    return sorted(rounds)
 
 
 class StageBracketMixin(StageServiceBase):
@@ -79,13 +105,18 @@ class StageBracketMixin(StageServiceBase):
             stage.stage_type, upper_count, lower_count=lower_count, third_place_match=stage.third_place_match
         )
 
-    async def planned_series(self, session: AsyncSession, stage: models.Stage) -> list[dict[str, Any]]:
-        """Every round of a duel stage (its items and inputs loaded) as its settings stand, generated or not, with the
-        longest series it can have: ``{stage_id, round, third_place, best_of}``. Empty while an elimination stage's
-        size is unknown.
+    async def planned_series(
+        self, session: AsyncSession, stage: models.Stage, generated: Mapping[int | None, int]
+    ) -> list[dict[str, Any]]:
+        """The rounds of a duel stage (its items and inputs loaded) with matches still to generate, as its settings
+        stand, each with the longest series it can have: ``{stage_id, round, third_place, best_of}``. ``generated`` is
+        the last round of every group that has matches. Empty while an elimination stage's size is unknown.
 
-        What the "Maps and bans" page lists, so the checklist and the page find the same rounds unready.
+        The "Maps and bans" page lists them beside the generated ones, so the checklist and the page find the same
+        rounds unready.
         """
+        if stage.stage_type in BRACKET_STAGE_TYPES and generated:
+            return []
         cfg = best_of_config(stage)
         if stage.stage_type in BRACKET_STAGE_TYPES:
             skeleton = await self._planned_bracket(session, stage)
@@ -101,17 +132,7 @@ class StageBracketMixin(StageServiceBase):
             }
         else:
             swiss = stage.stage_type == enums.StageType.SWISS
-            thresholds = SwissThresholds.of(stage) if swiss else SwissThresholds()
-            count = stage.max_rounds
-            teams = max((len(collect_item_team_ids(it)) or len(it.inputs) for it in stage.items), default=0)
-            circle = teams - 1 + teams % 2
-            # Everyone meets everyone in the largest group, a team resting each round when they are odd. A Swiss given
-            # that many rounds is generated as the same circle, unless its thresholds take teams out on the way.
-            if teams > 1 and (
-                stage.stage_type == enums.StageType.ROUND_ROBIN or (swiss and not thresholds and count >= circle)
-            ):
-                count = circle
-            wins, losses = thresholds.qualify_wins, thresholds.eliminate_losses
+            wins, losses = (stage.swiss_qualify_wins, stage.swiss_eliminate_losses) if swiss else (None, None)
             lengths = {
                 (number, False): max(
                     resolve_best_of(cfg, number, is_final=False),
@@ -123,7 +144,7 @@ class StageBracketMixin(StageServiceBase):
                         elimination=losses is not None and number >= losses,
                     ),
                 )
-                for number in range(1, count + 1)
+                for number in _rounds_ahead(stage, generated)
             }
         return [
             {"stage_id": stage.id, "round": number, "third_place": third_place, "best_of": best_of}
