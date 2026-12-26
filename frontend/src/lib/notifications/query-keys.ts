@@ -29,6 +29,8 @@ export const notificationQueryKeys = {
     ["notifications", "workspace", workspaceId, kind] as const,
   /** The caller's own DM opt-outs; one row per account, like the inbox key. */
   preferences: () => ["notifications", "preferences"] as const,
+  /** Whether the bot can DM the caller. Under `list`, so a new notification reads it again. */
+  discordDm: () => ["notifications", "discord-dm"] as const,
   /** One workspace's broadcast channel and kinds, keyed by the scope it asks for. */
   workspaceConfig: (workspaceId: number) =>
     ["notifications", "workspace-config", workspaceId] as const,

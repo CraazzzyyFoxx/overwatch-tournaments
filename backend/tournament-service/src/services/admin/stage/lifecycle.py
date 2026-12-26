@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import enums
 from shared.core import http_status as status
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from src.domain.stage.seeds import SeatSource
 from src.services.admin.stage.base import StageServiceBase
@@ -197,6 +197,9 @@ class StageLifecycleMixin(StageServiceBase):
         if touched > 0:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Cannot revert to draft: this stage already has reported or in-progress matches.",
+                detail=Refusal(
+                    "stage_matches_started",
+                    "Cannot revert to draft: this stage already has reported or in-progress matches.",
+                ),
             )
         stage.is_published = False

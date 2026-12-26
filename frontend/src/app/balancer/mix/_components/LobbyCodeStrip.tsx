@@ -6,7 +6,7 @@ import { Copy, KeyRound } from "lucide-react";
 import { InlineEditText } from "@/components/kit/InlineEditText";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 
 /** The longest code the server stores. */

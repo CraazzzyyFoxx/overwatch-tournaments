@@ -29,7 +29,7 @@ vi.mock("@/services/custom-game.service", () => ({
   }
 }));
 vi.mock("@/services/pickBan.service", () => ({ default: {} }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() }
 }));
 

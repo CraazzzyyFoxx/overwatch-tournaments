@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import encounterService from "@/services/encounter.service";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { getCurrentPathForAuthRedirect } from "@/lib/auth/redirect";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
@@ -69,6 +69,11 @@ export function useEncounterSavedViews({ onSaved, onDeleted }: SavedViewCallback
   });
 
   const deleteViewMutation = useMutation({
+    meta: {
+      errorTitle: t("encounters.savedViews.deleteFailed"),
+      errorRow: ({ id }: { id: number }) => id,
+      retrySafe: true
+    },
     mutationFn: ({ id }: { id: number }) => encounterService.deleteView(id, currentWorkspaceId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: listKey });

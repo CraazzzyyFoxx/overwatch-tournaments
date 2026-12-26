@@ -32,7 +32,7 @@ import { CAST_HEIGHT, CAST_SCENE_KEYS, CAST_WIDTH } from "@/lib/cast/scenes";
 import { shownCastGame } from "@/lib/cast/series";
 import { createLayer } from "@/lib/cast/layer-factory";
 import { isNotFoundError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type {
   CastAsset,
@@ -173,7 +173,7 @@ export function StyleEditor({
     mutationKey: styleSaveKey(workspaceId, style.id),
     mutationFn: (sent: CastStyleDocument) =>
       castService.updateStyle(workspaceId, style.id, { revision, document: sent }),
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("saveFailed") },
     onSuccess: async (stored, sent) => {
       settleDraft(workspaceId, sent, stored);
       setRevision(stored.revision);
@@ -206,7 +206,7 @@ export function StyleEditor({
   const saveAsNew = useMutation({
     mutationFn: (copy: { name: string; document: CastStyleDocument }) =>
       castService.createStyle(workspaceId, copy),
-    meta: { suppressErrorToast: true },
+    meta: { errorTitle: t("saveFailed") },
     onSuccess: (_, sent) => {
       dropDraftOf(workspaceId, style.id, sent.document);
       dispatch({ type: "saved", document: sent.document });
@@ -214,12 +214,11 @@ export function StyleEditor({
         queryKey: castQueryKeys.styles(workspaceId),
         exact: true
       });
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveFailed") })
+    }
   });
   const load = useMutation({
     mutationFn: onReload,
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("recovery.loadFailed") },
     onError: (error) => {
       if (isNotFoundError(error)) setConfirming("deleted");
       else notify.apiError(error, { title: t("recovery.loadFailed") });

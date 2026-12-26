@@ -180,12 +180,9 @@ describe("tournament overview server contract", () => {
     expect(skeletonSource).toContain("min-w-0");
   });
 
-  it("offers a client retry through router.refresh without non-serializable props", () => {
+  it("offers a client retry through router.refresh", () => {
     const sourceFile = parsedSource("TournamentShellError.tsx");
     const source = sourceFor("TournamentShellError.tsx");
-    const component = nodesMatching(sourceFile, ts.isFunctionDeclaration).find(
-      (declaration) => declaration.name?.text === "TournamentShellError"
-    );
 
     expect(source).toMatch(/^\s*["']use client["']/);
     expect(calledIdentifiers(sourceFile)).toContain("useRouter");
@@ -197,6 +194,5 @@ describe("tournament overview server contract", () => {
     expect(sourceFor("../../../../components/ui/page-state-card.tsx")).toContain(
       't("common.retry")'
     );
-    expect(component?.parameters).toHaveLength(0);
   });
 });

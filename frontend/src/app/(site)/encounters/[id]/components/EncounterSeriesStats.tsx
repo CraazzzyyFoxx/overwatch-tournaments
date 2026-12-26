@@ -53,6 +53,7 @@ export default function EncounterSeriesStats({
     return (
       <PageStateCard
         state="error"
+        error={[...queries.map((query) => query.error), metadata.error]}
         onAction={() => {
           queries.forEach((query) => void query.refetch());
           if (metadata.isError) void metadata.refetch();

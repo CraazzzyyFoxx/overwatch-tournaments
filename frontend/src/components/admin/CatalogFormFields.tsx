@@ -15,7 +15,7 @@ import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { formatAliasesInput, parseAliasesInput } from "@/lib/catalog-aliases";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { MAX_CATALOG_IMAGE_BYTES } from "@/lib/uploads";
 import adminService from "@/services/admin.service";
 import type { CatalogKind } from "@/types/catalog.types";
@@ -67,9 +67,9 @@ export function CatalogImageField({
   const t = useTranslations("adminWorkspace.content.fields");
   // ponytail: a dialog cancelled after an upload leaves the file orphaned in the bucket; sweep if it ever matters.
   const upload = useMutation({
+    meta: { errorTitle: t("imageUploadError") },
     mutationFn: (file: File) => adminService.uploadCatalogImage(discipline, kind, file),
     onSuccess: ({ public_url }) => onChange(public_url),
-    onError: (error) => notify.apiError(error, { title: t("imageUploadError") }),
   });
   return (
     <div className="space-y-2">

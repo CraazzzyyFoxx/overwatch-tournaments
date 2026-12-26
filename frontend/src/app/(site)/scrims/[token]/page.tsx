@@ -9,9 +9,8 @@ import { Eye, Swords } from "lucide-react";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { PageStateCard } from "@/components/ui/page-state-card";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { duelSeats } from "@/lib/encounter/seats";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { RETURN_TO_PARAM, withReturnTo } from "@/lib/auth/return-to";
 import scrimService from "@/services/scrim.service";
 import type { ScrimRoom } from "@/types/scrim.types";
@@ -118,7 +117,7 @@ export default function ScrimRoomPage() {
       ]);
       notify.success(t("claimed"));
     },
-    onError: (error) => notify.error(getApiErrorMessage(error, t("claimFailed")))
+    meta: { errorTitle: t("claimFailed") }
   });
 
   if (roomQuery.isPending) {
@@ -131,6 +130,7 @@ export default function ScrimRoomPage() {
     return (
       <PageStateCard
         state="error"
+        error={roomQuery.error}
         headingLevel={1}
         actionLabel={t("retry")}
         onAction={() => void roomQuery.refetch()}

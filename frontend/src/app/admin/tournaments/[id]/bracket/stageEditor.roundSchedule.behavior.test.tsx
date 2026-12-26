@@ -74,7 +74,7 @@ vi.mock("@/hooks/usePermissions", () => ({
 
 vi.mock("@/hooks/useMobile", () => ({ useIsMobile: () => false }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -392,7 +392,7 @@ describe("Stage editor third-place setting", () => {
 
   it.each([
     { custom: true, encounters: [], hint: en.adminBracket.settings.thirdPlaceCustom },
-    { custom: false, encounters: ENCOUNTERS, hint: en.adminBracket.settings.thirdPlaceLocked }
+    { custom: false, encounters: ENCOUNTERS, hint: en.adminBracket.settings.lockedByMatches }
   ])("explains the lock for custom=$custom", async ({ custom, encounters, hint }) => {
     await mount({ ...playoffStage(), has_custom_bracket: custom }, encounters);
     expect(control()?.disabled).toBe(true);

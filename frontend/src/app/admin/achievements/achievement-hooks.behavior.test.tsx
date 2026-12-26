@@ -133,6 +133,19 @@ describe("the rule form is scoped to a discipline", () => {
     expect(invalidatedKeys()).not.toContainEqual(["admin", "achievements", 7, "overwatch"]);
   });
 
+  it("refreshes the lists when the rule was stored but its badge failed", async () => {
+    service.createAchievementRule.mockResolvedValue({ ...RULE, id: 9 });
+    service.uploadAchievementImage.mockRejectedValue(new Error("the badge is too big"));
+    await mount(useForm("lol"));
+    await act(async () => form.openCreate());
+    await act(async () => form.pickImage(new File(["x"], "badge.png")));
+    await submit();
+
+    await vi.waitFor(() => expect(form.error).toBe("the badge is too big"));
+    expect(form.open).toBe(true);
+    expect(invalidatedKeys()).toContainEqual(["admin", "achievements", 7, "lol"]);
+  });
+
   it("opens a new form for the game selected now, with nothing left from an earlier one", async () => {
     await mount(useForm("overwatch"));
     await act(async () => form.openCreate());

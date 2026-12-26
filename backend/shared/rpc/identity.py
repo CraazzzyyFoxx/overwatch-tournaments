@@ -37,6 +37,7 @@ from typing import Any
 
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.auth_user import AuthUser
 
 __all__ = (
@@ -189,7 +190,11 @@ def ensure_workspace_permission(user: AuthUser, workspace_id: int, resource: str
     if not user.has_workspace_permission(workspace_id, resource, action):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"Permission denied for workspace {workspace_id}: {resource}.{action} required",
+            detail=Refusal(
+                "permission_required",
+                f"Permission denied for workspace {workspace_id}: {resource}.{action} required",
+                permission=f"{resource}.{action}",
+            ),
         )
 
 
@@ -198,5 +203,5 @@ def ensure_admin_panel_access(user: AuthUser, workspace_id: int | None = None) -
     if not user.has_admin_panel_access(workspace_id):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin panel access required",
+            detail=Refusal("admin_panel_required", "Admin panel access required"),
         )

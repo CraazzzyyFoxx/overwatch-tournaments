@@ -24,7 +24,7 @@ class RoomChatService {
       throwOnError: false
     });
     if (response.status === 403) return null;
-    if (!response.ok) throw await parseApiError(response);
+    if (!response.ok) throw await parseApiError(response, "GET");
     return response.json();
   }
 

@@ -80,7 +80,7 @@ vi.mock("@/hooks/useGameDescriptors", () => ({
 vi.mock("@/hooks/useDisciplineMetadata", () => ({
   useDisciplineMetadata: () => ({ data: undefined, isError: false, refetch: vi.fn() })
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), apiError: vi.fn() }
 }));
 let rerender: (() => void) | null = null;

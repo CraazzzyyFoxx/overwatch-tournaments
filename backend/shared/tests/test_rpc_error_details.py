@@ -15,7 +15,7 @@ from unittest import IsolatedAsyncioTestCase
 
 from pydantic import BaseModel, ValidationError
 
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.rpc.common import envelope, field_entry, http_error, retry_after_seconds, validation_error
 from shared.schemas.rpc import parse_rpc, rpc_error, rpc_ok
@@ -141,6 +141,17 @@ class HttpErrorTests(IsolatedAsyncioTestCase):
 
     def test_string_detail_has_no_details(self) -> None:
         self.assertEqual(http_error(HTTPException(status_code=404, detail="Team not found")), ("Team not found", {}))
+
+    def test_a_refusal_is_its_text_and_names_itself(self) -> None:
+        exc = HTTPException(status_code=409, detail=Refusal("grid_in_use", "3 tournaments use this grid", count=3))
+        self.assertEqual(exc.detail, "3 tournaments use this grid")
+        message, details = http_error(exc)
+        self.assertIs(type(message), str)
+        self.assertEqual(message, "3 tournaments use this grid")
+        self.assertEqual(
+            details,
+            {"fields": [{"count": 3, "field": None, "msg": "3 tournaments use this grid", "code": "grid_in_use"}]},
+        )
 
     def test_retry_after_header_becomes_int(self) -> None:
         # A worker cannot set an HTTP header; the gateway re-emits it from here.

@@ -3,7 +3,8 @@
 // The registration/formation node controls. Pinned here: each node shows its label and status and offers exactly the
 // moves `NODE_TRANSITIONS` allows from there; moves that announce or freeze ask first, the rest are one `transitionNode`
 // call; a lone node reads as its kind, several by name; Reopen is withheld once play started; `node` limits it to one.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -18,12 +19,16 @@ declare global {
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
-const { transitionNode, notifyError } = vi.hoisted(() => ({ transitionNode: vi.fn(), notifyError: vi.fn() }));
+const { transitionNode, getAdmin, apiError } = vi.hoisted(() => ({ transitionNode: vi.fn(), getAdmin: vi.fn(), apiError: vi.fn() }));
 
 vi.mock("@/services/admin.service", () => ({
   default: { transitionNode: (...args: unknown[]) => transitionNode(...args) }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), apiError: vi.fn(), error: notifyError } }));
+vi.mock("@/services/flow.service", () => ({ default: { getAdmin } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { success: vi.fn(), apiError, dismissFailures: vi.fn() },
+  showFailure: vi.fn()
+}));
 vi.mock("next-intl", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next-intl")>();
   const { default: en } = await import("@/i18n/messages/en.json");
@@ -55,7 +60,10 @@ async function mount(
   document.body.appendChild(container);
   const root = createRoot(container);
   mounted.push(root);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } }
+  });
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
@@ -70,6 +78,8 @@ const labels = () => [...document.querySelectorAll("button")].map((node) => node
 
 beforeEach(() => {
   transitionNode.mockReset().mockResolvedValue({});
+  getAdmin.mockReset().mockResolvedValue({ nodes: [], edges: [] });
+  apiError.mockReset();
 });
 
 afterEach(async () => {
@@ -133,13 +143,14 @@ describe("FlowNodeControls", () => {
     expect(labels()).toEqual(["Reopen"]);
   });
 
-  it("reports a refused Reopen as its translated message", async () => {
-    transitionNode.mockRejectedValue(new ApiError(409, [{ code: "downstream_started", msg: "A later step has started" }]));
+  it("reports a refused Reopen once, under what did not work", async () => {
+    const refusal = new ApiError(409, [{ code: "downstream_started", msg: "A later step has started" }]);
+    transitionNode.mockRejectedValue(refusal);
     await mount(tournament([node(21, "registration", "closed"), node(23, "stage", "live")]));
 
     await click(document.querySelector("button"));
     await click([...document.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "Reopen").at(-1));
-    expect(notifyError).toHaveBeenCalledWith(expect.stringContaining("can no longer be reopened"), expect.anything());
+    expect(apiError).toHaveBeenCalledExactlyOnceWith(refusal, { title: "Could not move the node", row: 21 });
   });
 
   it("limits itself to the given node", async () => {
@@ -173,14 +184,25 @@ describe("FlowNodeControls", () => {
     expect(container.textContent).toContain("Draft");
   });
 
-  it("reports a flow refusal as its translated message", async () => {
-    transitionNode.mockRejectedValue(new ApiError(409, [{ code: "input_not_final", msg: "An input of this node is not final yet" }]));
+  it("lists the moves to make first under a flow refusal, and only there", async () => {
+    getAdmin.mockResolvedValue({
+      nodes: [node(21, "registration", "open", "Main intake"), node(22, "formation", "draft")],
+      edges: [{ source_node_id: 21, target_node_id: 22 }]
+    });
+    const refusal = new ApiError(409, [{ code: "input_not_final", msg: "An input of this node is not final yet" }]);
+    transitionNode.mockRejectedValue(refusal);
     await mount(tournament([node(22, "formation", "draft")]));
 
     await click(document.querySelector("button"));
-    expect(notifyError).toHaveBeenCalledWith(
-      expect.stringContaining("close registration before forming teams"),
-      expect.anything()
-    );
+    expect(apiError).toHaveBeenCalledExactlyOnceWith(refusal, {
+      title: "Could not move the node",
+      row: 22,
+      description: "First:\n1. Close registration “Main intake”"
+    });
+
+    const outage = new ApiError(503, [{ code: "error", msg: "rpc unavailable" }]);
+    transitionNode.mockRejectedValue(outage);
+    await click(document.querySelector("button"));
+    expect(apiError).toHaveBeenLastCalledWith(outage, { title: "Could not move the node", row: 22 });
   });
 });

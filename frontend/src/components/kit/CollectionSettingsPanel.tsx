@@ -36,7 +36,9 @@ interface UseCollectionSettingsOptions<T extends object> {
 
 export interface CollectionSettings<T> extends ScopedSettingsForm<T, SettingValue> {
   isLoading: boolean;
-  isError: boolean;
+  /** Why the settings could not be loaded; a failed refetch keeps the form. */
+  loadError: Error | null;
+  reload: () => void;
 }
 
 function countChangedKeys<T extends object>(form: T, baseline: T): number {
@@ -86,7 +88,12 @@ export function useCollectionSettings<T extends object>({
     }
   });
 
-  return { ...form, isLoading: settingsQuery.isLoading, isError: settingsQuery.isError };
+  return {
+    ...form,
+    isLoading: settingsQuery.isLoading,
+    loadError: loaded ? null : settingsQuery.error,
+    reload: () => void settingsQuery.refetch()
+  };
 }
 
 /**
@@ -104,12 +111,13 @@ export function CollectionSettingsPanel<T>({
   const reportUnsaved = useUnsavedReporter();
   const t = useTranslations("collectors.settings");
 
-  if (settings.isError) {
+  if (settings.loadError) {
     return (
       <PageStateCard
         state="error"
         title={t("loadErrorTitle")}
-        description={t("loadErrorDescription")}
+        error={settings.loadError}
+        onAction={settings.reload}
       />
     );
   }

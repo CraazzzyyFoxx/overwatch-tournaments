@@ -8,6 +8,7 @@ import {
 } from "@/lib/tournament/insights-query";
 import { tournamentRegistrationsQueryOptions } from "@/lib/tournament/registrations-query";
 import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
+import { showsRosters } from "../_views/participants.model";
 import { overviewVariant } from "../_views/tournamentOverview.model";
 
 type TournamentParticipantsRoutePageProps = {
@@ -17,9 +18,9 @@ type TournamentParticipantsRoutePageProps = {
 export const generateMetadata = sectionMetadata("participants");
 
 /**
- * The roster is first paint: the registrations until the tournament is over,
- * the teams once it is, with the draft and the players' places: the draft's
- * figures stand above the table. The form that names its columns is too, but the
+ * The roster is first paint: the registrations until play starts, then the
+ * teams with the draft, whose figures stand above the table, and the players'
+ * places once it is over. The form that names its columns is too, but the
  * layout's overview boundary already seeds it for the shell's Register button
  * — the key the table reads. The viewer's OWN registration
  * (`tournamentQueryKeys.registration`) is deliberately not prefetched: it is
@@ -35,10 +36,12 @@ export default async function TournamentParticipantsRoutePage({
     <TournamentTabBoundary
       slug={slug}
       prefetch={(queryClient, overview) =>
-        overviewVariant(overview) === "completed"
+        showsRosters(overview)
           ? Promise.all([
               queryClient.prefetchQuery(tournamentTeamsQueryOptions(overview)),
-              queryClient.prefetchQuery(tournamentPlayerStatsQueryOptions(overview)),
+              overviewVariant(overview) === "completed"
+                ? queryClient.prefetchQuery(tournamentPlayerStatsQueryOptions(overview))
+                : null,
               draftFormationNode(overview)
                 ? queryClient.prefetchQuery(tournamentDraftQueryOptions(overview))
                 : null

@@ -730,7 +730,7 @@ export default function Breakdown({ match, home, away, round, metadata, onGotoFi
   const t = useTranslations();
   const format = useFormatter();
   const heroClass = useHeroClass(metadata);
-  const { status, refetch, timeline } = useMatchTimeline(match.id);
+  const { status, error, refetch, timeline } = useMatchTimeline(match.id);
 
   const flowData = useMemo(() => {
     if (!timeline) return null;
@@ -773,7 +773,7 @@ export default function Breakdown({ match, home, away, round, metadata, onGotoFi
 
   const flowBody = () => {
     if (status === "pending") return <FlowSkeleton />;
-    if (status === "error") return <LoadErrorNote onRetry={() => void refetch()} />;
+    if (status === "error") return <LoadErrorNote error={error} onRetry={() => void refetch()} />;
     if (!flowData || !flow) return null;
     const { summary, runs, firstBlood, fights } = flowData;
     const last = flow.points.at(-1)?.diff ?? 0;

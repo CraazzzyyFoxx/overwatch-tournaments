@@ -19,8 +19,7 @@ import {
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { type Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { notify } from "@/lib/notify";
-import { useFlowErrorNotifier } from "@/hooks/useFlowErrorNotifier";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { FLOW_NODE_PARAM } from "@/hooks/useFlowNodeParam";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import draftService from "@/services/draft.service";
@@ -52,7 +51,6 @@ export function DraftHistoryPanel({
   const tTable = useTranslations("kitTable.dataTableExtra");
   const format = useFormatter();
   const queryClient = useQueryClient();
-  const notifyFlowError = useFlowErrorNotifier();
   const [pendingDelete, setPendingDelete] = useState<DraftSession | null>(null);
 
   const sessionsKey = tournamentQueryKeys.draftSessions(tournamentId, formationNodeId);
@@ -72,40 +70,38 @@ export function DraftHistoryPanel({
   };
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("history.deleteFailed"), errorRow: (sessionId: number) => sessionId },
     mutationFn: (sessionId: number) => draftService.deleteSession(tournamentId, sessionId),
     onSuccess: async (_result, sessionId) => {
       setPendingDelete(null);
       notify.success(t("history.deleted", { id: sessionId }));
       onSessionDeleted?.(sessionId);
       await invalidate();
-    },
-    onError: (error) => notify.apiError(error, { title: t("history.deleteFailed") })
+    }
   });
 
   const exportMutation = useMutation({
+    meta: { errorTitle: t("exportFailed"), errorRow: (sessionId: number) => sessionId },
     mutationFn: (sessionId: number) => draftService.exportDraft(tournamentId, sessionId),
     onSuccess: async (result) => {
       const advisories = result.advisories;
       const showResult = advisories.length ? notify.warning : notify.success;
       showResult(t("lifecycleSuccess", { action: t("actions.export") }), {
-        description: advisories.join("\n"),
-        duration: advisories.length ? Infinity : undefined,
-        classNames: { description: "whitespace-pre-line" }
+        description: advisories.join("\n")
       });
       await invalidate();
-    },
-    onError: (error) => notifyFlowError(error)
+    }
   });
 
   // Corrective, non-destructive counterpart to Export: the exported teams (and
   // any bracket on them) stay, only the player ranks are refreshed.
   const exportRanksMutation = useMutation({
+    meta: { errorTitle: t("exportRanksFailed"), errorRow: (sessionId: number) => sessionId },
     mutationFn: (sessionId: number) => draftService.exportRanks(tournamentId, sessionId),
     onSuccess: async (result) => {
       notify.success(t("actions.exportRanksDone", { count: result.updated_players }));
       await invalidate();
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const sessions = sessionsQuery.data ?? [];
@@ -116,6 +112,7 @@ export function DraftHistoryPanel({
       <PageStateCard
         state="error"
         title={t("history.loadFailed")}
+        error={sessionsQuery.error}
         onAction={() => void sessionsQuery.refetch()}
       />
     );

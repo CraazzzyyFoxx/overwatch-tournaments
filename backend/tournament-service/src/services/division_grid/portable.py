@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.division_grid import stamp_canonical_numbers
 from shared.repository import (
     DivisionGridRepository,
@@ -141,7 +142,10 @@ class PortableService:
         assert_discipline_enabled(workspace, document.discipline)
         version_numbers = [version.version for version in document.versions]
         if len(version_numbers) != len(set(version_numbers)):
-            raise HTTPException(status_code=400, detail="Portable grid contains duplicate version numbers")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("grid_file_duplicate_versions", "Portable grid contains duplicate version numbers"),
+            )
         for version in document.versions:
             _validate_version_payload(version.tiers)
 
@@ -244,7 +248,10 @@ class PortableService:
             source_version = versions_by_number.get(portable_mapping.source_version)
             target_version = versions_by_number.get(portable_mapping.target_version)
             if source_version is None or target_version is None:
-                raise HTTPException(status_code=400, detail="Portable mapping references an unknown version")
+                raise HTTPException(
+                    status_code=400,
+                    detail=Refusal("grid_file_mapping_broken", "Portable mapping references an unknown version"),
+                )
 
             rules: list[schemas.DivisionGridMappingRuleWrite] = []
             for portable_rule in portable_mapping.rules:
@@ -255,7 +262,10 @@ class PortableService:
                     (portable_mapping.target_version, portable_rule.target_tier_slug)
                 )
                 if source_tier is None or target_tier is None:
-                    raise HTTPException(status_code=400, detail="Portable mapping references an unknown tier slug")
+                    raise HTTPException(
+                        status_code=400,
+                        detail=Refusal("grid_file_mapping_broken", "Portable mapping references an unknown tier slug"),
+                    )
                 rules.append(
                     schemas.DivisionGridMappingRuleWrite(
                         source_tier_id=source_tier.id,

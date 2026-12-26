@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { Switch } from "@/components/ui/switch";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
 import { SettingGroup, SettingRow, SettingsGrid } from "@/components/kit/SettingRow";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -88,14 +89,22 @@ function DiscordSettings({
           so the organiser must be able to free it. */}
       {readsLogs || (readsLogs === false && channelQuery.data) ? (
         <SettingGroup id="match-logs" title={tChannel("title")} immediate>
-          <TournamentDiscordSection
-            tournamentId={tournamentId}
-            tournament={tournament}
-            canUpdateTournament={canUpdateTournament}
-            readsLogs={readsLogs}
-            discordChannel={channelQuery.data}
-            discordChannelLoading={channelQuery.isLoading}
-          />
+          {channelQuery.isLoadingError ? (
+            <LoadErrorNote
+              title={tChannel("loadError")}
+              error={channelQuery.error}
+              onRetry={() => void channelQuery.refetch()}
+            />
+          ) : (
+            <TournamentDiscordSection
+              tournamentId={tournamentId}
+              tournament={tournament}
+              canUpdateTournament={canUpdateTournament}
+              readsLogs={readsLogs}
+              discordChannel={channelQuery.data}
+              discordChannelLoading={channelQuery.isLoading}
+            />
+          )}
         </SettingGroup>
       ) : null}
 

@@ -160,6 +160,7 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
           <PageStateCard
             state="error"
             title={t("analytics.briefing.errorTournaments")}
+            error={[tournamentsQuery.error, gamesQuery.error]}
             onAction={() => {
               if (tournamentsQuery.isError) void tournamentsQuery.refetch();
               if (gamesQuery.isError) void gamesQuery.refetch();
@@ -180,7 +181,7 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
         <PageStateCard
           state="error"
           title={t("analytics.page.unavailable")}
-          description={t("analytics.page.unavailableDesc")}
+          error={[ownerQuery.error, metadataQuery.error]}
           onAction={() => void (ownerQuery.isError ? ownerQuery.refetch() : metadataQuery.refetch())}
         />
       );

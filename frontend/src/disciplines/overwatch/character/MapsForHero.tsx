@@ -16,17 +16,19 @@ import type { HeroMapRow } from "./hero-stats";
 
 /**
  * The maps the hero was played on, most played first, with the record and winrate on each (greyed on a low sample).
- * `rows` is `undefined` while the maps load; `onRetry` is set when they failed to.
+ * `rows` is `undefined` while the maps load; `onRetry` is set when they failed to, for the reason in `error`.
  */
 const MapsForHero = ({
   heroName,
   rows,
+  error,
   onRetry,
   fill = false,
   className
 }: {
   heroName: string;
   rows: HeroMapRow[] | undefined;
+  error?: unknown;
   onRetry?: () => void;
   /**
    * Beside another card from `lg`: the card takes the row's height, which that card sets, and the list scrolls in it
@@ -43,7 +45,7 @@ const MapsForHero = ({
   if (onRetry) {
     body = (
       <div className="p-4">
-        <LoadErrorNote onRetry={onRetry} />
+        <LoadErrorNote error={error} onRetry={onRetry} />
       </div>
     );
   } else if (rows === undefined) {

@@ -5,11 +5,12 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { NumberInput } from "@/components/ui/number-input";
-import { ApiError, errorBodyFields, getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { ApiError, errorBodyFields } from "@/lib/api/error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import ffaService from "@/services/ffa.service";
 import type {
@@ -50,7 +51,7 @@ export function ffaErrorEntries(
  * (`ffa_result_invalid_placement`, `ffa_formula_unknown_name`, …) with an
  * English `msg` meant for a log. The catalogue is the lookup rather than a
  * second copy of the code list here: a code with a message gets that message,
- * anything else falls back to whatever the server said, so a code added
+ * anything else is worded like every other failure, so a code added
  * backend-side degrades instead of breaking.
  *
  * `offset` is reported 0-based and shown 1-based: the organizer counts the
@@ -58,6 +59,7 @@ export function ffaErrorEntries(
  */
 export function useFfaErrorMessage(): (error: unknown) => string {
   const t = useTranslations();
+  const describeError = useDescribeError();
   return (error: unknown) => {
     for (const entry of ffaErrorEntries(error)) {
       // Built from a server-supplied code, so it is none of next-intl's
@@ -69,7 +71,7 @@ export function useFfaErrorMessage(): (error: unknown) => string {
         return t(key, { offset: (entry.offset ?? 0) + 1, name: entry.name ?? "" });
       }
     }
-    return getApiErrorMessage(error);
+    return describeError(error).message;
   };
 }
 

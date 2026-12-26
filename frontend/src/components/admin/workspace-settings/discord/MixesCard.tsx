@@ -138,7 +138,12 @@ export function MixesCard({
 
   if (query.isError) {
     return (
-      <PageStateCard state="error" title={t("mixLoadError")} onAction={() => void query.refetch()} />
+      <PageStateCard
+        state="error"
+        title={t("mixLoadError")}
+        error={query.error}
+        onAction={() => void query.refetch()}
+      />
     );
   }
 

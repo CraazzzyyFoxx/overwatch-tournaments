@@ -4,7 +4,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useState, type Dispatch, type SetStateAction } from "react";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import type { TeamFailureToast } from "@/hooks/useTeamFailure";
 import { registrationTeamErrorCode } from "@/lib/registration/team-errors";
 import type { SlotCode } from "@/lib/roster/shape";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -58,7 +60,7 @@ interface UseMyTeamInviteInput {
   offerableSlots: SlotCode[];
   benchSlots: SlotCode[];
   invalidate: () => Promise<unknown>;
-  failure: (err: unknown) => void;
+  failure: TeamFailureToast;
   /** The cap counts every invite ever issued, including ones long since
    *  revoked, so that refusal is otherwise a dead end: nothing on screen
    *  accounts for the ceiling. Opens the ledger that does. */
@@ -102,6 +104,8 @@ export function useMyTeamInvite({
     queryFn: () => registrationTeamService.listFreeAgents(tournamentId, registrationNodeId),
     enabled: inviteOpen && inviteMode === "targeted",
   });
+  // The dialog's picker says it, with its own retry.
+  useErrorShown(freeAgentsQuery.error);
 
   const selectableSlots = inviteSubstitute ? benchSlots : offerableSlots;
   /** Filtered in memory: this is tens of rows at most, and a round-trip per
@@ -118,6 +122,7 @@ export function useMyTeamInvite({
   const targetAgent =
     freeAgents.find((agent) => agent.registration_id === targetRegistrationId) ?? null;
 
+  const failed = failure(t("invite.failed"));
   const inviteMutation = useMutation({
     mutationFn: () => {
       if (!canEditRoster || !inviteSlot || !selectableSlots.includes(inviteSlot)) {
@@ -145,8 +150,9 @@ export function useMyTeamInvite({
       if (!invite.token) setInviteOpen(false);
       await invalidate();
     },
+    meta: failed.meta,
     onError: (err) => {
-      failure(err);
+      failed.onError(err);
       if (registrationTeamErrorCode(err) === "invite_cap_reached") onInviteCapReached();
     },
   });

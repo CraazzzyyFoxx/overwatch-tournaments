@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { DlProvider } from "@deadlock-api/ui-react";
 import { fetchItems, Language } from "@deadlock-api/ui-core/dist/components/index.js";
 
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { SlotProps } from "@/disciplines/types";
@@ -58,6 +59,7 @@ export default function MatchStats({ match, metadata }: Readonly<SlotProps["matc
     },
     staleTime: Infinity
   });
+  useErrorShown([events.error, items.error]);
   // A failed read still renders the rest (an empty feed); the alert above the tabs says what is missing.
   const feed = useMemo(
     () => (teams && (events.data || events.isError) ? readFeed(events.data?.events ?? [], teams) : null),

@@ -284,41 +284,74 @@ export function TournamentRankingSkeleton() {
   );
 }
 
-export function TournamentPredictionTableSkeleton() {
+/** The podium beside the people: the page and its skeleton share the columns. */
+export const PREDICTIONS_GRID =
+  "grid items-start gap-4 *:min-w-0 lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)]";
+
+/** A card's title strip. */
+const CARD_HEAD = (
+  <div className="border-b border-[color:var(--aqt-border)] px-4.5 py-3.5">
+    <Skeleton style={{ width: "11rem", height: "1.45rem" }} />
+  </div>
+);
+
+/** People, a name over a line about them; `split` into the all-time list's two columns. */
+function PredictionRowsSkeleton({ split = false }: Readonly<{ split?: boolean }>) {
+  return (
+    <div className={split ? "grid lg:grid-cols-2" : "grid"}>
+      {Array.from({ length: 8 }, (_, index) => (
+        <div
+          className="grid min-h-16 content-center gap-2.5 border-b border-[color:var(--aqt-border)] px-4.5"
+          key={index}
+        >
+          <Skeleton style={{ width: index % 2 ? "9rem" : "11rem", height: "0.85rem" }} />
+          <Skeleton style={{ width: "85%", height: "0.7rem" }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function TournamentPredictionListSkeleton({ split = false }: Readonly<{ split?: boolean }>) {
   const t = useTranslations();
 
   return (
     <SkeletonRegion variant="predictions" message={t("tournamentDetail.loading.pages.predictions")}>
       <SkeletonSurface>
-        <TableRowsSkeleton count={8} />
+        {split ? null : CARD_HEAD}
+        <PredictionRowsSkeleton split={split} />
       </SkeletonSurface>
     </SkeletonRegion>
   );
 }
 
-/** The shares card over the table. */
 export function TournamentPredictionsSkeleton() {
   const t = useTranslations();
 
   return (
     <SkeletonRegion variant="predictions" message={t("tournamentDetail.loading.pages.predictions")}>
-      <TournamentPageSkeletonLayout>
+      <div className={PREDICTIONS_GRID}>
         <SkeletonSurface>
-          <div className="grid gap-x-10 gap-y-6 p-4.5 md:grid-cols-3">
-            {Array.from({ length: 3 }, (_, place) => (
-              <div className="grid gap-3" key={place}>
-                <Skeleton style={{ width: "5rem", height: "0.8rem" }} />
-                {Array.from({ length: 4 }, (_, row) => (
-                  <Skeleton key={row} style={{ width: "100%", height: "1.6rem" }} />
-                ))}
-              </div>
-            ))}
+          {CARD_HEAD}
+          <div className="grid gap-4 p-4.5">
+            {/* The steps' own heights and columns (`Podium.module.css`), with room for the names over them. */}
+            <div className="grid grid-cols-[1fr_1.14fr_1fr] items-end gap-x-2.5 pt-14">
+              {["10.625rem", "13.75rem", "9rem"].map((height) => (
+                <Skeleton key={height} className="rounded-b-none" style={{ height }} />
+              ))}
+            </div>
+            <div className="grid gap-1.5">
+              {Array.from({ length: 5 }, (_, row) => (
+                <Skeleton key={row} style={{ width: "100%", height: "1.1rem" }} />
+              ))}
+            </div>
           </div>
         </SkeletonSurface>
         <SkeletonSurface>
-          <TableRowsSkeleton count={8} />
+          {CARD_HEAD}
+          <PredictionRowsSkeleton />
         </SkeletonSurface>
-      </TournamentPageSkeletonLayout>
+      </div>
     </SkeletonRegion>
   );
 }

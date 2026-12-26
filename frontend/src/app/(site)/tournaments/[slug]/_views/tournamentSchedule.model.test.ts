@@ -25,9 +25,10 @@ function node(
   kind: string,
   status: string,
   schedule: Row[],
-  name = `Node ${id}`
+  name = `Node ${id}`,
+  stageId: number | null = null
 ): TournamentFlowNode {
-  return { id, kind, name, status, config: {}, schedule, stage_id: null } as unknown as TournamentFlowNode;
+  return { id, kind, name, status, config: {}, schedule, stage_id: stageId } as unknown as TournamentFlowNode;
 }
 
 const registrationRows = [row("open", T(10), T(18)), row("check_in", T(19), T(19, 45))];
@@ -35,20 +36,25 @@ const registrationRows = [row("open", T(10), T(18)), row("check_in", T(19), T(19
 /** Registration (10:00–18:00, check-in 19:00–19:45) and a stage that starts at 20:00. */
 function tournament(
   statuses: { registration?: string; stage?: string } = {},
-  overrides: Partial<Pick<Tournament, "flow_nodes" | "auto_transitions_enabled">> = {}
+  overrides: Partial<Pick<Tournament, "flow_nodes" | "auto_transitions_enabled" | "stages">> = {}
 ) {
   return {
     auto_transitions_enabled: true,
+    stages: [],
     flow_nodes: [
       node(1, "registration", statuses.registration ?? "open", registrationRows, "Registration"),
       node(3, "stage", statuses.stage ?? "draft", [row("start", T(20))], "Main stage")
     ],
     ...overrides
-  } as Pick<Tournament, "flow_nodes" | "auto_transitions_enabled">;
+  } as Pick<Tournament, "flow_nodes" | "auto_transitions_enabled" | "stages">;
 }
 
+/** The stages' `order` by stage id. */
+const stagesInOrder = (orders: Record<number, number>) =>
+  Object.entries(orders).map(([id, order]) => ({ id: Number(id), order })) as Tournament["stages"];
+
 describe("buildTournamentSchedule", () => {
-  it("lists every scheduled phase of the nodes by planned start, and drops the unscheduled", () => {
+  it("lists every scheduled phase of the nodes by planned start, and drops an unscheduled registration or formation", () => {
     const { segments } = buildTournamentSchedule({
       tournament: tournament(
         {},
@@ -57,7 +63,8 @@ describe("buildTournamentSchedule", () => {
             node(3, "stage", "draft", [row("start", T(20))]),
             node(2, "formation", "draft", [row("start", T(19, 30))]),
             node(1, "registration", "draft", [row("open", T(10))]),
-            node(4, "stage", "draft", [])
+            node(4, "registration", "draft", []),
+            node(5, "formation", "draft", [])
           ] as Tournament["flow_nodes"]
         }
       ),
@@ -93,6 +100,122 @@ describe("buildTournamentSchedule", () => {
       ["check_in", "done"],
       ["start", "current"]
     ]);
+  });
+
+  it("lists the stages of a cup that gave them no time, after its registration", () => {
+    const { segments } = buildTournamentSchedule({
+      tournament: tournament(
+        {},
+        {
+          // Created playoff first: the stages' order decides, not the nodes' ids.
+          stages: stagesInOrder({ 70: 1, 71: 0 }),
+          flow_nodes: [
+            node(1, "registration", "closed", registrationRows, "Registration"),
+            node(2, "formation", "completed", []),
+            node(3, "stage", "draft", [], "Playoff", 70),
+            node(4, "stage", "live", [], "Groups", 71)
+          ] as Tournament["flow_nodes"]
+        }
+      ),
+      now: at(9)
+    });
+
+    expect(segments.map((s) => [s.nodeName, s.phase, s.state, s.startsAt])).toEqual([
+      ["Registration", "open", "done", T(10)],
+      ["Registration", "check_in", "done", T(19)],
+      ["Groups", "start", "current", null],
+      ["Playoff", "start", "upcoming", null]
+    ]);
+  });
+
+  it("puts a stage without a time right after the stage before it, among the timed ones", () => {
+    const { segments } = buildTournamentSchedule({
+      tournament: tournament(
+        {},
+        {
+          stages: stagesInOrder({ 70: 0, 71: 1, 72: 2 }),
+          flow_nodes: [
+            node(1, "registration", "closed", registrationRows, "Registration"),
+            node(2, "stage", "completed", [row("start", T(20))], "Groups", 70),
+            node(3, "stage", "draft", [], "Playoff", 71),
+            node(4, "stage", "draft", [row("start", T(23))], "Final", 72)
+          ] as Tournament["flow_nodes"]
+        }
+      ),
+      now: at(22)
+    });
+
+    expect(segments.map((s) => s.nodeName)).toEqual(["Registration", "Registration", "Groups", "Playoff", "Final"]);
+    // The untimed playoff is next, but only a planned start can be counted down to.
+    expect(segments.filter((s) => s.countdownMs !== null).map((s) => s.nodeName)).toEqual(["Final"]);
+  });
+
+  it("puts a stage without a time after every parallel stage of the phase before it", () => {
+    const { segments } = buildTournamentSchedule({
+      tournament: tournament(
+        {},
+        {
+          stages: stagesInOrder({ 70: 0, 71: 0, 72: 1 }),
+          flow_nodes: [
+            node(1, "stage", "draft", [row("start", T(15))], "Group A", 70),
+            node(2, "stage", "draft", [row("start", T(13))], "Group B", 71),
+            node(3, "stage", "draft", [], "Playoff", 72)
+          ] as Tournament["flow_nodes"]
+        }
+      ),
+      now: at(9)
+    });
+
+    expect(segments.map((s) => s.nodeName)).toEqual(["Group B", "Group A", "Playoff"]);
+  });
+
+  it("puts the first stage after its own registrations, before those of a later day", () => {
+    const names = (flowNodes: TournamentFlowNode[]) =>
+      buildTournamentSchedule({
+        tournament: tournament({}, { flow_nodes: flowNodes as Tournament["flow_nodes"] }),
+        now: at(9)
+      }).segments.map((s) => s.nodeName);
+    const intake = (id: number, hour: number, name: string) =>
+      node(id, "registration", "draft", [row("open", T(hour))], name);
+    const teams = (id: number, pool: number[]) =>
+      ({ ...node(id, "formation", "draft", []), pool_registration_node_ids: pool }) as TournamentFlowNode;
+
+    expect(
+      names([
+        intake(1, 10, "Day 1"),
+        teams(2, [1]),
+        node(3, "stage", "draft", [], "Groups"),
+        intake(4, 15, "Day 2")
+      ])
+    ).toEqual(["Day 1", "Groups", "Day 2"]);
+
+    // Added after the stage, yet it fills the same teams.
+    expect(
+      names([
+        intake(1, 10, "Early"),
+        teams(2, [4, 1]),
+        node(3, "stage", "draft", [], "Groups"),
+        intake(4, 15, "Late")
+      ])
+    ).toEqual(["Early", "Late", "Groups"]);
+
+    // A migrated graph numbers its stages first.
+    expect(names([node(1, "stage", "draft", [], "Groups"), intake(2, 10, "Registration")])).toEqual([
+      "Registration",
+      "Groups"
+    ]);
+  });
+
+  it("does not close a stage that outlasts its planned end", () => {
+    const { segments } = buildTournamentSchedule({
+      tournament: tournament(
+        {},
+        { flow_nodes: [node(3, "stage", "live", [row("start", T(10), T(12))])] as Tournament["flow_nodes"] }
+      ),
+      now: at(13)
+    });
+
+    expect(segments[0]).toMatchObject({ state: "current", windowClosed: false });
   });
 
   it("names a registration phase by its node only when the tournament has several", () => {
@@ -241,6 +364,23 @@ describe("nextPhaseBoundary", () => {
       boundary: "start",
       msLeft: at(19) - at(18, 30)
     });
+  });
+
+  it("passes over a stage without a time to the next planned start", () => {
+    const flow_nodes = [
+      node(1, "registration", "closed", registrationRows, "Registration"),
+      node(2, "stage", "draft", [], "Groups"),
+      node(3, "stage", "draft", [row("start", T(23))], "Playoff")
+    ] as Tournament["flow_nodes"];
+
+    expect(nextPhaseBoundary({ tournament: tournament({}, { flow_nodes }), now: at(20) })).toMatchObject({
+      nodeName: "Playoff",
+      at: T(23),
+      boundary: "start"
+    });
+    expect(
+      nextPhaseBoundary({ tournament: tournament({}, { flow_nodes: flow_nodes?.slice(0, 2) }), now: at(20) })
+    ).toBeNull();
   });
 
   it("is null when nothing lies ahead — every phase done or no schedule", () => {

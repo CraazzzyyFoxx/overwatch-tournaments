@@ -3,7 +3,7 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 
 /** A value to paste elsewhere; it can be selected by hand where the clipboard is closed to the page. */
 export function CopyRow({

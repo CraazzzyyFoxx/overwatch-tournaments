@@ -41,7 +41,7 @@ export function MatchesView({
   if (tournamentQuery.isLoading || !isLoaded) return tabFallback;
 
   const tournament = tournamentQuery.data;
-  if (!tournament) return tabError(() => void tournamentQuery.refetch());
+  if (!tournament) return tabError(tournamentQuery.refetch, tournamentQuery.error);
 
   const workspaceId = tournament.workspace_id ?? null;
   if (!canAccessPermission("match.read", workspaceId)) {

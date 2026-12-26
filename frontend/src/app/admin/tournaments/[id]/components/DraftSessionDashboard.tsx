@@ -55,7 +55,7 @@ export function DraftSessionDashboard({
       <PageStateCard
         state="error"
         title={t("loadFailed")}
-        description={t("loadFailedHint")}
+        error={[boardQuery.error, tournamentQuery.error]}
         onAction={() => {
           void boardQuery.refetch();
           void tournamentQuery.refetch();

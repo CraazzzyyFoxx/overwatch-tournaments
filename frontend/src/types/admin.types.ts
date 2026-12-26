@@ -382,10 +382,12 @@ export interface TournamentReadiness {
   duel_encounters_with_logs: number | null;
   logs_used: boolean | null;
   standings_recalc_pending: boolean | null;
-  /** Any pre-game rules are saved. This and the next one are null on the dashboard's cards. */
+  /** Pre-game rules are saved, and do not wait for a bracket. This and the next two are null on the dashboard's cards. */
   pregame_configured: boolean | null;
-  /** Rounds with an unfinished match whose pre-game room would not open, or would stop midway. */
+  /** Rounds with a match to play, generated or not, whose pre-game room would not open, or would stop midway. */
   pregame_rounds_blocked: number | null;
+  /** The stages with something to fix. `rounds_outdated`: their rules were chosen for the stage's former format. */
+  pregame_stages: { stage_id: number; rounds_blocked: number; rounds_outdated: number }[] | null;
   // visible with team.read:
   registration_form_configured: boolean | null;
   registrations_pending: number | null;
@@ -895,6 +897,7 @@ export type PregameRoomAttention =
   | "result_disputed"
   | "awaiting_choice"
   | "overdue"
+  | "maps_missing"
   | "late_not_ready";
 
 /**
@@ -1623,6 +1626,7 @@ export type LogOperationErrorCode =
   | "stale_revision"
   | "stale_binding"
   | "binding_mismatch"
+  | "binding_map_mismatch"
   | "identity_conflict"
   | "invalid_team_map"
   | "binding_target_not_found"
@@ -1671,9 +1675,12 @@ interface LogUploadItem {
   attached_encounter_id: number | null;
 }
 
-interface LogUploadError {
+export interface LogUploadError {
   filename: string | null;
   error: string;
+  /** What the same failure would answer as a request of its own. */
+  status: number;
+  fields?: Record<string, unknown>[] | null;
 }
 
 export interface LogUploadResponse {

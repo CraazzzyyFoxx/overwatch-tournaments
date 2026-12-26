@@ -16,7 +16,7 @@ import {
 import { StatusIcon } from "@/components/admin/StatusIcon";
 import { SettingRow } from "@/components/kit/SettingRow";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { Workspace, WorkspaceVerificationStatus } from "@/types/workspace.types";
 
@@ -81,13 +81,13 @@ export function WorkspaceVerificationControl({
 }: Readonly<{ workspace: Workspace; isSuperuser: boolean; onChanged: () => void }>) {
   const t = useTranslations("adminAccess.verification");
   const mutation = useMutation({
+    meta: { errorTitle: t("error") },
     mutationFn: (status: WorkspaceVerificationStatus) =>
       workspaceService.setVerificationStatus(workspace.id, status),
     onSuccess: (updated) => {
       onChanged();
       notify.success(t("changed", { tier: t(updated.verification_status) }));
-    },
-    onError: (error) => notify.apiError(error, { title: t("error") })
+    }
   });
 
   if (!isSuperuser) return null;

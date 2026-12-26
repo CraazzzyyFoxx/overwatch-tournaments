@@ -1,8 +1,13 @@
+import type { Page } from "@playwright/test";
 import { expect, openPage, test } from "../support/fixtures";
 import { balanceAndExport, battleTag, openRegistration, rankRegistration, registerSelf, rosterSlots, seedPlayers, startStage, type Registration } from "../support/flows";
 import { addItems, adminFlow, applyPreset, nodeNamed, playOut, waitNode } from "../support/flow";
 import { createTournament, createWorkspace, transitionNode } from "../support/seed";
 import type { TestUser } from "../support/users";
+
+/** The overview's "How it's played": one step per stage, with how its teams are made and who goes on. */
+const formatSteps = (page: Page) =>
+  page.locator("section").filter({ has: page.getByRole("heading", { name: "How it's played" }) }).last().locator("ol > li");
 
 // Spec §17: the three flows organizers build from presets in the Flow tab,
 // run through the real API, and read back on the public tabs.
@@ -83,8 +88,11 @@ test("groups → re-formation → playoff", async ({ adminApi, anonApi, page }) 
 
   await openPage(page, `/tournaments/${t.slug}/bracket?stage=${playoff.stage_id}`);
   await expect(page.getByLabel("Branches")).toHaveCount(0);
-  await openPage(page, `/tournaments/${t.slug}/format`);
-  for (const name of ["Groups", "Top 4", "Playoff teams", "Playoff"]) await expect(page.getByText(name, { exact: true })).toBeVisible();
+  await openPage(page, `/tournaments/${t.slug}`);
+  const steps = formatSteps(page);
+  await expect(steps).toHaveCount(2);
+  for (const text of ["Groups", "Teams: balancer", "Top 4 advance"]) await expect(steps.nth(0)).toContainText(text);
+  for (const text of ["Playoff", "Teams: balancer"]) await expect(steps.nth(1)).toContainText(text);
 });
 
 test("individual Swiss → draft → playoff", async ({ adminApi, page }) => {
@@ -122,7 +130,10 @@ test("individual Swiss → draft → playoff", async ({ adminApi, page }) => {
   await transitionNode(adminApi, formation.id, "forming");
   await waitNode(adminApi, t.id, formation.id, "forming");
 
-  await openPage(page, `/tournaments/${t.slug}/format`);
-  await expect(page.getByLabel(/^Swiss, Stage, Completed$/)).toBeVisible();
-  await expect(page.getByLabel(/, Formation, Forming$/)).toBeVisible();
+  await openPage(page, `/tournaments/${t.slug}`);
+  const steps = formatSteps(page);
+  await expect(steps).toHaveCount(2);
+  for (const text of ["Done", "Swiss", "Teams: balancer, re-formed every round", "Top 10 advance"]) await expect(steps.nth(0)).toContainText(text);
+  for (const text of ["Playoff", "Teams: captain draft"]) await expect(steps.nth(1)).toContainText(text);
+  await expect(steps.nth(1)).not.toContainText("Done");
 });

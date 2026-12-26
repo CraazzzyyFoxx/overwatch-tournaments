@@ -22,6 +22,7 @@ Run with: ``faststream run serve:app``.
 from faststream import FastStream
 
 from shared.observability import (
+    Readiness,
     make_rabbit_broker,
     setup_logging,
     setup_sentry,
@@ -48,6 +49,8 @@ broker = make_rabbit_broker(
     config.settings.rabbitmq_url, logger=logger, prefetch_count=config.settings.rpc_prefetch_count
 )
 app = FastStream(broker)
+# ``GET /health`` on the metrics port: unready until the consumers run, again once shutdown begins.
+readiness = Readiness(broker)
 
 # The poll tick stages its stream.updated / tournament.streams events through
 # shared/services/realtime, which has no settings of its own.
@@ -95,8 +98,8 @@ async def start_worker() -> None:
         release=config.settings.sentry_release,
         engine=db.async_engine,
     )
-    if config.settings.worker_metrics_port is not None:
-        start_worker_metrics_server(config.settings.worker_metrics_port)
+    readiness.bind()
+    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
     if clients.s3_client is not None:
         await clients.s3_client.start()
     # Periodic Twitch live-status poll (Redis leader-locked across replicas,
@@ -105,8 +108,19 @@ async def start_worker() -> None:
     logger.info("Stream service (stream-svc) started")
 
 
+@app.after_startup
+async def serve_worker() -> None:
+    readiness.serving(True)
+
+
 @app.on_shutdown
 async def stop_worker() -> None:
+    readiness.serving(False)
     poll_scheduler.shutdown_scheduler()
+
+
+@app.after_shutdown
+async def close_clients() -> None:
+    # Only once broker.stop() has let the in-flight handlers finish: they use it.
     if clients.s3_client is not None:
         await clients.s3_client.close()

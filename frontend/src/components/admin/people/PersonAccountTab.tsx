@@ -30,7 +30,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useFormatter } from "@/lib/datetime/client";
 import { accessQueryKeys } from "@/lib/access/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { rbacService } from "@/services/rbac.service";
 import type { AuthAdminUser } from "@/types/rbac.types";
 
@@ -59,13 +59,13 @@ function LinkAccount({ personId }: Readonly<{ personId: number }>) {
   const [picked, setPicked] = useState<AuthUserOption | null>(null);
 
   const link = useMutation({
+    meta: { errorTitle: t("linkError") },
     mutationFn: (authUserId: number) =>
       rbacService.assignLinkedPlayer(authUserId, { player_id: personId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("linked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   return (
@@ -102,13 +102,13 @@ function UnlinkAccount({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const unlink = useMutation({
+    meta: { errorTitle: t("unlinkError") },
     mutationFn: () => rbacService.removeLinkedPlayer(account.id, personId),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       setConfirmOpen(false);
       notify.success(t("unlinked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   return (
@@ -183,6 +183,7 @@ export function PersonAccountTab({
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={accountsQuery.error}
         onAction={() => void accountsQuery.refetch()}
         actionLabel={t("retry")}
       />
@@ -253,7 +254,7 @@ export function PersonAccountTab({
             {detail ? <AccountPermissions permissions={detail.effective_permissions} /> : null}
           </div>
           <div className="flex min-w-0 flex-col gap-4">
-            <AccountNotifications userId={linked.id} canEdit={canUpdateAccount} />
+            <AccountNotifications userId={linked.id} isSuperuser={linked.is_superuser} canEdit={canUpdateAccount} />
           </div>
         </div>
       </AccountBlocksAsCards>

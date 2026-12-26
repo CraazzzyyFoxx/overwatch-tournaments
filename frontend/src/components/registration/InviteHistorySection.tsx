@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
 
 import RosterSlotGlyph from "@/components/registration/RosterSlotGlyph";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Sheet,
@@ -16,7 +17,7 @@ import {
   SheetTrigger
 } from "@/components/ui/sheet";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
+import { useTeamFailureText } from "@/hooks/useTeamFailure";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import registrationTeamService from "@/services/registration-team.service";
@@ -71,13 +72,14 @@ export default function InviteHistorySection({
 }: Readonly<InviteHistorySectionProps>) {
   const format = useFormatter();
   const t = useTranslations("registrationTeams");
-  const tErrors = useTranslations("registrationTeams.errors");
+  const failureText = useTeamFailureText();
 
   const historyQuery = useQuery({
     queryKey: tournamentQueryKeys.registrationInviteHistory(workspaceId, teamId),
     queryFn: () => registrationTeamService.listInviteHistory(teamId),
     enabled: open
   });
+  useErrorShown(historyQuery.error);
 
   const history = historyQuery.data;
   const capNearby = history != null && history.cap_used >= history.cap_limit - CAP_WARNING_MARGIN;
@@ -136,7 +138,7 @@ export default function InviteHistorySection({
 
           {historyQuery.isError && (
             <p className="text-sm text-[color:var(--aqt-fg-muted)]">
-              {translateRegistrationTeamError(tErrors, historyQuery.error)}
+              {failureText(historyQuery.error)}
             </p>
           )}
 

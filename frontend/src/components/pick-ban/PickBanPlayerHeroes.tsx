@@ -3,6 +3,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { DisciplineWidget } from "@/disciplines/DisciplineWidget";
@@ -24,6 +25,7 @@ export function PickBanPlayerHeroes({
   });
   const match = history.data;
   const metadata = useDisciplineMetadata(match?.workspace_id ?? "all", match?.discipline ?? null);
+  useErrorShown([history.error, metadata.error]);
   // The target id is a tournament registration, not an observed member: it names the global player through the
   // roster of the source team its participation drew from.
   const userId =

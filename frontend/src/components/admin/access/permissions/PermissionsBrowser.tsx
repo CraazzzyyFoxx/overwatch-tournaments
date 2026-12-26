@@ -20,6 +20,9 @@ import { accessQueryKeys } from "@/lib/access/query-keys";
 import { rbacService } from "@/services/rbac.service";
 import type { RbacPermission } from "@/types/rbac.types";
 
+/** The table says the failure of any of its reads, once for all of them. */
+const SAID_BY_TABLE = { suppressErrorToast: true };
+
 /**
  * The access map (F15): one row per permission, grouped by resource, and one
  * column per role of the scope marking whether that role grants it. Read-only
@@ -39,11 +42,13 @@ export function PermissionsBrowser() {
   const { options, scope, workspaceId } = useRoleScope();
 
   const rolesQuery = useQuery({
+    meta: SAID_BY_TABLE,
     queryKey: accessQueryKeys.rolesByScope(scope),
     queryFn: () => rbacService.listRolesAll({ workspace_id: workspaceId }),
     enabled: options.length > 0
   });
   const permissionsQuery = useQuery({
+    meta: SAID_BY_TABLE,
     queryKey: accessQueryKeys.permissionsByScope(scope),
     queryFn: () =>
       rbacService.listPermissionsAll(
@@ -55,6 +60,7 @@ export function PermissionsBrowser() {
   // they share `RoleEditor`'s keys.
   const detailQueries = useQueries({
     queries: roles.map((role) => ({
+      meta: SAID_BY_TABLE,
       queryKey: accessQueryKeys.role(role.id),
       queryFn: () => rbacService.getRole(role.id)
     }))
@@ -64,17 +70,9 @@ export function PermissionsBrowser() {
     return <PageStateCard state="empty" title={tp("noRoleAccess")} />;
   }
 
-  const failed = [rolesQuery, permissionsQuery, ...detailQueries].filter((entry) => entry.isError);
-  if (failed.length > 0) {
-    return (
-      <PageStateCard
-        state="error"
-        title={tp("loadError")}
-        onAction={() => failed.forEach((entry) => void entry.refetch())}
-        actionLabel={t("tryAgain")}
-      />
-    );
-  }
+  const reads = [rolesQuery, permissionsQuery, ...detailQueries];
+  // Without one role's grants the map would mark them "not granted".
+  const incomplete = reads.some((read) => read.isError && !read.data);
 
   const catalog = (permissionsQuery.data ?? [])
     .filter((permission) => permission.action !== "*")
@@ -177,7 +175,9 @@ export function PermissionsBrowser() {
 
   return (
     <DataTable<RbacPermission>
-      rows={catalog}
+      rows={incomplete ? [] : catalog}
+      error={reads.find((read) => read.isError)?.error}
+      onRetry={() => Promise.all(reads.map((read) => read.refetch()))}
       isLoading={
         rolesQuery.isLoading ||
         permissionsQuery.isLoading ||

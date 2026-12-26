@@ -6,8 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { notify } from "@/lib/notify";
-import { useFlowErrorNotifier } from "@/hooks/useFlowErrorNotifier";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import draftService from "@/services/draft.service";
 import type { DraftBoard } from "@/types/draft.types";
@@ -45,8 +44,8 @@ export function LifecycleControls({
   const [confirmedAction, setConfirmedAction] = useState<ConfirmedAction | null>(null);
   const session = board.session;
   const queryClient = useQueryClient();
-  const notifyFlowError = useFlowErrorNotifier();
   const exportMutation = useMutation({
+    meta: { errorTitle: tDraft("exportFailed") },
     mutationFn: () => draftService.exportDraft(tournamentId, session.id),
     onSettled: () => queryClient.invalidateQueries({
         queryKey: tournamentQueryKeys.draftBoard(tournamentId, formationNodeId)
@@ -62,8 +61,7 @@ export function LifecycleControls({
     mutations.lifecycle.mutate(
       { sessionId: session.id, action },
       {
-        onSuccess: () => notify.success(tDraft("lifecycleSuccess", { action: tDraft(`actions.${action}`) })),
-        onError: (error) => notify.apiError(error)
+        onSuccess: () => notify.success(tDraft("lifecycleSuccess", { action: tDraft(`actions.${action}`) }))
       }
     );
   };
@@ -79,8 +77,7 @@ export function LifecycleControls({
           onSuccess: () => {
             notify.success(t("actionSuccess.autopick"));
             setConfirmedAction(null);
-          },
-          onError: (error) => notify.apiError(error)
+          }
         }
       );
       return;
@@ -89,22 +86,19 @@ export function LifecycleControls({
     const notifyResult = (advisories: string[]) => {
       const showResult = advisories.length ? notify.warning : notify.success;
       showResult(t(`actionSuccess.${action}`), {
-        description: advisories.join("\n"),
-        duration: advisories.length ? Infinity : undefined,
-        classNames: { description: "whitespace-pre-line" }
+        description: advisories.join("\n")
       });
       setConfirmedAction(null);
     };
     if (action === "export") {
       exportMutation.mutate(undefined, {
-        onSuccess: (result) => notifyResult(result.advisories),
-        onError: (error) => notifyFlowError(error)
+        onSuccess: (result) => notifyResult(result.advisories)
       });
       return;
     }
     mutations.lifecycle.mutate(
       { sessionId: session.id, action },
-      { onSuccess: () => notifyResult([]), onError: (error) => notify.apiError(error) }
+      { onSuccess: () => notifyResult([]) }
     );
   };
 

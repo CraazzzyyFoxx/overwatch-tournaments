@@ -11,6 +11,7 @@ from shared import models
 from shared.core import enums
 from shared.core.enums import FlowNodeKind, FlowNodeStatus
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.repository.flow_node import FlowNodeRepository
 from shared.services.encounter.events import enqueue_encounter_completed
 from src import schemas
@@ -53,7 +54,9 @@ class ImportMixin:
 
             sources = await self.mapping.discover_sources(session, tournament)
             if not sources:
-                raise HTTPException(status_code=422, detail="Tournament has no Challonge source")
+                raise HTTPException(
+                    status_code=422, detail=Refusal("challonge_not_linked", "Tournament has no Challonge source")
+                )
 
             stats = {
                 "job_id": job_id,

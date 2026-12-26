@@ -12,7 +12,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useFormatter } from "@/lib/datetime/client";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 
@@ -44,23 +44,23 @@ export function StreamHealthDashboard() {
   const health = healthQuery.data;
 
   const toggleMutation = useMutation({
-    mutationFn: async () => {
+    meta: { errorTitle: t("pollingToggleError"), retrySafe: true },
+    // The state asked for, not "the other one": a retry must not flip it back.
+    mutationFn: async (enabled: boolean) => {
       const setting = await adminService.getSetting(STREAM_KEY);
-      const value = { ...(setting.value ?? {}), enabled: !(health?.enabled ?? false) };
+      const value = { ...(setting.value ?? {}), enabled };
       return adminService.updateSetting(STREAM_KEY, { value });
     },
-    onSuccess: () => {
-      notify.success(t(health?.enabled ? "pollingPaused" : "pollingResumed"));
+    onSuccess: (_setting, enabled) => {
+      notify.success(t(enabled ? "pollingResumed" : "pollingPaused"));
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.streams() });
       queryClient.invalidateQueries({ queryKey: adminQueryKeys.settings() });
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: t("pollingToggleError") })
+    }
   });
 
   if (!health) {
     return healthQuery.isError ? (
-      <PageStateCard state="error" onAction={() => healthQuery.refetch()} />
+      <PageStateCard state="error" error={healthQuery.error} onAction={() => healthQuery.refetch()} />
     ) : (
       <StatTileGridSkeleton />
     );
@@ -94,7 +94,7 @@ export function StreamHealthDashboard() {
             variant="outline"
             size="sm"
             disabled={toggleMutation.isPending}
-            onClick={() => toggleMutation.mutate()}
+            onClick={() => toggleMutation.mutate(!health.enabled)}
           >
             {toggleMutation.isPending ? <Spinner className="mr-1.5" /> : null}
             {t(health.enabled ? "pausePolling" : "resumePolling")}

@@ -51,9 +51,6 @@ function MissTargetPicker({
     label: entity.parent ? `${entity.name} · ${entity.parent.name}` : entity.name,
   }));
 
-  if (targets.isError) {
-    return <span className="text-xs text-muted-foreground">{t("catalog.targetsError")}</span>;
-  }
   return (
     <SearchableImageSelect
       value={value?.toString()}
@@ -62,7 +59,7 @@ function MissTargetPicker({
       placeholder={t("catalog.pickEntity", { entity: kindLabel })}
       searchPlaceholder={t("catalog.search")}
       isLoading={targets.isLoading}
-      disabled={targets.isLoading || disabled}
+      disabled={!targets.data || disabled}
     />
   );
 }

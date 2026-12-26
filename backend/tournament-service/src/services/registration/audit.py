@@ -30,6 +30,7 @@ from shared.domain.forms import IDENTITY_PROVIDERS, identity_key
 from shared.domain.player_sub_roles import workspace_sub_role_slug
 from shared.schemas.role import RoleRef
 from shared.services.audit import AuditSource, record_audit
+from src.services.registration._common import status_reason_after
 from src.services.registration.answers import custom_answers, merge_custom_answers
 
 __all__ = ("ENTITY", "audit_service", "label", "profile_changes", "role_snapshot")
@@ -186,6 +187,14 @@ def profile_changes(
             new = requested.get(field)
             if new is not None:
                 record(field, getattr(entry, attr), new)
+        record(
+            "status_reason",
+            entry.status_reason,
+            status_reason_after(entry, status=requested.get("status"), reason=requested.get("status_reason")),
+        )
+        if "status_reason" in after:
+            # A person may have an entry in several nodes: whose reason it is.
+            before["registration_node_id"] = after["registration_node_id"] = entry.registration_node_id
         for key, attr in _ENTRY_ANSWER_FIELDS.items():
             if key in answers:
                 record(key, getattr(entry, attr), answers[key])

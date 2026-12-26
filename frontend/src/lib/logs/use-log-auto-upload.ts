@@ -5,13 +5,13 @@ import { useTranslations } from "next-intl";
 import { create } from "zustand";
 import { liveLogReader } from "@/disciplines/registry/live-log";
 import type { LiveLogEvent, LiveLogReader } from "@/disciplines/types";
-import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { ApiError, storedRefusal } from "@/lib/api/error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { backgroundInterval } from "@/lib/realtime/background-interval";
 import adminService from "@/services/admin.service";
 import castMatchService from "@/services/cast-match.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
-import type { LogUploadScope } from "@/types/admin.types";
+import type { LogUploadError, LogUploadScope } from "@/types/admin.types";
 import type { CastLiveReport } from "@/types/cast.types";
 import { directoryErrorCode, listLogFiles, type LogDirectoryHandle, type LogFileEntry } from "./browser-directory";
 import { useLogDirectory } from "./use-log-directory";
@@ -24,8 +24,8 @@ interface AutoUploadEntry {
   at: number;
   /** The map as the game names it; known only while its match is on air. */
   map: string | null;
-  /** Server reason for `rejected`. */
-  detail?: string;
+  /** Why it was `rejected`. */
+  failure?: ApiError;
 }
 
 interface AutoUploadState {
@@ -94,6 +94,10 @@ const FEED_SIZE = 8;
 
 const stampOf = (file: LogFileEntry) => `${file.lastModified}:${file.size}`;
 
+/** Why the server did not take one file of an upload. */
+export const refusedFile = ({ error, status, fields }: LogUploadError) =>
+  storedRefusal({ detail: error, fields }, status);
+
 /** Resolves on the next tick, or at once when aborted. The worker keeps the pace while the tab is hidden behind the game. */
 function startClock(signal: AbortSignal): () => Promise<void> {
   let wake = () => {};
@@ -108,9 +112,9 @@ function startClock(signal: AbortSignal): () => Promise<void> {
   });
 }
 
-function record(name: string, state: AutoUploadEntryState, map: string | null, detail?: string) {
+function record(name: string, state: AutoUploadEntryState, map: string | null, failure?: ApiError) {
   useLogAutoUploadStore.setState(({ entries }) => ({
-    entries: [{ name, state, at: Date.now(), map, detail }, ...entries.filter((entry) => entry.name !== name)].slice(0, FEED_SIZE)
+    entries: [{ name, state, at: Date.now(), map, failure }, ...entries.filter((entry) => entry.name !== name)].slice(0, FEED_SIZE)
   }));
 }
 
@@ -245,7 +249,7 @@ export function useLogAutoUpload({
           const failure = result.errors[0];
           if (failure) {
             // Unfinished or invalid: retried only when the file changes again.
-            record(entry.name, "rejected", map, failure.error);
+            record(entry.name, "rejected", map, refusedFile(failure));
             return;
           }
           baseline.set(entry.name, entry);
@@ -258,7 +262,7 @@ export function useLogAutoUpload({
         } catch (cause) {
           if (cause instanceof ApiError && cause.status === 403) {
             // No right to upload here: asking again changes nothing.
-            record(entry.name, "rejected", map, cause.message);
+            record(entry.name, "rejected", map, cause);
             return;
           }
           // Transport failure says nothing about the file: try again after another quiet window.

@@ -7,7 +7,7 @@ import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
 import { useFormatter } from "@/lib/datetime/client";
 import { formatPercent } from "@/lib/format";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { RankCrest } from "@/components/RankCrest";
@@ -82,11 +82,8 @@ export function CareerStats({ query }: Readonly<{ query: UseQueryResult<UserDraf
 
   if (query.isError) {
     return (
-      <div className="flex items-center gap-3 px-4 py-3 text-body text-[color:var(--aqt-fg-muted)]">
-        <p className="min-w-0 flex-1">{t("profile.stats.error")}</p>
-        <Button variant="outline" size="sm" onClick={() => query.refetch()}>
-          {t("profile.stats.retry")}
-        </Button>
+      <div className="px-4 py-3">
+        <LoadErrorNote title={t("profile.stats.error")} error={query.error} onRetry={() => void query.refetch()} />
       </div>
     );
   }

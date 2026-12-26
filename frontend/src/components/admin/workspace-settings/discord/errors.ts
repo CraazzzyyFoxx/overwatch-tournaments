@@ -1,49 +1,42 @@
+import type { ResolvedError } from "@craazzzyyfoxx/admin-kit/provider";
 import type { useTranslations } from "next-intl";
 
-import { ApiError, getApiErrorMessage } from "@/lib/api/error";
+import { ApiError } from "@/lib/api/error";
 
 export type DiscordSettingsTranslator = ReturnType<
   typeof useTranslations<"adminWorkspace.workspaceSettings.discord">
 >;
 
-/**
- * The ways a bind can fail, in the organiser's words.
- *
- * They are genuinely different situations (one is about this account, one is
- * about another workspace, one is about Discord being down) and a single
- * "could not link" toast would send the reader looking in the wrong place for
- * all three. The backend answers 403/409/503 exactly (`verify_discord_guild`),
- * so the status IS the distinction -- except a 403 whose detail is
- * `discord_relink_required`: Discord could not be asked at all, because the
- * account's Discord link has no usable token, and the fix is re-linking.
- */
-const BIND_FAILURE_KEYS: Record<number, "bindForbidden" | "bindClaimed" | "bindUnreachable"> = {
-  403: "bindForbidden",
-  409: "bindClaimed",
-  503: "bindUnreachable"
-};
+type DescribeError = (error: unknown) => ResolvedError;
 
-export function bindFailure(error: unknown, t: DiscordSettingsTranslator): string {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (
-    error instanceof ApiError &&
-    status === 403 &&
-    error.details.some((detail) => detail.msg === "discord_relink_required")
-  ) {
-    return t("bindRelinkRequired");
-  }
-  const key = BIND_FAILURE_KEYS[status];
-  return key ? t(key) : getApiErrorMessage(error, t("linkError"));
+const refusedWith = (error: unknown, code: string) =>
+  error instanceof ApiError && error.details.some((detail) => detail.code === code);
+
+/**
+ * Why a server could not be linked. The shared words name the fix for each
+ * refusal; only an unreachable Discord says more here: nothing was linked.
+ */
+export function bindFailure(
+  error: unknown,
+  t: DiscordSettingsTranslator,
+  describeError: DescribeError
+): string {
+  return refusedWith(error, "discord_unavailable")
+    ? t("bindUnreachable")
+    : describeError(error).message;
 }
 
 /**
- * The three ways an announcement save can fail, in the organiser's words: a
- * guild that was unlinked since the page loaded, Discord being unreachable,
- * and whatever the server said about the channel are three different fixes.
+ * Why the announcement settings could not be saved. A server unlinked since
+ * the page loaded and an unreachable Discord get this screen's own words: what
+ * to do right here, and that nothing was saved.
  */
-export function announcementFailure(error: unknown, t: DiscordSettingsTranslator): string {
-  const status = error instanceof ApiError ? error.status : 0;
-  if (status === 409) return t("announcementUnlinked");
-  if (status === 503) return t("announcementUnreachable");
-  return getApiErrorMessage(error, t("saveAnnouncementError"));
+export function announcementFailure(
+  error: unknown,
+  t: DiscordSettingsTranslator,
+  describeError: DescribeError
+): string {
+  if (refusedWith(error, "discord_guild_not_linked")) return t("announcementUnlinked");
+  if (refusedWith(error, "discord_unavailable")) return t("announcementUnreachable");
+  return describeError(error).message;
 }

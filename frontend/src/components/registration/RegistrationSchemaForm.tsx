@@ -11,6 +11,7 @@ import {
   AuthUserSearchCombobox,
   type AuthUserOption
 } from "@/components/kit/UserSearchCombobox";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import {
@@ -27,7 +28,7 @@ import { useFormatter } from "@/lib/datetime/client";
 import { identityProvider } from "@/lib/forms/builtin-keys";
 import { fieldErrorsFrom } from "@/lib/forms/form-errors";
 import { visibleFields } from "@/lib/forms/visible-when";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { roleOf, subRoleSlugOf, toRoleRef, type RoleRef } from "@/lib/roster/role-ref";
 import { ratedDimension, registrationRoles, showsRoles } from "@/lib/roster/ontology";
 import { isSignUpLate, nodesOfKind, registrationNodeConfig } from "@/lib/tournament/flow-nodes";
@@ -84,11 +85,17 @@ export interface AdminExtras {
   admin_notes: string | null;
   status: string;
   balancer_status: string;
+  /** Sent only for a stored entry in a status that takes a reason. */
+  status_reason?: string;
   /** Absent when the viewer may not touch roles or ranks — the server would
    *  refuse the whole write with `registration.roles required`. */
   roles?: AdminRegistrationRoleInput[];
   auth_user_id: number | null;
 }
+
+/** The statuses whose reason the player is told; the server ignores one for any other. */
+const REASONED_STATUSES: Record<string, true> = { insufficient_data: true, rejected: true };
+const STATUS_REASON_MAX = 1000;
 
 export type RegistrationFormSubmit = RegistrationSubmitInput & { admin?: AdminExtras };
 
@@ -321,7 +328,6 @@ function dropDraft(key: string | null): void {
  */
 export default function RegistrationSchemaForm(props: Readonly<RegistrationSchemaFormProps>) {
   const t = useTranslations("common.roleOntology");
-  const tCommon = useTranslations("common");
   const metadata = useDisciplineMetadata(props.form.workspace_id, props.form.discipline);
   const { user: viewer } = useAuthProfile();
   const viewerId = viewer?.id ?? null;
@@ -346,20 +352,7 @@ export default function RegistrationSchemaForm(props: Readonly<RegistrationSchem
     gcTime: 0
   });
   if (metadata.isError) {
-    return (
-      <div role="alert" className="grid gap-2 text-sm text-destructive">
-        <p>{t("loadError")}</p>
-        <Button
-          type="button"
-          variant="link"
-          size="inline"
-          className="w-fit"
-          onClick={() => void metadata.refetch()}
-        >
-          {tCommon("retry")}
-        </Button>
-      </div>
-    );
+    return <LoadErrorNote title={t("loadError")} error={metadata.error} onRetry={() => void metadata.refetch()} />;
   }
   if (!metadata.data || previous.isLoading || profile.isLoading) {
     return <RegistrationSchemaFormSkeleton showTitle={props.mode !== "admin" && !props.hideTitle} />;
@@ -559,9 +552,17 @@ function RegistrationSchemaFormBody({
   const [displayName, setDisplayName] = useState(adminInitial?.display_name ?? "");
   const [adminNotes, setAdminNotes] = useState(adminInitial?.admin_notes ?? "");
   const [status, setStatus] = useState(adminInitial?.status ?? "approved");
+  const [statusReason, setStatusReason] = useState(adminInitial?.status_reason ?? "");
   const [balancerStatus, setBalancerStatus] = useState(
     adminInitial?.balancer_status ?? "not_in_balancer"
   );
+  // A new entry has no reason yet: the server takes one only for a stored entry.
+  const takesReason = adminInitial !== null && REASONED_STATUSES[status] === true;
+  const changeStatus = (next: string) => {
+    setStatus(next);
+    // The reason belongs to the status it was given with.
+    setStatusReason(next === adminInitial?.status ? (adminInitial.status_reason ?? "") : "");
+  };
   const [ranks, setRanks] = useState<Record<string, number | null>>(() =>
     initialRanks(roleCodes, initial?.roles)
   );
@@ -627,6 +628,7 @@ function RegistrationSchemaFormBody({
         // Close registration and open account settings on the Profile tab;
         // linking there redirects through OAuth and returns via
         // `?settings=profile`.
+        if (submitPending) return;
         onCancel();
         openAccountSettings("profile");
       };
@@ -757,6 +759,7 @@ function RegistrationSchemaFormBody({
         admin_notes: adminNotes || null,
         status,
         balancer_status: balancerStatus,
+        ...(takesReason ? { status_reason: statusReason.trim() } : {}),
         ...(adminRoles ? { roles: adminRoles } : {}),
         auth_user_id: authUserId ?? null
       };
@@ -781,7 +784,9 @@ function RegistrationSchemaFormBody({
             queryKey: tournamentQueryKeys.registrationFormPublic(form.tournament_id)
           })
         ]);
-        notify.error(mapped.form ?? tErrors("form_version_stale"));
+        notify.error(t("registrationOrganizer.form.saveFailed"), {
+          description: mapped.form ?? tErrors("form_version_stale")
+        });
         return;
       }
 
@@ -801,7 +806,7 @@ function RegistrationSchemaFormBody({
       if (target >= 0) setStep(target + (isAdmin ? 1 : 0));
       // A field-less rejection stays with the host: all three wizards already
       // render one banner, and the admin table has none — so it gets a toast.
-      if (mapped.form && isAdmin) notify.error(mapped.form);
+      if (mapped.form && isAdmin) notify.apiError(error, { title: t("registrationOrganizer.form.saveFailed") });
     }
   };
 
@@ -862,7 +867,7 @@ function RegistrationSchemaFormBody({
           t={tOrganizer}
           label={t("registrationOrganizer.form.registrationStatus")}
           value={status}
-          onChange={setStatus}
+          onChange={changeStatus}
           options={STATUS_OPTIONS}
           custom={
             adminInitial?.status_meta?.kind === "custom"
@@ -888,6 +893,14 @@ function RegistrationSchemaFormBody({
           }
         />
       </div>
+
+      {takesReason ? (
+        <TextField
+          label={t("registrationOrganizer.form.statusReason")}
+          value={statusReason}
+          onChange={(next) => setStatusReason(next.slice(0, STATUS_REASON_MAX))}
+        />
+      ) : null}
 
       {roles.map((role) => {
         const accent = roleRankAccent(metadata, role.code);
@@ -957,6 +970,7 @@ function RegistrationSchemaFormBody({
         <Button
           type="button"
           variant="outline"
+          disabled={submitPending}
           onClick={() => {
             if (!state.canGoBack) {
               onCancel();

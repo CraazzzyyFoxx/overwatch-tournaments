@@ -24,6 +24,7 @@ import {
   OverviewGroupTable,
   OverviewMiniBracket
 } from "./_components/OverviewStageCards";
+import { currentStageRound } from "./tournamentOverview.model";
 import { useOverviewMatchPresenter } from "./useOverviewMatchPresenter";
 import { useTournamentOverviewData } from "./useTournamentOverviewData";
 
@@ -55,7 +56,7 @@ export default function TournamentOverviewPage({
     stage: data.stage,
     stageId: data.stageId,
     roundShapeByStage: data.roundShapeByStage,
-    liveTeamStreams: data.liveTeamStreams
+    liveTeamChannels: data.liveTeamChannels
   });
 
   const { tournament, variant, stage, presentation, primary } = data;
@@ -65,6 +66,7 @@ export default function TournamentOverviewPage({
       return (
         <TournamentPageState
           state="initial-error"
+          error={data.tournamentQuery.error}
           onRetry={() => void data.tournamentQuery.refetch()}
         />
       );
@@ -73,7 +75,7 @@ export default function TournamentOverviewPage({
   }
 
   if (presentation.initialState === "error") {
-    return <TournamentPageState state="initial-error" onRetry={() => void primary?.refetch()} />;
+    return <TournamentPageState state="initial-error" error={primary?.error} onRetry={() => void primary?.refetch()} />;
   }
   if (presentation.initialState === "skeleton" || presentation.contentState === null) {
     return <TournamentOverviewSkeleton />;
@@ -82,9 +84,28 @@ export default function TournamentOverviewPage({
   const overviewHref = `/tournaments/${slug}`;
 
   // ---- shared blocks -------------------------------------------------------
-  // No schedule, no timeline: and no heading over an empty block either.
-  const phasesCard = (tournament.flow_nodes ?? []).some((node) => node.schedule.length > 0) ? (
-    <OverviewPhasesCard tournament={tournament} />
+  const stageRound = currentStageRound(stage, data.roundGroups);
+  const roundMatch = data.stageEncounters.find(
+    (match) => match.round === stageRound?.round && !match.is_third_place
+  );
+  // A group stage counts its rounds; a bracket's have names of their own.
+  const roundName =
+    stageRound && stageRound.total !== null
+      ? t("tournamentDetail.publicPages.schedule.roundOf", {
+          round: stageRound.round,
+          total: stageRound.total
+        })
+      : roundMatch
+        ? presenter.encounterRound(roundMatch)
+        : null;
+  // No step, no timeline: and no heading over an empty block either.
+  const phasesCard = (tournament.flow_nodes ?? []).some(
+    (node) => node.kind === "stage" || node.schedule.length > 0
+  ) ? (
+    <OverviewPhasesCard
+      tournament={tournament}
+      stageRound={stage && roundName ? { nodeId: stage.node_id, name: roundName } : null}
+    />
   ) : null;
   const formatCard = <OverviewFormatCard tournament={tournament} />;
   /* The description belongs to the WIDE column, not to the aside the format
@@ -141,6 +162,7 @@ export default function TournamentOverviewPage({
           aboutCard={aboutCard}
           formatCard={formatCard}
           linksCard={linksCard}
+          phasesCard={phasesCard}
           prizesCard={prizesCard}
         />
       ) : (
@@ -163,6 +185,7 @@ export default function TournamentOverviewPage({
         stage={stage}
         stageEncounters={data.stageEncounters}
         stageStandings={data.stageStandings}
+        standings={data.standings}
         miniBracket={miniBracket}
         ffaTable={data.hasFfaTable ? groupTable : null}
         presenter={presenter}

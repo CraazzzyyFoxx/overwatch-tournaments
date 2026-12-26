@@ -100,7 +100,7 @@ Nesting is expressed with overlays, never a new grey. Exactly three borders.
 | Results  | win `--aqt-emerald`, loss `--aqt-rose`, draw `--aqt-amber`                                                                    | a map score, W/L/D squares, form streak                                                     |
 | Quality  | `winrateColor(pct, lowSample)` in `lib/colors.ts` (≥60 emerald, 50–59 amber, <50 rose; greyed on a low sample)                | winrate, deltas, impact                                                                     |
 | Status   | `--aqt-status-live` / `-upcoming` / `-finished` / `-draft`                                                                    | `TournamentStatusPill` only                                                                 |
-| Medals   | `--aqt-medal-gold` / `-silver` / `-bronze` (+ `-fg`)                                                                          | places 1–3 of a **finished** competition                                                    |
+| Medals   | `--aqt-medal-gold` / `-silver` / `-bronze` (+ `-fg`)                                                                          | places 1–3 of a **finished** competition, and the place a prediction names                  |
 | Groups   | `groupHue(name)` in `lib/tournament/group.ts`                                                                                 | cycles teal → amber → violet → blue → rose → emerald                                        |
 | Brands   | `--aqt-brand-*`                                                                                                               | social/provider icons only                                                                  |
 | Tones    | `Tone` in `ui/tone.ts`: `success`/`warning`/`info`/`danger` are the Tailwind `success`/`warning`/`info`/`danger` colours, which alias `--aqt-emerald`/`amber`/`blue`/`rose` (no separate semantic triplets, no `-foreground`); `accent` teal; `neutral` `--aqt-fg-muted` | a meaning on a pill, `Alert`, toast, `Progress`, `StatusDot`, `OverlayBar` rim — always through `TONE_CLASS` / `TONE_TEXT` / `TONE_HUE` |
@@ -244,10 +244,11 @@ plain fact. That ends here.
 | Text fields                    | 8px (`--aqt-radius-sm`) | `controlSurfaceClass` (`ui/input.tsx`): `--aqt-overlay-2`, `--aqt-border-2`, a well you type into; the default of `Input`, `Textarea`, `NumberInput`, `TimeInput`, `SearchField`, `InputGroup`, and of `segmentedFrame` (6px pills inside) |
 | Button (`ui/button.tsx`)       | 8px (`rounded-lg`) on every boxed size, `xs`/`icon-xs` included; `inline`/`label` have no box | filled: its tone + `--aqt-sheen` top line; `outline`: `--aqt-overlay-3` + `--aqt-border-2` + an `--aqt-overlay-3` top line |
 | Select / combobox trigger, filter chip | 8px (`rounded-lg`) | the `outline` button's surface (`outlineSurfaceClass`): what you press is raised, beside a search field that stays a well. Triggers wear it through one class, `selectTriggerClass` (`ui/button.tsx`), no press; `--aqt-border-3` while its panel is open; a dimmed `--aqt-fg-dim` placeholder; public forms take `variant="surface"`. An active `FilterChip` keeps its text in the foreground: the hue is its 55% rim and 12% wash |
-| Floating panel (`floatingPanelClass`) | 10px, rows 6px   | `--aqt-card-2` fill, `--aqt-border-2` rim, an `--aqt-overlay-3` top line; every select and combobox list, menu, popover, toast and (at 6px) tooltip. Rows are `floatingRowClass`: 32px, 44px under a finger (`pointer-coarse`) |
+| Floating panel (`floatingPanelClass`) | 10px, rows 6px   | `--aqt-card-2` fill, `--aqt-border-2` rim, an `--aqt-overlay-3` top line; every select and combobox list, menu, popover and (at 6px) tooltip. Rows are `floatingRowClass`: 32px, 44px under a finger (`pointer-coarse`) |
+| Toast (`ui/toaster` of admin-kit) | a line 10px, a card 12px | `--admin-toast`: `--aqt-card-2` one overlay step lighter, because it lies over panels and dialogs; `--aqt-border-3` rim, a card's rim in its tone; the one surface besides the site's floating tray with a drop shadow |
 | Modal (`Dialog`, `AlertDialog`, `Sheet`) | 12px (`rounded-xl`) centred, square when docked to an edge | one chrome in `ui/dialog.tsx`: `--card` fill, `--aqt-border` rim, `--aqt-overlay-3` top line, no shadow; scrim `bg-background/80`; 1rem from every viewport edge. A sheet is a dialog docked to an edge |
 | Floating glass (`floatingGlassClass`, `ui/dock.tsx`) | 12px | `--aqt-card`/95 + backdrop blur, `--aqt-border-2` rim, no shadow; `OverlayBar`, `Dock` and its restore pill. `OverlayBar tone` colours only the rim |
-| Status pill, `Badge`, `Alert`, toast | `rounded-md`; `Alert` 12px | the one `TONE_TINT` (`ui/tone.ts`): 32% border and 12% fill of the hue, text in the hue — the mix Button `accent` uses too; a toast colours only its border and icon |
+| Status pill, `Badge`, `Alert` | `rounded-md`; `Alert` 12px | the one `TONE_TINT` (`ui/tone.ts`): 32% border and 12% fill of the hue, text in the hue — the mix Button `accent` uses too |
 | Bars                           | `rounded-full`          | `--aqt-overlay-2` / `--aqt-card-2` track              |
 
 Layers: page content and sidebars `z-10`/`z-20`, `OverlayBar` and `Dock`
@@ -324,7 +325,7 @@ own layer).
 | Product tour               | `OrganizerTabs` (`components/site/OrganizerTabs.tsx`): feature tabs beside a tilted, glowing product screenshot that crossfades, with a progress line, a pause button and an optional docs link per tab. The `/get-workspace` tour |
 | One-shot reveal            | `NumbersReveal` (`components/site/NumbersReveal.tsx`): arms a block's reveal only while it is off screen, counts every `[data-count]` up inside its own text (`data-clock` as `m:ss`), and leaves the final state under reduced motion. Where the figures can change on the page it takes a `key` that changes with them. The home bento (`as="dl"`), the podiums and the `/get-workspace` community row use it |
 | The event a page opens with | `Stage` (`components/site/Stage.tsx`): one event across the full width over its own picture, what it is and what to do on the left, a frosted `aside` on the right (`STAGE_PANEL_CLASS`); `StageCard` for the others like it, `StageSkeleton` while it loads. The home, a community's page and the mixes open with it |
-| Podium | `Podium` (`components/site/Podium.tsx`) inside `NumbersReveal`: the top three in medal colours, their figures on the steps, `PodiumRows` for whoever comes next; `low` steps beside a shorter card. The titles of a community (`TitlesPodium`) and the wins in mixes (`MixLeaders`) |
+| Podium | `Podium` (`components/site/Podium.tsx`) inside `NumbersReveal`: the top three in medal colours, their figures on the steps, `PodiumRows` for whoever comes next; `low` steps beside a shorter card. The titles of a community (`TitlesPodium`) and the wins in mixes (`MixLeaders`). A tournament's predictions (`TournamentPredictionsPage`) stand teams on it, on screen from the start and so without the reveal: a logo as `mark`, `crowned` only once the real winners are there, `BlankPodium` while the votes are hidden |
 
 ### Controls
 
@@ -348,7 +349,7 @@ the last-resort `global-error`) are listed in the script with their reason.
 | Select                      | `ui/select.tsx` — never a native `<select>`; its trigger, the `Combobox` trigger and both date pickers wear `selectTriggerClass`: the outline surface, a dimmed placeholder (`data-placeholder`) and a chevron that turns while open (`triggerChevronClass` under a `group/trigger`). `SelectSeparator` between groups. Date pickers take `size` and `variant`; `DateRangePicker` takes `disabled` |
 | Searchable picker           | `ui/combobox.tsx` (`label` once chosen, `placeholder` while empty — never a hand-dimmed span in `label`; `ComboboxCheck` last in the row; row metas `ComboboxMeta`). The "nothing chosen" row is `clear` only: first, its own group, muted, ticked while nothing is chosen (custom triggers pass `clear.selected`), worded as a state ("None", "All tournaments", "No user"). With images or multi-select `SearchableImageSelect` (`ui/searchable-image-select.tsx`, named export, `variant`, `trigger`, 20px images); server search `kit/ServerSearchCombobox` (`variant`, `triggerClassName`); a Discord channel or category `discord/DiscordChannelSelect` (`type="category"`) |
 | Column picker               | the DropdownMenu pattern (`DropdownMenuLabel` + `DropdownMenuCheckboxItem` that keeps the menu open, then a reset item), as in `AdminTableToolbar` / `ColumnPicker` |
-| Floating panel              | `floatingPanelClass` (`ui/popover.tsx`), already on `PopoverContent`, `SelectContent`, `DropdownMenuContent`, `ContextMenuContent`, `TooltipContent`, the toast and the chart tooltip; a call site sets width and padding only |
+| Floating panel              | `floatingPanelClass` (`ui/popover.tsx`), already on `PopoverContent`, `SelectContent`, `DropdownMenuContent`, `ContextMenuContent`, `TooltipContent` and the chart tooltip; a call site sets width and padding only |
 | Tooltip                     | `ui/tooltip.tsx`: one `TOOLTIP_DELAY` (150ms) is `TooltipProvider`'s default, call sites never pass `delayDuration` (the collapsed sidebar rail's instant tooltips excepted); `TooltipContent` is `max-w-xs text-balance text-caption`; `IconTooltip`'s hint line is `--aqt-fg-muted` |
 | Panels of different content | `ui/tabs.tsx` (Radix), `TabsTrigger badge` for a count; `variant="rail"` for a vertical section list beside its panels (the account settings dialog: overlay fill + teal bar on the active row, 44px rows below `md`); `TabsContent` has no top margin beside a rail |
 | Tabs that are addresses     | `kit/LinkTabs.tsx` (`aria-current="page"`, `level={2}` for sub-tabs, `variant="pill"` for a segmented look)             |
@@ -378,6 +379,7 @@ the last-resort `global-error`) are listed in the script with their reason.
 | Placement medal    | `PlaceBadge` (`ui/place-badge.tsx`, `--aqt-medal-*`, the tier in its `aria-label`); `size` `sm`/`md`/`lg` for the 28/36/44px squares, `null` draws "—" |
 | Tinted label chip  | `Badge` (`ui/badge.tsx`): `tone`; `hue` for a colour no Tone names (a lifecycle status, a role); `voice="label"` for the uppercase data voice, `size="sm"` for dense tables |
 | Callout            | `Alert` (`ui/alert.tsx`): `tone`; only `danger` is `role="alert"`, the rest `status` |
+| Toast              | `notify` (`@craazzzyyfoxx/admin-kit/kit/notify`). `success` / `info` / `message`: one line that leaves by itself, the new one replaces the old. `warning` / `error` / `apiError`: a card that stays until closed, the same one again counts up. At the foot, centred on the page, above any bar. A failed mutation needs none of them, only its `meta` (§9) |
 | Progress           | `Progress` (`ui/progress.tsx`): `size` (`sm` for a leader-scaled bar, `md`) and `tone`, never a height or track override |
 | Eyebrow / uppercase label | `Eyebrow` (`as` also `th` / `legend`) / `eyebrowClass(tone, className?)` (`ui/eyebrow.tsx`), tone `faint` (default) · `dim` · `muted` |
 | W/L/D square       | `ResTag` (`components/match/cells.tsx`)                                    |
@@ -541,7 +543,7 @@ system.
 | **Inline roster**                   | role glyph + nick, captain crown, in one truncating caption line                                                                                                                                                                                 | `TeamListRow.tsx`                                                                       |
 | **Add at the list's foot**          | a `<form>` row closing the list it adds to: `Plus` glyph, borderless input, outline Add; Enter submits, the field clears and keeps focus; what the list already fixes (game, parent) is never asked; a refusal shows under the field             | `admin/settings/sub-roles/page.tsx` (`AddSubRole`)                                      |
 | **Event overview**                  | one header on every tab, the same height, so switching tabs moves nothing: picture, mark, name with its status pill, one line of facts (whose, when, how many, the phase: `HeroPhaseFact`), sponsors, the prize pool and actions at the end. Then the phase's lead (figures while it registers, live matches while it runs, `ResultCard` once over) and `CardColumns` 2:1. A card is as tall as its content; only one that can fill the room (`OverviewSection fill`) reaches the other column's foot | `tournaments/[slug]/_components/TournamentClientLayout.tsx`, `_views/_components/Overview*View.tsx` |
-| **Timeline with a "now"**           | the phase the tournament is in is always a step, scheduled or not (no time → "Now"); teal marks that step only                                                                     | `_views/tournamentSchedule.model.ts`, `_components/PhaseTimeline.tsx`                   |
+| **Timeline with a "now"**           | every stage is a step, scheduled or not (no time → "time not announced"; being played → "on, round 1 of 5"); teal marks the current step only                                                                     | `_views/tournamentSchedule.model.ts`, `_components/PhaseTimeline.tsx`                   |
 | **A live room's stage**             | the past, the present and the next as cards in one row, the present one wider, in the hue of whose move it is, with the clock as a thin line along its foot; a phone puts the present first, full width. The card keeps its height whatever it says, so the board below never moves under a hand about to pick, and repeats none of it                                                  | `components/draft/DraftStage.tsx`, `pregame/[encounterId]/_components/PregameStage.tsx` |
 
 ## 9. States
@@ -554,6 +556,29 @@ system.
   lie.
 - A background refetch shows `UpdatingBadge`; a failed refetch keeps the stale
   content and shows the error above it.
+- **One failure, one message, where the reader can act on it.** A field's
+  error stands under the field; a form's in its `SaveBar` or dialog; a failed
+  read in the place of its data, with the retry (`PageStateCard`,
+  `LoadErrorNote` or the table, each given the query's `error`, which keeps it
+  out of the toasts). A toast is for what has no such place: a row action, a
+  menu, a switch, a drag.
+- **A failed mutation toasts itself.** Every `useMutation` declares
+  `meta.errorTitle` ("Could not delete the team") or, when its form or dialog
+  says it, `meta.suppressErrorToast`. Never a toast in `onError`: that is a
+  second one. `meta.retrySafe` offers "Retry" and is only for a one-click
+  control that sets a value on one row, or removes it, by the row's own id.
+  Not for a list or a document (it would undo what others changed since), "the
+  current" image or connection (another one by now), a step or a sync. A dialog
+  and an editor stay open with their own button and need no second one.
+- **Where a failure will be said stays on screen until the answer comes.** A
+  dialog, wizard step or tab that says its own failure cannot be closed or
+  switched while the request is on its way, Escape included (`EntityFormDialog`
+  and `ConfirmDialog pending` do it by themselves).
+- **An error says why and what to do first**, in the reader's language. In the
+  admin the text comes from `adminErrors.<code>`, the code from the server
+  (`Refusal` in `backend/shared/core/errors.py`); a failure without one is
+  worded by its kind (no connection, no permission, unavailable). Never print
+  `error.message`: `useDescribeError()(error).message`.
 - Copy defaults come from `common.pageState.*`; override only when the page
   can say something more specific.
 
@@ -562,6 +587,8 @@ system.
 - Transitions: colour, border, opacity, `transform` for a chevron. ~150ms.
 - A floating panel fades in and out (~150ms): no zoom, no slide. So does a
   modal (`Dialog`, `AlertDialog`, `Sheet`): sheets do not slide in.
+- A toast rises from the foot of the page and sinks back in 250ms; the ones
+  above it make room at the same pace.
 - A press sinks 1px (`motion-safe:active:[transform:translateY(1px)]`) on a
   button and on an option card alike; never a scale.
 - **Reveals are allowed anywhere, small and once**: as a block first scrolls
@@ -677,8 +704,10 @@ game narrows every block but the last (`home-scope.ts`). In order:
    button. While it registers, the roles it still needs (`RoleIntake`). Other
    active ones stand beside it. With nothing active, the last tournament and
    who won it.
-2. **The reader's own line** (`MyPanel`): their next match, then the last four
-   with their results. A guest has none.
+2. **The reader's own line** (`MyPanel`): at most two next steps in their
+   running tournaments (`NextStepCard`: check in, open the match room, wait
+   for the teams), then their next match no step already shows and the last
+   four with their results. A guest has none.
 3. **The latest champions** (`Champions`): four finished tournaments, each told
    by who won it, under its picture.
 4. **The platform in numbers** (`PlatformNumbers`): what all of it adds up to,
@@ -892,7 +921,7 @@ Rules on every admin screen:
 | `kit/SectionNav.tsx`                         | T5 navigation (sticky `<nav>` at `lg`+, `Select` below); a rail item is a page, small related sections are its `LinkTabs`, never extra rail items. Under the active item it lists the open page's groups (`kit/SettingsOutline.tsx`, mounted by the T5 shells) once there are three or more: `#id` links, scroll-spy highlight, a fragment URL lands on its group |
 | `kit/SettingRow.tsx`                         | T5 and T3 bodies: `SettingGroup` is one card per group, with a stable locale-free `id` (its anchor and outline entry; `immediate` when its controls act without the save bar), a `summary` count or verdict beside the title, its own `actions` at the end of the title line, and `flush` for a body that runs edge to edge (a table with its own toolbar and rules); a body that renders nothing leaves the header alone. `SettingRow` is label + hint left, control right once the group is `@xl` (36rem) wide. Text a reader types (names, links, domains) and long text are `stacked`; switches, selects and radios stay two-column. `error` renders under the control with an icon (pair it with `invalidProps` on the control); `count` puts a `value / max` counter on the label line, `soft` for advice rather than a cap. A switch points `aria-describedby` at `settingHintId(id)`. `level` lowers the group heading where a dialog title and a section heading sit above it (the account settings dialog uses `4`; its sections are these groups too). Never wrap a group in another `Card` |
 | `workspace-settings/WorkspaceSettingsShell.tsx` | the workspace hub's header and tabs; `SettingsHeaderActions` puts a section's page-level controls (audit trail, discipline picker) beside the h1. Forms are capped at `max-w-3xl`, tables and list/detail pages take the column |
-| `kit/SaveBar.tsx` + `kit/useUnsavedGuard.ts` | dirty-form save/discard and the leave guard. A refused or failed save is the bar's `error`, never a toast (a toast covers the bar's own Discard). `useScopedSettingsForm` `validate` gives field errors, shown once the reader leaves the field or tries to save; a 422's per-field reasons land on the same fields |
+| `kit/SaveBar.tsx` + `kit/useUnsavedGuard.ts` | dirty-form save/discard and the leave guard. A refused or failed save is the bar's `error`, never a toast. Toasts stand above the bar (it publishes `--admin-bar-h`). `useScopedSettingsForm` `validate` gives field errors, shown once the reader leaves the field or tries to save; a 422's per-field reasons land on the same fields |
 | `kit/SettingsContinuation.tsx`               | a T5 page between its neighbours. Below it the next page's ghost: its real render, inert and faded, under a "Next" link; scrolling on past the end fills a bar and opens it at its top. Scrolling up past the top fills a pill naming the previous page and opens it at its end (wheel and keys only: a downward swipe at the top is the browser's pull-to-refresh). Both off while unsaved and under reduced motion; a wheel gesture that opened a page does not carry into the next. Inside the ghost `useInSettingsPreview()` is true: groups stay out of the outline, header actions, page headers and polling stay off. Chains: workspace hub Overview → General → Branding → Visibility → Domain → Discord; tournament settings run through the form sections the caller may open, in rail order, skipping the editors (pre-game, report form, links) and Danger zone |
 | `kit/WizardShell.tsx`                        | T6 frame                                                       |
 | `kit/EntityHubHeader.tsx`                    | T3 header (back link, `leading` avatar/logo, title, status pill, middot-joined metrics, actions) |
@@ -972,6 +1001,8 @@ of it stands in one window and the page itself never scrolls:
       render.
 - [ ] Checked at 390 / 768 / 1024 / 1440 / 1920; no horizontal page scroll,
       one `h1`.
+- [ ] Every mutation has `meta.errorTitle` or `meta.suppressErrorToast`, and no
+      failure is said twice.
 - [ ] Everything interactive has hover, visible focus and an accessible name.
 - [ ] Reused the §6 primitives; nothing hand-rolled that already exists.
 - [ ] No native control outside `components/ui/`; no font or height override

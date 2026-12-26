@@ -3492,7 +3492,7 @@
       "remove_when": "P9 relocates it into shared.disciplines.overwatch"
     },
     {
-      "path": "frontend/src/app/(site)/tournaments/[slug]/_views/_components/FinishedParticipantsView.tsx",
+      "path": "frontend/src/app/(site)/tournaments/[slug]/_views/_components/RosterParticipantsView.tsx",
       "rule": "stat-code",
       "token": "impact_rank",
       "context": "key: \"impact_rank\",",

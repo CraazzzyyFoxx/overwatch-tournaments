@@ -22,7 +22,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import type { Encounter, EncounterTeam, Match } from "@/types/encounter.types";
 import type { Team } from "@/types/team.types";
-import type { StageSummary, StageType, Tournament } from "@/types/tournament.types";
+import tournamentService from "@/services/tournament.service";
+import type { StageSummary, StageType, Standings, Tournament } from "@/types/tournament.types";
 
 import TournamentEncountersPage from "./TournamentEncountersPage";
 
@@ -482,6 +483,47 @@ describe("tournament matches", () => {
 
     expect(text).toContain(en.tournamentDetail.pageState.filteredEmpty.title);
     expect(headings()).toEqual([en.tournamentDetail.pageState.filteredEmpty.title]);
+  });
+});
+
+describe("a Swiss round's bye", () => {
+  const SWISS = stage(400, "Swiss", 0, "swiss");
+  const rounds = [
+    encounter(601, SWISS, 1, ALPHA, BRAVO, "2025-08-14T12:00:00Z"),
+    encounter(602, SWISS, 2, ALPHA, CHARLIE, "2025-08-15T12:00:00Z")
+  ];
+  const standing = (team: Team, byeRounds: number[]) =>
+    ({ stage_id: SWISS.id, team_id: team.id, team, bye_rounds: byeRounds }) as Standings;
+  const getStandings = vi.spyOn(tournamentService, "getStandings");
+
+  beforeEach(() => {
+    tournament = { ...TOURNAMENT, stages: [SWISS] };
+    getStandings.mockResolvedValue([standing(ALPHA, []), standing(CHARLIE, [1]), standing(BRAVO, [2])]);
+  });
+
+  it("closes the card of its own round", async () => {
+    await render(rounds);
+
+    const cards = Array.from(container.querySelectorAll("article"), (card) => [
+      card.querySelector("h3")?.textContent,
+      ...Array.from(card.querySelectorAll("[data-bye]"), (line) => line.textContent)
+    ]);
+    expect(cards).toEqual([
+      ["Round 2", "Bravo has a bye this round"],
+      ["Round 1", "Charlie has a bye this round"]
+    ]);
+  });
+
+  it("stays out of a list narrowed to one team", async () => {
+    await render(rounds, "team=11");
+    expect(container.querySelector("[data-bye]")).toBeNull();
+  });
+
+  it("does not read the standings of a tournament without a Swiss stage", async () => {
+    tournament = TOURNAMENT;
+    await render(fixtures(false));
+    expect(getStandings).not.toHaveBeenCalled();
+    expect(container.querySelector("[data-bye]")).toBeNull();
   });
 });
 

@@ -118,7 +118,12 @@ export default function SubscriptionProvidersCard({
 
   if (query.isError) {
     return (
-      <PageStateCard state="error" title={t("loadError")} onAction={() => void query.refetch()} />
+      <PageStateCard
+        state="error"
+        title={t("loadError")}
+        error={query.error}
+        onAction={() => void query.refetch()}
+      />
     );
   }
 

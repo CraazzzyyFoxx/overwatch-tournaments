@@ -8,7 +8,6 @@ import { useMyEncounterRole } from "@/hooks/useMyEncounterRole";
 import encounterService from "@/services/encounter.service";
 import pickBanService from "@/services/pickBan.service";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { notify } from "@/lib/notify";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -23,7 +22,7 @@ import type { PickBanKind, PickBanState } from "@/types/tournament.types";
 /** The room's game metadata as a screen sees it: loading, failed (with a retry) or ready. */
 export type RoomMetadata =
   | { status: "pending" }
-  | { status: "error"; retry: () => void }
+  | { status: "error"; error: unknown; retry: () => void }
   | { status: "ready"; metadata: DisciplineMetadata };
 
 export interface PregameRoomData {
@@ -242,7 +241,7 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
 
   const readyMutation = useMutation({
     mutationFn: () => pickBanService.markReady(encounterId),
-    onError: (error) => notify.apiError(error, { title: t("ready.failed") }),
+    meta: { errorTitle: t("ready.failed") },
     onSettled: invalidateStates
   });
 
@@ -263,7 +262,7 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
   const metadataStatus: RoomMetadata = metadataQuery.data
     ? { status: "ready", metadata: metadataQuery.data }
     : metadataQuery.isError
-      ? { status: "error", retry: () => void metadataQuery.refetch() }
+      ? { status: "error", error: metadataQuery.error, retry: () => void metadataQuery.refetch() }
       : { status: "pending" };
 
   return {

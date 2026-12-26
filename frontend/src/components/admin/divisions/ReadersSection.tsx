@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 
 import { StatusPill } from "@/components/kit/StatusPill";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import type {
   DivisionGridReadinessSource,
@@ -22,14 +23,19 @@ const SOURCE_PILL = {
 export function ReadersSection({
   activeVersion,
   loading,
+  error,
+  onRetry,
   sources
 }: Readonly<{
   activeVersion: DivisionGridVersion | null;
   loading: boolean;
+  /** Why the readiness could not be read: without it the section would look as if nobody reads older versions. */
+  error: Error | null;
+  onRetry: () => void;
   sources: DivisionGridReadinessSource[];
 }>) {
   const t = useTranslations("adminSettings.divisions");
-  if (!activeVersion || (!loading && sources.length === 0)) return null;
+  if (!activeVersion || (!loading && !error && sources.length === 0)) return null;
 
   return (
     <section className="flex min-w-0 flex-col gap-2" aria-labelledby="divisions-readers">
@@ -38,6 +44,8 @@ export function ReadersSection({
       </h2>
       {loading ? (
         <Skeleton className="h-24 w-full rounded-xl" />
+      ) : error ? (
+        <LoadErrorNote error={error} onRetry={onRetry} />
       ) : (
         <ul className="divide-y divide-border">
           {sources.map((source) => (

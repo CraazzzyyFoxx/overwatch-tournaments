@@ -18,6 +18,10 @@ x-e2e-env: &e2e-env
   # Uploads must never reach the real bucket the dev env names. A refused
   # local port fails at once; an unresolvable host waits on DNS for ~50 s.
   S3_ENDPOINT_URL: http://127.0.0.1:9
+  # Pages link images there; support/fixtures.ts expects this host to fail.
+  S3_PUBLIC_URL: https://s3.invalid/aqt
+  # Its default is the live OverFast instance.
+  OVERFAST_BASE_URL: http://127.0.0.1:9
   OWT_APPLY_LEGACY_DROP: "1"
   # One login lasts the whole run: the suite holds plain bearer tokens.
   ACCESS_TOKEN_EXPIRE_MINUTES: "720"
@@ -28,11 +32,6 @@ x-e2e-db: &e2e-db
   depends_on:
     postgres:
       condition: service_healthy
-  # The images' HTTP probe does not fit headless workers, and `up --wait`
-  # rejects a service with none: report healthy once running.
-  healthcheck:
-    test: ["CMD", "true"]
-    interval: 5s
   # Parallel suites push a worker past the dev 512M (OOM kill → 504s); a
   # dead consumer must come back on its own.
   restart: unless-stopped
@@ -40,6 +39,13 @@ x-e2e-db: &e2e-db
     resources:
       limits:
         memory: 1024M
+
+# For the headless workers with no probe of their own in docker-compose.yml: the
+# image's HTTP one does not fit them, and `up --wait` rejects a service with
+# none. Healthy once running.
+x-e2e-no-probe: &e2e-no-probe
+  test: ["CMD", "true"]
+  interval: 5s
 
 services:
   postgres:
@@ -83,6 +89,7 @@ services:
     <<: *e2e-db
     environment: *e2e-env
     command: faststream run serve:app
+    healthcheck: *e2e-no-probe
   identity-svc:
     <<: *e2e-db
     environment: *e2e-env
@@ -98,6 +105,7 @@ services:
     <<: *e2e-db
     environment: *e2e-env
     command: faststream run serve:app
+    healthcheck: *e2e-no-probe
   stats-svc:
     <<: *e2e-db
     environment: *e2e-env
@@ -110,10 +118,12 @@ services:
     <<: *e2e-db
     environment: *e2e-env
     command: faststream run serve_rpc:app
+    healthcheck: *e2e-no-probe
   stream-svc:
     <<: *e2e-db
     environment: *e2e-env
     command: faststream run serve:app
+    healthcheck: *e2e-no-probe
 
   gateway:
     depends_on:

@@ -69,7 +69,7 @@ export function ConditionFlowEditor({ value, onChange, readOnly, discipline }: R
   const needsRegistry = !readOnly || emptyTree;
   // The registry only changes when the engine ships a new node, so it is cached
   // for the session per game rather than refetched per editor mount.
-  const { data: conditionTypes, isPending, isError, refetch } = useQuery({
+  const { data: conditionTypes, isPending, isError, error, refetch } = useQuery({
     queryKey: achievementQueryKeys.conditionTypes(workspaceId, discipline),
     queryFn: () => adminService.getConditionTypes(workspaceId!, discipline),
     enabled: !!workspaceId && needsRegistry,
@@ -122,7 +122,9 @@ export function ConditionFlowEditor({ value, onChange, readOnly, discipline }: R
     );
   }
   if (needsRegistry && isError) {
-    return <PageStateCard state="error" description={t("condition.typesFailed")} onAction={() => refetch()} />;
+    return (
+      <PageStateCard state="error" title={t("condition.typesFailed")} error={error} onAction={() => refetch()} />
+    );
   }
   if (needsRegistry && defaultLeaf === null) {
     return <PageStateCard state="empty" description={t("condition.unavailable")} />;

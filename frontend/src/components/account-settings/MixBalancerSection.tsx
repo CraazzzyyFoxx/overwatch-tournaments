@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 
 import { SettingGroup, SettingRow, settingHintId } from "@/components/kit/SettingRow";
 import { cn } from "@/lib/utils";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { NumberInput } from "@/components/ui/number-input";
 import { PageStateCard } from "@/components/ui/page-state-card";
@@ -27,7 +28,7 @@ import { useRoleName } from "@/hooks/useRoleName";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { BanPresetSelect } from "@/components/pick-ban/BanPresetSelect";
 import { MixFormationControl } from "@/components/mix/MixFormationControl";
-import { notify } from "@/lib/notify";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import {
   mixPreferencesKeys,
   mixPreferencesService,
@@ -71,11 +72,13 @@ const AUTOSAVE_DELAY_MS = 700;
  */
 export default function MixBalancerSection() {
   const t = useTranslations("accountSettings");
+  const tCommon = useTranslations("common");
   const queryClient = useQueryClient();
   // A platform section (spec §5): the preferences are the player's, so its game tabs list every installed game.
   const gameScope = useGameScope({ pageClass: "platform", axis: "all" });
   const code = gameScope.game;
   const metadata = useDisciplineMetadata(gameScope.axis, code);
+  useErrorShown(metadata.error);
   const rated = metadata.data ? ratedDimension(metadata.data) : null;
   const roleT = useTranslations("common.roleOntology");
   const nameOf = useRoleName();
@@ -105,13 +108,15 @@ export default function MixBalancerSection() {
   const save = useMutation({
     mutationFn: (body: MixBalancerPreferences) => mixPreferencesService.update(body),
     onSuccess: (saved) => queryClient.setQueryData(mixPreferencesKeys.all, saved),
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: t("mixBalancer.saveFailed") },
   });
 
   // Debounced on the serialised payload, so dragging the slider across the
   // track is one write rather than twenty, and a knob nudged back to where it
   // started writes nothing at all.
   const pendingPayload = JSON.stringify(payload);
+  // Of the settings on screen, not of ones changed or put back since.
+  const notSaved = save.isError && dirty && samePayload(payload, save.variables);
   const { mutate } = save;
   useEffect(() => {
     if (!dirty) return;
@@ -156,6 +161,7 @@ export default function MixBalancerSection() {
       <PageStateCard
         state="error"
         title={t("mixBalancer.loadError")}
+        error={preferencesQuery.error}
         onAction={() => void preferencesQuery.refetch()}
       />
     );
@@ -168,14 +174,20 @@ export default function MixBalancerSection() {
         <fieldset disabled={dirty || save.isPending} className="m-0 min-w-0 border-0 p-0">
           <GameScopeControl scope={gameScope} variant="single" />
         </fieldset>
-        {/* One line, three states, no button: saving, saved, or nothing.
-            It covers the roster shape too — both groups share one draft. */}
+        {/* One line: saving, saved, not saved, or nothing. It covers the roster shape too — both groups share one draft. */}
         <span
           role="status"
           aria-live="polite"
           className="ms-auto flex items-center gap-1.5 text-caption text-[color:var(--aqt-fg-dim)]"
         >
-          {save.isPending || dirty ? (
+          {notSaved ? (
+            <>
+              {t("mixBalancer.notSaved")}
+              <Button type="button" variant="link" size="inline" onClick={() => save.mutate(payload)}>
+                {tCommon("retry")}
+              </Button>
+            </>
+          ) : save.isPending || dirty ? (
             <>
               <Spinner className="size-3" />
               {t("mixBalancer.saving")}

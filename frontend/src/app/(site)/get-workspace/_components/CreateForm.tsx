@@ -120,7 +120,7 @@ function CreateFormBody({
 }: Readonly<CreateFormProps & { draft: Draft | null }>) {
   const t = useTranslations("getWorkspace.create");
   const router = useRouter();
-  const { user } = useAuthProfile();
+  const { user, refetch: refetchProfile } = useAuthProfile();
   const { isDenied } = usePermissions();
   const openAuthModal = useAuthModalStore((state) => state.open);
   const fetchWorkspaces = useWorkspaceStore((state) => state.fetchWorkspaces);
@@ -190,9 +190,10 @@ function CreateFormBody({
     try {
       const workspace = await workspaceService.create({ name: name.trim(), slug });
       writeStoredDraft(null);
-      // The switcher list and the workspace cookie are stale the moment a
-      // workspace exists that was not in them.
+      // The switcher list, the workspace cookie and the profile's rights per
+      // workspace are stale the moment a workspace exists that was not in them.
       void fetchWorkspaces();
+      void refetchProfile();
       // Step 1 of the wizard is done; the rest of the setup continues there.
       router.push(`/admin/workspaces/new?id=${workspace.id}&step=profile`);
     } catch (error) {

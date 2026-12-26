@@ -8,9 +8,11 @@ import type { Workspace } from "@/types/workspace.types";
  * and the overview of `/admin/settings` (the same list, for the organiser who
  * comes back a week later). Every item is a fact off the record, never a
  * guess: the timezone is NOT NULL with a default, so "timezone set" would
- * always be true and is deliberately not an item.
+ * always be true and is deliberately not an item. The one fact the record does
+ * not carry is the number of tournaments; `SetupChecklist` reads it for both places.
  */
 const SETUP_ITEM_KEYS = [
+  "tournament",
   "icon",
   "profile",
   "links",
@@ -25,19 +27,21 @@ type SetupItemKey = (typeof SETUP_ITEM_KEYS)[number];
 
 /** The settings section the item is fixed in, as a path segment under the
  * shell's base path (`/admin/settings` or `/admin/workspaces/8`). `null` for
- * the one item the organiser cannot act on: platform verification is set by
- * a superuser. */
+ * the first tournament, which is created outside the settings, and for the one
+ * item the organiser cannot act on: platform verification is set by a superuser. */
 type SetupSection = "general" | "branding" | "domain" | "discord" | null;
 
 export interface SetupItem {
   key: SetupItemKey;
-  done: boolean;
+  /** `null` while it is not known. */
+  done: boolean | null;
   section: SetupSection;
   /** The `SettingGroup` id inside `section` that holds the fix, for a `#` link. */
   group: string | null;
 }
 
 const SECTION_OF: Record<SetupItemKey, SetupSection> = {
+  tournament: null,
   icon: "general",
   profile: "general",
   links: "general",
@@ -49,6 +53,7 @@ const SECTION_OF: Record<SetupItemKey, SetupSection> = {
 };
 
 const GROUP_OF: Record<SetupItemKey, string | null> = {
+  tournament: null,
   icon: "identity",
   profile: "community",
   links: "links",
@@ -59,8 +64,10 @@ const GROUP_OF: Record<SetupItemKey, string | null> = {
   verification: null
 };
 
-function isDone(key: SetupItemKey, ws: Workspace): boolean {
+function isDone(key: SetupItemKey, ws: Workspace, tournamentCount: number | undefined): boolean | null {
   switch (key) {
+    case "tournament":
+      return tournamentCount === undefined ? null : tournamentCount > 0;
     case "icon":
       return Boolean(ws.icon_url);
     case "profile":
@@ -80,10 +87,11 @@ function isDone(key: SetupItemKey, ws: Workspace): boolean {
   }
 }
 
-export function workspaceSetupChecklist(ws: Workspace): SetupItem[] {
+/** `tournamentCount` is `undefined` until it is known. */
+export function workspaceSetupChecklist(ws: Workspace, tournamentCount: number | undefined): SetupItem[] {
   return SETUP_ITEM_KEYS.map((key) => ({
     key,
-    done: isDone(key, ws),
+    done: isDone(key, ws, tournamentCount),
     section: SECTION_OF[key],
     group: GROUP_OF[key]
   }));

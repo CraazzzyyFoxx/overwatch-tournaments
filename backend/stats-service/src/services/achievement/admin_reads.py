@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.achievements.achievement import AchievementRule
 from shared.repository import TournamentRepository, WorkspaceRepository
 from shared.repository.stats import StatsMatchRepository
@@ -63,13 +64,17 @@ async def get_source_workspace_or_404(
     user: models.AuthUser,
 ) -> models.Workspace:
     if source_workspace_id == target_workspace_id:
-        raise HTTPException(status_code=400, detail="Source and target workspace must be different")
+        raise HTTPException(
+            status_code=400, detail=Refusal("source_workspace_same", "Source and target workspace must be different")
+        )
 
     workspace = await _workspace_repo.get(session, source_workspace_id)
     if workspace is None:
         raise HTTPException(status_code=404, detail="Source workspace not found")
     if not user.is_superuser and source_workspace_id not in user.get_workspace_ids():
-        raise HTTPException(status_code=403, detail="Source workspace is not accessible")
+        raise HTTPException(
+            status_code=403, detail=Refusal("source_workspace_forbidden", "Source workspace is not accessible")
+        )
     return workspace
 
 
@@ -96,7 +101,9 @@ async def require_character(session: AsyncSession, *, discipline: str, entity_id
     if not found:
         raise HTTPException(
             status_code=422,
-            detail=f"entity_id: character #{entity_id} does not exist in discipline {discipline!r}",
+            detail=Refusal(
+                "character_other_game", f"entity_id: character #{entity_id} does not exist in discipline {discipline!r}"
+            ),
         )
 
 
@@ -112,7 +119,11 @@ async def require_tournament(
     if tournament.discipline != discipline:
         raise HTTPException(
             status_code=422,
-            detail=f"tournament #{tournament_id} belongs to discipline {tournament.discipline!r}, not {discipline!r}",
+            detail=Refusal(
+                "tournament_other_game",
+                f"tournament #{tournament_id} belongs to discipline {tournament.discipline!r}, not {discipline!r}",
+                tournament=tournament.name,
+            ),
         )
     return tournament
 
@@ -134,14 +145,22 @@ async def require_scope_refs(
         raise HTTPException(status_code=404, detail="Match not found")
     if match.discipline != discipline:
         raise HTTPException(
-            status_code=422, detail=f"match #{match_id} belongs to discipline {match.discipline!r}, not {discipline!r}"
+            status_code=422,
+            detail=Refusal(
+                "match_other_game", f"match #{match_id} belongs to discipline {match.discipline!r}, not {discipline!r}"
+            ),
         )
     if tournament_id is not None:
         owner = await session.scalar(
             sa.select(models.Encounter.tournament_id).where(models.Encounter.id == match.encounter_id)
         )
         if owner != tournament_id:
-            raise HTTPException(status_code=422, detail=f"match #{match_id} is not part of tournament #{tournament_id}")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal(
+                    "match_other_tournament", f"match #{match_id} is not part of tournament #{tournament_id}"
+                ),
+            )
 
 
 async def resolve_rule_ids(

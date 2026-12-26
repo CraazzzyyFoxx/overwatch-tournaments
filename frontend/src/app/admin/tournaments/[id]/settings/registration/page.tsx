@@ -75,7 +75,7 @@ function PublicPageForm({
   const reportUnsaved = useUnsavedReporter();
   const t = useTranslations("registrationFormAdmin.page");
   const ids = useId();
-  const { value, patch, dirty, summary, saving, save, discard, error, retry } =
+  const { value, patch, dirty, summary, saving, save, saveError, discard, error, retry } =
     useRegistrationFormSection(tournamentId);
 
   if (!value) {
@@ -83,7 +83,7 @@ function PublicPageForm({
       <PageStateCard
         state="error"
         title={t("loadError.title")}
-        description={error.message}
+        error={error}
         onAction={retry}
       />
     ) : (
@@ -124,6 +124,7 @@ function PublicPageForm({
         onDirtyChange={reportUnsaved}
         dirty={dirty}
         summary={summary}
+        error={saveError}
         saving={saving}
         onDiscard={discard}
         onSave={save}

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { hashKey, queryOptions, useMutation, useQuery, useQueryClient, type QueryKey } from "@tanstack/react-query";
+import { useTranslations } from "next-intl";
 
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -164,6 +165,7 @@ export function useDraftTeamFitQuery(sessionId: number | null, teamId: number | 
  * server's answer (which also re-derives the autopick preview) replaces it.
  */
 export function useDraftTeamQueue(sessionId: number | null, teamId: number | null) {
+  const t = useTranslations("draftRedesign.failed");
   const queryClient = useQueryClient();
   const queryKey = tournamentQueryKeys.draftTeamQueue(sessionId ?? 0, teamId ?? 0);
   const query = useQuery({
@@ -187,7 +189,8 @@ export function useDraftTeamQueue(sessionId: number | null, teamId: number | nul
     onError: (_error, _playerIds, context) => {
       if (context?.previous) queryClient.setQueryData(queryKey, context.previous);
     },
-    onSuccess: (response) => queryClient.setQueryData(queryKey, response)
+    onSuccess: (response) => queryClient.setQueryData(queryKey, response),
+    meta: { errorTitle: t("queue") }
   });
   return { query, playerIds: query.data?.player_ids ?? EMPTY_QUEUE, setQueue };
 }
@@ -410,6 +413,7 @@ export function useDraftRealtime(
 }
 
 export function useDraftMutations(boardKey: QueryKey) {
+  const t = useTranslations("draftRedesign.failed");
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: boardKey });
 
@@ -428,12 +432,14 @@ export function useDraftMutations(boardKey: QueryKey) {
         target_role: v.dimension ? toRoleRef(v.role, null, v.dimension) : null,
       }),
     onSettled: invalidate,
+    meta: { errorTitle: t("pick") },
   });
 
   const autopick = useMutation({
     mutationFn: (v: { pickId: number; version: number }) =>
       draftService.autopick(v.pickId, { expected_version: v.version, reason: "admin" }),
     onSettled: invalidate,
+    meta: { errorTitle: t("autopick") },
   });
 
   const override = useMutation({
@@ -452,17 +458,20 @@ export function useDraftMutations(boardKey: QueryKey) {
         note: v.note
       }),
     onSettled: invalidate,
+    meta: { errorTitle: t("override") },
   });
 
   const lifecycle = useMutation({
     mutationFn: (v: { sessionId: number; action: DraftLifecycleAction }) => draftService.lifecycle(v.sessionId, v.action),
     onSettled: invalidate,
+    meta: { errorTitle: ({ action }: { action: DraftLifecycleAction }) => t(`lifecycle.${action}`) },
   });
 
   const extendClock = useMutation({
     mutationFn: (v: { pickId: number; version: number; seconds: number }) =>
       draftService.extend(v.pickId, { expected_version: v.version, seconds: v.seconds }),
     onSettled: invalidate,
+    meta: { errorTitle: t("extend") },
   });
 
   const editPlayerRole = useMutation({
@@ -473,7 +482,8 @@ export function useDraftMutations(boardKey: QueryKey) {
         queryKey: tournamentQueryKeys.draftFeasibility(variables.sessionId)
       });
       queryClient.invalidateQueries({ queryKey: boardKey });
-    }
+    },
+    meta: { errorTitle: t("role") }
   });
 
   return { makePick, autopick, override, lifecycle, editPlayerRole, extendClock };

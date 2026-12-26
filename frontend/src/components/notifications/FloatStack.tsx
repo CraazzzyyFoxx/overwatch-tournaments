@@ -262,6 +262,7 @@ export function FloatStack({
  * anonymous and every dismissed notice would come back.
  */
 function useActiveAnnouncement(initial: NotificationItem[] | undefined, authUserId: number | null) {
+  const t = useTranslations("notifications");
   const locale = useLocale();
   const queryClient = useQueryClient();
   const [dismissed, setDismissed] = useState<number[]>(() => readDismissedAnnouncements());
@@ -288,6 +289,11 @@ function useActiveAnnouncement(initial: NotificationItem[] | undefined, authUser
       // A read mark *is* the dismissal, and the bell counts the same rows.
       void queryClient.invalidateQueries({ queryKey: notificationQueryKeys.list() });
       void queryClient.invalidateQueries({ queryKey: notificationQueryKeys.activeAnnouncements() });
+    },
+    meta: {
+      errorTitle: t("announcement.dismissFailed"),
+      errorRow: (ids: number[]) => ids.join(),
+      retrySafe: true
     }
   });
 

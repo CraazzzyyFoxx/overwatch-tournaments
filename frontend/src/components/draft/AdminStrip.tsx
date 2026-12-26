@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { useDraftFeasibilityQuery, useDraftJournalQuery, type DraftMutations } from "@/hooks/useDraftData";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { captainsOnline, lastResolvedPick } from "@/lib/draft/room-model";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import type { DraftBoard } from "@/types/draft.types";
@@ -51,8 +51,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
     mutations.lifecycle.mutate(
       { sessionId: session.id, action },
       {
-        onSuccess: () => notify.success(t(`admin.done.${action}`)),
-        onError: (error) => notify.apiError(error)
+        onSuccess: () => notify.success(t(`admin.done.${action}`))
       }
     );
   };
@@ -61,8 +60,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
     mutations.extendClock.mutate(
       { pickId: current.id, version: current.version, seconds },
       {
-        onSuccess: () => notify.success(t("admin.done.extend", { seconds })),
-        onError: (error) => notify.apiError(error)
+        onSuccess: () => notify.success(t("admin.done.extend", { seconds }))
       }
     );
   };
@@ -71,8 +69,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
     mutations.autopick.mutate(
       { pickId: current.id, version: current.version },
       {
-        onSuccess: () => notify.success(t("admin.done.autopick")),
-        onError: (error) => notify.apiError(error)
+        onSuccess: () => notify.success(t("admin.done.autopick"))
       }
     );
   };
@@ -200,7 +197,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
           entries={journal.data?.entries}
           ontology={ontology}
           isLoading={journal.isPending}
-          isError={journal.isError}
+          error={journal.data ? null : journal.error}
           onRetry={() => void journal.refetch()}
         />
       )}

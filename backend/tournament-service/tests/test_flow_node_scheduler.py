@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -140,6 +141,50 @@ class SetScheduleTests(FlowCase):
                 )
         self.assertEqual(422, caught.exception.status_code)
         self.assertEqual("invalid_schedule_phase", caught.exception.detail[0]["code"])
+
+    async def test_a_prompt_answered_late_leaves_the_other_organizers_schedule(self) -> None:
+        _, node_id = await self.stage()
+        theirs = FlowNodeScheduleEntry(
+            phase="start", starts_at=_NOW + timedelta(hours=1), ends_at=_NOW + timedelta(hours=3)
+        )
+        mine = FlowNodeScheduleEntry(phase="start", starts_at=_NOW + timedelta(hours=2))
+        async with self.Session() as first, self.Session() as second:
+            await flow_node_schedule_service.set_schedule(first, node_id, [theirs])
+            late = asyncio.create_task(
+                flow_node_schedule_service.set_schedule(second, node_id, [mine], only_if_unscheduled=True)
+            )
+            done, _ = await asyncio.wait({late}, timeout=1)
+            self.assertEqual(set(), done)
+            await first.commit()
+            with self.assertRaises(ApiHTTPException) as caught:
+                await asyncio.wait_for(late, 10)
+        self.assertEqual(
+            (409, "node_already_scheduled"), (caught.exception.status_code, caught.exception.detail[0]["code"])
+        )
+        async with self.Session() as s:
+            rows = await s.execute(
+                sa.select(
+                    models.FlowNodeSchedule.phase, models.FlowNodeSchedule.starts_at, models.FlowNodeSchedule.ends_at
+                ).where(models.FlowNodeSchedule.node_id == node_id)
+            )
+            self.assertEqual([("start", theirs.starts_at, theirs.ends_at)], [tuple(row) for row in rows])
+
+    async def test_a_prompt_writes_only_while_the_stage_waits(self) -> None:
+        _, node_id = await self.stage()
+        entry = FlowNodeScheduleEntry(phase="start", starts_at=_NOW)
+        for status, refused in (("live", True), ("ready", False)):
+            async with self.Session() as s:
+                await s.execute(sa.update(models.FlowNode).where(models.FlowNode.id == node_id).values(status=status))
+                await s.commit()
+            async with self.Session() as s:
+                write = flow_node_schedule_service.set_schedule(s, node_id, [entry], only_if_unscheduled=True)
+                if refused:
+                    with self.assertRaises(ApiHTTPException) as caught:
+                        await write
+                    self.assertEqual("node_already_scheduled", caught.exception.detail[0]["code"])
+                else:
+                    await write
+                    await s.commit()
 
 
 class ArchiveTests(FlowCase):

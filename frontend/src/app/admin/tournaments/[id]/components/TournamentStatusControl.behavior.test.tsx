@@ -23,7 +23,7 @@ const setArchived = vi.fn();
 vi.mock("@/services/admin.service", () => ({
   default: { setArchived: (...args: unknown[]) => setArchived(...args) }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn() } }));
 vi.mock("next-intl", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next-intl")>();
   // `vi.mock` factories are hoisted above static imports, so the messages load here.

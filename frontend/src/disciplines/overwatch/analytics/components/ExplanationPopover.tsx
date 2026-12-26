@@ -5,9 +5,12 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
+import { isNotFoundError } from "@/lib/api/error";
 import { useFormatter } from "@/lib/datetime/client";
 import analyticsService from "@/services/analytics.service";
 import { analyticsQueryKeys } from "@/lib/analytics/query-keys";
@@ -32,13 +35,14 @@ export default function ExplanationPopover({
   const format = useFormatter();
   const [open, setOpen] = React.useState(false);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: analyticsQueryKeys.explanation(playerId, tournamentId, algorithmId),
     queryFn: () =>
       analyticsService.getPlayerExplanation(playerId, tournamentId, algorithmId),
     enabled: open,
     staleTime: 5 * 60 * 1000,
   });
+  useErrorShown(error);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -62,11 +66,13 @@ export default function ExplanationPopover({
             ))}
           </div>
         )}
-        {isError && (
+        {isNotFoundError(error) ? (
           <p className="text-caption text-[color:var(--aqt-fg-muted)]">
             {t("analytics.explanation.unavailable")}
           </p>
-        )}
+        ) : isError ? (
+          <LoadErrorNote title={t("analytics.explanation.failed")} error={error} onRetry={() => void refetch()} />
+        ) : null}
         {data && (
           <div className="space-y-2">
             <header>

@@ -60,6 +60,15 @@
   --d: 0ms;
 }
 
+/* Nobody known on it yet: no medal colours and no gold under #1. */
+.blank > * {
+  --hue: var(--aqt-border-3);
+}
+
+.blank::before {
+  display: none;
+}
+
 .low .p1 {
   --h: 9.75rem;
 }
@@ -138,6 +147,11 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* A share of 100 % is wider than any count: it keeps inside its step by the width of the card, a size container. */
+.share {
+  font-size: min(var(--text-display), 9.5cqi);
 }
 
 .times {

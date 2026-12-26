@@ -428,8 +428,8 @@ faststream run serve:app
 
 Under Compose the service is `balancer-svc` in the default profile, built from `./backend` with
 `APP_PATH=balancer`. Dev adds `--reload --reload-dir /app/balancer-service --reload-dir /app/shared`
-with forced polling; production runs the bare command with a no-op healthcheck
-(`python -c "import sys; sys.exit(0)"`) — there is no port to probe. It waits on healthy `redis` and
+with forced polling; production runs the bare command with a healthcheck on `GET :9100/health` (broker
+connection and consumers). It waits on healthy `redis` and
 `rabbitmq` only; Postgres is external. Resource limits are 2 CPU / 512 MB in dev and 4 CPU / 768 MB
 in production, sized for the solver rather than for request handling.
 

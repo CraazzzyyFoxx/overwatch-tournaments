@@ -7,13 +7,14 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
 import InviteAcceptWizard, { InviteAcceptWizardSkeleton } from "@/components/registration/InviteAcceptWizard";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
+import { useTeamFailureText } from "@/hooks/useTeamFailure";
 import { readInviteTokenFromHash } from "@/lib/registration/invite-link";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { showsRoles } from "@/lib/roster/ontology";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
@@ -35,7 +36,7 @@ import registrationTeamService from "@/services/registration-team.service";
  */
 export default function InviteLandingPage() {
   const t = useTranslations("registrationTeams");
-  const tErrors = useTranslations("registrationTeams.errors");
+  const failureText = useTeamFailureText();
   const tCommon = useTranslations("common");
   const router = useRouter();
   const { status: authStatus, user } = useAuthProfile();
@@ -74,6 +75,7 @@ export default function InviteLandingPage() {
     queryFn: () => registrationService.getForm(preview!.tournament_id),
     enabled: !!preview?.is_redeemable,
   });
+  useErrorShown([previewQuery.error, formQuery.error]);
 
   // Every answer to the preview opens with the offer's two lines, so the wait
   // draws those.
@@ -107,7 +109,7 @@ export default function InviteLandingPage() {
     return (
       <Shell title={t("landing.title")}>
         <p role="alert" className="text-sm text-destructive">
-          {translateRegistrationTeamError(tErrors, previewQuery.error)}
+          {failureText(previewQuery.error)}
         </p>
         <Button variant="outline" onClick={() => void previewQuery.refetch()}>{t("landing.retry")}</Button>
       </Shell>

@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models, quota
 from shared.clients.s3 import S3Client
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.social import SocialProvider, normalize_social_handle
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE
 from shared.messaging.outbox import enqueue_outbox_event
@@ -18,6 +19,7 @@ from shared.repository import CustomGameRepository, CustomGameRoundRepository
 from shared.repository.identity import UserRepository
 from shared.repository.stats import IngestJobRepository
 from shared.repository.tournament import TournamentRepository
+from shared.rpc.common import http_error
 from shared.rpc.identity import ensure_workspace_permission
 from shared.schemas.events import AchievementEvaluateEvent
 from shared.services.audit import record_admin_audit
@@ -57,7 +59,10 @@ class UploadService:
         if not filename:
             raise HTTPException(status_code=400, detail="No file name provided")
         if len(filename) > 500 or ".." in filename or "/" in filename or "\\" in filename or "\x00" in filename:
-            raise HTTPException(status_code=400, detail=f"Invalid file name: {filename}")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("log_file_name_invalid", f"Invalid file name: {filename}", filename=filename),
+            )
         return filename
 
     @staticmethod
@@ -65,7 +70,10 @@ class UploadService:
         try:
             raw_bytes.decode("utf-8")
         except UnicodeDecodeError as exc:
-            raise HTTPException(status_code=400, detail=f"File {filename or '<unnamed>'} is not valid UTF-8") from exc
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("log_file_not_text", f"File {filename or '<unnamed>'} is not valid UTF-8"),
+            ) from exc
         return raw_bytes
 
     async def resolve_auth_uploader_id(self, session: AsyncSession, auth_user: models.AuthUser | None) -> int | None:
@@ -103,10 +111,10 @@ class UploadService:
         filename = self.validate_log_filename(filename)
         oversize = match_log_oversize_message(len(content), settings.max_match_log_bytes, filename=filename)
         if oversize:
-            raise HTTPException(status_code=413, detail=oversize)
+            raise HTTPException(status_code=413, detail=Refusal("match_log_too_large", oversize))
         content = self.decode_log_bytes(content, filename)
         if not match_log_finished(content):
-            raise HTTPException(status_code=400, detail=MATCH_NOT_FINISHED_MESSAGE)
+            raise HTTPException(status_code=400, detail=Refusal("log_match_not_finished", MATCH_NOT_FINISHED_MESSAGE))
         if custom_game_id is None:
             owner = await self._tournaments.get(session, tournament_id)
             if owner is None:
@@ -126,7 +134,9 @@ class UploadService:
         await lock_object(session, raw_ref)
         try:
             if not await s3.put_object(raw_ref, content):
-                raise HTTPException(status_code=400, detail=f"Failed to upload file {filename}")
+                raise HTTPException(
+                    status_code=400, detail=Refusal("storage_unavailable", f"Failed to upload file {filename}")
+                )
             job, _created = await self._repo.create_or_get(
                 session,
                 workspace_id=owner.workspace_id,
@@ -163,7 +173,9 @@ class UploadService:
                 # Dedup is per workspace and every mix job hints no tournament, so the same bytes first filed under
                 # another mix come back here too; its raw_ref names that mix. Its host's job is not ours to re-point.
                 if job.raw_ref != raw_ref:
-                    raise HTTPException(status_code=409, detail="stats_upload_scope_conflict")
+                    raise HTTPException(
+                        status_code=409, detail=Refusal("stats_upload_scope_conflict", "stats_upload_scope_conflict")
+                    )
                 revived = attached_encounter_id is not None and await log_records_service.revive_orphan(
                     session, job, encounter_id=attached_encounter_id, encounter_game_id=None
                 )
@@ -195,7 +207,7 @@ class UploadService:
         )
         encounter_id = live or await self._rounds.newest_id_for_lobby(session, custom_game_id, lobby_index)
         if encounter_id is None:
-            raise HTTPException(status_code=422, detail="no_mix_match")
+            raise HTTPException(status_code=422, detail=Refusal("no_mix_match", "no_mix_match"))
         return encounter_id
 
     async def upload_batch(
@@ -218,7 +230,9 @@ class UploadService:
         Everything before the loop (names, owner, attachment, quota) refuses the whole call.
         """
         if not files:
-            raise HTTPException(status_code=400, detail="At least one log file is required")
+            raise HTTPException(
+                status_code=400, detail=Refusal("log_file_required", "At least one log file is required")
+            )
         filenames = [self.validate_log_filename(f.get("filename")) for f in files]
         if custom_game_id is None:
             owner = await self._tournaments.get(session, tournament_id)
@@ -278,14 +292,19 @@ class UploadService:
                 raw_b64 = file_obj.get("content_b64") or ""
                 if len(raw_b64) > max_base64_length(max_log_bytes):
                     raise HTTPException(
-                        status_code=413, detail=match_log_oversize_message(max_log_bytes + 1, max_log_bytes)
+                        status_code=413,
+                        detail=Refusal(
+                            "match_log_too_large", match_log_oversize_message(max_log_bytes + 1, max_log_bytes)
+                        ),
                     )
                 content = base64.b64decode(raw_b64, validate=True)
                 oversize = match_log_oversize_message(len(content), max_log_bytes)
                 if oversize:
-                    raise HTTPException(status_code=413, detail=oversize)
+                    raise HTTPException(status_code=413, detail=Refusal("match_log_too_large", oversize))
                 if not match_log_finished(content):
-                    raise HTTPException(status_code=400, detail=MATCH_NOT_FINISHED_MESSAGE)
+                    raise HTTPException(
+                        status_code=400, detail=Refusal("log_match_not_finished", MATCH_NOT_FINISHED_MESSAGE)
+                    )
                 record = await self.store_uploaded_log_bytes(
                     session,
                     s3=s3,
@@ -303,11 +322,16 @@ class UploadService:
                 )
             except HTTPException as exc:
                 await session.rollback()
-                errors.append(schemas.LogUploadError(filename=filename, error=str(exc.detail)))
+                message, details = http_error(exc)
+                errors.append(
+                    schemas.LogUploadError(
+                        filename=filename, error=message, status=exc.status_code, fields=details.get("fields")
+                    )
+                )
             except Exception as exc:  # noqa: BLE001 - collected per file
                 await session.rollback()
                 logger.exception("Failed to upload and queue admin log {}", filename)
-                errors.append(schemas.LogUploadError(filename=filename, error=str(exc)))
+                errors.append(schemas.LogUploadError(filename=filename, error=str(exc), status=500))
 
         return schemas.LogUploadResponse(uploaded=uploaded, errors=errors)
 

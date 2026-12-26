@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import workspaceService from "@/services/workspace.service";
 import type { DivisionGridReadinessSource, DivisionGridVersion } from "@/types/workspace.types";
 import { divisionGridQueryKeys } from "@/lib/divisions/query-keys";
@@ -45,10 +45,6 @@ export function useDraftMutations({
   onReload
 }: DraftMutationsInput) {
   const t = useTranslations("adminSettings.divisions");
-  const failureDescription = (error: unknown) =>
-    t("failureDescription", {
-      reason: error instanceof Error ? error.message : t("operationFailed")
-    });
   const router = useRouter();
   const queryClient = useQueryClient();
 
@@ -72,12 +68,17 @@ export function useDraftMutations({
   }, [discipline, queryClient, sources, version.id, workspaceId]);
 
   const saveMutation = useMutation({
+    // The save bar says why.
+    meta: { suppressErrorToast: true },
     mutationFn: async () => {
       const updated = tiersDirty
         ? await workspaceService.updateDivisionGridVersion(version.id, {
             tiers: tiersFromBands(ladder, bands)
           })
         : version;
+      // Seeded before the mappings go out: if one of them fails, or once the editor remounts, it must
+      // read the tiers that were just saved rather than the ones it sent.
+      queryClient.setQueryData(divisionGridQueryKeys.version(version.id), updated);
       // Mappings are written against the SAVED tiers: the rules point at tier
       // ids, and a band created in this session only gets one here.
       const savedBands = tiersDirty ? bandsFromTiers(ladder, updated.tiers) : bands;
@@ -100,9 +101,6 @@ export function useDraftMutations({
       return { updated, pending };
     },
     onSuccess: async ({ updated, pending }) => {
-      // Seed the cache before remounting, so the fresh editor reads the tiers
-      // that were just saved rather than the ones it sent.
-      queryClient.setQueryData(divisionGridQueryKeys.version(version.id), updated);
       await invalidate();
       if (pending.length === 0) {
         notify.success(t("toast.draftSaved", { version: updated.version }));
@@ -124,21 +122,23 @@ export function useDraftMutations({
       }
       onReload(carry);
     },
-    onError: reportFailure(t("errors.draftSave"), failureDescription)
+    // The tiers, or some of the mappings, may be stored already.
+    onError: () => void invalidate()
   });
 
   const publishMutation = useMutation({
+    meta: { errorTitle: t("errors.publish") },
     mutationFn: () => workspaceService.publishDivisionGridVersion(version.id),
     onSuccess: async (published) => {
       queryClient.setQueryData(divisionGridQueryKeys.version(version.id), published);
       await invalidate();
       notify.success(t("toast.published", { version: published.version }));
       onReload();
-    },
-    onError: reportFailure(t("errors.publish"), failureDescription)
+    }
   });
 
   const activateMutation = useMutation({
+    meta: { errorTitle: t("errors.activate") },
     mutationFn: () => workspaceService.activateDivisionGridVersion(workspaceId, version.id),
     onSuccess: async () => {
       // The workspace's per-discipline default map changed: refresh its read with this game's keys.
@@ -148,21 +148,21 @@ export function useDraftMutations({
       ]);
       notify.success(t("toast.activated", { version: version.version }));
       onReload();
-    },
-    onError: reportFailure(t("errors.activate"), failureDescription)
+    }
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("errors.discard") },
     mutationFn: () => workspaceService.deleteDivisionGridVersion(version.id),
     onSuccess: async () => {
       await invalidate();
       notify.success(t("toast.draftDiscarded"));
       router.push("/admin/settings/divisions");
-    },
-    onError: reportFailure(t("errors.discard"), failureDescription)
+    }
   });
 
   const iconMutation = useMutation({
+    meta: { errorTitle: t("errors.crestUpload") },
     mutationFn: async ({ bandIndex, file }: { bandIndex: number; file: File }) => {
       const band = bands[bandIndex];
       const suffix = crypto.randomUUID().replace(/-/g, "").slice(0, 8);
@@ -173,8 +173,7 @@ export function useDraftMutations({
       );
       return { bandIndex, url: upload.public_url };
     },
-    onSuccess: ({ bandIndex, url }) => dispatch({ type: "setIcon", bandIndex, iconUrl: url }),
-    onError: reportFailure(t("errors.crestUpload"), failureDescription)
+    onSuccess: ({ bandIndex, url }) => dispatch({ type: "setIcon", bandIndex, iconUrl: url })
   });
 
   const cloneToDraft = () => {
@@ -184,7 +183,7 @@ export function useDraftMutations({
         await invalidate();
         router.push(`/admin/settings/divisions/v/${draft.id}`);
       })
-      .catch(reportFailure(t("errors.draftCreate"), failureDescription));
+      .catch((error) => notify.apiError(error, { title: t("errors.draftCreate") }));
   };
 
   return {
@@ -195,9 +194,4 @@ export function useDraftMutations({
     iconMutation,
     cloneToDraft
   };
-}
-
-function reportFailure(title: string, description: (error: unknown) => string) {
-  return (error: unknown) =>
-    notify.error(title, { description: description(error) });
 }

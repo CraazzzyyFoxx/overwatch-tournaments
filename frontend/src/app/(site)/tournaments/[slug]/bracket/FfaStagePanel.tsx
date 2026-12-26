@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import FfaLobbyTable, { lobbyGamePositions } from "@/components/ffa/FfaLobbyTable";
 import { LinkTabs } from "@/components/kit/LinkTabs";
 import { Badge } from "@/components/ui/badge";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -48,6 +49,7 @@ export function FfaStagePanel({
     queryKey: tournamentQueryKeys.ffaStage(tournamentId, stage.id),
     queryFn: () => ffaService.getStage(tournamentId, stage.id)
   });
+  useErrorShown(lobbiesQuery.error);
   const isPreview = isStagePreview(stage);
   const lobbies = lobbiesQuery.data ?? [];
 

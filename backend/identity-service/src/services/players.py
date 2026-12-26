@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.social import SocialProvider, normalize_social_handle
 from shared.models.identity.oauth import OAuthConnection
 from shared.rbac import assign_default_member_role_if_roleless, workspace_names_blocking_player_unlink
@@ -170,7 +171,7 @@ class PlayerLinkService:
         if player.auth_user_id is not None and player.auth_user_id != auth_user_id:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Player is already linked to another account",
+                detail=Refusal("player_linked_elsewhere", "Player is already linked to another account"),
             )
 
         await self.players.link_auth_user(session, player, auth_user_id)
@@ -218,9 +219,12 @@ class PlayerLinkService:
             listed = ", ".join(blocking_workspaces)
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=(
+                detail=Refusal(
+                    "player_unlink_blocked",
                     f"Cannot unlink this player: the account is a member of the "
-                    f"following workspace(s): {listed}. Leave those workspaces first."
+                    f"following workspace(s): {listed}. Leave those workspaces first.",
+                    workspaces=listed,
+                    count=len(blocking_workspaces),
                 ),
             )
         await self.players.link_auth_user(session, player, None)

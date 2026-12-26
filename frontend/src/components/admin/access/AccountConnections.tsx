@@ -13,7 +13,7 @@ import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { accessQueryKeys } from "@/lib/access/query-keys";
 import { getSingleLinkedPlayer } from "@/lib/auth/profile-links";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { rbacService } from "@/services/rbac.service";
 import type { AuthAdminUser } from "@/types/rbac.types";
 import type { MinimizedUser } from "@/types/user.types";
@@ -40,23 +40,23 @@ export function AccountLinkedPlayer({
   const linkedPlayer = getSingleLinkedPlayer(account.linked_players);
 
   const link = useMutation({
+    meta: { errorTitle: t("linkError"), errorRow: (playerId: number) => playerId },
     mutationFn: (playerId: number) =>
       rbacService.assignLinkedPlayer(account.id, { player_id: playerId }),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       setPicked(null);
       notify.success(t("linked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const unlink = useMutation({
+    meta: { errorTitle: t("unlinkError"), errorRow: (playerId: number) => playerId },
     mutationFn: (playerId: number) => rbacService.removeLinkedPlayer(account.id, playerId),
     onSuccess: async () => {
       await invalidateAccount(queryClient);
       notify.success(t("unlinked"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   return (
@@ -136,7 +136,7 @@ export function AccountSignInMethods({ userId }: Readonly<{ userId: number }>) {
       {query.isLoading ? (
         <Skeleton className="h-12 w-full" />
       ) : query.isError ? (
-        <LoadErrorNote onRetry={() => void query.refetch()} />
+        <LoadErrorNote error={query.error} onRetry={() => void query.refetch()} />
       ) : connections.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t("noOauth")}

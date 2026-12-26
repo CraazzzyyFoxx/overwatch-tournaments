@@ -166,7 +166,7 @@ export function EncountersPresets({
         }}
       />
 
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
+      <Dialog open={saveOpen} onOpenChange={(open) => setSaveOpen(open || saved.savePending)}>
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
             <DialogTitle>{t("encounters.presets.save")}</DialogTitle>
@@ -199,7 +199,7 @@ export function EncountersPresets({
               ) : null}
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setSaveOpen(false)}>
+              <Button type="button" variant="outline" disabled={saved.savePending} onClick={() => setSaveOpen(false)}>
                 {t("common.cancel")}
               </Button>
               <Button type="submit" disabled={!saveName.trim() || saved.savePending}>

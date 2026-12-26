@@ -32,8 +32,8 @@ export const tabFallback = (
  * Shared failure state of every hub tab body that needs the tournament: a
  * failed read is an error with a retry, never a blank tab.
  */
-export function tabError(retry: () => unknown) {
-  return <PageStateCard state="error" onAction={() => void retry()} />;
+export function tabError(retry: () => unknown, error?: unknown) {
+  return <PageStateCard state="error" error={error} onAction={() => void retry()} />;
 }
 
 /*

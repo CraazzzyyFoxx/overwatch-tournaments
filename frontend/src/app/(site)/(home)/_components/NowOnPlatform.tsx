@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Trophy } from "lucide-react";
+import { Radio, Trophy } from "lucide-react";
 import { getTranslations } from "next-intl/server";
 
 import { hasPoolFormation } from "@/app/(site)/tournaments/[slug]/_views/participants.model";
@@ -11,12 +11,14 @@ import { FactsRow, GLASS_CLASS, StageBar, tournamentFacts } from "@/components/t
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
 import { getFormatter } from "@/lib/datetime/server";
 import { canonicalDisplay } from "@/lib/player";
+import { getLiveStreams } from "@/lib/site/public-data";
 import type { FinishedTournament } from "@/lib/tournament/finished";
 import { listedRegistrationNode } from "@/lib/tournament/flow-nodes";
 import { pictureOf } from "@/lib/tournament/picture";
 import { stageProgress } from "@/lib/tournament/stage-progress";
-import { displayStatus, getTournamentStatusMeta } from "@/lib/tournament/status";
+import { areStreamsVisible, displayStatus, getTournamentStatusMeta } from "@/lib/tournament/status";
 import { tournamentHref } from "@/lib/tournament/url";
+import { watchLabel } from "@/lib/tournament/watch";
 import { cn } from "@/lib/utils";
 import registrationService from "@/services/registration.service";
 import tournamentService from "@/services/tournament.service";
@@ -72,10 +74,16 @@ export async function Feature({
   winner,
   workspace
 }: Readonly<{ tournament: Tournament; winner: FinishedTournament["winner"]; workspace: WorkspaceListItem | undefined }>) {
-  const [t, format, picture] = await Promise.all([getTranslations(), getFormatter(), pictureOf(tournament)]);
   const status = displayStatus(tournament);
+  const [t, format, picture, streams] = await Promise.all([
+    getTranslations(),
+    getFormatter(),
+    pictureOf(tournament),
+    areStreamsVisible(status) ? getLiveStreams(tournament.id).catch(() => null) : null
+  ]);
   const variant = getTournamentStatusMeta(status).variant;
   const registering = status === "registration";
+  const watch = watchLabel(streams, t);
 
   return (
     <Stage
@@ -104,6 +112,16 @@ export async function Feature({
       {variant === "live" ? <StageBar stage={stageProgress(tournament, status, t)} /> : null}
       <FactsRow facts={tournamentFacts(tournament, t, format)} />
       <div className="relative z-10 mt-1 flex flex-wrap gap-2.5">
+        {watch ? (
+          <Link
+            href={tournamentHref(tournament, "/stream")}
+            prefetch={false}
+            className={owtButton({ variant: "primary", size: "md" })}
+          >
+            <Radio aria-hidden />
+            {watch}
+          </Link>
+        ) : null}
         {registering ? (
           <Link
             href={tournamentHref(tournament)}
@@ -117,7 +135,7 @@ export async function Feature({
           <Link
             href={tournamentHref(tournament, "/bracket")}
             prefetch={false}
-            className={owtButton({ variant: variant === "live" ? "primary" : "outline", size: "md" })}
+            className={owtButton({ variant: variant === "live" && !watch ? "primary" : "outline", size: "md" })}
           >
             {t("workspace.now.bracket")}
           </Link>

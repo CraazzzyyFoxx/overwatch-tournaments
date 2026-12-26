@@ -17,7 +17,7 @@ import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import { SettingGroup } from "@/components/kit/SettingRow";
 import { PickBanItemThumb } from "@/components/pick-ban/PickBanItemThumb";
 import { Textarea } from "@/components/ui/textarea";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import {
   MIN_CELL_MAPS,
   autofillCells,

@@ -4,7 +4,7 @@ import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { PickBanActionInput, PickBanSubmitInput } from "@/services/pickBan.service";
 import { usePickBanApi } from "./pick-ban-api";
@@ -224,7 +224,7 @@ export function usePickBanController({
       setSelectedTargetId(null);
       queryClient.setQueryData(queryKey, next);
     },
-    onError: (error) => notify.apiError(error, { title: t("captain.actionFailed") }),
+    meta: { errorTitle: t("captain.actionFailed") },
     onSettled: () => void queryClient.invalidateQueries({ queryKey })
   });
 
@@ -233,17 +233,17 @@ export function usePickBanController({
     mutationFn: (input: { encounter_team_id: number; item_id: number; member_id: number }) =>
       adminService.adminPickBanAct(encounterId, { kind, action: "pick", ...input }),
     onSuccess: () => setSelectedItemId(null),
-    onError: (error) => notify.apiError(error, { title: t("captain.actionFailed") }),
+    meta: { errorTitle: t("captain.actionFailed") },
     onSettled: () => void queryClient.invalidateQueries({ queryKey })
   });
 
   const submitMutation = useMutation({
     mutationFn: (input: PickBanSubmitInput) => pickBanService.submitDraft(kind, encounterId, input),
     onSuccess: (next) => queryClient.setQueryData(queryKey, next),
-    onError: (error) => {
+    meta: { errorTitle: t("draft.saveFailed") },
+    onError: () => {
       // The optimistic tray is wrong now; the server's answer is the truth. What was chosen since is still to be sent.
       setLocalDraft((current) => (current?.sent ? null : current));
-      notify.apiError(error, { title: t("draft.saveFailed") });
     },
     // This also drops a refetch that set off before the save and would bring the older draft back.
     onSettled: () => void queryClient.invalidateQueries({ queryKey })
@@ -262,7 +262,7 @@ export function usePickBanController({
   const disputeMutation = useMutation({
     mutationFn: () => pickBanService.disputeStep(kind, encounterId),
     onSuccess: (next) => queryClient.setQueryData(queryKey, next),
-    onError: (error) => notify.apiError(error, { title: t("dispute.failed") }),
+    meta: { errorTitle: t("dispute.failed") },
     onSettled: () => void queryClient.invalidateQueries({ queryKey })
   });
 

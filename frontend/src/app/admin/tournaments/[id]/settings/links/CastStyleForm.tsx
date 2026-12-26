@@ -81,7 +81,7 @@ export function CastStyleForm({
     }
   });
 
-  const failed = stylesQuery.isError || chosenQuery.isError;
+  const loadError = stylesQuery.error ?? chosenQuery.error;
   // What the previous tournament gives is only told while it is the choice in force.
   const inherited =
     chosen?.choice !== INHERIT
@@ -106,8 +106,9 @@ export function CastStyleForm({
           }
         >
           <SettingRow htmlFor={FIELD} label={t("label")} hint={t("hint")}>
-            {failed ? (
+            {loadError ? (
               <LoadErrorNote
+                error={loadError}
                 onRetry={() => {
                   void stylesQuery.refetch();
                   void chosenQuery.refetch();

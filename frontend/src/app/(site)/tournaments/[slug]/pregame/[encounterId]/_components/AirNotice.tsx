@@ -15,7 +15,7 @@ import { castQueryKeys } from "@/lib/cast/query-keys";
 import { canPickLogDirectory, directoryErrorCode } from "@/lib/logs/browser-directory";
 import { useLogAutoUploadStore } from "@/lib/logs/use-log-auto-upload";
 import { useLogDirectory } from "@/lib/logs/use-log-directory";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castMatchService from "@/services/cast-match.service";
 import { useAuthProfileStore, type AuthProfile } from "@/stores/auth-profile.store";
 import { useWorkspaceStore } from "@/stores/workspace.store";

@@ -21,7 +21,7 @@ export function rememberNodes(tournamentId: number, nodes: Nodes) {
   if (nodes.registration !== undefined) lastRegistrationNode = nodes.registration;
 }
 
-const REGISTRATION_ROUTE = /\/tournaments\/(\d+)\/(registration(\/(me|list)|$)|registration-teams)|\/admin\/balancer\/tournaments\/(\d+)\/registrations/;
+const REGISTRATION_ROUTE = /\/tournaments\/(\d+)\/(registration(\/(me|list)|$)|registration-teams|subscription\/)|\/admin\/balancer\/tournaments\/(\d+)\/registrations/;
 const REGISTRATION_ENTRY_ROUTE = /\/admin\/balancer\/registrations\/\d+/;
 const FORMATION_ROUTE = /\/balancer\/(?:draft\/)?tournaments\/(\d+)\/(balance|config|teams\/import|registered-teams\/export|sessions|draft)/;
 

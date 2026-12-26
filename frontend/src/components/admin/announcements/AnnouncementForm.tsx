@@ -30,6 +30,8 @@ interface AnnouncementFormProps {
   audience: AnnouncementAudience;
   workspaceId: number | null;
   isPublishing: boolean;
+  /** Why the server refused the announcement. */
+  publishError?: string;
   onPublish: (body: AnnouncementCreateBody) => void;
 }
 
@@ -56,6 +58,7 @@ export function AnnouncementForm({
   audience,
   workspaceId,
   isPublishing,
+  publishError,
   onPublish,
 }: Readonly<AnnouncementFormProps>) {
   const t = useTranslations<never>();
@@ -110,7 +113,7 @@ export function AnnouncementForm({
       cancelLabel={t("notifications.admin.form.cancel")}
       isSubmitting={isPublishing}
       isDirty={filled.length > 0 || form.href !== "" || form.publishedAt !== "" || form.expiresAt !== ""}
-      errorMessage={error ? t(`notifications.admin.errors.${error}`) : undefined}
+      errorMessage={error ? t(`notifications.admin.errors.${error}`) : publishError}
     >
       <Tabs value={tab} onValueChange={(next) => setTab(next as AnnouncementLocale)}>
         <TabsList>

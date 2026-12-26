@@ -30,18 +30,21 @@ import { primaryFormationMode } from "@/lib/tournament/flow-nodes";
 import type { Tournament } from "@/types/tournament.types";
 
 import { flowQueryOptions } from "../../_queries/flow";
-import { PhaseTimeline } from "../../_components/PhaseTimeline";
+import { PhaseTimeline, type PhaseTimelineProps } from "../../_components/PhaseTimeline";
 import { TournamentLinkChips } from "../../_components/TournamentLinkChips";
 import { stageFacts, stageFormatOf, type StageFact } from "../tournamentOverview.model";
 import { OverviewSection } from "./OverviewCards";
 import { StageFormatDialog } from "./StageFormatDialog";
 
 /** ⑦ The phase timeline once play has started: context in the side column, not content. */
-export function OverviewPhasesCard({ tournament }: Readonly<{ tournament: Tournament }>) {
+export function OverviewPhasesCard({
+  tournament,
+  stageRound
+}: Readonly<Pick<PhaseTimelineProps, "stageRound"> & { tournament: Tournament }>) {
   const t = useTranslations();
   return (
     <OverviewSection title={t("tournamentDetail.overview.phases.title")} id="phases">
-      <PhaseTimeline tournament={tournament} />
+      <PhaseTimeline tournament={tournament} stageRound={stageRound} />
     </OverviewSection>
   );
 }

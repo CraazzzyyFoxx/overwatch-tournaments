@@ -7,6 +7,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core import pagination
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.rbac import Permission, Role
 from shared.rbac import ensure_workspace_system_roles, user_has_only_workspace_owner_role
 from shared.rbac.bootstrap import ensure_can_change_owner_role
@@ -111,11 +112,14 @@ class RoleAdminService:
         if role_data.name.strip().lower() in self._policy.RESERVED_ROLE_NAMES:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Role name '{role_data.name}' is reserved",
+                detail=Refusal("role_name_reserved", f"Role name '{role_data.name}' is reserved", name=role_data.name),
             )
 
         if await self._roles.find_in_scope(session, name=role_data.name, workspace_id=role_data.workspace_id):
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Role with this name already exists")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("name_taken", "Role with this name already exists", name=role_data.name),
+            )
 
         permissions: list[Permission] = []
         if role_data.permission_ids:
@@ -174,7 +178,10 @@ class RoleAdminService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
 
         if role.is_system:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot modify system roles")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("system_role_locked", "Cannot modify system roles"),
+            )
 
         self._policy.require_role_access(current_user, role, "update")
 
@@ -191,7 +198,8 @@ class RoleAdminService:
                 session, name=role_data.name, workspace_id=role.workspace_id, exclude_id=role_id
             ):
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST, detail="Role with this name already exists"
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=Refusal("name_taken", "Role with this name already exists", name=role_data.name),
                 )
             role.name = role_data.name
 
@@ -248,7 +256,10 @@ class RoleAdminService:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Role not found")
 
         if role.is_system:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot delete system roles")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("system_role_locked", "Cannot delete system roles"),
+            )
 
         self._policy.require_role_access(current_user, role, "delete")
 
@@ -305,7 +316,7 @@ class RoleAdminService:
         ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Target user must be a member of the workspace",
+                detail=Refusal("not_workspace_member", "Target user must be a member of the workspace"),
             )
 
         # Privilege ceiling: never hand out a role carrying permissions the actor
@@ -313,7 +324,10 @@ class RoleAdminService:
         self._policy.require_can_grant(current_user, role.permissions, role.workspace_id)
 
         if role in user.roles:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User already has this role")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("role_already_assigned", "User already has this role"),
+            )
 
         user.roles.append(role)
         await record_operator_audit(
@@ -355,19 +369,23 @@ class RoleAdminService:
             await ensure_can_change_owner_role(session, actor=current_user, workspace_id=role.workspace_id)
 
         if role not in user.roles:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="User does not have this role")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("role_not_assigned", "User does not have this role"),
+            )
 
         if role.workspace_id is not None and role.name == "owner":
             if await user_has_only_workspace_owner_role(session, user_id=data.user_id, workspace_id=role.workspace_id):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Cannot remove the last workspace owner role assignment",
+                    detail=Refusal("last_workspace_owner", "Cannot remove the last workspace owner role assignment"),
                 )
 
         if role.workspace_id is None and role.name in self._policy.ADMIN_EQUIVALENT_ROLE_NAMES:
             if await self._role_grants.count_for_role(session, role.id) <= 1:
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST, detail="Cannot remove the last admin role assignment"
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail=Refusal("last_admin_role", "Cannot remove the last admin role assignment"),
                 )
 
         user.roles.remove(role)

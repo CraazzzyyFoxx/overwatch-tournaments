@@ -244,6 +244,8 @@ class DivisionGridImportJobRead(BaseModel):
     progress: int = Field(..., ge=0, le=100)
     result: DivisionGridMarketplaceImportResult | None = None
     error: str | None = None
+    #: What an RPC refusal carries in ``details["fields"]``. ``None`` unless the import was refused (a crash has none).
+    error_fields: list[dict[str, Any]] | None = None
     created_at: datetime
     started_at: datetime | None
     finished_at: datetime | None

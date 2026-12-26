@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { encounterScopeLabel } from "@/components/admin/encounters/EncounterCells";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
-import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { SearchableImageSelect } from "@/components/ui/searchable-image-select";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useBracketRoundLabel, type BracketRoundLabelFormatter } from "@/hooks/useBracketRoundLabel";
@@ -39,6 +39,7 @@ export function AttachLogDialog({
   historyKey,
   workspaceId,
   isPending,
+  errorMessage,
   onAttach,
   onBind,
   onClose
@@ -51,6 +52,8 @@ export function AttachLogDialog({
   historyKey: readonly unknown[];
   workspaceId: number | null;
   isPending: boolean;
+  /** Why the server refused the last attempt. */
+  errorMessage: string | undefined;
   onAttach: (encounterId: number, encounterGameId: number) => void;
   onBind: (request: LogBindRequest) => void;
   onClose: () => void;
@@ -119,15 +122,15 @@ export function AttachLogDialog({
     picked.every((seat) => seat != null && seatIds.has(seat)) &&
     new Set(picked).size === picked.length;
   const mapSeatMismatch = bindMode && selectedGame != null && seats.length !== record.teams.length;
-  const loadFailed =
-    gamesQuery.isError ||
-    (bindMode && selectedGame != null && observationQuery.isError) ||
-    (pickTournament && (tournamentsQuery.isError || encountersQuery.isError));
+  const loadError =
+    gamesQuery.error ??
+    (bindMode && selectedGame != null ? observationQuery.error : null) ??
+    (pickTournament ? (tournamentsQuery.error ?? encountersQuery.error) : null);
   const loading = gamesQuery.isFetching || (bindMode && selectedGame != null && observationQuery.isFetching);
   const canSubmit =
     selectedGame != null &&
     !loading &&
-    !loadFailed &&
+    loadError == null &&
     !isPending &&
     (!bindMode || (mapComplete && revision != null && !observation?.is_historical));
 
@@ -158,6 +161,7 @@ export function AttachLogDialog({
       submitLabel={submitLabel}
       submittingLabel={submitLabel}
       isSubmitting={isPending}
+      errorMessage={errorMessage}
       submitDisabled={!canSubmit}
       contentClassName="sm:max-w-lg"
     >
@@ -220,29 +224,23 @@ export function AttachLogDialog({
           <span className="sr-only">{t("loadingGames")}</span>
           <Skeleton aria-hidden className="h-4 w-32" />
         </div>
-      ) : loadFailed ? (
-        <div role="alert" className="space-y-2 text-sm text-danger">
-          <p>{t("gamesLoadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              if (pickTournament) {
-                void tournamentsQuery.refetch();
-                if (tournamentId !== undefined) void encountersQuery.refetch();
-              }
-              if (encounterId !== undefined) void gamesQuery.refetch();
-              if (bindMode && selectedGame) void observationQuery.refetch();
-            }}
-          >
-            {t("reloadGames")}
-          </Button>
-        </div>
+      ) : loadError ? (
+        <LoadErrorNote
+          title={t("gamesLoadFailed")}
+          error={loadError}
+          onRetry={() => {
+            if (pickTournament) {
+              void tournamentsQuery.refetch();
+              if (tournamentId !== undefined) void encountersQuery.refetch();
+            }
+            if (encounterId !== undefined) void gamesQuery.refetch();
+            if (bindMode && selectedGame) void observationQuery.refetch();
+          }}
+        />
       ) : encounterId !== undefined && gamesQuery.isSuccess && games.length === 0 ? (
         <p role="status" className="text-sm text-muted-foreground">{t("noGames")}</p>
       ) : null}
-      {bindMode && selectedGame && !loading && !loadFailed ? (
+      {bindMode && selectedGame && !loading && !loadError ? (
         <fieldset className="space-y-2" disabled={isPending}>
           <legend className="mb-1 text-sm font-medium">{tx("teamMap")}</legend>
           {mapSeatMismatch ? (

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
+import { ApiError } from "@/lib/api/error";
 import AdmissionSettingsPage from "./admission/page";
 import RegistrationSettingsPage from "./registration/page";
 
@@ -26,12 +27,18 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const getRegistrationForm = vi.fn();
 const getTournament = vi.fn();
+const upsertRegistrationForm = vi.fn();
+const applyChanges = vi.fn();
 
 vi.mock("@/services/balancer-admin.service", () => ({
   default: {
     getRegistrationForm: (...args: unknown[]) => getRegistrationForm(...args),
-    upsertRegistrationForm: vi.fn()
+    upsertRegistrationForm: (...args: unknown[]) => upsertRegistrationForm(...args)
   }
+}));
+
+vi.mock("@/services/flow.service", () => ({
+  default: { applyChanges: (...args: unknown[]) => applyChanges(...args) }
 }));
 
 vi.mock("@/services/admin.service", () => ({
@@ -64,7 +71,7 @@ vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ isLoaded: true, canAccessPermission: () => true })
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -170,6 +177,31 @@ describe("registration settings sections i18n", () => {
       expect(text).toContain(MESSAGES[locale].registrationFormAdmin.page.team.rankSpread);
     });
   }
+
+  it.each([
+    ["The form is locked", "The node is closed", "The form is locked\nThe node is closed"],
+    ["No connection", "No connection", "No connection"]
+  ])("says why each of the two Admission writes failed (%s, %s)", async (formReason, nodeReason, said) => {
+    const refusal = (msg: string) => new ApiError(409, [{ code: "error", msg }]);
+    upsertRegistrationForm.mockReset().mockRejectedValue(refusal(formReason));
+    applyChanges.mockReset().mockRejectedValue(refusal(nodeReason));
+    await renderSection(() => <AdmissionSettingsPage />, "en");
+
+    const click = (node: Element | null | undefined) =>
+      act(async () => {
+        node?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        const { promise, resolve } = Promise.withResolvers<void>();
+        setTimeout(resolve, 10);
+        await promise;
+      });
+    await click(container.querySelector('[id$="-open-profile"]'));
+    await click(container.querySelector('[id$="-subscription"]'));
+    await click([...document.querySelectorAll("button")].find((button) => button.textContent?.startsWith("Save")));
+
+    expect(upsertRegistrationForm).toHaveBeenCalledTimes(1);
+    expect(applyChanges).toHaveBeenCalledTimes(1);
+    expect(document.querySelector('[role="alert"]')?.textContent).toBe(said);
+  });
 
   it("leaves the team-level rules out of a tournament with no registered teams", async () => {
     // Rank spread and duplicate-identity checks need a roster to run against;

@@ -12,9 +12,20 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
       {
         userAgent: "*",
         allow: "/",
-        // Internal/auth surfaces that shouldn't be indexed.
-        disallow: ["/api/", "/account", "/settings"]
-      }
+        disallow: [
+          // Internal/auth surfaces that shouldn't be indexed.
+          "/api/",
+          "/account",
+          "/settings",
+          // Working screens, not content: a finished match's pre-game room and a comparison per pair of players. In
+          // December 2026 crawlers opened the rooms 24-52 thousand times a day, half of all API requests.
+          "/tournaments/*/pregame/",
+          "/users/compare",
+          "/users/heroes-compare"
+        ]
+      },
+      // Feeds a paid SEO index and brings no visitors.
+      { userAgent: "SemrushBot", disallow: "/" }
     ],
     sitemap: `${base}/sitemap.xml`,
     host: base

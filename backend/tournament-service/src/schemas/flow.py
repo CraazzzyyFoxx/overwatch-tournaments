@@ -176,9 +176,12 @@ class FlowNodeScheduleEntry(BaseModel):
 
 
 class FlowNodeScheduleSet(BaseModel):
-    """A node's whole schedule; replaces the stored one."""
+    """A node's whole schedule; replaces the stored one.
+
+    With ``only_if_unscheduled`` the write is refused once the node has a schedule or has started."""
 
     schedule: list[FlowNodeScheduleEntry]
+    only_if_unscheduled: bool = False
 
 
 class TournamentFlowNodeRead(BaseModel):

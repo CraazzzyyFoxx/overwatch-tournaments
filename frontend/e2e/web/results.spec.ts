@@ -58,6 +58,7 @@ test("organizer resolves a disputed series from the reports tab; bracket, matche
   await expectAdvanced(adminApi, seed.encounters, other.id, 1, otherHome.team.id);
 
   await openPage(page, `/admin/tournaments/${seed.tournament.id}/bracket`);
+  await page.getByRole("navigation", { name: `${seed.stage.name} sections` }).getByRole("link", { name: "Bracket" }).click();
   await expect(page.getByText(home.team.name).first(), "admin bracket shows the advanced team").toBeVisible();
 
   await openPage(page, `/tournaments/${seed.tournament.slug}/bracket`);

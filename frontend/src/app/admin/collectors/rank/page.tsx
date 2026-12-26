@@ -54,7 +54,7 @@ export default function RankCollectorPage() {
         <GameScopeControl scope={gameScope} variant="single" />
         {discipline === null ? (
           gameScope.isError ? (
-            <PageStateCard state="error" onAction={gameScope.refetch} />
+            <PageStateCard state="error" error={gameScope.error} onAction={gameScope.refetch} />
           ) : gameScope.resolution === null ? (
             <Skeleton className="h-40 w-full rounded-xl" />
           ) : null

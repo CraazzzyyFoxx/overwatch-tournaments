@@ -17,27 +17,30 @@ import {
 import { tiebreakersForStageType } from "@/lib/tournament/tiebreakers";
 import type { StagePairingMode, StageType } from "@/types/tournament.types";
 
-import { BRACKET_STAGE_TYPES, defaultTiebreakOrder, STAGE_TYPE_LABELS } from "@/lib/bracket/projection";
+import {
+  BRACKET_STAGE_TYPES,
+  defaultTiebreakOrder,
+  FFA_STAGE_TYPES,
+  STAGE_TYPE_LABELS
+} from "@/lib/bracket/projection";
 import type { SectionProps } from "./types";
+
+/** A team bracket never becomes a stage of players or lobbies, nor the other way round: the server refuses. */
+const convertible = (from: StageType, to: StageType) =>
+  ![from, to].some((type) => BRACKET_STAGE_TYPES.includes(type)) ||
+  ![from, to].some((type) => type === "individual_swiss" || FFA_STAGE_TYPES.includes(type));
 
 /** `children`: more rows of the stage's basics, after its own (where its participants come from). */
 export function GeneralSection({
   stage,
   form,
   onChange,
-  isSuperuser,
   hasEncounters,
   children
-}: SectionProps & { isSuperuser: boolean; hasEncounters: boolean; children?: ReactNode }) {
+}: SectionProps & { hasEncounters: boolean; children?: ReactNode }) {
   const t = useTranslations("adminBracket.settings");
   const tRoot = useTranslations("adminBracket");
   const ids = useId();
-
-  // Why the format cannot change, said where the disabled control is.
-  const formatHint =
-    [stage.has_custom_bracket ? t("resetCustom") : null, isSuperuser ? null : t("superuserOnly")]
-      .filter(Boolean)
-      .join(" ") || undefined;
 
   return (
     <SettingGroup id="stage-general" title={tRoot("editor.general")}>
@@ -49,7 +52,11 @@ export function GeneralSection({
         />
       </SettingRow>
 
-      <SettingRow htmlFor={`${ids}-type`} label={t("format")} hint={formatHint}>
+      <SettingRow
+        htmlFor={`${ids}-type`}
+        label={t("format")}
+        hint={hasEncounters ? t("lockedByMatches") : stage.has_custom_bracket ? t("resetCustom") : undefined}
+      >
         <Select
           value={form.stageType}
           onValueChange={(value) => {
@@ -74,16 +81,16 @@ export function GeneralSection({
                   }
             );
           }}
-          // A drawn template is a bracket of one shape: switching format
+          // Matches and a drawn template are of one shape: switching format
           // would leave the stage with a layout its engine cannot generate.
-          disabled={!isSuperuser || stage.has_custom_bracket}
+          disabled={hasEncounters || stage.has_custom_bracket}
         >
           <SelectTrigger id={`${ids}-type`}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             {Object.keys(STAGE_TYPE_LABELS).map((value) => (
-              <SelectItem key={value} value={value}>
+              <SelectItem key={value} value={value} disabled={!convertible(stage.stage_type, value as StageType)}>
                 {tRoot(`labels.types.${value}` as never)}
               </SelectItem>
             ))}
@@ -166,7 +173,7 @@ export function GeneralSection({
         <SettingRow
           htmlFor={`${ids}-third-place`}
           label={t("thirdPlaceMatch")}
-          hint={stage.has_custom_bracket ? t("thirdPlaceCustom") : hasEncounters ? t("thirdPlaceLocked") : undefined}
+          hint={stage.has_custom_bracket ? t("thirdPlaceCustom") : hasEncounters ? t("lockedByMatches") : undefined}
         >
           <Switch
             id={`${ids}-third-place`}

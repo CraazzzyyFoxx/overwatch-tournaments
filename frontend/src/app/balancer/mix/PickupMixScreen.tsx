@@ -115,7 +115,7 @@ export function PickupMixScreen() {
         state="error"
         headingLevel={1}
         title={t("list.errorTitle")}
-        description={t("list.errorDescription")}
+        error={entityQuery.error}
         actionLabel={t("retry")}
         onAction={() => void entityQuery.refetch()}
       />

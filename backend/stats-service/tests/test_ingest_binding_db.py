@@ -1057,7 +1057,7 @@ def test_admin_bind_takes_a_cancelled_position_that_names_no_map_but_not_one_on_
 
         with pytest.raises(IngestRejected) as refused:
             await bind(elsewhere)
-        assert (refused.value.status_code, refused.value.code) == (409, "binding_mismatch")
+        assert (refused.value.status_code, refused.value.code) == (409, "binding_map_mismatch")
         assert (await job_row(env, job_id)).status == Status.AWAITING_LINK
 
         read = await bind(case.game_id)

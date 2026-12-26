@@ -23,6 +23,10 @@ export function getTournamentWorkspaceQueryKeys(tournamentId: number) {
     stages: adminQueryKeys.stages(tournamentId),
     discordChannel: ["admin", "tournament", tournamentId, "discord-channel"] as const,
     readiness: ["admin", "tournament", tournamentId, "readiness"] as const,
+    // A deleted stage takes its rules with it.
+    pickBanRules: tournamentQueryKeys.pickBanRules(tournamentId),
+    // The lobbies of an FFA stage are its matches, read apart from the duels.
+    ffaLobbies: tournamentQueryKeys.ffaAll(tournamentId),
     logHistory: ["admin", "tournament", tournamentId, "log-history"] as const,
     // Public collections consumed by non-admin pages (the bracket view reads
     // these; without invalidation the public grid goes stale after admin edits).
@@ -58,6 +62,8 @@ export function invalidateTournamentWorkspace(
     queryClient.invalidateQueries({ queryKey: keys.standings }),
     queryClient.invalidateQueries({ queryKey: keys.encounters }),
     queryClient.invalidateQueries({ queryKey: keys.stages }),
+    queryClient.invalidateQueries({ queryKey: keys.pickBanRules }),
+    queryClient.invalidateQueries({ queryKey: keys.ffaLobbies }),
     queryClient.invalidateQueries({ queryKey: keys.tournaments }),
     queryClient.invalidateQueries({ queryKey: keys.teamsCollection }),
     queryClient.invalidateQueries({ queryKey: keys.encountersCollection }),

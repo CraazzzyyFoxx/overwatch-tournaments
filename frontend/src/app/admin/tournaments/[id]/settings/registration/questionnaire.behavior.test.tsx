@@ -24,7 +24,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { FormField, FormSchema } from "@/types/forms.types";
 
 import RegistrationFormBuilder from "@/components/balancer/form/RegistrationFormBuilder";
@@ -106,7 +106,7 @@ vi.mock("@/stores/workspace.store", () => ({
     selector({ currentWorkspaceId: 1 })
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     success: vi.fn(),
     error: vi.fn(),

@@ -79,6 +79,8 @@ type TournamentSectionNavProps = {
   stages?: StageSummary[];
   hasTeams?: boolean;
   hasStreams?: boolean;
+  /** Channels on air now, said beside the Stream tab's label; nothing at zero. */
+  liveStreams?: number;
   hasRules?: boolean;
   hasMapPool?: boolean;
   hasLeaderboard?: boolean;
@@ -91,6 +93,7 @@ export default function TournamentSectionNav({
   stages = [],
   hasTeams,
   hasStreams,
+  liveStreams = 0,
   hasRules,
   hasMapPool,
   hasLeaderboard,
@@ -161,6 +164,11 @@ export default function TournamentSectionNav({
     refreshRailRef.current();
   }, [items, pathname, scrollBehavior]);
 
+  // The count widens its tab without resizing the rail, so no observer reports it.
+  useEffect(() => {
+    refreshRailRef.current();
+  }, [liveStreams]);
+
   const scrollRail = (direction: -1 | 1) => {
     const rail = railRef.current;
     if (!rail) return;
@@ -219,12 +227,19 @@ export default function TournamentSectionNav({
                 {items.map((item) => {
                   const Icon = icons[item.id];
                   const label = t(item.labelKey);
+                  const onAir = item.id === "stream" ? liveStreams : 0;
                   const content = (
                     <>
                       <Icon className="shrink-0" aria-hidden="true" />
                       <span>{label}</span>
                       {item.id === "bracket" && status === "live" ? (
                         <StatusDot pulse className="text-[color:var(--aqt-status-live)]" />
+                      ) : null}
+                      {onAir > 0 ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <StatusDot pulse className="text-[color:var(--aqt-status-live)]" />
+                          <span className="aqt-tnum">{onAir}</span>
+                        </span>
                       ) : null}
                     </>
                   );
@@ -264,6 +279,9 @@ export default function TournamentSectionNav({
                       key={item.id}
                       ref={item.active ? setActiveRef : undefined}
                       href={item.href}
+                      aria-label={
+                        onAir > 0 ? `${label}, ${t("stream.page.liveCount", { count: onAir })}` : undefined
+                      }
                       className={cn(
                         NAV_ITEM,
                         item.active

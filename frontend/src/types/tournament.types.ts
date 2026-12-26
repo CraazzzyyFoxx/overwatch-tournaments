@@ -384,6 +384,8 @@ export interface Standings {
   /** A Swiss threshold's verdict, computed by the server (it counts byes, which
    *  `win` does not); `null` = undecided or no threshold. Never derive it here. */
   swiss_status: "qualified" | "eliminated" | null;
+  /** The Swiss rounds this team sat out, ascending; empty outside a Swiss stage. */
+  bye_rounds?: number[];
   tb: number | null;
   score_differential: number | null;
   ranking_context: Record<string, string | number | null> | null;
@@ -912,6 +914,8 @@ export interface PickBanConfig {
   round: number | null;
   /** The round's third-place match, configured apart from the final it shares a round with. */
   third_place: boolean;
+  /** The stage's format when a round's rules were last saved: in another format the number is another match. */
+  stage_type: StageType | null;
   mode: MapVetoMode;
   first_pick_rule: PickBanFirstPickRule;
   first_ban_rotation: PickBanFirstBanRotation;

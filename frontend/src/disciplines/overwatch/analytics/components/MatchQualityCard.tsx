@@ -96,7 +96,7 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
   const canReview = hasPermission("analytics.update");
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: analyticsQueryKeys.matchQuality(tournamentId, canReview),
     queryFn: () => analyticsService.getMatchQuality(tournamentId),
     staleTime: 60_000,
@@ -127,6 +127,10 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
       queryClient.invalidateQueries({
         queryKey: analyticsQueryKeys.anomalyFeedback(tournamentId),
       }),
+    meta: {
+      errorTitle: t("analytics.matchQuality.verdictFailed"),
+      errorRow: ({ playerId, kind }: { playerId: number; kind: string }) => `${playerId}:${kind}`
+    },
   });
 
   // Encounters so each row names its two teams instead of a raw id.
@@ -154,7 +158,7 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
       <PageStateCard
         state="error"
         title={title}
-        description={t("analytics.matchQuality.unavailable")}
+        error={error}
         onAction={() => void refetch()}
       />
     );

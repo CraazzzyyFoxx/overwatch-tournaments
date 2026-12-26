@@ -444,7 +444,29 @@ describe("the W-L column", () => {
 
     const rows = Array.from(container.querySelectorAll("details > summary"));
     expect(rows[0]?.textContent).toContain("2–0");
+    expect(rows[0]?.textContent).not.toContain("2–0–0");
     expect(rows[1]?.textContent).toContain("0–1");
+    expect(container.textContent).toContain(en.tournamentDetail.teams.record);
+  });
+
+  it("names draws in every row once the tournament has one, and leaves the dash to who never played", async () => {
+    // Emerald played one settled series; the other two only drew. The fourth team has not played.
+    const IDLE = team(4, "Idle", 3000, 4, GROUP_B, ["a#1", "b#2", "c#3", "d#4", "e#5"]);
+    getTeams.mockResolvedValue({ results: [...TEAMS, IDLE] });
+    getEncounters.mockResolvedValue({
+      results: [
+        encounter(20, BAN_KOTA, FREAKS, [1, 1]),
+        encounter(21, FREAKS, BAN_KOTA, [1, 1]),
+        encounter(22, EMERALD, { ...IDLE, id: 99 }, [2, 0])
+      ]
+    });
+    await render();
+
+    const records = Array.from(container.querySelectorAll("details > summary > div")).map(
+      (row) => row.lastElementChild?.previousElementSibling?.textContent
+    );
+    expect(records).toEqual(["1–0–0", "0–2–0", "0–2–0", "—"]);
+    expect(container.textContent).toContain(en.tournamentDetail.teams.recordWithDraws);
   });
 
   it("reads an em dash when encounters are unavailable", async () => {

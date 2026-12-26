@@ -23,14 +23,14 @@ import { dayLabel, groupByDay } from "./model";
 export function Timeline({
   events,
   cardOf,
-  failed,
+  error,
   onRetry,
   className
 }: Readonly<{
   /** `undefined` while loading. */
   events: DashboardTimelineEvent[] | undefined;
   cardOf: ReadonlyMap<number, DashboardTournamentCard>;
-  failed: boolean;
+  error: Error | null;
   onRetry: () => void;
   className?: string;
 }>) {
@@ -39,10 +39,10 @@ export function Timeline({
   const now = useNow();
   const title = t("timeline");
 
-  if (failed) {
+  if (error) {
     return (
       <Block title={title} className={className}>
-        <BlockError title={title} onRetry={onRetry} />
+        <BlockError title={title} error={error} onRetry={onRetry} />
       </Block>
     );
   }

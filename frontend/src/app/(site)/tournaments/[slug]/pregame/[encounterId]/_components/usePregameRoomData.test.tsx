@@ -31,7 +31,7 @@ vi.mock("@/services/pickBan.service", () => ({
 vi.mock("@/services/encounter.service", () => ({
   default: { getEncounter: (...args: unknown[]) => getEncounter(...args) }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { apiError: vi.fn() } }));
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean; }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;

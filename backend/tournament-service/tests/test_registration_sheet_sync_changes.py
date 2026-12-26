@@ -16,7 +16,7 @@ import sqlalchemy as sa
 
 from shared import models
 from shared.core import enums
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.domain.forms import FormField, FormSchema, FormSection
 from shared.models.platform.realtime import WorkspaceEvent
 from shared.models.registration.registration import (
@@ -212,7 +212,16 @@ def test_a_rank_the_sheet_does_not_map_survives_a_changed_row(db_session, monkey
     asyncio.run(_run())
 
 
-def test_a_failure_mid_sync_commits_none_of_the_rows_before_it(db_session, monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("detail", "kept"),
+    [
+        (Refusal("registration_handle_taken", "handle taken"), "registration_handle_taken: handle taken"),
+        # The stamp has no room for values, and a translated sentence cannot do without them.
+        (Refusal("registration_handle_taken", "handle taken", count=2), "handle taken"),
+        ("handle taken", "handle taken"),
+    ],
+)
+def test_a_failure_mid_sync_commits_none_of_the_rows_before_it(db_session, monkeypatch, detail, kept) -> None:
     """The second row fails after the first was written: the failure is stamped on the feed, and nothing the
     sync wrote before it reaches the tables with that stamp."""
 
@@ -223,7 +232,7 @@ def test_a_failure_mid_sync_commits_none_of_the_rows_before_it(db_session, monke
         monkeypatch.setattr(
             sheet_sync.registration_service,
             "ensure_player_identity",
-            AsyncMock(side_effect=[None, BaseAPIException(status_code=409, detail="handle taken")]),
+            AsyncMock(side_effect=[None, BaseAPIException(status_code=409, detail=detail)]),
         )
 
         with pytest.raises(BaseAPIException):
@@ -238,7 +247,7 @@ def test_a_failure_mid_sync_commits_none_of_the_rows_before_it(db_session, monke
                 )
             )
         ).one()
-        assert tuple(stamp) == ("failed", "handle taken")
+        assert tuple(stamp) == ("failed", kept)
 
         await _drop(db_session, seeded)
 

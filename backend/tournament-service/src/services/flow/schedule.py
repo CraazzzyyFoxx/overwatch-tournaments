@@ -4,10 +4,11 @@
 (``SCHEDULE_TRANSITIONS``); ``ends_at`` only closes the phase's action window and never changes a status.
 """
 
+import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.enums import FlowNodeKind
+from shared.core.enums import FlowNodeKind, FlowNodeStatus
 from shared.core.errors import ApiExc, ApiHTTPException
 from shared.core.flow_state import SCHEDULE_PHASES
 from shared.core.tournament_state import as_utc
@@ -34,13 +35,28 @@ class FlowNodeScheduleService:
         self.schedules = schedules
 
     async def set_schedule(
-        self, session: AsyncSession, node_id: int, entries: list[FlowNodeScheduleEntry]
+        self,
+        session: AsyncSession,
+        node_id: int,
+        entries: list[FlowNodeScheduleEntry],
+        *,
+        only_if_unscheduled: bool = False,
     ) -> models.FlowNode:
-        """Replace the node's schedule with ``entries``; flushes, never commits."""
-        node = await self.nodes.get(session, node_id)
+        """Replace the node's schedule with ``entries``; locks the node row, flushes, never commits.
+
+        ``only_if_unscheduled``: 409 ``node_already_scheduled`` once the node has a schedule or is past ``ready``."""
+        node = await self.nodes.get_for_update(session, node_id)
         if node is None:
             raise ApiHTTPException(
                 status_code=404, detail=[ApiExc(code="flow_node_not_found", msg="Flow node not found")]
+            )
+        if only_if_unscheduled and (
+            node.status not in (FlowNodeStatus.DRAFT, FlowNodeStatus.READY)
+            or await session.scalar(sa.select(sa.exists().where(models.FlowNodeSchedule.node_id == node_id)))
+        ):
+            raise ApiHTTPException(
+                status_code=409,
+                detail=[ApiExc(code="node_already_scheduled", msg="The node already has a schedule or has started")],
             )
         kind = FlowNodeKind(node.kind)
         allowed = SCHEDULE_PHASES.get(kind, frozenset())

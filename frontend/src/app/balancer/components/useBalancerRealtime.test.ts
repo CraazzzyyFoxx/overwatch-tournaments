@@ -29,7 +29,7 @@ vi.mock("@/services/realtime.service", () => ({ realtimeClient: { resubscribe: v
 vi.mock("@/services/balancer.service", () => ({
   default: { getBalanceJobResult: (...args: unknown[]) => mocks.getBalanceJobResult(...args) }
 }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("./balancer-job-result", () => ({
   appendGeneratedVariants: (...args: unknown[]) => mocks.append(...args)
 }));

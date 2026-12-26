@@ -107,7 +107,7 @@ vi.mock("@/services/tournament.service", () => ({
 vi.mock("@/services/team.service", () => ({
   default: { getAll: (...args: unknown[]) => getTeams(...args) }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/app/actions/users", () => ({ revalidateUser: vi.fn() }));
@@ -328,6 +328,17 @@ describe("person hub", () => {
 
     expect(container.textContent).toContain("No access");
     expect(getUsers).not.toHaveBeenCalled();
+  });
+
+  it("tells an identity that does not exist from a list that failed to load", async () => {
+    getUsers.mockResolvedValue({ results: [], total: 0, page: 1, per_page: -1 });
+    const missing = await mount();
+    expect(missing.container.textContent).toContain("No such player identity");
+
+    getUsers.mockRejectedValueOnce(new Error("the list is down"));
+    const { container } = await mount();
+    expect(container.textContent).not.toContain("No such player identity");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("the list is down");
   });
 
   it("caches the person under the key the breadcrumb reads", async () => {

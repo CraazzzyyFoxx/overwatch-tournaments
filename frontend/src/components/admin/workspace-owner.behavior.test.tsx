@@ -38,7 +38,7 @@ vi.mock("@/stores/auth-profile.store", () => ({
     selector({ user: { id: currentUserId } })
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 

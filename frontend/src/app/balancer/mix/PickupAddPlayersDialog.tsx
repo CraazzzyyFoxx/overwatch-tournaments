@@ -208,7 +208,7 @@ export function PickupAddPlayersDialog({
                 <PageStateCard
                   state="error"
                   title={t("errorTitle")}
-                  description={tMixes("list.errorDescription")}
+                  error={rosterQuery.error}
                   actionLabel={tCommon("retry")}
                   onAction={() => void rosterQuery.refetch()}
                   className="px-4 py-10"

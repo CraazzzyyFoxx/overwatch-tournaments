@@ -29,7 +29,7 @@ import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Player, Team } from "@/types/team.types";
 import type { Tournament } from "@/types/tournament.types";
@@ -111,30 +111,35 @@ export default function AdminTeamWorkspacePage() {
     ]);
 
   const updateTeam = useMutation({
+    meta: {
+      errorTitle: ({ name }: { name?: string }) => t(name === undefined ? "captainError" : "renameError"),
+      retrySafe: true
+    },
     mutationFn: (payload: { name?: string; captain_id?: number }) =>
       adminService.updateTeam(teamId, payload),
     onSuccess: invalidateTeam
   });
 
   const uploadImage = useMutation({
+    meta: { errorTitle: t("imageError") },
     mutationFn: (file: File) => adminService.uploadTeamImage(teamId, file),
     onSuccess: async () => {
       await invalidateTeam();
       notify.success(t("imageUpdated"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const deleteImage = useMutation({
+    meta: { errorTitle: t("imageRemoveError") },
     mutationFn: () => adminService.deleteTeamImage(teamId),
     onSuccess: async () => {
       await invalidateTeam();
       notify.success(t("imageRemoved"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const deleteTeam = useMutation({
+    meta: { errorTitle: t("deleteError") },
     mutationFn: () => adminService.deleteTeam(teamId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.teamsAll() });
@@ -154,7 +159,14 @@ export default function AdminTeamWorkspacePage() {
   }
 
   if (teamQuery.isError) {
-    return <PageStateCard state="error" headingLevel={1} onAction={() => void teamQuery.refetch()} />;
+    return (
+      <PageStateCard
+        state="error"
+        headingLevel={1}
+        error={teamQuery.error}
+        onAction={() => void teamQuery.refetch()}
+      />
+    );
   }
 
   if (!team) {

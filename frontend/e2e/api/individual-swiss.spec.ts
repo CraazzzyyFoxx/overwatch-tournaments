@@ -59,7 +59,7 @@ test("individual swiss: single-role pool → rounds by captains → personal tab
   test.setTimeout(600_000);
 
   const ws = await createWorkspace(adminApi);
-  const t = await createTournament(adminApi, ws.id, { team_formation: "draft" });
+  const t = await createTournament(adminApi, ws.id, { formation: "draft" });
   const tid = t.id;
   const adminRegs = `/api/v1/admin/balancer/tournaments/${tid}/registrations`;
   const adminReg = (id: number) => `/api/v1/admin/balancer/registrations/${id}`;
@@ -308,7 +308,7 @@ test("individual swiss: single-role pool → rounds by captains → personal tab
     const formation = await nodeOf(adminApi, tid, "formation");
     await transitionNode(adminApi, formation.id, "forming");
     const sessions = `/api/v1/balancer/draft/tournaments/${tid}/sessions`;
-    const created = await adminApi.post<DraftSession>(sessions, { pool_source: "manual", pick_time_seconds: 300 });
+    const created = await adminApi.post<DraftSession>(sessions, { pool_source: "manual", pick_time_seconds: 300, formation_node_id: formation.id });
     const captainRegs = [...lock.captains].sort((a, b) => a.rank - b.rank).map((c) => ({ registration_id: c.registration_id! }));
     await adminApi.post(`${sessions}/${created.id}/seed`, { pool_captains: captainRegs, captain_order: "weakest_first" });
 

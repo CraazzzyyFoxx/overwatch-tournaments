@@ -18,7 +18,7 @@ import {
   DropdownMenuTrigger
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { isSlotRearrangeable, type BracketMatch } from "@/lib/bracket/view";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { BEST_OF_OPTIONS, resolveBestOf } from "@/lib/tournament/best-of";
 import adminService from "@/services/admin.service";
 import type { Encounter } from "@/types/encounter.types";
@@ -71,17 +71,20 @@ export function useBracketBestOf({
   const sharedFinal = matches.some((match) => match.round === finalRound && match.is_third_place);
 
   const mutation = useMutation({
+    meta: { errorTitle: t("saveError") },
     mutationFn: async (next: StageBestOfConfig) => {
       const saved = await adminService.updateStage(stage.id, { best_of: next });
-      if (generated.length > 0) await adminService.applyStageBestOf(stage.id);
-      return saved;
+      try {
+        if (generated.length > 0) await adminService.applyStageBestOf(stage.id);
+      } finally {
+        // The stage has the new best-of even when its matches did not take it.
+        onSaved(saved);
+      }
     },
-    onSuccess: (saved) => {
+    onSuccess: () => {
       setConfirming(null);
-      onSaved(saved);
       notify.success(t("saved"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveError") })
+    }
   });
 
   const pick = (patch: BestOfPatch) => {

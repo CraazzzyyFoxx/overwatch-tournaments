@@ -31,6 +31,7 @@ backend/env/*.env
 !backend/env/*.env.example
 # S3 keys for ops/backup/backup.sh.
 ops/backup/s3.env
+ops/backup/mirror.env
 ops/backup/backup.env
 ops/backup/tmp/
 !ops/backup/s3.env.example

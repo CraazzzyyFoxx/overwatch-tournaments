@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.clients.s3 import S3Client
-from shared.core.errors import ApiExc, ApiHTTPException, BaseAPIException
+from shared.core.errors import ApiExc, ApiHTTPException, BaseAPIException, Refusal
 from shared.disciplines import DISCIPLINES, INGESTORS
 from shared.disciplines.ingest import BoundMatch, DecodeError
 from shared.models import AuthUser
@@ -44,6 +44,7 @@ from src.schemas.ingest import BindIngestRequest, GameObservationRead, IngestJob
 from src.services.ingest.binding import (
     BindingMismatch,
     GameSeats,
+    MapMismatch,
     MapNotInPool,
     ModeNotInPool,
     bound_match,
@@ -133,6 +134,8 @@ def _api_code(exc: BaseAPIException) -> tuple[str, str]:
     if isinstance(detail, dict):
         return str(detail.get("code") or f"http_{exc.status_code}"), str(detail.get("msg") or detail.get("code"))
     text = str(detail)
+    if isinstance(detail, Refusal):
+        return detail.code, text
     return (
         text.split(":", 1)[0] if ":" in text and " " not in text.split(":", 1)[0] else f"http_{exc.status_code}"
     ), text
@@ -166,6 +169,7 @@ def classify(exc: BaseException) -> Failure:
 _ADMIN_STATUS = {
     "invalid_team_map": 422,
     "binding_mismatch": 409,
+    "binding_map_mismatch": 409,
     "identity_conflict": 409,
     "binding_stale": 409,
     "map_not_in_pool": 400,
@@ -543,7 +547,7 @@ async def _run_admin(
         )
         # A position that names no map yet (e.g. one a whole-series report cancelled) accepts the log's map.
         if not fits(game, validated):
-            raise BindingMismatch("the target game is played on another map or mode than the document's")
+            raise MapMismatch("the target game is played on another map or mode than the document's")
         check_forced_teams(validated.doc, known, game, admin.teams)
         await check_roster_owners(
             session, workspace_id=job.workspace_id, doc=validated.doc, known=known, game=game, teams=admin.teams

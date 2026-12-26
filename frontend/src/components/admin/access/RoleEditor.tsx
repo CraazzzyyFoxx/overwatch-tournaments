@@ -8,6 +8,7 @@ import {
   PermissionPicker,
   type PermissionCatalogEntry
 } from "@/components/admin/access/PermissionPicker";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
 import { StatusIcon } from "@/components/admin/StatusIcon";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -20,7 +21,8 @@ import {
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { rbacService } from "@/services/rbac.service";
 import type { RbacPermission, RbacRole, RbacRoleDetail } from "@/types/rbac.types";
 import { accessQueryKeys } from "@/lib/access/query-keys";
@@ -80,7 +82,11 @@ export function RoleEditor({ role, ...rest }: Readonly<RoleEditorProps>) {
 
   const detail = detailQuery.data?.id === role.id ? detailQuery.data : undefined;
   if (!detail) {
-    return <Skeleton className="h-72 w-full rounded-xl" />;
+    return detailQuery.isError ? (
+      <LoadErrorNote error={detailQuery.error} onRetry={() => void detailQuery.refetch()} />
+    ) : (
+      <Skeleton className="h-72 w-full rounded-xl" />
+    );
   }
 
   return <RoleForm detail={detail} {...rest} />;
@@ -103,9 +109,11 @@ function RoleForm({
   const t = useTranslations("adminAccess.roleEditorUi");
   const tc = useTranslations("adminAccess.common");
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const [draft, setDraft] = useState<RoleDraft | null>(null);
 
   const saveMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (payload: { name: string; description: string; permission_ids: number[] }) =>
       rbacService.updateRole(detail.id, payload),
     onSuccess: async () => {
@@ -115,8 +123,7 @@ function RoleForm({
       ]);
       setDraft(null);
       notify.success(t("updated"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveError") })
+    }
   });
 
   // A `resource.*` row in the catalogue is a wildcard, not a normal grant: it
@@ -155,7 +162,12 @@ function RoleForm({
     return () => onDirtyChange(false);
   }, [dirty, onDirtyChange]);
 
-  const patch = (next: Partial<RoleDraft>) => setDraft({ ...(draft ?? baseline), ...next });
+  const changeDraft = (next: RoleDraft | null) => {
+    setDraft(next);
+    // The refusal was about the draft that was sent.
+    if (saveMutation.isError) saveMutation.reset();
+  };
+  const patch = (next: Partial<RoleDraft>) => changeDraft({ ...(draft ?? baseline), ...next });
 
   return (
     <div className="min-w-0 space-y-6">
@@ -244,7 +256,8 @@ function RoleForm({
         saving={saveMutation.isPending}
         primaryLabel={tc("saveRole")}
         summary={t("changedSummary", { count: changedCount, name: detail.name })}
-        onDiscard={() => setDraft(null)}
+        error={saveMutation.error ? describeError(saveMutation.error).message : null}
+        onDiscard={() => changeDraft(null)}
         onSave={() =>
           saveMutation.mutate({
             name: current.name.trim(),

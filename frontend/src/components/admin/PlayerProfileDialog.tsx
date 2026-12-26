@@ -16,7 +16,7 @@ import {
 import { SocialAccountsEditor } from "@/components/admin/SocialAccountsEditor";
 import { usePersonEdit } from "@/components/admin/people/usePersonEdit";
 import { InlineEditText } from "@/components/kit/InlineEditText";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
 import type { User } from "@/types/user.types";
 

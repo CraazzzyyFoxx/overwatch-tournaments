@@ -409,6 +409,13 @@ export default function RegistrationInspectorBody({
     <div className="space-y-5 text-sm">
       <StatusChecklist registration={registration} t={t} />
 
+      {registration.status_reason ? (
+        <section className="space-y-1.5">
+          <h3 className={eyebrowClass("muted")}>{i18n("inspector.statusReason")}</h3>
+          <p className="whitespace-pre-wrap text-xs text-foreground wrap-anywhere">{registration.status_reason}</p>
+        </section>
+      ) : null}
+
       <section className="space-y-2">
         <div className="flex items-center justify-between gap-3">
           <h3 className={eyebrowClass("muted")}>{i18n("inspector.rolesAndRanks")}</h3>

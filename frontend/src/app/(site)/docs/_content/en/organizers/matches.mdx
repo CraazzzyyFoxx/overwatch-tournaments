@@ -38,6 +38,7 @@ The **Attention** column says why a room needs someone:
 | **Result disputed** | The series result itself is disputed. |
 | **Waiting on a choice** | The room is paused until the losing side names who opens the next round. |
 | **Turn overdue** | The current step's timer has run out. |
+| **No maps** | There are rules for picking maps but no maps for this round, so the captains cannot pick any. Set them in **Settings → Maps and bans**. |
 | **Late, not ready** | Kick-off has passed and a captain still has not confirmed readiness. |
 
 Narrow the list with the **Attention** toggle and the **Phase** and **Stage** chips; the **Current step** and **Timer** columns name the step the room is on and count its timer down live. **Open room** takes you into the room and brings you back to this list when you leave it.
@@ -184,20 +185,21 @@ The line at the very top of the page says whether the rooms will open. It also c
 
 - **All set** means the rules suit the rounds it counted.
 - Otherwise it says what is wrong and in which rounds. For example, there are not enough maps, or maps run out mid-match. Press **Show** to go to that place.
+- When a stage changed its format, the line asks you to check the maps and bans of its rounds: round 2 of a single elimination and round 2 of a double elimination are different matches. Fix them and save, or press **Keep as is**.
 
 The checklist on the **Overview** tab makes the same check in its **Maps and bans** item. It looks at the saved rules only:
 
 | State | What it means |
 | --- | --- |
-| **To do** | No rules are saved yet. |
-| **Attention** | There are rounds whose rooms will not open or will stop mid-match. The number is written beside it. |
+| **To do** | No rules are saved yet. Or you give maps to rounds, and the rounds are not known yet. |
+| **Attention** | There are rounds whose rooms will not open or will stop mid-match. Or the rules of some rounds were chosen for the stage's former format. The number of rounds is written beside it. |
 | **Done** | There are rules, and no problems were found. |
 
-The checklist looks at the rounds of a bracket that already exists and still has unfinished matches. So check it once more after you generate the bracket.
+The checklist counts the rounds with unfinished matches and the ones that have no matches yet: the stage's format and the number of teams say how many there will be. The line under a stage's header on the **Bracket** tab says the same about that stage alone.
 
 ### Saving, and matches already started
 
-**Save changes** saves the whole page at once. You can also save a half-filled map table and come back to it later. **Discard** drops unsaved changes. If someone else changed the rules in the meantime, the page says so. Press **Discard** to see the new rules and make your changes again.
+**Save changes** saves the whole page at once. You can also save a half-filled map table and come back to it later. **Discard** drops unsaved changes. If someone else saved the rules or deleted a stage in the meantime, the page says so. Press **Discard** to see the new rules and make your changes again.
 
 <Callout type="warning">
 Matches already started finish by the old rules: a room remembers them when it opens. But the map room and the ban room open separately. If the hero bans of a match have not opened yet, they will follow the new rules. A match where the heroes of any map are limited is the exception: its room remembers the bans together with the map veto. To make an open room take the new rules, press **Reset session** in it: its picks and bans start again.

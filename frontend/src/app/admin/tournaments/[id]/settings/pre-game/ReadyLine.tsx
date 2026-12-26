@@ -10,6 +10,8 @@ import type { PickBanProblem, PickBanRound } from "@/types/tournament.types";
 /** Named before "and N more" takes over. */
 const NAMED_ROUNDS = 3;
 
+type RoundPlace = Pick<PickBanProblem, "stage_id" | "round" | "third_place">;
+
 /** The same trouble in many rounds is one line, not one per round. */
 function byTrouble(problems: readonly PickBanProblem[]) {
   const groups = new Map<
@@ -34,15 +36,19 @@ function byTrouble(problems: readonly PickBanProblem[]) {
 /** Whether every round's room will open, and what to fix when it will not. */
 export function ReadyLine({
   problems,
+  outdated,
   rounds,
   playing,
   chosen,
   roundName,
   scopeName,
-  onShow
+  onShow,
+  onKeep
 }: Readonly<{
   /** Undefined until the server has judged the rules. */
   problems: readonly PickBanProblem[] | undefined;
+  /** Rounds whose rules were chosen for another format of their stage. */
+  outdated: readonly PickBanRound[];
   rounds: readonly PickBanRound[];
   /** How many of the rounds have anything to pick or ban. */
   playing: number;
@@ -52,9 +58,11 @@ export function ReadyLine({
   /** The round with its stage, when there are several. */
   scopeName: (scope: PlanScope) => string;
   onShow: (problem: PickBanProblem) => void;
+  /** Says the rules of the `outdated` rounds fit as they are; null while a save of the edits will. */
+  onKeep: (() => void) | null;
 }>) {
   const t = useTranslations("pickBan.admin.ready");
-  const named = (group: PickBanProblem[]) => {
+  const named = (group: readonly RoundPlace[]) => {
     if (group.length > 1 && group.length === rounds.length) return t("everyRound");
     // The stage is named once for the rounds that follow it.
     const names = group.slice(0, NAMED_ROUNDS).map((problem, index) => {
@@ -75,7 +83,7 @@ export function ReadyLine({
     return <p className="text-body text-[color:var(--aqt-fg-muted)]">{t("noRounds")}</p>;
   if (problems == null)
     return <p className="text-body text-[color:var(--aqt-fg-muted)]">{t("checking")}</p>;
-  if (problems.length === 0) {
+  if (problems.length === 0 && outdated.length === 0) {
     return (
       <p className="flex items-center gap-2 text-body text-[color:var(--aqt-fg)]">
         <CircleCheck aria-hidden className="size-4 shrink-0 text-[color:var(--aqt-positive)]" />
@@ -104,6 +112,19 @@ export function ReadyLine({
           </span>
         </li>
       ))}
+      {outdated.length > 0 ? (
+        <li className="flex items-start gap-2 text-body text-[color:var(--aqt-fg)]">
+          <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-warning" />
+          <span className="min-w-0">
+            {t("outdated", { rounds: named(outdated) })}{" "}
+            {onKeep ? (
+              <Button type="button" variant="link" size="inline" onClick={onKeep}>
+                {t("keep")}
+              </Button>
+            ) : null}
+          </span>
+        </li>
+      ) : null}
     </ul>
   );
 }

@@ -148,6 +148,7 @@ const TournamentsClient = ({
     data: listPages,
     isLoading,
     isError,
+    error,
     refetch,
     hasNextPage,
     isFetchingNextPage,
@@ -208,7 +209,7 @@ const TournamentsClient = ({
   if (resolution === null) {
     return gameScope.isError ? (
       <div className="text-body">
-        <PageStateCard state="error" headingLevel={1} onAction={gameScope.refetch} />
+        <PageStateCard state="error" headingLevel={1} error={gameScope.error} onAction={gameScope.refetch} />
       </div>
     ) : (
       <div className="text-body">
@@ -263,7 +264,7 @@ const TournamentsClient = ({
       />
 
       {isError ? (
-        <PageStateCard state="error" onAction={() => void refetch()} />
+        <PageStateCard state="error" error={error} onAction={() => void refetch()} />
       ) : results.length === 0 ? (
         hasActiveFilters ? (
           <PageStateCard

@@ -55,8 +55,11 @@ describe("realtime resource registry", () => {
     ]);
   });
 
-  it("stales the FFA lobbies when the tournament's structure moves", () => {
-    expect(resourceQueryKeys(["tournament.structure"], 42)).toContainEqual(["ffa", 42]);
+  it("stales the FFA lobbies and the pre-game rules when the tournament's structure moves", () => {
+    const keys = resourceQueryKeys(["tournament.structure"], 42);
+    expect(keys).toContainEqual(["ffa", 42]);
+    // A deleted stage takes its rules with it.
+    expect(keys).toContainEqual(tournamentQueryKeys.pickBanRules(42));
   });
 
   // Flow lifecycle publishes `structure`, a confirmed or corrected result `standings`.

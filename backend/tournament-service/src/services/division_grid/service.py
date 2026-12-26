@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from shared import models
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.division_grid import stamp_canonical_numbers
 from shared.repository import (
@@ -65,25 +65,40 @@ def require_writable(workspace_id: int | None) -> None:
 
 def _validate_version_payload(tiers: list[schemas.DivisionGridTierWrite]) -> None:
     if not tiers:
-        raise HTTPException(status_code=400, detail="Division grid version must contain at least one tier")
+        raise HTTPException(
+            status_code=400,
+            detail=Refusal("grid_no_divisions", "Division grid version must contain at least one tier"),
+        )
 
     seen_slugs: set[str] = set()
     seen_sort_orders: set[int] = set()
     open_ended_count = 0
     for tier in tiers:
         if tier.slug in seen_slugs:
-            raise HTTPException(status_code=400, detail=f"Duplicate tier slug: {tier.slug}")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("grid_duplicate_division", f"Duplicate tier slug: {tier.slug}", division=tier.name),
+            )
         if tier.sort_order in seen_sort_orders:
-            raise HTTPException(status_code=400, detail=f"Duplicate sort_order: {tier.sort_order}")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("grid_duplicate_order", f"Duplicate sort_order: {tier.sort_order}", division=tier.name),
+            )
         seen_slugs.add(tier.slug)
         seen_sort_orders.add(tier.sort_order)
         if tier.rank_max is None:
             open_ended_count += 1
         elif tier.rank_min > tier.rank_max:
-            raise HTTPException(status_code=400, detail=f"Invalid rank range for tier {tier.slug}")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("grid_invalid_range", f"Invalid rank range for tier {tier.slug}", division=tier.name),
+            )
 
     if open_ended_count > 1:
-        raise HTTPException(status_code=400, detail="Only one tier may have an open-ended rank_max")
+        raise HTTPException(
+            status_code=400,
+            detail=Refusal("grid_multiple_open_ended", "Only one tier may have an open-ended rank_max"),
+        )
 
 
 # Fields that do NOT affect runtime normalization (which keys on tier id + rank
@@ -147,19 +162,31 @@ def _validate_mapping(
 
     missing = source_tier_ids - set(by_source.keys())
     if missing and require_full_coverage:
-        raise HTTPException(status_code=400, detail=f"Missing mapping rules for source tiers: {sorted(missing)}")
+        raise HTTPException(
+            status_code=400,
+            detail=Refusal(
+                "grid_mapping_incomplete",
+                f"Missing mapping rules for source tiers: {sorted(missing)}",
+                count=len(missing),
+            ),
+        )
 
     for source_tier_id, tier_rules in by_source.items():
         total_weight = round(sum(rule.weight for rule in tier_rules), 6)
         if abs(total_weight - 1.0) > 0.000001:
             raise HTTPException(
                 status_code=400,
-                detail=f"Mapping weights for source tier {source_tier_id} must sum to 1.0",
+                detail=Refusal(
+                    "grid_mapping_shares_invalid", f"Mapping weights for source tier {source_tier_id} must sum to 1.0"
+                ),
             )
         if len(tier_rules) > 1 and not any(rule.is_primary for rule in tier_rules):
             raise HTTPException(
                 status_code=400,
-                detail=f"Multi-target mapping for source tier {source_tier_id} requires a primary rule",
+                detail=Refusal(
+                    "grid_mapping_landing_required",
+                    f"Multi-target mapping for source tier {source_tier_id} requires a primary rule",
+                ),
             )
     return not missing
 
@@ -251,11 +278,17 @@ class DivisionGridService:
             if source.grid.discipline != grid_discipline:
                 raise HTTPException(
                     status_code=422,
-                    detail=f"division_grid_discipline_mismatch: the source version is {source.grid.discipline!r}, "
-                    f"the grid {grid_discipline!r}",
+                    detail=Refusal(
+                        "division_grid_discipline_mismatch",
+                        f"division_grid_discipline_mismatch: the source version is {source.grid.discipline!r}, "
+                        f"the grid {grid_discipline!r}",
+                    ),
                 )
             if source.status != "published":
-                raise HTTPException(status_code=409, detail="Only published division grid versions can be copied")
+                raise HTTPException(
+                    status_code=409,
+                    detail=Refusal("grid_version_not_published", "Only published division grid versions can be copied"),
+                )
         return await create_workspace_grid(
             session,
             workspace_id=workspace_id,
@@ -305,7 +338,7 @@ class DivisionGridService:
             if active_version_id in {version.id for version in grid.versions}:
                 raise HTTPException(
                     status_code=409,
-                    detail="The workspace default division grid cannot be archived",
+                    detail=Refusal("grid_in_force", "The workspace default division grid cannot be archived"),
                 )
             grid.archived_at = datetime.now(UTC)
         elif archived is False:
@@ -336,7 +369,7 @@ class DivisionGridService:
             if default_version_id in version_ids:
                 raise HTTPException(
                     status_code=409,
-                    detail="Cannot delete the workspace default division grid",
+                    detail=Refusal("grid_in_force", "Cannot delete the workspace default division grid"),
                 )
             tournament_uses = await self.tournament_repo.count(
                 session,
@@ -345,7 +378,11 @@ class DivisionGridService:
             if tournament_uses:
                 raise HTTPException(
                     status_code=409,
-                    detail=f"Cannot delete grid: {tournament_uses} tournament(s) use its versions",
+                    detail=Refusal(
+                        "grid_in_use",
+                        f"Cannot delete grid: {tournament_uses} tournament(s) use its versions",
+                        count=tournament_uses,
+                    ),
                 )
 
         if force:
@@ -443,7 +480,7 @@ class DivisionGridService:
         if workspace_uses:
             raise HTTPException(
                 status_code=409,
-                detail="Cannot delete version: it is set as the workspace default",
+                detail=Refusal("grid_version_in_force", "Cannot delete version: it is set as the workspace default"),
             )
 
         tournament_uses = await self.tournament_repo.count(
@@ -453,7 +490,11 @@ class DivisionGridService:
         if tournament_uses:
             raise HTTPException(
                 status_code=409,
-                detail=f"Cannot delete version: used by {tournament_uses} tournament(s)",
+                detail=Refusal(
+                    "grid_version_in_use",
+                    f"Cannot delete version: used by {tournament_uses} tournament(s)",
+                    count=tournament_uses,
+                ),
             )
 
         division_grid_cache.invalidate_after_commit(session, division_grid_cache.invalidate_grid_version, version_id)
@@ -481,7 +522,9 @@ class DivisionGridService:
         if version.status == "published":
             raise HTTPException(
                 status_code=409,
-                detail="Published division grid versions are immutable; create a draft instead",
+                detail=Refusal(
+                    "grid_version_published", "Published division grid versions are immutable; create a draft instead"
+                ),
             )
 
         if data.label is not None:
@@ -496,7 +539,10 @@ class DivisionGridService:
             if unknown_ids:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Tier ids do not belong to division grid version {version_id}: {sorted(unknown_ids)}",
+                    detail=Refusal(
+                        "grid_divisions_changed",
+                        f"Tier ids do not belong to division grid version {version_id}: {sorted(unknown_ids)}",
+                    ),
                 )
 
             structural_fields = ("slug", "number", "rank_min", "rank_max")
@@ -741,7 +787,10 @@ class DivisionGridService:
             raise HTTPException(status_code=404, detail="Division grid version not found")
         assert_discipline_enabled(workspace, version.grid.discipline)
         if version.status != "published":
-            raise HTTPException(status_code=409, detail="Only published division grid versions can be activated")
+            raise HTTPException(
+                status_code=409,
+                detail=Refusal("grid_version_not_published", "Only published division grid versions can be activated"),
+            )
 
         if readiness is None:
             readiness = await self.get_activation_readiness(
@@ -753,7 +802,11 @@ class DivisionGridService:
             blocked = sorted(set(readiness.missing_mapping_version_ids) | set(readiness.incomplete_mapping_version_ids))
             raise HTTPException(
                 status_code=409,
-                detail=f"Division grid mappings are not ready for source versions: {blocked}",
+                detail=Refusal(
+                    "grid_mappings_not_ready",
+                    f"Division grid mappings are not ready for source versions: {blocked}",
+                    count=len(blocked),
+                ),
             )
 
         await self.workspace_repo.set_default_grid_version(
@@ -776,11 +829,17 @@ class DivisionGridService:
         target_tier_ids = {rule.target_tier_id for rule in data.rules}
         source_rule_tier_ids = {rule.source_tier_id for rule in data.rules}
         if source_rule_tier_ids - source_tier_ids:
-            raise HTTPException(status_code=400, detail="Mapping contains source tiers outside the source version")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("grid_divisions_changed", "Mapping contains source tiers outside the source version"),
+            )
 
         valid_target_ids = set(await self.tier_repo.list_ids_by_version(session, target_version_id))
         if target_tier_ids - valid_target_ids:
-            raise HTTPException(status_code=400, detail="Mapping contains target tiers outside the target version")
+            raise HTTPException(
+                status_code=400,
+                detail=Refusal("grid_divisions_changed", "Mapping contains target tiers outside the target version"),
+            )
 
         is_complete = _validate_mapping(source_tier_ids, data.rules)
         return await self._persist_mapping(
@@ -836,7 +895,9 @@ class DivisionGridService:
         )
         refreshed = await self.get_mapping(session, source_version_id, target_version_id)
         if refreshed is None:
-            raise HTTPException(status_code=500, detail="Failed to persist division grid mapping")
+            raise HTTPException(
+                status_code=500, detail=Refusal("grid_mapping_not_saved", "Failed to persist division grid mapping")
+            )
         division_grid_cache.invalidate_after_commit(
             session, division_grid_cache.invalidate_mapping, source_version_id, target_version_id
         )

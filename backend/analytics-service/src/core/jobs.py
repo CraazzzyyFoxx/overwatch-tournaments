@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain.workspace_tier import is_verified_or_trusted
 from shared.jobs import JobConflict, JobService, JobSpec, OneActive, OrmJobStore, Status
 from shared.messaging.config import ANALYTICS_JOB_QUEUE
@@ -74,7 +75,7 @@ async def require_verified_workspace(session: AsyncSession, workspace_id: int | 
         return
     workspace = await _workspaces.get(session, workspace_id)
     if workspace is None or not is_verified_or_trusted(workspace):
-        raise HTTPException(status_code=403, detail="workspace_not_verified")
+        raise HTTPException(status_code=403, detail=Refusal("workspace_not_verified", "workspace_not_verified"))
 
 
 async def require_analytics_owner(
@@ -89,9 +90,15 @@ async def require_analytics_owner(
         return
     workspace_id, code = owner
     if scope is not None and workspace_id not in {int(w) for w in scope}:
-        raise HTTPException(status_code=422, detail="tournament does not belong to the requested workspace scope")
+        raise HTTPException(
+            status_code=422,
+            detail=Refusal("tournament_other_workspace", "tournament does not belong to the requested workspace scope"),
+        )
     if models_required and not supports_analytics(code):
-        raise HTTPException(status_code=422, detail=f"discipline {code!r} declares no analytics models")
+        raise HTTPException(
+            status_code=422,
+            detail=Refusal("analytics_unsupported", f"discipline {code!r} declares no analytics models"),
+        )
 
 
 def _progress_has_failed_stage(progress: dict[str, typing.Any] | None) -> bool:

@@ -36,7 +36,7 @@ from shared.core.enums import (
     EncounterResultStatus,
     EncounterStatus,
 )
-from shared.core.errors import ApiExc, BaseAPIException
+from shared.core.errors import ApiExc, BaseAPIException, Refusal
 from shared.domain.encounter_scoring import EncounterOutcome, GameLine, compile_rules, evaluate_encounter
 from shared.models.encounter.audit import EncounterResultAudit
 from shared.models.encounter.encounter import Encounter
@@ -277,7 +277,10 @@ async def refresh_from_games(
     if rule is None:
         raise BaseAPIException(
             status_code=http_status.HTTP_404_NOT_FOUND,
-            detail=f"Encounter {encounter.id} points at scoring rule {encounter.scoring_rule_id}, which is gone",
+            detail=Refusal(
+                "scoring_rule_missing",
+                f"Encounter {encounter.id} points at scoring rule {encounter.scoring_rule_id}, which is gone",
+            ),
         )
     rules = compile_rules(rule)
     outcome = evaluate_encounter(

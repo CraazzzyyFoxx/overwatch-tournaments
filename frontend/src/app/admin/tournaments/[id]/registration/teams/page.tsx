@@ -42,7 +42,7 @@ export default function RegistrationTeamsPage() {
 
   if (tournamentQuery.isLoading) return tabFallback;
   if (validTournamentId == null || tournament?.workspace_id == null) {
-    return tabError(() => void tournamentQuery.refetch());
+    return tabError(tournamentQuery.refetch, tournamentQuery.error);
   }
 
   if (registrationNodeIds.length === 0) return tabError(() => void tournamentQuery.refetch());

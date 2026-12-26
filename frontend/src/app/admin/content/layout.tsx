@@ -41,7 +41,7 @@ export default function GameContentLayout({ children }: Readonly<{ children: Rea
   const activeKey = pathname.split("/")[3] ?? TABS[0];
   const openMisses = useOpenMissCount();
   const gameScope = useGameScope({ pageClass: "platform", axis: "all" });
-  const { games: disciplines, resolution, isError, refetch } = gameScope;
+  const { games: disciplines, resolution, isError, error, refetch } = gameScope;
 
   const descriptor =
     gameScope.game === null ? undefined : disciplines?.find((discipline) => discipline.code === gameScope.game);
@@ -61,7 +61,7 @@ export default function GameContentLayout({ children }: Readonly<{ children: Rea
   if (activeKey === "unresolved") {
     body = children;
   } else if (isError) {
-    body = <PageStateCard state="error" onAction={refetch} />;
+    body = <PageStateCard state="error" error={error} onAction={refetch} />;
   } else if (resolution === null || disciplines === undefined) {
     body = null;
   } else if (resolution.game.kind === "invalid" || resolution.game.kind === "empty") {

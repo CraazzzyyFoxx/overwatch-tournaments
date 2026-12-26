@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry, TournamentStreams } from "@/types/stream.types";
 
-import { buildLiveTeamStreams, liveStreamForPlayers } from "./bracketLiveStreams";
+import {
+  buildLiveTeamStreams,
+  countLiveTeamChannels,
+  liveChannelsOf,
+  liveStreamForPlayers
+} from "./bracketLiveStreams";
 
 function entry(overrides: Partial<StreamEntry> & { channel: string }): StreamEntry {
   return {
@@ -148,6 +154,26 @@ describe("buildLiveTeamStreams", () => {
     expect(map.size).toBe(2);
     expect(map.get(7)?.channel).toBe("nova-b");
     expect(map.get(8)?.channel).toBe("void-a");
+  });
+});
+
+describe("liveChannelsOf", () => {
+  it("adds up every channel of both teams, and nobody else's", () => {
+    const nova = { id: 7, name: "Nova" };
+    const channels = countLiveTeamChannels(
+      streams({
+        participants: [
+          participant("a", "A", nova, 10),
+          participant("b", "B", nova, null),
+          participant("c", "C", { id: 8, name: "Void" }, 4),
+          participant("d", "D", { id: 9, name: "Other" }, 99),
+          participant("e", "E", null, 1)
+        ]
+      })
+    );
+    const match = { teams: [{ team_id: 7 }, { team_id: 8 }] } as Encounter;
+
+    expect(liveChannelsOf(match, channels)).toBe(3);
   });
 });
 

@@ -67,7 +67,7 @@ export function Trends({ workspaceId, className }: Readonly<{ workspaceId: numbe
   if (query.isError) {
     return (
       <Block title={title} framed={false} className={className}>
-        <BlockError title={title} onRetry={() => void query.refetch()} />
+        <BlockError title={title} error={query.error} onRetry={() => void query.refetch()} />
       </Block>
     );
   }

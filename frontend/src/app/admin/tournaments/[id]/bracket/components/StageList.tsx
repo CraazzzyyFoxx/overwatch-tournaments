@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { MoreHorizontal, Plus } from "lucide-react";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { StatusPill } from "@/components/kit/StatusPill";
 import {
   SortableGrip,
@@ -35,11 +36,10 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { notify } from "@/lib/notify";
+import { settleAll } from "@/lib/settle-all";
 import { nextStageOrder, phaseOrderForArrangement, phasesBesideAbove } from "@/lib/tournament/stages";
 import adminService from "@/services/admin.service";
 import flowService from "@/services/flow.service";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { addStageChanges, defaultRule, type FeedRule } from "@/lib/flow/stageFeed";
 import type { FlowStageCreate } from "@/types/flow.types";
@@ -91,7 +91,7 @@ export function StageList({
 }: Readonly<StageListProps>) {
   const t = useTranslations("adminBracket.list");
   const tFeed = useTranslations("adminBracket.feed");
-  const flowMessage = useFlowErrorMessage();
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const tRoot = useTranslations("adminBracket");
   const tr = (key: string) => tRoot(key as never);
@@ -121,6 +121,8 @@ export function StageList({
   };
 
   const createMutation = useMutation({
+    // The dialog says it.
+    meta: { suppressErrorToast: true },
     mutationFn: async (): Promise<number | null> => {
       const body = {
         name: name.trim(),
@@ -164,29 +166,27 @@ export function StageList({
   });
 
   const reorderMutation = useMutation({
+    meta: { errorTitle: t("reorderError") },
     mutationFn: (arrangement: Stage[]) => {
       const phases = phaseOrderForArrangement(arrangement);
-      return Promise.all(
+      return settleAll(
         arrangement
           .filter((stage) => phases.get(stage.id) !== stage.order)
           .map((stage) => adminService.updateStage(stage.id, { order: phases.get(stage.id) ?? stage.order }))
       );
     },
-    onSuccess: () => {
+    // Refused or not, some of the updates may be in: the list shows what the server has.
+    onSettled: () => {
       setPendingOrder(null);
       onChanged();
-    },
-    onError: (error) => {
-      setPendingOrder(null);
-      notify.apiError(error, { title: t("reorderError") });
     }
   });
 
   const phaseMutation = useMutation({
+    meta: { errorTitle: t("phaseError") },
     mutationFn: (phases: Map<number, number>) =>
-      Promise.all([...phases].map(([id, order]) => adminService.updateStage(id, { order }))),
-    onSuccess: () => onChanged(),
-    onError: (error) => notify.apiError(error, { title: t("phaseError") })
+      settleAll([...phases].map(([id, order]) => adminService.updateStage(id, { order }))),
+    onSettled: () => onChanged()
   });
 
   const ordered = useMemo(() => {
@@ -272,7 +272,7 @@ export function StageList({
         }}
         isSubmitting={createMutation.isPending}
         errorMessage={
-          createMutation.isError ? (flowMessage(createMutation.error) ?? createMutation.error.message) : undefined
+          createMutation.isError ? describeError(createMutation.error).message : undefined
         }
         isDirty={dirty}
       >

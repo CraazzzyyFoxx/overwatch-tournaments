@@ -80,7 +80,7 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
   }
   if (!ready) {
     return gameScope.isError ? (
-      <PageStateCard state="error" headingLevel={1} description={t("common.loadError")} onAction={gameScope.refetch} />
+      <PageStateCard state="error" headingLevel={1} error={gameScope.error} onAction={gameScope.refetch} />
     ) : (
       <Loading />
     );
@@ -93,7 +93,7 @@ export default function EncountersClient({ seed, initial, initialUrl, scope }: R
   const total = listQuery.data?.total ?? 0;
 
   const list = () => {
-    if (listQuery.isError) return <PageStateCard state="error" onAction={() => void listQuery.refetch()} />;
+    if (listQuery.isError) return <PageStateCard state="error" error={listQuery.error} onAction={() => void listQuery.refetch()} />;
     if (!rows.length && !listQuery.isFetching) {
       const filtered = hasActiveFilters(effectiveFilters);
       return <PageStateCard state={filtered ? "filtered-empty" : "empty"} onAction={filtered ? clearFilters : undefined} />;

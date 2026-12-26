@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { UsersRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -41,6 +41,7 @@ export default function TeamRegistrationEntry({
   const { status: authStatus, user } = useAuthProfile();
   const isAuthenticated = authStatus === "authenticated" && user != null;
   const [open, setOpen] = useState(false);
+  const submitting = useIsMutating({ mutationKey: tournamentQueryKeys.registrationSubmit(tournament.id) }) > 0;
 
   const registrationNode = nodesOfKind(tournament, "registration").find((node) => node.id === registrationNodeId) ?? null;
   const registrationOpen = isSignUpOpen(registrationNode);
@@ -80,7 +81,7 @@ export default function TeamRegistrationEntry({
         {t("create.action")}
       </Button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog open={open} onOpenChange={(next) => setOpen(next || submitting)}>
         <DialogContent className="max-h-[94vh] overflow-y-auto sm:max-w-2xl lg:max-w-3xl">
           <DialogTitle>{t("create.titleFor", { name: tournament.name })}</DialogTitle>
           <TeamRegistrationWizard

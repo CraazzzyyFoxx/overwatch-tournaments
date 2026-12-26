@@ -20,6 +20,7 @@ export function notificationHref(item: NotificationItem): string | null {
     case "team_invite.received":
     case "registration.approved":
     case "registration.rejected":
+    case "registration.incomplete":
     case "team.kicked":
     case "team.rejected":
     case "team.disbanded":
@@ -37,10 +38,14 @@ export function notificationHref(item: NotificationItem): string | null {
     // The phase itself is the news, and the tournament page is where both the
     // register and the check-in button live.
     case "registration.opened":
+    case "registration.invite":
     case "check_in.opened":
     case "check_in.closing":
+    case "tournament.reserve":
     case "tournament.tomorrow":
       return isId(payload.tournament_id) ? tournamentHref(payload.tournament_id) : null;
+    case "workspace.created":
+      return isId(payload.workspace_id) ? `/admin/workspaces/${payload.workspace_id}` : null;
     case "predictions.settled":
       return isId(payload.tournament_id)
         ? tournamentHref(payload.tournament_id, "/predictions")

@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import quota
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.auth_user import AuthUser
 from shared.repository import TournamentRepository
 from shared.services.audit import record_audit
@@ -100,7 +101,7 @@ class StreamAdminService:
         if int(owner_workspace_id) != workspace_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Tournament does not belong to this workspace",
+                detail=Refusal("tournament_other_workspace", "Tournament does not belong to this workspace"),
             )
 
         # Metered after the checks (a rejected call spends no quota) and before

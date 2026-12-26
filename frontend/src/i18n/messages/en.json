@@ -61,7 +61,6 @@
     "next": "Next",
     "submit": "Submit",
     "loading": "Loading…",
-    "error": "Error",
     "retry": "Retry",
     "registered": "registered",
     "inTeams": "in teams",
@@ -499,7 +498,9 @@
     "sortDirection": "Sort direction: {current}. Switch to {next}.",
     "favorite": {
       "add": "Add to favorites",
-      "remove": "Remove from favorites"
+      "remove": "Remove from favorites",
+      "addFailed": "Could not add to favorites",
+      "removeFailed": "Could not remove from favorites"
     },
     "formationMode": {
       "balancer": "Balancer",
@@ -586,7 +587,8 @@
       },
       "exportConfirmTitle": "Export needs {count, plural, one {# step} other {# steps}} first",
       "exportConfirmLabel": "Do them and export",
-      "waitStage": "Next comes after “{name}” ends: the stage completes on its own once every match is played."
+      "waitStage": "Next comes after “{name}” ends: the stage completes on its own once every match is played.",
+      "stepError": "Could not complete the step: {step}"
     },
     "calendar": {
       "add": "Add to calendar",
@@ -595,7 +597,8 @@
       "copy": "Copy link",
       "copied": "Calendar link copied",
       "copyError": "Could not copy the link"
-    }
+    },
+    "withdrawFailed": "Could not withdraw the registration"
   },
   "registration": {
     "edit": {
@@ -730,6 +733,65 @@
       "register": "Register",
       "registerFor": "Register for {node}"
     },
+    "nextStep": {
+      "label": "Your next step",
+      "openEntry": "Open my registration",
+      "review": {
+        "title": "Your registration is under review",
+        "note": "The answer will arrive in your notifications."
+      },
+      "incomplete": {
+        "title": "Your registration is incomplete",
+        "note": "The organizer is missing some of your details."
+      },
+      "approved": {
+        "title": "Your registration is approved",
+        "checkInAt": "Check-in starts {time}.",
+        "checkInLater": "Check-in will start later."
+      },
+      "waitStart": "Waiting for the tournament to start.",
+      "checkIn": {
+        "title": "Confirm you are playing",
+        "titleUntil": "Confirm you are playing by {time}",
+        "note": "Teams are built from the players who checked in.",
+        "action": "Check in",
+        "cantCome": "I can't make it"
+      },
+      "cantCome": {
+        "title": "Can't make it?",
+        "description": "Your registration will be withdrawn and your place freed. Only the organizer can bring it back.",
+        "confirm": "Withdraw registration"
+      },
+      "checkInMissed": {
+        "title": "Check-in is closed",
+        "note": "You did not check in. If you are ready to play, message the organizer."
+      },
+      "waitingTeams": {
+        "title": "You are in",
+        "note": "Waiting for the teams to be formed."
+      },
+      "noTeam": {
+        "title": "The teams are formed, you are a reserve",
+        "note": "You may be called in as a substitute."
+      },
+      "team": {
+        "title": "You are on {team}",
+        "note": "Waiting for the first match.",
+        "action": "My team"
+      },
+      "match": {
+        "title": "{team} vs {opponent}",
+        "live": "Live",
+        "room": "Open the room"
+      },
+      "waitingOpponent": "Waiting for an opponent",
+      "waitingRound": {
+        "won": "Won {score} against {opponent}",
+        "lost": "Lost {score} to {opponent}",
+        "drawn": "Drew {score} with {opponent}",
+        "note": "Waiting for the next round."
+      }
+    },
     "myCard": {
       "title": "Your Registration",
       "queuePosition": "{position} / {total}",
@@ -741,6 +803,7 @@
       "accounts": "Linked Accounts",
       "details": "Additional Details",
       "checkInSuccess": "You have confirmed your participation!",
+      "statusReason": "Reason: {reason}",
       "pendingCheckInDesc": "Registration approved. Check-in will start later.",
       "pendingReviewDesc": "The application is currently under review by the tournament organizers.",
       "checkInOpenDesc": "Check-in is open — confirm your participation now.",
@@ -756,6 +819,12 @@
       },
       "showDetails": "Show details",
       "hideDetails": "Hide details",
+      "discordDm": {
+        "title": "The bot cannot write to you",
+        "note": "Allow direct messages from server members in your Discord settings",
+        "check": "Check",
+        "arrived": "The Discord message arrived"
+      },
       "recheck": {
         "action": "Check again",
         "pending": "Checking…",
@@ -851,7 +920,10 @@
       "linkLabel": "Shareable link",
       "extend": "Extend",
       "rotate": "New link",
-      "extendSuccess": "Invite extended."
+      "extendSuccess": "Invite extended.",
+      "failed": "Could not create the invite",
+      "revokeFailed": "Could not revoke the invite",
+      "extendFailed": "Could not extend the invite"
     },
     "accept": {
       "title": "Join {team}",
@@ -861,7 +933,8 @@
       "success": "You joined {team}.",
       "decline": "Decline",
       "declineSuccess": "Invite declined.",
-      "declineConfirm": "Decline this invite? The captain will be able to offer the slot to someone else."
+      "declineConfirm": "Decline this invite? The captain will be able to offer the slot to someone else.",
+      "declineFailed": "Could not decline the invite"
     },
     "member": {
       "captain": "Captain",
@@ -879,12 +952,18 @@
       "makeManager": "Make manager",
       "removeManager": "Remove manager",
       "toBench": "To bench",
-      "toStart": "To start"
+      "toStart": "To start",
+      "kickFailed": "Could not remove the player",
+      "makeCaptainFailed": "Could not transfer captaincy",
+      "leaveFailed": "Could not leave the team",
+      "placeFailed": "Could not move the player",
+      "managerFailed": "Could not change the manager"
     },
     "disband": {
       "action": "Disband the team",
       "confirm": "Disband the team? Every member's registration is withdrawn. This cannot be undone.",
-      "success": "Team disbanded."
+      "success": "Team disbanded.",
+      "failed": "Could not disband the team"
     },
     "myCard": {
       "teamLabel": "Team",
@@ -905,7 +984,9 @@
         "exported": "This team is in the tournament. The organizer froze its roster.",
         "locked": "The captain locked this roster. Ask an organizer to unlock it to make changes.",
         "closed": "Registration is closed. The roster can no longer change."
-      }
+      },
+      "logoSaveFailed": "Could not update the team logo",
+      "logoRemoveFailed": "Could not remove the team logo"
     },
     "admin": {
       "rowUnit": "teams",
@@ -969,7 +1050,10 @@
       },
       "placePlayerPick": "Pick a player",
       "placeBattleTag": "Battle.net",
-      "placeHint": "Pick a registered free agent, or type a Battle.net account to add a player who has not signed up."
+      "placeHint": "Pick a registered free agent, or type a Battle.net account to add a player who has not signed up.",
+      "admissionFailed": "Could not change the admission of {team}",
+      "notesFailed": "Could not save the notes on {team}",
+      "revokeInviteFailed": "Could not withdraw the invite of {team}"
     },
     "errors": {
       "request_failed": "Unable to complete the action. Try again.",
@@ -1062,7 +1146,8 @@
       "accept": "Join team",
       "decline": "Decline",
       "accepted": "You joined {team}.",
-      "declined": "Invite declined."
+      "declined": "Invite declined.",
+      "acceptFailed": "Could not join the team"
     },
     "picker": {
       "label": "Invite a registered player",
@@ -1095,24 +1180,28 @@
     "lock": {
       "action": "Lock roster",
       "success": "Roster locked.",
-      "locked": "Roster locked"
+      "locked": "Roster locked",
+      "failed": "Could not lock the roster"
     },
     "checkIn": {
       "action": "Check in roster",
       "success": "Roster checked in.",
       "exclude": "Skip {name}",
-      "counts": "{done} of {total} checked in"
+      "counts": "{done} of {total} checked in",
+      "failed": "Could not check in the roster"
     },
     "cover": {
       "action": "Cover subscription",
       "code": "Subscription code",
       "submit": "Attach",
       "success": "Team subscription attached.",
-      "covered": "Team subscription covered"
+      "covered": "Team subscription covered",
+      "failed": "Could not attach the team subscription"
     },
     "rename": {
       "save": "Rename",
-      "success": "Team renamed."
+      "success": "Team renamed.",
+      "failed": "Could not rename the team"
     },
     "eligibility": {
       "title": "Eligibility"
@@ -1249,6 +1338,14 @@
           "label": "Teams",
           "desc": "Invites, answers to them, and being removed from a roster."
         },
+        "invites": {
+          "label": "New tournaments",
+          "desc": "The bot messages you when a community you played in during the last year opens registration."
+        },
+        "platform": {
+          "label": "New communities",
+          "desc": "The bot messages you when someone creates a community and it needs a review."
+        },
         "staff": {
           "label": "For organizers",
           "desc": "Disputed results waiting for your decision. Delivered even in tournaments with direct messages turned off."
@@ -1258,7 +1355,8 @@
           "desc": "When they enter a tournament, start playing, stream or finish on the podium. Off by default."
         }
       },
-      "footnote": "A closed Discord inbox (or no server in common with the bot) stops delivery on its own — nothing is queued and nothing is retried."
+      "footnote": "A closed Discord inbox (or no server in common with the bot) stops delivery on its own — nothing is queued and nothing is retried.",
+      "saveFailed": "Could not save the notification settings"
     },
     "favorites": {
       "title": "Favorites",
@@ -1317,7 +1415,9 @@
         "label": "Teams in new mixes of this game"
       },
       "defaultsTitle": "Defaults for a new mix",
-      "defaultsDesc": "Copied into each new mix of this game; change them in the mix's header any time."
+      "defaultsDesc": "Copied into each new mix of this game; change them in the mix's header any time.",
+      "saveFailed": "Could not save your mix preferences",
+      "notSaved": "Not saved"
     },
     "name": {
       "label": "Your name",
@@ -1343,7 +1443,9 @@
       "remove": "Remove",
       "unsupported": "Choose a PNG, JPEG, WebP or GIF image.",
       "tooLarge": "Choose an image under {mb} MB.",
-      "replace": "Replace"
+      "replace": "Replace",
+      "uploadFailed": "Could not change the avatar",
+      "removeFailed": "Could not remove the avatar"
     },
     "linked": {
       "title": "Linked accounts",
@@ -1371,7 +1473,11 @@
       "disconnectBody": "The account stays on your profile, unverified, until you connect it again. Only an administrator can remove it from your profile completely.",
       "connectableTitle": "Available to connect",
       "connect": "Connect",
-      "ingestHint": "To have {game} mix matches found automatically, install the game's match uploader and keep it running while you play."
+      "ingestHint": "To have {game} mix matches found automatically, install the game's match uploader and keep it running while you play.",
+      "primaryFailed": "Could not make the account primary",
+      "showFailed": "Could not show the account on your profile",
+      "hideFailed": "Could not hide the account from your profile",
+      "disconnectFailed": "Could not disconnect the account"
     },
     "sessionsVisibility": {
       "title": "Play sessions",
@@ -1395,7 +1501,8 @@
       "currentPassword": "Current password",
       "wrongPassword": "That password is not correct.",
       "reauthRequired": "Deleting an account needs a recent sign-in. Sign in again, then delete the account within 10 minutes.",
-      "signInAgain": "Sign in again"
+      "signInAgain": "Sign in again",
+      "failed": "Could not delete the account"
     },
     "sessions": {
       "activeTitle": "Active sessions",
@@ -1413,7 +1520,8 @@
       "historyTitle": "Ended sessions",
       "loadFailed": "Unable to load sessions",
       "revokedToast": "Session signed out",
-      "revokedToastDesc": "That device has been signed out."
+      "revokedToastDesc": "That device has been signed out.",
+      "revokeFailed": "Could not sign out the device"
     },
     "identity": {
       "title": "Name and avatar"
@@ -1423,7 +1531,8 @@
       "personal": "Personal"
     },
     "back": "All sections",
-    "publicProfile": "Public profile"
+    "publicProfile": "Public profile",
+    "privacyFailed": "Could not save the privacy setting"
   },
   "draft": {
     "loading": "Loading draft…",
@@ -1583,7 +1692,6 @@
     "saveBar": {
       "changedFields": "{count, plural, one {# changed field} other {# changed fields}}",
       "saved": "Settings saved",
-      "saveFailed": "Could not save these settings",
       "fixFields": "{count, plural, one {Fix # field to save} other {Fix # fields to save}}"
     },
     "rankOverview": {
@@ -1647,7 +1755,7 @@
         "dialogTitle": "Mix ranker",
         "dialogDescription": "Corrects each host's open rating with a hidden rating learned from recorded mixes; hosts switch it on in their own mix settings.",
         "credit": "Based on <link>mixtura-ranker</link> by Dmitriy (@dmelackov).",
-        "loadError": "Could not load the ranker settings.",
+        "loadError": "Could not load the ranker settings",
         "fields": {
           "rating_min": "Min rating",
           "rating_avg": "Average",
@@ -1834,7 +1942,7 @@
     "column": "Notes",
     "count": "{count, plural, one {# note} other {# notes}}",
     "empty": "No notes yet.",
-    "loadFailed": "Failed to load notes.",
+    "loadFailed": "Could not load the notes",
     "newNote": "New note",
     "placeholder": "What happened, what was agreed, what to check… Markdown works.",
     "hint": "Only organizers see notes. Up to 5 files per note, 10 MB each: images, PDF, TXT, CSV, ZIP. Paste a screenshot with Ctrl+V or drop files here.",
@@ -1852,13 +1960,18 @@
     "removeFile": "Remove {name}",
     "fileTooLarge": "{name} is larger than 10 MB.",
     "tooManyFiles": "A note holds at most {max} files.",
-    "openFailed": "Could not open the file.",
+    "openFailed": "Could not open the file",
     "expand": "Open notes full width",
     "openImage": "Open {name}",
     "openOriginal": "Open the original in a new tab",
     "close": "Close",
     "previousImage": "Previous image",
-    "nextImage": "Next image"
+    "nextImage": "Next image",
+    "addFailed": "Could not add the note or its files",
+    "saveFailed": "Could not save the note",
+    "deleteFailed": "Could not delete the note",
+    "attachFailed": "Could not attach {name}",
+    "removeFileFailed": "Could not remove the file"
   },
   "registrationsAdmin": {
     "table": {
@@ -1880,6 +1993,10 @@
       "deleteTitle": "Delete this registration?",
       "deleteDescription": "{name} is removed from the pool. Withdraw instead to keep the record.",
       "deleteConfirm": "Delete registration",
+      "rejectTitle": "Reject the registration of {name}?",
+      "rejectDescription": "The player gets a notification. The reason is optional.",
+      "rejectConfirm": "Reject registration",
+      "rejectReason": "Reason, the player will see it",
       "rowFallback": "registration {id}"
     },
     "columns": {
@@ -1961,7 +2078,21 @@
       "checkInRemoved": "Check-in removed",
       "balancerUndone": "Balancer change undone",
       "bulkApproved": "{approved} approved, {skipped} skipped",
-      "bulkAdded": "{updated} added to balancer, {skipped} skipped"
+      "bulkAdded": "{updated} added to balancer, {skipped} skipped",
+      "failed": {
+        "approve": "Could not approve the registration",
+        "reject": "Could not reject the registration",
+        "withdraw": "Could not withdraw the registration",
+        "restore": "Could not restore the registration",
+        "delete": "Could not delete the registration",
+        "balancer": "Could not change the balancer status",
+        "checkIn": "Could not check the player in",
+        "checkInRemove": "Could not remove the check-in",
+        "bulkApprove": "Could not approve the registrations",
+        "undoApprove": "Could not undo the approval",
+        "bulkAdd": "Could not add the players to the balancer",
+        "undoBalancer": "Could not undo the balancer change"
+      }
     },
     "bulk": {
       "approve": "Approve {count}",
@@ -1969,6 +2100,7 @@
     },
     "inspector": {
       "status": "Status",
+      "statusReason": "Reason for the player",
       "checkIn": "Check-in",
       "notCheckedIn": "Not checked in yet",
       "balancer": "Balancer",
@@ -2064,7 +2196,6 @@
     "noMatches": "No players match the filters.",
     "previewNotLoaded": "Preview not loaded.",
     "previewErrorTitle": "Failed to load preview",
-    "previewErrorGeneric": "Request error",
     "selectedCount": "Selected players: {count}",
     "apply": "Apply to {count}",
     "noTournamentTitle": "Select a tournament",
@@ -2188,7 +2319,8 @@
       "editManualShift": "Edit manual shift",
       "save": "Save changes",
       "localPercentileTitle": "Local percentile {value} / n={n}",
-      "shiftBreakdownTooltip": "Context, not part of the forecast: balancer {balancer} · manual {manual}"
+      "shiftBreakdownTooltip": "Context, not part of the forecast: balancer {balancer} · manual {manual}",
+      "shiftFailed": "Could not save the manual shift"
     },
     "forecast": {
       "up": "Moving up",
@@ -2203,7 +2335,6 @@
       "chooseParams": "Choose parameters",
       "chooseParamsDesc": "Select a tournament and an algorithm to view analytics.",
       "unavailable": "Analytics unavailable",
-      "unavailableDesc": "Failed to load analytics for the selected parameters.",
       "noTeams": "No teams",
       "noTeamsDesc": "No teams found for the selected tournament.",
       "unsupported": "Analytics is not available for {game}",
@@ -2227,11 +2358,11 @@
       "comp": "close",
       "pred": "expected",
       "skill": "even",
-      "unavailable": "Match Quality not available. Run the inference pipeline first.",
       "noData": "No match-quality rows yet.",
       "confirm": "Confirm — true positive",
       "dismiss": "Dismiss — false positive",
-      "vs": "vs"
+      "vs": "vs",
+      "verdictFailed": "Could not save the verdict"
     },
     "anomalyReason": {
       "top_impact": "Among the strongest performers in their role",
@@ -2252,7 +2383,8 @@
       "lowered": "lowered",
       "loading": "Loading…",
       "unavailable": "No explanation available yet.",
-      "otherFeature": "Another stat"
+      "otherFeature": "Another stat",
+      "failed": "Could not load the explanation"
     },
     "features": {
       "final_blows_p10": "Final blows / 10 min",
@@ -2548,7 +2680,9 @@
         "running": "Running",
         "done": "Done",
         "failed": "Failed"
-      }
+      },
+      "trainingFailed": "Could not start the training",
+      "recalculationFailed": "Could not start the recalculation"
     },
     "meta": {
       "title": "Tournaments Analytics",
@@ -3410,6 +3544,7 @@
       "played": "{played} of {total, plural, one {# match} other {# matches}} played"
     },
     "watchStream": "Watch the broadcast",
+    "watchLive": "Watch, {count} live",
     "overview": {
       "loading": "Loading the tournament overview",
       "registration": {
@@ -3514,10 +3649,9 @@
         "matchesPlayed": "Matches played",
         "mapsPlayed": "Maps played",
         "nextMatch": "Next match",
-        "noNext": "No match yet",
+        "noNext": "No next match",
         "onAir": "live",
         "vs": "vs",
-        "waiting": "Waiting for the next round's pairings.",
         "groupPlace": "Place in group",
         "noneYet": "The team has not played yet."
       },
@@ -3673,7 +3807,9 @@
       "stagesLabel": "Map pool by stage",
       "rounds": {
         "title": "By round",
-        "wholeStage": "Whole stage"
+        "wholeStage": "Whole stage",
+        "restOfStage": "Other rounds of this stage",
+        "rest": "Other rounds"
       },
       "col": {
         "map": "Map",
@@ -3784,7 +3920,12 @@
         "emptyDescription": "Hero bans in this tournament did not run on the site."
       }
     },
+    "matchCard": {
+      "liveStreams": "Live, {count} streaming",
+      "playing": "{map}, playing"
+    },
     "matchRow": {
+      "playing": "Live, map {n}: {map}",
       "openInBracket": "Open in bracket",
       "map": "Map {n}",
       "mapStats": "Map stats",
@@ -3811,6 +3952,7 @@
       "rosterColumn": "Roster",
       "sr": "SR",
       "record": "W–L",
+      "recordWithDraws": "W–D–L",
       "byGroup": "By group",
       "searchLabel": "Search team or player",
       "searchPlaceholder": "Team or player…",
@@ -3882,28 +4024,27 @@
       "total": "{count, plural, one {# prediction} other {# predictions}}",
       "share": "picked by {share}",
       "all": "All predictions",
-      "tabsLabel": "Prediction table",
+      "tabsLabel": "Which predictions to show",
       "tabs": {
         "tournament": "This tournament",
         "all": "All time"
       },
-      "shares": "How people voted",
+      "podium": "Predicted podium",
+      "finalPodium": "Final podium",
+      "openPodium": "Who makes the podium?",
+      "predict": "Make a prediction",
+      "votes": "{count, plural, one {# vote} other {# votes}}",
+      "guessed": "{count, plural, =0 {nobody guessed} other {guessed by # of {total}}}",
       "sharesHidden": "The votes open once you make your own prediction.",
-      "toOverview": "To the overview",
+      "othersHidden": "Other people's predictions open when the first match starts.",
+      "otherVotes": "Other votes for {place}",
       "moreTeams": "{count, plural, one {# more team} other {# more teams}}",
-      "tableHidden": {
-        "title": "The table is still hidden",
-        "description": "Other people's predictions open when the first match starts."
-      },
+      "points": "{count, plural, one {<n>#</n> point} other {<n>#</n> points}}",
+      "record": "{tournaments, plural, one {# tournament} other {# tournaments}}{champions, plural, =0 {} one { · # champion guessed} other { · # champions guessed}}",
       "table": {
         "label": "Tournament predictions",
         "allTimeLabel": "All-time predictions",
-        "person": "Participant",
-        "points": "Points",
-        "tournaments": "Tournaments",
-        "tournamentsHint": "Finished tournaments with a prediction",
-        "champions": "Champions",
-        "championsHint": "How many times the champion was guessed"
+        "points": "Points"
       },
       "empty": {
         "title": "No predictions",
@@ -4084,7 +4225,11 @@
         "startsRelative": "Starts {relative}",
         "closesRelative": "Closes {relative}",
         "closed": "Closed",
-        "formation": "Team formation"
+        "formation": "Team formation",
+        "notAnnounced": "time not announced",
+        "live": "on",
+        "liveRound": "on, {round}",
+        "roundOf": "round {round} of {total}"
       },
       "standings": {
         "tableLabel": "Tournament standings. Scroll horizontally for all ranking metrics."
@@ -4683,6 +4828,7 @@
     "colMapDiff": "Map Δ",
     "swissQualified": "Qualified",
     "swissEliminated": "Eliminated",
+    "byeRounds": "{count, plural, =1 {bye in round {rounds}} other {byes in rounds {rounds}}}",
     "priority": "Priority {n}",
     "buchholzMedianFull": "median / full",
     "progressiveScore": "Progress",
@@ -4708,6 +4854,7 @@
     "grandFinal": "Grand Final",
     "thirdPlace": "Third place",
     "grandFinalReset": "Grand Final Reset",
+    "bye": "{team} has a bye this round",
     "spoken": {
       "upperRound": "Upper bracket, round {n}",
       "upperSemifinal": "Upper bracket semifinal",
@@ -4862,7 +5009,8 @@
       "deleteBody": "Delete the saved view \"{name}\"?",
       "exists": "You already have a saved view with this name.",
       "limit": "You can keep up to 20 saved views. Delete one to save another.",
-      "failed": "Could not save the view. Try again."
+      "failed": "Could not save the view. Try again.",
+      "deleteFailed": "Could not delete the view"
     },
     "chips": {
       "label": "Active filters",
@@ -4948,6 +5096,7 @@
       "verdictWin": "Series won by {team}",
       "verdictDraw": "Series drawn",
       "verdictPending": "Series not decided",
+      "verdictLive": "Playing map {n}: {map}",
       "placementShort": "Placement",
       "pipsAria": "Map results: {summary}",
       "pipUnplayed": "not played",
@@ -5516,7 +5665,7 @@
         "submit": "Import",
         "submitted": "Match ID sent. The match is imported as soon as it is available.",
         "failed": "Could not send the match ID",
-        "loadFailed": "Could not load the matches sent for this game.",
+        "loadFailed": "Could not load the matches sent for this game",
         "listLabel": "Matches sent",
         "attempts": "{count, plural, one {# attempt} other {# attempts}}",
         "status": {
@@ -5598,7 +5747,8 @@
         "technicalLossSuccess": "Technical loss recorded",
         "technicalLossFailed": "Failed to record the technical loss",
         "actOnBoard": "Player picks and assignments are made on the board.",
-        "panel": "Organizer panel"
+        "panel": "Organizer panel",
+        "resumeFailed": "Failed to resume the session"
       },
       "history": {
         "toggle": "History",
@@ -5779,7 +5929,7 @@
       "saveFailed": "Unable to save the rules",
       "emptyList": "The map list is empty: {scopes}. Choose maps or go back to the common rules.",
       "unsaved": "Picks and bans already under way will not change.",
-      "conflict": "Someone else has changed the rules. Discard your changes to see theirs.",
+      "conflict": "The rules changed while you were editing them: someone else saved them, or a stage was deleted. Discard your changes to see the current rules.",
       "ready": {
         "start": "Choose how teams pick maps and ban heroes, or take the rules of a past tournament.",
         "noRounds": "Rounds appear together with the bracket. You can set the rules up beforehand.",
@@ -5789,6 +5939,9 @@
         "someReady": "All set: rooms will open in {count} of {total} rounds.",
         "andMore": "{rounds} and {count} more",
         "everyRound": "every round",
+        "outdated": "The stage format changed. Check the maps and bans: {rounds}.",
+        "keep": "Keep as is",
+        "keepConflict": "The rules have just changed. Check them once more.",
         "show": "Show",
         "problem": {
           "not_configured": "No rules chosen: {rounds}.",
@@ -6511,12 +6664,12 @@
       "empty": "No sessions seen yet. The first will appear after the next games. The profile is checked about every two hours.",
       "noDay": "No games were seen on this day.",
       "failed": "Could not load sessions.",
-      "retry": "Try again",
       "refreshing": "Updating figures…",
       "fresh": "Last checked: {date}",
       "ownOnly": "Only you can see your sessions.",
       "everyone": "Everyone can see your sessions.",
-      "privacy": "Privacy settings"
+      "privacy": "Privacy settings",
+      "refreshFailed": "Could not refresh the sessions"
     },
     "profile": {
       "meta": {
@@ -6866,6 +7019,7 @@
       "colCloseness": "Close.",
       "colLogs": "Logs",
       "noMatches": "No matches for current filter",
+      "against": "vs {opponent}",
       "searchOpponentLabel": "Search opponent"
     },
     "tournaments": {
@@ -7066,8 +7220,6 @@
       },
       "empty": "No player matches the current filters.",
       "errors": {
-        "overview": "Failed to load the player list.",
-        "catalog": "Failed to load the catalog.",
         "details": "Failed to load the player card."
       },
       "pagination": {
@@ -7163,7 +7315,7 @@
       "invalidSelection": {
         "title": "That selection is not in this game",
         "description": "The hero or map in the link does not exist in {game}. Choose again below, or switch to the game the link was made for.",
-        "checkFailed": "Could not check that selection against this game's catalog."
+        "checkFailed": "Could not check that selection against this game's catalog"
       }
     },
     "heroesCompare": {
@@ -7251,14 +7403,13 @@
       "invalidHero": {
         "title": "That hero is not in this game",
         "description": "The hero in the link does not exist in {game}. Choose another hero, or switch to the game the link was made for.",
-        "checkFailed": "Could not check that hero against this game's catalog."
+        "checkFailed": "Could not check that hero against this game's catalog"
       }
     },
     "career": {
       "accounts": "Overwatch accounts",
       "platform": "Platform",
       "season": "Season {season}",
-      "loadError": "Couldn't load the ladder data.",
       "empty": {
         "title": "No Overwatch account",
         "description": "This player has no Overwatch account on their profile."
@@ -7463,6 +7614,7 @@
       "mine": "My matches",
       "nextMatch": "Next match",
       "noNext": "No matches scheduled",
+      "noOther": "No other matches scheduled",
       "allMine": "All my matches",
       "tbd": "Opponent to be decided",
       "tournamentsCount": "{count, plural, one {# tournament} other {# tournaments}}",
@@ -7560,7 +7712,7 @@
       "team_avg_asc": "Lowest team average first",
       "team_avg_desc": "Highest team average first"
     },
-    "poolLoadFailed": "The balancer pool could not be loaded. Retry before continuing.",
+    "poolLoadFailed": "Could not load the balancer pool",
     "poolPlayers": "Players ready for the draft",
     "poolBlocked": "Pool has blockers",
     "missingRanks": "Missing ranks",
@@ -7660,7 +7812,6 @@
     "cancelSetupTitle": "Discard draft setup",
     "cancelSetupDescription": "Unsaved configuration, captain order and preview choices will be cleared. No draft session has been created yet.",
     "loadFailed": "Draft data could not be loaded",
-    "loadFailedHint": "Check the connection and try again.",
     "retry": "Retry",
     "noPermission": "You do not have permission to configure this tournament draft.",
     "openBoard": "Open board",
@@ -7698,7 +7849,7 @@
       "noCurrentPick": "No current pick",
       "currentPickEmpty": "The session has no active pick.",
       "openBoard": "Open draft room",
-      "feasibilityUnavailable": "Feasibility status is temporarily unavailable. Reload the page if it stays empty.",
+      "feasibilityUnavailable": "Could not check whether the draft can be completed",
       "feasible": "Completion remains feasible",
       "infeasible": "Role shortage detected",
       "slotCoverage": "Matched role slots: {matched} of {total}",
@@ -7751,7 +7902,6 @@
       "reasonPrivate": "The reason is visible only to organizers and is never published to the draft board.",
       "completeFields": "Select a player and role, provide a rank or confirm its absence, and enter a reason.",
       "previewFailed": "Role edit preview failed",
-      "commitFailed": "Role edit could not be saved",
       "committed": "Player role added. The draft remains paused.",
       "impact": {
         "resolved": "Role shortage resolved",
@@ -7792,7 +7942,10 @@
       "selected": "Selected"
     },
     "captainRankOnRole": "Rank on {role}",
-    "searchCaptainsPlaceholder": "Battle.net or name"
+    "searchCaptainsPlaceholder": "Battle.net or name",
+    "cancelFailed": "Could not cancel the draft",
+    "exportFailed": "Could not export the teams",
+    "exportRanksFailed": "Could not re-export the ranks"
   },
   "draftRedesign": {
     "room": {
@@ -7851,8 +8004,7 @@
       "answersHeading": "Registration answers",
       "stats": {
         "loading": "Loading statistics",
-        "error": "Could not load this player's statistics.",
-        "retry": "Try again"
+        "error": "Could not load this player's statistics."
       }
     },
     "openProfile": "Open {player}'s profile",
@@ -8245,6 +8397,21 @@
       "notStarted": "{seconds} s for every pick. The organizer starts the draft when everyone is ready.",
       "overtime": "Main time is up, the autopick is next.",
       "overtimeAutopick": "Main time is up, the autopick takes {player}."
+    },
+    "failed": {
+      "pick": "Could not make the pick",
+      "autopick": "Could not make the autopick",
+      "override": "Could not pick for the captain",
+      "extend": "Could not add time to the clock",
+      "role": "Could not add the role to the player",
+      "queue": "Could not save your list",
+      "lifecycle": {
+        "start": "Could not start the draft",
+        "pause": "Could not pause the draft",
+        "resume": "Could not resume the draft",
+        "cancel": "Could not cancel the draft",
+        "rollback": "Could not roll the pick back"
+      }
     }
   },
   "auth": {
@@ -8421,12 +8588,14 @@
       "node_frozen": "A later step has already started, so this one can no longer be edited.",
       "flow_invalid": "The tournament flow is not valid. Check how its steps are connected.",
       "flow_node_not_found": "This step no longer exists. Refresh the page.",
+      "stage_not_draft": "Only a draft stage can be deleted. If the stage is marked ready, move it back to draft first.",
       "formation_not_forming": "Team formation has not been started. Press Start forming at the top of the page, then try again.",
       "formation_has_no_teams": "There are no teams yet, so team formation cannot be completed. Export teams first.",
       "formation_wrong_mode": "This team formation works in another mode, so this export is not available here.",
       "qualification_not_locked": "Lock the qualification before completing this stage.",
       "boundary_tie": "Players are tied at the qualification cut-off. Resolve the tie before continuing.",
-      "node_has_dependents": "This step still has data attached to it (teams, registrations or sheet feeds). Remove or move that data first, then delete the step."
+      "node_has_dependents": "This step still has data attached to it (teams, registrations or sheet feeds). Remove or move that data first, then delete the step.",
+      "node_already_scheduled": "Your time was not saved: this stage has already been given a time or has started."
     },
     "boundary": {
       "title": "Something went wrong",
@@ -8435,6 +8604,480 @@
       "retry": "Try again",
       "home": "Back to dashboard"
     }
+  },
+  "adminErrors": {
+    "account_restricted": "Your account has a restriction on this. A platform admin can lift it.",
+    "achievement_catalog_missing": "This game has no default achievements. Create your own.",
+    "achievement_slug_other_game": "{count, plural, one {The slug {slugs} is} other {The slugs {slugs} are}} already used by achievements of another game. Change them there first.",
+    "achievements_unknown": "{count, plural, one {The achievement {slugs} is} other {The achievements {slugs} are}} not here. Refresh the page.",
+    "admin_panel_required": "This needs a permission to change things, not only to view them. It is granted in Access → Roles.",
+    "already_bound": "This log already has statistics, so it cannot be linked to another game.",
+    "already_on_team": "This player is already on another team in this tournament. Remove them from it first.",
+    "already_workspace_member": "This account is already a member of the workspace.",
+    "analytics_job_running": "Analytics is already being calculated. Wait for it to finish, then start a new run.",
+    "analytics_unsupported": "Analytics is not calculated for this game.",
+    "api_key_expiry_required": "A superuser key needs an expiry. Set a date in the future.",
+    "api_key_name_required": "Enter a name for the key.",
+    "api_key_scopes_not_held": "A key cannot have more permissions than you do. Remove these: {scopes}.",
+    "balance_empty": "This balance has no teams. Run the balancer first.",
+    "balance_failed": "The balance run stopped before it finished. Check the pool and the settings, then run it again.",
+    "balance_not_ready": "The balance is not ready yet. Give it a moment.",
+    "balancer_failed": "The balancer could not build teams from these players. Check their roles and ranks.",
+    "balancer_invalid_result": "The balancer did not place every player. Try again.",
+    "balancer_pool_unranked": "No player in the pool has a rank. Set the ranks in the balancer first.",
+    "balancer_status_automatic": "Ready and Incomplete are set automatically from the ranks. Add the registration to the balancer instead.",
+    "balancer_unavailable": "The balancer is not responding. Try again in a couple of minutes.",
+    "binding_mismatch": "The log does not fit the game you chose: its players are in other teams, or the log already belongs to another game. Check the game and the teams.",
+    "binding_stale": "The game changed while the log was processed, or the log has another map or mode. Refresh the list and check the game.",
+    "binding_target_not_found": "That game was not found in this workspace.",
+    "bracket_branches_fixed": "A bracket has a fixed set of branches. They cannot be added, removed or changed.",
+    "bracket_job_running": "The bracket of this stage is already being generated. Wait for it to finish, then try again.",
+    "bracket_layout_requires_elimination": "Only elimination stages have a bracket layout.",
+    "bracket_tie": "A playoff encounter cannot end in a draw, the bracket needs a winner. Correct the score.",
+    "captain_not_in_pool": "One of the captains is no longer in the balancing pool. Put them back or choose another captain.",
+    "captain_not_in_roster": "Only a player on the team's roster can be captain. Add them to the roster first.",
+    "captain_role_invalid": "One captain is set to a role they do not play or the roster shape does not have. Choose another role for them.",
+    "cast_asset_in_use": "A broadcast style uses this file. Take it out of the style first.",
+    "cast_file_invalid": "The file did not arrive whole. Upload it again.",
+    "cast_file_too_large": "The file is too large. Make it smaller and upload it again.",
+    "cast_file_type": "This file type does not work here. Upload a PNG, JPEG, GIF, WebP, WebM, WOFF2, TTF or OTF.",
+    "cast_mark_team": "Only a team that is on air can be the winner. Choose one of the two.",
+    "cast_match_changed": "Another match is on air now. Check the score and press again.",
+    "cast_match_not_ready": "Both teams of this match are not known yet. Choose another one.",
+    "cast_no_tournament": "Choose a tournament first.",
+    "cast_storage_full": "There is no room left for files. Delete the ones you do not need first.",
+    "cast_style_changed": "Someone else saved this style while you were editing it. Refresh the page first.",
+    "cast_style_file": "The style uses files that cannot be used here. Replace them with files of this workspace first.",
+    "cast_style_too_large": "The style is too large. Remove some layers or text.",
+    "cast_tournament_hidden": "This tournament is hidden, so it can’t go on air. Make it public or choose another one.",
+    "catalog_attrs_invalid": "Some properties of this entry do not suit this game. Check the class and the color.",
+    "catalog_conflict": "A map from the source clashes with maps in the catalog. Sort them out in Game content → Maps first.",
+    "catalog_entry_in_use": "This entry is already used in other data. Make it inactive instead of deleting it.",
+    "catalog_kind_not_declared": "This game has no such section in its catalog.",
+    "catalog_name_taken": "There is already an entry with this or a very similar name. Enter a different one.",
+    "catalog_name_too_long": "This name is too long. Shorten it.",
+    "catalog_sync_running": "This catalog is already syncing. Wait for it to finish.",
+    "challonge_error": "Challonge refused the request. Check the bracket and its access settings on Challonge.",
+    "challonge_mapping_stale": "The Challonge participants or the teams have changed. Reload the page and map them again.",
+    "challonge_not_found": "Challonge does not have this bracket or its data. Check the Challonge link.",
+    "challonge_not_linked": "The tournament is not linked to Challonge. Add the link in Settings → Challonge first.",
+    "challonge_quota_exhausted": "The Challonge request limit is used up. Try again after it renews.",
+    "challonge_sync_running": "{direction, select, import {An import from Challonge} export {An export to Challonge} other {A Challonge sync}} is already running. Wait for it to finish.",
+    "challonge_unavailable": "Challonge is not answering right now. Try again a bit later.",
+    "character_other_game": "This game does not have that character. Choose another one.",
+    "closeness_out_of_range": "Closeness must be a whole number from 1 to 10.",
+    "current_password_incorrect": "That password is not correct.",
+    "current_password_required": "Enter your current password.",
+    "current_session": "This is the session you are using now. Sign out to end it.",
+    "custom_bracket_seed_mismatch": "The bracket layout is made for {expected_upper} upper and {expected_lower} lower seeds, the stage has {upper} and {lower}. Edit or reset the layout.",
+    "custom_bracket_set": "This stage has a custom bracket layout. Reset it in Bracket layout, then change the format.",
+    "custom_domain_invalid": "Enter a full domain, for example tourney.example.com. Addresses on the platform itself do not work here.",
+    "custom_domain_not_set": "This workspace has no custom domain yet. Save one first.",
+    "custom_domain_taken": "Another workspace already uses this domain. Enter a different one.",
+    "custom_domain_txt_missing": "The verification record is not visible in DNS yet. Check it at your DNS provider, then try again later.",
+    "default_grid_missing": "The workspace has no default division grid for this game. Publish and activate one first.",
+    "dependent_round_started": "The next game already started on the old result. Undo its pick-ban or reset the session first.",
+    "discipline_has_no_ranks": "This game has no ranks.",
+    "discipline_has_no_sides": "This game has no sides to pick. Remove the side pick in Maps and bans.",
+    "discipline_not_enabled": "This game is turned off in the workspace. Turn it on in Settings → General first.",
+    "discipline_not_installed": "This game is not available on the site.",
+    "discipline_required": "A template belongs to one game. Pick the game first.",
+    "discord_category_not_in_guild": "The workspace's Discord server has no such category. Pick another one.",
+    "discord_channel_not_in_guild": "This channel is not on the workspace’s Discord server, or it is of another type. Choose another one.",
+    "discord_guild_not_administered": "You do not manage this Discord server. Ask its owner for the Manage Server permission.",
+    "discord_guild_not_linked": "No Discord server is linked to this workspace. Link one in the workspace settings first.",
+    "discord_guild_taken": "Another workspace already uses this Discord server. Ask the platform admins to release it first.",
+    "discord_relink_required": "Discord does not let us check which servers you manage. Link Discord again in your account settings.",
+    "discord_role_not_in_guild": "The workspace's Discord server does not have one of the staff roles. Remove it or pick another.",
+    "discord_unavailable": "Discord is not responding right now. Try again in a minute.",
+    "division_grid_discipline_mismatch": "This division grid is for another game. Choose one for the right game.",
+    "division_grid_read_only": "The system grid cannot be edited. Create your own grid from it.",
+    "division_grid_required": "This game needs its own division grid. Publish and activate one in Settings → Divisions first.",
+    "document_invalid": "The data in this log is damaged or does not suit us. Upload the log again.",
+    "draft_already_active": "There is already a draft here. Finish or cancel it first.",
+    "draft_in_flight": "The draft is still in progress. Cancel it, then delete it.",
+    "draft_no_captains": "No captain is selected. Choose captains from the pool first.",
+    "draft_no_current_pick": "Nobody is picking in this draft right now.",
+    "draft_no_picks": "The draft has no picks. Seed the draft first.",
+    "draft_not_completed": "The draft is not finished yet. You can export it after the last pick.",
+    "draft_not_live": "The draft is not running. Start it or resume it first.",
+    "draft_not_seedable": "A draft can only be seeded before it starts.",
+    "draft_pick_stale_version": "The draft board has changed. Refresh it and try again.",
+    "draft_player_stale": "The player’s details have changed. Open the role window again.",
+    "draft_pool_unranked": "Some players in the pool have no rank. Set their ranks in the balancer, then seed the draft.",
+    "draft_session_active": "This tournament has an unfinished draft. Finish or cancel it first.",
+    "draft_session_stale": "The draft setup has changed. Refresh the page and review it again.",
+    "draft_settings_locked": "Draft settings can only change before the draft starts.",
+    "duplicate_item": "The same option is chosen twice. Remove the repeat.",
+    "duplicate_member": "One player got two heroes. Give each player one.",
+    "duplicate_scope": "The same stage or round has two sets of rules. Keep one.",
+    "email_taken": "This email is already in use. Enter a different one.",
+    "encounter_in_progress": "This encounter is being played. End it first, then rearrange the teams.",
+    "encounter_not_found": "This encounter no longer exists. Refresh the page.",
+    "encounter_other_tournament": "This encounter belongs to another tournament. Choose one from the right tournament.",
+    "encounter_slot_out_of_range": "There is no place {slot}: this encounter has {slot_count, plural, one {# place} other {# places}}. Refresh the page.",
+    "encounter_slot_taken": "Slot {slot} is already taken. Remove the team from it first.",
+    "encounter_stage_required": "This encounter is not linked to a stage. Pick a stage first.",
+    "expected_revision_required": "This game already has statistics. Refresh the list and try again.",
+    "feed_node_locked": "Registrations from this sheet are already in another registration node, so the feed cannot be moved.",
+    "ffa_column_in_use": "You are removing a column that already has values in the games of this stage. Put it back, then save.",
+    "ffa_field_not_editable": "For a lobby you can only change the name and the times.",
+    "ffa_formula_places_missing": "The formula uses places, but some played games of this stage have none. Enter the places in those games first.",
+    "ffa_game_not_found": "This game is no longer in the lobby. Refresh the page.",
+    "ffa_game_out_of_range": "This lobby has fewer games. Increase its number of games first.",
+    "ffa_games_below_played": "A lobby cannot have fewer games than already played, or fewer than one. Void the extra games first.",
+    "ffa_lobby_size": "A lobby takes from 2 to 100 teams. Change the teams in the groups of this stage first.",
+    "ffa_not_a_lobby": "This is a regular encounter, not an FFA lobby.",
+    "ffa_reason_required": "State the reason first. It goes into the lobby audit trail.",
+    "ffa_result_duplicate_team": "A team is listed twice. Leave one line per team.",
+    "ffa_result_invalid_placement": "Places run from 1 to the number of teams, each taken once. Correct the places.",
+    "ffa_result_invalid_stat": "A column value must be a number from 0 to 1000000000.",
+    "ffa_result_missing_stat": "Some columns are empty. Enter 0 for a team that scored nothing.",
+    "ffa_result_missing_team": "Not every team has a result. Fill in a line for each team.",
+    "ffa_result_mixed_placement": "Only some teams have a place. Enter a place for every team or for none.",
+    "ffa_result_placement_required": "This stage gives points for places. Enter a place for every team.",
+    "ffa_result_unknown_stat": "The result has a value for a column this stage does not have. Refresh the page.",
+    "ffa_result_unknown_team": "One of the teams is no longer in this lobby. Refresh the page and enter the result again.",
+    "file_empty": "The file is empty. Choose another one.",
+    "file_too_large": "The file is larger than {max_mb} MB. Choose a smaller one.",
+    "file_type_not_allowed": "Files of this type cannot be attached. These can: {allowed}.",
+    "file_upload_failed": "The file storage did not accept the file. Try again a bit later.",
+    "flow_edge_not_found": "This connection no longer exists. Refresh the page.",
+    "forbidden": "You do not have the permission for this. It is granted in Access → Roles.",
+    "game_identity_conflict": "This game account belongs to another player. Merge the two player profiles in People first.",
+    "grid_divisions_changed": "The divisions of this version have changed. Reload the page and make your edits again.",
+    "grid_duplicate_division": "The division “{division}” duplicates another one in the grid. Remove one of them.",
+    "grid_duplicate_order": "The division “{division}” has the same place in the grid as another one. Change the order.",
+    "grid_file_duplicate_versions": "The file has two versions with the same number. Export the grid again and import the new file.",
+    "grid_file_mapping_broken": "Mappings in the file point to a version or division it does not have. Export the grid again.",
+    "grid_import_conflict": "Someone else has just imported this grid here. Check the grids and import again if you still need it.",
+    "grid_import_copy_differs": "The copy imported earlier no longer matches the source grid. Archive that copy, then import again.",
+    "grid_in_force": "This grid is in force in the workspace. Activate another one first.",
+    "grid_in_use": "{count, plural, one {# tournament uses} other {# tournaments use}} this grid. Choose another grid in them first.",
+    "grid_invalid_range": "The lower bound of “{division}” is above its upper bound. Fix its rank range.",
+    "grid_mapping_incomplete": "{count, plural, one {# division of the older version has} other {# divisions of the older version have}} no target. Choose it in Mappings.",
+    "grid_mapping_landing_required": "A division is spread over several, but nothing says where its players land. Mark it with a dot in Mappings.",
+    "grid_mapping_not_saved": "The mapping was not saved. Try again.",
+    "grid_mapping_shares_invalid": "The shares of one division do not add up to 100%. Fix them in Mappings.",
+    "grid_mappings_not_ready": "{count, plural, one {# older version has} other {# older versions have}} no complete mapping to this one. Finish it in Mappings first.",
+    "grid_multiple_open_ended": "Several divisions have no upper bound. Only one can go without it, so set it for the others.",
+    "grid_no_divisions": "The grid has no divisions. Add at least one.",
+    "grid_source_changed": "The source grid changed after the preview. Check the preview and import again.",
+    "grid_version_in_force": "This version is in force in the workspace. Activate another one first.",
+    "grid_version_in_use": "{count, plural, one {# tournament uses} other {# tournaments use}} this version. Choose another version in them first.",
+    "grid_version_not_published": "This version is not published yet. Publish it first.",
+    "grid_version_published": "A published version cannot be changed. Create a draft from it and edit that.",
+    "grid_wrong_workspace": "This division grid version is not available in this workspace. Choose another one.",
+    "group_name_duplicate": "The name “{name}” is used in more than one group. Rename one of them first.",
+    "group_not_enough_teams": "“{group}” has fewer than two teams. Add teams to it first.",
+    "groups_have_lobbies": "Every group already has a lobby. Delete a lobby to generate it again.",
+    "groups_have_matches": "Every group already has matches. Delete the matches of a group to generate them again.",
+    "handle_already_on_profile": "This profile already has that handle. Enter a different one.",
+    "handle_invalid": "“{handle}” does not look like a {provider} handle. Check it for typos.",
+    "handle_required": "The account's handle is empty. Enter it.",
+    "identity_conflict": "More than one player matches. Merge their profiles first.",
+    "illegal_role": "The player does not play this role. Choose another one.",
+    "image_content_mismatch": "The file's contents do not match its type. Save the image again as PNG or JPG.",
+    "image_too_large": "The image is larger than {max_mb} MB. Upload a smaller one.",
+    "image_type_unsupported": "This file type does not work here. Upload a PNG, JPG, WebP or GIF.",
+    "image_upload_failed": "File storage did not accept the image. Try again a little later.",
+    "ingest_busy": "This log is being processed right now. Try again in a moment.",
+    "ingest_job_not_found": "This log no longer exists. Refresh the list.",
+    "ingest_pending": "This log is queued for processing. Wait for it to finish, then bind it.",
+    "ingest_unavailable": "Log processing is not available right now. Try again in a couple of minutes.",
+    "invalid_bracket_template": "The bracket layout has problems. Fix them, then save again.",
+    "invalid_draft_transition": "The draft is in a different state, so this is not possible now. Refresh the page.",
+    "invalid_external_id": "That is not a match ID.",
+    "invalid_hero_role": "One player has a role this game does not have. Fix it and export again.",
+    "invalid_role_presentation": "The colour or the icon does not work. Use a colour like #14B8A6 and an https link to an SVG, PNG or WebP.",
+    "invalid_roster_shape": "A draft needs at least two slots per team and one round fewer than there are slots. Check the roster shape.",
+    "invalid_schedule": "The phase times do not add up. A phase must end after it starts, and check-in must start after registration opens.",
+    "invalid_setting": "One of the values is not allowed. Check the numbers and the required fields.",
+    "invalid_slug": "This does not look like a Challonge link. Copy the bracket's address from Challonge.",
+    "invalid_team_map": "Every log team must map to a different team seated in this game.",
+    "item_not_available": "One of the chosen options is no longer available. Choose another.",
+    "item_not_eligible": "This step's rules do not allow one of the chosen options. Choose another.",
+    "item_not_picked": "One of the heroes was not picked by this team. Assign only its own picks.",
+    "job_not_done": "Only a processed log can be reparsed.",
+    "last_admin_role": "This is the last account with this admin role. Give the role to someone else first.",
+    "last_sign_in_method": "This is the only way to sign in to the account, and it has no password. Another sign-in has to be linked first.",
+    "last_workspace_owner": "This is the last owner of the workspace. Give the Owner role to someone else first.",
+    "log_file_changed": "The stored log file differs from the original, so it cannot be downloaded.",
+    "log_file_name_invalid": "The file name “{filename}” is too long or contains “..” or a slash. Rename the file.",
+    "log_file_not_text": "This is not a text log file. Choose the file the game saved.",
+    "log_file_required": "No file is selected. Choose the log files first.",
+    "log_match_not_finished": "The match in this log is not finished. Upload the file after the match ends.",
+    "log_not_found": "The file of this log is missing or empty. Upload the log again.",
+    "log_unavailable": "This match has no log file.",
+    "log_unverified": "The origin of this log is not confirmed, so it cannot be downloaded.",
+    "map_mode_required": "A map needs a mode. Select one.",
+    "map_mode_unavailable": "This game has no such mode. Select a different one.",
+    "map_not_in_pool": "The map in this log is not in the encounter’s map pool. Check that you chose the right game.",
+    "map_pick_ban_open": "The pick-ban for map {map} is still going. Finish it first.",
+    "match_already_imported": "This match is already sent for another game.",
+    "match_import_tournament_only": "Matches are imported by ID in tournaments only.",
+    "match_log_too_large": "The log file is too large.",
+    "match_other_game": "This match was played in another game. Choose another one.",
+    "match_other_tournament": "This match belongs to another tournament. Choose a match of the right one.",
+    "match_participant_unknown": "This team is not in the match. Refresh the page and try again.",
+    "match_search_settled": "This match already has statistics or an ID, so there is no need to search.",
+    "max_per_group": "Too many options are from the same role or mode. Remove the extra ones.",
+    "member_registered_twice": "One player has two registrations in this tournament. Leave only one of them.",
+    "member_required": "One registration is not linked to a workspace member. Check whether the player registered twice.",
+    "member_unknown": "Every hero needs a player of this team. Choose who plays it.",
+    "member_without_account": "This member has no sign-in account. Link one in Access → Accounts first.",
+    "merge_blocked": "These sign-in accounts cannot be merged as chosen. Resolve the issues listed in the preview, then run it again.",
+    "merge_confirmation_required": "Not all sign-in account changes are confirmed. Tick every confirmation, then merge.",
+    "merge_conflicts_unresolved": "Some conflicts have no value chosen. Choose which value to keep for each, then run the preview again.",
+    "merge_draft_seat_conflict": "Both players are in the same running draft. Cancel the draft or remove one of them, then merge.",
+    "merge_formats_differ": "These stages have different formats. Only stages of the same format can be merged.",
+    "merge_groups_only": "Only round-robin and Swiss stages made of groups can be merged.",
+    "merge_no_groups": "The stages you picked have no groups, so there is nothing to merge.",
+    "merge_preview_stale": "The profiles changed after the preview. Run Preview merge again.",
+    "merge_same_player": "The source and the target are the same profile. Select a different target.",
+    "merge_sessions_not_closed": "The sign-in service did not end the old sessions, so nothing was merged. Try again in a minute.",
+    "merge_source_configs_differ": "The stages you merge have different {kind, select, map {map} other {hero ban}} setups. First set one up for the stage you merge into, in Maps and bans.",
+    "merge_target_configs_ambiguous": "This stage has several {kind, select, map {map} other {hero ban}} setups. Leave one in Maps and bans, then merge.",
+    "min_per_group": "One of the roles or modes has too few options. Add more.",
+    "missing_handle": "Some players have no game handle. Add it to their registrations, then export again.",
+    "mix_host_only": "Only the mix's host and co-hosts run this room.",
+    "mode_map_mismatch": "The mode in the log does not fit the map. Check the map in Game content → Maps.",
+    "mode_not_in_pool": "The mode in this log is not in the encounter’s map pool. Check that you chose the right game.",
+    "name_or_email_taken": "This name or email is already taken. Pick a different one.",
+    "name_taken": "“{name}” is already taken. Pick a different name.",
+    "no_mix_match": "This lobby has had no matches yet. Start a match first.",
+    "no_picks_to_rollback": "No picks have been made yet, so there is nothing to roll back.",
+    "no_player_table": "The player table appears once the stage starts. Start the stage first.",
+    "no_qualifiers": "No player in the table of this stage has qualified.",
+    "no_step_to_reopen": "No finished step can be reopened right now.",
+    "no_teams_to_seed": "This tournament has no teams yet. Add them first.",
+    "no_timed_step": "No step with a timer is open, so there is nothing to extend.",
+    "not_a_participation": "One of the teams is no longer in this encounter. Refresh the page.",
+    "not_enough_items": "Too few options are chosen for this step. Add more.",
+    "not_enough_slots": "There are fewer free slots than teams advancing here. Add the missing teams by hand or remove the ones you placed.",
+    "not_enough_teams": "There are too few teams for a bracket. Add at least two, for double elimination to the upper bracket.",
+    "not_found": "This record was not found. It may have been deleted. Refresh the page.",
+    "not_individual_swiss": "Players can be pinned and qualification locked only in an Individual Swiss stage.",
+    "not_workspace_member": "This account is not a member of the workspace. Add it in Members first.",
+    "not_workspace_staff": "You are not on the staff of one of these workspaces. Refresh the page.",
+    "not_your_turn": "{acting_count, plural, =0 {It is not clear yet whose turn this is.} other {It is the turn of {acting}. Act for that side.}}",
+    "note_attachments_full": "A note holds at most {max, plural, one {# file} other {# files}}. Remove one or add another note.",
+    "note_author_only": "Only the author of a note can edit it.",
+    "oauth_not_linked": "This sign-in is not linked to your account. Refresh the page.",
+    "odd_team_count": "These players make an odd number of teams, and every team needs an opponent. Add or remove players for one team.",
+    "one_per_target": "Only one option can be chosen per opposing player. Remove the extra ones.",
+    "one_role_required": "In Individual Swiss every player needs exactly one role with a rank. Check the roles in the registrations.",
+    "opener_not_awaited": "Nobody has to choose who opens the round right now. Refresh the page.",
+    "override_disabled": "Admin overrides are disabled for this draft.",
+    "own_account_delete": "You cannot delete your own account here. Ask another superuser to do it.",
+    "owner_role_change_forbidden": "Only a workspace owner can grant or remove the Owner role. Ask them to do it.",
+    "permission_not_deniable": "The {permission} permission controls access itself, so it cannot be restricted.",
+    "permission_required": "This needs the {permission} permission. It is granted in Access → Roles.",
+    "pick_already_resolved": "This pick has already been made. Refresh the draft board.",
+    "pick_ban_already_started": "The pick-ban has already started, so readiness no longer matters. Reset the session to start over.",
+    "pick_ban_cancelled": "This pick-ban session is cancelled. Reset it to start over.",
+    "pick_ban_finished": "The pick-ban is over, every step is done.",
+    "pick_ban_not_started": "This encounter's pick-ban has not started yet.",
+    "pick_ban_rules_changed": "Someone else has changed the rules. Discard your changes to see theirs.",
+    "pick_ban_rules_tournament_only": "Scrim rooms keep their own rules. Only a tournament's rules are edited here.",
+    "pick_makes_draft_infeasible": "After this pick there would not be enough players for the required roles. Choose another player or role.",
+    "pick_member_required": "This pick is made for one player. Choose the player whose pick it is on the board.",
+    "pick_not_on_clock": "Another pick is on the clock now. Refresh the draft board.",
+    "pin_duplicate_player": "One player is pinned to two places. Leave one of them.",
+    "pin_duplicate_position": "Several players of one role are pinned to the same place. Leave only one of them there.",
+    "pin_past_table_end": "The standings have {places, plural, one {# place} other {# places}}, and a team is pinned below that. Pick a place within the table.",
+    "pin_position_out_of_range": "A player is pinned to a place below the last one in their role. Pick a higher place.",
+    "pin_unknown_player": "A pinned player is not in the table of this stage. Refresh the page and pin the places again.",
+    "pins_locked_by_playoff": "Teams in places up to {cut} have already moved on and are playing. You can only pin places below that, and pins cannot be removed.",
+    "player_linked_elsewhere": "This player identity is already linked to another account. Unlink it there first.",
+    "player_not_available": "This player is no longer in the available pool, so a role cannot be added.",
+    "player_not_found": "This player is not in the draft. Refresh the draft board.",
+    "player_not_linked": "No player identity is linked to your account.",
+    "player_unavailable": "This player can no longer be picked. Choose another one.",
+    "player_unlink_blocked": "The account holds roles in {count, plural, one {the workspace} other {these workspaces}}: {workspaces}. Remove those roles first.",
+    "player_unranked": "This player has no rank on any role. Set a rank in the balancer first.",
+    "playoff_too_large": "The playoff has more teams than play in a round. Lower “Playoff teams”.",
+    "pool_item_not_in_catalog": "Some of the chosen maps or heroes do not exist in this game. Remove them from the list.",
+    "pool_items_repeated": "The list has the same map or hero twice. Remove the repeat.",
+    "pool_required": "Teams pick sides by these rules, but no heroes are chosen for the bans. Choose the heroes first.",
+    "pool_too_small": "The map list is too short for these rules. Add maps or ban fewer.",
+    "primary_needs_verified_account": "Only a verified account can be primary. Link it through OAuth first.",
+    "qualification_locked": "Qualification is already locked, so this can no longer be changed.",
+    "qualification_not_live": "Qualification can be locked only once and only while the stage is running.",
+    "rank_collection_unsupported": "Ranks are not collected for this game.",
+    "reason_required": "Enter the reason for this result.",
+    "reauth_required": "This needs a recent sign-in. Sign in again, then repeat it right away.",
+    "registration_entry_not_found": "This registration no longer exists. Refresh the page.",
+    "registration_form_missing": "This tournament has no registration form yet. Save one first, then open registration.",
+    "registration_handle_taken": "This tournament already has a registration with this game account. Open that one or enter another account.",
+    "registration_not_approved": "This registration is not approved yet. Approve it, then change its balancer status.",
+    "registration_not_in_pool": "Some of the chosen players are no longer in the balancing pool. Refresh the page and check the pool.",
+    "registration_status_unknown": "This workspace has no such status. Reload the page and pick another one.",
+    "reparse_required": "A processed log is replaced only by an explicit reparse.",
+    "replaced_player_self": "A player cannot replace themselves. Choose who they replace.",
+    "replaced_player_wrong_team": "A substitute and the player they replace must be on the same team. Choose another player.",
+    "replaced_player_wrong_tournament": "A substitute and the player they replace must be in the same tournament. Choose another player.",
+    "report_missing": "This team has not sent a report. Enter the score yourself.",
+    "result_locked": "The result is already confirmed. Reopen it first.",
+    "result_not_recorded": "This encounter has no result yet, so there is nothing to reopen.",
+    "result_score_unresolved": "There is no score to save. Enter one or adopt a captain's report.",
+    "role_already_assigned": "This account already has the role.",
+    "role_already_exists": "The player already has this role. Choose another one.",
+    "role_count_mismatch": "The players do not split into full teams by role. Add or remove players of the roles that do not fit.",
+    "role_dimension_mismatch": "This role does not fit this game. Choose another one.",
+    "role_edit_reason_required": "A reason is needed. Say why you are adding the role.",
+    "role_edit_requires_pause": "Player roles can change before the draft starts or while it is paused. If it is running, pause it first.",
+    "role_name_reserved": "The name “{name}” is reserved for a system role. Pick a different one.",
+    "role_not_assigned": "This account does not have the role. Refresh the page.",
+    "role_outside_shape": "Some players have a role that is not in the roster structure. Fix the roles in the registrations.",
+    "role_rank_required": "A new role needs a rank above zero. Enter one.",
+    "role_shortage": "The pool does not have enough players for every required role. Add players or roles first.",
+    "roles_not_in_workspace": "One of the selected roles is not in this workspace. Refresh the page and select the roles again.",
+    "round_maps_short": "Map {round} has too few options left: {have}, and it needs {needed}. Add maps in Maps and bans, then reset the session.",
+    "ruleset_invalid": "The map or ban rules have a mistake, so they cannot be played. Correct them in Maps and bans.",
+    "saved_view_exists": "You already have a saved view with this name.",
+    "saved_view_limit": "You can keep up to 20 saved views. Delete one to save another.",
+    "scoring_rule_missing": "The scoring rules of this encounter no longer exist.",
+    "seats_incomplete": "This encounter does not have all its teams yet. Fill the empty slots, then enter the result.",
+    "seed_not_in_input": "A team placed by hand does not advance into this stage. Remove it from its slot or change who advances.",
+    "seed_slot_taken": "Slot {slot} is already taken. Refresh the page and pick another one.",
+    "series_decided": "The series is already finished.",
+    "sheet_empty": "The sheet has no rows. Check that the link opens the right tab.",
+    "sheet_fetch_failed": "Google Sheets did not return the sheet. Check the link and that anyone with it can view, then sync again.",
+    "sheet_mapping_invalid": "Some columns or values are mapped incorrectly. Check them in Column mapping and Value mapping.",
+    "sheet_sync_running": "This sheet is already syncing. Wait for it to finish.",
+    "sheet_url_invalid": "This is not a Google Sheets link. Copy it from the address bar of the open sheet.",
+    "sheet_url_required": "The feed has no sheet link yet. Enter the sheet URL first.",
+    "side_locked": "This map already has a result, so its sides can no longer change.",
+    "side_pick_pending": "The sides of this map are not picked yet. Finish the pick-ban first.",
+    "side_pick_required": "The sides of this map are not set. Pick them in the pre-game room first.",
+    "slot_filled": "The team has no slot left for this role. Choose another role or player.",
+    "slot_items_repeated": "Map {slot} has the same option twice. Remove the repeat.",
+    "slot_items_short": "Map {slot} needs at least two options. Add more.",
+    "slot_reserve_repeated": "The reserve for map {slot} is already among its options. Choose another reserve.",
+    "slug_reserved": "This address is reserved by the platform. Pick a different one.",
+    "slug_taken": "This address is already taken. Choose another one.",
+    "social_account_not_proven": "Only an account the player signs in with can be verified. This profile has no matching sign-in.",
+    "source_workspace_forbidden": "You do not have access to the workspace these achievements come from.",
+    "source_workspace_same": "This is the same workspace. Choose another source.",
+    "stage_has_matches": "This stage already has matches. Delete them first.",
+    "stage_has_no_items": "This stage has no group or bracket yet. Add one first.",
+    "stage_item_mismatch": "This group or bracket belongs to another stage. Pick one from the selected stage.",
+    "stage_matches_have_activity": "Matches that have started or already have data: {active} of {total}. The stage's matches can no longer be deleted or generated again.",
+    "stage_matches_started": "Some matches of this stage have started or been played, so it cannot go back to draft.",
+    "stage_not_completed": "Not all rounds of this stage have been played. Finish them first.",
+    "stage_not_found": "This stage no longer exists. Refresh the page.",
+    "stage_not_live": "This stage has not started yet, its bracket is only a preview. Start the stage first.",
+    "stage_status_mismatch": "These stages have different statuses. Bring them to the same status, then merge.",
+    "stage_synced_from_challonge": "This stage's matches come from Challonge. They cannot be deleted or generated again here.",
+    "stage_type_incompatible": "An elimination stage cannot be turned into Individual Swiss or FFA, or the other way round. Add a new stage instead.",
+    "stage_wrong_tournament": "This tournament has no such stage. Refresh the page.",
+    "stale_binding": "This log is no longer the current source of its game’s statistics. Refresh the list.",
+    "stale_revision": "The game’s statistics changed since you opened this, or come from a source not listed here. Refresh and review before replacing them.",
+    "standings_exist": "These teams already have standings. Delete them, then export again.",
+    "standings_table_missing": "There are no standings here yet. Recalculate them first.",
+    "stats_match_map_binding_conflict": "The map comes from the encounter game and its log, so it cannot be changed here.",
+    "stats_member_history_conflict": "Both profiles have stats in the same match, so they cannot be one player.",
+    "stats_raw_unavailable": "The original file of this log is not available. Upload the log again.",
+    "stats_reparse_owner_conflict": "The statistics from this log belong to another workspace or game, so it cannot be processed again.",
+    "stats_reparse_shared_observations": "This log gave statistics for several games, so it cannot be processed again.",
+    "stats_reparse_unbound_observation": "The statistics from this log are not linked to a game, so it cannot be processed again.",
+    "stats_upload_hint_conflict": "The chosen tournament or match was deleted, cancelled or does not fit this log. Refresh the page and choose again.",
+    "stats_upload_scope_conflict": "This same log is already uploaded somewhere else, such as another tournament or mix.",
+    "status_in_use": "{count, plural, one {# registration has} other {# registrations have}} this status, deleted ones included. Give them another status first.",
+    "status_name_not_latin": "The name needs at least one Latin letter or digit. Add one.",
+    "status_name_required": "The status has no name. Enter one.",
+    "status_name_reserved": "A system status already uses this name. Change the Latin letters or digits in it.",
+    "status_name_taken": "This name makes the same internal code as another status. Choose another name.",
+    "step_already_answered": "This side has already answered this step. The step can be reopened once everyone has answered.",
+    "step_changed": "The pick-ban is on a different step now. Refresh the page.",
+    "storage_not_configured": "This site has no file storage set up.",
+    "storage_unavailable": "File storage is not responding right now. Try again in a couple of minutes.",
+    "stored_document_invalid": "The saved data of this log is damaged or missing. Upload the log again.",
+    "sub_role_code_reserved": "The game itself has a role with this name. Give the sub-role another name.",
+    "sub_role_exists": "This sub-role already exists. If you do not see it, restore it from the switched off ones.",
+    "sub_role_name_required": "The sub-role needs a name.",
+    "sub_role_name_too_long": "The sub-role name is too long. Shorten it.",
+    "sub_role_parent_fixed": "A sub-role cannot move to another role. Create a new one under the role you need.",
+    "superuser_required": "Only superusers can do this.",
+    "superuser_self_delete": "A superuser cannot delete their own account. Ask another superuser to do it.",
+    "swap_other_stage": "Teams can only swap places within one stage.",
+    "swap_same_slot": "This is the same slot. Drag the team to another one.",
+    "swiss_rounds_exhausted": "This stage has no Swiss rounds left. Raise “Swiss max rounds” to play more.",
+    "system_role_locked": "System roles cannot be changed or deleted. Create your own role instead.",
+    "system_role_missing": "This workspace is missing a system role. Tell a platform admin.",
+    "target_not_allowed": "This step is not aimed at a player. Remove the player.",
+    "target_required": "Choose an opposing player for every option.",
+    "target_unknown": "The chosen player is not on the opposing roster. Choose another.",
+    "team_already_in_stage": "This team is already in the stage. To swap two teams, pick it in a slot that is taken.",
+    "team_format_assignments": "The number of roles per player does not work. The minimum cannot be above the maximum or below zero.",
+    "team_format_duplicate_rule": "One role has two rules. Keep one of them.",
+    "team_format_open_slots_without_flex": "This game has no open slots. Give every starting slot a role.",
+    "team_format_rule_range": "One role has a minimum above its maximum or below zero. Fix the numbers.",
+    "team_format_sizes": "The roster size does not work. Check the number of starters and substitutes.",
+    "team_format_slots_exceed_starters": "There are more role slots than starters. Remove some slots or make the roster larger.",
+    "team_format_unknown_role": "The format names a role that the game or workspace does not have. Remove it or choose another one.",
+    "team_format_violation": "One team’s roster does not fit the tournament format. Fix the roster first.",
+    "team_move_other_stage": "A team can only be moved between the groups of one stage.",
+    "team_not_in_encounter": "This team does not play in this encounter. Refresh the page.",
+    "team_not_in_standings": "A pinned team is no longer in these standings. Refresh the page and pin the places again.",
+    "team_seated_twice": "After this swap the team would play against itself. Pick another slot.",
+    "team_wrong_tournament": "This team is from another tournament. Choose a team of this one.",
+    "teams_registered": "Teams have already registered for this tournament. Reject or disband them first.",
+    "teams_seeded_twice": "{count, plural, one {# team is} other {# teams are}} seeded more than once in this stage. Leave each team in one slot only.",
+    "technical_loss_score": "The forfeiting side must score less than its opponent. Correct the score.",
+    "template_discipline_immutable": "The game of a template cannot be changed. Create a new template for the other game.",
+    "template_discipline_mismatch": "This template is for another game. Pick a template for the tournament's game.",
+    "third_place_in_custom_bracket": "This stage has a custom bracket layout. Add or remove the third-place match in Bracket layout.",
+    "third_place_requires_elimination": "Only elimination stages have a third-place match. Turn it off or change the format.",
+    "third_place_swap": "In the third-place match, teams can only swap places with each other.",
+    "too_few_players": "There are not enough players for two teams. Add players first.",
+    "too_many_items": "More is chosen than this step takes. Remove the extra ones.",
+    "too_many_registrations": "You can change at most {max, plural, one {# registration} other {# registrations}} at a time. Select fewer.",
+    "tournament_link_exists": "This tournament already has a link of this kind with the same URL. Edit that one, or change the URL.",
+    "tournament_name_taken": "This workspace already has a tournament with this name. Enter another name.",
+    "tournament_not_archived": "This tournament is not in the archive.",
+    "tournament_not_completed": "Only a completed tournament can be archived. Complete it first.",
+    "tournament_not_draft_formation": "Teams here are not formed by a draft. Switch the node to a draft in the tournament flow first.",
+    "tournament_other_game": "“{tournament}” is a tournament for another game. Choose another one.",
+    "tournament_other_workspace": "This tournament belongs to another workspace. Switch to that workspace first.",
+    "trial_maps_short": "The match cannot go on: map {map} has too few options. Add maps.",
+    "trial_too_long": "A match by these rules is too long for a trial. Shorten the rules or the best-of.",
+    "unknown_code": "The log has names we do not know. Sort them out in Game content → Unresolved names first.",
+    "unknown_role": "This workspace has no such role. Reload the page and pick another one.",
+    "unknown_setting": "This setting no longer exists. Refresh the page.",
+    "unknown_sub_role": "This workspace does not have that sub-role. Choose another one or add it in Settings → Sub-roles.",
+    "unsupported_ingestor": "This game cannot import matches by ID.",
+    "unsupported_match_search": "This game’s matches cannot be found by players. Enter the match ID.",
+    "use_reopen_endpoint": "This encounter already has a result. Reopen it first.",
+    "use_result_endpoint": "An encounter is completed together with its result. Enter the score in “Resolve result”.",
+    "workspace_admin_required": "Only the workspace owner and admins can do this.",
+    "workspace_create_limit_reached": "You already own as many workspaces as an account may have: {limit}. Hand one over or ask a platform admin.",
+    "workspace_inactive": "This workspace is turned off.",
+    "workspace_membership_required": "You are not a member of this workspace.",
+    "workspace_not_found": "This workspace no longer exists. Pick another one.",
+    "workspace_not_verified": "Tournament analytics opens once the platform team verifies this workspace.",
+    "workspace_owner_limit_reached": "This account already owns as many workspaces as it may have: {limit}. Choose a different owner.",
+    "workspace_owner_required": "Only the workspace owner can hand it over.",
+    "copy_source_wrong_discipline": "That tournament is for another game. Choose one for the same game as the new tournament.",
+    "image_unreadable": "The image cannot be read, or it has too many pixels. Upload another one.",
+    "template_name_taken": "This workspace already has a template with this name. Enter another name.",
+    "binding_map_mismatch": "This log is from another map or mode than the game you chose. Choose the right game or fix its map.",
+    "permission_any_required": "This needs at least one of these permissions: {permission}. They are granted in Access → Roles.",
+    "team_format_unknown_dimension": "The format has a group of roles that this game does not have. Reload the page and set it up again.",
+    "team_format_duplicate_dimension": "The format has the same group of roles twice. Keep one of them.",
+    "team_format_rule_dimension": "One rule is about a group of roles that the format does not have. Remove the rule or add the group.",
+    "team_format_mode": "One group of roles has an unknown setting. Reload the page and choose it again.",
+    "team_format_discipline": "This format is for another game. Set up a format for this one.",
+    "top_level_role_required": "This is a sub-role, and a main role is needed here. Choose the main role.",
+    "form_not_configured": "This tournament has no registration form yet.",
+    "team_not_found": "This team no longer exists. Refresh the page.",
+    "team_not_forming": "This team was rejected or disbanded and can no longer be changed.",
+    "invite_not_found": "This invite no longer exists.",
+    "invite_already_accepted": "The player has already accepted this invite.",
+    "invite_revoked": "This invite has already been withdrawn.",
+    "invite_declined": "The player has already declined this invite.",
+    "sheet_rows_skipped": "The last sync skipped some rows or could not read some fields. Run it again to see which."
   },
   "notFound": {
     "title": "Page not found",
@@ -8614,7 +9257,7 @@
       "namePlaceholder": "e.g. Open cup, no streams",
       "saveConfirm": "Save template",
       "savedToast": "Template saved",
-      "saveFailed": "Could not save the template"
+      "loadFailed": "Could not load the templates"
     },
     "page": {
       "admission": {
@@ -9165,8 +9808,7 @@
       "working": "Working…",
       "checkedIn": "Checked in",
       "accepted": "You accepted the invite",
-      "declined": "You declined the invite",
-      "failed": "Could not complete the action. Try again."
+      "declined": "You declined the invite"
     },
     "floatStack": {
       "label": "Important",
@@ -9206,8 +9848,10 @@
       },
       "registration": {
         "approved": "Your registration for <b>{tournament_name}</b> was approved",
-        "rejected": "Your registration for <b>{tournament_name}</b> was rejected",
-        "opened": "Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}}"
+        "rejected": "Your registration for <b>{tournament_name}</b> was rejected{reason, select, none {} other {. Reason: {reason}}}",
+        "incomplete": "Your registration for <b>{tournament_name}</b> is missing something{reason, select, none {} other {. Reason: {reason}}}",
+        "opened": "Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}}{workspace_name, select, none {} other { in <b>{workspace_name}</b>}} is open{closes_at, select, none {} other { until {closes_at}}}",
+        "invite": "You have played in <b>{workspace_name}</b>. Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open there{closes_at, select, none {} other { until {closes_at}}}"
       },
       "check_in": {
         "opened": "Check-in for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}} — confirm you are playing",
@@ -9236,7 +9880,11 @@
         "settled": "<b>{tournament_name}</b>: your prediction scored {points, plural, one {# point} other {# points}}, {rank, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {total}"
       },
       "tournament": {
+        "reserve": "The teams of <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} are formed, you are in reserve",
         "tomorrow": "<b>{tournament_name}</b> starts tomorrow"
+      },
+      "workspace": {
+        "created": "New community: <b>{workspace_name}</b>. Owner: {owner_name}"
       },
       "favorite": {
         "registered": "{players} {count, plural, one {is} other {are}} playing in <b>{tournament_name}</b>",
@@ -9309,7 +9957,8 @@
         "action": "Unpublish",
         "title": "Unpublish this announcement?",
         "description": "Removes it from inboxes. The record and read marks are kept.",
-        "done": "Announcement unpublished"
+        "done": "Announcement unpublished",
+        "error": "Could not unpublish the announcement"
       }
     },
     "workspaceAdmin": {
@@ -9329,7 +9978,9 @@
         "registration": {
           "approved": "Registration approved",
           "rejected": "Registration rejected",
-          "opened": "Registration opened"
+          "incomplete": "Registration incomplete",
+          "opened": "Registration opened",
+          "invite": "Tournament invite"
         },
         "check_in": {
           "opened": "Check-in opened",
@@ -9355,6 +10006,7 @@
           "settled": "Prediction settled"
         },
         "tournament": {
+          "reserve": "Player left in reserve",
           "tomorrow": "Tournament starts tomorrow"
         },
         "favorite": {
@@ -9380,7 +10032,8 @@
         "kindAction": "Retire every one of this kind",
         "pickKind": "Pick a kind first",
         "title": "Retire these notifications?",
-        "description": "Removes them from inboxes. The records and read marks are kept."
+        "description": "Removes them from inboxes. The records and read marks are kept.",
+        "error": "Could not retire the notifications"
       }
     },
     "teamsSeparator": {
@@ -9395,7 +10048,11 @@
       "title": "Get Discord messages about favourite players?",
       "description": "We will tell you when they enter, play, stream or finish on the podium.",
       "action": "Turn on",
-      "enabled": "Messages about favourite players are on"
+      "enabled": "Messages about favourite players are on",
+      "enableFailed": "Could not turn on messages about favourite players"
+    },
+    "announcement": {
+      "dismissFailed": "Could not hide the announcement"
     }
   },
   "mixes": {
@@ -9474,8 +10131,7 @@
       "guide": "More about mixes"
     },
     "list": {
-      "errorTitle": "Unable to load mixes",
-      "errorDescription": "Check your connection and try again."
+      "errorTitle": "Unable to load mixes"
     },
     "history": {
       "title": "History",
@@ -9569,7 +10225,6 @@
       "winStreak": "{count, plural, one {# consecutive win} other {# consecutive wins}}",
       "lossStreak": "{count, plural, one {# consecutive loss} other {# consecutive losses}}",
       "errorTitle": "Unable to load the leaderboard",
-      "errorDescription": "Check your connection and try again.",
       "emptyTitle": "No qualifying players in this period",
       "emptyDescription": "Players appear after {minGames} recorded matches in the selected period.",
       "allTime": "Show all time",
@@ -9860,7 +10515,6 @@
     "arena": {
       "back": "Back to the mix",
       "draftErrorTitle": "The draft could not be loaded",
-      "draftErrorHint": "Check your connection and try again.",
       "rostersSummary": "{first} {firstCount} · {second} {secondCount}",
       "stage": {
         "idle": "Waiting for teams",
@@ -10161,7 +10815,9 @@
         "offRoleHint": "Players seated outside their first-choice role.",
         "offRoleForced": "{count} of them are forced: no split avoids those.",
         "offRoleFloorHint": "These people cannot be seated any more comfortably."
-      }
+      },
+      "imageCopied": "Image copied",
+      "imageCopyFailed": "Could not copy the image"
     },
     "matchHistory": {
       "title": "Match history",
@@ -10252,6 +10908,51 @@
         "argentina": "Argentina",
         "south_america": "South America"
       }
+    },
+    "failed": {
+      "roster": "Could not update the roster",
+      "player": "Could not update the player",
+      "tickAll": "Could not put everyone in play",
+      "hints": "Could not apply the hints",
+      "teamName": "Could not rename the team",
+      "rename": "Could not rename the mix",
+      "postToDiscord": "Could not send to Discord",
+      "transferHost": "Could not transfer the mix to the new host",
+      "addCoHost": "Could not add the co-host",
+      "removeCoHost": "Could not remove the co-host",
+      "swapSeats": "Could not swap the players",
+      "balance": "Could not build the teams",
+      "recordResult": "Could not record the result",
+      "startMatch": "Could not start the match",
+      "cancelMatch": "Could not cancel the match",
+      "captain": "Could not change the captain",
+      "undoMatch": "Could not undo the recorded match",
+      "nextMap": "Could not change the next map",
+      "lobbyCode": "Could not save the lobby code",
+      "botLobby": "Could not create the lobby through the bot",
+      "variant": "Could not switch the team option",
+      "lobbyCount": "Could not change the number of lobbies",
+      "close": "Could not close the mix",
+      "delete": "Could not delete the mix",
+      "ranks": "Could not save your ranks for the player",
+      "join": "Could not join the mix",
+      "leave": "Could not leave the mix",
+      "mySeat": "Could not save your roles",
+      "away": "Could not change your status in the mix",
+      "signupSettings": "Could not save the signup settings",
+      "banSettings": "Could not save the ban settings",
+      "draftSettings": "Could not save the draft settings",
+      "seedDraft": "Could not prepare the draft",
+      "splitPool": "Could not split the players into drafts",
+      "addDraftPlayer": "Could not add the player to the draft",
+      "postSignup": "Could not open signup in Discord",
+      "deletePost": "Could not remove the post from Discord",
+      "voiceSettings": "Could not save the voice channels",
+      "voiceMove": "Could not move the players to their voices",
+      "voiceReturn": "Could not return the players to the general voice",
+      "pauseBans": "Could not pause the bans",
+      "resumeBans": "Could not resume the bans",
+      "extendBans": "Could not add time to the bans"
     }
   },
   "quota": {
@@ -10481,7 +11182,6 @@
     "settings": {
       "loading": "Loading settings…",
       "loadErrorTitle": "Could not load the settings",
-      "loadErrorDescription": "Check your connection and reload the page.",
       "rank": {
         "collection": {
           "title": "Collection",
@@ -10552,7 +11252,7 @@
       "resumeCollection": "Resume collection",
       "collectionPaused": "Collection paused",
       "collectionResumed": "Collection resumed",
-      "collectionToggleError": "Could not change the collection state. Try again.",
+      "collectionToggleError": "Could not change the collection state",
       "health": {
         "healthy": "Healthy",
         "degraded": "Degraded",
@@ -10583,7 +11283,7 @@
         "half_open": "Half-open"
       },
       "reenabled": "{count, plural, one {Re-enabled # disabled account} other {Re-enabled # disabled accounts}}",
-      "reenableError": "Could not re-enable the disabled accounts. Try again.",
+      "reenableError": "Could not re-enable the disabled accounts",
       "outage": {
         "title": "Rank collection is down",
         "hostFallback": "the upstream API",
@@ -10643,7 +11343,7 @@
       "pace": "<num>{count}</num> {count, plural, one {tournament} other {tournaments}} gated · every <num>{interval}</num> · <num>{batch}</num>/batch",
       "checkAll": "Check all now",
       "swept": "{count, plural, one {Checked # subscription} other {Checked # subscriptions}}",
-      "sweepError": "Could not run the subscription sweep. Try again.",
+      "sweepError": "Could not run the subscription sweep",
       "state": {
         "active": "Active",
         "inactive": "Inactive",
@@ -10713,7 +11413,7 @@
       "resumePolling": "Resume polling",
       "pollingPaused": "Polling paused",
       "pollingResumed": "Polling resumed",
-      "pollingToggleError": "Could not change the polling state. Try again.",
+      "pollingToggleError": "Could not change the polling state",
       "status": {
         "ok": {
           "label": "Last tick OK"
@@ -10867,7 +11567,11 @@
       "adding": "Adding…",
       "group": "Group {number}",
       "bracket": "Bracket",
-      "slotCount": "{count, plural, one {# slot} other {# slots}}"
+      "slotCount": "{count, plural, one {# slot} other {# slots}}",
+      "typeError": "Could not change the type of this structure item",
+      "changeTeamError": "Could not change the team in this slot",
+      "addTeamError": "Could not add the team",
+      "addError": "Could not add the structure item"
     },
     "ffa": {
       "preset": "Scoring preset",
@@ -10957,6 +11661,7 @@
       "regenerateTitle": "Regenerate bracket",
       "regenerateConfirm": "Regenerate bracket",
       "deleteStageDescription": "Delete \"{name}\"? This removes its structure and generated bracket data.",
+      "deleteStageKeepMaps": "To redo the bracket and keep the maps, delete only the matches: “Delete matches” in the stage menu.",
       "deleteItemDescription": "Delete \"{name}\"? This removes its team slots and generated matches.",
       "removeSlotDescription": "Remove {label}? The slot is gone, not emptied: the seeds below it move up, and matches already naming the team keep it.",
       "reseedDescription": "Distribute {teams} teams across {groups} group(s) of \"{name}\" with a snake SR draft. Every manual assignment in this stage is cleared first.",
@@ -10964,9 +11669,24 @@
       "revertDescription": "Revert \"{name}\" back to draft. This only works while none of its matches has been played or reported.",
       "regenerateDescription": "This deletes all matches in “{name}” and rebuilds the bracket from the current seeds. You keep the branches, seeds, round schedule, best-of settings and pick/ban rules. You lose manual edits to individual matches. You can only do this before any match starts.",
       "regeneratePublishedWarning": "Captains of teams with a confirmed opponent will receive match notifications again.",
+      "clearMatches": "Delete matches",
+      "clearMatchesError": "Could not delete the matches",
+      "clearMatchesDescription": "This deletes all matches in “{name}” and your manual edits to them. The stage stays: you keep its teams, round schedule, series lengths, maps and bans. You can then change the format or the bracket layout and generate the bracket again. You can only do this before any match starts.",
+      "clearLobbiesDescription": "This deletes all matches in “{name}” with their start times and your manual edits. The stage stays: you keep its teams and settings. You can only do this before any match starts.",
+      "clearMatchesPublishedWarning": "Captains can already see this bracket: it disappears for them too.",
+      "mapsNotReady": "Maps and bans not ready: {count, plural, one {# round} other {# rounds}}",
+      "mapsOutdated": "The format changed, check the maps and bans: {count, plural, one {# round} other {# rounds}}",
       "seedCaptain": "Seed by captain rank",
       "reseedCaptainTitle": "Reseed stage by captain rank",
-      "reseedCaptainDescription": "Seed {teams} teams of \"{name}\" in the order of their captains' ranks: the strongest captain is seed 1. Every manual assignment in this stage is cleared first."
+      "reseedCaptainDescription": "Seed {teams} teams of \"{name}\" in the order of their captains' ranks: the strongest captain is seed 1. Every manual assignment in this stage is cleared first.",
+      "deleteStageError": "Could not delete this stage",
+      "mergeError": "Could not merge the stages"
+    },
+    "nextStageTime": {
+      "title": "When does {stage} start?",
+      "automatic": "Automatic transitions are on: the stage starts by itself at this time if it is ready.",
+      "manual": "Automatic transitions are off: the site only shows this time, the stage does not start by itself.",
+      "skip": "Skip"
     },
     "feed": {
       "help": "Which participants of an earlier stage this stage takes in.",
@@ -11055,7 +11775,8 @@
       "sourceUnknown": "no seeds or slots yet, so depth falls back to Swiss max rounds",
       "emptyBracket": "Nothing to draw yet. Wire at least two teams, or set the preceding group stage's advancing count.",
       "emptyFfa": "An FFA stage's lobbies are drawn once they are generated.",
-      "emptyGroup": "A group stage's matches are drawn once they are generated."
+      "emptyGroup": "A group stage's matches are drawn once they are generated.",
+      "loadError": "Could not load the bracket"
     },
     "bracketTab": {
       "mode": "Bracket mode",
@@ -11085,7 +11806,7 @@
       "title": "Bracket layout",
       "custom": "Custom",
       "generated": "Generated",
-      "hasMatches": "This stage already has generated matches. Delete them first to edit the bracket.",
+      "hasMatches": "This stage already has matches. To edit the bracket, delete them first: “Delete matches” in the stage menu.",
       "empty": "Nothing to draw yet. Wire at least two teams into the upper bracket, or set the preceding group stage's advancing count.",
       "upper": "Upper bracket seeds",
       "lower": "Lower bracket seeds",
@@ -11096,13 +11817,33 @@
       "problems": "Bracket layout problems",
       "resetTitle": "Reset to the generated bracket?",
       "resetDescription": "The hand-drawn layout is deleted and this stage goes back to the bracket its format generates.",
-      "resetConfirm": "Reset to generated"
+      "resetConfirm": "Reset to generated",
+      "loadError": "Could not load the bracket layout",
+      "problem": {
+        "duplicate_id": "This match number is used twice.",
+        "zero_round": "The match is in round 0. Rounds start at 1.",
+        "seed_out_of_range": "There is no seed {seed}. Raise the number of seeds or pick another one.",
+        "seed_duplicate": "Seed {seed} is placed twice.",
+        "seed_bracket": "Seed {seed} is in the wrong half: U seeds start in the upper bracket, L seeds in the lower one.",
+        "unknown_match": "Slot {slot} takes a team from a match that does not exist, or from this match itself.",
+        "position_out_of_range": "Slot {slot} takes a place that its source match does not have.",
+        "result_reused": "Slot {slot} takes a team that already goes to another match.",
+        "edge_direction": "Slot {slot} is connected the wrong way. Teams only move to later rounds, only losers drop to the lower bracket, and its winner can only go to the final.",
+        "seed_unused": "Seeds without a match: {seeds}.",
+        "round_gap": "Upper bracket rounds must follow one another without a gap.",
+        "too_many_matches": "A bracket has at most 256 matches, plus the third-place match.",
+        "final": "The bracket must end in one final. Only the third-place match can share its round, and the winner of every other match must go on.",
+        "de_final_needs_lower": "The final needs the winner of the lower bracket in one of its slots.",
+        "de_upper_loser": "Every loser of the upper bracket must drop to the lower one.",
+        "de_lower_loser": "The loser of a lower bracket match or of the final is out and cannot play here.",
+        "se_shape": "Single elimination has no lower bracket, and losers play on only for third place.",
+        "other": "The layout does not fit the rules of this format."
+      }
     },
     "lobbies": {
       "noFfa": "No FFA stages",
       "duelsOnly": "This tournament plays duels only. A lobby appears here once a stage of type FFA has been generated.",
-      "loadError": "The lobbies failed to load.",
-      "tryAgain": "Try again",
+      "loadError": "Could not load the lobbies",
       "empty": "No lobbies yet. Generate the stage to seat its groups.",
       "noTeams": "No teams have been seeded into this lobby yet.",
       "games": "Games",
@@ -11118,7 +11859,8 @@
       "reasonPlaceholder": "Why this game does not count",
       "audit": "Recorded in the lobby audit trail. The results of this game stop counting toward the standings.",
       "saved": "{name} now plays {count, plural, one {# game} other {# games}}",
-      "voided": "Game {position} voided"
+      "voided": "Game {position} voided",
+      "gamesError": "Could not change the number of games"
     },
     "roundSchedule": {
       "description": "One start time per round for all its matches, in your local time zone. A round not generated yet gets it when its matches are created.",
@@ -11134,10 +11876,8 @@
       "applied": "{count, plural, one {# match scheduled} other {# matches scheduled}}",
       "roundsSaved": "{count, plural, one {# round time saved} other {# round times saved}}",
       "notCreated": "not created yet",
-      "applyError": "Could not save the round schedule",
       "overrides": "{count} moved",
       "errorTitle": "Could not load this stage's matches",
-      "errorBody": "Without the matches it is unknown which were moved on their own, so nothing can be shown until they load.",
       "confirmTitle": "{count, plural, one {Overwrite # individual time?} other {Overwrite # individual times?}}",
       "confirmDescription": "{count, plural, one {# match in {round} was moved on its own} other {# matches in {round} were moved on their own}}. Overwriting replaces those times with the round time. Cancelling keeps them and still saves the rest.",
       "confirmLabel": "Overwrite all",
@@ -11147,11 +11887,10 @@
       "name": "Name",
       "format": "Format",
       "resetCustom": "Reset the custom bracket (Bracket layout) to change the format.",
-      "superuserOnly": "Only superusers can modify stage type after creation.",
+      "lockedByMatches": "This cannot change while the stage has matches. Delete them first: “Delete matches” in the stage menu.",
       "swissRounds": "Swiss max rounds",
       "grandFinal": "Grand final",
       "thirdPlaceMatch": "Third-place match",
-      "thirdPlaceLocked": "This setting is locked once matches have been generated.",
       "thirdPlaceCustom": "Add or remove this match in the custom bracket layout.",
       "noReset": "No reset",
       "withReset": "With reset",
@@ -11212,6 +11951,7 @@
       "cascadeStageItems": "Stage structure items",
       "cascadeTeamSlots": "Team input slots",
       "cascadeMatches": "Generated stage matches",
+      "cascadePickBan": "This stage's maps and bans",
       "cascadeItemMatches": "Generated matches for this group/lane",
       "cascadeItemStandings": "Standings for this group/lane",
       "cascadeSeedSlot": "This seed slot",
@@ -11374,8 +12114,11 @@
         "spentUntil": "Limit used up until {date}",
         "cost": "{count, plural, one {Syncing this tournament costs # request} other {Syncing this tournament costs # requests}}",
         "unknown": "Requests left: unknown",
-        "lastImport": "Last sync: {date}"
-      }
+        "lastImport": "Last sync: {date}",
+        "error": "Could not sync with Challonge"
+      },
+      "archiveError": "Could not archive the tournament",
+      "unarchiveError": "Could not unarchive the tournament"
     },
     "preview": {
       "added": "Added to preview allowlist",
@@ -11387,7 +12130,10 @@
       "noMatchingUsers": "No matching users. Only workspace members can be added.",
       "loadingAllowlist": "Loading allowlist…",
       "empty": "No preview users yet. Add accounts that may view this hidden tournament.",
-      "remove": "Remove {name} from the preview allowlist"
+      "remove": "Remove {name} from the preview allowlist",
+      "loadError": "Could not load the preview allowlist",
+      "addError": "Could not add the user to the preview allowlist",
+      "removeError": "Could not remove the user from the preview allowlist"
     },
     "settings": {
       "sections": {
@@ -11440,7 +12186,8 @@
       "displayName": "Display name (optional)",
       "monitor": "Monitor this channel",
       "removeTitle": "Remove Discord channel",
-      "removeDescription": "The bot stops monitoring this channel and match logs will no longer arrive automatically. The tournament and its existing logs are untouched."
+      "removeDescription": "The bot stops monitoring this channel and match logs will no longer arrive automatically. The tournament and its existing logs are untouched.",
+      "loadError": "Could not load the Discord channel"
     },
     "challonge": {
       "syncSoon": "Sync log will update shortly.",
@@ -11470,7 +12217,8 @@
         "sync": {
           "title": "Bracket sync"
         }
-      }
+      },
+      "logError": "Could not load the sync log"
     },
     "links": {
       "kinds": {
@@ -11539,8 +12287,7 @@
       "gameOptionCancelled": "Game {position} · {map} · #{id} · cancelled",
       "unknownMap": "Unknown map",
       "loadingGames": "Loading games…",
-      "gamesLoadFailed": "Could not load games. Reload before attaching.",
-      "reloadGames": "Reload games",
+      "gamesLoadFailed": "Could not load the games to attach to",
       "noGames": "No noncancelled games are available for this encounter.",
       "attach": "Attach and reprocess",
       "status": "Status",
@@ -11565,7 +12312,8 @@
       "retryQueuedPlural": "Queued {count} logs for retry",
       "processS3Queued": "Processing queued for all S3 logs",
       "attachedQueued": "Log attached and queued",
-      "attachDescriptionWithFile": "Choose the encounter and actual game for {filename}. The game’s map and teams must match the log. Cancelled games and rebinding an already linked match are not allowed."
+      "attachDescriptionWithFile": "Choose the encounter and actual game for {filename}. The game’s map and teams must match the log. Cancelled games and rebinding an already linked match are not allowed.",
+      "processS3Error": "Could not queue the S3 logs"
     },
     "teams": {
       "team": "Team",
@@ -11765,7 +12513,9 @@
       "moreActions": "More match-log channel actions",
       "notRead": "The bot does not read this game's match logs from Discord: remove the channel if another tournament needs it.",
       "removeNotReadDescription": "Another tournament will be able to use this channel. This tournament and its logs stay as they are.",
-      "displayNamePlaceholder": "#match-logs"
+      "displayNamePlaceholder": "#match-logs",
+      "removeError": "Could not remove the Discord channel",
+      "backfillError": "Could not import the channel history"
     },
     "challongeExtra": {
       "importStarted": "Challonge import started",
@@ -11774,12 +12524,14 @@
       "import": "Import",
       "exporting": "Exporting…",
       "export": "Export",
-      "unmappedParticipants": "{count, plural, one {<num>#</num> Challonge participant not mapped to a team.} other {<num>#</num> Challonge participants not mapped to a team.}}"
+      "unmappedParticipants": "{count, plural, one {<num>#</num> Challonge participant not mapped to a team.} other {<num>#</num> Challonge participants not mapped to a team.}}",
+      "importError": "Could not import from Challonge",
+      "exportError": "Could not export to Challonge"
     },
     "voiceSettings": {
       "title": "Voice channels",
       "description": "The bot creates voice channels for teams, a shared hub that moves players to their channel, and lobby slots for Swiss rounds. They are removed after the final.",
-      "loadError": "Couldn't load voice channel settings.",
+      "loadError": "Could not load the voice channel settings",
       "saved": "Voice channel settings saved",
       "syncRequested": "Sync requested",
       "enabled": "Voice channels",
@@ -11848,13 +12600,15 @@
       "drawerTitle": "Tournament voice channels",
       "activeOf": "{kind}: {active} of {total} active",
       "lastSynced": "Last synced: {time}",
-      "neverSynced": "Not synced yet."
+      "neverSynced": "Not synced yet.",
+      "saveError": "Could not save the voice channel settings",
+      "syncError": "Could not sync the voice channels"
     },
     "discordSettings": {
       "announcements": "Post announcements to Discord",
       "announcementsDescription": "Registration and check-in opening and match times go to the workspace's notification channel.",
       "messages": "Message players on Discord",
-      "messagesDescription": "Invites, registration decisions, check-in and match times for this tournament reach players as Discord direct messages. Switched off, they only appear in players' in-app notifications.",
+      "messagesDescription": "Tournament and team invites, registration decisions, check-in and match times for this tournament reach players as Discord direct messages. Switched off, they only appear in players' in-app notifications.",
       "groups": {
         "notifications": {
           "title": "Notifications"
@@ -11887,19 +12641,6 @@
       "bind": "Bind and publish",
       "bound": "Log bound and published",
       "boundNotDone": "Bind finished with status “{status}”",
-      "opError": {
-        "expected_revision_required": "This game already has statistics. Refresh the list and try again.",
-        "stale_revision": "The game’s statistics changed since you opened this, or come from a source not listed here. Refresh and review before replacing them.",
-        "stale_binding": "This log is no longer the current source of its game’s statistics. Refresh the list.",
-        "binding_mismatch": "A player in the log contradicts the team you chose for them.",
-        "identity_conflict": "A player in the log matches more than one account. Resolve the identity first.",
-        "invalid_team_map": "Every log team must map to a different team seated in this game.",
-        "binding_target_not_found": "That game was not found in this workspace.",
-        "ingest_busy": "This log is being processed right now. Try again in a moment.",
-        "ingest_pending": "This log is queued for processing. Wait for it to finish, then bind it.",
-        "reparse_required": "A processed log is replaced only by an explicit reparse.",
-        "job_not_done": "Only a processed log can be reparsed."
-      },
       "retryLog": "Retry log",
       "requeueLog": "Requeue log",
       "retryRawUnavailable": "Retry and attachment are unavailable because the raw source is not verified and available.",
@@ -11921,7 +12662,9 @@
       "mappingSummary": "{selected} of {total} Challonge participants will be written to the internal teams below. Repeating the sync produces the same result.",
       "syncing": "Syncing…",
       "syncMappings": "Sync mappings",
-      "participantNumber": "#{id} · Challonge #{challongeId}"
+      "participantNumber": "#{id} · Challonge #{challongeId}",
+      "syncError": "Could not sync the teams from Challonge",
+      "previewError": "Could not load the Challonge participants"
     },
     "previewExtra": {
       "hidden": "Hidden from the public (preview)",
@@ -11951,7 +12694,6 @@
     "flow": {
       "canvasLabel": "Tournament flow",
       "save": "Save flow",
-      "saveFailed": "Could not save the flow",
       "changes": {
         "nodesAdded": "{count, plural, one {# node added} other {# nodes added}}",
         "nodesChanged": "{count, plural, one {# node changed} other {# nodes changed}}",
@@ -11997,7 +12739,8 @@
         "confirm": "Save and delete",
         "registration": "{name} (registration): its entries",
         "formation": "{name} (formation): its balancer config, saved balances and draft sessions",
-        "stage": "{name} (stage): its groups, seats, bracket layout and matches"
+        "stage": "{name} (stage): its groups, seats, bracket layout, matches, maps and bans",
+        "keepMaps": "To redo a stage's bracket and keep its maps, delete only the matches: “Delete matches” in the stage menu on the Stages tab."
       },
       "presets": {
         "title": "Start from a preset",
@@ -12136,7 +12879,8 @@
         "players": "All players in these teams",
         "encounters": "All encounters in this tournament",
         "standings": "All standings data"
-      }
+      },
+      "deleteError": "Could not delete the tournament"
     },
     "create": {
       "title": "New tournament",
@@ -12188,7 +12932,6 @@
       "created": "Tournament created",
       "createdDescription": "It stays Unpublished until you publish it in Settings › Preview allowlist.",
       "copiedDescription": "Check its description and schedule: old dates may be left in them. It stays Unpublished until you publish it in Settings › Preview allowlist.",
-      "createError": "Could not create the tournament",
       "importHideWarning": "Imported from Challonge, but hiding it failed",
       "importHideDescription": "The tournament is temporarily public. Hide it in Settings › Preview allowlist if needed.",
       "presetWarning": "Created, but the starting format could not be applied",
@@ -12211,7 +12954,8 @@
       "pointsValue": "{points} pts",
       "pinnedPlace": "Pinned place",
       "unpin": "Unpin {name}",
-      "teamFallback": "Team #{id}"
+      "teamFallback": "Team #{id}",
+      "saveError": "Could not save the places"
     },
     "standings": {
       "filters": {
@@ -12261,7 +13005,6 @@
       "tiebreakSummary": "Tiebreakers: <valueText>{value}</valueText>",
       "editDescription": "Adjust a stored standings row manually. Position is not edited here: use Arrange to pin a place that survives recalculation.",
       "updating": "Updating standing…",
-      "updateError": "Could not update the standing. {message}",
       "points": "Points",
       "wins": "Wins",
       "draws": "Draws",
@@ -12271,7 +13014,10 @@
       "thisTeam": "this team",
       "deleteDescription": "Deleting the row for “{name}” removes it from the table. Recalculating rebuilds it from encounter results.",
       "recalculateTitle": "Recalculate standings?",
-      "recalculateDescription": "Every standings row for this tournament is rebuilt from encounter results. Manual row edits are overwritten; pinned places are kept."
+      "recalculateDescription": "Every standings row for this tournament is rebuilt from encounter results. Manual row edits are overwritten; pinned places are kept.",
+      "deleteError": "Could not delete the standing",
+      "recalculateError": "Could not recalculate the standings",
+      "syncError": "Could not sync the results from Challonge"
     },
     "resolve": {
       "confirmed": "Result confirmed",
@@ -12341,7 +13087,8 @@
       "standingsRecalculated": "Standings recalculated",
       "standingsQueued": "Recalculation queued",
       "mapsAndBans": "Maps and bans",
-      "roundsBlocked": "{count, plural, one {# round will not open} other {# rounds will not open}}"
+      "roundsBlocked": "{count, plural, one {# round is not ready} other {# rounds are not ready}}",
+      "roundsOutdated": "the format changed, check {count, plural, one {# round} other {# rounds}}"
     }
   },
   "adminAccess": {
@@ -12355,7 +13102,8 @@
       "removed": "OAuth connection removed",
       "removeTitle": "Remove OAuth connection",
       "removeDescription": "This detaches {account} from auth account {authAccount}. That account can no longer sign in with {provider} until it reconnects the provider itself.",
-      "tokenExpired": "Token expired"
+      "tokenExpired": "Token expired",
+      "removeError": "Could not remove the OAuth connection"
     },
     "sessionsUi": {
       "search": "Search by email, username, IP, or user agent…",
@@ -12385,7 +13133,6 @@
       "permissionsLoadError": "Could not load the permissions"
     },
     "permissionsUi": {
-      "loadError": "Could not load the access map",
       "noMatches": "No permission matches this search.",
       "noRoleAccess": "The access map needs the role.read permission.",
       "granted": "Granted",
@@ -12417,7 +13164,6 @@
     },
     "roleEditorUi": {
       "updated": "Role updated",
-      "saveError": "Could not save the role",
       "actions": "Actions for role {name}",
       "systemDescription": "System roles are defined by the platform and cannot be edited. Create a custom role to change what a group of people may do.",
       "descriptionPlaceholder": "Describe what this role is allowed to do",
@@ -12430,7 +13176,9 @@
       "notLinkedHistory": "Not linked. Nothing in the tournament history belongs to this login yet.",
       "noOauth": "Email and password only. No OAuth provider is connected.",
       "expiredTitle": "Anything that calls this provider for the account fails until it reconnects.",
-      "tokenExpired": "Token expired"
+      "tokenExpired": "Token expired",
+      "linkError": "Could not link the player identity",
+      "unlinkError": "Could not unlink the player identity"
     },
     "accountRolesUi": {
       "assigned": "Role assigned",
@@ -12439,7 +13187,9 @@
       "loading": "Loading roles…",
       "noOtherRole": "No other role to assign.",
       "assignedLabel": "Assigned roles",
-      "removeLabel": "Remove role {role} from this account"
+      "removeLabel": "Remove role {role} from this account",
+      "assignError": "Could not assign the role",
+      "removeError": "Could not remove the role"
     },
     "apiKeysUi": {
       "noScopes": "Inert: no scopes",
@@ -12470,7 +13220,9 @@
       "copied": "API key copied",
       "fullAccess": "Full access",
       "scopeCount": "{count, plural, one {# scope} other {# scopes}}",
-      "rowLabel": "API key {name}"
+      "rowLabel": "API key {name}",
+      "renameError": "Could not rename the API key",
+      "revokeError": "Could not revoke the API key"
     },
     "common": {
       "accounts": "Accounts",
@@ -12618,9 +13370,13 @@
       "sessionRowLabel": "Session of {account}",
       "id": "ID",
       "oauthRowLabel": "{provider} connection for {account}",
-      "favoritePlayers": "Favourite players"
+      "favoritePlayers": "Favourite players",
+      "newTournaments": "New tournaments",
+      "newCommunities": "New communities"
     },
     "notifications": {
+      "communityInvites": "Registration in communities they played in during the last year",
+      "communityReview": "Someone created a community and it needs a review",
       "checkInOpening": "Check-in opening, registration decisions",
       "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain",
       "teamInvites": "Invites, answers, removals",
@@ -12628,6 +13384,8 @@
       "checkInOpened": "Check-in opened",
       "registrationApproved": "Registration approved",
       "registrationRejected": "Registration rejected",
+      "registrationIncomplete": "Registration incomplete",
+      "tournamentReserve": "Left in reserve",
       "matchScheduled": "Match scheduled",
       "matchOnAir": "Match going on air",
       "reportDisputed": "Report disputed",
@@ -12653,7 +13411,9 @@
       "favoriteRegistered": "Favourite player entered",
       "favoritePlaying": "Favourite player about to play",
       "favoriteLive": "Favourite player streaming",
-      "favoritePlaced": "Favourite player placed"
+      "favoritePlaced": "Favourite player placed",
+      "tournamentInvite": "Tournament invite",
+      "communityCreated": "New community created"
     },
     "accounts": {
       "noAuthMatches": "No auth accounts match. Clear the filters to see every account.",
@@ -12665,7 +13425,8 @@
       "deleteDetailsSessions": "Active sessions",
       "accountDeleted": "Account deleted",
       "notLinkedHistory": "Not linked. Nothing in the tournament history belongs to this login yet.",
-      "loadError": "Could not load this account. It may have been deleted."
+      "loadError": "Could not load this account. It may have been deleted.",
+      "deleteError": "Could not delete the account"
     },
     "permissions": {
       "everything": "Everything, including permissions added later. Grant it only where you would grant your own account.",
@@ -12695,7 +13456,8 @@
       "roleNotConfigured": "That workspace role is not configured yet",
       "pickUser": "Pick the user you want to add first.",
       "deleteTitle": "Delete workspace",
-      "unverifiedDomain": "{domain} (unverified)"
+      "unverifiedDomain": "{domain} (unverified)",
+      "deleteError": "Could not delete the workspace"
     },
     "access": {
       "title": "Access",
@@ -12721,7 +13483,10 @@
       "refereeRole": "Referee",
       "hostRole": "Host",
       "casterRole": "Caster",
-      "playerRole": "Player"
+      "playerRole": "Player",
+      "rolesError": "Could not change the roles of {member}",
+      "removeError": "Could not remove the member",
+      "fillMissingError": "Could not fill in the missing roles"
     },
     "owner": {
       "cleared": "Owner cleared",
@@ -12837,7 +13602,6 @@
       "importNotPortable": "“{name}” is not an achievement export. Import a file produced by Export JSON on this page.",
       "importUnsupportedVersion": "“{name}” uses export format {version}, which is no longer supported. Only format 2 can be imported: export the rules again from a current version. Nothing was imported.",
       "importLegacyHero": "“{name}” still uses the retired hero_id (rule “{slug}”). Only files with discipline and entity_id can be imported. Nothing was imported.",
-      "importFailed": "The import failed. Nothing was imported.",
       "import": "Import…"
     },
     "detail": {
@@ -13139,6 +13903,17 @@
       "missingUser": "a user",
       "missingReason": "a reason",
       "title": "Manual override: {name}"
+    },
+    "errors": {
+      "delete": "Could not delete the achievement",
+      "enable": "Could not enable the achievement",
+      "disable": "Could not disable the achievement",
+      "seed": "Could not add the default achievements",
+      "reset": "Could not reset the achievements",
+      "evaluate": "Could not start the evaluation",
+      "test": "Could not do the dry run",
+      "export": "Could not export the achievements",
+      "removeOverride": "Could not remove the override"
     }
   },
   "adminSettings": {
@@ -13263,9 +14038,6 @@
         "systemReset": "System status reset"
       },
       "errors": {
-        "create": "Could not create the status",
-        "save": "Could not save the status",
-        "systemSave": "Could not save the system status override",
         "delete": "Could not delete the status",
         "reset": "Could not reset the system status"
       },
@@ -13293,10 +14065,6 @@
         "title": "No workspace selected",
         "description": "Pick a workspace in the sidebar to manage its registration and balancer statuses."
       },
-      "loadError": {
-        "title": "Could not load the status catalog"
-      },
-      "tryAgain": "Try again",
       "search": "Search statuses",
       "empty": "No statuses match this scope.",
       "add": "Add status",
@@ -13348,9 +14116,7 @@
         "create": "Create draft"
       },
       "errors": {
-        "start": "Import could not start",
-        "startDescription": "Nothing was copied into this workspace. {reason} Re-check the workspace, grid and version, then try again.",
-        "requestFailed": "The import request failed."
+        "start": "Import could not start"
       },
       "noWorkspace": {
         "title": "No workspace selected",
@@ -13384,8 +14150,7 @@
       "copyOwMapping": "Copy the ladder rank links",
       "chooseToPreview": "Choose a grid and a version to see what the import would bring in.",
       "previewUnavailable": {
-        "title": "Preview unavailable",
-        "description": "The source could not be inspected, so the import is not offered."
+        "title": "Preview unavailable"
       },
       "retry": "Retry",
       "preview": "Preview",
@@ -13435,8 +14200,6 @@
       "sourceMissing": "No mapping into v{version} yet, so players from these tournaments cannot be translated into the current divisions.",
       "sourceIncomplete": "{count} of its divisions have no target in v{version} yet.",
       "sourceAction": "Create a draft, resolve its Mappings view, then publish and activate it.",
-      "failureDescription": "Nothing changed. {reason} Retry, or reload the page if it keeps failing.",
-      "operationFailed": "The division grid operation failed.",
       "ladderBarLabel": "{divisions, plural, one {# division} other {# divisions}} over {ranks, plural, one {# ladder rank} other {# ladder ranks}}",
       "activateVersion": "Activate v{version}",
       "openEditor": "Open editor",
@@ -13603,16 +14366,13 @@
         "jsonImport": "JSON import failed",
         "jsonExport": "JSON export failed",
         "invalidJson": "Invalid division grid JSON",
-        "invalidJsonDescription": "Nothing was imported. {reason} Export a grid from another workspace and import that file unchanged.",
-        "invalidJsonReason": "The file is not valid JSON.",
-        "draftSave": "Draft could not be saved",
+        "invalidJsonDescription": "Nothing was imported: the file is not valid JSON. Export a grid from another workspace and import that file unchanged.",
         "publish": "Version could not be published",
         "discard": "Draft could not be discarded",
         "crestUpload": "Crest could not be uploaded",
         "crestRequired": "Every division needs a crest",
         "crestRequiredDescription": "Upload a crest for: {names}.",
         "activateWrongGame": "That version belongs to another game's grid; defaults are set per game.",
-        "noStandardLadder": "This game has no native ladder to load.",
         "gridArchive": "Archive state could not be changed",
         "gridDelete": "Grid could not be deleted"
       },
@@ -13779,7 +14539,8 @@
           "creating": "Creating…",
           "image": "{kind} image",
           "deleteTitle": "Delete {kind}",
-          "deleteDescription": "“{name}” will be permanently removed from the catalog. This cannot be undone."
+          "deleteDescription": "“{name}” will be permanently removed from the catalog. This cannot be undone.",
+          "deleteError": "Could not delete the entry"
         },
         "character": {
           "selectClass": "Select class",
@@ -13790,7 +14551,6 @@
         "unavailableTitle": "{game} has no {kind} catalog",
         "unavailable": "{game} does not use this kind of content, so there is nothing to list or create here.",
         "inactive": "Inactive",
-        "targetsError": "Could not load the entries to attach the name to.",
         "origin": "{game} · {kind}",
         "sync": {
           "title": "{game} catalog sync",
@@ -13830,8 +14590,6 @@
         "Support": "Support",
         "Tank": "Tank"
       },
-      "formError": "Check the {entity} details and try again.",
-      "linkEntity": "link",
       "filters": {
         "modePool": "Mode pool",
         "type": "Type",
@@ -13921,9 +14679,7 @@
           "reserved": "This address is reserved by the platform. Pick a different one.",
           "length": "The address is at most {max} characters.",
           "taken": "This address is already taken by another community. Pick a different one."
-        },
-        "limit": "You already own a workspace. One per account: message the platform team if you need another.",
-        "createError": "Could not create the workspace."
+        }
       },
       "profile": {
         "tagline": "Tagline",
@@ -13946,10 +14702,6 @@
         "setupTitle": "Still to set up",
         "nextTitle": "Where to start",
         "next": {
-          "tournament": {
-            "title": "Create a tournament",
-            "description": "Dates, format and registration: the wizard walks you through them."
-          },
           "members": {
             "title": "Bring in your team",
             "description": "Add the admins and referees who will run tournaments."
@@ -13972,7 +14724,9 @@
         "done": "Done",
         "todo": "Not yet",
         "setUp": "Set up",
+        "create": "Create",
         "items": {
+          "tournament": "First tournament",
           "icon": "Icon",
           "profile": "Description and tagline",
           "links": "Community links",
@@ -13983,6 +14737,7 @@
           "verification": "Platform verification"
         },
         "hints": {
+          "tournament": "A new tournament stays hidden until you publish it, so you can start right away.",
           "icon": "Shown next to the name everywhere the workspace is listed.",
           "profile": "The first thing a visitor reads on the community page.",
           "links": "Discord, Twitch and Boosty links on the community page and in its footer.",
@@ -14149,7 +14904,6 @@
       },
       "domain": {
         "saved": "Custom domain saved. Add the DNS records below, then verify.",
-        "saveError": "Could not save the custom domain",
         "verified": "Custom domain verified",
         "pendingWarning": "Verification record not found yet. DNS changes take time to propagate.",
         "removed": "Custom domain removed",
@@ -14192,7 +14946,8 @@
         "dnsHost": "Host",
         "dnsValue": "Value",
         "copyHost": "Copy {type} host",
-        "copyValue": "Copy {type} value"
+        "copyValue": "Copy {type} value",
+        "verifyError": "Could not verify the domain"
       },
       "discord": {
         "owner": "Owner",
@@ -14213,10 +14968,6 @@
         "addBot": "Add bot to server",
         "russian": "Russian",
         "english": "English",
-        "saveAnnouncementError": "Could not save the announcement settings",
-        "bindForbidden": "Discord says you no longer administer that server. Ask its owner for Manage Server (or ownership), then try again.",
-        "bindRelinkRequired": "Your Discord link needs refreshing before we can check which servers you manage. Re-link Discord in your account settings, then try again.",
-        "bindClaimed": "Another workspace has already claimed that server. A Discord server belongs to one workspace, so ask the platform admins to release it first.",
         "bindUnreachable": "Discord could not be reached, so nothing was linked. Try again in a moment.",
         "announcementUnlinked": "This workspace no longer has a linked Discord server, so there is no channel to post in. Reload the page and link one.",
         "announcementUnreachable": "Discord could not be reached, so the channel could not be checked. Nothing was saved; try again in a moment.",
@@ -14243,7 +14994,6 @@
         "generalVoices": "General voices",
         "generalVoicesHint": "Players wait in these. Every other voice in the category is a team voice.",
         "linkedSuccess": "Discord server linked",
-        "linkError": "Could not link that Discord server",
         "unlinkedSuccess": "Discord server unlinked",
         "unlinkError": "Could not unlink that Discord server",
         "linkServer": "Link this server",
@@ -14335,16 +15085,15 @@
       "deleteConfirm": "Delete identity",
       "created": "Player identity created",
       "deleted": "Player identity deleted",
-      "linkFailed": "Player “{name}” created, but linking to the auth account failed: {detail}. Link it from Access accounts.",
-      "unknownError": "unknown error",
+      "linkFailed": "Player “{name}” is created, but not linked to the account",
       "creating": "Creating player identity…",
-      "createError": "Check the player name and try again. ({detail})",
       "deleteDescription": "“{name}” and everything linked to it will be permanently removed. This cannot be undone.",
       "thisIdentity": "This identity",
-      "name": "Name"
+      "name": "Name",
+      "linkFailedHint": "Link them in Access → Accounts.",
+      "deleteError": "Could not delete the player identity"
     },
     "person": {
-      "error": "Player identity #{id} does not exist.",
       "noPermission": "You do not have permission to read player identities in this workspace.",
       "notFound": "No such player identity",
       "notFoundDescription": "Nothing in this workspace is player #{id}.",
@@ -14406,7 +15155,12 @@
       "userId": "User #{id}",
       "captainOffRoster": "{name} (off roster)",
       "avgSrMeta": "Avg SR {value}",
-      "totalSrMeta": "Total SR {value}"
+      "totalSrMeta": "Total SR {value}",
+      "deleteError": "Could not delete the team",
+      "renameError": "Could not rename the team",
+      "captainError": "Could not change the captain",
+      "imageError": "Could not update the team image",
+      "imageRemoveError": "Could not remove the team image"
     },
     "profile": {
       "avatarUpdateError": "Could not update the avatar",
@@ -14431,7 +15185,6 @@
       "edit": "Edit",
       "delete": "Delete",
       "add": "Add",
-      "addError": "Could not add the account.",
       "handle": "{provider} handle",
       "provider": "Service",
       "visibility": "{account}: {scope}",
@@ -14440,7 +15193,11 @@
       "removeTitle": "Remove {username}?",
       "removeDescription": "This will remove the {provider} identity \"{username}\" from this player.",
       "deleting": "Deleting…",
-      "deleteAction": "Delete"
+      "deleteAction": "Delete",
+      "visibilityFailed": "Could not change where {username} is shown",
+      "updateFailed": "Could not change {username}",
+      "deleteFailed": "Could not delete {username}",
+      "primaryFailed": "Could not make {username} the primary account"
     },
     "teamCombobox": {
       "empty": "No teams match that search. Try a shorter name or the numeric id.",
@@ -14465,7 +15222,9 @@
       "unlink": "Unlink",
       "unlinkTitle": "Unlink the account from this player?",
       "unlinkDescription": "@{username} will no longer sign in as this player. The account keeps its roles and notifications, and you can link it again here.",
-      "unlinked": "Account unlinked"
+      "unlinked": "Account unlinked",
+      "linkError": "Could not link the account",
+      "unlinkError": "Could not unlink the account"
     },
     "achievements": {
       "title": "Earned achievements",
@@ -14504,7 +15263,6 @@
       "substitute": "Substitute",
       "edit": "Edit participation",
       "remove": "Remove participation",
-      "loadError": "Could not load participations",
       "search": "Search tournaments and teams…",
       "empty": "This person has not played a tournament in this workspace yet.",
       "add": "Add participation",
@@ -14516,10 +15274,11 @@
       "addDescription": "Add this person to a team in one tournament.",
       "updating": "Updating…",
       "adding": "Adding…",
-      "removeDescription": "Removing the participation in {tournament} deletes the roster row along with its match statistics. This cannot be undone."
+      "removeDescription": "Removing the participation in {tournament} deletes the roster row along with its match statistics. This cannot be undone.",
+      "removeError": "Could not remove the participation"
     },
     "rank": {
-      "queueError": "Could not queue the rank fetch. Try again.",
+      "queueError": "Could not queue the rank fetch",
       "queued": "Queued {count, plural, one {# rank fetch} other {# rank fetches}}",
       "current": "Current ranks",
       "matrixLabel": "Current ranks by layer and role",
@@ -14555,7 +15314,7 @@
     "subscription": {
       "history": "Check history",
       "emptyHistory": "No checks recorded for this player yet.",
-      "recheckError": "Could not re-check the subscription. Try again.",
+      "recheckError": "Could not re-check the subscription",
       "entitlements": "Current entitlements",
       "recheck": "Check",
       "recheckAll": "Check all",
@@ -14638,7 +15397,10 @@
       "rosterCount": "{starters, plural, one {# starter} other {# starters}} · {substitutes, plural, one {# substitute} other {# substitutes}}",
       "cascadeMatchStats": "Match statistics for this player",
       "cascadeSubstitutes": "Substitutes linked to this slot",
-      "userId": "User #{id}"
+      "userId": "User #{id}",
+      "saveError": "Could not save the changes to {name}",
+      "addError": "Could not add the player",
+      "removeError": "Could not remove the player"
     },
     "mergeAuth": {
       "title": "Sign-in accounts and ownership",
@@ -14725,12 +15487,11 @@
       "ackDeletion": "Separately acknowledge deletion of {username} (#{id}).",
       "ackPermissions": "Separately acknowledge the reviewed sign-in access, role, explicit-deny, and resource ownership changes.",
       "ackSourceDeletion": "Tick the confirmation box to acknowledge that the source profile is deleted.",
-      "failedWithMessage": "The merge did not run: {message}",
+      "failedWithMessage": "Could not merge the profiles. {message}",
       "cancel": "Cancel",
       "merging": "Merging…",
       "mergeAndDelete": "Merge and delete source",
       "none": "None",
-      "previewBuildFailed": "The preview could not be built.",
       "previewMismatchSelected": "The preview does not match the selected profiles. Run Preview merge again.",
       "previewMismatchSubmitted": "The preview does not match the submitted account choices. Run Preview merge again.",
       "resolveAuthIssues": "Resolve the auth issues below before merging.",
@@ -14847,7 +15608,12 @@
         "disputed": "Disputed"
       },
       "teamsCount": "{count}/{total} teams",
-      "createNeeds": "No encounters yet. Add a stage and at least two teams to create one."
+      "createNeeds": "No encounters yet. Add a stage and at least two teams to create one.",
+      "captainReportsError": "Could not load the captain reports",
+      "parsedMapsUncounted": "Parsed maps",
+      "parsedMapsError": "Could not load the parsed maps",
+      "deleteError": "Could not delete the encounter",
+      "syncError": "Could not sync with Challonge"
     },
     "form": {
       "name": "Encounter name",
@@ -14967,7 +15733,8 @@
       "events": "Events",
       "provenanceText": "No raw log linked.",
       "parsedVolume": "Parsed volume",
-      "noStats": "No player statistics were written for this map."
+      "noStats": "No player statistics were written for this map.",
+      "detailError": "Could not load the map’s details"
     },
     "pregame": {
       "noRooms": "No pre-game rooms",
@@ -15000,6 +15767,7 @@
         "resultDisputed": "Result disputed",
         "waitingChoice": "Waiting on a choice",
         "turnOverdue": "Turn overdue",
+        "mapsMissing": "No maps",
         "lateNotReady": "Late, not ready"
       },
       "openRoom": "Open room",
@@ -15593,8 +16361,6 @@
       "showing": "Showing {shown} of {total}",
       "loadMore": "Load more",
       "accessHidden": "You do not have access to the audit log for this workspace, so this {entity}’s history is hidden rather than empty. Ask an owner for the audit read permission.",
-      "loadFailedWithReason": "The change history could not be loaded: {reason}",
-      "loadFailedWithPeriod": "The change history could not be loaded.",
       "changeHistory": "Change history",
       "searchAndFilter": "Search and filter this {noun} in the audit log",
       "record": "Record",
@@ -15612,7 +16378,8 @@
         "set": "set to",
         "was": "was",
         "now": "now"
-      }
+      },
+      "loadFailed": "Could not load the change history"
     },
     "auditTrail": {
       "forTarget": " for {target}"
@@ -15626,7 +16393,6 @@
   "sheetsFeed": {
     "notifications": {
       "feedSaved": "Google Sheets feed saved",
-      "mappingInvalid": "Mapping is invalid",
       "syncComplete": "Google Sheets sync complete",
       "syncSummary": "{created} created, {updated} updated, {withdrawn} withdrawn, {skipped} skipped",
       "autoSuggestApplied": "Auto-suggest applied",
@@ -15635,10 +16401,11 @@
     "errors": {
       "selectTournament": "Select a tournament",
       "selectTournamentDescription": "Choose a tournament in the sidebar before configuring the Google Sheets feed.",
-      "reload": "Reload and try again.",
       "loadFailed": "Failed to load the Google Sheets feed",
       "sheetUrlRequired": "A sheet URL is required.",
-      "mappingSaveFailed": "Mapping could not be saved"
+      "syncFailed": "Could not sync the sheet",
+      "suggestFailed": "Could not suggest a mapping",
+      "previewFailed": "Could not load the preview"
     },
     "loading": {
       "mapping": "Loading mapping…"
@@ -15780,6 +16547,18 @@
       "total": "Total",
       "rowErrors": "{count, plural, one {# row error} other {# row errors}}",
       "rowPrefix": "Row {index}"
+    },
+    "issues": {
+      "unknown_target": "This field is no longer available",
+      "invalid_target": "This field is set up incorrectly",
+      "invalid_mode": "This mapping mode is not supported",
+      "unknown_parser": "This format is not supported",
+      "invalid_parser_for_target": "This format does not suit this field",
+      "missing_columns": "Choose at least one column",
+      "too_many_columns": "This field takes one column",
+      "unknown_column": "The sheet has no column “{column}”",
+      "missing_constant_value": "Enter the value",
+      "unknown_subrole": "The workspace has no such sub-role"
     }
   },
   "bracketEditor": {
@@ -15819,6 +16598,7 @@
       "adminNotes": "Admin Notes",
       "adminNotesPlaceholder": "Internal notes for admins only",
       "registrationStatus": "Registration Status",
+      "statusReason": "Reason, the player will see it",
       "balancerStatus": "Balancer Status",
       "select": "Select {label}",
       "system": "System",
@@ -15827,7 +16607,8 @@
       "cancel": "Cancel",
       "save": "Save",
       "create": "Create",
-      "next": "Next"
+      "next": "Next",
+      "saveFailed": "Could not save the registration"
     },
     "status": {
       "pending": "Pending",
@@ -16013,14 +16794,14 @@
         "range": "{first}–{last} of {total}",
         "refreshFailed": "Couldn’t refresh — showing the last loaded page.",
         "loadFailed": "Unable to load workspace players",
-        "loadFailedHint": "Check your connection and try again.",
         "noMatch": "No players match “{query}”",
         "noMatchHint": "Try a different name or handle.",
         "clearSearch": "Clear search",
         "empty": "No workspace players yet",
         "emptyHintEditor": "Add a player handle above to start the roster this workspace balances from.",
         "emptyHintViewer": "Players added to this workspace will appear here.",
-        "listLabel": "Workspace players"
+        "listLabel": "Workspace players",
+        "rankFailed": "Could not save the rank"
       },
       "sheet": {
         "eyebrow": "Player ranks",
@@ -16088,7 +16869,6 @@
         "running": "Balancing teams…",
         "completed": "Balance completed",
         "failed": "Balance failed",
-        "resultFetchFailed": "Failed to fetch balance result",
         "realtimeUnavailable": "Realtime updates unavailable",
         "realtimeForbidden": "You don't have access to live balancer updates for this tournament."
       },
@@ -16123,7 +16903,6 @@
         "noPlayers": "No players available to balance",
         "rolesLoading": "The game's roles are still loading; try the import again in a moment",
         "exportFailed": "Failed to export teams to the tournament",
-        "importFailed": "Failed to read the balance JSON",
         "poolLoadFailed": "Failed to load the player pool",
         "ratedDimensionUnknown": "The game's rated role dimension is not known yet"
       },
@@ -16248,7 +17027,6 @@
         "fullCopied": "Full image copied",
         "generating": "Generating images…",
         "failed": "Could not generate balance images.",
-        "failedToast": "Image export failed",
         "copyUnavailable": "Clipboard image copy unavailable",
         "image": "Image {index}",
         "imageCopied": "Image {index} copied",
@@ -16289,6 +17067,18 @@
         "missing": "Ready but not in the balance ({count}): {names}",
         "outside": "In the balance but not in the pool ({count}): {names}",
         "hint": "Run the balance again before exporting."
+      },
+      "failed": {
+        "player": "Could not save the player",
+        "include": "Could not move the player into the pool",
+        "exclude": "Could not remove the player from the pool",
+        "status": "Could not change the balancer status",
+        "bulkInclude": "Could not move the players into the pool",
+        "bulkExclude": "Could not remove the players from the pool",
+        "bulkStatus": "Could not change the balancer statuses",
+        "saveBalance": "Could not save the balance",
+        "settings": "Could not save the balancer settings",
+        "exportPlayers": "Could not export the players"
       }
     },
     "playerEdit": {
@@ -16768,7 +17558,7 @@
         "failedHint": "Check your connection and try again."
       },
       "errors": {
-        "failed": "That did not work. Try again",
+        "failed": "Could not change the broadcast",
         "cast_no_tournament": "Choose a tournament first.",
         "cast_match_not_ready": "Both teams of this match are not known yet. Choose another one.",
         "cast_match_changed": "The broadcast has changed. Check what is on air now and press again if you still need to.",

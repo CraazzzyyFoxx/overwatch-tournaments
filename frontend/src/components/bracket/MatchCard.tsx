@@ -353,11 +353,12 @@ export const MatchCard = memo(function MatchCard({
 
         <div data-part="footer" className={cn(CARD_FOOTER, "shrink-0")} style={{ height: footerHeight }}>
           {/* Look (view, rosters, pre-game) then act (edit, report), one hairline
-              between; the series format keeps the right edge. */}
-          <div className="flex shrink-0 items-center gap-0.5">
+              between; the series format keeps the right edge. The gap sets the
+              20px icons 24px apart, so their targets touch and never overlap. */}
+          <div className="flex shrink-0 items-center gap-1">
             {links}
             {links && actions && (
-              <Separator orientation="vertical" className="mx-0.5 h-3 bg-[color:var(--aqt-border-2)]" />
+              <Separator orientation="vertical" className="h-3 bg-[color:var(--aqt-border-2)]" />
             )}
             {actions}
           </div>

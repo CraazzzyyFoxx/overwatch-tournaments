@@ -1,14 +1,15 @@
 // @vitest-environment happy-dom
 //
 // The sponsor dialog saves with two requests: the fields, then the logo to the id the first one returned.
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TooltipProvider } from "@craazzzyyfoxx/admin-kit/ui/tooltip";
 import en from "@/i18n/messages/en.json";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import type { TournamentSponsor } from "@/types/tournament.types";
 import { TournamentSponsorsTable } from "./TournamentSponsorsTable";
 
@@ -24,8 +25,8 @@ const api = vi.hoisted(() => ({
   deleteSponsorLogo: vi.fn()
 }));
 vi.mock("@/services/admin.service", () => ({ default: api }));
-vi.mock("@/lib/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn(), dismissFailures: vi.fn() }
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/tournaments/64/settings/prizes",
@@ -66,7 +67,7 @@ async function render(sponsors: TournamentSponsor[]) {
   root = createRoot(container);
   await act(async () => {
     root.render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={new QueryClient({ mutationCache: new MutationCache(mutationFailures) })}>
         <TooltipProvider>
           <TournamentSponsorsTable tournamentId={64} sponsors={sponsors} disabled={false} />
         </TooltipProvider>
@@ -157,7 +158,10 @@ describe("TournamentSponsorsTable dialog", () => {
 
     expect(api.createSponsor).toHaveBeenCalledTimes(1);
     expect(dialog()).toBeNull();
-    expect(notify.apiError).toHaveBeenCalledWith(expect.any(Error), { title: TEXT.logoError });
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
+      expect.any(Error),
+      expect.objectContaining({ title: TEXT.logoError })
+    );
   });
 
   it("deletes a stored logo only when it was removed in the dialog", async () => {

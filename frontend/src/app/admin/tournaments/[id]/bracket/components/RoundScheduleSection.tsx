@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
@@ -10,7 +10,8 @@ import {
   AdminDetailTableShell,
   adminDetailTableStyles as styles
 } from "@/components/admin/AdminDetailTable";
-import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { EmptyNote, LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { SettingGroup } from "@/components/kit/SettingRow";
 import { DateTimePicker } from "@/components/ui/date-picker";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -23,8 +24,9 @@ import {
   TableRow
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
+import { settleAll } from "@/lib/settle-all";
 import { stageBestOfRoundSections } from "@/lib/tournament/best-of";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { utcToZonedInput, zonedInputToUtc } from "@/lib/workspace/timezone";
 import adminService from "@/services/admin.service";
@@ -162,6 +164,7 @@ export function useRoundSchedule({
   onChanged
 }: Readonly<RoundScheduleOptions>) {
   const t = useTranslations("adminBracket.roundSchedule");
+  const describeError = useDescribeError();
   const formatRound = useBracketRoundLabel();
   // An individual Swiss pairs its next round by itself when the last one closes, so its rounds appear on their own.
   const encountersQuery = useHubEncountersQuery(
@@ -178,7 +181,6 @@ export function useRoundSchedule({
     queryFn: () => ffaService.getStage(stage.tournament_id, stage.id),
     enabled: isFfa
   });
-  const queryClient = useQueryClient();
 
   // The viewer's own wall clock: the picker's value carries no zone, and the
   // organizer schedules by the time they read on their own clock.
@@ -289,6 +291,8 @@ export function useRoundSchedule({
   const moved = writes.filter((write) => write.moved && (isFfa || changedRounds.has(write.roundNumber)));
 
   const saveMutation = useMutation({
+    // The stage editor's `SaveBar` says it.
+    meta: { suppressErrorToast: true },
     mutationFn: async (overwriteMoved: boolean): Promise<number> => {
       if (!isFfa) {
         await adminService.updateStage(stage.id, {
@@ -300,7 +304,7 @@ export function useRoundSchedule({
         return planned.length;
       }
       const batch = overwriteMoved ? writes : writes.filter((write) => !write.moved);
-      await Promise.all(
+      await settleAll(
         batch.map((write) =>
           adminService.updateEncounter(write.encounterId, { scheduled_at: write.iso })
         )
@@ -309,42 +313,42 @@ export function useRoundSchedule({
     },
     onSuccess: (count) => {
       setDrafts({});
-      if (count === 0) return;
-      notify.success(isFfa ? t("applied", { count }) : t("roundsSaved", { count }));
-      // Refreshes the hub's encounters query along with the public bracket and
-      // matches views — those times are what they now render.
-      onChanged();
-      // The lobby reads sit outside that workspace bundle, so the FFA panel and
-      // the lobby page would keep printing the old kickoff without this.
-      if (isFfa) {
-        void queryClient.invalidateQueries({
-          queryKey: tournamentQueryKeys.ffaAll(stage.tournament_id)
-        });
-      }
+      if (count > 0) notify.success(isFfa ? t("applied", { count }) : t("roundsSaved", { count }));
     },
-    onError: (error) => notify.apiError(error, { title: t("applyError") })
+    // After a failure too: some of the lobbies may have moved.
+    onSettled: (count) => {
+      if (count === 0) return;
+      // Refreshes the hub's encounters and lobbies along with the public bracket
+      // and matches views — those times are what they now render.
+      onChanged();
+    }
   });
 
   // Whichever read actually feeds this stage. The other one is disabled, and a
   // disabled query reports `isPending` forever.
-  const source = isFfa
-    ? { isPending: lobbiesQuery.isPending, isError: lobbiesQuery.isError }
-    : { isPending: encountersQuery.isPending, isError: encountersQuery.isError };
+  const source = isFfa ? lobbiesQuery : encountersQuery;
 
   return {
     isFfa,
     source,
     rows,
     valueOf: (row: RoundRow) => drafts[row.round] ?? utcToZonedInput(row.baseIso, timeZone),
-    setDraft: (round: number, value: string) =>
-      setDrafts((current) => ({ ...current, [round]: value })),
-    discard: () => setDrafts({}),
+    setDraft: (round: number, value: string) => {
+      if (saveMutation.isError) saveMutation.reset();
+      setDrafts((current) => ({ ...current, [round]: value }));
+    },
+    discard: () => {
+      if (saveMutation.isError) saveMutation.reset();
+      setDrafts({});
+    },
     dirty: isFfa ? writes.length > 0 : planned.length > 0,
     /** The individually moved matches a save would overwrite, for the question before it. */
     moved,
     /** `overwriteMoved: false` keeps the moved matches and still schedules the rest. */
     save: (overwriteMoved: boolean) => saveMutation.mutateAsync(overwriteMoved),
-    saving: saveMutation.isPending
+    saving: saveMutation.isPending,
+    /** Why the last save failed, for the save bar; cleared by the next edit. */
+    error: saveMutation.error ? describeError(saveMutation.error).message : null
   };
 }
 
@@ -366,9 +370,7 @@ export function RoundScheduleSection({ schedule }: Readonly<{ schedule: RoundSch
       {source.isPending ? (
         <Skeleton className="h-40 w-full rounded-lg" />
       ) : source.isError ? (
-        <EmptyNote tone="danger" title={t("errorTitle")} icon={CalendarClock}>
-          {t("errorBody")}
-        </EmptyNote>
+        <LoadErrorNote title={t("errorTitle")} error={source.error} onRetry={() => void source.refetch()} />
       ) : rows.length === 0 ? (
         // Only an FFA stage: a stage lists every round of its format, generated or not.
         <EmptyNote title={t("emptyTitleLobbies")} icon={CalendarClock}>

@@ -9,7 +9,7 @@ import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
-from shared.core.errors import BaseAPIException
+from shared.core.errors import BaseAPIException, Refusal
 from shared.messaging.config import ACHIEVEMENT_EVALUATE_QUEUE, PROCESS_TOURNAMENT_LOGS_QUEUE, ingest_queue
 from shared.messaging.outbox import enqueue_outbox_event
 from shared.repository.encounter import EncounterGameRepository
@@ -44,20 +44,31 @@ async def claim_timestamp(session: AsyncSession, previous: datetime | None) -> d
 async def reparse_observation(session: AsyncSession, job: models.IngestJob) -> models.StatsMatch | None:
     """Refuse uncertain provenance before retry or any observation replacement."""
     if not job.raw_available:
-        raise BaseAPIException(status_code=409, detail=f"stats_raw_unavailable:{job.raw_status}")
+        raise BaseAPIException(
+            status_code=409, detail=Refusal("stats_raw_unavailable", f"stats_raw_unavailable:{job.raw_status}")
+        )
     linked = list(
         await session.scalars(sa.select(models.StatsMatch).where(models.StatsMatch.ingest_job_id == job.id).limit(2))
     )
     if len(linked) > 1:
-        raise BaseAPIException(status_code=409, detail="stats_reparse_shared_observations")
+        raise BaseAPIException(
+            status_code=409, detail=Refusal("stats_reparse_shared_observations", "stats_reparse_shared_observations")
+        )
     observation = linked[0] if linked else None
     if observation is not None:
         if observation.encounter_game_id is None:
-            raise BaseAPIException(status_code=409, detail="stats_reparse_unbound_observation")
+            raise BaseAPIException(
+                status_code=409,
+                detail=Refusal("stats_reparse_unbound_observation", "stats_reparse_unbound_observation"),
+            )
         if observation.workspace_id != job.workspace_id or observation.discipline != job.discipline:
-            raise BaseAPIException(status_code=409, detail="stats_reparse_owner_conflict")
+            raise BaseAPIException(
+                status_code=409, detail=Refusal("stats_reparse_owner_conflict", "stats_reparse_owner_conflict")
+            )
     elif job.source_kind == "historical_reference":
-        raise BaseAPIException(status_code=409, detail="stats_reparse_unbound_observation")
+        raise BaseAPIException(
+            status_code=409, detail=Refusal("stats_reparse_unbound_observation", "stats_reparse_unbound_observation")
+        )
     return observation
 
 
@@ -242,7 +253,9 @@ class LogRecordsService:
                 .with_for_update(read=True)
             )
             if parent is None:
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
             if (
                 encounter_game_id is not None
                 and await session.scalar(
@@ -256,15 +269,20 @@ class LogRecordsService:
                 )
                 is None
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
         job = await self._repo.get_for_update(session, job_id, workspace_id=workspace_id)
         if job is None:
             raise BaseAPIException(status_code=404, detail="Ingest job not found")
         if job.status == models.IngestJobStatus.PROCESSING:
-            raise BaseAPIException(status_code=409, detail="Ingest job is already processing")
+            raise BaseAPIException(status_code=409, detail=Refusal("ingest_busy", "Ingest job is already processing"))
         if job.status == models.IngestJobStatus.DONE:
             # Observations are replaced only by an explicit reparse that names the revision the operator saw.
-            raise BaseAPIException(status_code=409, detail="reparse_required: a done log needs an explicit reparse")
+            raise BaseAPIException(
+                status_code=409,
+                detail=Refusal("reparse_required", "reparse_required: a done log needs an explicit reparse"),
+            )
         linked = await reparse_observation(session, job)
         next_encounter = encounter_id if encounter_id is not None else job.hint_encounter_id
         next_game = (
@@ -281,11 +299,15 @@ class LogRecordsService:
                 or game.state.value == "cancelled"
                 or (next_encounter is not None and game.encounter_id != next_encounter)
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
             next_encounter = game.encounter_id
         if (next_encounter, next_game) != (job.hint_encounter_id, job.hint_encounter_game_id):
             if linked is not None:
-                raise BaseAPIException(status_code=409, detail="A linked log cannot be re-attached")
+                raise BaseAPIException(
+                    status_code=409, detail=Refusal("already_bound", "A linked log cannot be re-attached")
+                )
             # Owner-explicit read: a mix job (NULL tournament) re-attaches to a mix encounter, which the
             # tournament-only ``get`` would hide; the owner comparison below keeps the two worlds apart.
             encounter = await EncounterRepository().get_any_owner(session, next_encounter)
@@ -295,7 +317,9 @@ class LogRecordsService:
                 or encounter.workspace_id != job.workspace_id
                 or encounter.discipline != job.discipline
             ):
-                raise BaseAPIException(status_code=422, detail="stats_upload_hint_conflict")
+                raise BaseAPIException(
+                    status_code=422, detail=Refusal("stats_upload_hint_conflict", "stats_upload_hint_conflict")
+                )
             await self.set_hints(session, job, encounter_id=next_encounter, encounter_game_id=next_game)
         await self.transition(session, job, models.IngestJobStatus.PENDING, reset_attempts=True)
         await session.commit()

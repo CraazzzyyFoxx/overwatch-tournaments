@@ -106,7 +106,7 @@ export default function CareerTab({ userId, scope, metadata }: Readonly<SlotProp
     return (
       <PageStateCard
         state="error"
-        description={t("loadError")}
+        error={career.error}
         onAction={() => void career.refetch()}
         className="aqt-player"
       />

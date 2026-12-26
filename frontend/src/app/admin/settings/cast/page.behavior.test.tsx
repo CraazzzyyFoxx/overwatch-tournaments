@@ -15,7 +15,7 @@ const service = vi.hoisted(() => ({
 const toast = vi.hoisted(() => ({ error: vi.fn(), apiError: vi.fn(), success: vi.fn() }));
 
 vi.mock("@/services/cast.service", () => ({ default: service }));
-vi.mock("@/lib/notify", () => ({ notify: toast }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: toast }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => "/admin/settings/cast",
@@ -109,7 +109,7 @@ describe("the styles page", () => {
     await mount(<CastStylesPage />);
     await press("Delete file Moon.woff2");
     await press("Delete");
-    expect(toast.error.mock.lastCall![1].description).toContain("Winter, Cup: final");
+    expect(toast.apiError.mock.lastCall![1].description).toContain("Winter, Cup: final");
     expect(control("Delete file Moon.woff2")).toBeTruthy();
   });
 

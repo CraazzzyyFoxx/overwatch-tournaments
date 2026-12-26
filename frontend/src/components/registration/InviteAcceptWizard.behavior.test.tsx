@@ -15,7 +15,7 @@ import InviteAcceptWizard from "./InviteAcceptWizard";
 
 // `vi.mock` factories are hoisted above the static imports, so the fixture can only be loaded inside one.
 vi.mock("@/services/discipline.service", async () => (await import("@/test/discipline-metadata")).disciplineServiceMock);
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 // Signed out: the wizard asks the server nothing but the game's metadata.
 vi.mock("@/hooks/useAuthProfile", () => ({ useAuthProfile: () => ({ status: "unauthenticated", user: null }) }));
 vi.mock("@/services/registration-team.service", () => ({ default: {} }));

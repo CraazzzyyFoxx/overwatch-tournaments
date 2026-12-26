@@ -9,7 +9,7 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card, CardContent } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Tournament } from "@/types/tournament.types";
 import { SettingsSectionPage } from "../SettingsSection";
@@ -35,13 +35,13 @@ function DeleteTournament({
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError") },
     mutationFn: () => adminService.deleteTournament(tournamentId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.list() });
       notify.success(t("deleted"));
       router.push("/admin/tournaments");
-    },
-    onError: (error) => notify.apiError(error, { title: t("deleteError") })
+    }
   });
 
   return (
