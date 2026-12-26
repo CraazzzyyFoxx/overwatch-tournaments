@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useMutation, useQueries, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
@@ -50,15 +50,12 @@ function invalidateRegistrationTeams(
 export interface RegistrationTeamActions {
   teams: RegistrationTeam[];
   unassignedPlayers: number;
-  isError: boolean;
   isFetching: boolean;
   error: unknown;
   refetch: () => void;
-  /** The last refusal, in the organizer's language: a toast expires before it
-   *  has been read, and the server's English `msg` must never reach them. */
+  /** The last refusal of the open dialog, in the organizer's language. */
   actionError: string | null;
   setActionError: (message: string | null) => void;
-  reportError: (error: unknown) => void;
   /** The last export's report (added, replaced, skipped with reasons): kept on
    *  the page until dismissed, because a skipped team needs a fix, not a toast. */
   exportResult: RegistrationTeamExportResult | null;
@@ -70,14 +67,14 @@ export interface RegistrationTeamActions {
   isRejecting: boolean;
   reject: (input: { teamId: number; withdrawMembers: boolean; reason: string }) => void;
   exportTeams: (teamIds: number[], onSuccess?: () => void) => void;
-  revokeInvite: (input: { teamId: number; inviteId: number }) => void;
+  revokeInvite: (input: { team: RegistrationTeam; inviteId: number }) => void;
   resetCap: (team: RegistrationTeam) => void;
   unlock: (team: RegistrationTeam) => void;
   setAdmission: (input: {
-    teamId: number;
+    team: RegistrationTeam;
     admission: "pending" | "accepted" | "waitlisted";
   }) => void;
-  setNotes: (input: { teamId: number; notes: string | null }) => void;
+  setNotes: (input: { team: RegistrationTeam; notes: string | null }) => void;
   isRenaming: boolean;
   rename: (input: { teamId: number; name: string }) => void;
   isPlacing: boolean;
@@ -118,9 +115,9 @@ export function useRegistrationTeamActions({
   closePlace: () => void;
 }>): RegistrationTeamActions {
   const t = useTranslations("registrationTeams");
-  // Backend messages are English; every rejection here carries a machine code
-  // and MUST go through the translator (§12.2).
+  // The team flows' own refusals, shared with the captain's pages; the describer words the rest.
   const tErr = useTranslations("registrationTeams.errors");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
 
   const [actionError, setActionError] = useState<string | null>(null);
@@ -136,7 +133,6 @@ export function useRegistrationTeamActions({
     combine: (results) => ({
       teams: results.flatMap((result) => result.data?.items ?? []),
       unassigned: results.reduce((sum, result) => sum + (result.data?.unassigned_players ?? 0), 0),
-      isError: results.some((result) => result.isError),
       isFetching: results.some((result) => result.isFetching),
       error: results.find((result) => result.error)?.error ?? null,
       refetch: () => results.forEach((result) => void result.refetch())
@@ -148,11 +144,14 @@ export function useRegistrationTeamActions({
     invalidateRegistrationTeams(queryClient, workspaceId, tournamentId, registrationNodeIds);
   };
 
-  const flowMessage = useFlowErrorMessage();
+  // Shown in the dialog the act came from. The inspector's own acts toast: it can be closed or moved to another team
+  // before the answer.
+  const meta = { suppressErrorToast: true };
   const reportError = (error: unknown) =>
-    setActionError(flowMessage(error) ?? translateRegistrationTeamError(tErr, error, t("admin.actionFailed")));
+    setActionError(translateRegistrationTeamError(tErr, error, describeError(error).message));
 
   const rejectMutation = useMutation({
+    meta,
     mutationFn: (input: { teamId: number; withdrawMembers: boolean; reason: string }) =>
       registrationTeamService.reject(tournamentId, input.teamId, {
         withdrawMembers: input.withdrawMembers,
@@ -167,6 +166,7 @@ export function useRegistrationTeamActions({
   });
 
   const exportMutation = useMutation({
+    meta,
     mutationFn: (teamIds: number[]) => {
       if (formationNodeId === null) throw new Error("no formation node");
       return registrationTeamService.exportRegistered(tournamentId, formationNodeId, teamIds);
@@ -193,13 +193,16 @@ export function useRegistrationTeamActions({
   };
 
   const revokeInviteMutation = useMutation({
-    mutationFn: (input: { teamId: number; inviteId: number }) =>
+    meta: {
+      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.revokeInviteFailed", { team: team.name }),
+      errorRow: ({ inviteId }: { inviteId: number }) => inviteId
+    },
+    mutationFn: (input: { team: RegistrationTeam; inviteId: number }) =>
       registrationTeamService.revokeInviteAdmin(tournamentId, input.inviteId),
     onSuccess: (_result, input) => {
-      invalidateTeamInvites(input.teamId);
+      invalidateTeamInvites(input.team.id);
       notify.success(t("admin.revokeInviteSuccess"));
-    },
-    onError: reportError
+    }
   });
 
   /**
@@ -209,6 +212,7 @@ export function useRegistrationTeamActions({
    * organizer intervention that no endpoint provided. This is that intervention.
    */
   const resetCapMutation = useMutation({
+    meta,
     mutationFn: (team: RegistrationTeam) =>
       registrationTeamService.resetInviteCap(tournamentId, team.id),
     onSuccess: (_result, team) => {
@@ -220,6 +224,7 @@ export function useRegistrationTeamActions({
   });
 
   const unlockMutation = useMutation({
+    meta,
     mutationFn: (team: RegistrationTeam) =>
       registrationTeamService.unlockRoster(tournamentId, team.id),
     onSuccess: () => {
@@ -231,26 +236,31 @@ export function useRegistrationTeamActions({
   });
 
   const admissionMutation = useMutation({
-    mutationFn: (input: { teamId: number; admission: "pending" | "accepted" | "waitlisted" }) =>
-      registrationTeamService.setAdmission(tournamentId, input.teamId, input.admission),
+    meta: {
+      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.admissionFailed", { team: team.name })
+    },
+    mutationFn: (input: { team: RegistrationTeam; admission: "pending" | "accepted" | "waitlisted" }) =>
+      registrationTeamService.setAdmission(tournamentId, input.team.id, input.admission),
     onSuccess: () => {
       invalidateTeams();
       notify.success(t("admin.admissionSuccess"));
-    },
-    onError: reportError
+    }
   });
 
   const notesMutation = useMutation({
-    mutationFn: (input: { teamId: number; notes: string | null }) =>
-      registrationTeamService.setNotes(tournamentId, input.teamId, input.notes),
+    meta: {
+      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.notesFailed", { team: team.name })
+    },
+    mutationFn: (input: { team: RegistrationTeam; notes: string | null }) =>
+      registrationTeamService.setNotes(tournamentId, input.team.id, input.notes),
     onSuccess: () => {
       invalidateTeams();
       notify.success(t("admin.notesSuccess"));
-    },
-    onError: reportError
+    }
   });
 
   const renameMutation = useMutation({
+    meta,
     mutationFn: (input: { teamId: number; name: string }) =>
       registrationTeamService.renameAdmin(tournamentId, input.teamId, input.name),
     onSuccess: () => {
@@ -274,6 +284,7 @@ export function useRegistrationTeamActions({
   };
 
   const placeAdminMutation = useMutation({
+    meta,
     mutationFn: (input: {
       teamId: number;
       registrationId: number;
@@ -291,6 +302,7 @@ export function useRegistrationTeamActions({
   /** The same act for someone this tournament has never seen: the organizer
    *  types the handle instead of picking a registrant. */
   const attachAdminMutation = useMutation({
+    meta,
     mutationFn: (input: {
       teamId: number;
       handle: string;
@@ -309,13 +321,11 @@ export function useRegistrationTeamActions({
   return {
     teams: teamsQuery.teams,
     unassignedPlayers: teamsQuery.unassigned,
-    isError: teamsQuery.isError,
     isFetching: teamsQuery.isFetching,
     error: teamsQuery.error,
     refetch: teamsQuery.refetch,
     actionError,
     setActionError,
-    reportError,
     exportResult,
     dismissExportResult: () => setExportResult(null),
     busy:

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import UTC, datetime
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import sqlalchemy as sa
@@ -16,6 +18,8 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.forms import FormField, FormSchema, FormSection
 from shared.services.division_grid import cache as division_grid_cache
 from shared.services.ontology import project_disciplines
+from src.rpc import _helpers as rpc_helpers
+from src.rpc import public_rpc
 from src.schemas.registration import RegistrationSubmit
 from src.services.admin.tournament import tournament_service
 from src.services.flow.engine import flow_engine
@@ -24,6 +28,7 @@ from src.services.registration.lifecycle import lifecycle_service
 from src.services.registration.service import TeamPlacement, registration_service
 from src.services.registration.teams import teams_service
 from tests._flow_case import FlowCase
+from tests._rpc_fakes import CapturingBroker, make_identity
 
 _SCHEMA = FormSchema(
     sections=[
@@ -171,6 +176,61 @@ class EntryTests(FlowCase):
             await registration_service.withdraw_registration(s, entry)
         entries = await self._entries()
         self.assertEqual(["pending", "withdrawn"], [entries[self.a].status, entries[self.b].status])
+
+    async def test_the_player_and_an_organizer_edit_the_same_entry_at_once(self) -> None:
+        """Both take the entry's rows before the lock on its game handle: one waits for the other, neither is killed."""
+        registration_id = await self._sign_up(self.a)
+        answers = self._submit().answers
+        async with self.Session() as s:
+            schema = _SCHEMA.model_dump(mode="json")
+            for field in schema["sections"][0]["fields"]:
+                field["editable"] = True
+            await s.execute(
+                sa.update(models.RegistrationFormVersion)
+                .where(models.RegistrationFormVersion.id == self.version_id)
+                .values(schema_json=schema)
+            )
+            await s.commit()
+        broker = CapturingBroker()
+        public_rpc.register(broker, SimpleNamespace(exception=lambda *_args, **_kwargs: None))
+
+        async def edit_own() -> dict:
+            return await broker.handlers["rpc.tournament.reg_pub_update_me"](
+                {
+                    "identity": make_identity(user_id=self.user.id),
+                    "tournament_id": str(self.tournament_id),
+                    "query": {"registration_node_id": [str(self.a)]},
+                    "payload": {
+                        "form_version_id": self.version_id,
+                        "answers": {**answers, "public_notes": "mine"},
+                    },
+                },
+                None,
+            )
+
+        with patch.object(rpc_helpers.db, "async_session_maker", self.Session):
+            async with self.Session() as s:
+                registration = await lifecycle_service.get_registration_by_id(s, registration_id)
+                entry = await lifecycle_service.get_entry(s, self.a, registration_id)
+                own = asyncio.create_task(edit_own())
+                done, _ = await asyncio.wait({own}, timeout=0.5)
+                self.assertFalse(done, "the player's edit did not wait for the organizer's")
+                await lifecycle_service.update_registration_profile(
+                    s,
+                    registration_id,
+                    display_name=None,
+                    admin_notes="theirs",
+                    answers=answers,
+                    status_value=None,
+                    balancer_status_value=None,
+                    roles=None,
+                    registration=registration,
+                    entry=entry,
+                )
+            answer = await own
+        self.assertTrue(answer["ok"], answer)
+        profile = await self._profile(registration_id)
+        self.assertEqual(("mine", "theirs"), (profile.public_notes, profile.admin_notes))
 
     async def test_entry_unique_per_node(self) -> None:
         registration_id = await self._sign_up(self.a)

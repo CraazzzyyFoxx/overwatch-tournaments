@@ -127,7 +127,7 @@ vi.mock("@/services/admin.service", () => ({
 vi.mock("@/services/catalog.service", () => ({
   default: { list: vi.fn().mockResolvedValue({ results: [], total: 0, page: 1, per_page: -1 }) }
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/components/kit/AuditTrailSheet", () => ({

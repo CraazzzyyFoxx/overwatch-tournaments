@@ -12,7 +12,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import en from "@/i18n/messages/en.json";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { PickBanSubmitInput } from "@/services/pickBan.service";
 import type {
   PickBanEntry,
@@ -83,7 +83,7 @@ vi.mock("@/hooks/useRealtimeTopic", () => ({
     subscriptions.set(topic, { onEvent, onSubscribed });
   },
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 

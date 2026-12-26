@@ -95,7 +95,7 @@ export default function AdminDashboard() {
 
   const data = dashboardQuery.data;
   // A failed background refetch keeps the last good data on screen.
-  const failed = dashboardQuery.isError && data === undefined;
+  const error = data === undefined ? dashboardQuery.error : null;
   const retry = () => void dashboardQuery.refetch();
   const cards = data?.tournaments;
   // Timeline and queue rows carry their tournament's game and hidden flag through its card.
@@ -129,8 +129,8 @@ export default function AdminDashboard() {
         <div className={cn("contents xl:flex xl:flex-col xl:gap-4", !hasRail && "xl:col-span-2")}>
           {canReadDashboard ? (
             <div className="max-xl:order-1">
-              {failed ? (
-                <BlockError title={t("cardsTitle")} onRetry={retry} />
+              {error ? (
+                <BlockError title={t("cardsTitle")} error={error} onRetry={retry} />
               ) : !cards ? (
                 <PhaseCardsSkeleton />
               ) : betweenTournaments ? (
@@ -145,14 +145,14 @@ export default function AdminDashboard() {
             <Timeline
               events={data?.timeline ?? undefined}
               cardOf={cardOf}
-              failed={failed}
+              error={error}
               onRetry={retry}
               className="max-xl:order-3"
             />
           ) : null}
           {canReadTournaments ? <Trends workspaceId={workspaceId} className="max-xl:order-4" /> : null}
           {canReadDashboard ? (
-            <Backlog backlog={data?.backlog} failed={failed} onRetry={retry} className="max-xl:order-6" />
+            <Backlog backlog={data?.backlog} error={error} onRetry={retry} className="max-xl:order-6" />
           ) : null}
           {isSuperuser ? <PlatformHealth workspaceId={workspaceId} className="max-xl:order-7" /> : null}
         </div>
@@ -166,7 +166,7 @@ export default function AdminDashboard() {
               <WorkQueue
                 issues={data?.issues}
                 cardOf={cardOf}
-                failed={failed}
+                error={error}
                 onRetry={retry}
                 className={cn("max-xl:order-2", liveFirst && "max-md:order-first")}
               />

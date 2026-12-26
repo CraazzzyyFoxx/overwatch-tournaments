@@ -15,16 +15,12 @@ function render(messages: typeof en, locale: string, state: { saved?: boolean; e
   return renderToStaticMarkup(
     <NextIntlClientProvider locale={locale} messages={messages}>
       <BalanceActionsBar
-        activeVariantStats={null}
-        activeVariant={{ payload: {} as never }}
-        canRunBalance
         isSavePending={false}
         isExportPending={false}
         isBalanceSaved={state.saved ?? false}
         isBalanceExported={state.exported ?? false}
         canExportRanks
         isExportRanksPending={false}
-        onRunBalance={noop}
         onSaveBalance={noop}
         onExportBalance={noop}
         onExportRanks={noop}
@@ -41,12 +37,16 @@ describe("BalanceActionsBar", () => {
     const html = render(ru, "ru");
     const actions = ru.balancerTool.actions;
 
-    for (const label of [actions.regenerate, actions.save, actions.export, actions.exportRanks, actions.advanced]) {
+    for (const label of [actions.save, actions.export, actions.advanced]) {
       expect(html).toContain(label);
     }
-    for (const english of ["Regenerate", ">Save<", "Export to tournament", "Re-export ranks", "Advanced"]) {
+    for (const english of [">Save<", "Export to tournament", "More actions"]) {
       expect(html).not.toContain(english);
     }
+  });
+
+  it("keeps the export's full name for a screen reader where only the short word fits", () => {
+    expect(render(en, "en").match(/aria-label="Export to tournament"/g)).toHaveLength(1);
   });
 
   it("says a saved and exported balance is done, and why the button is off", () => {

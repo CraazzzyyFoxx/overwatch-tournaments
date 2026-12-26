@@ -116,7 +116,7 @@ async function mount(props: Partial<Parameters<typeof MixStage>[0]>) {
             days={NO_DAYS}
             hosts={[]}
             loading={false}
-            error={false}
+            error={null}
             onRetry={vi.fn()}
             {...props}
           />

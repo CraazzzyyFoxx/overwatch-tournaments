@@ -24,6 +24,8 @@ export interface PodiumPlace {
   tag?: string | null;
   /** What to show instead of the name's first letter. */
   portrait?: { src: string; title: string } | null;
+  /** A team's logo in the avatar's place, `null` for a team without one; its name wraps, no profile opens the rest. */
+  mark?: ReactNode;
   /** One line under the name. */
   note?: ReactNode;
   /** The figure on the step, and the same figure formatted. */
@@ -37,33 +39,44 @@ export interface PodiumPlace {
 /**
  * The top three on a podium in medal colours, their figures on the steps. Inside `NumbersReveal` the steps rise and
  * the figures count up once; without it, or already on screen, it stands as drawn. `low` steps leave room beside a
- * shorter card.
+ * shorter card; without `crowned` nobody has won yet.
  *
  * Server-safe: presentational only, no hooks.
  */
-export function Podium({ places, low = false }: Readonly<{ places: readonly PodiumPlace[]; low?: boolean }>) {
+export function Podium({
+  places,
+  low = false,
+  crowned = true
+}: Readonly<{ places: readonly PodiumPlace[]; low?: boolean; crowned?: boolean }>) {
   return (
     <ol className={cn(styles.podium, low && styles.low)}>
       {places.slice(0, PODIUM).map((place, index) => {
+        const team = place.mark !== undefined;
         const body = (
           <>
             <span className={cn(styles.who, "flex max-w-full flex-col items-center px-1 pb-3.5")}>
-              {index === 0 ? (
+              {crowned && index === 0 ? (
                 <Crown
                   aria-hidden
                   className={cn(styles.crown, "mb-1.5 size-[34px] fill-current text-[color:var(--aqt-medal-gold)]")}
                 />
               ) : null}
-              <PodiumAvatar
-                name={place.name}
-                portrait={place.portrait}
-                className={cn("mb-2.5", index === 0 ? "size-[72px] text-headline" : "size-[46px] text-title")}
-              />
+              {team ? (
+                place.mark
+              ) : (
+                <PodiumAvatar
+                  name={place.name}
+                  portrait={place.portrait}
+                  className={cn("mb-2.5", index === 0 ? "size-[72px] text-headline" : "size-[46px] text-title")}
+                />
+              )}
               <span
                 className={cn(
-                  "block max-w-full truncate font-display font-bold text-[color:var(--aqt-fg)]",
+                  "block max-w-full font-display font-bold text-[color:var(--aqt-fg)]",
+                  team ? "text-balance hyphens-auto wrap-anywhere" : "truncate",
                   index === 0 ? "text-title" : "text-heading",
-                  low && (index === 0 ? "max-sm:text-heading" : "max-sm:text-ui")
+                  low && (index === 0 ? "max-sm:text-heading" : "max-sm:text-ui"),
+                  team && "max-sm:text-ui"
                 )}
               >
                 {place.name}
@@ -73,7 +86,7 @@ export function Podium({ places, low = false }: Readonly<{ places: readonly Podi
             </span>
             <span className={styles.slot}>
               <span className={styles.block}>
-                <span className="flex items-baseline font-display text-display">
+                <span className={cn("flex items-baseline font-display text-display", team && styles.share)}>
                   <b data-count={place.count} className={cn(styles.gradient, "font-extrabold tabular-nums")}>
                     {place.shown}
                   </b>
@@ -112,6 +125,22 @@ export function Podium({ places, low = false }: Readonly<{ places: readonly Podi
         );
       })}
     </ol>
+  );
+}
+
+/** The steps while it is not known who stands on them: no names, no medals. The text beside it says why. */
+export function BlankPodium({ places = PODIUM }: Readonly<{ places?: number }>) {
+  return (
+    <div aria-hidden className={cn(styles.podium, styles.blank, "text-center")}>
+      {Array.from({ length: places }, (_, index) => (
+        <span key={index} className={cn(PLACE_CLASS[index], styles.slot)}>
+          <span className={styles.block}>
+            <span className="font-display text-display font-extrabold text-[color:var(--aqt-fg-faint)]">?</span>
+            <span className={styles.rank}>{index + 1}</span>
+          </span>
+        </span>
+      ))}
+    </div>
   );
 }
 

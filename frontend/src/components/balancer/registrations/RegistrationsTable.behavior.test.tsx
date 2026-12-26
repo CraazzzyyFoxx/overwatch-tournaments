@@ -9,7 +9,7 @@ import { AuditTrailProvider } from "@/components/kit/AuditTrailSheet";
 import { en as kitMessages } from "@craazzzyyfoxx/admin-kit/messages";
 import en from "@/i18n/messages/en.json";
 import type { AdminRegistration } from "@/types/balancer-admin.types";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import RegistrationsTable from "./RegistrationsTable";
 
 declare global {
@@ -24,6 +24,7 @@ const getRegistrationForm = vi.fn();
 const listStatusCatalog = vi.fn();
 const bulkApproveRegistrations = vi.fn();
 const updateRegistration = vi.fn();
+const rejectRegistration = vi.fn();
 
 const MESSAGES = {
   common: {
@@ -49,7 +50,7 @@ vi.mock("@/services/balancer-admin.service", () => ({
     createManualRegistration: vi.fn(),
     updateRegistration: (...args: unknown[]) => updateRegistration(...args),
     approveRegistration: vi.fn(),
-    rejectRegistration: vi.fn(),
+    rejectRegistration: (...args: unknown[]) => rejectRegistration(...args),
     withdrawRegistration: vi.fn(),
     restoreRegistration: vi.fn(),
     deleteRegistration: vi.fn(),
@@ -104,7 +105,7 @@ vi.mock("@/stores/workspace.store", () => ({
 vi.mock("@/hooks/usePermissions", () => ({
   usePermissions: () => ({ canAccessPermission: () => true })
 }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -338,6 +339,31 @@ describe("RegistrationsTable toolbar", () => {
     expect(menu).toContain("Approve");
     expect(menu).toContain("Reject");
     expect(menu).toContain("Delete");
+  });
+
+  it("asks for a reason before it rejects, and sends the one given", async () => {
+    // The page lists node 7; the row says which node its entry is in.
+    listRegistrations.mockResolvedValue([registration(1, { status: "pending", registration_node_id: 9 })]);
+    rejectRegistration.mockReset().mockResolvedValue(registration(1, { status: "rejected" }));
+    const scope = await mount();
+    await click(scope.querySelector("[aria-label='Actions for Player1#1234']"));
+    await click(menuItem("menuitem", "Reject"));
+
+    const dialog = document.querySelector("[role='alertdialog']");
+    expect(rejectRegistration).not.toHaveBeenCalled();
+    const input = dialog?.querySelector("input") as HTMLInputElement;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, " No rank ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click(
+      [...(dialog?.querySelectorAll("button") ?? [])].find(
+        (node) => node.textContent?.trim() === en.registrationsAdmin.table.rejectConfirm
+      )
+    );
+
+    expect(rejectRegistration).toHaveBeenCalledWith(1, 9, "No rank");
+    expect(document.querySelector("[role='alertdialog'][data-state='open']")).toBeNull();
   });
 
   it("offers the shared column picker instead of its own", async () => {

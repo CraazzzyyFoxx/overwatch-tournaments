@@ -3,15 +3,33 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import { Check, ClipboardCheck, Lock, Play, RotateCcw, Undo2, Users, type LucideIcon } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ClipboardCheck,
+  Lock,
+  Play,
+  RotateCcw,
+  Undo2,
+  Users,
+  type LucideIcon
+} from "lucide-react";
 
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger
+} from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { StatusDot } from "@craazzzyyfoxx/admin-kit/ui/status-dot";
 import type { Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useFlowPath } from "@/hooks/useFlowPath";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { ApiError } from "@/lib/api/error";
 import { nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { NODE_TRANSITIONS } from "@/lib/tournament/lifecycle";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
@@ -67,15 +85,25 @@ const STATUS_TONE: Record<string, Tone> = {
  * that embeds it (the hub header, the formation tools). Without `canUpdate` (`tournament.update`) only the status shows.
  * A move is offered whenever `NODE_TRANSITIONS` allows it; the server decides (a reopen after a downstream start answers
  * 409 `downstream_started`, reported as its translated message).
+ *
+ * `variant="menu"` is for a bar with no room for the buttons (the balancer's top bar): one button per node says its
+ * status and holds the moves; `hint` is the line over them, what a move still waits for.
  */
 export function FlowNodeControls({
   tournament,
   node,
-  canUpdate
-}: Readonly<{ tournament: Tournament; node?: TournamentFlowNode; canUpdate: boolean }>) {
+  canUpdate,
+  variant = "inline",
+  hint
+}: Readonly<{
+  tournament: Tournament;
+  node?: TournamentFlowNode;
+  canUpdate: boolean;
+  variant?: "inline" | "menu";
+  hint?: string;
+}>) {
   const t = useTranslations("common.flowNode");
   const queryClient = useQueryClient();
-  const flowMessage = useFlowErrorMessage();
   const flowPath = useFlowPath(tournament.id);
   const [moving, setMoving] = useState<number | null>(null);
   const [asking, setAsking] = useState<{ node: TournamentFlowNode; target: FlowNodeStatus; move: Move } | null>(null);
@@ -89,14 +117,21 @@ export function FlowNodeControls({
       setAsking(null);
     },
     onSuccess: () => invalidateTournamentWorkspace(queryClient, tournament.id),
-    onError: (error, { nodeId, status }) => {
-      const known = flowMessage(error);
-      // A refusal names one blocked step; the plan lists every move it waits on, in order.
-      if (known) notify.error(known, { description: flowPath.prerequisites(nodeId, status) ?? undefined });
-      else notify.apiError(error, { title: t("error") });
+    // Toasted here: the global toast cannot list the moves to make first.
+    meta: {
+      suppressErrorToast: true,
+      errorTitle: t("error"),
+      errorRow: ({ nodeId }: { nodeId: number }) => nodeId
     },
-    // Toasted above, with this control's title; the global toast would say it twice.
-    meta: { suppressErrorToast: true }
+    onError: (error, { nodeId, status }) => {
+      // A refusal names one blocked step; the plan lists every move it waits on, in order.
+      const refused = error instanceof ApiError && error.status === 409;
+      notify.apiError(error, {
+        title: t("error"),
+        row: nodeId,
+        description: (refused && flowPath.prerequisites(nodeId, status)) || undefined
+      });
+    }
   });
 
   const nodes = (
@@ -118,6 +153,41 @@ export function FlowNodeControls({
       {nodes.map((current) => {
         const kind = current.kind as ControlledKind;
         const moves = canUpdate ? (NODE_TRANSITIONS[kind][current.status] ?? []) : [];
+        const status = t(`status.${current.status as ControlledStatus}`);
+        if (variant === "menu" && moves.length > 0) {
+          return (
+            <DropdownMenu key={current.id}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="group/trigger"
+                  disabled={moving === current.id}
+                  aria-label={`${label(current)}: ${status}`}
+                >
+                  <StatusDot tone={STATUS_TONE[current.status] ?? "neutral"} />
+                  {status}
+                  <ChevronDown aria-hidden className={triggerChevronClass} />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-64">
+                <DropdownMenuLabel>{label(current)}</DropdownMenuLabel>
+                {hint ? <p className="px-2 pb-2 text-caption text-muted-foreground">{hint}</p> : null}
+                {moves.map((target) => {
+                  const move = MOVES[`${kind}.${current.status}>${target}`];
+                  const Icon = MOVE_ICON[move];
+                  return (
+                    <DropdownMenuItem key={target} onSelect={() => request(current, target as FlowNodeStatus, move)}>
+                      <Icon aria-hidden />
+                      {t(move)}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          );
+        }
         return (
           <div
             key={current.id}
@@ -128,7 +198,7 @@ export function FlowNodeControls({
             <span className="text-muted-foreground">{label(current)}</span>
             <span className="ml-2.5 inline-flex items-center gap-1.5 pr-2.5 font-medium text-foreground">
               <StatusDot tone={STATUS_TONE[current.status] ?? "neutral"} />
-              {t(`status.${current.status as ControlledStatus}`)}
+              {status}
             </span>
             {moves.length > 0 ? <span aria-hidden className="mr-0.5 h-4 w-px bg-[color:var(--aqt-border-2)]" /> : null}
             {moves.map((target) => {

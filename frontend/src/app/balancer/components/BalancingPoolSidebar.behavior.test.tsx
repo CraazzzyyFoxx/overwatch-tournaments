@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -54,6 +54,7 @@ const POOL_STATES: PlayerValidationState[] = [
 ];
 
 const onSelectPlayer = vi.fn();
+const onEditPlayer = vi.fn();
 
 function tick() {
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -61,7 +62,7 @@ function tick() {
   return promise;
 }
 
-async function mount() {
+async function mount(props: Partial<ComponentProps<typeof BalancingPoolSidebar>> = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   await act(async () => {
@@ -73,6 +74,8 @@ async function mount() {
         applications={[]}
         selectedPlayerId={null}
         onSelectPlayer={onSelectPlayer}
+        onEditPlayer={onEditPlayer}
+        {...props}
       />,
     );
   });
@@ -110,6 +113,7 @@ function pill(scope: Element, label: string) {
 beforeEach(() => {
   document.body.innerHTML = "";
   onSelectPlayer.mockReset();
+  onEditPlayer.mockReset();
 });
 
 describe("BalancingPoolSidebar", () => {
@@ -161,10 +165,10 @@ describe("BalancingPoolSidebar", () => {
     expect(scope.textContent).toContain("Select all 3");
   });
 
-  it("opens the player editor from a keyboard-reachable control", async () => {
+  it("opens the player's card from a keyboard-reachable control", async () => {
     const scope = await mount();
     const nameButton = [...scope.querySelectorAll("button")].find((node) =>
-      node.getAttribute("title") === "Edit Aria#1111",
+      node.getAttribute("title") === "Open Aria#1111's card",
     );
 
     await click(nameButton);
@@ -172,7 +176,26 @@ describe("BalancingPoolSidebar", () => {
     expect(onSelectPlayer).toHaveBeenCalledWith(1);
   });
 
-  it("opens the player editor on one row click, but not from a row action", async () => {
+  it("goes straight to the ranks of a player who needs a fix, without their card", async () => {
+    const scope = await mount();
+
+    expect(scope.querySelector("[aria-label='Fix Aria#1111']")).toBeNull();
+    await click(scope.querySelector("[aria-label='Fix Cyrus#3333']"));
+
+    expect(onEditPlayer).toHaveBeenCalledWith(3);
+    expect(onSelectPlayer).not.toHaveBeenCalled();
+  });
+
+  it("claims an empty pool neither while it loads nor when it could not be read", async () => {
+    for (const unknown of [{ isLoading: true }, { isFailed: true }]) {
+      for (const collapsed of [false, true]) {
+        const scope = await mount({ allPlayerValidationStates: [], collapsed, ...unknown });
+        expect(scope.textContent).not.toMatch(/\d|No approved registrations|No players/);
+      }
+    }
+  });
+
+  it("opens the player's card on one row click, but not from a row action", async () => {
     const scope = await mount();
     const row = [...scope.querySelectorAll("li")].find((node) =>
       node.textContent?.includes("Aria#1111"),
@@ -180,11 +203,47 @@ describe("BalancingPoolSidebar", () => {
     if (!row) throw new Error("Expected the Aria row");
 
     // The bulk-select control owns its clicks; the row must not open behind it.
-    await click(row.querySelector("[data-card-action]"));
+    await click(row.querySelector("[role=checkbox]"));
+    expect(scope.textContent).toContain("1 selected");
     expect(onSelectPlayer).not.toHaveBeenCalled();
 
     await click(row);
 
     expect(onSelectPlayer).toHaveBeenCalledWith(1);
+  });
+
+  it("does not open the player's card behind a command of their right-click menu", async () => {
+    const scope = await mount();
+    await act(async () => {
+      scope
+        .querySelector("[data-player-id='1']")
+        ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+      await tick();
+    });
+    // The menu is in a portal, yet React bubbles its clicks to the row that rendered it.
+    await click([...document.querySelectorAll("[role=menuitem]")].find((item) => item.textContent?.includes("Edit roles and ranks")));
+
+    expect(onEditPlayer).toHaveBeenCalledWith(1);
+    expect(onSelectPlayer).not.toHaveBeenCalled();
+  });
+
+  it("offers the rank filter when only excluded players are flagged, and lists them", async () => {
+    const flagged: PlayerValidationState = {
+      player: player(9, "Rhea#9999", { is_in_pool: false }),
+      issues: [{ code: "rank_delta_warning" } as PlayerValidationState["issues"][number]]
+    };
+    const scope = await mount({
+      allPlayerValidationStates: [POOL_STATES[0], flagged],
+      workspaceBalancerConfig: { rank_delta_threshold: 300 } as ComponentProps<typeof BalancingPoolSidebar>["workspaceBalancerConfig"]
+    });
+
+    await click(pill(scope, "Rank Δ"));
+    expect(scope.textContent).toContain("Rhea#9999");
+  });
+
+  it("sends nobody to the Excluded filter while no registration is approved", async () => {
+    const scope = await mount({ allPlayerValidationStates: [] });
+    expect(scope.textContent).toContain("No approved registrations yet");
+    expect(scope.textContent).not.toContain("Excluded");
   });
 });

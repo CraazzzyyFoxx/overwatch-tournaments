@@ -2,13 +2,14 @@
 
 import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { PageStateCard } from "@/components/ui/page-state-card";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
 import balancerAdminService from "@/services/balancer-admin.service";
 import type {
@@ -46,6 +47,9 @@ export default function SheetsFeedPage({
   const reportUnsaved = useUnsavedReporter();
   const queryClient = useQueryClient();
   const t = useTranslations("sheetsFeed");
+  const tIssue = useTranslations("sheetsFeed.issues");
+  const tRefusal = useTranslations("adminErrors");
+  const describeError = useDescribeError();
 
   const [sourceUrl, setSourceUrl] = useState("");
   const [title, setTitle] = useState("");
@@ -173,13 +177,10 @@ export default function SheetsFeedPage({
         notify.success(t("notifications.feedSaved"));
         return;
       }
-      setFieldErrors(toFieldErrors(result.error.errors));
-      setFormError(result.error.message);
-      notify.error(t("notifications.mappingInvalid"), { description: result.error.message });
+      setFieldErrors(toFieldErrors(result.error.errors, tIssue));
+      setFormError(tRefusal("sheet_mapping_invalid"));
     },
-    onError: (error: Error) => {
-      setFormError(error.message);
-    }
+    onError: (error) => setFormError(describeError(error).message)
   });
 
   const syncMutation = useMutation({
@@ -195,7 +196,8 @@ export default function SheetsFeedPage({
           skipped: result.skipped
         })
       });
-    }
+    },
+    meta: { errorTitle: t("errors.syncFailed") }
   });
 
   const suggestMutation = useMutation({
@@ -212,7 +214,8 @@ export default function SheetsFeedPage({
       notify.success(t("notifications.autoSuggestApplied"), {
         description: t("notifications.autoSuggestDescription")
       });
-    }
+    },
+    meta: { errorTitle: t("errors.suggestFailed") }
   });
 
   const previewMutation = useMutation({
@@ -229,7 +232,9 @@ export default function SheetsFeedPage({
       if (result.header_keys.length > 0) {
         setDetectedHeaderKeys(result.header_keys);
       }
-    }
+    },
+    // It reads the sheet and writes nothing.
+    meta: { errorTitle: t("errors.previewFailed") }
   });
 
   if (!tournamentId) {
@@ -244,15 +249,15 @@ export default function SheetsFeedPage({
   }
 
   if (feedQuery.isError || catalogQuery.isError) {
-    const message =
-      (feedQuery.error as Error)?.message ??
-      (catalogQuery.error as Error)?.message ??
-      t("errors.reload")
     return (
-      <Alert tone="danger">
-        <AlertTitle>{t("errors.loadFailed")}</AlertTitle>
-        <AlertDescription>{message}</AlertDescription>
-      </Alert>
+      <PageStateCard
+        state="error"
+        title={t("errors.loadFailed")}
+        error={[feedQuery.error, catalogQuery.error]}
+        onAction={() => {
+          for (const query of [feedQuery, catalogQuery]) if (query.isError) void query.refetch();
+        }}
+      />
     );
   }
 
@@ -313,19 +318,12 @@ export default function SheetsFeedPage({
       setFormError(t("errors.sheetUrlRequired"));
       return;
     }
+    setFormError(null);
     saveMutation.mutate();
   };
 
   return (
     <div className="flex flex-col gap-4">
-      {formError ? (
-        <Alert tone="danger">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>{t("errors.mappingSaveFailed")}</AlertTitle>
-          <AlertDescription>{formError}</AlertDescription>
-        </Alert>
-      ) : null}
-
       <SourceSyncTab
         feed={feed}
         sourceUrl={sourceUrl}
@@ -396,6 +394,7 @@ export default function SheetsFeedPage({
               : t("saveBar.newFeed")
             : t("errors.sheetUrlRequired")
         }
+        error={formError}
         onDiscard={discard}
         onSave={save}
       />

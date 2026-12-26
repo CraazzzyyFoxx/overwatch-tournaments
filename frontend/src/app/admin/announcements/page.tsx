@@ -11,11 +11,12 @@ import { AnnouncementsTable } from "@/components/admin/announcements/Announcemen
 import type { AnnouncementAudience } from "@/components/admin/announcements/announcement-draft";
 import { LinkTabs } from "@/components/kit/LinkTabs";
 import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import notificationService from "@/services/notification.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
 import type { AnnouncementCreateBody, NotificationItem } from "@/types/notification.types";
@@ -43,6 +44,7 @@ export default function AdminAnnouncementsPage() {
   const { isSuperuser, canAccessPermission, isLoaded } = usePermissions();
   const workspaceId = useWorkspaceStore((state) => state.currentWorkspaceId);
   const t = useTranslations<never>();
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const { searchParams } = useQueryParams({ resetOnChange: [] });
 
@@ -94,6 +96,7 @@ export default function AdminAnnouncementsPage() {
   };
 
   const create = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (body: AnnouncementCreateBody) => notificationService.createAnnouncement(body),
     onSuccess: () => {
       // Closing and remounting IS the reset: an announcement is written once
@@ -106,6 +109,7 @@ export default function AdminAnnouncementsPage() {
   });
 
   const retire = useMutation({
+    meta: { errorTitle: t("notifications.admin.retire.error"), errorRow: (row: NotificationItem) => row.id },
     mutationFn: (row: NotificationItem) => notificationService.retireAnnouncement(row.id),
     onSuccess: () => {
       notify.success(t("notifications.admin.retire.done"));
@@ -158,7 +162,7 @@ export default function AdminAnnouncementsPage() {
             </div>
 
             {list.isError ? (
-              <PageStateCard state="error" onAction={() => void list.refetch()} />
+              <PageStateCard state="error" error={list.error} onAction={() => void list.refetch()} />
             ) : (
               <AnnouncementsTable
                 rows={list.data ?? []}
@@ -173,10 +177,14 @@ export default function AdminAnnouncementsPage() {
               <AnnouncementForm
                 key={`${audience}-${formGeneration}`}
                 open={composerOpen}
-                onOpenChange={setComposerOpen}
+                onOpenChange={(open) => {
+                  setComposerOpen(open);
+                  if (!open) create.reset();
+                }}
                 audience={audience}
                 workspaceId={workspaceId}
                 isPublishing={create.isPending}
+                publishError={create.error ? describeError(create.error).message : undefined}
                 onPublish={(body) => create.mutate(body)}
               />
             ) : null}

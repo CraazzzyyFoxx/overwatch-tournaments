@@ -12,6 +12,7 @@ import {
 import { Checkbox } from "@craazzzyyfoxx/admin-kit/ui/checkbox";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { PageStateCard } from "@/components/ui/page-state-card";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { DiscordChannelSelect } from "@/components/discord/DiscordChannelSelect";
@@ -90,6 +91,7 @@ export function useAnnouncementsForm(
 ): AnnouncementsForm {
   const t = useTranslations("adminWorkspace.workspaceSettings.discord");
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const [error, setError] = useState<string | null>(null);
   const query = useQuery({
     queryKey: notificationQueryKeys.workspaceConfig(workspaceId ?? 0),
@@ -122,13 +124,14 @@ export function useAnnouncementsForm(
         setError(null);
         queryClient.setQueryData(notificationQueryKeys.workspaceConfig(workspaceId as number), saved);
       } catch (cause) {
-        setError(announcementFailure(cause, t));
+        setError(announcementFailure(cause, t, describeError));
         throw cause;
       }
     }
   });
 
-  return { ...form, query, error };
+  // The form drops its own error once the draft changes or is discarded; these words go with it.
+  return { ...form, query, error: form.error && error };
 }
 
 export function AnnouncementsCard({
@@ -148,6 +151,7 @@ export function AnnouncementsCard({
       <PageStateCard
         state="error"
         title={t("announcementLoadError")}
+        error={query.error}
         onAction={() => void query.refetch()}
       />
     );

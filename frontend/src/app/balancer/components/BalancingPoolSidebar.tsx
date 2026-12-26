@@ -1,7 +1,18 @@
 "use client";
 
-import { forwardRef, useCallback, useImperativeHandle, useMemo, useState } from "react";
-import { Check, Columns3, Kanban, PanelLeftClose, PanelLeftOpen, PlusCircle, Settings2, ShieldX, Tag, X } from "lucide-react";
+import { forwardRef, useCallback, useImperativeHandle, useMemo, useState, type ReactNode } from "react";
+import {
+  ArrowUpDown,
+  Columns3,
+  Kanban,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PlusCircle,
+  Settings2,
+  ShieldX,
+  Tag,
+  X
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -11,17 +22,20 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@craazzzyyfoxx/admin-kit/ui/dropdown-menu";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { FilterChip, FilterChipGroup } from "@craazzzyyfoxx/admin-kit/ui/filter-chip";
+import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@craazzzyyfoxx/admin-kit/ui/select";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import type { AdminRegistration, BalancerApplication, WorkspaceBalancerConfig } from "@/types/balancer-admin.types";
 import type { StatusMeta } from "@/types/registration.types";
 import type { PlayerValidationState, PoolView, PoolSortValue } from "@/components/balancer/balancer-page-helpers";
-import { ICON_BUTTON_CLASS, hasBlockingIssues, sortPlayerStates } from "@/components/balancer/balancer-page-helpers";
+import { hasBlockingIssues, sortPlayerStates } from "@/components/balancer/balancer-page-helpers";
 import { buildPlayerSearchIndex } from "@/components/balancer/workspace-helpers";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import type { RoleOntology } from "@/lib/roster/ontology";
@@ -41,8 +55,14 @@ type StatusOptionGroups = { system: StatusMeta[]; custom: StatusMeta[] };
 const SORT_OPTIONS: PoolSortValue[] = ["division_asc", "division_desc", "name_asc", "added_asc", "added_desc"];
 
 type BalancingPoolSidebarProps = {
+  /** Stands for the title where the panel has another list to switch to (the workspace roster). */
+  viewSwitch?: ReactNode;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  /** The pool has not been read yet: an empty list would claim there is nobody in it. */
+  isLoading?: boolean;
+  /** Reading the pool failed: nothing is known of it, an empty list included. The page says so, this panel can be folded. */
+  isFailed?: boolean;
   allPlayerValidationStates: PlayerValidationState[];
   /** The tournament owner's role dictionary: role names, glyphs and tints. `null` while it loads. */
   ontology: RoleOntology | null;
@@ -52,7 +72,10 @@ type BalancingPoolSidebarProps = {
   registrationsById?: Map<number, AdminRegistration>;
   balancerStatusOptions?: StatusOptionGroups;
   selectedPlayerId: number | null;
+  /** Shows the player's card beside the teams. */
   onSelectPlayer: (playerId: number | null) => void;
+  /** Opens the editor of the player's roles and ranks. */
+  onEditPlayer?: (playerId: number) => void;
   onSetPoolMembership?: (playerId: number, isInPool: boolean) => unknown;
   onSetBalancerStatus?: (playerId: number, balancerStatus: string) => unknown;
   onBulkPoolMembership?: (playerIds: number[], isInPool: boolean) => unknown;
@@ -79,14 +102,8 @@ function BulkStatusMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          className="h-7 rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] px-2 text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
-        >
-          <Tag className="mr-1 h-3 w-3" aria-hidden="true" />
+        <Button type="button" variant="outline" size="xs" disabled={disabled}>
+          <Tag aria-hidden="true" />
           {t("status")}
         </Button>
       </DropdownMenuTrigger>
@@ -111,8 +128,11 @@ function BulkStatusMenu({
 export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, BalancingPoolSidebarProps>(
   function BalancingPoolSidebar(
     {
+      viewSwitch,
       collapsed = false,
       onToggleCollapsed,
+      isLoading = false,
+      isFailed = false,
       allPlayerValidationStates,
       ontology,
       divisionGrid,
@@ -121,6 +141,7 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
       balancerStatusOptions,
       selectedPlayerId,
       onSelectPlayer,
+      onEditPlayer,
       onSetPoolMembership,
       onSetBalancerStatus,
       onBulkPoolMembership,
@@ -133,6 +154,7 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
   ) {
     const t = useTranslations("balancerTool.pool");
     const slotLabel = useSlotLabel(ontology);
+    const isPoolKnown = !isLoading && !isFailed;
     const [poolView, setPoolView] = useState<PoolView>("all");
     const [configDialogOpen, setConfigDialogOpen] = useState(false);
     const [poolSort, setPoolSort] = useState<PoolSortValue>("division_asc");
@@ -166,9 +188,10 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
       () => poolPlayers.filter((s) => hasBlockingIssues(s.issues)),
       [poolPlayers],
     );
+    // Excluded players too, as the filter lists them.
     const rankDeltaPlayers = useMemo(
-      () => poolPlayers.filter((s) => s.issues.some((i) => i.code === "rank_delta_warning")),
-      [poolPlayers],
+      () => allPlayerValidationStates.filter((s) => s.issues.some((i) => i.code === "rank_delta_warning")),
+      [allPlayerValidationStates],
     );
 
     const normalizedSearchQuery = searchQuery.trim().toLowerCase();
@@ -199,18 +222,25 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
       return sortPlayerStates(nextStates, poolSort);
     }, [allPlayerValidationStates, applicationsById, normalizedSearchQuery, poolSort, poolView, slotLabel, workspaceBalancerConfig]);
 
+    // From fine to out; in this order the five also stand in two rows of a 320px panel.
     const poolFilterOptions: PoolFilterOption[] = [
       { value: "all", count: poolPlayers.length },
       { value: "ready", count: readyPlayers.length },
-      { value: "needs_fix", count: invalidPlayers.length },
       ...(workspaceBalancerConfig?.rank_delta_threshold != null
         ? [{ value: "rank_delta" as PoolView, count: rankDeltaPlayers.length }]
         : []),
+      { value: "needs_fix", count: invalidPlayers.length },
       { value: "excluded", count: excludedPlayers.length },
     ];
+    // A filter that would show nothing, or the whole pool again, is no choice; the one that is on always stays.
+    const visibleFilterOptions = poolFilterOptions.filter(
+      ({ value, count }) =>
+        value === "all" || value === poolView || (count > 0 && !(value === "ready" && count === poolPlayers.length)),
+    );
 
-    // Search first: a query that matched nothing is about the query, whatever the view.
-    const emptyState = normalizedSearchQuery.length > 0 ? "search" : poolView;
+    // Nobody to list at all comes before the search, and the search before the view: each text names its own way out.
+    const emptyState =
+      allPlayerValidationStates.length === 0 ? "none" : normalizedSearchQuery.length > 0 ? "search" : poolView;
 
     const validPlayerIds = useMemo(
       () => new Set(allPlayerValidationStates.map((state) => state.player.id)),
@@ -274,71 +304,66 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
             variant="ghost"
             size="icon"
             aria-expanded={false}
-            className={cn(ICON_BUTTON_CLASS, "h-9 w-9")}
+            title={t("sidebar.expand")}
+            aria-label={t("sidebar.expand")}
             onClick={onToggleCollapsed}
           >
-            <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-            <span className="sr-only">{t("sidebar.expand")}</span>
+            <PanelLeftOpen aria-hidden="true" />
           </Button>
           <div className="flex flex-1 flex-col items-center gap-2 pt-1">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-muted)]">
-              <Columns3 className="h-4 w-4" aria-hidden="true" />
-            </div>
+            <Columns3 className="size-4 text-[color:var(--aqt-fg-dim)]" aria-hidden="true" />
             <Eyebrow as="div" tone="dim" className="text-center [writing-mode:vertical-rl]">
               {t("sidebar.railLabel")}
             </Eyebrow>
           </div>
-          <div className="flex flex-col items-center gap-1.5">
-            <div className="rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] px-2 py-1 text-label tabular-nums text-[color:var(--aqt-fg-muted)]">
-              {poolPlayers.length}
+          {isPoolKnown ? (
+            <div className="flex flex-col items-center gap-1.5 text-label tabular-nums">
+              <span className="text-[color:var(--aqt-fg-muted)]">{poolPlayers.length}</span>
+              {invalidPlayers.length > 0 ? (
+                <span
+                  className={TONE_TEXT.warning}
+                  title={t("sidebar.needFixCount", { count: invalidPlayers.length })}
+                >
+                  {invalidPlayers.length}
+                </span>
+              ) : null}
             </div>
-            {invalidPlayers.length > 0 ? (
-              <div
-                className="rounded-lg border border-amber-400/25 bg-amber-500/10 px-2 py-1 text-label tabular-nums text-amber-100"
-                title={t("sidebar.needFixCount", { count: invalidPlayers.length })}
-              >
-                {invalidPlayers.length}
-              </div>
-            ) : null}
-          </div>
+          ) : null}
         </Card>
       );
     }
 
     return (
-      <Card className="flex min-h-0 min-w-0 flex-col p-4">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div>
-            <Eyebrow as="div" tone="dim">
+      <Card role="region" aria-label={t("sidebar.title")} className="flex min-h-0 min-w-0 flex-col p-3">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          {viewSwitch ?? (
+            <Eyebrow as="h2" tone="dim">
               {t("sidebar.title")}
             </Eyebrow>
-            <div className="mt-1 text-sm tabular-nums text-[color:var(--aqt-fg-muted)]">
-              {t("sidebar.playerCount", { count: poolPlayers.length })}
-            </div>
-          </div>
-          <div className="flex items-center gap-1">
+          )}
+          <div className="flex shrink-0 items-center gap-0.5">
             {workspaceId != null ? (
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
-                className={ICON_BUTTON_CLASS}
+                size="icon-sm"
+                title={t("sidebar.settings")}
+                aria-label={t("sidebar.settings")}
                 onClick={() => setConfigDialogOpen(true)}
               >
-                <Settings2 className="h-4 w-4" aria-hidden="true" />
-                <span className="sr-only">{t("sidebar.settings")}</span>
+                <Settings2 aria-hidden="true" />
               </Button>
             ) : null}
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               disabled={allPlayerValidationStates.length === 0}
-              className={ICON_BUTTON_CLASS}
+              title={t("sidebar.openTriage")}
+              aria-label={t("sidebar.openTriage")}
               onClick={() => setIsTriageBoardOpen(true)}
             >
-              <Kanban className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">{t("sidebar.openTriage")}</span>
+              <Kanban aria-hidden="true" />
             </Button>
             {/* Stacked layouts pass no handler: a full-width vertical rail is not a
                 usable collapsed state, so the control is absent rather than inert. */}
@@ -346,65 +371,67 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
               <Button
                 type="button"
                 variant="ghost"
-                size="icon"
+                size="icon-sm"
                 aria-expanded
-                className={ICON_BUTTON_CLASS}
+                title={t("sidebar.collapse")}
+                aria-label={t("sidebar.collapse")}
                 onClick={onToggleCollapsed}
               >
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-                <span className="sr-only">{t("sidebar.collapse")}</span>
+                <PanelLeftClose aria-hidden="true" />
               </Button>
             ) : null}
           </div>
         </div>
 
         <div className="space-y-2">
-          {/* Wraps: at the 260px minimum sidebar width the 168px sort trigger
-              left the search field ~54px wide — icon only, no room to read the
-              query. Below its own minimum the sort control takes the next row. */}
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1.5">
             <SearchField
-              containerClassName="min-w-32 flex-1"
+              containerClassName="min-w-0 flex-1"
               value={searchQuery}
               onValueChange={setSearchQuery}
               label={t("sidebar.searchLabel")}
               placeholder={t("sidebar.searchPlaceholder")}
               autoComplete="off"
             />
-            <Select value={poolSort} onValueChange={(value) => setPoolSort(value as PoolSortValue)}>
-              <SelectTrigger
-                size="sm"
-                aria-label={t("sidebar.sortLabel")}
-                className="w-[10.5rem] shrink-0"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {SORT_OPTIONS.map((option) => (
-                  <SelectItem key={option} value={option}>
-                    {t(`sidebar.sort.${option}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            {/* An icon, so the search keeps its room in a 260px panel: the order is set once, the search all day. */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon-toolbar"
+                  title={t(`sidebar.sort.${poolSort}`)}
+                  aria-label={`${t("sidebar.sortLabel")}: ${t(`sidebar.sort.${poolSort}`)}`}
+                >
+                  <ArrowUpDown aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuLabel>{t("sidebar.sortLabel")}</DropdownMenuLabel>
+                <DropdownMenuRadioGroup value={poolSort} onValueChange={(value) => setPoolSort(value as PoolSortValue)}>
+                  {SORT_OPTIONS.map((option) => (
+                    <DropdownMenuRadioItem key={option} value={option}>
+                      {t(`sidebar.sort.${option}`)}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
 
-          {/* `FilterChip`/`FilterChipGroup` instead of a local pill: one chip
-              implementation for the whole app, and the active state is the
-              shared teal tint rather than a white wash a hover could match. */}
+          {/* The only place the pool's counts are said: the top bar has no counters of its own. */}
           <FilterChipGroup label={t("sidebar.filterLabel")} className="gap-1.5">
-            {poolFilterOptions.map((option) => (
+            {(isPoolKnown ? visibleFilterOptions : []).map((option) => (
               <FilterChip
                 key={option.value}
                 active={option.value === poolView}
                 count={option.count}
                 aria-label={option.value === "rank_delta" ? t("sidebar.rankDeltaAnnounced") : undefined}
                 onClick={() => setPoolView(option.value)}
+                accent={option.value === "needs_fix" ? "var(--aqt-amber)" : undefined}
                 className={cn(
-                  option.value === "needs_fix" &&
-                    option.count > 0 &&
-                    option.value !== poolView &&
-                    "border-amber-400/25 bg-amber-500/10 text-amber-100",
+                  "gap-1.5 px-2",
+                  option.value === "needs_fix" && option.value !== poolView && TONE_TEXT.warning
                 )}
               >
                 {t(`view.${option.value}`)}
@@ -413,84 +440,89 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
           </FilterChipGroup>
 
           {selectedCount > 0 ? (
-            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] p-1.5">
-              <div className="flex items-center gap-1.5 px-1.5 text-label font-medium tabular-nums text-[color:var(--aqt-fg-muted)]">
-                <Check className="h-3.5 w-3.5 text-cyan-200" aria-hidden="true" />
-                {t("sidebar.selectedCount", { count: selectedCount })}
-              </div>
-              {selectedCount < filteredPoolPlayerStates.length ? (
+            <div className="space-y-1.5 border-t border-[color:var(--aqt-border)] pt-2">
+              <div className="flex items-center gap-1.5">
+                <span className="text-label font-medium tabular-nums text-[color:var(--aqt-fg-muted)]">
+                  {t("sidebar.selectedCount", { count: selectedCount })}
+                </span>
+                {selectedCount < filteredPoolPlayerStates.length ? (
+                  <Button type="button" variant="ghost" size="xs" onClick={selectAllVisible}>
+                    {t("sidebar.selectAll", { count: filteredPoolPlayerStates.length })}
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
-                  className="h-7 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] px-2 text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
-                  onClick={selectAllVisible}
+                  size="icon-xs"
+                  className="ml-auto"
+                  title={t("sidebar.clearSelection")}
+                  aria-label={t("sidebar.clearSelection")}
+                  onClick={clearSelection}
                 >
-                  {t("sidebar.selectAll", { count: filteredPoolPlayerStates.length })}
+                  <X aria-hidden="true" />
                 </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={actionsDisabled || !onBulkPoolMembership}
-                className="h-7 rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] px-2 text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
-                onClick={() => runBulkPoolMembership(true)}
-              >
-                <PlusCircle className="mr-1 h-3 w-3" aria-hidden="true" />
-                {t("sidebar.include")}
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={actionsDisabled || !onBulkPoolMembership}
-                className="h-7 rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] px-2 text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
-                onClick={() => runBulkPoolMembership(false)}
-              >
-                <ShieldX className="mr-1 h-3 w-3" aria-hidden="true" />
-                {t("card.exclude")}
-              </Button>
-              <BulkStatusMenu
-                statusOptions={balancerStatusOptions}
-                disabled={actionsDisabled || !onBulkBalancerStatus || !hasStatusActions}
-                onChange={runBulkBalancerStatus}
-              />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="ml-auto h-7 w-7 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-dim)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]"
-                onClick={clearSelection}
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="sr-only">{t("sidebar.clearSelection")}</span>
-              </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={actionsDisabled || !onBulkPoolMembership}
+                  onClick={() => runBulkPoolMembership(true)}
+                >
+                  <PlusCircle aria-hidden="true" />
+                  {t("sidebar.include")}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  disabled={actionsDisabled || !onBulkPoolMembership}
+                  onClick={() => runBulkPoolMembership(false)}
+                >
+                  <ShieldX aria-hidden="true" />
+                  {t("card.exclude")}
+                </Button>
+                <BulkStatusMenu
+                  statusOptions={balancerStatusOptions}
+                  disabled={actionsDisabled || !onBulkBalancerStatus || !hasStatusActions}
+                  onChange={runBulkBalancerStatus}
+                />
+              </div>
             </div>
           ) : null}
         </div>
 
         <p role="status" aria-live="polite" className="sr-only">
-          {t("sidebar.shown", { count: visibleCount })}
+          {isPoolKnown ? t("sidebar.shown", { count: visibleCount }) : ""}
         </p>
 
         <div className="mt-2.5 flex min-h-0 flex-1 flex-col">
-          <PoolPlayerCompactList
-            playerStates={filteredPoolPlayerStates}
-            ontology={ontology}
-            divisionGrid={divisionGrid}
-            registrationsById={registrationsById}
-            statusOptions={balancerStatusOptions}
-            selectedPlayerId={selectedPlayerId}
-            selectedBulkIds={effectiveSelectedIds}
-            onToggleBulkSelection={toggleSelectedPlayer}
-            onSelectPlayer={onSelectPlayer}
-            onSetPoolMembership={onSetPoolMembership}
-            onSetBalancerStatus={onSetBalancerStatus}
-            actionsDisabled={actionsDisabled}
-            emptyTitle={t(`sidebar.empty.${emptyState}.title`)}
-            emptyDescription={t(`sidebar.empty.${emptyState}.description`)}
-          />
+          {isFailed ? null : isLoading ? (
+            <div aria-hidden className="space-y-0.5 overflow-hidden">
+              {[0, 1, 2, 3, 4, 5].map((row) => (
+                <Skeleton key={row} className="h-13 w-full rounded-lg" />
+              ))}
+            </div>
+          ) : (
+            <PoolPlayerCompactList
+              playerStates={filteredPoolPlayerStates}
+              ontology={ontology}
+              divisionGrid={divisionGrid}
+              registrationsById={registrationsById}
+              statusOptions={balancerStatusOptions}
+              selectedPlayerId={selectedPlayerId}
+              selectedBulkIds={effectiveSelectedIds}
+              onToggleBulkSelection={toggleSelectedPlayer}
+              onSelectPlayer={onSelectPlayer}
+              onEditPlayer={onEditPlayer}
+              onSetPoolMembership={onSetPoolMembership}
+              onSetBalancerStatus={onSetBalancerStatus}
+              actionsDisabled={actionsDisabled}
+              emptyTitle={t(`sidebar.empty.${emptyState}.title`)}
+              emptyDescription={t(`sidebar.empty.${emptyState}.description`)}
+            />
+          )}
         </div>
 
         <PoolTriageBoard
@@ -508,6 +540,14 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
               setIsTriageBoardOpen(false);
             }
           }}
+          onEditPlayer={
+            onEditPlayer
+              ? (playerId) => {
+                  onEditPlayer(playerId);
+                  setIsTriageBoardOpen(false);
+                }
+              : undefined
+          }
           onSetPoolMembership={onSetPoolMembership}
           onSetBalancerStatus={onSetBalancerStatus}
           actionsDisabled={actionsDisabled}

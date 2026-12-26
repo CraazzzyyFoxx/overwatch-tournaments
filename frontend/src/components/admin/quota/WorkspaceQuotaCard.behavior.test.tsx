@@ -34,7 +34,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(tab ? `tab=${tab}` : "")
 }));
 vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ isSuperuser: false }) }));
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), apiError: vi.fn(), error: vi.fn(), warning: vi.fn() }
 }));
 

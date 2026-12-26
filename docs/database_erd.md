@@ -13,7 +13,7 @@ baselines and Discord channels live in `stats/`. `catalog/` writes only to `cata
 > `--check` and fails on drift, so the diagrams cannot fall behind the models again.
 
 <!-- ERD:auto _alembic_head -->
-Alembic head: **`cast04`** (217 revisions in `backend/migrations/versions/`).
+Alembic head: **`playerread01`** (220 revisions in `backend/migrations/versions/`).
 <!-- /ERD:auto -->
 
 **Reading the diagrams**
@@ -1275,6 +1275,7 @@ erDiagram
         bigint stage_id FK "nullable"
         int round "nullable"
         boolean third_place
+        stagetype stage_type "nullable"
         pickbanmode mode
         pickbanfirstpickrule first_pick_rule
         pickbanrotation first_ban_rotation
@@ -2252,6 +2253,7 @@ erDiagram
         bigint registration_node_id FK
         bigint registration_id FK
         varchar(32) status
+        text status_reason "nullable"
         boolean checked_in
         timestamptz checked_in_at "nullable"
         bigint checked_in_by FK "nullable"

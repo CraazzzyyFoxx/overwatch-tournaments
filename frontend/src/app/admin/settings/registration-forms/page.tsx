@@ -41,8 +41,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { balancerQueryKeys } from "@/lib/balancer/query-keys";
 import { defaultFormSchema } from "@/lib/forms/default-schema";
-import { fieldErrorsFrom } from "@/lib/forms/form-errors";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { defaultCreationGame, showsGameMarks } from "@/lib/site/discipline-scope";
 import registrationFormTemplatesService from "@/services/registration-form-templates.service";
 import { useWorkspaceStore } from "@/stores/workspace.store";
@@ -74,7 +73,6 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
   const marks = scope.resolution !== null && showsGameMarks(scope.resolution, games);
   const { canAccessPermission } = usePermissions();
   const queryClient = useQueryClient();
-  const tErrors = useTranslations("forms.errors");
   const t = useTranslations("adminSettings.registrationForms");
   const tTable = useTranslations("kitTable.dataTableExtra");
   const gameT = useTranslations("common.discipline");
@@ -147,6 +145,7 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
     queryClient.invalidateQueries({ queryKey: registrationFormTemplatesKey(workspaceId ?? 0) });
 
   const createMutation = useMutation({
+    meta: { errorTitle: t("errors.create") },
     mutationFn: (name: string) => {
       if (creationGame === null || identityProvider === null) throw new Error("no creation game");
       // "New template" and "new tournament" never disagree about what a form asks by default.
@@ -169,22 +168,23 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
       }
       setSelectedId(created.id);
       notify.success(t("toast.created"));
-    },
-    onError: (error) => notify.error(fieldErrorsFrom(error, tErrors).form ?? t("errors.create"))
+    }
   });
 
   const saveMutation = useMutation({
+    // A toast and not the save bar: a rename saves too, while the bar is hidden.
+    meta: { errorTitle: t("errors.save"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ id, name, form_schema }: { id: number; name: string; form_schema: FormSchema }) =>
       registrationFormTemplatesService.update(workspaceId as number, id, name, form_schema),
     onSuccess: async () => {
       setDraft(null);
       await invalidate();
       notify.success(t("toast.saved"));
-    },
-    onError: (error) => notify.error(fieldErrorsFrom(error, tErrors).form ?? t("errors.save"))
+    }
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("errors.delete"), errorRow: (id: number) => id },
     mutationFn: (id: number) => registrationFormTemplatesService.remove(workspaceId as number, id),
     onSuccess: async (_result, id) => {
       if (selectedId === id) {
@@ -192,9 +192,9 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
         setDraft(null);
       }
       await invalidate();
+      setPending(null);
       notify.success(t("toast.deleted"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("errors.delete") })
+    }
   });
 
   /** Select a template, asking first when the one on screen has unsaved edits. */
@@ -234,7 +234,7 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
   // The list reads nothing until the area's games resolve it.
   if (scope.resolution === null) {
     return scope.isError ? (
-      <PageStateCard state="error" onAction={scope.refetch} />
+      <PageStateCard state="error" error={scope.error} onAction={scope.refetch} />
     ) : (
       <Skeleton className="h-40 w-full rounded-md" />
     );
@@ -249,6 +249,7 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
       <PageStateCard
         state="error"
         title={t("errors.load")}
+        error={listQuery.error}
         onAction={() => void listQuery.refetch()}
       />
     );
@@ -386,6 +387,7 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
             <PageStateCard
               state="error"
               title={t("errors.load")}
+              error={allTemplatesQuery.error}
               onAction={() => void allTemplatesQuery.refetch()}
             />
           ) : null
@@ -439,14 +441,14 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
         }}
         intent={confirmIntent}
         pending={deleteMutation.isPending}
-        onConfirm={async () => {
+        onConfirm={() => {
           if (pending === null) return;
           if (pending.kind === "delete") {
-            await deleteMutation.mutateAsync(pending.id);
-          } else {
-            setDraft(null);
-            setSelectedId(pending.id);
+            deleteMutation.mutate(pending.id);
+            return;
           }
+          setDraft(null);
+          setSelectedId(pending.id);
           setPending(null);
         }}
       />

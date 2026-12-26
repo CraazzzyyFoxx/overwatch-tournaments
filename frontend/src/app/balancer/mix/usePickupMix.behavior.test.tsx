@@ -13,13 +13,15 @@
 // A tick is optimistic: it shows at once, no answer or read that does not know
 // it puts it back, a refused one takes back its own row alone, and the mix is
 // read again once the last write of a run is done.
-import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { WordedError } from "@/lib/worded-error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type * as CustomGameModule from "@/services/custom-game.service";
 import type { CustomGame, CustomGamePlayerPatch } from "@/services/custom-game.service";
 
@@ -130,8 +132,9 @@ vi.mock("@/hooks/useRealtimeCoalescedRefetch", () => ({
   },
 }));
 
-vi.mock("@/lib/notify", () => ({
-  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() },
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn(),
 }));
 // Echoes the key under `voice.` with its values, so the voice refusals and reports read as their own message keys.
 vi.mock("next-intl", () => ({
@@ -276,7 +279,10 @@ function Harness({
 async function mountLatest(initialLobby?: number, seatEnabled = false) {
   const container = document.createElement("div");
   document.body.appendChild(container);
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { queries: { retry: false } },
+  });
   let api: HarnessApi | null = null;
   await act(async () => {
     createRoot(container).render(
@@ -668,7 +674,7 @@ describe("usePickupMix", () => {
     expect(latest().myQueuePosition).toBe(1);
   });
 
-  it("says a voice refusal in the reader's language, and leaves anything else to the generic toast", async () => {
+  it("says a voice refusal in the reader's language, and anything else as the server's failure, once each", async () => {
     // The balancer refuses a misconfigured move with a bare slug detail
     // (`HTTPException(409, detail="general_voice_not_configured")`), which
     // `parseApiError` carries as the message. Showing that slug to a host is
@@ -684,8 +690,10 @@ describe("usePickupMix", () => {
       await tick();
     });
 
-    expect(notify.error).toHaveBeenCalledWith("voice.general_voice_not_configured");
-    expect(notify.apiError).not.toHaveBeenCalled();
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
+      new WordedError("voice.general_voice_not_configured"),
+      { title: "voice.voiceMove", row: expect.anything() },
+    );
 
     voiceMove.mockRejectedValueOnce(new ApiError(500, [{ msg: "boom", code: "error" }]));
 
@@ -695,8 +703,11 @@ describe("usePickupMix", () => {
       await tick();
     });
 
-    expect(notify.error).toHaveBeenCalledTimes(1);
-    expect(notify.apiError).toHaveBeenCalledTimes(1);
+    expect(notify.apiError).toHaveBeenCalledTimes(2);
+    expect(notify.apiError).toHaveBeenLastCalledWith(expect.any(ApiError), {
+      title: "voice.voiceMove",
+      row: expect.anything(),
+    });
   });
 });
 
@@ -889,6 +900,10 @@ describe("usePickupMix ticks", () => {
 
     expect(shownParticipation(client)).toEqual({ 1: "pool", 2: "benched" });
     expect(notify.apiError).toHaveBeenCalledTimes(1);
+    expect(notify.apiError).toHaveBeenCalledWith(
+      expect.any(ApiError),
+      expect.objectContaining({ title: "voice.player" }),
+    );
   });
 
   it("ticks everybody present at once and leaves whoever stepped away", async () => {

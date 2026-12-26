@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { NextIntlClientProvider } from "next-intl";
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -61,8 +61,10 @@ afterEach(() => {
   host = null;
 });
 
-/** The round's steps as the stage lists them, in order. */
-function steps(hero: PickBanState): string[] {
+function render(
+  hero: PickBanState,
+  props: Partial<ComponentProps<typeof PregameStage>> = {}
+): HTMLDivElement {
   const map = { ...state(1, []), session: null, reason: "not_configured" } as PickBanState;
   host ??= document.body.appendChild(document.createElement("div"));
   root ??= createRoot(host);
@@ -85,11 +87,19 @@ function steps(hero: PickBanState): string[] {
           actions={null}
           scrim
           returnTo="/tournaments/x"
+          {...props}
         />
       </NextIntlClientProvider>
     )
   );
-  return [...host.querySelectorAll("[data-pick-ban-step]")].map((step) => step.textContent ?? "");
+  return host;
+}
+
+/** The round's steps as the stage lists them, in order. */
+function steps(hero: PickBanState): string[] {
+  return [...render(hero).querySelectorAll("[data-pick-ban-step]")].map(
+    (step) => step.textContent ?? ""
+  );
 }
 
 describe("PregameStage", () => {
@@ -110,5 +120,29 @@ describe("PregameStage", () => {
       expect.stringContaining("Quiet Foxes"),
       expect.stringContaining("Bright Wolves")
     ]);
+  });
+
+  it("puts the tournament's cover behind the page, and never the map its card already shows", () => {
+    const playing = { name: "Samoa", picture: "/samoa.jpg" };
+    const sources = (tournament: object | null) => {
+      const stage = render(state(1, []), {
+        encounter: { ...encounter, tournament } as unknown as Encounter,
+        playing
+      });
+      const of = (selector: string) =>
+        [...stage.querySelectorAll(`${selector} img`)].map((img) =>
+          decodeURIComponent(img.getAttribute("src") ?? "")
+        );
+      return { page: of("[data-object-backdrop]"), card: of('[data-series-map="now"]') };
+    };
+    const onCard = [expect.stringContaining("samoa.jpg")];
+    const crumbs = { id: 1, slug: "cup", name: "Cup" };
+
+    expect(sources({ ...crumbs, cover_image_url: "/cover.png" })).toEqual({
+      page: [expect.stringContaining("cover.png")],
+      card: onCard
+    });
+    expect(sources({ ...crumbs, cover_image_url: null })).toEqual({ page: [], card: onCard });
+    expect(sources(null)).toEqual({ page: [], card: onCard });
   });
 });

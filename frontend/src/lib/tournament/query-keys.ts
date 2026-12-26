@@ -95,6 +95,8 @@ export const tournamentQueryKeys = {
     registrationNodeId === undefined
       ? (["registration", workspaceId, tournamentId] as const)
       : (["registration", workspaceId, tournamentId, registrationNodeId] as const),
+  /** The sign-up wizards' submit, a mutation key: the dialog around one stays open while it is on the way. */
+  registrationSubmit: (tournamentId: number) => ["registration-submit", tournamentId] as const,
   /** A viewer's last entry elsewhere, for a new sign-up here. The account can change in another tab under an open form,
    *  so it is in the key. */
   registrationPrevious: (tournamentId: number, viewerId: number | null) =>
@@ -186,6 +188,8 @@ export const tournamentQueryKeys = {
    */
   adminList: (workspaceId: KeyPart, discipline: KeyPart) =>
     ["tournaments", "admin", workspaceId, discipline] as const,
+  /** How many tournaments of the workspace its organizer sees, hidden ones included. */
+  adminCount: (workspaceId: number) => ["tournaments", "admin-count", workspaceId] as const,
   /** `discipline` is a concrete code, or `"all"` for the all-games directory view. */
   listPage: (
     workspaceId: KeyPart,

@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-k
 import { Progress } from "@/components/ui/progress";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import { VoiceChannelList, VoiceCounts, VoiceIssues, VoiceLastSynced } from "./VoiceChannelList";
 
@@ -45,6 +45,7 @@ export function TournamentVoiceSummary({
     refetchIntervalInBackground: false
   });
   const syncMutation = useMutation({
+    meta: { errorTitle: t("syncError") },
     mutationFn: () => adminService.syncVoice(tournamentId),
     onSuccess: (next) => {
       queryClient.setQueryData(queryKey, next);

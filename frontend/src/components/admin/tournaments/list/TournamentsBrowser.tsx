@@ -12,13 +12,12 @@ import { CreateTournamentDialog } from "@/components/admin/tournaments/CreateTou
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { useFilters, type FilterDef } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
-import { PageStateCard } from "@/components/ui/page-state-card";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
 import { useGameDescriptors } from "@/hooks/useGameDescriptors";
 import { useGameScope } from "@/hooks/useGameScope";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { ALL_DISCIPLINES, defaultCreationGame, showsGameMarks } from "@/lib/site/discipline-scope";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import tournamentService from "@/services/tournament.service";
 import adminService from "@/services/admin.service";
 import type { Tournament } from "@/types/tournament.types";
@@ -115,6 +114,7 @@ export function TournamentsBrowser() {
   const rows = isLifecycle(lifecycle) ? tournaments.filter(LIFECYCLE[lifecycle]) : tournaments;
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deleteTournament(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.list() });
@@ -136,6 +136,8 @@ export function TournamentsBrowser() {
       icon: Plus,
       onSelect: () => setParams({ create: 1 }),
       primary: true,
+      // The dialog needs a game to start in, and the list of games did not load.
+      disabled: gameScope.isError && creationGame === null,
       hidden: !canCreate
     }
   ];
@@ -143,23 +145,22 @@ export function TournamentsBrowser() {
   if (gameKind === "invalid" || gameKind === "empty") {
     return <GameScopeControl scope={gameScope} variant="multi" />;
   }
-  if (tournamentsQuery.isError || gameScope.isError) {
-    return (
-      <PageStateCard
-        state="error"
-        onAction={() => {
-          if (gameScope.isError) gameScope.refetch();
-          void tournamentsQuery.refetch();
-        }}
-      />
-    );
-  }
+  const loadError = gameScope.error ?? tournamentsQuery.error;
 
   return (
     <>
       <DataTable<Tournament>
         rows={rows}
-        isLoading={!ready || tournamentsQuery.isLoading}
+        isLoading={loadError === null && (!ready || tournamentsQuery.isLoading)}
+        error={loadError}
+        onRetry={
+          loadError === null
+            ? undefined
+            : () => {
+                if (gameScope.isError) gameScope.refetch();
+                if (ready) void tournamentsQuery.refetch();
+              }
+        }
         columns={columns}
         getRowId={(tournament) => String(tournament.id)}
         searchPlaceholder={t("searchPlaceholder")}

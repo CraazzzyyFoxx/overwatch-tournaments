@@ -1,6 +1,7 @@
 import { test, expect } from "../support/fixtures";
 import { poll } from "../support/api";
 import { createTournament, createWorkspace } from "../support/seed";
+import { playerSession } from "../support/workspace";
 import {
   act,
   actingSeat,
@@ -304,8 +305,6 @@ test("organizer overrides: readiness, pause, extend, act, cancel, reset — on t
 
   // Captains never reach the organizer routes.
   expect((await a.api.raw("POST", `${adminEnc(e)}/readiness`, { body: { encounter_team_id: room.a.participationId, ready: true } })).status()).toBe(403);
-  expect((await a.api.raw("GET", `${adminEnc(e)}/room-history`)).status()).toBe(403);
-  expect((await a.api.raw("GET", `/api/v1/admin/tournaments/${room.tournament.id}/pregame-rooms`)).status()).toBe(403);
 
   const forced = await adminApi.post<{ readiness: Record<string, boolean> }>(`${adminEnc(e)}/readiness`, { encounter_team_id: room.a.participationId, ready: true });
   expect(forced.readiness[room.a.participationId]).toBe(true);
@@ -358,6 +357,17 @@ test("organizer overrides: readiness, pause, extend, act, cancel, reset — on t
   }
   expect(history.entries.find((x) => x.action === "acted" && x.source === "admin"), "the organizer's act is attributed to admin").toBeTruthy();
   expect(history.entries.find((x) => x.action === "acted" && x.source === "captain")).toBeTruthy();
+});
+
+test("captains read neither the organizer's rooms board nor a room's history", async ({ adminApi, makeUser }) => {
+  const [a, b] = [await makeUser("capa"), await makeUser("capb")];
+  const room = await seedRoom(adminApi, a, b);
+  const captain = await playerSession(a, room.tournament.workspace_id);
+  for (const url of [`${adminEnc(room.encounterId)}/room-history`, `/api/v1/admin/tournaments/${room.tournament.id}/pregame-rooms`]) {
+    const res = await captain.raw("GET", url);
+    expect.soft(res.status(), `GET ${url} ${(await res.text()).slice(0, 300)}`).toBe(403);
+  }
+  await captain.dispose();
 });
 
 test("organizer reopen of an open step hands the step back to its captain", async ({ adminApi, makeUser }) => {

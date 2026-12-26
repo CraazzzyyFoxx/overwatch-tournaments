@@ -4,6 +4,9 @@ import * as React from "react";
 import { AlertCircle, Inbox, SearchX, FileQuestion } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import { ErrorDetails } from "@craazzzyyfoxx/admin-kit/kit/ErrorDetails";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { cn } from "@/lib/utils";
@@ -14,6 +17,11 @@ interface PageStateCardProps {
   state: PageStateKind;
   title?: string;
   description?: string;
+  /**
+   * The failed read's `error`, for `state="error"`: the card gives the reason, the HTTP status and the request id, and
+   * the failure gets no toast. A card over several reads takes an array of their errors and describes the first.
+   */
+  error?: unknown;
   /** Shown for `error`; also used as "Clear filters" for `filtered-empty`. */
   onAction?: () => void;
   actionLabel?: string;
@@ -66,6 +74,7 @@ export function PageStateCard({
   state,
   title,
   description,
+  error,
   onAction,
   actionLabel,
   headingLevel = 2,
@@ -75,12 +84,20 @@ export function PageStateCard({
   const Icon = ICONS[state];
   const Heading = headingLevel === 1 ? "h1" : "h2";
 
+  const describeError = useDescribeError();
+  const described = useErrorShown(error);
+
   const copy = COPY[state];
   const resolvedTitle = title ?? t(copy.title as never);
   // The default empty copy speaks of tournaments being played: it belongs to the default title, not to a caller's
   // own empty state (an organizer's "No stages yet", "Select a workspace").
   const resolvedDescription =
-    description ?? (state === "empty" && title != null ? null : t(copy.description as never));
+    description ??
+    (described != null
+      ? describeError(described).message
+      : state === "empty" && title != null
+        ? null
+        : t(copy.description as never));
   const resolvedActionLabel =
     actionLabel ?? (state === "filtered-empty" ? t("common.clearFilters") : t("common.retry"));
 
@@ -110,6 +127,7 @@ export function PageStateCard({
               {resolvedDescription}
             </p>
           ) : null}
+          {described != null ? <ErrorDetails error={described} /> : null}
         </div>
         {onAction ? (
           <Button variant="outline" size="sm" className="mt-1" onClick={onAction}>

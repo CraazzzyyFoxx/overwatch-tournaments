@@ -138,9 +138,11 @@ function TeamCell({ standing, showGroup }: Readonly<{ standing: Standings; showG
   const groupName = standing.team?.group?.name;
   // A team a Swiss threshold eliminated keeps its place in the table, read as done.
   const eliminated = standing.swiss_status === "eliminated";
+  const byes = showGroup ? [] : (standing.bye_rounds ?? []);
   return (
-    <div className="flex min-w-32.5 items-center gap-3">
-      <div className="flex flex-col gap-0.5">
+    // Capped on a phone: the name truncates instead of pushing the result columns past the edge.
+    <div className="flex min-w-32.5 items-center gap-3 max-sm:max-w-36 max-sm:flex-col max-sm:items-start max-sm:gap-1">
+      <div className="flex flex-col gap-0.5 max-sm:max-w-full">
         <TeamName
           team={standing.team}
           size="xs"
@@ -152,6 +154,11 @@ function TeamCell({ standing, showGroup }: Readonly<{ standing: Standings; showG
         {showGroup && groupName && (
           <span className="aqt-tnum text-label leading-tight text-[color:var(--aqt-fg-dim)]">
             {groupDisplayName(groupName, t("common.group"))}
+          </span>
+        )}
+        {byes.length > 0 && (
+          <span data-bye className="aqt-tnum text-label leading-tight text-[color:var(--aqt-fg-dim)]">
+            {t("standings.byeRounds", { count: byes.length, rounds: byes.join(", ") })}
           </span>
         )}
       </div>
@@ -272,7 +279,17 @@ const StandingsTable = ({
         aria-label={t("tournamentDetail.publicPages.standings.tableLabel")}
         tabIndex={0}
       >
-        <Table wrapperClassName="overflow-visible" className={showProgress ? "min-w-208" : "min-w-184"}>
+        {/* A phone's minimum is the column widths plus the capped team, so #, team and the result fit 356px. */}
+        <Table
+          wrapperClassName="overflow-visible"
+          className={
+            showProgress
+              ? "min-w-208 max-sm:min-w-190"
+              : is_groups
+                ? "min-w-184 max-sm:min-w-166"
+                : "min-w-184 max-sm:min-w-172.5"
+          }
+        >
           <TableHeader>
             {is_groups ? (
               <TableRow>
@@ -284,11 +301,11 @@ const StandingsTable = ({
                 <TableHead scope="col" className={cn(HEAD, STICKY_TEAM, "z-3")}>
                   {t("standings.colTeam")}
                 </TableHead>
-                <TableHead scope="col" className={cn(HEAD, "text-center")} style={{ width: 70 }}>
-                  {t("standings.colWDL")}
-                </TableHead>
                 <TableHead scope="col" className={cn(HEAD, "text-right")} style={{ width: 48 }}>
                   {t("standings.colPts")}
+                </TableHead>
+                <TableHead scope="col" className={cn(HEAD, "text-center")} style={{ width: 70 }}>
+                  {t("standings.colWDL")}
                 </TableHead>
                 <TableHead
                   scope="col"
@@ -442,6 +459,13 @@ const StandingsTable = ({
                     <TableCell className={cn(CELL, STICKY_TEAM)}>
                       <TeamCell standing={standing} showGroup={!is_groups} />
                     </TableCell>
+                    {is_groups && (
+                      <TableCell
+                        className={cn(CELL, "text-right tabular-nums text-[color:var(--aqt-fg-muted)]")}
+                      >
+                        {standing.points.toFixed(1)}
+                      </TableCell>
+                    )}
                     <TableCell className={cn(CELL, "text-center")}>
                       <span className="aqt-tnum inline-flex items-baseline gap-1 text-body font-semibold">
                         <span className="text-[color:var(--aqt-emerald)]">{standing.win}</span>
@@ -454,11 +478,6 @@ const StandingsTable = ({
 
                     {is_groups ? (
                       <>
-                        <TableCell
-                          className={cn(CELL, "text-right tabular-nums text-[color:var(--aqt-fg-muted)]")}
-                        >
-                          {standing.points.toFixed(1)}
-                        </TableCell>
                         <TableCell
                           className={cn(CELL, "text-right tabular-nums text-[color:var(--aqt-fg-dim)]")}
                         >

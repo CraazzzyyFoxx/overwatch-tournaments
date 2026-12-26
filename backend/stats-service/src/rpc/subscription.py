@@ -19,6 +19,7 @@ from typing import Any
 from faststream.rabbit import RabbitMessage
 
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.identity import ensure_workspace_permission
 from src import schemas
 from src.core import db
@@ -44,7 +45,14 @@ def _authorize(data: dict, action: str) -> int | None:
         ensure_workspace_permission(user, workspace_id, "subscription", action)
         return workspace_id
     if not user.has_permission("subscription", action):
-        raise HTTPException(status_code=403, detail=f"Permission denied: subscription.{action} required")
+        raise HTTPException(
+            status_code=403,
+            detail=Refusal(
+                "permission_required",
+                f"Permission denied: subscription.{action} required",
+                permission=f"subscription.{action}",
+            ),
+        )
     return None
 
 

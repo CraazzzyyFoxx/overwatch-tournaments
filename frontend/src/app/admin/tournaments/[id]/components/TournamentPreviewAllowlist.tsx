@@ -4,11 +4,12 @@ import { useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { UserMinus } from "lucide-react";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Combobox } from "@craazzzyyfoxx/admin-kit/ui/combobox";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { CommandGroup, CommandItem } from "@craazzzyyfoxx/admin-kit/ui/command";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import { rbacService } from "@/services/rbac.service";
 import { workspaceQueryKeys } from "@/lib/workspace/query-keys";
@@ -36,7 +37,12 @@ export function TournamentPreviewAllowlist({
 
   const accessQueryKey = ["tournament-preview-access", tournamentId] as const;
 
-  const { data: entries, isLoading: entriesLoading } = useQuery({
+  const {
+    data: entries,
+    isLoading: entriesLoading,
+    error: entriesError,
+    refetch: refetchEntries
+  } = useQuery({
     queryKey: accessQueryKey,
     queryFn: () => adminService.getTournamentPreviewAccess(tournamentId)
   });
@@ -60,23 +66,23 @@ export function TournamentPreviewAllowlist({
   );
 
   const addMutation = useMutation({
+    meta: { errorTitle: t("addError"), errorRow: (authUserId: number) => authUserId },
     mutationFn: (authUserId: number) =>
       adminService.addTournamentPreviewUser(tournamentId, authUserId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: accessQueryKey });
       notify.success(t("added"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const removeMutation = useMutation({
+    meta: { errorTitle: t("removeError"), errorRow: (authUserId: number) => authUserId, retrySafe: true },
     mutationFn: (authUserId: number) =>
       adminService.removeTournamentPreviewUser(tournamentId, authUserId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: accessQueryKey });
       notify.success(t("removed"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const selectableCandidates = (candidates ?? []).filter((user) => !allowedIds.has(user.id));
@@ -127,6 +133,8 @@ export function TournamentPreviewAllowlist({
           <Skeleton aria-hidden className="h-8 w-full" />
           <Skeleton aria-hidden className="h-8 w-full" />
         </div>
+      ) : entriesError && !entries ? (
+        <LoadErrorNote title={t("loadError")} error={entriesError} onRetry={() => void refetchEntries()} />
       ) : (entries ?? []).length === 0 ? (
         <p className="text-xs text-muted-foreground">
           {t("empty")}

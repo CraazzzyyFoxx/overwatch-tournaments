@@ -87,12 +87,12 @@ const TOURNAMENT_STATUS_META: Record<TournamentDisplayStatus, TournamentStatusMe
  * The phase a surface shows (Decision 15): `registration` / `check_in` while the tournament is `live` only because a
  * registration node is open / in check-in and no stage is `live`; `forming` while it is `live` but no stage has started
  * or finished and no registration is open (teams forming); otherwise the tournament's status. A read without the
- * `flow_nodes` entity shows the plain status.
+ * `flow_nodes` entity, which the server answers with an empty list, shows the plain status.
  */
 export function displayStatus(tournament: Pick<Tournament, "status" | "flow_nodes">): TournamentDisplayStatus {
   if (tournament.status !== "live") return tournament.status;
   const nodes = tournament.flow_nodes;
-  if (!nodes) return "live";
+  if (!nodes?.length) return "live";
   if (nodes.some((node) => node.kind === "stage" && (node.status === "live" || node.status === "completed"))) return "live";
   const registrations = nodesOfKind(tournament, "registration");
   if (registrations.some((node) => node.status === "open")) return "registration";

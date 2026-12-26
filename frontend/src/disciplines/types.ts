@@ -118,6 +118,8 @@ export type SlotProps = {
     characters: CharacterWithUserStats[];
     /** The player's maps with their per-character records; `undefined` while the read is in flight. */
     maps: UserMapRead[] | undefined;
+    /** Why the maps read failed. */
+    mapsError?: unknown;
     /** Set when the maps read failed: retries it. */
     retryMaps?: () => void;
     filterSlot?: ReactNode;

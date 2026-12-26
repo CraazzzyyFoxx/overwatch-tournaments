@@ -1,5 +1,5 @@
 import { duelSeats } from "@/lib/encounter/seats";
-import { getEncounterWinner } from "@/lib/encounter/status";
+import { getEncounterWinner, isEncounterCompleted } from "@/lib/encounter/status";
 import { roleOf } from "@/lib/roster/role-ref";
 import type { Encounter } from "@/types/encounter.types";
 import type { CatalogEntityChip } from "@/types/catalog.types";
@@ -21,7 +21,7 @@ export const MARK_CLASS =
   "rounded-[3px] bg-[color:color-mix(in_srgb,var(--aqt-teal)_22%,transparent)] px-0.5 text-[color:var(--aqt-fg)]";
 
 /** A team's settled series record. `null` when encounters are unavailable. */
-export type TeamRecord = { won: number; lost: number };
+export type TeamRecord = { won: number; drawn: number; lost: number };
 
 /** Whether the search names this person: by the name shown, or the canonical / event-time one they may be known by. */
 export function playerMatches(player: Player, needle: string): boolean {
@@ -58,25 +58,25 @@ export function compareTeams(a: Team, b: Team, sortBy: TeamsSortBy): number {
 }
 
 /**
- * Settled series per team. A draw counts for neither side; unplayed and live
- * matches are not a record yet.
+ * Settled series per team. A completed series nobody won is a draw for both;
+ * unplayed and live matches are not a record yet.
  */
 export function buildRecords(encounters: Encounter[]): Map<number, TeamRecord> {
   const records = new Map<number, TeamRecord>();
-  const bump = (teamId: number | null | undefined, won: boolean) => {
+  const bump = (teamId: number | null | undefined, result: keyof TeamRecord) => {
     if (teamId == null) return;
-    const current = records.get(teamId) ?? { won: 0, lost: 0 };
-    if (won) current.won += 1;
-    else current.lost += 1;
+    const current = records.get(teamId) ?? { won: 0, drawn: 0, lost: 0 };
+    current[result] += 1;
     records.set(teamId, current);
   };
 
   for (const encounter of encounters) {
-    const winner = getEncounterWinner(encounter);
-    if (winner === null) continue;
+    if (!isEncounterCompleted(encounter)) continue;
     const [one, two] = duelSeats(encounter.teams);
-    bump(one?.team_id, winner === 1);
-    bump(two?.team_id, winner === 2);
+    if (one == null || two == null) continue;
+    const winner = getEncounterWinner(encounter);
+    bump(one.team_id, winner === null ? "drawn" : winner === 1 ? "won" : "lost");
+    bump(two.team_id, winner === null ? "drawn" : winner === 2 ? "won" : "lost");
   }
 
   return records;

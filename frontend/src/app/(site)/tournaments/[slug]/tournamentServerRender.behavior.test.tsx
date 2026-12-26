@@ -19,6 +19,7 @@ import teamService from "@/services/team.service";
 import tournamentService from "@/services/tournament.service";
 import workspaceService from "@/services/workspace.service";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
+import type { StreamEntry } from "@/types/stream.types";
 import type { Team } from "@/types/team.types";
 import type { StageSummary, Standings, Tournament } from "@/types/tournament.types";
 import type { WorkspaceListItem } from "@/types/workspace.types";
@@ -208,6 +209,28 @@ describe("an open tournament's server render", () => {
     });
 
     expect(headerOf(await serverHtml())).toContain("in 5 hours");
+  });
+});
+
+describe("a live tournament's server render", () => {
+  it("leads to the participants on air when the organizer set no broadcast", async () => {
+    vi.spyOn(tournamentService, "getPublicOverview").mockResolvedValue({
+      ...tournament,
+      status: "live",
+      flow_nodes: undefined,
+      stages: tournament.stages.map((stage) => ({ ...stage, status: "live" }))
+    });
+    vi.spyOn(streamService, "getTournamentStreams").mockResolvedValue({
+      official: [],
+      participants: [
+        { platform: "twitch", channel: "yalucky", url: "https://twitch.tv/yalucky", live: true } as StreamEntry
+      ],
+      cast: null
+    });
+
+    const html = await serverHtml();
+    expect(headerOf(html)).toMatch(/href="\/tournaments\/anak-cup\/stream"[^>]*>(?:<svg.*?<\/svg>)?Watch, 1 live</);
+    expect(html).toContain('aria-label="Streams, 1 live"');
   });
 });
 

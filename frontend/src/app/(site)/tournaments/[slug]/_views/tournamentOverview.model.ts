@@ -130,6 +130,22 @@ export function currentRoundOf(groups: readonly RoundGroup[]): number | null {
 }
 
 /**
+ * The round a group stage or a bracket is on, null for any other format or before its matches exist. `total` is a group
+ * stage's round count: a round robin's rounds all exist from the start, a Swiss draws its planned ones one by one.
+ */
+export function currentStageRound(
+  stage: Pick<StageSummary, "stage_type" | "max_rounds"> | null,
+  groups: readonly RoundGroup[]
+): { round: number; total: number | null } | null {
+  const round = currentRoundOf(groups);
+  if (stage === null || round === null) return null;
+  if (ELIMINATION_TYPES[stage.stage_type]) return { round, total: null };
+  if (!GROUP_TYPES[stage.stage_type]) return null;
+  const drawn = Math.max(...groups.map((group) => group.round));
+  return { round, total: stage.stage_type === "swiss" ? Math.max(stage.max_rounds, drawn) : drawn };
+}
+
+/**
  * Up to four columns of the mini-bracket (§3 ⑥): the current round with a
  * neighbour on each side, plus the stage's decider when that window does not
  * already reach it — the wireframe's "R1 · R2 · LR3 · GRAND FINAL".

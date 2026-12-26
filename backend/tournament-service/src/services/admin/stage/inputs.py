@@ -7,6 +7,7 @@ from shared import models
 from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from src import schemas
 from src.services.admin.stage.base import StageServiceBase
 from src.services.tournament.events import enqueue_tournament_recalculation
@@ -45,7 +46,7 @@ class StageInputsMixin(StageServiceBase):
             if taken is not None:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
-                    detail=f"Slot {slot} is already used in this stage item",
+                    detail=Refusal("seed_slot_taken", f"Slot {slot} is already used in this stage item", slot=slot),
                 )
 
         if team_id is None:
@@ -57,7 +58,7 @@ class StageInputsMixin(StageServiceBase):
         if team.tournament_id != tournament_id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Team does not belong to this tournament",
+                detail=Refusal("team_wrong_tournament", "Team does not belong to this tournament"),
             )
 
         # Analytical: joins StageItem to scope the duplicate-team check to the
@@ -100,7 +101,10 @@ class StageInputsMixin(StageServiceBase):
         if duplicate is not None:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Selected team is already assigned in this stage; replace a populated slot to swap teams",
+                detail=Refusal(
+                    "team_already_in_stage",
+                    "Selected team is already assigned in this stage; replace a populated slot to swap teams",
+                ),
             )
         inp = models.StageItemInput(stage_item_id=stage_item_id, seat_source="manual", **data.model_dump())
         await self.stage_item_input_repo.create(session, inp)
@@ -150,8 +154,9 @@ class StageInputsMixin(StageServiceBase):
                 if inp.team_id is None:
                     raise HTTPException(
                         status_code=status.HTTP_409_CONFLICT,
-                        detail=(
-                            "Selected team is already assigned in this stage; replace a populated slot to swap teams"
+                        detail=Refusal(
+                            "team_already_in_stage",
+                            "Selected team is already assigned in this stage; replace a populated slot to swap teams",
                         ),
                     )
                 existing_input.team_id = inp.team_id
@@ -239,7 +244,7 @@ class StageInputsMixin(StageServiceBase):
             if target_item.stage_id != stage_id:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="A team can only move between the groups of its own stage",
+                    detail=Refusal("team_move_other_stage", "A team can only move between the groups of its own stage"),
                 )
 
         rows = await self._item_inputs(session, [source_item_id, target_item_id])

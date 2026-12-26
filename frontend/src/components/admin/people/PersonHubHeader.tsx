@@ -8,7 +8,7 @@ import { EntityHubHeader } from "@/components/kit/EntityHubHeader";
 import { InlineEditText } from "@/components/kit/InlineEditText";
 import { EditableAvatar } from "@/components/ui/editable-avatar";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
 import type { User } from "@/types/user.types";
 

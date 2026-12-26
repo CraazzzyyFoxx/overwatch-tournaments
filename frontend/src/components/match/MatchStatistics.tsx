@@ -113,7 +113,7 @@ export default function MatchStatistics({ match }: Readonly<{ match: MatchWithSt
 
   if (metadata.isPending) return <Skeleton className="h-64 w-full rounded-lg" />;
   if (metadata.isError)
-    return <PageStateCard state="error" onAction={() => void metadata.refetch()} />;
+    return <PageStateCard state="error" error={metadata.error} onAction={() => void metadata.refetch()} />;
 
   return (
     <DisciplineWidget

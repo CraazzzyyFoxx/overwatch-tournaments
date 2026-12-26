@@ -6,11 +6,14 @@ import { CalendarClock } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { PlayerAvatar } from "@/components/PlayerAvatar";
+import { NextStepCard } from "@/components/registration/NextStepCard";
 import { MoreLink, SectionHead } from "@/components/site/open-layout";
+import { useActiveTournaments } from "@/components/site/SidebarNow";
 import { useSidebar } from "@/components/ui/sidebar";
 import { ResTag } from "@/components/match/cells";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useFavoritePlayers } from "@/hooks/useFavoritePlayers";
+import { useNextSteps, type ViewerNextStep } from "@/hooks/useNextStep";
 import { useFormatter } from "@/lib/datetime/client";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { duelSeats } from "@/lib/encounter/seats";
@@ -22,12 +25,17 @@ import type { Encounter } from "@/types/encounter.types";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 const LAST = 4;
+const STEPS = 2;
 const CELL_CLASS =
   "flex h-full min-w-0 flex-col px-4 py-3.5 outline-hidden transition-colors hover:bg-[color:var(--aqt-overlay-3)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring md:px-5";
 const OPPONENT_CLASS =
   "mt-2 truncate font-display text-heading font-bold text-[color:var(--aqt-fg)]";
 const NOTE_CLASS = "mt-0.5 truncate text-caption text-[color:var(--aqt-fg-dim)]";
 const ENTITIES = ["tournament", "stage", "teams", "teams.players"];
+
+/** A deadline first, then a match to be at; everything else can wait. */
+const urgency = ({ step }: ViewerNextStep) =>
+  step?.kind === "checkIn" ? 0 : step?.kind === "match" ? 1 : 2;
 
 /** The reader's own line in the feed. A guest has none: the sidebar asks them to sign in. */
 export function MyPanel() {
@@ -58,15 +66,22 @@ const mine = (status: "upcoming" | "completed", count: number) => () =>
 function MyMatches({ playerId }: Readonly<{ playerId: number | null }>) {
   const t = useTranslations();
   const format = useFormatter();
+  const { data: active } = useActiveTournaments();
+  const steps = useNextSteps(active?.results ?? [])
+    .filter((item) => item.step !== null)
+    .sort((left, right) => urgency(left) - urgency(right))
+    .slice(0, STEPS);
+  // One more than the cards can take: the first match none of them shows.
   const next = useQuery({
     queryKey: encounterQueryKeys.mine("upcoming"),
-    queryFn: mine("upcoming", 1)
+    queryFn: mine("upcoming", STEPS + 1)
   });
   const last = useQuery({
     queryKey: encounterQueryKeys.mine("completed"),
     queryFn: mine("completed", LAST)
   });
-  const upcoming = next.data?.[0];
+  const shown = steps.flatMap(({ step }) => (step?.kind === "match" ? [step.encounter.id] : []));
+  const upcoming = next.data?.find((encounter) => !shown.includes(encounter.id));
 
   /** The reader's seat, by their roster place; slot 1 when the rosters do not say. */
   const seats = (encounter: Encounter) => {
@@ -93,6 +108,13 @@ function MyMatches({ playerId }: Readonly<{ playerId: number | null }>) {
           </span>
         }
       />
+      {steps.length > 0 ? (
+        <div className={cn("mb-4 grid gap-4", steps.length > 1 && "lg:grid-cols-2")}>
+          {steps.map((item) => (
+            <NextStepCard key={item.tournament.id} next={item} named />
+          ))}
+        </div>
+      ) : null}
       <ul className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-[color:var(--aqt-border)] bg-[color:var(--aqt-border)] lg:grid-cols-[minmax(0,1.5fr)_repeat(4,minmax(0,1fr))]">
         <li className="max-lg:col-span-2 bg-[color:color-mix(in_srgb,var(--aqt-teal)_9%,var(--aqt-card))]">
           {next.isPending ? (
@@ -123,7 +145,7 @@ function MyMatches({ playerId }: Readonly<{ playerId: number | null }>) {
             </Link>
           ) : (
             <p className="flex h-full items-center px-4 py-3.5 text-body text-[color:var(--aqt-fg-muted)] md:px-5">
-              {t("nav.app.noNext")}
+              {t(shown.length > 0 ? "nav.app.noOther" : "nav.app.noNext")}
             </p>
           )}
         </li>

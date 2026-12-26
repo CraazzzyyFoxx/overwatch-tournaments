@@ -23,6 +23,9 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const getForm = vi.fn();
 const getMyRegistration = vi.fn();
 let auth: { status: string; user: unknown };
+let pathname = "/tournaments/anak-cup/bracket";
+
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 vi.mock("@/services/registration.service", () => ({
   default: {
@@ -176,6 +179,49 @@ describe("the register button of an open registration node", () => {
   });
 });
 
+describe("the slot while check-in waits for the viewer", () => {
+  const checkingIn: Tournament = {
+    ...makeTournament("live"),
+    flow_nodes: makeTournament("live").flow_nodes?.map((node) => ({ ...node, status: "check_in", schedule: [] }))
+  };
+
+  beforeEach(() => {
+    auth = { status: "authenticated", user: { id: 1 } };
+    getMyRegistration.mockResolvedValue({ status: "approved", checked_in: false });
+  });
+
+  it.each(["/tournaments/anak-cup", "/tournaments/anak-cup/participants"])(
+    "leaves the button to the card on %s",
+    async (path) => {
+      pathname = path;
+      await mount(checkingIn);
+      expect(container.textContent).toBe("");
+    }
+  );
+
+  it("is the check-in itself on any other tab", async () => {
+    pathname = "/tournaments/anak-cup/bracket";
+    await mount(checkingIn);
+    expect(container.textContent).toBe(en.registration.nextStep.checkIn.action);
+
+    await act(async () => container.querySelector("button")?.click());
+    expect(document.body.querySelector('[role="alertdialog"]')?.textContent).toContain(en.common.confirmCheckIn);
+  });
+
+  it("still is while an earlier day is already played", async () => {
+    pathname = "/tournaments/anak-cup/bracket";
+    await mount({ ...checkingIn, stages: [{ status: "live" } as Tournament["stages"][number]] });
+    expect(container.textContent).toBe(en.registration.nextStep.checkIn.action);
+  });
+
+  it("goes back to the status once the player has checked in", async () => {
+    pathname = "/tournaments/anak-cup";
+    getMyRegistration.mockResolvedValue({ status: "approved", checked_in: true });
+    await mount(checkingIn);
+    expect(container.textContent).toBe(en.common.approved);
+  });
+});
+
 /** The node closed and nothing started: the tournament is `live`, the phase reads live. */
 const closedRegistration = (tournament: Tournament): Tournament => ({
   ...tournament,
@@ -208,5 +254,13 @@ describe("the action slot once registration has closed", () => {
 
     await mount({ ...closedRegistration(makeTournament("live")), stages: [{ status: "live" } as Tournament["stages"][number]] });
     expect(container.textContent).toBe("");
+  });
+
+  it("does not call an incomplete entry one under review", async () => {
+    auth = { status: "authenticated", user: { id: 1 } };
+    getMyRegistration.mockResolvedValue({ status: "insufficient_data" });
+
+    await mount(closedRegistration(makeTournament("live")));
+    expect(container.textContent).toBe(en.registration.nextStep.incomplete.title);
   });
 });

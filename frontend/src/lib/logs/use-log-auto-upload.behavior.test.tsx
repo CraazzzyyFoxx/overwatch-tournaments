@@ -42,7 +42,7 @@ vi.mock("@/lib/realtime/background-interval", async (original) => {
   return { ...actual, backgroundInterval: actual.pageInterval };
 });
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn() } }));
 vi.mock("@/services/admin.service", () => ({ default: { uploadMatchLogs: (...args: unknown[]) => upload(...args) } }));
 vi.mock("@/stores/auth-profile.store", () => ({ useAuthProfileStore: { getState: () => ({ user: { id: 1 } }) } }));
 const setting = vi.hoisted(() => ({ autoUpload: true }));
@@ -71,11 +71,16 @@ it("ignores existing files, waits for quiet, uploads once, retries a rejected fi
   await tick(5_000); // seen, waiting
   expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ name: "live.log", state: "waiting" });
 
-  upload.mockResolvedValueOnce({ uploaded: [], errors: [{ filename: "live.log", error: "not finished" }] });
+  upload.mockResolvedValueOnce({ uploaded: [], errors: [{ filename: "live.log", error: "not finished", status: 400, fields: [{ msg: "not finished", code: "log_match_not_finished", field: null }] }] });
   await tick(25_000); // quiet window passes → one rejected attempt
   expect(upload).toHaveBeenCalledTimes(1);
   expect(upload.mock.calls[0][0]).toMatchObject({ tournamentId: 42, encounterId: 7 });
-  expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({ state: "rejected", detail: "not finished" });
+  expect(useLogAutoUploadStore.getState().entries[0]).toMatchObject({
+    state: "rejected",
+    failure: expect.objectContaining({
+      details: [expect.objectContaining({ code: "log_match_not_finished", msg: "not finished" })]
+    })
+  });
 
   await tick(30_000); // unchanged after rejection: no retry
   expect(upload).toHaveBeenCalledTimes(1);

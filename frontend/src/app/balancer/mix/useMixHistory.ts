@@ -48,6 +48,12 @@ function historyFilter(q: string, before: number | null): MixListFilter {
   return { status: "history", q, limit: HISTORY_PAGE_SIZE, before_id: before };
 }
 
+/** Why the failed ones among several reads failed; `null` when none did. */
+export function readErrors(reads: readonly { error: Error | null }[]): Error[] | null {
+  const errors = reads.flatMap((read) => read.error ?? []);
+  return errors.length > 0 ? errors : null;
+}
+
 /**
  * Finished mixes of several communities, newest first, a page at a time.
  *
@@ -134,7 +140,7 @@ export function useMixHistory({
     /** The list on screen still answers the previous search. */
     updating: firstPage.some((result) => result.isPlaceholderData),
     loadingMore: chain.length > 1 && pendingPage && !results.some((result) => result.isError),
-    error: results.some((result) => result.isError),
+    error: readErrors(results),
     hasMore: !pendingPage && next !== null,
     loadMore: () => setPageCount((count) => count + 1),
     retry: () => {

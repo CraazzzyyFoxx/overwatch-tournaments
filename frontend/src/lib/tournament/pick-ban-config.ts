@@ -425,6 +425,7 @@ export function decodeScope(value: string): number | null {
 /** The encounter fields the round list and the series length read. */
 export interface PickBanScopeEncounter {
   stage_id: number | null;
+  stage_item_id?: number | null;
   round: number;
   best_of: number;
   is_third_place?: boolean;

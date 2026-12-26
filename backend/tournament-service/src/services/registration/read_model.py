@@ -253,6 +253,8 @@ def _reg_to_read(
     #: reads pay for it; every other surface leaves it ``None`` and the payload
     #: reports "no editing", which is what a third party may do anyway.
     self_edit: Any | None = None,
+    #: Private to the registrant: only their own read passes the entry's.
+    status_reason: str | None = None,
     #: Resolved by the caller (``self_edit.submitted_late``), which needs the
     #: tournament's phase schedule this module deliberately does not load.
     submitted_late: bool = False,
@@ -340,6 +342,7 @@ def _reg_to_read(
         status=entry.status,
         status_meta=(status_meta_map["registration"].get(entry.status) if status_meta_map is not None else None)
         or build_unknown_status_meta("registration", entry.status),
+        status_reason=status_reason,
         balancer_status=entry.balancer_status,
         balancer_status_meta=(
             status_meta_map["balancer"].get(entry.balancer_status) if status_meta_map is not None else None

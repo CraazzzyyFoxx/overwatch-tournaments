@@ -104,6 +104,7 @@ export function RankOverviewTable() {
       <PageStateCard
         state="error"
         title={t("loadError")}
+        error={[scope.error, metadata.error]}
         onAction={() => {
           scope.refetch();
           void metadata.refetch();

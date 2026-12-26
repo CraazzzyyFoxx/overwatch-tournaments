@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { NextIntlClientProvider } from "next-intl";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -7,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { WordedError } from "@/lib/worded-error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { PickBanGame } from "@/types/tournament.types";
 
 import { MapReportDialog } from "./MapReportDialog";
@@ -21,8 +23,9 @@ const reportGame = vi.fn();
 vi.mock("@/services/pickBan.service", () => ({
   default: { reportGame: (...args: unknown[]) => reportGame(...args), selectGameMap: vi.fn() }
 }));
-vi.mock("@/lib/notify", () => ({
-  notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn() }
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
+  notify: { apiError: vi.fn(), success: vi.fn(), error: vi.fn(), info: vi.fn(), dismissFailures: vi.fn() },
+  showFailure: vi.fn()
 }));
 
 const REPORT = en.pickBan.room.mapReport;
@@ -57,7 +60,10 @@ afterEach(() => {
 
 async function submitRefusedWith(code: string) {
   reportGame.mockRejectedValue(new ApiError(409, [{ msg: "server text", code }]));
-  const client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
+  const client = new QueryClient({
+    mutationCache: new MutationCache(mutationFailures),
+    defaultOptions: { mutations: { retry: false } }
+  });
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
@@ -95,16 +101,14 @@ describe("a refused map report", () => {
     await submitRefusedWith("side_pick_required");
 
     expect(reportGame).toHaveBeenCalledWith(4242, 901, expect.objectContaining({ basis_version: 1 }));
-    expect(notify.error).toHaveBeenCalledWith(REPORT.failed, {
-      description: REPORT.errors.side_pick_required
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(new WordedError(REPORT.errors.side_pick_required), {
+      title: REPORT.failed
     });
-    expect(notify.apiError).not.toHaveBeenCalled();
   });
 
   it("leaves a side refusal it has no sentence for to the server's own message", async () => {
     await submitRefusedWith("side_locked");
 
-    expect(notify.apiError).toHaveBeenCalledWith(expect.any(ApiError), { title: REPORT.failed });
-    expect(notify.error).not.toHaveBeenCalled();
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(expect.any(ApiError), { title: REPORT.failed });
   });
 });

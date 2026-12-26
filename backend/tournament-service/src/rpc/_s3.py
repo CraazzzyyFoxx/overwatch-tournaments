@@ -20,6 +20,7 @@ from typing import Any
 
 from shared.clients.s3 import MAX_AVATAR_SIZE, S3Client
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from src.core import config
 
 _s3_client: S3Client | None = None
@@ -47,7 +48,14 @@ def decode_image_b64(data: dict[str, Any]) -> bytes:
     """
     content_b64 = data.get("content_b64") or ""
     if len(content_b64) > _MAX_IMAGE_B64:
-        raise HTTPException(status_code=422, detail=f"File too large (max {MAX_AVATAR_SIZE} bytes)")
+        raise HTTPException(
+            status_code=422,
+            detail=Refusal(
+                "image_too_large",
+                f"File too large (max {MAX_AVATAR_SIZE} bytes)",
+                max_mb=MAX_AVATAR_SIZE // (1024 * 1024),
+            ),
+        )
     try:
         return base64.b64decode(content_b64, validate=True)
     except ValueError as exc:  # binascii.Error, or non-ASCII text

@@ -43,7 +43,7 @@ const TournamentTableView = ({ tournament }: { tournament: Tournament }) => {
   );
 
   if (flowQuery.isError && !flowQuery.data) {
-    return <TournamentPageState state="initial-error" onRetry={() => void flowQuery.refetch()} />;
+    return <TournamentPageState state="initial-error" error={flowQuery.error} onRetry={() => void flowQuery.refetch()} />;
   }
   // The role dictionary orders the role tabs: rendering before it lands would open, then swap, the default tab.
   if (!flowQuery.data || metadata.isLoading) return <TournamentRankingSkeleton />;
@@ -73,7 +73,7 @@ const TournamentTablePage = ({ slug }: { slug: string }) => {
   if (!tournamentQuery.data) {
     if (tournamentQuery.isError) {
       return (
-        <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+        <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
       );
     }
     return <TournamentRankingSkeleton />;

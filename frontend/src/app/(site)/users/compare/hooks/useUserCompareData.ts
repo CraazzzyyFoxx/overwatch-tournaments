@@ -128,10 +128,10 @@ export const useUserCompareData = ({
   // Statistics are shown only for selections that were CHECKED valid: pending, invalid and failed checks all withhold
   // them, so another game's cached results never stand in while the scoped lookup is out.
   const selectionsSettled = selections.every((selection) => selection.status === "none" || selection.status === "valid");
-  const selectionError = selections.some((selection) => selection.status === "error");
+  const failedSelections = selections.filter((selection) => selection.status === "error");
   const selectionPending = selections.some((selection) => selection.status === "loading");
   const retrySelections = () => {
-    for (const selection of selections) if (selection.status === "error") selection.refetch();
+    for (const selection of failedSelections) selection.refetch();
   };
 
   const tournamentsQuery = useQuery({
@@ -285,7 +285,8 @@ export const useUserCompareData = ({
     /** An id in the URL that is not in the scoped discipline's catalog: show it, request and render nothing. */
     selectionInvalid,
     selectionsSettled,
-    selectionError,
+    /** Why the checks that failed did; empty when none did. */
+    selectionErrors: failedSelections.map((selection) => selection.error),
     selectionPending,
     retrySelections
   };

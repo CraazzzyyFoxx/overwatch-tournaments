@@ -13,6 +13,7 @@ from shared.messaging.config import BALANCER_JOBS_DLQ, BALANCER_JOBS_QUEUE
 from shared.messaging.outbox import drain_outbox
 from shared.messaging.topology import declare_dead_letter_queue
 from shared.observability import (
+    Readiness,
     make_rabbit_broker,
     setup_logging,
     setup_sentry,
@@ -53,6 +54,8 @@ logger = setup_logging(
 
 broker = make_rabbit_broker(config.rabbitmq_url, logger=logger, prefetch_count=config.rpc_prefetch_count)
 app = FastStream(broker)
+# ``GET /health`` on the metrics port: unready until the consumers run, again once shutdown begins.
+readiness = Readiness(broker)
 
 # The cashews singleton is process-global with no default backend; configure it
 # before any RPC read path hits the cache.
@@ -140,7 +143,8 @@ async def setup_worker_observability() -> None:
         release=config.sentry_release,
         engine=db.async_engine,
     )
-    start_worker_metrics_server(config.worker_metrics_port)
+    readiness.bind()
+    start_worker_metrics_server(config.worker_metrics_port, ready=readiness)
     _outbox_scheduler.start(drain_outbox, seconds=1, args=(db.async_session_maker, broker))
     logger.info("Balancer worker started")
 
@@ -178,17 +182,15 @@ async def start_bot_lobby_poller() -> None:
     start_bot_lobby_poll(redis=_bot_lobby_redis)
 
 
-@app.on_shutdown
-async def close_rpc_clients() -> None:
-    _outbox_scheduler.shutdown()
-    # Gracefully close the draft realtime Redis client (worker-lifetime singleton).
-    await rpc_draft.close()
+@app.after_startup
+async def serve_worker() -> None:
+    readiness.serving(True)
 
-    # Job-store and quota Redis clients are process-global singletons (see
-    # get_job_store/shared.quota.configure); close them explicitly or every
-    # worker restart leaks a connection.
-    await close_job_store()
-    await close_quota()
+
+@app.on_shutdown
+async def stop_background_work() -> None:
+    readiness.serving(False)
+    _outbox_scheduler.shutdown()
 
     # Stop the clock BEFORE the engine goes: cancelling it lets its session unwind
     # on a live loop instead of being torn down after the loop is gone.
@@ -201,6 +203,19 @@ async def close_rpc_clients() -> None:
     shutdown_bot_lobby_poll()
     if _bot_lobby_redis is not None:
         await _bot_lobby_redis.aclose()
+
+
+@app.after_shutdown
+async def close_rpc_clients() -> None:
+    # Only once broker.stop() has let the in-flight handlers finish: they use these.
+    # Gracefully close the draft realtime Redis client (worker-lifetime singleton).
+    await rpc_draft.close()
+
+    # Job-store and quota Redis clients are process-global singletons (see
+    # get_job_store/shared.quota.configure); close them explicitly or every
+    # worker restart leaks a connection.
+    await close_job_store()
+    await close_quota()
     await db.async_engine.dispose()
 
 

@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import discipline as discipline_spec
 from shared.division_grid import DivisionGrid, normalize_native_ranks_to_grid
 from shared.domain.member_rank import RankScope, ResolvedRank, pick_rank
@@ -51,7 +52,8 @@ class MemberRankService:
         dimension_id = await self.roles.rated_dimension_id(session, discipline=discipline)
         if dimension_id is None:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"discipline_has_no_ranks: {discipline!r}"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("discipline_has_no_ranks", f"discipline_has_no_ranks: {discipline!r}"),
             )
         return dimension_id
 
@@ -87,7 +89,8 @@ class MemberRankService:
         unknown = sorted({*ranks, *clear} - set(catalog))
         if unknown or not catalog:
             raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"unknown_role: {unknown or discipline}"
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=Refusal("unknown_role", f"unknown_role: {unknown or discipline}"),
             )
         dimension_id = next(iter(catalog.values())).dimension_id
         existing = {

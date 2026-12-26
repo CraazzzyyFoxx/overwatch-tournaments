@@ -6,15 +6,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 
 import { DataTable, type TableCommand } from "@craazzzyyfoxx/admin-kit/data-table";
-import {
-  entityFormError,
-  onEntityDialogClose
-} from "@/components/admin/CatalogToolbarActions";
+import { onEntityDialogClose } from "@/components/admin/CatalogToolbarActions";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
-import { PageStateCard } from "@/components/ui/page-state-card";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { hasUnsavedChanges } from "@/lib/form-change";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import streamService from "@/services/stream.service";
 import type {
@@ -54,7 +51,7 @@ export function TournamentLinksTab({
   canRepollStreams
 }: Readonly<TournamentLinksTabProps>) {
   const t = useTranslations("adminTournament.links");
-  const workspaceT = useTranslations("adminWorkspace.content");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
 
   const [createDialogOpen, setCreateDialogOpen] = useState(false);
@@ -80,17 +77,18 @@ export function TournamentLinksTab({
   };
 
   const createMutation = useMutation({
+    // The dialog says it: 409 and 422 by field, the rest in a line.
+    meta: { suppressErrorToast: true },
     mutationFn: (data: TournamentLinkCreateInput) => adminService.createTournamentLink(data),
     onSuccess: async () => {
       await invalidateLinks();
       closeForm();
       notify.success(t("added"));
     }
-    // No onError toast: 409/422 land in the dialog as field errors, and a toast
-    // on top of them would say the same thing twice.
   });
 
   const updateMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: ({ id, data }: { id: number; data: TournamentLinkUpdateInput }) =>
       adminService.updateTournamentLink(id, data),
     onSuccess: async () => {
@@ -104,6 +102,7 @@ export function TournamentLinksTab({
   // through it (and stays gated by `tournament_link.delete`) while restoring is
   // a plain update — same split as the workspace sub-role catalog.
   const deactivateMutation = useMutation({
+    meta: { errorTitle: t("archiveError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deleteTournamentLink(id),
     onSuccess: async () => {
       await invalidateLinks();
@@ -111,17 +110,16 @@ export function TournamentLinksTab({
       notify.success(t("archived"), {
         description: t("archiveDescription")
       });
-    },
-    onError: (error) => notify.apiError(error, { title: t("archiveError") })
+    }
   });
 
   const restoreMutation = useMutation({
+    meta: { errorTitle: t("restoreError"), errorRow: (id: number) => id, retrySafe: true },
     mutationFn: (id: number) => adminService.updateTournamentLink(id, { is_active: true }),
     onSuccess: async () => {
       await invalidateLinks();
       notify.success(t("restored"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("restoreError") })
+    }
   });
 
   // Same PATCH as `restoreMutation` above, just a different field — "primary"
@@ -129,6 +127,7 @@ export function TournamentLinksTab({
   // own mutation rather than folded into `updateMutation` because that one
   // belongs to the dialog: it closes the form and reports "Link updated".
   const makePrimaryMutation = useMutation({
+    meta: { errorTitle: t("primaryError"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ id, sortOrder }: { id: number; sortOrder: number }) =>
       adminService.updateTournamentLink(id, { sort_order: sortOrder }),
     onSuccess: async () => {
@@ -140,12 +139,11 @@ export function TournamentLinksTab({
       notify.success(t("primary"), {
         description: t("primaryDescription")
       });
-    },
-    onError: (error) =>
-      notify.apiError(error, { title: t("primaryError") })
+    }
   });
 
   const repollMutation = useMutation({
+    meta: { errorTitle: t("repollError") },
     // `POST /api/v1/streams/tournament/{id}/repoll` already has a client in
     // `stream.service`, so there is no admin-service twin of it. `workspace_id`
     // rides along: `domainBehavior` injects it for every domain outside
@@ -158,8 +156,7 @@ export function TournamentLinksTab({
       // Saying "done" here would be a lie the operator then has to un-learn.
       notify.success(t("repoll"), {
         description: t("repollDescription")
-      }),
-    onError: (error) => notify.apiError(error, { title: t("repollError") })
+      })
   });
 
   // Backend orders by `(sort_order, id)`; mirror it so a local refetch never
@@ -200,17 +197,9 @@ export function TournamentLinksTab({
   const activeError = editingLink ? updateMutation.error : createMutation.error;
   const fieldErrors = linkFieldErrors(activeError, t("duplicate"));
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
-  // Field-level messages already say what to fix; the generic lead would only
-  // repeat them. Anything else (403, 500, a network blip) still needs a line.
-  const formErrorMessage = hasFieldErrors
-    ? undefined
-    : entityFormError(
-        workspaceT("linkEntity"),
-        !!editingLink,
-        updateMutation.error,
-        createMutation.error,
-        (key, values) => workspaceT(key, values)
-      );
+  // Field-level messages already say what to fix. Anything else (403, 500, a
+  // network blip) still needs a line.
+  const formErrorMessage = activeError && !hasFieldErrors ? describeError(activeError).message : undefined;
   const isFormDirty = isDialogOpen && hasUnsavedChanges(formData, getLinkForm(editingLink));
 
   const openCreate = () => {
@@ -259,22 +248,16 @@ export function TournamentLinksTab({
 
   return (
     <>
-      {linksQuery.isError ? (
-        <PageStateCard
-          state="error"
-          description={t("loadError")}
-          onAction={() => void linksQuery.refetch()}
-        />
-      ) : (
-        <DataTable
-          rows={links}
-          isLoading={linksQuery.isLoading}
-          columns={columns}
-          getRowId={(link) => String(link.id)}
-          emptyMessage={t("empty")}
-          commands={commands}
-        />
-      )}
+      <DataTable
+        rows={links}
+        isLoading={linksQuery.isLoading}
+        error={linksQuery.error}
+        onRetry={() => linksQuery.refetch()}
+        columns={columns}
+        getRowId={(link) => String(link.id)}
+        emptyMessage={t("empty")}
+        commands={commands}
+      />
 
       <EntityFormDialog
         open={isDialogOpen}

@@ -151,6 +151,9 @@ class DivisionGridImportRulesTests(IsolatedAsyncioTestCase):
             await import_jobs.import_jobs_service.process(self.session, job_id)
         self.assertEqual(caught.exception.status_code, 404)
         self.assertEqual(await self.job_status(job_id), "failed")
+        read = import_jobs.to_read(await self.session.get(models.DivisionGridImportJob, job_id))
+        # An unnamed refusal is still a refusal: a list, where a crash has none.
+        self.assertEqual((read.result, read.error_fields), (None, []))
 
     async def test_portable_import_validates_every_version_before_writing(self):
         document = schemas.DivisionGridPortableDocument(

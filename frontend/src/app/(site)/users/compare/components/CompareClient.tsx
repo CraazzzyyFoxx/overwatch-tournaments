@@ -59,7 +59,7 @@ const PageContent = ({ scope, initial }: Readonly<{ scope: StatsScope; initial: 
     compareDisplayName,
     selectionInvalid,
     selectionsSettled,
-    selectionError,
+    selectionErrors,
     selectionPending,
     retrySelections,
     heroesQuery,
@@ -166,10 +166,11 @@ const PageContent = ({ scope, initial }: Readonly<{ scope: StatsScope; initial: 
             game: gameName
           })}
         />
-      ) : selectionError ? (
+      ) : selectionErrors.length > 0 ? (
         <PageStateCard
           state="error"
-          description={t("users.compare.invalidSelection.checkFailed")}
+          title={t("users.compare.invalidSelection.checkFailed")}
+          error={selectionErrors}
           onAction={retrySelections}
           actionLabel={t("common.retry")}
         />

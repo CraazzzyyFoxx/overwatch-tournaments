@@ -17,9 +17,10 @@ import itertools
 import json
 import os
 import sys
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import async_sessionmaker
@@ -28,11 +29,13 @@ from shared.core import enums
 from shared.core.errors import BaseAPIException
 from shared.disciplines import DISCIPLINES, DisciplineSpec
 from shared.domain import pick_ban_rules as pbr
+from shared.models.catalog.entity import CatalogEntity
 from shared.models.encounter import Encounter, EncounterTeam, ScoringRule
 from shared.models.encounter.game import EncounterGame, EncounterGameTeam
 from shared.models.encounter.pick_ban import PickBanSession
 from shared.models.encounter.readiness import EncounterReadiness
 from shared.models.encounter.room_event import EncounterRoomEvent
+from shared.models.platform.realtime import WorkspaceEvent
 from shared.models.tenancy.workspace import Workspace
 from shared.models.tournament.pick_ban import PickBanConfig, PickBanConfigItem
 from shared.models.tournament.team import Team
@@ -281,6 +284,98 @@ class ReadinessTests(RoomCase):
                 .all()
             )
         self.assertEqual(sorted(self.seats), sorted(rows))
+
+    async def encounter_signals(self) -> int:
+        """How many times the tournament's encounter lists were invalidated."""
+        async with self.Session() as s:
+            events = await s.scalars(
+                sa.select(WorkspaceEvent).where(
+                    WorkspaceEvent.tournament_id == self.tournament_id, WorkspaceEvent.event_type == "cache.invalidated"
+                )
+            )
+            return sum("tournament.encounters" in event.payload["resources"] for event in events)
+
+    async def test_the_encounter_lists_hear_the_series_start_and_no_ban(self) -> None:
+        await self.configure(hero_ruleset())
+        async with self.Session() as s:
+            await pick_ban_session_service.mark_ready(s, await self.encounter(s), self.slot1, None)
+        self.assertEqual(0, await self.encounter_signals())
+
+        await self.ready_all()
+        self.assertEqual(1, await self.encounter_signals())
+
+        await self.open_room()
+        async with self.Session() as s:
+            await pick_ban_action_service.perform_pick_ban_action(
+                s, self.encounter_id, enums.PickBanKind.HERO, self.slot1, item_id=FIRST_HERO, action="ban"
+            )
+        self.assertEqual(1, await self.encounter_signals())
+
+    async def veto_the_map(self) -> list[int]:
+        """Both ready, then a map veto of one ban and one pick: the signals after the start, the ban and the pick."""
+        ruleset = hero_ruleset()
+        ruleset["phases"][0]["steps"][1] |= {"action": "pick", "lifetime": None}
+        async with self.Session() as s:
+            maps = [
+                CatalogEntity(
+                    discipline="overwatch", kind="map", slug=f"{self.tag}-{n}", name=f"{self.tag} {n}", image_path="x"
+                )
+                for n in range(3)
+            ]
+            s.add_all(maps)
+            await s.flush()
+            config = PickBanConfig(
+                tournament_id=self.tournament_id,
+                kind=enums.PickBanKind.MAP,
+                mode=enums.MapVetoMode.POOL,
+                first_ban_rotation=enums.FirstBanRotation.FIXED,
+                ruleset_json=ruleset,
+            )
+            config.items = [PickBanConfigItem(item_id=row.id, sort_order=index) for index, row in enumerate(maps)]
+            s.add(config)
+            await s.commit()
+        await self.ready_all()
+        async with self.Session() as s:
+            room = await pick_ban_session_service.ensure_pick_ban_session(
+                s, await self.encounter(s), enums.PickBanKind.MAP
+            )
+            self.assertIsNotNone(room)
+        heard = [await self.encounter_signals()]
+        for seat, action, row in ((self.slot1, "ban", maps[0]), (self.slot2, "pick", maps[1])):
+            async with self.Session() as s:
+                await pick_ban_action_service.perform_pick_ban_action(
+                    s, self.encounter_id, enums.PickBanKind.MAP, seat, item_id=row.id, action=action
+                )
+            heard.append(await self.encounter_signals())
+        async with self.Session() as s:
+            game = await s.scalar(sa.select(EncounterGame).where(EncounterGame.encounter_id == self.encounter_id))
+        self.assertEqual(maps[1].id, game.map_id)
+        return heard
+
+    async def test_the_encounter_lists_hear_the_map_the_veto_decided_and_no_ban_before_it(self) -> None:
+        self.assertEqual([1, 1, 2], await self.veto_the_map())
+
+    async def test_the_encounter_lists_hear_a_reset_that_retires_a_map(self) -> None:
+        before = (await self.veto_the_map())[-1]
+        # The second reset finds no game left to retire.
+        for _ in range(2):
+            async with self.Session() as s:
+                await pick_ban_session_service.reset_pick_ban_session(s, await self.encounter(s), enums.PickBanKind.MAP)
+            self.assertEqual(before + 1, await self.encounter_signals())
+
+    async def test_a_scrim_signals_no_encounter_list(self) -> None:
+        with patch("src.services.encounter.live.is_scrim_container", AsyncMock(return_value=True)):
+            self.assertEqual([0, 0, 0], await self.veto_the_map())
+
+    async def test_the_encounter_lists_hear_a_start_taken_back(self) -> None:
+        await self.ready_all()
+        async with self.Session() as s:
+            await pick_ban_session_service.clear_ready(s, await self.encounter(s), self.slot1)
+        self.assertEqual(2, await self.encounter_signals())
+        # The series had not begun: the lists have nothing to learn.
+        async with self.Session() as s:
+            await pick_ban_session_service.clear_ready(s, await self.encounter(s), self.slot2)
+        self.assertEqual(2, await self.encounter_signals())
 
     async def test_marking_the_same_participation_twice_writes_one_row(self) -> None:
         await self.ready_all()
@@ -584,6 +679,66 @@ class OverviewTests(RoomCase):
         (row,) = rooms.rooms
         self.assertEqual("teams_unknown", row.phase)
         self.assertEqual("teams_unknown", row.hero.reason)
+
+    async def test_map_rules_without_maps_ask_for_them_until_the_match_is_over(self) -> None:
+        async def rooms() -> list:
+            async with self.Session() as s:
+                return (await pregame_rooms_service.list_rooms(s, self.tournament_id)).rooms
+
+        async def change(model, **values) -> None:  # noqa: ANN001, ANN003
+            async with self.Session() as s:
+                await s.execute(sa.update(model).where(model.tournament_id == self.tournament_id).values(**values))
+                await s.commit()
+
+        async with self.Session() as s:
+            s.add(
+                PickBanConfig(
+                    tournament_id=self.tournament_id,
+                    kind=enums.PickBanKind.MAP,
+                    mode=enums.MapVetoMode.SLOTS,
+                    ruleset_json=pbr.GENERIC_PRESETS_BY_ID["map_slot_veto"].ruleset.to_json(),
+                )
+            )
+            await s.commit()
+        await change(Encounter, scheduled_at=datetime.now(UTC) - timedelta(hours=1))
+        (row,) = await rooms()
+        # Nobody is late to a room that is not going to open.
+        self.assertEqual((None, None, "idle", ["maps_missing"]), (row.map, row.hero, row.phase, row.attention))
+
+        # A lobby picks no maps, not even one of two seats.
+        for preset, listed in (("points", 0), ("wins", 1)):
+            async with self.Session() as s:
+                (await s.get_one(ScoringRule, (await self.encounter(s)).scoring_rule_id)).preset = preset
+                await s.commit()
+            self.assertEqual(listed, len(await rooms()))
+
+        # Hero bans open all the same: the row is there anyway, and says what is wrong with it.
+        await self.configure(hero_ruleset())
+        await self.ready_all()
+        await self.open_room()
+        (row,) = await rooms()
+        self.assertEqual(("hero", ["maps_missing"]), (row.phase, row.attention))
+
+        await change(
+            Encounter,
+            status=enums.EncounterStatus.COMPLETED,
+            result_status=enums.EncounterResultStatus.CONFIRMED,
+            result_source=enums.EncounterResultSource.ADMIN,
+        )
+        (row,) = await rooms()
+        self.assertEqual(("done", []), (row.phase, row.attention))
+
+        # No map phase at all is a choice, not a gap.
+        await change(Encounter, status=enums.EncounterStatus.OPEN, result_status=enums.EncounterResultStatus.NONE)
+        async with self.Session() as s:
+            await s.execute(
+                sa.update(PickBanConfig)
+                .where(PickBanConfig.tournament_id == self.tournament_id, PickBanConfig.kind == enums.PickBanKind.MAP)
+                .values(ruleset_json={"version": 2, "phases": []})
+            )
+            await s.commit()
+        (row,) = await rooms()
+        self.assertEqual(("hero", []), (row.phase, row.attention))
 
 
 def _unused() -> None:

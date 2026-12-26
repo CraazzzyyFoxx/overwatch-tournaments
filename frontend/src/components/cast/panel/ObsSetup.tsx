@@ -25,7 +25,7 @@ import {
   OBS_TRANSITION_NAMES
 } from "@/lib/cast/scenes";
 import { makeStinger, stingerFileName, stingerMoments } from "@/lib/cast/stinger";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import type { CastObs, CastState } from "@/types/cast.types";
 

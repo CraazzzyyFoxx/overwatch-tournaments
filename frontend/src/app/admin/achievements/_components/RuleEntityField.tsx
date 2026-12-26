@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useQuery } from "@tanstack/react-query";
 
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import {
   Select,
@@ -34,12 +35,14 @@ export function RuleEntityField({
 }>) {
   const t = useTranslations("adminAchievements");
   const workspaceId = useWorkspaceStore((s) => s.currentWorkspaceId);
-  const { data, isError, isPending } = useQuery({
+  const { data, isError, error, isPending } = useQuery({
     queryKey: achievementQueryKeys.entities(workspaceId, discipline),
     queryFn: () => adminService.getCatalogCharacters(workspaceId!, discipline),
     enabled: discipline !== "" && workspaceId !== null,
     staleTime: 5 * 60_000,
   });
+  // The note under the field says it, and that the link is kept.
+  useErrorShown(error);
 
   const options = (data ?? []).filter((entity) => entity.active || entity.id === value);
   const linked = value ?? null;

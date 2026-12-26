@@ -12,6 +12,7 @@ import { LinkTabs } from "@/components/kit/LinkTabs";
 import { AirMark } from "@/components/bracket/AirMark";
 import { StreamWatchContext } from "@/components/stream/stream-watch";
 import { Badge } from "@/components/ui/badge";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
@@ -70,6 +71,7 @@ export function IndividualSwissStagePanel({
   const t = useTranslations();
   const searchParams = useSearchParams();
   const roundsQuery = useQuery(individualRoundsQueryOptions(tournament, stage.id));
+  useErrorShown(roundsQuery.error);
   const ontology = useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
   // Encounter ids are unique across rounds, so switching rounds needs no reset.
   const [expanded, setExpanded] = useState<ReadonlySet<number>>(() => new Set());

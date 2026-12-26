@@ -9,6 +9,7 @@ from shared.messaging.config import (
 from shared.messaging.outbox import drain_outbox
 from shared.messaging.topology import declare_dead_letter_queue
 from shared.observability import (
+    Readiness,
     make_rabbit_broker,
     observe_message_processing,
     setup_logging,
@@ -32,6 +33,8 @@ logger = setup_logging(
 
 broker = make_rabbit_broker(config.settings.rabbitmq_url, logger=logger)
 app = FastStream(broker)
+# ``GET /health`` on the metrics port: unready until the consumers run, again once shutdown begins.
+readiness = Readiness(broker)
 scheduler = register_jobs()
 # The automatic compute job (tournament_events) writes outbox rows from this process too.
 scheduler.add_job(drain_outbox, "interval", seconds=1, id="event_outbox_drain", args=(db.async_session_maker, broker))
@@ -75,14 +78,20 @@ async def start_worker() -> None:
         release=config.settings.sentry_release,
         engine=db.async_engine,
     )
-    if config.settings.worker_metrics_port is not None:
-        start_worker_metrics_server(config.settings.worker_metrics_port)
+    readiness.bind()
+    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
     scheduler.start()
     logger.info("Analytics worker started")
 
 
+@app.after_startup
+async def serve_worker() -> None:
+    readiness.serving(True)
+
+
 @app.on_shutdown
 async def stop_worker() -> None:
+    readiness.serving(False)
     scheduler.shutdown(wait=False)
     logger.info("Analytics worker stopped")
 

@@ -204,10 +204,10 @@ faststream run serve:app
 ```
 
 In Docker the service runs headless as the `identity-svc` compose service, in the default
-profile (no `--profile` flag needed). Because it has no HTTP server, the image's HTTP
-healthcheck does not apply: dev disables the healthcheck outright, production replaces it with
-a `python -c "import sys; sys.exit(0)"` liveness probe. The dev command adds `--reload` over the
-mounted `identity-service/` and `shared/` sources.
+profile (no `--profile` flag needed). Because it has no HTTP API, the image's HTTP
+healthcheck does not apply: dev disables the healthcheck outright, production asks
+`GET /health` on `WORKER_METRICS_PORT` (broker connection and consumers). The dev command adds
+`--reload` over the mounted `identity-service/` and `shared/` sources.
 
 ### Process split
 

@@ -17,7 +17,7 @@ import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 import { useFfaStageLobbies } from "../_hooks/useFfaStageLobbies";
 import { useTournamentStreamsQuery } from "../_hooks/useTournamentStreams";
 import { bracketEncountersQueryOptions } from "../bracket/bracketData";
-import { buildLiveTeamStreams } from "../bracket/bracketLiveStreams";
+import { countLiveTeamChannels } from "../bracket/bracketLiveStreams";
 import {
   ELIMINATION_TYPES,
   GROUP_TYPES,
@@ -149,8 +149,8 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
   const roundShape =
     (stageId === null ? undefined : roundShapeByStage[stageId]) ?? UNKNOWN_ROUND_SHAPE;
 
-  const liveTeamStreams = useMemo(
-    () => buildLiveTeamStreams(streamsQuery.data),
+  const liveTeamChannels = useMemo(
+    () => countLiveTeamChannels(streamsQuery.data),
     [streamsQuery.data]
   );
 
@@ -202,7 +202,7 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
     roundGroups,
     roundShapeByStage,
     roundShape,
-    liveTeamStreams,
+    liveTeamChannels,
     hasMiniBracket,
     hasGroupTable,
     hasFfaTable,

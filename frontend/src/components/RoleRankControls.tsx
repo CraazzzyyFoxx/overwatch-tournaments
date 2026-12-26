@@ -162,23 +162,18 @@ export function RoleRankControls({
   return (
     <>
       <div className="space-y-1">
-        <div className="flex items-center justify-between gap-2">
+        {/* The number itself is in the field below. Said here too, it pushed "Clear" over the next column. */}
+        <div className="flex flex-wrap items-center justify-between gap-x-2">
           <Eyebrow tone="dim">{t("skillRating")}</Eyebrow>
           {rankValue == null ? (
             <span className="text-label text-[color:var(--aqt-fg-dim)]">{t("noRank")}</span>
           ) : (
             <span className="flex items-center gap-1 text-label">
-              <span
-                className="flex items-center gap-1 font-semibold"
-                style={active ? accentTextStyle(accent) : { color: "var(--aqt-fg-dim)" }}
-              >
-                {rankValue}
-                {sourceLabel ? (
-                  <AccentBadge accent={accent} className="uppercase">
-                    {sourceLabel}
-                  </AccentBadge>
-                ) : null}
-              </span>
+              {sourceLabel ? (
+                <AccentBadge accent={accent} className="uppercase">
+                  {sourceLabel}
+                </AccentBadge>
+              ) : null}
               {/* Emptying the number field also clears, but nothing said so: the
                   slider under it reads as a required value, and the only visible
                   way out was deleting the whole role. */}

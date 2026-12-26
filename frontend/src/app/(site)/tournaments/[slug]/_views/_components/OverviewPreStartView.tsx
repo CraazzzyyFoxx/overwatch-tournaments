@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import PlayerName from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { ProfileStat } from "@/components/profile/atoms";
+import { TournamentNextStep } from "@/components/registration/NextStepCard";
 import { StatBand } from "@/components/site/StatBand";
 import { Separator } from "@/components/ui/separator";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -32,7 +33,8 @@ const primaryRole = (registration: Registration) =>
 
 /**
  * Before the first match: announcement, registration and check-in. How the field is filling — by role, against the
- * roster shape the draft will cut it into. The viewer's own application lives on the participants tab.
+ * roster shape the draft will cut it into. The viewer's own next step leads it; their whole application lives on the
+ * participants tab.
  */
 export function OverviewPreStartView({
   tournament,
@@ -67,6 +69,7 @@ export function OverviewPreStartView({
   const active = field.filter((registration) => !OUT.has(registration.status));
   return (
     <div className="grid min-w-0 gap-4">
+      <TournamentNextStep tournament={tournament} />
       <PredictionCard tournament={tournament} />
       {phase === "announcement" ? (
         // Nothing is filling yet: when registration opens beside the schedule, then the reference, full width.

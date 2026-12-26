@@ -102,7 +102,8 @@ export function MixStage({
     /** The communities that run the most mixes; empty on one community's own page. */
     hosts: MixHost[];
     loading: boolean;
-    error: boolean;
+    /** Why the open mixes could not be read; `null` when they were. */
+    error: Error[] | null;
     onRetry: () => void;
   } & MixMarks
 >) {
@@ -116,6 +117,7 @@ export function MixStage({
       <PageStateCard
         state="error"
         title={t("errorTitle")}
+        error={error}
         actionLabel={common("retry")}
         onAction={onRetry}
         className="w-full min-w-0 px-4 py-8"
@@ -230,6 +232,7 @@ function OpenStage({ game, titleId, community, gameMarks }: Readonly<StageProps>
 function SignUp({ game }: Readonly<{ game: CustomGameListItem }>) {
   const t = useTranslations("mixes.stage");
   const self = useTranslations("mixes.self");
+  const failed = useTranslations("mixes.failed");
   const queryClient = useQueryClient();
   const { status } = useAuthProfile();
   const signIn = useSignIn();
@@ -254,7 +257,8 @@ function SignUp({ game }: Readonly<{ game: CustomGameListItem }>) {
       void queryClient.invalidateQueries({ queryKey: customGameKeys.stage(game.workspace_id, game.id) });
     },
     // Refused: the signup moved on since the page last asked.
-    onError: () => void mine.refetch()
+    onError: () => void mine.refetch(),
+    meta: { errorTitle: failed("join") }
   });
 
   // A query keeps the answer it had: after signing out it is still about the account that left.

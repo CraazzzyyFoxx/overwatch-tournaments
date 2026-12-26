@@ -11,7 +11,7 @@ import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { useFilters, type FilterDef } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
 import { ConfirmDialog, type ConfirmIntent } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { notificationQueryKeys } from "@/lib/notifications/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import notificationService from "@/services/notification.service";
 import type { NotificationAdminItem } from "@/types/notification.types";
 
@@ -74,6 +74,7 @@ export function NotificationsBrowser({
   const kindFilter = KINDS.includes(requested as (typeof KINDS)[number]) ? requested : null;
 
   const retire = useMutation({
+    meta: { errorTitle: t("notifications.workspaceAdmin.retire.error") },
     mutationFn: (target: { ids?: number[]; kind?: string }) =>
       notificationService.retireWorkspaceNotifications({
         workspaceId,

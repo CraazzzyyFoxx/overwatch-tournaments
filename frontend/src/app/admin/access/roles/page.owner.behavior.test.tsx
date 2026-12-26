@@ -110,7 +110,7 @@ vi.mock("@/services/rbac.service", () => ({
   }
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), apiError: vi.fn() }
 }));
 

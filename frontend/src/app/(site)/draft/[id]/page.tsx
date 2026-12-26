@@ -18,6 +18,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { useTournamentPicture } from "@/hooks/useTournamentPicture";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 
 import { DraftRoomSkeleton } from "@/components/draft/DraftRoomSkeleton";
@@ -50,6 +51,7 @@ export default function PublicDraftRoomPage() {
     enabled: tournament != null && formationNodeId != null,
     refetchInterval: (query) => (query.state.data == null ? LOOKUP_POLL_MS : false)
   });
+  useErrorShown([tournamentQuery.error, lookup.error]);
   const sessionId = lookup.data?.session.id ?? null;
   // The room's own board (the same cache the room patches): once its draft is
   // over or erased, the tournament's next draft is the one to follow. It starts

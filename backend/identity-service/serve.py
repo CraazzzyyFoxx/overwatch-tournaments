@@ -20,6 +20,7 @@ from faststream import FastStream
 from shared.messaging.config import STEAM_ACCOUNT_CHANGED_DLQ, STEAM_PLAYER_REFRESH_DLQ, WORKSPACE_MEMBER_CHANGED_DLQ
 from shared.messaging.topology import declare_dead_letter_queue
 from shared.observability import (
+    Readiness,
     make_rabbit_broker,
     observe_scheduled_job,
     setup_logging,
@@ -69,6 +70,8 @@ _install_uvloop()
 
 broker = make_rabbit_broker(settings.rabbitmq_url, logger=logger, prefetch_count=settings.rpc_prefetch_count)
 app = FastStream(broker)
+# ``GET /health`` on the metrics port: unready until the consumers run, again once shutdown begins.
+readiness = Readiness(broker)
 
 # The quota enforcer is a process-global with its own Redis client and session
 # factory: ``src.core.redis``'s singleton is only created by the startup hook,
@@ -146,8 +149,8 @@ async def setup_worker() -> None:
         release=settings.sentry_release,
         engine=db.async_engine,
     )
-    if settings.worker_metrics_port:
-        start_worker_metrics_server(settings.worker_metrics_port)
+    readiness.bind()
+    start_worker_metrics_server(settings.worker_metrics_port, ready=readiness)
     await init_redis()
     await s3_client.start()
     if _RUNS_JOBS:
@@ -168,10 +171,21 @@ async def setup_worker() -> None:
     )
 
 
+@app.after_startup
+async def serve_worker() -> None:
+    readiness.serving(True)
+
+
 @app.on_shutdown
-async def teardown_worker() -> None:
+async def stop_worker() -> None:
+    readiness.serving(False)
     _purge_scheduler.shutdown()
     _steam_names_scheduler.shutdown()
+
+
+@app.after_shutdown
+async def close_clients() -> None:
+    # Only once broker.stop() has let the in-flight handlers finish: they use these.
     await s3_client.close()
     await close_http_client()
     await close_redis()

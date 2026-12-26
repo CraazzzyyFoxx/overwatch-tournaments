@@ -2690,6 +2690,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/discord-dm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read whether the bot can write to the caller in Discord
+         * @description Permission: authenticated (active) user; self-service — the caller's own account only. `state` is `blocked` when Discord refused the bot's last direct message because the caller does not accept them, `checking` while a message sent after that refusal is on its way, and `ok` otherwise, an account with no Discord connection included. A message that failed for any other reason leaves the state as it was. `can_check` is true when a refused message is still worth sending, so the check below has something to send.
+         *
+         *     RPC subject: `rpc.app.notification_discord_dm_get`
+         */
+        get: operations["get__api_v1_notifications_discord_dm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/discord-dm/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send the caller the direct message Discord refused
+         * @description Permission: authenticated (active) user; self-service — the caller's own account only. Sends the last refused direct message again and answers `checking`; the read above says how it went. A message whose notification was retired, expired or switched off since is passed over. 409 when the last message was not refused, its check is still on its way or nothing refused is worth sending, 429 within 30 seconds of the last attempt.
+         *
+         *     RPC subject: `rpc.app.notification_discord_dm_check`
+         */
+        post: operations["post__api_v1_notifications_discord_dm_check"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/preferences": {
         parameters: {
             query?: never;
@@ -2699,14 +2743,14 @@ export interface paths {
         };
         /**
          * Read the caller's Discord DM preferences
-         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. Returns the Discord-DM group switches (`tournament`, `matches`, `team`, `staff`) with the defaults filled in: a group the user never touched is on, so a new group reaches everybody without a backfill. `discord_linked` reports whether the account has a Discord connection at all — the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere.
+         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all — the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off.
          *
          *     RPC subject: `rpc.app.notification_preferences_get`
          */
         get: operations["get__api_v1_notifications_preferences"];
         /**
          * Update the caller's Discord DM preferences
-         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. Answers with the same effective shape as the read. In-app notifications are not switchable — this only governs delivery to Discord.
+         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. Answers with the same effective shape as the read. In-app notifications are not switchable — this only governs delivery to Discord.
          *
          *     RPC subject: `rpc.app.notification_preferences_update`
          */
@@ -5355,7 +5399,7 @@ export interface paths {
         };
         /**
          * Read one account's notification state
-         * @description Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent — it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.
+         * @description Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent — it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.
          *
          *     RPC subject: `rpc.app.admin_user_notifications_get`
          */
@@ -5378,7 +5422,7 @@ export interface paths {
         get?: never;
         /**
          * Update one account's Discord DM preferences
-         * @description Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id — the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.
+         * @description Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id — the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in or an `invite_workspaces` key of no workspace. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.
          *
          *     RPC subject: `rpc.app.admin_user_notification_preferences_update`
          */
@@ -5411,7 +5455,7 @@ export interface paths {
         head?: never;
         /**
          * Update registration
-         * @description Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and — when the body changes `status` — `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change.
+         * @description Permission: workspace `registration.update` on the registration's workspace, plus `registration.roles` when the body carries `roles`, an `answers.roles` answer, `pin` or `clear_pin`, and — when the body changes `status` — `registration.approve` to make it approved or `registration.reject` to make it rejected or banned. Updates a registration's profile, roles, and statuses and broadcasts a realtime change. `status_reason` is what the player is told about an `insufficient_data` or `rejected` entry: an empty one clears it, any other status ignores it, and a new status drops the old one's. An entry that becomes `insufficient_data`, or whose reason changes while it stays so, notifies the registrant.
          *
          *     RPC subject: `rpc.tournament.reg_update`
          */
@@ -5521,7 +5565,7 @@ export interface paths {
         head?: never;
         /**
          * Reject registration
-         * @description Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer) and broadcasts a realtime change.
+         * @description Permission: workspace `registration.reject` on the registration's workspace. Rejects a registration (recording the reviewer), notifies the registrant and broadcasts a realtime change. The optional `reason` (up to 1000 characters) is visible to the registrant and the organizers only.
          *
          *     RPC subject: `rpc.tournament.reg_reject`
          */
@@ -7272,7 +7316,7 @@ export interface paths {
         get?: never;
         /**
          * Set a flow node's schedule
-         * @description Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open.
+         * @description Permission: workspace `tournament.update`. Replaces the node's schedule (full replace). A row's `starts_at` moves the node when the tournament's `auto_transitions_enabled` is on: registration `open` (draft to open) and `check_in` (open to check_in), formation and stage `start` (draft to forming, ready to live); `ends_at` only closes the phase's action window. 422 `invalid_schedule_phase` for a phase the node's kind does not have, `invalid_schedule` for a duplicate phase, an end not after its start, or a check-in that does not start after the open. With `only_if_unscheduled` nothing is replaced: 409 `node_already_scheduled` when the node already has a schedule or has started.
          *
          *     RPC subject: `rpc.tournament.flow_node_schedule_set`
          */
@@ -7427,7 +7471,7 @@ export interface paths {
         put?: never;
         /**
          * Bind an unlinked ingest job to a game
-         * @description Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `identity_conflict`, 422 `invalid_team_map`.
+         * @description Permission: workspace `log.update` in the job's workspace. Binds an `awaiting_link` (or `failed`) job's stored document or raw source to `encounter_game_id` with the operator's complete `teams` map (`document team key -> encounter.team id`, a bijection onto the game's participating teams; a participant contradicting the chosen team is refused, zero overlap is allowed) and publishes it in the same transaction, returning the committed job. The client never sends the document. The target may be a cancelled game (a series entered whole cancels its unplayed positions); its map must be the document's or not named yet. A decided encounter (confirmed, or a series claim/admin/import/host result) skips the map-pool check: the log only adds statistics there. When the target game already has an observation `expected_revision` is required (`0` = none, `n` = replace exactly revision `n`) and is compared again under the final lock: 409 `stale_revision` / `expected_revision_required`. A `done` job is replayed only by retry with `reparse=true`; a busy job answers 409 `ingest_busy`. Refusals roll back and leave the job as it was: 404 `binding_target_not_found`, 409 `binding_mismatch` / `binding_map_mismatch` / `identity_conflict`, 422 `invalid_team_map`.
          *
          *     RPC subject: `rpc.stats.ingest.bind`
          */
@@ -8178,6 +8222,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stages/{stage_id}/encounters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a stage's matches
+         * @description Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_have_activity` for matches with activity.
+         *
+         *     RPC subject: `rpc.tournament.stage_encounters_clear`
+         */
+        delete: operations["delete__api_v1_admin_stages__stage_id__encounters"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/stages/{stage_id}/generate": {
         parameters: {
             query?: never;
@@ -8277,7 +8343,7 @@ export interface paths {
         put?: never;
         /**
          * Regenerate stage bracket
-         * @description Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 for Challonge stages or matches with activity.
+         * @description Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_have_activity` for matches with activity.
          *
          *     RPC subject: `rpc.tournament.stage_regenerate`
          */
@@ -8843,7 +8909,7 @@ export interface paths {
         };
         /**
          * Tournament readiness checklist
-         * @description Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the living readiness checklist for one tournament, telling its organisers what is still missing before it can run: schedule/grid/stage-slot configuration, bracket, duel log coverage and pending standings recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or `team.read`, 404 if the tournament is unknown; hidden tournaments of the caller's own workspace are visible.
+         * @description Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the living readiness checklist for one tournament, telling its organisers what is still missing before it can run: schedule/grid/stage-slot configuration, bracket, pre-game rules (the duel rounds, generated or not, whose room would not open, and `pregame_stages`: how many of them each stage has, beside the rounds whose rules were chosen for another format), duel log coverage and pending standings recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or `team.read`, 404 if the tournament is unknown; hidden tournaments of the caller's own workspace are visible.
          *
          *     RPC subject: `rpc.tournament.tournament_readiness`
          */
@@ -9021,7 +9087,7 @@ export interface paths {
         };
         /**
          * List pick-ban configs
-         * @description Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` — all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round —, `revision` — a fingerprint of their content that admin_pick_ban_rules_save takes back — and `sources` — `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.
+         * @description Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` — all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round; `stage_type` is the format the stage had when a round's config was last saved, so one that differs from the stage's own was chosen for another match —, `revision` — a fingerprint of their content that admin_pick_ban_rules_save takes back — and `sources` — `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.
          *
          *     RPC subject: `rpc.tournament.admin_pick_ban_config_list`
          */
@@ -9050,7 +9116,7 @@ export interface paths {
         get?: never;
         /**
          * Save all pick-ban rules of a tournament
-         * @description Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.
+         * @description Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. The entries of a stage deleted meanwhile are dropped, the rest is saved. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.
          *
          *     RPC subject: `rpc.tournament.admin_pick_ban_rules_save`
          */
@@ -9115,7 +9181,7 @@ export interface paths {
         };
         /**
          * List pre-game rooms
-         * @description Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config or already has a session, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.
+         * @description Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config, already has a session or has map rules without the maps to play, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `maps_missing`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.
          *
          *     RPC subject: `rpc.tournament.admin_pregame_rooms`
          */
@@ -14549,6 +14615,23 @@ export interface components {
             unread_count: number;
         };
         /**
+         * NotificationDiscordDmRead
+         * @description Whether the bot can write to the caller. ``blocked``: Discord refused its last message to them; ``checking``:
+         *     one sent after that refusal has not been answered yet. A message that failed for another reason changes nothing. ``ok`` also for an account with no Discord linked.
+         */
+        "app.NotificationDiscordDmRead": {
+            /**
+             * Can Check
+             * @default false
+             */
+            can_check: boolean;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: AppNotificationDiscordDmReadState;
+        };
+        /**
          * NotificationDmGroups
          * @description The Discord-DM group switches, defaults already filled in.
          *
@@ -14561,8 +14644,12 @@ export interface components {
         "app.NotificationDmGroups": {
             /** Favorites */
             favorites: boolean;
+            /** Invites */
+            invites: boolean;
             /** Matches */
             matches: boolean;
+            /** Platform */
+            platform: boolean;
             /** Staff */
             staff: boolean;
             /** Team */
@@ -14581,10 +14668,20 @@ export interface components {
              */
             favorites: boolean | null;
             /**
+             * Invites
+             * @default null
+             */
+            invites: boolean | null;
+            /**
              * Matches
              * @default null
              */
             matches: boolean | null;
+            /**
+             * Platform
+             * @default null
+             */
+            platform: boolean | null;
             /**
              * Staff
              * @default null
@@ -14619,6 +14716,18 @@ export interface components {
             next_cursor: string | null;
             /** Unread Count */
             unread_count: number;
+        };
+        /**
+         * NotificationInviteWorkspace
+         * @description One workspace whose new tournaments this account is invited to, and its own ``invites`` DM switch.
+         */
+        "app.NotificationInviteWorkspace": {
+            /** Enabled */
+            enabled: boolean;
+            /** Name */
+            name: string;
+            /** Workspace Id */
+            workspace_id: number;
         };
         /** NotificationItem */
         "app.NotificationItem": {
@@ -14677,6 +14786,11 @@ export interface components {
             /** Discord Linked */
             discord_linked: boolean;
             /**
+             * Invite Workspaces
+             * @default []
+             */
+            invite_workspaces: components["schemas"]["app.NotificationInviteWorkspace"][];
+            /**
              * Staff Workspaces
              * @default []
              */
@@ -14685,6 +14799,13 @@ export interface components {
         /** NotificationPreferencesUpdate */
         "app.NotificationPreferencesUpdate": {
             discord_dm?: components["schemas"]["app.NotificationDmGroupsUpdate"];
+            /**
+             * Invite Workspaces
+             * @default {}
+             */
+            invite_workspaces: {
+                [key: string]: boolean;
+            };
             /**
              * Staff Workspaces
              * @default {}
@@ -24015,6 +24136,11 @@ export interface components {
                 [key: string]: unknown;
             } | null;
             /**
+             * Status Reason
+             * @default null
+             */
+            status_reason: string | null;
+            /**
              * Submitted At
              * @default null
              */
@@ -25258,6 +25384,11 @@ export interface components {
         "tournament.StandingRead": {
             /** Buchholz */
             buchholz: number | null;
+            /**
+             * Bye Rounds
+             * @default []
+             */
+            bye_rounds: number[];
             /** Draw */
             draw: number;
             /**
@@ -25901,6 +26032,11 @@ export interface components {
             discord_dm: components["schemas"]["app.NotificationDmGroups"];
             /** Discord Linked */
             discord_linked: boolean;
+            /**
+             * Invite Workspaces
+             * @default []
+             */
+            invite_workspaces: components["schemas"]["app.NotificationInviteWorkspace"][];
             /**
              * Recent Deliveries
              * @default []
@@ -30148,8 +30284,17 @@ export interface components {
         "stats.LogUploadError": {
             /** Error */
             error: string;
+            /**
+             * Fields
+             * @default null
+             */
+            fields: {
+                [key: string]: unknown;
+            }[] | null;
             /** Filename */
             filename: string | null;
+            /** Status */
+            status: number;
         };
         /** LogUploadItem */
         "stats.LogUploadItem": {
@@ -32006,6 +32151,11 @@ export interface components {
             status: string;
             status_meta: components["schemas"]["tournament.StatusMetaRead"];
             /**
+             * Status Reason
+             * @default null
+             */
+            status_reason: string | null;
+            /**
              * Submitted At
              * @default null
              */
@@ -32297,6 +32447,11 @@ export interface components {
              * @default null
              */
             status: string | null;
+            /**
+             * Status Reason
+             * @default null
+             */
+            status_reason: string | null;
         };
         /**
          * BracketSeedCounts
@@ -32968,6 +33123,13 @@ export interface components {
              * @default null
              */
             error: string | null;
+            /**
+             * Error Fields
+             * @default null
+             */
+            error_fields: {
+                [key: string]: unknown;
+            }[] | null;
             /** Finished At */
             finished_at: string | null;
             /** Id */
@@ -33915,8 +34077,15 @@ export interface components {
         /**
          * FlowNodeScheduleSet
          * @description A node's whole schedule; replaces the stored one.
+         *
+         *     With ``only_if_unscheduled`` the write is refused once the node has a schedule or has started.
          */
         "tournament.FlowNodeScheduleSet": {
+            /**
+             * Only If Unscheduled
+             * @default false
+             */
+            only_if_unscheduled: boolean;
             /** Schedule */
             schedule: components["schemas"]["tournament.FlowNodeScheduleEntry"][];
         };
@@ -35474,6 +35643,14 @@ export interface components {
             /** Body */
             body: string;
         };
+        /** RegistrationRejectRequest */
+        "tournament.RegistrationRejectRequest": {
+            /**
+             * Reason
+             * @default null
+             */
+            reason: string | null;
+        };
         /** RegistrationTeamAdmissionRequest */
         "tournament.RegistrationTeamAdmissionRequest": {
             /**
@@ -35871,6 +36048,18 @@ export interface components {
         };
         /** StageNodeConfig */
         "tournament.StageNodeConfig": Record<string, never>;
+        /**
+         * StagePregameGaps
+         * @description What keeps the pre-game rules of one duel stage from being ready.
+         */
+        "tournament.StagePregameGaps": {
+            /** Rounds Blocked */
+            rounds_blocked: number;
+            /** Rounds Outdated */
+            rounds_outdated: number;
+            /** Stage Id */
+            stage_id: number;
+        };
         /**
          * StageRoundScheduleUpdate
          * @description Planned starts of the rounds named here; ``null`` drops a round's plan. The not-started matches of each named
@@ -36693,6 +36882,8 @@ export interface components {
             pregame_configured: boolean | null;
             /** Pregame Rounds Blocked */
             pregame_rounds_blocked: number | null;
+            /** Pregame Stages */
+            pregame_stages: components["schemas"]["tournament.StagePregameGaps"][] | null;
             /** Registration Form Configured */
             registration_form_configured: boolean | null;
             /** Registrations Approved */
@@ -47158,6 +47349,158 @@ export interface operations {
             };
         };
     };
+    get__api_v1_notifications_discord_dm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app.NotificationDiscordDmRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    post__api_v1_notifications_discord_dm_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["app.NotificationDiscordDmRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     get__api_v1_notifications_preferences: {
         parameters: {
             query?: never;
@@ -56922,7 +57265,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["tournament.RegistrationRejectRequest"];
+            };
+        };
         responses: {
             /** @description Success */
             200: {
@@ -67994,6 +68341,84 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["tournament.BracketTemplateRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    delete__api_v1_admin_stages__stage_id__encounters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
@@ -92203,6 +92628,11 @@ export enum AppFormatDimensionWireMode {
     preference = "preference",
     enforced = "enforced"
 }
+export enum AppNotificationDiscordDmReadState {
+    ok = "ok",
+    blocked = "blocked",
+    checking = "checking"
+}
 export enum AppRoleDimensionReadSelection_mode {
     single = "single",
     multi = "multi"
@@ -93438,6 +93868,7 @@ export enum TournamentPregameRoomRowAttention {
     result_disputed = "result_disputed",
     awaiting_choice = "awaiting_choice",
     overdue = "overdue",
+    maps_missing = "maps_missing",
     late_not_ready = "late_not_ready"
 }
 export enum TournamentPregameRoomRowPhase {

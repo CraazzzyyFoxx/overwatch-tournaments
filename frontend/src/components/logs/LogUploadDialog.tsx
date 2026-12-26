@@ -23,11 +23,12 @@ import {
   type LogDirectoryHandle, type LogFileEntry
 } from "@/lib/logs/browser-directory";
 import {
-  useLogAutoUpload, useLogAutoUploadStore,
+  refusedFile, useLogAutoUpload, useLogAutoUploadStore,
   type AutoUploadEntryState, type LiveMatch
 } from "@/lib/logs/use-log-auto-upload";
 import { useLogDirectory } from "@/lib/logs/use-log-directory";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import { useAccountSettingsModalStore } from "@/stores/account-settings-modal.store";
@@ -82,6 +83,7 @@ function DirectoryUploadDialog({
 }: Readonly<LogUploadDialogProps>) {
   const t = useTranslations("accountSettings.logDirectory");
   const format = useFormatter();
+  const describeError = useDescribeError();
   const directory = useLogDirectory();
   // Mounted with the trigger, not the open dialog: watching outlives the modal.
   useLogAutoUpload({ enabled: autoUpload, scope, live, onUploaded });
@@ -140,26 +142,23 @@ function DirectoryUploadDialog({
     },
     onSuccess: (result) => {
       const uploadedCount = result.uploaded.length;
-      const errorCount = result.errors.length;
       const uploadedNames = new Set(result.uploaded.map((item) => item.filename.split(/[\\/]/).at(-1) ?? item.filename));
       setSelectedKeys((keys) => new Set(Array.from(keys).filter((key) => !uploadedNames.has(key.slice(key.indexOf(":") + 1)))));
       setListing((current) => current ? { ...current, files: current.files.filter((file) => !uploadedNames.has(file.name)) } : null);
       setPicked((current) => ({ ...current, files: current.files.filter((file) => !uploadedNames.has(file.name)) }));
       if (uploadedCount) onUploaded?.();
-      if (errorCount) {
-        // Keep the dialog and failed selection: retry must not resend successes.
-        notify.error(t("partial"), {
-          description: t("partialDescription", { uploaded: uploadedCount, failed: errorCount })
-        });
-      } else {
+      // Refused files keep the dialog open, listed and still selected: a retry must not resend successes.
+      if (result.errors.length === 0) {
         setOpen(false);
         notify.success(t("queued"), { description: t("queuedDescription", { count: uploadedCount }) });
       }
     },
+    // Said in the dialog.
+    meta: { suppressErrorToast: true },
     onError: (cause) => {
       setError(cause instanceof LogDirectoryError || (cause instanceof Error && ["NotFoundError", "NotAllowedError", "SecurityError"].includes(cause.name))
         ? t(`errors.${directoryErrorCode(cause)}`)
-        : t("errors.upload"));
+        : `${t("errors.upload")} ${describeError(cause).message}`);
     }
   });
 
@@ -256,7 +255,7 @@ function DirectoryUploadDialog({
           {autoUpload ? (
             <TabsList variant="pill" aria-label={t("tabs.label")}>
               <TabsTrigger value="manual">{t("tabs.manual")}</TabsTrigger>
-              <TabsTrigger value="auto" dot={watching ? { tone: "accent", label: t("tabs.autoOn") } : undefined}>
+              <TabsTrigger value="auto" disabled={uploadMutation.isPending} dot={watching ? { tone: "accent", label: t("tabs.autoOn") } : undefined}>
                 {t("tabs.auto")}
               </TabsTrigger>
             </TabsList>
@@ -353,9 +352,13 @@ function DirectoryUploadDialog({
               <p className="text-sm text-destructive" role="alert">{t("duplicate", { names: duplicateNames.join(", ") })}</p>
             ) : null}
             {uploadMutation.data?.errors.length ? (
-              <ul className="space-y-1 text-sm text-destructive" role="alert">
-                {uploadMutation.data.errors.map((failure, index) => <li key={index} className="break-all">{failure.filename ? `${failure.filename}: ` : ""}{failure.error}</li>)}
-              </ul>
+              <div className="space-y-1 text-sm text-destructive" role="alert">
+                <p className="font-medium">{t("partial")}</p>
+                <p>{t("partialDescription", { uploaded: uploadMutation.data.uploaded.length, failed: uploadMutation.data.errors.length })}</p>
+                <ul className="space-y-1">
+                  {uploadMutation.data.errors.map((failure, index) => <li key={index} className="break-all">{failure.filename ? `${failure.filename}: ` : ""}{describeError(refusedFile(failure)).message}</li>)}
+                </ul>
+              </div>
             ) : null}
             {fixedEncounter || isMix ? null : (
               <div className="space-y-2">
@@ -425,6 +428,7 @@ function DirectoryUploadDialog({
 function AutoUploadFeed() {
   const t = useTranslations("accountSettings.logDirectory.auto");
   const format = useFormatter();
+  const describeError = useDescribeError();
   const entries = useLogAutoUploadStore((state) => state.entries);
 
   if (!entries.length) return <p className="text-caption text-pretty text-[color:var(--aqt-fg-muted)]">{t("feedEmpty")}</p>;
@@ -438,7 +442,7 @@ function AutoUploadFeed() {
               {t(`state.${entry.state}`, { time: format.dateTime(new Date(entry.at), { timeStyle: "short" }) })}
             </span>
           </div>
-          {entry.detail ? <p className="text-caption text-pretty text-[color:var(--aqt-fg-dim)]">{entry.detail}</p> : null}
+          {entry.failure ? <p className="text-caption text-pretty text-[color:var(--aqt-fg-dim)]">{describeError(entry.failure).message}</p> : null}
         </li>
       ))}
     </ul>

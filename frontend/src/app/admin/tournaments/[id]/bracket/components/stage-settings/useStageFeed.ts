@@ -4,9 +4,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
 import {
   changeStageFeed,
   choiceOfFeed,
@@ -85,14 +84,12 @@ export function useStageFeed({
 }): StageFeedState {
   const t = useTranslations("adminBracket.feed");
   const tDraft = useTranslations("draftAdmin");
-  const tEditor = useTranslations("adminBracket.editor");
-  const flowMessage = useFlowErrorMessage();
+  const describeError = useDescribeError();
   const client = useQueryClient();
   const queryKey = adminQueryKeys.tournamentFlow(stage.tournament_id);
   const flowQuery = useQuery({ queryKey, queryFn: () => flowService.getAdmin(stage.tournament_id) });
   const [draft, setDraft] = useState<FeedChoice | null>(null);
   const [formationDraft, setFormationDraft] = useState<FormationEdit | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const feed = flowQuery.data ? classifyStageFeed(flowQuery.data, stage.node_id) : null;
   // Through a formation the rule is the formation's input: it locks with the formation, not with this stage.
@@ -132,12 +129,9 @@ export function useStageFeed({
   const formationDirty = Object.keys(formationPatch).length > 0;
   const dirty = ruleDirty || formationDirty;
 
-  const edit = (next: FeedChoice) => {
-    setError(null);
-    setDraft(next);
-  };
-
   const mutation = useMutation({
+    // The stage editor's `SaveBar` says it.
+    meta: { suppressErrorToast: true },
     mutationFn: (next: { choice: { source: number; rule: FeedRule } | null; formation: Record<string, unknown> }) => {
       const feedChanges = next.choice
         ? changeStageFeed(
@@ -167,9 +161,15 @@ export function useStageFeed({
       setDraft(null);
       setFormationDraft(null);
       onChanged();
-    },
-    onError: (failure) => setError(flowMessage(failure) ?? getApiErrorMessage(failure, tEditor("saveError")))
+    }
   });
+  const forgetError = () => {
+    if (mutation.isError) mutation.reset();
+  };
+  const edit = (next: FeedChoice) => {
+    forgetError();
+    setDraft(next);
+  };
 
   return {
     feed,
@@ -181,7 +181,7 @@ export function useStageFeed({
     formationDirty,
     dirty,
     saving: mutation.isPending,
-    error,
+    error: mutation.error ? describeError(mutation.error).message : null,
     disabledReason: !canUpdate
       ? t("readOnly")
       : (formation ? formation.status : stage.status) !== "draft"
@@ -203,17 +203,16 @@ export function useStageFeed({
     patch: (patch: Partial<FeedRule>) => choice && edit({ ...choice, rule: { ...choice.rule, ...patch } }),
     patchFormation: (patch: Partial<FormationEdit>) => {
       if (!formationEdit) return;
-      setError(null);
+      forgetError();
       setFormationDraft({ ...formationEdit, ...patch });
     },
     discard: () => {
-      setError(null);
+      forgetError();
       setDraft(null);
       setFormationDraft(null);
     },
     save: async () => {
       if (!dirty) return true;
-      setError(null);
       const choice = ruleDirty && draft?.source != null ? { source: draft.source, rule: draft.rule } : null;
       return mutation.mutateAsync({ choice, formation: formationPatch }).then(
         () => true,

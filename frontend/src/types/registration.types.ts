@@ -311,6 +311,8 @@ export interface Registration {
   form_version_stale: boolean;
   status: RegistrationStatus;
   status_meta?: StatusMeta;
+  /** Why the entry is incomplete or rejected, in the organizer's words. Only on the caller's OWN registration. */
+  status_reason?: string | null;
   balancer_status?: BalancerStatus;
   balancer_status_meta?: StatusMeta;
   checked_in?: boolean;

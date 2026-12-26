@@ -165,7 +165,13 @@ export function AdminControlRoom({
           <DraftHistoryPanel tournamentId={tournamentId} formationNodeId={formationNodeId} />
         </div>
         <aside className="lg:border-l lg:border-border lg:pl-6">
-          <FeasibilityStatus feasibility={feasibility} loading={feasibilityQuery.isLoading} ontology={ontology} />
+          <FeasibilityStatus
+            feasibility={feasibility}
+            loading={feasibilityQuery.isLoading}
+            error={feasibilityQuery.error}
+            onRetry={() => void feasibilityQuery.refetch()}
+            ontology={ontology}
+          />
         </aside>
       </div>
 

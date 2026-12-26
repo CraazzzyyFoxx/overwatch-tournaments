@@ -22,7 +22,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("@/services/encounter.service", () => ({ default: { getEncounter: vi.fn() } }));
 vi.mock("@/services/cast.service", () => ({ default: { getState: vi.fn(), getControl: vi.fn(), update: vi.fn() } }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() } }));
 
 const LOBBY = ru.cast.panel.lobby;
 const state = {

@@ -34,7 +34,7 @@ const invite = vi.fn();
 const listFreeAgents = vi.fn();
 const listInviteHistory = vi.fn();
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 vi.mock("@/services/registration-team.service", () => ({

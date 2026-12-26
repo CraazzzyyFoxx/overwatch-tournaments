@@ -13,7 +13,6 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useFormatter } from "@/lib/datetime/client";
-import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import { cn } from "@/lib/utils";
 import registrationTeamService from "@/services/registration-team.service";
@@ -47,7 +46,6 @@ export function TeamInviteHistory({
   ontology: RoleOntology | null;
 }>) {
   const t = useTranslations("registrationTeams");
-  const tErr = useTranslations("registrationTeams.errors");
   const format = useFormatter();
   const [open, setOpen] = useState(false);
 
@@ -78,7 +76,7 @@ export function TeamInviteHistory({
           <PageStateCard
             state="error"
             className="border-0 bg-transparent py-4"
-            description={translateRegistrationTeamError(tErr, historyQuery.error, t("admin.loadFailed"))}
+            error={historyQuery.error}
             onAction={() => void historyQuery.refetch()}
           />
         ) : historyQuery.isLoading ? (

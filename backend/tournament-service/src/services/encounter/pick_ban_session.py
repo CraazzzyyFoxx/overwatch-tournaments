@@ -42,7 +42,7 @@ from shared.core.enums import (
     MapVetoSessionStatus,
     PickBanKind,
 )
-from shared.core.errors import ApiExc
+from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.disciplines import discipline, rated_role_codes
 from shared.domain import pick_ban_engine as engine
@@ -80,6 +80,7 @@ from src.services.encounter.games import (
     encounter_game_service,
     normalize_results,
 )
+from src.services.encounter.live import invalidate_encounter_lists
 from src.services.encounter.realtime_commit import emit_pick_ban_update
 from src.services.encounter.room_journal import record_room_event
 from src.services.encounter.room_owner import mix_ban_config, mix_fearless_exclusions
@@ -301,7 +302,7 @@ def parse_ruleset(data: object) -> pbr.Ruleset:
     except pbr.RulesetError as exc:
         raise HTTPException(
             status_code=422,
-            detail=f"This pick-ban ruleset cannot be played: {exc}",
+            detail=Refusal("ruleset_invalid", f"This pick-ban ruleset cannot be played: {exc}"),
         ) from exc
 
 
@@ -754,6 +755,9 @@ class PickBanSessionService:
                 actor_auth_user_id=actor_auth_user_id,
             )
             await emit_pick_ban_update(session, encounter.id, kind="map")
+            # No session opens before every seat is ready, so the last confirmation is what starts the series.
+            if await self.all_ready(session, encounter.id):
+                await invalidate_encounter_lists(session, encounter)
             await session.commit()
         return await self.get_readiness(session, encounter.id)
 
@@ -777,8 +781,12 @@ class PickBanSessionService:
             if await self.get_pick_ban_session(session, encounter.id, kind) is not None:
                 raise HTTPException(
                     status_code=409,
-                    detail="Pick-ban session has already started; reset it instead of clearing readiness",
+                    detail=Refusal(
+                        "pick_ban_already_started",
+                        "Pick-ban session has already started; reset it instead of clearing readiness",
+                    ),
                 )
+        had_begun = await self.all_ready(session, encounter.id)
         await self.readiness_repo.delete_for_team(
             session, encounter_id=encounter.id, encounter_team_id=encounter_team_id
         )
@@ -792,6 +800,8 @@ class PickBanSessionService:
             actor_auth_user_id=actor_auth_user_id,
         )
         await emit_pick_ban_update(session, encounter.id, kind="map")
+        if had_begun:
+            await invalidate_encounter_lists(session, encounter)
         await session.commit()
         return await self.get_readiness(session, encounter.id)
 
@@ -1389,18 +1399,26 @@ class PickBanSessionService:
         if mode == MapVetoMode.SLOTS.value and have < SLOT_CANDIDATE_FLOOR:
             raise HTTPException(
                 status_code=422,
-                detail=(
+                detail=Refusal(
+                    "round_maps_short",
                     f"Round {next_round} of the {pick_ban.kind} pick-ban has only {have} "
                     f"candidate(s) left after the phase's pool filter (needs >= {SLOT_CANDIDATE_FLOOR}) "
-                    "-- fix this tournament's pick-ban config (slot candidates or pool_filter)."
+                    "-- fix this tournament's pick-ban config (slot candidates or pool_filter).",
+                    round=next_round,
+                    have=have,
+                    needed=SLOT_CANDIDATE_FLOOR,
                 ),
             )
         raise HTTPException(
             status_code=422,
-            detail=(
+            detail=Refusal(
+                "round_maps_short",
                 f"Round {next_round} of the {pick_ban.kind} pick-ban has {have} "
                 f"candidate(s) for {needed} item(s) of steps -- fix this tournament's pick-ban config "
-                "(pool size, step counts or pool_filter)."
+                "(pool size, step counts or pool_filter).",
+                round=next_round,
+                have=have,
+                needed=needed,
             ),
         )
 
@@ -1430,14 +1448,20 @@ class PickBanSessionService:
         )
         locked = await self.lock_pick_ban_session(session, pick_ban)
         if locked is None:
-            raise HTTPException(status_code=400, detail="No round is awaiting an opener choice")
+            raise HTTPException(
+                status_code=400, detail=Refusal("opener_not_awaited", "No round is awaiting an opener choice")
+            )
         pick_ban = locked
         if not pick_ban.awaiting_choice:
-            raise HTTPException(status_code=400, detail="No round is awaiting an opener choice")
+            raise HTTPException(
+                status_code=400, detail=Refusal("opener_not_awaited", "No round is awaiting an opener choice")
+            )
         teams = await self.teams_of(session, pick_ban.encounter_id)
         participants = [team.id for team in teams]
         if first_team_id not in participants:
-            raise HTTPException(status_code=422, detail="That team does not play in this encounter")
+            raise HTTPException(
+                status_code=422, detail=Refusal("team_not_in_encounter", "That team does not play in this encounter")
+            )
         if acting_team_id is not None:
             # A pause freezes the captains, never the organizer override below.
             assert_not_paused(pick_ban)

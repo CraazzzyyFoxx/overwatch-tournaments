@@ -45,7 +45,7 @@ from shared.core.enums import (
     MapPoolEntryStatus,
     PickBanKind,
 )
-from shared.core.errors import ApiExc
+from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.encounter_scoring import SeriesClaim, series_claim_errors
 from shared.models.encounter.encounter import Encounter
@@ -767,7 +767,7 @@ class CaptainService:
         if closeness is not None and not 1 <= closeness <= 10:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="closeness must be between 1 and 10",
+                detail=Refusal("closeness_out_of_range", "closeness must be between 1 and 10"),
             )
 
         adopted_team_id: int | None = None
@@ -778,7 +778,7 @@ class CaptainService:
             if report is None:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                    detail="That participation has not reported this encounter",
+                    detail=Refusal("report_missing", "That participation has not reported this encounter"),
                 )
             lines = await self._results_of(session, report)
             results = [
@@ -852,7 +852,7 @@ class CaptainService:
         if encounter.result_status == EncounterResultStatus.NONE and encounter.status == EncounterStatus.OPEN:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Encounter has no recorded result to reopen",
+                detail=Refusal("result_not_recorded", "Encounter has no recorded result to reopen"),
             )
         await reopen(session, encounter, actor_user_id=actor_user_id, reason=reason)
         await advancement.reset_downstream(session, encounter, actor_user_id=actor_user_id)

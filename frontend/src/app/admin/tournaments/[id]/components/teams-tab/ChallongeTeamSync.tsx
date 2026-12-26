@@ -9,6 +9,7 @@ import { ArrowRight } from "lucide-react";
 import type { TableCommand } from "@craazzzyyfoxx/admin-kit/data-table";
 import { adminDetailTableStyles as tableStyles } from "@/components/admin/AdminDetailTable";
 import { WizardShell } from "@/components/kit/WizardShell";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
@@ -20,7 +21,7 @@ import {
   TableHeader,
   TableRow
 } from "@craazzzyyfoxx/admin-kit/ui/table";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type {
   ChallongeTeamMapping,
@@ -74,13 +75,19 @@ export function useChallongeTeamSync({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   }, [pathname, router, searchParams]);
 
-  const { data: challongePreview, isLoading: isChallongePreviewLoading } = useQuery({
+  const {
+    data: challongePreview,
+    isLoading: isChallongePreviewLoading,
+    error: challongePreviewError,
+    refetch: refetchChallongePreview
+  } = useQuery({
     queryKey: adminQueryKeys.challongeTeamSyncPreview(tournamentId),
     queryFn: () => adminService.getChallongeTeamSyncPreview(tournamentId),
     enabled: challongeSyncDialogOpen && hasChallongeSource
   });
 
   const syncTeamsMutation = useMutation({
+    meta: { errorTitle: tx("syncError") },
     mutationFn: (mappings: ChallongeTeamMapping[]) =>
       adminService.syncTeamsFromChallonge(tournamentId, { mappings }),
     onSuccess: ({ created, updated, unchanged, skipped }) => {
@@ -412,9 +419,17 @@ export function useChallongeTeamSync({
                     ) : (
                       <TableRow className={tableStyles.row}>
                         <TableCell className={tableStyles.cell} colSpan={5}>
-                          <div className="py-4 text-sm text-muted-foreground">
-                            {t("noParticipants")}
-                          </div>
+                          {challongePreviewError ? (
+                            <LoadErrorNote
+                              title={tx("previewError")}
+                              error={challongePreviewError}
+                              onRetry={() => void refetchChallongePreview()}
+                            />
+                          ) : (
+                            <div className="py-4 text-sm text-muted-foreground">
+                              {t("noParticipants")}
+                            </div>
+                          )}
                         </TableCell>
                       </TableRow>
                     )}

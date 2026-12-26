@@ -24,12 +24,12 @@ export function usePredictionViewer(): string | null {
  */
 export function useTournamentPredictions(tournamentId: number | undefined) {
   const viewer = usePredictionViewer();
-  const { data, isPending, isError, isFetching, refetch } = useQuery({
+  const { data, isPending, isError, error, isFetching, refetch } = useQuery({
     ...tournamentPredictionsQueryOptions(tournamentId ?? -1, viewer ?? GUEST),
     enabled: tournamentId !== undefined && viewer !== null
   });
   // The server and the hydrating render never know the viewer, so both draw no prediction, whatever is cached.
-  return { data: viewer === null ? undefined : data, isPending, isError, isFetching, refetch };
+  return { data: viewer === null ? undefined : data, isPending, isError, error, isFetching, refetch };
 }
 
 /**
@@ -41,7 +41,7 @@ export function usePredictionTeams(
   teamIds: readonly number[],
   enabled = true
 ) {
-  const { data, isError, isFetching, refetch } = useQuery({
+  const { data, isError, error, isFetching, refetch } = useQuery({
     ...tournamentTeamsQueryOptions(tournament),
     enabled
   });
@@ -58,6 +58,7 @@ export function usePredictionTeams(
   return {
     teams,
     isError: teams === undefined ? isError : incomplete && askedAgain,
+    error,
     isFetching,
     refetch
   };

@@ -7,7 +7,7 @@ import { DataTable, type TableCommand } from "@craazzzyyfoxx/admin-kit/data-tabl
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { usePermissions } from "@/hooks/usePermissions";
 import { rbacService } from "@/services/rbac.service";
 import workspaceService from "@/services/workspace.service";
@@ -73,16 +73,17 @@ export function MembersBrowser({
   }, [queryClient, workspaceId]);
 
   const removeMemberMutation = useMutation({
+    meta: { errorTitle: tm("removeError"), errorRow: (authUserId: number) => authUserId },
     mutationFn: (authUserId: number) => workspaceService.removeMember(workspaceId, authUserId),
     onSuccess: () => {
       invalidateMembers();
       setPendingRemoval(null);
       notify.success(tw("memberRemoved"));
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const autofillMutation = useMutation({
+    meta: { errorTitle: tm("fillMissingError") },
     mutationFn: () => workspaceService.autofillMemberRoles(workspaceId),
     onSuccess: ({ assigned }) => {
       invalidateMembers();
@@ -91,8 +92,7 @@ export function MembersBrowser({
           ? tm("assignedPlayer", { count: assigned })
           : tm("everyoneHasRole")
       );
-    },
-    onError: (error) => notify.apiError(error)
+    }
   });
 
   const columns = useMemberColumns({

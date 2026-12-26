@@ -6,7 +6,7 @@ import { Archive, ArchiveRestore } from "lucide-react";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { Tournament } from "@/types/tournament.types";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
@@ -33,8 +33,8 @@ export function TournamentStatusControl({
 
   const archived = tournament.status === "archived";
 
-  // Failures surface through the global MutationCache toast.
   const mutation = useMutation({
+    meta: { errorTitle: archived ? t("unarchiveError") : t("archiveError") },
     mutationFn: () => adminService.setArchived(tournament.id, !archived),
     onSuccess: () => {
       setConfirming(false);

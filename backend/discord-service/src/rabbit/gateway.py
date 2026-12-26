@@ -52,7 +52,7 @@ from shared.observability import make_rabbit_broker, observe_message_processing
 from shared.repository.discord_message import LIVE_STATUSES, DiscordMessageRepository
 from shared.schemas.events import DiscordCommandEvent, FlowNodeStateChangedEvent, MatchLogProcessedEvent
 from shared.schemas.rpc import rpc_error, rpc_ok
-from shared.services.discord_messages import emit_changed
+from shared.services.discord_messages import DM_CLOSED_ERROR, emit_changed
 from src import rpc_api
 from src.core.broker import set_worker_broker
 from src.core.config import Settings
@@ -381,7 +381,7 @@ class DiscordRabbitGateway:
             # notification is already in the in-app inbox.
             observation.set_status("dm_closed")
             logger.warning(f"⚠️ Cannot DM user {user_id}: DMs closed")
-            await self._fail(session, row, "the user does not accept DMs from the bot")
+            await self._fail(session, row, DM_CLOSED_ERROR)
             await msg.ack()
             return
         except discord.NotFound:

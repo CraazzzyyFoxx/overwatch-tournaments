@@ -1,0 +1,176 @@
+name: Rehearse a release
+
+# ops/deploy/rollout.sh is the part of a release that can take the site down, and it cannot be tried on production. Here
+# the previous release runs on production's own compose file, HAProxy stands in front as it does there, requests to every
+# API service and to pages never stop, and this checkout rolls itself out: its own backend and gateway images, the
+# newest release's frontend (slow to build, and the release does not depend on its code). Fails on a lost request, except
+# in the second in which a changed nginx.conf or image makes the rollout recreate nginx.
+on:
+  workflow_dispatch:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+    paths:
+      - "ops/deploy/**"
+      - "nginx/**"
+      - "backend/shared/observability/**"
+      - ".github/workflows/rehearse-release.yml"
+
+permissions:
+  contents: read
+  packages: read
+
+concurrency:
+  group: rehearse-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Pick the newest release
+        run: |
+          old=$(git tag --list 'v*' --sort=-version:refname | sed -n 1p)
+          printf '%s\n' "OLD=$old" NEW=candidate | tee -a "$GITHUB_ENV"
+
+      # Same BuildKit as deploy-production.yml, or its cache keys do not match.
+      - uses: docker/setup-buildx-action@v4
+        with:
+          driver-opts: image=moby/buildkit:v0.33.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Throwaway values. The bot has no token, so it only pretends to run; nothing leaves through the proxy.
+      - name: Write the env files
+        run: |
+          for file in backend/env/*.env.example; do cp "$file" "${file%.example}"; done
+          password=$(openssl rand -hex 16)
+          oauth_key=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
+          sed -i "s|^JWT_SECRET_KEY=.*|JWT_SECRET_KEY=$(openssl rand -hex 32)|" backend/env/auth.env
+          sed -i "s|^OAUTH_TOKEN_ENCRYPTION_KEY=.*|OAUTH_TOKEN_ENCRYPTION_KEY=$oauth_key|" \
+            backend/env/auth.env backend/env/stats.env backend/env/tournament.env
+          sed -i "s|^POSTGRES_USER=.*|POSTGRES_USER=owt|; s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=$password|
+            s|^POSTGRES_DB=.*|POSTGRES_DB=owt|; s|^POSTGRES_HOST=.*|POSTGRES_HOST=pgbouncer|
+            s|^POSTGRES_PORT=.*|POSTGRES_PORT=6432|; s|^DB_PGBOUNCER=.*|DB_PGBOUNCER=true|" backend/env/common.env
+          echo "DATABASE_URL=postgresql+psycopg://owt:$password@postgres:5432/owt" >> backend/env/common.env
+          sed -i 's|^PROXY_IP=.*|PROXY_IP=proxy|; s|^PROXY_PORT=.*|PROXY_PORT=1080|' backend/env/stats.env
+          # Every request has to reach a worker: no response cache, no sign-in limit.
+          sed -i 's|^GATEWAY_RESPONSE_CACHE_TTL=.*|GATEWAY_RESPONSE_CACHE_TTL=0|
+            s|^GATEWAY_AUTH_RATE_LIMIT=.*|GATEWAY_AUTH_RATE_LIMIT=1000000|' backend/env/gateway.env
+          printf '%s\n' COMPOSE_PROFILES=db POSTGRES_USER=owt APP_PORT=8888 ANALYTICS_WORKER_CPUS=2 \
+            RABBITMQ_DEFAULT_USER=admin RABBITMQ_DEFAULT_PASS=secure_password > .env
+          echo '{"inbounds":[{"listen":"0.0.0.0","port":1080,"protocol":"socks"}],"outbounds":[{"protocol":"blackhole"}]}' > proxy/xray.json
+          mkdir -p logs/gateway && chmod -R 777 logs
+
+      - name: Build this checkout's images
+        run: |
+          export IMAGE_TAG=$NEW
+          targets=(gateway)
+          cache=(--set "gateway.cache-from=type=registry,ref=ghcr.io/craazzzyyfoxx/owt-gateway:buildcache")
+          for image in app identity tournament balancer stats analytics stream discord; do
+            target=$image-svc
+            [ "$image" != discord ] || target=discord-worker
+            targets+=("$target")
+            cache+=(--set "$target.cache-from=type=registry,ref=ghcr.io/craazzzyyfoxx/owt-$image:buildcache")
+          done
+          docker buildx bake -f docker-compose.production.yml --load --provenance=false "${cache[@]}" "${targets[@]}"
+          docker pull --quiet "ghcr.io/craazzzyyfoxx/owt-frontend:$OLD"
+          docker tag "ghcr.io/craazzzyyfoxx/owt-frontend:$OLD" "ghcr.io/craazzzyyfoxx/owt-frontend:$NEW"
+
+      - name: Start the newest release
+        run: |
+          use() { # <commit>: its files, with a bot that only sleeps
+            git checkout --quiet --force "$1"
+            yq -i '.services.discord-worker.command = ["sleep", "infinity"]
+              | .services.discord-worker.healthcheck.test = ["CMD", "true"]' docker-compose.production.yml
+          }
+          declare -f use > /tmp/use.sh
+          use "$OLD"
+          export IMAGE_TAG=$OLD
+          compose="docker compose -f docker-compose.production.yml"
+          $compose pull --quiet
+          sed -i "s|^JWT_PUBLIC_KEY=.*|JWT_PUBLIC_KEY=$(make -s prod-jwt-public-key | tail -1)|" backend/env/gateway.env
+          $compose up -d --wait postgres pgbouncer redis rabbitmq proxy
+          $compose run --rm --no-deps -T app-svc alembic upgrade head
+          make prod-up PROD_SIZE=medium
+
+      # Timeouts and (default) retries as on production, docs/production-host.md.
+      - name: Put HAProxy in front
+        run: |
+          cat > /tmp/haproxy.cfg <<'EOF'
+          defaults
+              mode http
+              timeout connect 5s
+              timeout client 60s
+              timeout server 190s
+              timeout http-request 10s
+              timeout http-keep-alive 30s
+          listen edge
+              bind 127.0.0.1:8080
+              http-request set-header X-Forwarded-For %[src]
+              server nginx 127.0.0.1:8888
+          EOF
+          docker run -d --name edge --network host -v /tmp/haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro haproxy:3.4-alpine
+          for path in /health /api/v1/workspaces /tournaments; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors --output /dev/null "http://127.0.0.1:8080$path"
+          done
+
+      - name: Roll this checkout out under traffic
+        run: |
+          . /tmp/use.sh
+          use "$GITHUB_SHA"
+          export IMAGE_TAG=$NEW
+          docker compose -f docker-compose.production.yml pull --quiet --policy missing
+          docker compose -f docker-compose.production.yml run --rm --no-deps -T app-svc alembic upgrade head
+          node ops/deploy/rehearsal/traffic.mjs http://127.0.0.1:8080 /tmp/failures.json \
+            GET:/health GET:/api/v1/workspaces 'GET:/api/v1/tournaments?per_page=1' GET:/api/v1/statistics/champion \
+            'GET:/api/v1/balancer/config?discipline=overwatch' GET:/api/v1/auth/oauth/providers POST:/api/v1/auth/login:422 \
+            GET:/api/v1/analytics:422 GET:/api/v1/streams/tournament/1:404 \
+            POST:/api/v1/registration-teams/invites/preview:404 GET:/ GET:/tournaments GET:/privacy > /tmp/traffic.txt &
+          traffic=$!
+          nginx=$(docker inspect -f '{{.Id}}' owt-nginx-1)
+          sleep 10
+          rolled=0
+          time make prod-rollout PROD_SIZE=medium || rolled=$?
+          sleep 5
+          kill "$traffic"
+          lost=0
+          wait "$traffic" || lost=$?
+          { echo "### $OLD -> $NEW"; echo '```'; cat /tmp/traffic.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$lost" -ne 0 ] && [ "$nginx" != "$(docker inspect -f '{{.Id}}' owt-nginx-1)" ]; then
+            started=$(docker inspect -f '{{.State.StartedAt}}' owt-nginx-1)
+            jq -e --argjson up "$(date -d "$started" +%s)" \
+              'all(.[].failures[].at[:19] + "Z" | fromdate; . >= $up - 3 and . <= $up + 1)' /tmp/failures.json && lost=0
+            echo "nginx was recreated at $started; every failure belongs to it: $([ "$lost" -eq 0 ] && echo yes || echo no)" |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          exit $((rolled || lost))
+
+      - name: Every copy runs the new release under its usual name
+        run: |
+          docker ps --filter label=com.docker.compose.project --format '{{.Names}} {{.Image}}' | sort | tee /tmp/ps.txt
+          if grep -F ":$OLD" /tmp/ps.txt; then exit 1; fi
+          grep -q '^owt-gateway-1 ' /tmp/ps.txt
+          grep -q '^owt-frontend-2 ' /tmp/ps.txt
+          test -z "$(ls nginx/live)"
+
+      - name: Show what went wrong
+        if: ${{ failure() }}
+        run: |
+          jq -c '.[] | select(.failures != []) | {path, first: .failures[:5], count: (.failures | length)}' /tmp/failures.json || true
+          docker ps -a --format '{{.Names}} {{.Image}} {{.Status}}'
+          tail -n 40 logs/nginx/error.log || true
+          for name in $(docker ps -a --format '{{.Names}}' | grep '^owt-'); do echo "::group::$name"; docker logs --tail 40 "$name" 2>&1; echo '::endgroup::'; done

@@ -24,9 +24,10 @@ from shared.core.enums import EncounterStatus, FlowNodeKind, FlowNodeStatus
 from shared.core.tournament_state import FINISHED_STATUSES, as_utc
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services.notifications import PersonalNotification, notify_users
+from src.services.encounter.live import MATCH_LIMIT, room_began_at
 from src.services.notifications import favorites
 from src.services.notifications.lifecycle import PlayableMatch, lifecycle_notifier
-from src.services.notifications.match_clock import SOON, is_ahead, is_public_pairing, room_began_at
+from src.services.notifications.match_clock import SOON, is_ahead, is_public_pairing
 from src.services.tournament.events import registration_node_label
 
 __all__ = ("remind_check_in_closing", "remind_encounter_soon", "remind_tournament_tomorrow", "run_reminders")
@@ -34,8 +35,6 @@ __all__ = ("remind_check_in_closing", "remind_encounter_soon", "remind_tournamen
 #: When the evening before a tournament begins, on the community's clock.
 _EVE = time(19)
 _CLOSING_LEAD = timedelta(minutes=30)
-#: A match held up longer than this is no longer waited for, neither as the one before nor as the one to come.
-_MATCH_LIMIT = timedelta(hours=3)
 #: ``encounter.scheduled`` for the same match this close to its start already was the reminder.
 _JUST_TOLD = timedelta(minutes=30)
 #: The tick may be this late and the message still say "in 15 minutes".
@@ -145,7 +144,7 @@ async def remind_encounter_soon(session: AsyncSession, now: datetime) -> None:
     due = await session.scalars(
         sa.select(encounter).where(
             encounter.tournament_id.is_not(None),
-            encounter.scheduled_at > now - _MATCH_LIMIT,
+            encounter.scheduled_at > now - MATCH_LIMIT,
             encounter.scheduled_at <= now + SOON,
             encounter.started_at.is_(None),
             is_ahead(),
@@ -196,7 +195,7 @@ async def _teams_in_play(session: AsyncSession, matches: list[PlayableMatch], no
     )
     playing = defaultdict(list)
     for team_id, encounter_id, since, seen in rows.all():
-        if since is not None and now - _MATCH_LIMIT < since <= now:
+        if since is not None and now - MATCH_LIMIT < since <= now:
             playing[team_id].append((encounter_id, since, seen))
     return {
         (match.encounter_id, team_id)

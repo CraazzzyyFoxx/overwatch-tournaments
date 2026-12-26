@@ -35,9 +35,8 @@ import {
   listEncounters,
   seedBracket,
   seedTeams,
-  waitForJob,
+  settleStandings,
   type Stage,
-  type TournamentJob,
 } from "../support/flows";
 import { openGame, readEncounter, resultAudit, series, setPoints, sides } from "../support/results";
 import { createTournament, createWorkspace, transitionNode, type Tournament } from "../support/seed";
@@ -368,10 +367,6 @@ async function standingsSnapshot(api: Api, tournamentId: number) {
     .sort((x, y) => String(x).localeCompare(String(y)));
 }
 
-async function recalculate(api: Api, tournamentId: number) {
-  await waitForJob(api, await api.post<TournamentJob>(`/api/v1/admin/standings/recalculate/${tournamentId}`, undefined, 202));
-}
-
 test("groups → playoffs: top 2 cross-seed A1-B2 / B1-A2 only once the groups close; a group correction re-seats the ready playoff until it goes live", async ({ adminApi }) => {
   test.setTimeout(600_000);
   const { tournament, groupStage, playoff, filterNodeId, groupA, groupB, encounters: groupEncounters } = await seedGroupsToPlayoffs(adminApi);
@@ -437,7 +432,7 @@ test("groups → playoffs: top 2 cross-seed A1-B2 / B1-A2 only once the groups c
   await win(adminApi, final, a1);
 
   // Overall: the playoff decides 1-4 (two 3rds); the rest follow by group place, then points/tb/Buchholz across groups.
-  await recalculate(adminApi, tournament.id);
+  await settleStandings(adminApi, tournament.id);
   const all = await adminApi.get<TableStanding[]>(`/api/v1/tournaments/${tournament.id}/standings`);
   const overall = (team: number, stageId: number) => all.find((r) => r.team_id === team && r.stage_id === stageId)!.overall_position;
   expect([a1, b1, b2, a3].map((t) => overall(t, playoff.id)), "playoff places").toEqual([1, 2, 3, 3]);
@@ -447,14 +442,14 @@ test("groups → playoffs: top 2 cross-seed A1-B2 / B1-A2 only once the groups c
 
   // Recalculation is idempotent, and finishing the tournament keeps every row.
   const before = await standingsSnapshot(adminApi, tournament.id);
-  await recalculate(adminApi, tournament.id);
+  await settleStandings(adminApi, tournament.id);
   expect(await standingsSnapshot(adminApi, tournament.id), "a second recalculation changes nothing").toEqual(before);
   // The tournament completes with its last stage node; the standings closed the stages that were played out.
   await completeStages(adminApi, tournament.id);
   const finished = await adminApi.get<Tournament>(`/api/v1/tournaments/${tournament.id}`);
   expect(finished.status).toBe("completed");
   expect(await standingsSnapshot(adminApi, tournament.id), "finishing keeps the standings").toEqual(before);
-  await recalculate(adminApi, tournament.id);
+  await settleStandings(adminApi, tournament.id);
   expect(await standingsSnapshot(adminApi, tournament.id), "a recalculation after finishing changes nothing").toEqual(before);
 });
 

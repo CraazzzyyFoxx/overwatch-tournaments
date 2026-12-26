@@ -38,7 +38,7 @@ vi.mock("@/hooks/useMediaQuery", () => ({ useMediaQuery: () => screen.wide }));
 vi.mock("@/hooks/cast/useCastState", () => ({
   useCastState: () => ({ data: cast.state })
 }));
-vi.mock("@/lib/notify", () => ({ notify: toast }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: toast }));
 vi.mock("./font-check", () => ({ fontHasCyrillic: async () => true }));
 vi.mock("@/components/cast/CastSceneView", () => ({
   CastSceneView: (props: { plate: { title: string } | null }) => {
@@ -470,7 +470,7 @@ describe("work that ends after something else was opened", () => {
     expect(service.uploadAsset).not.toHaveBeenCalled();
     service.uploadAsset.mockResolvedValue(asset("image"));
     await chooseFile(FONTS, font());
-    expect(toast.error).toHaveBeenCalledTimes(2);
+    expect(toast.apiError).toHaveBeenCalledTimes(2);
     await press("Save");
     expect(JSON.stringify(sentLayers())).not.toContain("asset:7");
   });

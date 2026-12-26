@@ -11,6 +11,7 @@ import { careerSignalsColumn } from "@/components/balancer/registrations/_compon
 import RegistrationBulkActions from "@/components/balancer/registrations/_components/RegistrationBulkActions";
 import RegistrationFormDialogs from "@/components/balancer/registrations/_components/RegistrationFormDialogs";
 import RegistrationInspectorBody from "@/components/balancer/registrations/_components/RegistrationInspectorBody";
+import RejectRegistrationDialog from "@/components/balancer/registrations/_components/RejectRegistrationDialog";
 import { buildRegistrationRowActions } from "@/components/balancer/registrations/_components/registrationRowActions";
 import {
   admissionDecisionLabel,
@@ -92,6 +93,7 @@ export default function RegistrationsTable({
   );
   const [createOpen, setCreateOpen] = useState(false);
   const [editingRegistration, setEditingRegistration] = useState<AdminRegistration | null>(null);
+  const [pendingReject, setPendingReject] = useState<AdminRegistration | null>(null);
   const [pendingDelete, setPendingDelete] = useState<AdminRegistration | null>(null);
 
   // The whole pool in one request: a tournament's registrations are a few
@@ -215,6 +217,7 @@ export default function RegistrationsTable({
     editingRegistration,
     onCreated: () => setCreateOpen(false),
     onUpdated: () => setEditingRegistration(null),
+    onRejected: () => setPendingReject(null),
     onDeleted: () => setPendingDelete(null)
   });
 
@@ -229,7 +232,6 @@ export default function RegistrationsTable({
   // `mutate` is observer-bound and stable across renders; the mutation objects
   // around it are not, so the column memo depends on these rather than on them.
   const approve = approveMutation.mutate;
-  const reject = rejectMutation.mutate;
   const withdraw = withdrawMutation.mutate;
   const restore = restoreMutation.mutate;
   const setBalancerInclusion = balancerInclusionMutation.mutate;
@@ -290,12 +292,12 @@ export default function RegistrationsTable({
               canAccessPermission,
               openAuditTrail,
               approve,
-              reject,
               withdraw,
               restore,
               setBalancerInclusion,
               setCheckIn,
               onEdit: setEditingRegistration,
+              onReject: setPendingReject,
               onDelete: setPendingDelete
             },
             tRegistrations
@@ -316,7 +318,6 @@ export default function RegistrationsTable({
       statusFilterOptions,
       adminNotesEdit,
       approve,
-      reject,
       withdraw,
       restore,
       setBalancerInclusion,
@@ -506,6 +507,13 @@ export default function RegistrationsTable({
         onEditingChange={setEditingRegistration}
         onUpdate={updateMutation.mutateAsync}
         updatePending={updateMutation.isPending}
+      />
+
+      <RejectRegistrationDialog
+        registration={pendingReject}
+        pending={rejectMutation.isPending}
+        onClose={() => setPendingReject(null)}
+        onReject={rejectMutation.mutate}
       />
 
       <ConfirmDialog

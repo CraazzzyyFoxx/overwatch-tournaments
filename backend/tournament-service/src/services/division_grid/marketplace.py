@@ -18,6 +18,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.clients import S3Client
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.division_grid import stamp_canonical_numbers
 from shared.repository import (
     DivisionGridMappingRepository,
@@ -673,7 +674,9 @@ class MarketplaceService:
         if expected_source_fingerprint is not None and source_fingerprint != expected_source_fingerprint:
             raise HTTPException(
                 status_code=409,
-                detail="Source division grids changed after preflight; review the import again",
+                detail=Refusal(
+                    "grid_source_changed", "Source division grids changed after preflight; review the import again"
+                ),
             )
         source_grid_ids = [grid.id for grid in source_grids]
         current_imports = (
@@ -770,7 +773,10 @@ class MarketplaceService:
                 }:
                     raise HTTPException(
                         status_code=409,
-                        detail="Another import changed this workspace's imported grids; review the import again",
+                        detail=Refusal(
+                            "grid_import_conflict",
+                            "Another import changed this workspace's imported grids; review the import again",
+                        ),
                     )
             if mode == "sync":
                 archived_at = datetime.now(UTC)
@@ -790,7 +796,10 @@ class MarketplaceService:
                         if target_version is None:
                             raise HTTPException(
                                 status_code=409,
-                                detail="Imported grid provenance does not match its source versions",
+                                detail=Refusal(
+                                    "grid_import_copy_differs",
+                                    "Imported grid provenance does not match its source versions",
+                                ),
                             )
                         version_id_map[source_version.id] = target_version.id
                         reused_source_version_ids.add(source_version.id)
@@ -800,7 +809,10 @@ class MarketplaceService:
                             if target_tier is None:
                                 raise HTTPException(
                                     status_code=409,
-                                    detail="Imported grid provenance does not match its source tiers",
+                                    detail=Refusal(
+                                        "grid_import_copy_differs",
+                                        "Imported grid provenance does not match its source tiers",
+                                    ),
                                 )
                             tier_id_map[source_tier.id] = target_tier.id
                     imported_grids.append(

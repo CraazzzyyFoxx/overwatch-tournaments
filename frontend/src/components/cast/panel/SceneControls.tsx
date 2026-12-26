@@ -15,7 +15,7 @@ import { OBS_LEVEL } from "@/lib/cast/obs";
 import { CAST_SCENE_KEYS } from "@/lib/cast/scenes";
 import { useFormatter } from "@/lib/datetime/client";
 import { clock } from "@/lib/format";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import type { CastObs, CastSceneKey, CastState, CastUpdate } from "@/types/cast.types";
 

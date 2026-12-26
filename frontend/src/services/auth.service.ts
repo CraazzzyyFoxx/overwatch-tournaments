@@ -224,7 +224,7 @@ export const authService = {
       // Everything else is a refusal with a REASON worth showing (409: the
       // provider account belongs to someone else's site account) -- keep
       // identity-svc's detail instead of flattening it into "link failed".
-      const parsed = await parseApiError(res);
+      const parsed = await parseApiError(res, "POST");
       throw new OAuthLinkFailedError(
         linkErrorCode(res.status),
         parsed.message || `Failed to link ${provider} OAuth account`
@@ -257,7 +257,7 @@ export const authService = {
       throwOnError: false
     });
     if (!res.ok) {
-      const parsed = await parseApiError(res);
+      const parsed = await parseApiError(res, "POST");
       throw new OAuthLinkFailedError(
         linkErrorCode(res.status),
         parsed.message || "Failed to complete OAuth account link"
@@ -281,7 +281,7 @@ export const authService = {
       body: { email, password },
       throwOnError: false
     });
-    if (!res.ok) throw await parseApiError(res);
+    if (!res.ok) throw await parseApiError(res, "POST");
     return res.json();
   },
 
@@ -296,7 +296,7 @@ export const authService = {
     // session is dead. 429 (shared VPN/NAT exit IP burning the per-IP auth
     // budget) and 5xx are transient and MUST NOT log the user out — the
     // /auth/refresh route handler distinguishes them by `ApiError.status`.
-    if (!res.ok) throw await parseApiError(res);
+    if (!res.ok) throw await parseApiError(res, "POST");
     return res.json();
   },
 

@@ -4,6 +4,7 @@ import type { Root } from "react-dom/client";
 import { afterEach, vi } from "vitest";
 
 import { en as kitEn } from "@craazzzyyfoxx/admin-kit/messages";
+import type { ResolvedError } from "@craazzzyyfoxx/admin-kit/provider";
 
 import appEn from "@/i18n/messages/en.json";
 
@@ -53,11 +54,26 @@ vi.mock("next-intl", async (importOriginal) => {
 });
 
 // The app mounts `AdminKitProvider adapter={nextAdapter}`; suites render the kit bare, so it reads
-// Next's router and next-intl there too, each file's own mocks of them included.
+// Next's router and next-intl there too, each file's own mocks of them included. A failure is described
+// by the error's own message there; under a provider of messages nothing changes.
 vi.mock("@craazzzyyfoxx/admin-kit/provider", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@craazzzyyfoxx/admin-kit/provider")>();
   const { nextAdapter } = await import("@craazzzyyfoxx/admin-kit/next");
-  return { ...actual, useAdapter: () => nextAdapter };
+  const describeBare = (error: unknown): ResolvedError => {
+    const message = error instanceof Error ? error.message : String(error);
+    return { message, reason: message, kind: "unknown", generic: false };
+  };
+  return {
+    ...actual,
+    useAdapter: () => nextAdapter,
+    useDescribeError: () => {
+      try {
+        return actual.useDescribeError();
+      } catch {
+        return describeBare;
+      }
+    }
+  };
 });
 
 // The admin kit's `useIsMobile` asks `matchMedia`, which happy-dom answers from its own viewport —

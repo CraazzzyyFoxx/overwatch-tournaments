@@ -40,9 +40,11 @@ from shared.core import enums, tournament_state
 from shared.core.chrono import chrono_sort_key
 from shared.domain.bracket_roles import third_place_condition
 from shared.domain.pick_ban_config import has_pool
+from shared.domain.workspace_tier import is_verified_or_trusted
 from shared.repository import TournamentRecalculationStateRepository
 from shared.repository.notification_recipients import NotificationRecipientRepository
-from shared.services.notifications import PersonalNotification, broadcast, notify, notify_users
+from shared.services.flow_queries import downstream_formation_pending, upstream_registration_node_ids
+from shared.services.notifications import PersonalNotification, broadcast, notify_users
 from src.services.bracket.advancement import AdvanceOutcome, advance_after_result
 from src.services.notifications.finished import finished_post_reader
 from src.services.prediction import prediction_service
@@ -138,9 +140,7 @@ class LifecycleNotifier:
             return
 
         if tournament.is_hidden:
-            # A hidden tournament is admin-only, and this kind has no personal
-            # recipients at all -- a workspace row would announce it to every
-            # member's bell, a broadcast to a public channel.
+            # A hidden tournament is admin-only: nobody hears of it, no channel either.
             return
 
         entry = _phase_entry(schedule, "open")
@@ -152,23 +152,52 @@ class LifecycleNotifier:
             # ``allow_late_registration`` lifts ``ends_at``, so there is no closing time to promise.
             "closes_at": None if node_config(node).allow_late_registration else (entry.ends_at if entry else None),
         }
-        dedupe_key = f"flow_node:{node.id}"
-        await notify(
-            session,
-            kind="registration.opened",
-            audience="workspace",
-            workspace_id=tournament.workspace_id,
-            payload=payload,
-            dedupe_key=dedupe_key,
-        )
+        await self._tell_players(session, tournament, node, payload)
         if tournament.discord_broadcasts_enabled:
             await broadcast(
                 session,
                 kind="registration.opened",
                 payload=payload,
                 workspace_id=tournament.workspace_id,
-                dedupe_key=dedupe_key,
+                dedupe_key=f"flow_node:{node.id}",
             )
+
+    async def _tell_players(
+        self, session: AsyncSession, tournament: models.Tournament, node: models.FlowNode, payload: dict[str, Any]
+    ) -> None:
+        """Invite whoever played in this community in the last year, once per tournament; the bell tells everybody else
+        who may care, and the invited ones of the tournament's next intakes."""
+        workspace_id = tournament.workspace_id
+        workspace = (
+            await session.execute(
+                sa.select(
+                    models.Workspace.name, models.Workspace.is_hidden, models.Workspace.verification_status
+                ).where(models.Workspace.id == workspace_id)
+            )
+        ).one()
+        if workspace.is_hidden:
+            return
+        payload = {**payload, "workspace_id": workspace_id, "workspace_name": workspace.name}
+        invite_key, opened_key = f"tournament:{tournament.id}", f"flow_node:{node.id}"
+        invited = await self.recipient_repo.told(session, kind="registration.invite", dedupe_key=invite_key)
+        accounts = await self.recipient_repo.registration_opened_auth_user_ids(
+            session,
+            tournament_id=tournament.id,
+            workspace_id=workspace_id,
+            # Anybody can create a community and a tournament: until it is verified, only its own people hear of it.
+            discipline=tournament.discipline if is_verified_or_trusted(workspace) else None,
+        )
+        invites: list[PersonalNotification] = []
+        opened: list[PersonalNotification] = []
+        for account, played_here in accounts.items():
+            invite = invited.get(account)
+            if invite is None and played_here:
+                invites.append(PersonalNotification(account, payload, invite_key, workspace_id))
+            elif invite is None or invite["registration_node_id"] != node.id:
+                # An intake closed and opened again is not news to whoever was invited to it.
+                opened.append(PersonalNotification(account, payload, opened_key, workspace_id))
+        await notify_users(session, kind="registration.invite", notifications=invites)
+        await notify_users(session, kind="registration.opened", notifications=opened)
 
     async def _check_in_opened(
         self,
@@ -208,9 +237,15 @@ class LifecycleNotifier:
                 dedupe_key=dedupe_key,
             )
 
-    async def on_formation_completed(self, session: AsyncSession, tournament: models.Tournament) -> None:
-        """Post that the podium may be predicted: only once the last formation is done and no match has started."""
-        if tournament.is_hidden or not tournament.discord_broadcasts_enabled:
+    async def on_formation_completed(
+        self, session: AsyncSession, tournament: models.Tournament, formation: models.FlowNode
+    ) -> None:
+        """Tell whoever was left without a team, and post that the podium may be predicted: only once the last
+        formation is done and no match has started."""
+        if tournament.is_hidden:
+            return
+        await self._left_in_reserve(session, tournament, formation)
+        if not tournament.discord_broadcasts_enabled:
             return
         teams = await prediction_service.open_team_count(session, tournament.id)
         if teams is None:
@@ -222,6 +257,44 @@ class LifecycleNotifier:
             workspace_id=tournament.workspace_id,
             dedupe_key=f"tournament:{tournament.id}",
         )
+
+    async def _left_in_reserve(
+        self, session: AsyncSession, tournament: models.Tournament, formation: models.FlowNode
+    ) -> None:
+        """Per registration node whose last formation this was: its players who are on no team of the tournament.
+
+        The same rule as the site's ``noTeam`` step: not for whole teams, and not where individual rounds pick who
+        reaches the formation -- there "no team" means they did not qualify.
+        """
+        individual_rounds = sa.exists().where(
+            models.Stage.tournament_id == tournament.id,
+            models.Stage.stage_type == enums.StageType.INDIVIDUAL_SWISS,
+        )
+        if await session.scalar(sa.select(individual_rounds)):
+            return
+        for node_id in await upstream_registration_node_ids(session, formation.id):
+            node = await session.get_one(models.FlowNode, node_id)
+            config = node_config(node)
+            if config.intake == "team" or await downstream_formation_pending(session, node_id):
+                continue
+            window = _phase_entry(await windows_service.load_schedule(session, node_id), "check_in")
+            recipients = await self.recipient_repo.reserve_auth_user_ids(
+                session, node_id, checked_in_only=config.check_in or window is not None
+            )
+            payload = {
+                "tournament_id": tournament.id,
+                "tournament_name": tournament.name,
+                "node_name": await registration_node_label(session, tournament.id, node_id),
+                "registration_node_id": node_id,
+            }
+            await notify_users(
+                session,
+                kind="tournament.reserve",
+                notifications=[
+                    PersonalNotification(auth_user_id, payload, f"flow_node:{node_id}", tournament.workspace_id)
+                    for auth_user_id in recipients
+                ],
+            )
 
     async def on_results_written(self, session: AsyncSession, tournament: models.Tournament) -> None:
         """Tell everybody who predicted what it earned, and the channel who won. Called after every write of the final

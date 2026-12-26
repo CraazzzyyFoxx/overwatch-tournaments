@@ -36,7 +36,7 @@ export function PersonRanksTab({ personId, canReadRanks }: Readonly<{ personId: 
   const game = scope.game;
   const withRanks = canReadRanks && workspaceId != null;
 
-  if (scope.isError) return <PageStateCard state="error" onAction={scope.refetch} />;
+  if (scope.isError) return <PageStateCard state="error" error={scope.error} onAction={scope.refetch} />;
   if (scope.resolution === null) {
     return (
       <div className="space-y-4" aria-hidden>

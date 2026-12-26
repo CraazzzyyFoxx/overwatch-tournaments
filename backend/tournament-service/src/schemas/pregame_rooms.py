@@ -32,7 +32,9 @@ __all__ = (
 
 #: Where a room stands, most urgent phase first (see ``derive_phase``).
 PregamePhase = Literal["teams_unknown", "readiness", "map", "hero", "report", "done", "idle"]
-PregameAttention = Literal["game_disputed", "result_disputed", "awaiting_choice", "overdue", "late_not_ready"]
+PregameAttention = Literal[
+    "game_disputed", "result_disputed", "awaiting_choice", "overdue", "maps_missing", "late_not_ready"
+]
 
 
 class PregameRoomTeam(BaseModel):

@@ -1,7 +1,7 @@
 """Stage WORKFLOW admin methods over typed RPC.
 
 Scope: ONLY the stage workflow endpoints (progress, merge-group-stages,
-generate, seed-teams,
+generate, delete the matches, seed-teams,
 bracket-template read/save/reset). A stage's lifecycle is its flow node: ``rpc.tournament.flow_node_transition``. Stage /
 stage_item / stage_item_input CRUD create/update/delete go through the generic CRUD
 engine and are handled separately.
@@ -17,6 +17,8 @@ Commit semantics:
 - ``get_stage_progress`` is read-only.
 - ``merge_group_stages``, ``seed_teams``,
   ``set_bracket_template``, ``clear_bracket_template`` commit internally.
+- ``clear_encounters`` does NOT commit: its audit row carries the count it
+  found under the locks, and is committed with the deletion.
 - ``request_bracket_job`` (generate) does NOT commit —
   ``create_job`` only flushes and enqueues an outbox event, so the handler
   ``await session.commit()`` explicitly.
@@ -31,6 +33,7 @@ from faststream.rabbit.annotations import RabbitMessage
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.identity import ensure_workspace_permission
 from shared.services.audit import record_admin_audit
 from shared.services.tournament.computation import BracketOperation, request_bracket_job
@@ -218,7 +221,8 @@ def register(broker: Any, logger: Any) -> None:
             )
             if job.operation != operation:
                 raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT, detail="Another bracket job is already running."
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail=Refusal("bracket_job_running", "Another bracket job is already running."),
                 )
             await record_admin_audit(
                 session,
@@ -242,6 +246,31 @@ def register(broker: Any, logger: Any) -> None:
     @broker.subscriber("rpc.tournament.stage_regenerate")
     async def _stage_regenerate(data: dict, msg: RabbitMessage) -> dict:
         return await _queue_bracket(data, "regenerate_stage")
+
+    # ── delete the matches, keep the stage ────────────────────────────────
+
+    @broker.subscriber("rpc.tournament.stage_encounters_clear")
+    async def _stage_encounters_clear(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = _identity(data)
+            stage_id = _path_int(data, "stage_id")
+            ws_id = await auth.get_stage_workspace_id(session, stage_id)
+            ensure_workspace_permission(user, ws_id, "stage", "update")
+            deleted = await stage_service.clear_encounters(session, stage_id)
+            await record_admin_audit(
+                session,
+                action="stage.encounters_clear",
+                actor=user,
+                data=data,
+                workspace_id=ws_id,
+                entity_type="stage",
+                entity_id=stage_id,
+                before={"match_count": deleted},
+            )
+            await session.commit()
+            return {"deleted": deleted}
+
+        return await _run(logger, op)
 
     # ── apply best-of to existing encounters (backfill) ───────────────────
 

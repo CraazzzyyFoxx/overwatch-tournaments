@@ -55,7 +55,7 @@ vi.mock("@/hooks/usePermissions", () => ({
   })
 }));
 
-vi.mock("@/lib/notify", () => ({
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: { success: vi.fn(), error: vi.fn(), apiError: vi.fn() }
 }));
 
@@ -203,7 +203,6 @@ async function mount(selected: Stage): Promise<void> {
           teams={[]}
           isTeamsLoading={false}
           progressByStageId={new Map()}
-          isSuperuser
           encountersHref="/admin/tournaments/84/matches/encounters"
           onChanged={() => {}}
           onSelect={() => {}}

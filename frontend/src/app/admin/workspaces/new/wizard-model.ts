@@ -69,14 +69,12 @@ export function validateBasics({ name, slug }: { name: string; slug: string }): 
 }
 
 /**
- * The three refusals of `POST /api/v1/workspaces`, as the backend sends them:
- * machine codes for the two policy refusals, prose for a duplicate slug.
- * Same matching as `/get-workspace`'s `CreateForm`.
+ * The refusals of `POST /api/v1/workspaces` that are about the address, so its field says them: a machine code for a
+ * reserved one, prose for a duplicate. Any other refusal is the form's.
  */
-export function createRefusal(error: unknown): "limit" | "reserved" | "taken" | null {
+export function createRefusal(error: unknown): "reserved" | "taken" | null {
   const details = error instanceof ApiError ? error.details : [];
   const codes = details.map((detail) => `${detail.code} ${detail.msg}`).join(" ");
-  if (codes.includes("workspace_create_limit_reached")) return "limit";
   if (codes.includes("slug_reserved")) return "reserved";
   if (/slug already exists/i.test(codes)) return "taken";
   return null;

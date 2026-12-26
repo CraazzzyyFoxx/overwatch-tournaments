@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 
 import { ChartEmptyState, RankHistorySkeleton } from "@/components/RankHistoryState";
 import { GameScopeControl } from "@/components/workspace/GameScopeControl";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-kit/ui/card";
 import { DisciplineWidget } from "@/disciplines/DisciplineWidget";
 import { loadRankUI } from "@/disciplines/registry/rank";
@@ -58,6 +59,7 @@ export default function RankHistory({
   const t = useTranslations();
   const axis = useCurrentWorkspaceId() ?? "all";
   const collector = useNativeRankCollector(axis, discipline);
+  useErrorShown(collector.scope.error);
 
   const resolve = useQuery({
     queryKey: userQueryKeys.rankResolve(battleTag),

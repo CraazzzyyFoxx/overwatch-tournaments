@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.domain.roster_shape import FLEX_SLOT_CODE
 from shared.repository import (
     BalancerBalanceVariantRepository,
@@ -78,7 +79,7 @@ class BalancerVariantService:
                 role_code = role_slot_code(role_name)
                 role_row = rows.get(role_code)
                 if role_row is None and role_code != FLEX_SLOT_CODE:
-                    raise HTTPException(status_code=422, detail=f"unknown_role: {role_code!r}")
+                    raise HTTPException(status_code=422, detail=Refusal("unknown_role", f"unknown_role: {role_code!r}"))
                 for player_data in players:
                     name_normalized = player_data.name.replace(" ", "").strip().lower()
                     slots.append(

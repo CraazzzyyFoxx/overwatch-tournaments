@@ -12,6 +12,7 @@ from faststream.rabbit.annotations import RabbitMessage
 
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.identity import ensure_workspace_permission
 from src.core import db
 from src.core.clients import realtime_redis
@@ -30,7 +31,10 @@ def _require_global_read(data: dict[str, Any]) -> None:
     # whole platform, so a workspace-scoped grant would read numbers that are not
     # about its workspace. Only a global holder (or a superuser) sees this.
     if not user.has_permission("stream", "read"):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Permission denied: stream.read required")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=Refusal("permission_required", "Permission denied: stream.read required", permission="stream.read"),
+        )
 
 
 async def health(session: Any, data: dict[str, Any]) -> StreamPollHealthRead:

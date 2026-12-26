@@ -10,7 +10,8 @@ import { DataTable, columnMeta, readColumnMeta, type DataTableGroup } from "@cra
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { useFilters, type FilterDef } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { NumberInput } from "@/components/ui/number-input";
@@ -18,7 +19,7 @@ import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { formatBuchholz } from "@/lib/tournament/tiebreakers";
 import { invalidateTournamentWorkspace } from "@/lib/tournament/workspace-query-keys";
@@ -50,6 +51,7 @@ export function PlayerStandingsSection({
   onChanged
 }: Readonly<{ stage: Stage; tournament: Tournament | undefined; onChanged: () => void }>) {
   const t = useTranslations("adminBracket.individual");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const ontology =
     useDisciplineMetadata(tournament?.workspace_id ?? "all", tournament?.discipline ?? null).data ??
@@ -57,7 +59,6 @@ export function PlayerStandingsSection({
   const slotLabel = useSlotLabel(ontology);
   const [edits, setEdits] = useState<PinEdits>({});
   const [confirmingLock, setConfirmingLock] = useState(false);
-  const [lockError, setLockError] = useState<string | null>(null);
 
   const standingsKey = adminQueryKeys.tournamentPlayerStandings(stage.tournament_id);
   const standingsQuery = useQuery({
@@ -200,6 +201,7 @@ export function PlayerStandingsSection({
   };
 
   const saveMutation = useMutation({
+    meta: { errorTitle: t("pinsError") },
     mutationFn: () =>
       adminService.setPlayerStandingPins(stage.tournament_id, stage.id, pinsPayload(stageRows, edits)),
     onSuccess: (pins) => {
@@ -218,40 +220,36 @@ export function PlayerStandingsSection({
       );
       setEdits({});
       notify.success(t("pinsSaved"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("pinsError") })
+    }
   });
 
   const lockMutation = useMutation({
+    // The alert above the table says it.
+    meta: { suppressErrorToast: true },
     mutationFn: () => adminService.lockQualification(stage.tournament_id, stage.id),
+    onSettled: () => setConfirmingLock(false),
     onSuccess: (result) => {
-      setConfirmingLock(false);
-      setLockError(null);
       notify.success(
         t("locked", { qualified: result.qualified.length, captains: result.captains.length })
       );
       invalidateTournamentWorkspace(queryClient, stage.tournament_id);
       void queryClient.invalidateQueries({ queryKey: standingsKey });
       onChanged();
-    },
-    onError: (error) => {
-      setConfirmingLock(false);
-      // A 409 explains itself in the server's words (not completed, not live, nobody qualified).
-      setLockError(error instanceof Error ? error.message : t("lockError"));
     }
   });
 
   if (standingsQuery.isPending) return tabFallback;
-  if (standingsQuery.isError) return tabError(() => standingsQuery.refetch());
+  if (standingsQuery.isError) return tabError(() => standingsQuery.refetch(), standingsQuery.error);
 
   // The server refuses a lock while rounds are still open and says why; the worker never completes this stage.
   const canLock = stage.status === "live" && tournament?.status === "live";
 
   return (
     <div className="flex flex-col gap-4">
-      {lockError ? (
+      {lockMutation.isError ? (
         <Alert tone="danger">
-          <AlertDescription>{lockError}</AlertDescription>
+          <AlertTitle>{t("lockError")}</AlertTitle>
+          <AlertDescription>{describeError(lockMutation.error).message}</AlertDescription>
         </Alert>
       ) : null}
 

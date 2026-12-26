@@ -121,7 +121,7 @@ Host: owt.craazzzyyfoxx.me
 
 Очки задаются на стадии полем `scoring` (`win`, `draw`, `loss`); член со значением `null` берёт значение по умолчанию: 1.0 за победу, 0.5 за ничью, 0.0 за поражение. Швейцарский `bye` по умолчанию оценивается как победа; отдельное значение задаётся полем стадии `swiss_bye_points`.
 
-В строке таблицы приходят `position`, `overall_position`, `matches`, `win`, `draw`, `lose`, `points`, `buchholz` (усечённый, он же медианный), `full_buchholz` (полная сумма), `score_differential`, `tie_group`, `is_pinned`, `swiss_status` (`qualified` / `eliminated`, когда команда достигла порога швейцарки, иначе `null`), а также `tiebreak_order` и `source_rule_profile` — применённый порядок тай-брейков и профиль, из которого он взят.
+В строке таблицы приходят `position`, `overall_position`, `matches`, `win`, `draw`, `lose`, `points`, `buchholz` (усечённый, он же медианный), `full_buchholz` (полная сумма), `score_differential`, `tie_group`, `is_pinned`, `swiss_status` (`qualified` / `eliminated`, когда команда достигла порога швейцарки, иначе `null`), `bye_rounds` (раунды швейцарки, которые команда пропустила, по возрастанию; пустой список, если пропусков не было), а также `tiebreak_order` и `source_rule_profile` — применённый порядок тай-брейков и профиль, из которого он взят.
 
 Сам порядок тай-брейков задаётся полем стадии `tiebreak_order`, а пока оно равно `null`, берётся пресет — `ranking_preset` стадии или пресет по её типу. Известные метрики: `points`, `match_wins`, `head_to_head`, `buchholz`, `median_buchholz`, `score_differential`, `map_differential`, `wins_as_higher_stage_specific_metric`. Неизвестные строки из настроенного порядка отбрасываются, дубликаты схлопываются до первого вхождения.
 
@@ -137,7 +137,7 @@ Host: owt.craazzzyyfoxx.me
 
 Список встреч фильтруется по `tournament_id`, `stage_id`, `stage_item_id`, `best_of`, `discipline`, `status`, `has_logs`, `is_final`, `is_upset`, `closeness_min`/`closeness_max` и `scope` (`all` или `my_team`), а ищет по `query`:
 
-- `status` — сохранённый статус (`open`, `pending`, `completed`) или производный: `live` (идёт сейчас) и `upcoming` (открыта или ожидает и ещё не идёт). Любое другое значение — 400.
+- `status` — сохранённый статус (`open`, `pending`, `completed`) или производный: `live` (идёт сейчас: оба капитана готовы или вето началось не больше трёх часов назад, либо так говорят время начала и расписание) и `upcoming` (открыта или ожидает и ещё не идёт). Любое другое значение — 400.
 - `is_final=true` оставляет последний положительный раунд стадии с одиночным или двойным выбыванием (в двойном — гранд-финал); `false` его исключает. Каждая встреча несёт и поле `is_final`.
 - `is_upset=true` оставляет завершённые дуэли, которые выиграла команда, стоящая ниже (с большим `position`) в том же элементе стадии; `false` их исключает.
 - Напряжённость — полуинтервал `[closeness_min, closeness_max)`; при `closeness_max`, равном 1, он замкнут.

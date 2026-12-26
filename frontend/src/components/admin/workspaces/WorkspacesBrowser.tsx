@@ -10,7 +10,7 @@ import { Inspector } from "@/components/kit/Inspector";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useQueryParams } from "@/hooks/useQueryParams";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { paginateResults, sortArray } from "@/lib/api/paginate-results";
 import { cn } from "@/lib/utils";
 import workspaceService from "@/services/workspace.service";
@@ -56,6 +56,7 @@ export function WorkspacesBrowser() {
   };
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: tw("deleteError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => workspaceService.delete(id),
     onSuccess: () => {
       const removed = pendingDelete;

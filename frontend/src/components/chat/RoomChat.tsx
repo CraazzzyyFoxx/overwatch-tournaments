@@ -21,9 +21,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { ApiError } from "@/lib/api/error";
 import type { ChatRoomDescriptor } from "@/lib/realtime/chat-rooms";
-import { notify } from "@/lib/notify";
 import type { ChatMessage } from "@/types/chat.types";
 
 import { Bubble, BubbleContent } from "./bubble";
@@ -129,27 +127,9 @@ export function RoomChat({
   const remaining = MAX_CHAT_LENGTH - draft.length;
   const blocked = trimmed.length === 0 || send.isPending;
 
-  /**
-   * 429 is the throttle, 403 + `chat_muted` is a mute the envelope did not
-   * know about yet (an organizer muted mid-compose). Anything else is a
-   * failure the sender can only retry.
-   */
-  const sendFailure = (error: unknown) => {
-    if (error instanceof ApiError) {
-      if (error.status === 429) return t("throttled");
-      if (error.status === 403 && error.details.some((detail) => detail.code === "chat_muted")) {
-        return t("sendMuted");
-      }
-    }
-    return t("sendFailed");
-  };
-
   const submit = () => {
     if (blocked) return;
-    send.mutate(trimmed, {
-      onSuccess: () => setDraft(""),
-      onError: (error) => notify.error(sendFailure(error))
-    });
+    send.mutate(trimmed, { onSuccess: () => setDraft("") });
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -160,8 +140,7 @@ export function RoomChat({
     submit();
   };
 
-  const applyMute = (authUserId: number, minutes: number | null) =>
-    mute.mutate({ authUserId, minutes }, { onError: () => notify.error(t("muteFailed")) });
+  const applyMute = (authUserId: number, minutes: number | null) => mute.mutate({ authUserId, minutes });
 
   const panel = (
     <Dock
@@ -196,11 +175,7 @@ export function RoomChat({
               aria-label={t("spectatorRead")}
               checked={settings.spectators_can_read}
               disabled={setVisibility.isPending}
-              onCheckedChange={(checked) =>
-                setVisibility.mutate(checked, {
-                  onError: () => notify.error(t("visibilityFailed"))
-                })
-              }
+              onCheckedChange={(checked) => setVisibility.mutate(checked)}
             />
           </label>
         ) : null
@@ -305,11 +280,7 @@ export function RoomChat({
                                 </ContextMenuLabel>
                                 {canDelete ? (
                                   <ContextMenuItem
-                                    onSelect={() =>
-                                      remove.mutate(message.id, {
-                                        onError: () => notify.error(t("deleteFailed"))
-                                      })
-                                    }
+                                    onSelect={() => remove.mutate(message.id)}
                                   >
                                     <Trash2 className="mr-2 size-4" aria-hidden />
                                     {t("deleteAction")}
@@ -320,11 +291,7 @@ export function RoomChat({
                                     <ContextMenuSeparator />
                                     {isMuted ? (
                                       <ContextMenuItem
-                                        onSelect={() =>
-                                          unmute.mutate(message.auth_user_id, {
-                                            onError: () => notify.error(t("muteFailed"))
-                                          })
-                                        }
+                                        onSelect={() => unmute.mutate(message.auth_user_id)}
                                       >
                                         <ShieldOff className="mr-2 size-4" aria-hidden />
                                         {t("unmute")}

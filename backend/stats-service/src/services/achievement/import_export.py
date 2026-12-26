@@ -12,6 +12,7 @@ from shared import models
 from shared.clients import S3Client
 from shared.clients.s3.upload import upload_asset
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES
 from shared.domain.achievements.validation import derive_depends_on, validate_rule_definition
 from shared.models.achievements.achievement import AchievementRule
@@ -381,7 +382,12 @@ async def _prevalidate(
     ):
         raise HTTPException(
             status_code=409,
-            detail=f"Slugs already used by rules of another discipline in this workspace: {', '.join(conflicts)}",
+            detail=Refusal(
+                "achievement_slug_other_game",
+                f"Slugs already used by rules of another discipline in this workspace: {', '.join(conflicts)}",
+                slugs=", ".join(conflicts),
+                count=len(conflicts),
+            ),
         )
     return existing_rules
 
@@ -494,7 +500,9 @@ async def import_envelope(
             and not user.is_superuser
             and source_workspace.id not in user.get_workspace_ids()
         ):
-            raise HTTPException(status_code=403, detail="Source workspace is not accessible")
+            raise HTTPException(
+                status_code=403, detail=Refusal("source_workspace_forbidden", "Source workspace is not accessible")
+            )
     result = await _import_or_400(
         session, s3, target_workspace=target_workspace, rules=body.rules, source_workspace=source_workspace
     )

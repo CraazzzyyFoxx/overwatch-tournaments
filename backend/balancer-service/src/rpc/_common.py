@@ -14,6 +14,7 @@ from pydantic import ValidationError
 
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.auth_user import AuthUser
 from shared.rpc.common import (
     actor,
@@ -71,7 +72,10 @@ def active_actor(data: dict[str, Any]) -> AuthUser:
 
 def require_member(user: AuthUser, workspace_id: int) -> None:
     if not user.is_workspace_member(workspace_id):
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not a workspace member")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=Refusal("workspace_membership_required", "Not a workspace member"),
+        )
 
 
 def require_admin_panel(user: AuthUser) -> None:
@@ -79,7 +83,7 @@ def require_admin_panel(user: AuthUser) -> None:
     if not user.has_admin_panel_access():
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Admin panel access requires a non-read permission",
+            detail=Refusal("admin_panel_required", "Admin panel access requires a non-read permission"),
         )
 
 

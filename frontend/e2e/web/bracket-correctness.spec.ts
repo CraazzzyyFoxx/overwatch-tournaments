@@ -37,23 +37,23 @@ async function expectCards(page: Page, encounters: Encounter[]) {
 }
 
 /**
- * A standings table in the API's order: the rank column, the record and (group
- * tables) the points of every row. Rows sharing a rank may come in either order,
+ * A standings table in the API's order: the rank column, (group tables) the
+ * points and the record of every row. Rows sharing a rank may come in either order,
  * so only an unshared rank pins its team to the row.
  */
 async function expectTable(table: Locator, rows: TableStanding[], names: Map<number, string>, opts: { groups: boolean }) {
   const rank = (row: TableStanding) => (opts.groups ? row.position : row.overall_position);
   const sorted = [...rows].sort((a, b) => rank(a) - rank(b));
   // Cut lines ("top 2 advance") are rows of a single cell.
-  const trs = table.locator("tbody tr").filter({ hasNot: table.page().locator("td.st-cut") });
+  const trs = table.locator("tbody tr").filter({ hasNot: table.page().locator("td[data-cut]") });
   await expect(trs).toHaveCount(rows.length);
   for (const [i, row] of sorted.entries()) {
     const cells = trs.nth(i).locator("td");
     await expect(cells.nth(0), `row ${i + 1} rank`).toHaveText(String(rank(row)));
     if (sorted.filter((other) => rank(other) === rank(row)).length > 1) continue;
     await expect(cells.nth(1), `row ${i + 1} team`).toContainText(names.get(row.team_id)!);
-    await expect(cells.nth(2), `row ${i + 1} record`).toHaveText(`${row.win}·${row.draw}·${row.lose}`);
-    if (opts.groups) await expect(cells.nth(3), `row ${i + 1} points`).toHaveText(row.points.toFixed(1));
+    if (opts.groups) await expect(cells.nth(2), `row ${i + 1} points`).toHaveText(row.points.toFixed(1));
+    await expect(cells.nth(opts.groups ? 3 : 2), `row ${i + 1} record`).toHaveText(`${row.win}·${row.draw}·${row.lose}`);
   }
   for (const row of rows) await expect(trs.filter({ hasText: names.get(row.team_id)! }), `${names.get(row.team_id)} is listed once`).toHaveCount(1);
 }

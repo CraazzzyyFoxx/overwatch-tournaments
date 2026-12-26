@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.disciplines import DISCIPLINES
 from shared.domain.roster_shape import RosterShape
 from shared.domain.team_format import (
@@ -173,7 +174,9 @@ async def _save(
     try:
         check_team_format(team_format, ontology)
     except TeamFormatError as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=Refusal(exc.code, str(exc))
+        ) from exc
     await _formats.save(
         session,
         workspace_id=workspace_id,

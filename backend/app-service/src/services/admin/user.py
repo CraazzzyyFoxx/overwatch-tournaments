@@ -18,6 +18,7 @@ from sqlalchemy.orm import selectinload
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.core.pagination import paginated_dict
 from shared.rbac.bootstrap import stage_rbac_change
 from shared.repository import UserRepository
@@ -139,7 +140,7 @@ class UserAdminService:
         if existing_user:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"User with name '{data.name}' already exists",
+                detail=Refusal("name_taken", f"User with name '{data.name}' already exists", name=data.name),
             )
 
         user = await self.players.create_player(session, name=data.name)
@@ -161,7 +162,7 @@ class UserAdminService:
             if existing_user:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail=f"User with name '{data.name}' already exists",
+                    detail=Refusal("name_taken", f"User with name '{data.name}' already exists", name=data.name),
                 )
 
         update_data = data.model_dump(exclude_unset=True)
@@ -221,7 +222,9 @@ class UserAdminService:
         try:
             account = await socials.update(session, account_id=account_id, user_id=user_id, username=username, url=url)
         except SocialHandleConflict as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("handle_already_on_profile", str(exc))
+            ) from exc
         self._require_account(account)
         await session.commit()
 
@@ -232,7 +235,9 @@ class UserAdminService:
         try:
             account = await socials.verify(session, account_id=account_id, user_id=user_id)
         except SocialAccountNotOAuthLinked as exc:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST, detail=Refusal("social_account_not_proven", str(exc))
+            ) from exc
         self._require_account(account)
         await session.commit()
 
@@ -266,7 +271,7 @@ class UserAdminService:
         if not account.is_verified:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Only OAuth-verified accounts can be primary",
+                detail=Refusal("primary_needs_verified_account", "Only OAuth-verified accounts can be primary"),
             )
         await socials.set_primary(session, account_id=account.id, user_id=player_id)
         await session.commit()
@@ -311,7 +316,9 @@ class UserAdminService:
         """The auth user's linked player id (404 if the user has no player)."""
         player_id = await self.resolve_my_player_id_or_none(session, auth_user_id)
         if player_id is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No linked player profile")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail=Refusal("player_not_linked", "No linked player profile")
+            )
         return player_id
 
     async def set_stream_visible(self, session: AsyncSession, user_id: int, *, visible: bool) -> None:

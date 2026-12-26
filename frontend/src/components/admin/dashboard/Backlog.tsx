@@ -27,13 +27,13 @@ function present(count: number | null | undefined): count is number {
  */
 export function Backlog({
   backlog,
-  failed,
+  error,
   onRetry,
   className
 }: Readonly<{
   /** `undefined` while loading. */
   backlog: DashboardBacklog | undefined;
-  failed: boolean;
+  error: Error | null;
   onRetry: () => void;
   className?: string;
 }>) {
@@ -41,10 +41,10 @@ export function Backlog({
   const [open, setOpen] = useState(false);
   const title = t("backlog");
 
-  if (failed) {
+  if (error) {
     return (
       <Block title={title} className={className}>
-        <BlockError title={title} onRetry={onRetry} />
+        <BlockError title={title} error={error} onRetry={onRetry} />
       </Block>
     );
   }

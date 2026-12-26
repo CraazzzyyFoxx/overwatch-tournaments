@@ -76,7 +76,7 @@ class RegistrationEventOutboxTests(IsolatedAsyncioTestCase):
             commit=AsyncMock(side_effect=lambda: calls.append("commit")), execute=AsyncMock(return_value=_NO_ROWS)
         )
 
-        async def fake_notify(_session, _registration, *, registration_node_id):
+        async def fake_notify(_session, _registration, *, registration_node_id, reason):
             calls.append("notify")
 
         with (
@@ -91,9 +91,11 @@ class RegistrationEventOutboxTests(IsolatedAsyncioTestCase):
                 AsyncMock(side_effect=fake_notify),
             ) as notify_rejected,
         ):
-            result = await registration_service.lifecycle_service.reject_registration(session, 5, 8, reviewed_by=99)
+            result = await registration_service.lifecycle_service.reject_registration(
+                session, 5, 8, reviewed_by=99, reason="No rank"
+            )
 
         self.assertIs(result, entry)
-        self.assertEqual("rejected", entry.status)
-        notify_rejected.assert_awaited_once_with(session, registration, registration_node_id=5)
+        self.assertEqual(("rejected", "No rank"), (entry.status, entry.status_reason))
+        notify_rejected.assert_awaited_once_with(session, registration, registration_node_id=5, reason="No rank")
         self.assertLess(calls.index("notify"), calls.index("commit"))

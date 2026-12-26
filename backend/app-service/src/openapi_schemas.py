@@ -169,6 +169,8 @@ OPERATIONS: dict[str, Op] = {
     ),
     "rpc.app.notifications_delete": Op(request=schemas.NotificationDelete, response=schemas.NotificationDeleteResult),
     "rpc.app.notification_preferences_get": Op(response=schemas.NotificationPreferencesRead),
+    "rpc.app.notification_discord_dm_get": Op(response=schemas.NotificationDiscordDmRead),
+    "rpc.app.notification_discord_dm_check": Op(response=schemas.NotificationDiscordDmRead),
     "rpc.app.notification_preferences_update": Op(
         request=schemas.NotificationPreferencesUpdate, response=schemas.NotificationPreferencesRead
     ),

@@ -29,7 +29,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { useQueryParams } from "@/hooks/useQueryParams";
 import { UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import encounterService from "@/services/encounter.service";
@@ -155,6 +155,7 @@ export function EncountersBrowser({
   });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("deleteError"), errorRow: (encounterId: number) => encounterId },
     mutationFn: (encounterId: number) => adminService.deleteEncounter(encounterId),
     onSuccess: () => {
       const removed = pendingDelete;
@@ -166,6 +167,7 @@ export function EncountersBrowser({
   });
 
   const syncMutation = useMutation({
+    meta: { errorTitle: t("syncError") },
     mutationFn: () => adminService.syncEncountersFromChallonge(scopeTournamentId!),
     onSuccess: () => {
       invalidate();

@@ -1,4 +1,4 @@
-import type { BrowserContext } from "@playwright/test";
+import { expect, type BrowserContext } from "@playwright/test";
 import { Api } from "./api";
 import { BASE_URL } from "./env";
 import type { Discipline } from "./seed";
@@ -65,6 +65,19 @@ export async function freshSession(user: Pick<TestUser, "email" | "password">): 
   const tokens = await anon.post<{ access_token: string }>("/api/v1/auth/login", { email: user.email, password: user.password });
   await anon.dispose();
   return Api.create(tokens.access_token);
+}
+
+/** A session of an account the workspace's `player` role has reached: a refusal before that would prove nothing. */
+export async function playerSession(user: Pick<TestUser, "email" | "password">, workspaceId: number): Promise<Api> {
+  const probe = await freshSession(user);
+  await expect
+    .poll(async () => {
+      const me = await probe.get<{ workspaces: { workspace_id: number; rbac_roles: string[] }[] }>("/api/v1/auth/me");
+      return me.workspaces.find((w) => w.workspace_id === workspaceId)?.rbac_roles ?? [];
+    })
+    .toContain("player");
+  await probe.dispose();
+  return freshSession(user);
 }
 
 export async function listGrids(api: Api, workspaceId: number): Promise<Grid[]> {

@@ -198,8 +198,9 @@ class NotificationPreference(db.Base):
 
     ``discord_dm`` holds only what the user changed: ``{"matches": false}``,
     plus ``{"staff_workspaces": {"<id>": false}}`` for per-workspace staff
-    opt-outs. A missing key is the group's default (on, except ``favorites``),
-    so a new group needs no backfill.
+    opt-outs and ``invite_workspaces`` of the same shape for invites. A missing
+    key is the group's default (on, except ``favorites``), so a new group needs
+    no backfill.
     """
 
     __tablename__ = "notification_preference"

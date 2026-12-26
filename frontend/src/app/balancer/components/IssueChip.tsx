@@ -39,6 +39,24 @@ export function useIssueMessage(): (issue: PlayerValidationIssue) => string {
   };
 }
 
+/** The two or three words a pool row has room for; the full sentence is `useIssueMessage`'s. */
+export function useIssueLabel(): (issue: PlayerValidationIssue) => string {
+  const t = useTranslations("balancerTool.pool.issues");
+
+  return (issue) => {
+    switch (issue.code) {
+      case "missing_ranked_role":
+        return t("missingRankedRole");
+      case "status_blocks_ready":
+        return t("statusBlocksReady");
+      case "application_role_mismatch":
+        return t("roleMismatch");
+      case "rank_delta_warning":
+        return t("deltaPoints", { delta: issue.delta });
+    }
+  };
+}
+
 /**
  * Stable React key for an issue chip. Rank-delta warnings can occur once per role,
  * so the role is folded in to keep keys unique within a player's chip list.
@@ -62,7 +80,7 @@ export function IssueChip({
   /** The owner's role dictionary: a rank-delta chip shows the role's icon when it has one. */
   ontology: RoleOntology | null;
 }>) {
-  const t = useTranslations("balancerTool.pool.issues");
+  const label = useIssueLabel()(issue);
   const message = useIssueMessage()(issue);
   if (issue.code === "rank_delta_warning") {
     const rated = ontology ? ratedDimension(ontology) : null;
@@ -82,18 +100,14 @@ export function IssueChip({
         {issue.owDivision != null ? (
           <DivisionIcon division={issue.owDivision} tournamentGrid={divisionGrid} width={14} height={14} />
         ) : null}
-        <span className="tabular-nums">{t("deltaPoints", { delta: issue.delta })}</span>
+        <span className="tabular-nums">{label}</span>
       </span>
     );
   }
 
   return (
     <span className={CHIP_CLASS} title={message}>
-      {issue.code === "missing_ranked_role"
-        ? t("missingRankedRole")
-        : issue.code === "status_blocks_ready"
-          ? t("statusBlocksReady")
-          : t("roleMismatch")}
+      {label}
     </span>
   );
 }

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.registration_statuses import (
     StatusScope,
     get_builtin_status_values,
@@ -22,7 +23,7 @@ def _normalize_name_to_slug(name: str) -> str:
     if not slug:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Status name must contain letters or digits",
+            detail=Refusal("status_name_not_latin", "Status name must contain letters or digits"),
         )
     return slug
 
@@ -149,7 +150,7 @@ class RegistrationStatusCatalogService:
         if slug in get_builtin_status_values(scope):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Slug '{slug}' is reserved for a built-in {scope} status",
+                detail=Refusal("status_name_reserved", f"Slug '{slug}' is reserved for a built-in {scope} status"),
             )
 
         filters: list[sa.ColumnElement[bool]] = [
@@ -163,7 +164,7 @@ class RegistrationStatusCatalogService:
         if await self.status_repo.exists(session, filters=filters):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Slug '{slug}' already exists in workspace",
+                detail=Refusal("status_name_taken", f"Slug '{slug}' already exists in workspace"),
             )
 
     async def create_custom_status(
@@ -226,7 +227,7 @@ class RegistrationStatusCatalogService:
             if not normalized_name:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Status name must not be empty",
+                    detail=Refusal("status_name_required", "Status name must not be empty"),
                 )
             status_row.name = normalized_name
         if icon_slug is not None:
@@ -272,7 +273,9 @@ class RegistrationStatusCatalogService:
         if in_use:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Custom status is in use by registrations and cannot be deleted",
+                detail=Refusal(
+                    "status_in_use", "Custom status is in use by registrations and cannot be deleted", count=in_use
+                ),
             )
 
         await self.status_repo.delete(session, status_row)
@@ -327,7 +330,7 @@ class RegistrationStatusCatalogService:
             if not normalized_name:
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="Status name must not be empty",
+                    detail=Refusal("status_name_required", "Status name must not be empty"),
                 )
             status_row.name = normalized_name
         if description is not None:

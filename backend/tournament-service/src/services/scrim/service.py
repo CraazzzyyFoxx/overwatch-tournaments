@@ -38,7 +38,7 @@ from shared.core.enums import (
     StageType,
     TournamentStatus,
 )
-from shared.core.errors import ApiExc
+from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.domain.encounter_scoring import WINS_END_FORMULA
 from shared.domain.pick_ban_config import closes, has_pool
@@ -464,7 +464,11 @@ class ScrimService:
         if scope == "workspace" and not is_workspace_staff(user, workspace_id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission denied for workspace {workspace_id}: match.result required",
+                detail=Refusal(
+                    "permission_required",
+                    f"Permission denied for workspace {workspace_id}: match.result required",
+                    permission="match.result",
+                ),
             )
         player_ids = sa.select(models.User.id).where(models.User.auth_user_id == user.id).scalar_subquery()
         seat = aliased(models.EncounterTeam)

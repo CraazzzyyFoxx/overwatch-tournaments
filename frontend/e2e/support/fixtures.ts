@@ -1,4 +1,4 @@
-import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { test as base, expect, type BrowserContext, type Page, type Request, type Response } from "@playwright/test";
 import fs from "node:fs";
 import { Api } from "./api";
 import { ADMIN_FILE } from "./env";
@@ -21,6 +21,8 @@ const IGNORED_CONSOLE = [
   /Failed to load resource: .*401.* @ \S*\/(api\/v1\/auth\/me|auth\/refresh)(\?|$)/,
   // AchievementArt tries `/achievements/<slug>.webp` and falls back to a monogram by design.
   /Failed to load resource: .*400.* @ \S*\/_next\/image\?url=%2Fachievements%2F/,
+  // discord-service is not part of the stack, so nothing about the community's Discord server can be read.
+  /Failed to load resource: .*503.* @ \S*\/api\/v1\/(workspaces\/\d+\/discord\/(guild|roles|channels)|admin\/tournaments\/\d+\/discord-channel)(\?|$)/,
 ];
 
 type Fixtures = {
@@ -104,16 +106,38 @@ function watchErrors(page: Page, sink: string[]) {
     const text = msg.text();
     const where = `${text} @ ${msg.location().url ?? ""}`;
     if (IGNORED_CONSOLE.some((re) => re.test(where))) return;
-    sink.push(`console ${page.url()}: ${text.slice(0, 500)}`);
+    sink.push(`console ${page.url()}: ${where.slice(0, 500)}`);
   });
+}
+
+/**
+ * Watches the page's requests; the returned wait ends once each has been answered and none was sent for half a second,
+ * or after 30 s. Not `networkidle`: that one also waits for bodies, and nobody reads the 401 of a signed-out visitor's
+ * session probe.
+ */
+function watchRequests(page: Page) {
+  const open = new Set<Request>();
+  let changed = Date.now();
+  const onRequest = (request: Request) => (open.add(request), (changed = Date.now()));
+  const onAnswer = (request: Request) => (open.delete(request), (changed = Date.now()));
+  const onResponse = (response: Response) => onAnswer(response.request());
+  page.on("request", onRequest).on("response", onResponse).on("requestfailed", onAnswer);
+  return async () => {
+    await expect
+      .poll(() => open.size === 0 && Date.now() - changed > 500, { timeout: 30_000, intervals: [100] })
+      .toBe(true)
+      .catch(() => undefined);
+    page.off("request", onRequest).off("response", onResponse).off("requestfailed", onAnswer);
+  };
 }
 
 /** Opens `url` and fails on a 5xx document, the Next error overlay or an error boundary. */
 export async function openPage(page: Page, url: string) {
+  const answered = watchRequests(page);
   const res = await page.goto(url, { waitUntil: "domcontentloaded" });
   expect(res, `no response for ${url}`).not.toBeNull();
   expect(res!.status(), `${url} document status`).toBeLessThan(500);
-  await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => undefined);
+  await answered();
   await expectNoCrash(page, url);
   return res!;
 }

@@ -6,6 +6,7 @@
 //  1. a single tournament-wide pool is a mode-grouped grid of map cards;
 //  2. per-round pools are one card per round, one row per map of the series,
 //     each row naming its mode and showing only its own candidates as strips;
+//     the tournament-wide pool beside them is the card of the other rounds;
 //  3. once maps are played, each strip says how often it came up in THAT slot —
 //     counted from completed series only — and a round nobody played says nothing;
 //  4. `?stage=` narrows the pool to one stage, and the chips only appear when
@@ -300,15 +301,119 @@ describe("the pool, in pictures", () => {
     expect(roundCards()).toHaveLength(0);
   });
 
-  it("shows the rounds only, with no merged list above them", async () => {
+  it("shows the rounds, then the tournament-wide pool the other rounds play from", async () => {
     listPublicConfigs.mockResolvedValue({ configs: TWO_STAGE_CONFIGS });
+    getEncounters.mockResolvedValue(
+      encounterPage([encounter(1, PLAYOFF_ID, 2, "completed", [[ILIOS.id, 1]])])
+    );
 
     await render();
 
-    // Four strips, one per candidate of the four slots the rounds declare. A
-    // merged pool list would add three more nobody plays from.
-    expect(poolCards()).toHaveLength(4);
-    expect(roundCards()).toHaveLength(3);
+    expect(roundCards()).toHaveLength(4);
+    const rest = roundCards().at(-1);
+    expect(rest?.textContent).toContain(en.tournamentDetail.mapPool.rounds.rest);
+    // No counters: its rounds are spread over the tournament.
+    expect(slotRows(rest).map((row) => row.strips)).toEqual([
+      [ILIOS.name, SURAVASA.name, KINGS_ROW.name]
+    ]);
+  });
+
+  it("leaves the tournament-wide pool out when every stage has its own", async () => {
+    const base = config({ item_ids: MAPS.map((m) => m.id) });
+    const group = config({ id: 20, stage_id: GROUP_ID, item_ids: [ILIOS.id] });
+    listPublicConfigs.mockResolvedValue({
+      configs: [base, group, config({ id: 21, stage_id: PLAYOFF_ID, item_ids: [KINGS_ROW.id] })]
+    });
+
+    await render();
+
+    expect(roundCards()).toHaveLength(2);
+  });
+
+  it("leaves a stage whose rules name no maps to the tournament-wide pool", async () => {
+    getStages.mockResolvedValue([STAGES[1]]);
+    listPublicConfigs.mockResolvedValue({
+      configs: [
+        config({ item_ids: MAPS.map((m) => m.id) }),
+        config({ id: 20, stage_id: PLAYOFF_ID }),
+        roundConfig(12, PLAYOFF_ID, 1, [[ILIOS.id]])
+      ]
+    });
+
+    await render();
+
+    expect(roundCards()).toHaveLength(2);
+    expect(roundCards().at(-1)?.textContent).toContain(en.tournamentDetail.mapPool.rounds.rest);
+  });
+
+  it("counts the third-place match for its own pool, not for the final it shares the round with", async () => {
+    listPublicConfigs.mockResolvedValue({
+      configs: [
+        config({ id: 20, stage_id: PLAYOFF_ID, item_ids: [ILIOS.id] }),
+        roundConfig(12, PLAYOFF_ID, 2, [[ILIOS.id]])
+      ]
+    });
+    const third = { ...encounter(2, PLAYOFF_ID, 2, "completed", [[ILIOS.id, 1]]), is_third_place: true };
+    getEncounters.mockResolvedValue(
+      encounterPage([
+        encounter(1, PLAYOFF_ID, 2, "completed", [[ILIOS.id, 1]]),
+        third,
+        { ...third, id: 3 }
+      ])
+    );
+
+    await render();
+
+    const [stageWide, final] = roundCards();
+    expect(slotRows(stageWide).map((row) => row.strips)).toEqual([[`×2${ILIOS.name}played 2 times`]]);
+    expect(slotRows(final).map((row) => row.strips)).toEqual([[`×1${ILIOS.name}played once`]]);
+  });
+
+  it("lays the tournament-wide pool out by its own slots", async () => {
+    listPublicConfigs.mockResolvedValue({
+      configs: [
+        { ...roundConfig(1, 0, 0, [[ILIOS.id], [KINGS_ROW.id]]), stage_id: null, round: null },
+        roundConfig(12, PLAYOFF_ID, 1, [[SURAVASA.id]])
+      ]
+    });
+
+    await render();
+
+    expect(slotRows(roundCards().at(-1))).toEqual([
+      { label: `${slotLabel(1)}Control`, strips: [ILIOS.name] },
+      { label: `${slotLabel(2)}Hybrid`, strips: [KINGS_ROW.name] }
+    ]);
+  });
+
+  it("calls a stage-wide pool the whole stage's only while no round has its own", async () => {
+    const wide = config({ id: 20, stage_id: PLAYOFF_ID, item_ids: [ILIOS.id, KINGS_ROW.id] });
+    const { wholeStage, restOfStage } = en.tournamentDetail.mapPool.rounds;
+    listPublicConfigs.mockResolvedValue({ configs: [wide] });
+    await render();
+    expect(roundCards().map((card) => card.textContent)).toEqual([
+      expect.stringContaining(wholeStage)
+    ]);
+
+    client.clear();
+    act(() => root.unmount());
+    root = createRoot(container);
+    listPublicConfigs.mockResolvedValue({
+      configs: [wide, roundConfig(12, PLAYOFF_ID, 1, [[ILIOS.id]])]
+    });
+    getEncounters.mockResolvedValue(
+      encounterPage([
+        encounter(1, PLAYOFF_ID, 1, "completed", [[ILIOS.id, 1]]),
+        encounter(2, PLAYOFF_ID, 2, "completed", [[KINGS_ROW.id, 1]])
+      ])
+    );
+    await render();
+
+    const [stageWide] = roundCards();
+    expect(stageWide?.textContent).toContain(restOfStage);
+    // The first round played from its own pool, so its map is no play of this one.
+    expect(slotRows(stageWide).map((row) => row.strips)).toEqual([
+      [`×1${KINGS_ROW.name}played once`, `${ILIOS.name}not played`]
+    ]);
   });
 
   it("gives each round a card with one row per map of the series", async () => {
@@ -323,7 +428,7 @@ describe("the pool, in pictures", () => {
     await render();
 
     const [upper, lower] = roundCards();
-    expect(roundCards()).toHaveLength(2);
+    expect(roundCards()).toHaveLength(3);
     // Upper bracket first, lower after — the order the bracket reads in.
     expect(upper?.textContent).toContain("Round 1");
     expect(upper?.textContent).toContain("Bo2");
@@ -448,8 +553,8 @@ describe("the stage switcher", () => {
     await render("stage=999");
 
     // Falls back to the whole tournament rather than an empty section: every
-    // stage's rounds are laid out again.
-    expect(roundCards()).toHaveLength(3);
+    // stage's rounds are laid out again, the other rounds' pool after them.
+    expect(roundCards()).toHaveLength(4);
   });
 });
 

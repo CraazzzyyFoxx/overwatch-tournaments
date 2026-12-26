@@ -22,6 +22,7 @@ from faststream.rabbit.annotations import RabbitMessage
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.rpc.common import require_query_int
 from shared.rpc.identity import ensure_workspace_permission
 from shared.rpc.query import build_query_model
@@ -343,7 +344,7 @@ def register(broker: Any, logger: Any) -> None:
         if not user.is_workspace_admin(ws_id):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="Workspace admin privileges required",
+                detail=Refusal("workspace_admin_required", "Workspace admin privileges required"),
             )
 
     @broker.subscriber("rpc.tournament.preview_access_list")

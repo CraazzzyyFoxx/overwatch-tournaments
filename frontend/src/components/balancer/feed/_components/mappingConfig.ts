@@ -1,3 +1,5 @@
+import type { useTranslations } from "next-intl";
+
 import type {
   MappingCatalog,
   MappingFieldError,
@@ -59,12 +61,16 @@ export function dedupeHeaders(headers: string[]): string[] {
   });
 }
 
-/** Collapse a list of field errors into the first message per target key. */
-export function toFieldErrors(errors: MappingFieldError[]): Record<string, string> {
+/** The `sheetsFeed.issues` translator: what the validator refuses, by its code. */
+type IssueTranslator = ReturnType<typeof useTranslations<"sheetsFeed.issues">>;
+
+/** The first refusal per target key, in the reader's language; a code with no translation keeps the server's text. */
+export function toFieldErrors(errors: MappingFieldError[], t: IssueTranslator): Record<string, string> {
   const result: Record<string, string> = {};
   for (const error of errors) {
     if (error.target && !result[error.target]) {
-      result[error.target] = error.message;
+      const code = error.code as Parameters<IssueTranslator>[0];
+      result[error.target] = t.has(code) ? t(code, { column: error.column ?? "" }) : error.message;
     }
   }
   return result;

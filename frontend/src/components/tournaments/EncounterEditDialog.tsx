@@ -1,11 +1,12 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
 
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { EncounterScoreControls } from "@/components/tournaments/EncounterScoreControls";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { DateTimePicker } from "@/components/ui/date-picker";
@@ -27,7 +28,8 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { stageNeedsWinner, type EncounterScore } from "@/lib/encounter/score";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { utcToZonedInput, zonedInputToUtc } from "@/lib/workspace/timezone";
 import { useTranslations } from "next-intl";
 import adminService from "@/services/admin.service";
@@ -125,6 +127,21 @@ function suggestResult(
   return current.one === 0 && current.two === 0 ? null : { source: "current", score: current };
 }
 
+/** A failed write, said over the button that sent it. */
+function WriteFailure({ title, error }: Readonly<{ title: string; error: unknown }>) {
+  const describeError = useDescribeError();
+  if (!error) return null;
+  return (
+    <Alert tone="danger">
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription className="whitespace-pre-line">{describeError(error).message}</AlertDescription>
+    </Alert>
+  );
+}
+
+/** Shared by the dialog's writes: each says its failure on its own tab, so neither the tab nor the dialog is left meanwhile. */
+const writeKey = (encounterId: number) => ["encounter-edit", encounterId] as const;
+
 export function EncounterEditDialog({
   open,
   onOpenChange,
@@ -142,12 +159,15 @@ export function EncounterEditDialog({
       : (encounter.scheduled_at ?? "none")
   ].join(":");
 
+  const writing = useIsMutating({ mutationKey: writeKey(encounter.id) }) > 0;
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={(next) => onOpenChange(next || writing)}>
       {open ? (
         <EncounterEditDialogBody
           key={resetKey}
           encounter={encounter}
+          writing={writing}
           onOpenChange={onOpenChange}
           canEditStructure={canEditStructure}
           stageType={stageType}
@@ -166,10 +186,11 @@ export function EncounterEditDialog({
  */
 function EncounterEditDialogBody({
   encounter,
+  writing,
   onOpenChange,
   canEditStructure = true,
   stageType = null
-}: Readonly<Omit<EncounterEditDialogProps, "open">>) {
+}: Readonly<Omit<EncounterEditDialogProps, "open"> & { writing: boolean }>) {
   const qc = useQueryClient();
   const t = useTranslations();
   const seats = seatsBySlot(encounter.teams);
@@ -230,6 +251,9 @@ function EncounterEditDialogBody({
   }
 
   const saveMutation = useMutation({
+    mutationKey: writeKey(encounter.id),
+    // Said over its button, like the two below.
+    meta: { suppressErrorToast: true },
     mutationFn: async () => {
       const encounterPayload: EncounterUpdateInput = {
         ...(canEditStructure
@@ -250,6 +274,8 @@ function EncounterEditDialogBody({
   });
 
   const confirmMutation = useMutation({
+    mutationKey: writeKey(encounter.id),
+    meta: { suppressErrorToast: true },
     mutationFn: (choice: ResultChoice) => {
       if (!pair) throw new Error("An encounter with an empty seat has no result to confirm");
       const [first, second] = pair;
@@ -271,21 +297,17 @@ function EncounterEditDialogBody({
       notify.success(t("matchEdit.resultConfirmed"));
       await refreshEncounterViews(qc, encounter.tournament_id);
       onOpenChange(false);
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("matchEdit.confirmErrorMessage") });
     }
   });
 
   const reopenMutation = useMutation({
+    mutationKey: writeKey(encounter.id),
+    meta: { suppressErrorToast: true },
     mutationFn: () => adminService.reopenEncounterResult(encounter.id, reason.trim()),
     onSuccess: async () => {
       notify.success(t("matchEdit.resultReopened"));
       await refreshEncounterViews(qc, encounter.tournament_id);
       onOpenChange(false);
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("matchEdit.reopenErrorMessage") });
     }
   });
 
@@ -311,8 +333,8 @@ function EncounterEditDialogBody({
 
       <Tabs defaultValue="result" className="mt-2">
         <TabsList>
-          <TabsTrigger value="result">{t("matchEdit.resultSection")}</TabsTrigger>
-          <TabsTrigger value="settings">{t("matchEdit.settingsSection")}</TabsTrigger>
+          <TabsTrigger value="result" disabled={writing}>{t("matchEdit.resultSection")}</TabsTrigger>
+          <TabsTrigger value="settings" disabled={writing}>{t("matchEdit.settingsSection")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="result" forceMount className={tabContentClass}>
@@ -449,6 +471,12 @@ function EncounterEditDialogBody({
             </p>
           </div>
 
+          {isConfirmed ? (
+            <WriteFailure title={t("matchEdit.reopenErrorMessage")} error={reopenMutation.error} />
+          ) : (
+            <WriteFailure title={t("matchEdit.confirmErrorMessage")} error={confirmMutation.error} />
+          )}
+
           <div className="flex justify-end">
             {isConfirmed ? (
               <Button
@@ -543,6 +571,8 @@ function EncounterEditDialogBody({
           </div>
 
           {settingsError && <p className="text-sm text-destructive font-semibold">{settingsError}</p>}
+
+          <WriteFailure title={t("matchEdit.saveErrorMessage")} error={saveMutation.error} />
 
           {canSaveSettings && (
             <div className="flex justify-end">

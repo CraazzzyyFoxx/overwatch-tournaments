@@ -53,7 +53,7 @@ export default function RegistrationFormDialogs({
 
   return (
     <>
-      <Dialog open={createOpen} onOpenChange={onCreateOpenChange}>
+      <Dialog open={createOpen} onOpenChange={(open) => onCreateOpenChange(open || createPending)}>
         <DialogContent variant="panel" className="max-w-3xl">
           <DialogHeader variant="panel">
             <DialogTitle>Create Manual Registration</DialogTitle>
@@ -83,7 +83,7 @@ export default function RegistrationFormDialogs({
       <Dialog
         open={editingRegistration !== null}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !updatePending) {
             onEditingChange(null);
           }
         }}

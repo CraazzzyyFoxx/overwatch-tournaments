@@ -44,7 +44,7 @@
 | `PUT /api/v1/admin/tournaments/{id}/flow` | `rpc.tournament.flow_apply` | `tournament.update` | Применяет `FlowChanges` одной транзакцией и отвечает `AdminFlowRead`. 422 `flow_invalid` для неверного графа, 409 `node_frozen` для замороженного узла, 409 `node_has_dependents`, когда у удаляемого черновика регистрации или формирования остались заявки, команды, игроки или таблицы-фиды. |
 | `POST /api/v1/admin/tournaments/{id}/flow/validate` | `rpc.tournament.flow_validate` | `tournament.update` | Тот же `FlowChanges`, но как пробный прогон: ничего не пишется и не попадает в аудит. |
 | `POST /api/v1/admin/flow-nodes/{node_id}/transition` | `rpc.tournament.flow_node_transition` | `tournament.update` | Тело `{"status": "…"}`; единственный способ перевести узел с жизненным циклом. 409 `invalid_node_transition`, если автомат такого перехода не допускает. |
-| `PUT /api/v1/admin/flow-nodes/{node_id}/schedule` | `rpc.tournament.flow_node_schedule_set` | `tournament.update` | Заменяет расписание узла: записи с `phase` (`open`, `check_in`, `start`), `starts_at` и необязательным `ends_at`. |
+| `PUT /api/v1/admin/flow-nodes/{node_id}/schedule` | `rpc.tournament.flow_node_schedule_set` | `tournament.update` | Заменяет расписание узла: записи с `phase` (`open`, `check_in`, `start`), `starts_at` и необязательным `ends_at`. С `only_if_unscheduled: true` ничего не заменяет: 409 `node_already_scheduled`, если у узла уже есть расписание или он начался. |
 
 Настройка узлов, переводы узлов и сам граф закрыты правом `tournament.update`, как и любая другая запись по турниру. Прав на отдельный узел нет, а роль только с `team.create` или `tournament.create` менять схему не может.
 

@@ -14,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@craazzzyyfoxx/admin-kit/ui/alert-dialog";
-import { notify } from "@/lib/notify";
 import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind } from "@/types/tournament.types";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
@@ -43,7 +42,7 @@ export function ElectOpenerDialog({ kind, encounterId, open, seats, queryKey, tr
 
   const mutation = useMutation({
     mutationFn: (first_team_id: number) => pickBanService.electOpener(kind, encounterId, { first_team_id }),
-    onError: (error) => notify.apiError(error, { title: t("electOpener.failed") }),
+    meta: { errorTitle: t("electOpener.failed") },
     onSettled: () => {
       setChoice(null);
       void queryClient.invalidateQueries({ queryKey });

@@ -8,6 +8,7 @@ from shared import models
 from shared.core import enums
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from src.domain.stage.seeds import (
     SeedRanking,
     group_for_index,
@@ -66,10 +67,13 @@ class StageSeedingMixin(StageServiceBase):
         if not stage.items:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Stage has no stage_items to seed into",
+                detail=Refusal("stage_has_no_items", "Stage has no stage_items to seed into"),
             )
         if not team_ids:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="team_ids must be non-empty")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=Refusal("no_teams_to_seed", "team_ids must be non-empty"),
+            )
         if len(set(team_ids)) != len(team_ids):
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="team_ids contain duplicates")
 
@@ -85,7 +89,9 @@ class StageSeedingMixin(StageServiceBase):
         if foreign:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Teams {[t.id for t in foreign]} do not belong to this tournament",
+                detail=Refusal(
+                    "team_wrong_tournament", f"Teams {[t.id for t in foreign]} do not belong to this tournament"
+                ),
             )
 
         ranking = parse_seed_mode(mode)

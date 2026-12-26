@@ -20,7 +20,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from shared.core import db, enums
 from shared.models.encounter.pick_ban import PICK_BAN_KIND_ENUM
-from shared.models.tournament.stage import Stage
+from shared.models.tournament.stage import STAGE_TYPE_ENUM, Stage
 from shared.models.tournament.tournament import Tournament
 
 __all__ = (
@@ -83,6 +83,9 @@ class PickBanConfig(db.TimeStampIntegerMixin):
     round: Mapped[int | None] = mapped_column(Integer(), nullable=True)
     # The bronze match shares its round with the final; this makes the config its own round-level scope.
     third_place: Mapped[bool] = mapped_column(Boolean(), default=False, server_default=sa.false())
+    # The stage's format when a round's row was saved, NULL on the wider levels. Round 2 of a single elimination is not
+    # round 2 of a double one: once the two differ, the organizer is asked to look the round over.
+    stage_type: Mapped[enums.StageType | None] = mapped_column(STAGE_TYPE_ENUM, nullable=True)
     mode: Mapped[enums.MapVetoMode] = mapped_column(
         PICK_BAN_MODE_ENUM,
         default=enums.MapVetoMode.POOL,

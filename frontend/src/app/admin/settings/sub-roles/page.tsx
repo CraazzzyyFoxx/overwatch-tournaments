@@ -10,6 +10,7 @@ import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog"
 import { FilterBar } from "@craazzzyyfoxx/admin-kit/kit/FilterBar";
 import { invalidProps, settingErrorId } from "@/components/kit/SettingRow";
 import { useFilters } from "@craazzzyyfoxx/admin-kit/kit/useFilters";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
@@ -29,8 +30,7 @@ import { useGameScope } from "@/hooks/useGameScope";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useRoleName } from "@/hooks/useRoleName";
 import { adminQueryKeys } from "@/lib/admin/query-keys";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { ratedDimension, rolePresentation, selectableRoles, type RoleOntology } from "@/lib/roster/ontology";
 import { disciplineQueryKeys } from "@/lib/site/discipline-query-keys";
 import { ALL_DISCIPLINES } from "@/lib/site/discipline-scope";
@@ -172,7 +172,14 @@ function SubRoleCatalog({
   };
 
   if (catalog.isError) {
-    return <PageStateCard state="error" title={t("errors.load")} onAction={() => void catalog.refetch()} />;
+    return (
+      <PageStateCard
+        state="error"
+        title={t("errors.load")}
+        error={catalog.error}
+        onAction={() => void catalog.refetch()}
+      />
+    );
   }
   if (!catalog.data) {
     return (
@@ -222,7 +229,14 @@ function GameSection({
 
   let body;
   if (metadata.isError) {
-    body = <PageStateCard state="error" title={t("errors.load")} onAction={() => void metadata.refetch()} />;
+    body = (
+      <PageStateCard
+        state="error"
+        title={t("errors.load")}
+        error={metadata.error}
+        onAction={() => void metadata.refetch()}
+      />
+    );
   } else if (!ontology) {
     body = <RoleGridSkeleton />;
   } else if (!rated) {
@@ -300,12 +314,12 @@ function RoleCard({
 
   // Switching off lives in the editor; a folded row only comes back.
   const restore = useMutation({
+    meta: { errorTitle: t("errors.update"), errorRow: (entry: PlayerSubRole) => entry.id, retrySafe: true },
     mutationFn: (entry: PlayerSubRole) => adminService.updatePlayerSubRole(entry.id, { is_active: true }),
     onSuccess: async (_result, entry) => {
       await invalidate();
       notify.success(t("toast.restored", { name: entry.label }));
-    },
-    onError: (error) => notify.apiError(error, { title: t("errors.update") })
+    }
   });
   const restoringId = restore.isPending ? restore.variables?.id : undefined;
 
@@ -487,17 +501,19 @@ function AddSubRole({
   onAdded
 }: Readonly<{ workspaceId: number; discipline: string; parent: ParentRole; onAdded: () => Promise<unknown> }>) {
   const t = useTranslations("adminSettings.subRoles");
+  const describeError = useDescribeError();
   const inputId = useId();
   const [label, setLabel] = useState("");
   const [refusal, setRefusal] = useState<string | null>(null);
   const create = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (value: string) =>
       adminService.createPlayerSubRole({ workspace_id: workspaceId, discipline, role: parent.code, label: value }),
     onSuccess: async () => {
       setLabel("");
       await onAdded();
     },
-    onError: (error) => setRefusal(getApiErrorMessage(error, t("errors.add")))
+    onError: (error) => setRefusal(describeError(error).message)
   });
   const value = label.trim();
 
@@ -631,6 +647,7 @@ function EditSubRoleDialog({
   onSaved: () => Promise<unknown>;
 }>) {
   const t = useTranslations("adminSettings.subRoles");
+  const describeError = useDescribeError();
   const [initial] = useState(() => ({
     label: entry.label,
     description: entry.description ?? "",
@@ -664,6 +681,7 @@ function EditSubRoleDialog({
   const shown = attempted ? errors : {};
 
   const save = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: async ({ off }: { off: boolean }) => {
       if (dirty) await adminService.updatePlayerSubRole(entry.id, patch);
       if (off) await adminService.deletePlayerSubRole(entry.id);
@@ -673,7 +691,9 @@ function EditSubRoleDialog({
       const name = patch.label ?? entry.label;
       notify.success(off ? t("toast.deactivated", { name }) : t("toast.saved", { name }));
       onClose();
-    }
+    },
+    // The edit may be stored though switching off failed.
+    onError: () => void onSaved()
   });
 
   const submit = (off: boolean) => {
@@ -694,7 +714,7 @@ function EditSubRoleDialog({
       isDirty={dirty}
       isSubmitting={save.isPending}
       fieldErrors={shown}
-      errorMessage={save.isError ? getApiErrorMessage(save.error, t("errors.update")) : undefined}
+      errorMessage={save.error ? describeError(save.error).message : undefined}
       onSubmit={() => submit(false)}
       footerStart={
         entry.is_active && canSwitchOff ? (

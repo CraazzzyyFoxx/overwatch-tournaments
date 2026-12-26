@@ -110,10 +110,9 @@ describe("the balancer pool in Russian", () => {
     expect(text).toContain("Пул балансировки");
     expect(text).toContain("Нужна правка");
     expect(text).toContain("Нет ролей с рангом");
-    expect(text).toContain("1 доп. аккаунт");
     expect(scope.querySelector("[aria-label='Выбрать Aria#1111']")).not.toBeNull();
-    expect(scope.querySelector("[title='Копировать ник']")).not.toBeNull();
-    expect(text).not.toMatch(/Balancing Pool|Need Fix|No ranked roles|1 alt/);
+    expect(scope.querySelector("[title='Открыть карточку Aria#1111']")).not.toBeNull();
+    expect(text).not.toMatch(/Balancing Pool|Need Fix|No ranked roles/);
     expect(scope.querySelector("[aria-label='Select Aria#1111']")).toBeNull();
   });
 
@@ -126,10 +125,10 @@ describe("the balancer pool in Russian", () => {
     );
     const text = scope.textContent ?? "";
 
-    expect(text).toContain("1 игрок");
+    expect(text).toContain("1–1 из 1");
     expect(text).toContain("Общий запасной ранг");
     expect(scope.querySelector("ul[aria-label='Игроки воркспейса']")).not.toBeNull();
     expect(scope.querySelector("[title='Изменить Aria#1111']")).not.toBeNull();
-    expect(text).not.toMatch(/Shared fallback|No ranks yet|1 player/);
+    expect(text).not.toMatch(/Shared fallback|No ranks yet|1–1 of 1/);
   });
 });

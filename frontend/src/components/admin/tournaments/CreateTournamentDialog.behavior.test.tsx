@@ -36,7 +36,7 @@ const { service, flow, warning } = vi.hoisted(() => ({
 vi.mock("next/navigation", async () => (await import("@/test/url-navigation")).nextNavigationMock);
 vi.mock("@/services/admin.service", () => ({ default: service }));
 vi.mock("@/services/flow.service", () => ({ default: flow }));
-vi.mock("@/lib/notify", () => ({ notify: { success: vi.fn(), warning, apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { success: vi.fn(), warning, apiError: vi.fn() } }));
 // The calendar popover is not the subject: a stand-in that picks a fixed range.
 vi.mock("@/components/ui/date-range-picker", () => ({
   DateRangePicker: ({ onChange }: { onChange: (start: string, end: string) => void }) => (

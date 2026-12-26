@@ -88,6 +88,18 @@ describe("TournamentPageState", () => {
     expect(html).not.toContain('role="alert"');
   });
 
+  it("leaves the reason of a failed read to the card, unless the caller words it", () => {
+    const failed = (props: { error?: unknown; description?: string }) =>
+      renderToStaticMarkup(
+        <TournamentPageState state="initial-error" onRetry={() => undefined} {...props} />
+      );
+    const fallback = "tournamentDetail.pageState.initialError.description";
+
+    expect(failed({})).toContain(fallback);
+    expect(failed({ error: new Error("boom") })).not.toContain(fallback);
+    expect(failed({ error: new Error("boom"), description: "own words" })).toContain("own words");
+  });
+
   it("distinguishes initial error, true empty, and filtered empty actions", () => {
     const initial = renderToStaticMarkup(
       <TournamentPageState state="initial-error" onRetry={() => undefined} />

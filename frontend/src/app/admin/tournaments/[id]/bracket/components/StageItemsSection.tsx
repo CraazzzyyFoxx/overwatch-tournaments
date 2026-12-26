@@ -26,7 +26,6 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { notify } from "@/lib/notify";
 import { useDragSensors } from "@/hooks/useDragSensors";
 import { BRACKET_STAGE_TYPES } from "@/lib/bracket/projection";
 import adminService from "@/services/admin.service";
@@ -96,30 +95,42 @@ export function StageItemsSection({
   const teamById = new Map(teams.map((team) => [team.id, team]));
   const assignedTeamIds = getAssignedTeamIds(stage);
 
+  // Every write below refetches after a failure too: a refusal usually means the slots have changed elsewhere.
   const updateItemTypeMutation = useMutation({
+    meta: {
+      errorTitle: t("typeError"),
+      errorRow: ({ stageItemId }: { stageItemId: number }) => stageItemId,
+      retrySafe: true
+    },
     mutationFn: ({ stageItemId, type }: { stageItemId: number; type: StageItemType }) =>
       adminService.updateStageItem(stageItemId, { type }),
-    onSuccess: () => onChanged()
+    onSettled: () => onChanged()
   });
 
   const updateItemNameMutation = useMutation({
+    meta: {
+      errorTitle: t("renameError"),
+      errorRow: ({ stageItemId }: { stageItemId: number }) => stageItemId,
+      retrySafe: true
+    },
     mutationFn: ({ stageItemId, name }: { stageItemId: number; name: string }) =>
       adminService.updateStageItem(stageItemId, { name }),
-    onSuccess: () => onChanged(),
-    onError: (error) => notify.apiError(error, { title: t("renameError") })
+    onSettled: () => onChanged()
   });
 
   const updateInputMutation = useMutation({
+    meta: { errorTitle: t("changeTeamError"), errorRow: ({ inputId }: { inputId: number }) => inputId },
     mutationFn: ({ inputId, teamId }: { inputId: number; teamId: number }) =>
       adminService.updateStageItemInput(inputId, { team_id: teamId, input_type: "final" }),
     onSuccess: () => {
       setEditingInputId(null);
       setEditingInputTeamDraft("");
-      onChanged();
-    }
+    },
+    onSettled: () => onChanged()
   });
 
   const createInputMutation = useMutation({
+    meta: { errorTitle: t("addTeamError"), errorRow: ({ stageItemId }: { stageItemId: number }) => stageItemId },
     mutationFn: ({
       stageItemId,
       slot,
@@ -140,11 +151,12 @@ export function StageItemsSection({
         delete next[variables.stageItemId];
         return next;
       });
-      onChanged();
-    }
+    },
+    onSettled: () => onChanged()
   });
 
   const moveSeedMutation = useMutation({
+    meta: { errorTitle: t("moveError"), errorRow: ({ inputId }: { inputId: number }) => inputId },
     mutationFn: ({
       inputId,
       stageItemId,
@@ -154,11 +166,8 @@ export function StageItemsSection({
       stageItemId: number;
       slot: number;
     }) => adminService.updateStageItemInput(inputId, { stage_item_id: stageItemId, slot }),
-    onSuccess: () => onChanged(),
-    onError: (error) => {
-      setDragLists(null);
-      notify.apiError(error, { title: t("moveError") });
-    }
+    onError: () => setDragLists(null),
+    onSettled: () => onChanged()
   });
 
   const isDragDisabled =
@@ -295,7 +304,12 @@ export function StageItemsSection({
                     {!fixedBranches && (
                       <>
                         <Select
-                          defaultValue={item.type}
+                          value={
+                            updateItemTypeMutation.isPending &&
+                            updateItemTypeMutation.variables.stageItemId === item.id
+                              ? updateItemTypeMutation.variables.type
+                              : item.type
+                          }
                           onValueChange={(value) =>
                             updateItemTypeMutation.mutate({
                               stageItemId: item.id,

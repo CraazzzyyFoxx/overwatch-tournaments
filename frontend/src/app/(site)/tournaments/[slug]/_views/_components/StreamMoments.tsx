@@ -32,7 +32,7 @@ export function StreamMoments({
 }>) {
   const t = useTranslations("stream.moments");
   const [expanded, setExpanded] = useState(false);
-  const { data, isPending, isError, refetch } = useQuery(tournamentMomentsQueryOptions(tournament));
+  const { data, isPending, isError, error, refetch } = useQuery(tournamentMomentsQueryOptions(tournament));
   const moments = data?.moments ?? [];
 
   if (moments.length === 0 && !isPending && !isError) return null;
@@ -48,7 +48,7 @@ export function StreamMoments({
           <MomentRowsSkeleton rows={SHOWN} className="px-3.5" />
         ) : moments.length === 0 ? (
           <div className="p-3.5">
-            <LoadErrorNote title={t("error")} onRetry={() => void refetch()} />
+            <LoadErrorNote title={t("error")} error={error} onRetry={() => void refetch()} />
           </div>
         ) : (
           <>

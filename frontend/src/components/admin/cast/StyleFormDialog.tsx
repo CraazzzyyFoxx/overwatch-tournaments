@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import {
   Select,
@@ -15,7 +16,6 @@ import {
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import FieldShell from "@/components/forms/FieldShell";
-import { getApiErrorMessage } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { BLANK_DOCUMENT, TEMPLATE_DOCUMENT, themeDocument } from "@/lib/cast/template";
 import { CAST_THEME_KEYS } from "@/lib/cast/themes";
@@ -45,6 +45,7 @@ export function StyleFormDialog({
 }>) {
   const t = useTranslations("cast.styles.form");
   const tTheme = useTranslations("cast.themes");
+  const describeError = useDescribeError();
   const router = useRouter();
   const queryClient = useQueryClient();
   const initialName =
@@ -96,7 +97,7 @@ export function StyleFormDialog({
         submit.error
           ? hasErrorCode(submit.error, "cast_style_changed")
             ? t("changed")
-            : getApiErrorMessage(submit.error)
+            : describeError(submit.error).message
           : undefined
       }
       onSubmit={(event) => {

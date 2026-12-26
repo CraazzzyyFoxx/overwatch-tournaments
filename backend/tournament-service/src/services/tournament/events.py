@@ -221,6 +221,7 @@ async def _notify_registration_decision(
     *,
     kind: str,
     registration_node_id: int,
+    reason: str | None = None,
 ) -> None:
     """Tell each registrant their entry was decided; ``registrants`` is ``_event_snapshot``'s, row for row.
 
@@ -254,6 +255,7 @@ async def _notify_registration_decision(
                     "registration_id": registration.id,
                     "registration_node_id": registration_node_id,
                     "node_name": node_name,
+                    "reason": reason,
                 },
                 # The organizer that owns the tournament, so their operators can find
                 # (and retire) the decision rows their own review produced.
@@ -344,16 +346,52 @@ async def notify_registration_rejected(
     registration: models.Registration,
     *,
     registration_node_id: int,
+    reason: str | None = None,
 ) -> None:
     """Tell the registrant and the open pages; no domain event, nothing consumes a rejection."""
+    await _notify_registration_refused(
+        session,
+        registration,
+        kind="registration.rejected",
+        registration_node_id=registration_node_id,
+        reason=reason,
+    )
+
+
+async def notify_registration_incomplete(
+    session: AsyncSession,
+    registration: models.Registration,
+    *,
+    registration_node_id: int,
+    reason: str | None = None,
+) -> None:
+    """The same for an entry that lacks something: the registrant has to act before it can be approved."""
+    await _notify_registration_refused(
+        session,
+        registration,
+        kind="registration.incomplete",
+        registration_node_id=registration_node_id,
+        reason=reason,
+    )
+
+
+async def _notify_registration_refused(
+    session: AsyncSession,
+    registration: models.Registration,
+    *,
+    kind: str,
+    registration_node_id: int,
+    reason: str | None,
+) -> None:
     tournament, registrants = await _event_snapshot(session, [registration])
     await _notify_registration_decision(
         session,
         [registration],
         registrants,
         tournament,
-        kind="registration.rejected",
+        kind=kind,
         registration_node_id=registration_node_id,
+        reason=reason,
     )
     await emit(
         session,

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 
 import {
   capturePngBlob,
@@ -8,7 +9,7 @@ import {
   waitForImages,
   waitForLayout,
 } from "@/lib/image-capture";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 
 export interface NodeCapture {
   /** Attach to the element to rasterise. */
@@ -32,6 +33,7 @@ export interface NodeCapture {
  * canvas should cost the screenshot, not the screen.
  */
 export function useNodeCapture(): NodeCapture {
+  const t = useTranslations("mixes.teams");
   const ref = useRef<HTMLDivElement | null>(null);
   const [capturing, setCapturing] = useState(false);
 
@@ -58,11 +60,11 @@ export function useNodeCapture(): NodeCapture {
       const blob = await rasterize();
       if (blob == null) return;
       await copyImageBlob(blob);
-      notify.success("Copied to the clipboard");
+      notify.success(t("imageCopied"));
     } catch {
-      notify.error("Clipboard image copy unavailable");
+      notify.error(t("imageCopyFailed"));
     }
-  }, [rasterize]);
+  }, [rasterize, t]);
 
   return { ref, capturing, capture };
 }

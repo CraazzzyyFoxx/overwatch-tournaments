@@ -230,6 +230,30 @@ describe("mix directory browsing game", () => {
     expect(mocks.create).toHaveBeenCalledWith(1, "lol", expect.any(String), null);
   });
 
+  it("keeps the create dialog until the server answers, so a refusal is read", async () => {
+    const answer = Promise.withResolvers<never>();
+    mocks.create.mockReturnValue(answer.promise);
+    const container = await mountPage("/balancer/mix?discipline=lol");
+    await act(async () => {
+      [...container.querySelectorAll("button")].find((button) => button.textContent?.includes("Create mix"))?.click();
+    });
+    await settle();
+    await act(async () => {
+      document.body.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await act(async () => answer.reject(new Error("Three mixes are open already")));
+    await settle();
+
+    expect(document.body.querySelector('[role="dialog"] [role="alert"]')?.textContent).toContain(
+      "Three mixes are open already"
+    );
+  });
+
   it("narrows to the saved game scope without writing the URL, and marks no row", async () => {
     useWorkspaceStore.setState({ gameScope: "lol" });
     const container = await mountPage("/balancer/mix");

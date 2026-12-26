@@ -338,6 +338,19 @@ and flattens `detail` into the `{ok, data, error}` envelope; unhandled exception
 `internal`. Error codes are contract, not prose: `backend/tests/test_rpc_error_code_parity.py`
 keeps them in step with the gateway.
 
+`error.code` only says the status. A refusal an organizer can run into also names itself, so the admin
+panel can say it in the reader's language:
+
+```python
+raise HTTPException(409, Refusal("grid_in_use", f"Cannot delete grid: {n} tournament(s) use its versions", count=n))
+```
+
+`Refusal` (`shared.core.errors`) is that English text, a `str` to everything that reads `exc.detail`.
+`http_error` puts its code, its `field` and the values it carries into `error.details.fields[0]`. A new
+code needs its text in both `frontend/src/i18n/messages/{en,ru}.json`, under `adminErrors.<code>`;
+`frontend/src/i18n/admin-errors.parity.test.ts` reads this source and fails without one. The same
+refusal raised in two places keeps one code.
+
 ## Cross-service data access
 
 All services share one Postgres and one `MetaData`, so nothing *stops* a service from selecting

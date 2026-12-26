@@ -39,8 +39,8 @@ export interface TournamentRounds {
   /** The stage alone, or the round, with its stage when there are several. */
   scopeName: (scope: PlanScope) => string;
   loading: boolean;
-  /** The server could not say what rounds some stage will have. */
-  failed: boolean;
+  /** Why the server could not say what rounds some stage will have; null when it could. */
+  error: Error | null;
   retry: () => void;
 }
 
@@ -53,22 +53,37 @@ const duelStages = (stages: readonly Stage[]) =>
     .filter((stage) => !isLobby(stage))
     .sort((left, right) => left.order - right.order || left.id - right.id);
 
+/** `rounds` and the first `count` ones. */
+const withFirst = (rounds: readonly number[], count: number) => [
+  ...new Set([...rounds, ...Array.from({ length: Math.max(0, count) }, (_, index) => index + 1)])
+];
+
 /**
- * The rounds a stage is known to play without asking the server: the generated ones, joined for a Swiss (generated one
- * round at a time) with the length it is configured for. A round robin's length follows from its teams. An
- * elimination bracket that is not generated yet has none: its numbering depends on the team count, so the server
- * predicts it.
+ * The rounds a stage is known to play without asking the server: the generated ones and those still to come. A Swiss,
+ * generated one round at a time, is as long as it is configured for. A round robin's length follows from its teams, and
+ * so does that of a Swiss with enough rounds for everyone to meet everyone, unless its thresholds take teams out on the
+ * way. An elimination bracket that is not generated yet has none: its numbering depends on the team count, so the
+ * server predicts it.
  */
 function knownRounds(stage: Stage, encounters: PickBanScopeEncounter[] | undefined): number[] {
   const generated = stageRoundOptions(stage.id, encounters);
-  if (generated.length > 0 && !isSwiss(stage)) return generated;
-  if (!GROUP_STAGE_TYPES.includes(stage.stage_type) && !isSwiss(stage)) return [];
-  const derived = stage.stage_type === "round_robin" ? projectedRoundRobinRounds(stage) : 0;
-  const planned = Array.from(
-    { length: Math.max(0, derived > 0 ? derived : Math.floor(stage.max_rounds)) },
-    (_, index) => index + 1
-  );
-  return [...new Set([...generated, ...planned])];
+  if (!GROUP_STAGE_TYPES.includes(stage.stage_type) && !isSwiss(stage)) return generated;
+  if (stage.stage_type === "round_robin" && generated.length > 0) {
+    // Its groups are generated whole, so only one added since has any round to come.
+    const matches = (encounters ?? []).filter((encounter) => encounter.stage_id === stage.id);
+    const added = stage.items.filter((item) =>
+      matches.every(({ stage_item_id: group }) => group != null && group !== item.id)
+    );
+    return withFirst(generated, projectedRoundRobinRounds({ ...stage, items: added }));
+  }
+  const circle = projectedRoundRobinRounds(stage);
+  const isCircle =
+    stage.stage_type === "round_robin" ||
+    (stage.stage_type === "swiss" &&
+      stage.swiss_qualify_wins == null &&
+      stage.swiss_eliminate_losses == null &&
+      stage.max_rounds >= circle);
+  return withFirst(generated, circle > 0 && isCircle ? circle : Math.floor(stage.max_rounds));
 }
 
 /** The upper bracket, then the lower one (negative numbers), each from its first round. */
@@ -133,7 +148,8 @@ export function useTournamentRounds(
   );
   const predicted = useQueries({
     queries: duels.map((stage, index) => ({
-      queryKey: adminQueryKeys.stagePlannedRounds(stage.id),
+      // Keyed on the whole stage, as its editor keys it: a new format or team count is a new prediction.
+      queryKey: adminQueryKeys.stagePlannedRounds(stage.id, stage),
       queryFn: () => adminService.getStagePlannedRounds(stage.id),
       enabled: known[index].length === 0
     })),
@@ -141,7 +157,7 @@ export function useTournamentRounds(
       // One string, so the memo below survives renders whose predictions did not change.
       signature: JSON.stringify(results.map((result) => result.data ?? [])),
       loading: results.some((result) => result.isLoading),
-      failed: results.some((result) => result.isLoadingError),
+      error: results.find((result) => result.isLoadingError)?.error ?? null,
       retry: () =>
         results.filter((result) => result.isLoadingError).forEach((result) => void result.refetch())
     })
@@ -192,7 +208,7 @@ export function useTournamentRounds(
   return {
     ...layout,
     loading: predicted.loading,
-    failed: predicted.failed,
+    error: predicted.error,
     retry: predicted.retry
   };
 }

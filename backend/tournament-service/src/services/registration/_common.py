@@ -22,6 +22,7 @@ from shared import models
 from shared.core import http_status as status
 from shared.core.enums import FlowNodeKind
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.division_grid import DivisionGrid, load_runtime_grid
 from shared.domain.roster import FlexRoleMode, PlayerRoster
 from shared.hero_catalog import DEFAULT_MAX_TOP_HEROES, HeroCatalog, build_hero_entries
@@ -51,6 +52,24 @@ AUTO_MANAGED_BALANCER_STATUSES = frozenset({"incomplete", "ready"})
 NOT_ADDED_BALANCER_STATUS = "not_in_balancer"
 EXCLUDED_BALANCER_STATUS = "excluded"
 
+#: The statuses whose reason the player is told.
+REASONED_STATUSES = frozenset({"insufficient_data", "rejected"})
+
+
+def shown_status_reason(entry: models.RegistrationEntry) -> str | None:
+    """The reason as a reader may see it: a status that takes none has none, whatever a bulk write left behind."""
+    return entry.status_reason if entry.status in REASONED_STATUSES else None
+
+
+def status_reason_after(entry: models.RegistrationEntry, *, status: str | None, reason: str | None) -> str | None:
+    """The ``status_reason`` the entry keeps when an edit asks for ``status`` and ``reason`` (``None``: left alone,
+    ``""``: cleared). A status that takes no reason ignores one, and a new status starts without the old one."""
+    if (status or entry.status) not in REASONED_STATUSES:
+        return None
+    if reason is None:
+        return entry.status_reason if status in (None, entry.status) else None
+    return reason or None
+
 
 def _role_row(
     catalog_roles: Mapping[str, models.CatalogRole], role: str | RoleRef | dict, subrole: str | None
@@ -61,9 +80,12 @@ def _role_row(
         leaf = catalog_roles.get(ref.role)
         dimension = next(iter(catalog_roles.values())).dimension.code if catalog_roles else None
         if ref.dimension != dimension:
-            raise HTTPException(status_code=422, detail=f"role_dimension_mismatch: expected {dimension!r}")
+            raise HTTPException(
+                status_code=422,
+                detail=Refusal("role_dimension_mismatch", f"role_dimension_mismatch: expected {dimension!r}"),
+            )
         if leaf is None:
-            raise HTTPException(status_code=422, detail=f"unknown_role: {ref.role!r}")
+            raise HTTPException(status_code=422, detail=Refusal("unknown_role", f"unknown_role: {ref.role!r}"))
     else:
         try:
             leaf = resolve_form_role(catalog_roles, role, subrole)

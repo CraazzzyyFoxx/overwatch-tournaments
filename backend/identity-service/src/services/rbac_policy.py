@@ -12,6 +12,7 @@ from collections.abc import Sequence
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.core.errors import Refusal
 from shared.models.identity.rbac import Permission, Role
 from src.schemas.auth import permission_key
 
@@ -55,7 +56,9 @@ class RbacPolicy:
     def require_superuser(self, user: models.AuthUser) -> None:
         """The superuser-only gate the RBAC admin surface uses."""
         if not user.is_superuser:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not enough permissions")
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN, detail=Refusal("superuser_required", "Not enough permissions")
+            )
 
     def require_permission(self, user: models.AuthUser, resource: str, action: str) -> None:
         """Require an exact global ``resource.action`` grant.
@@ -66,7 +69,11 @@ class RbacPolicy:
         if not user.has_permission(resource, action):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission denied: {resource}.{action} required",
+                detail=Refusal(
+                    "permission_required",
+                    f"Permission denied: {resource}.{action} required",
+                    permission=f"{resource}.{action}",
+                ),
             )
 
     def require_scoped_permission(
@@ -85,7 +92,11 @@ class RbacPolicy:
         if not allowed:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission denied: {resource}.{action} required",
+                detail=Refusal(
+                    "permission_required",
+                    f"Permission denied: {resource}.{action} required",
+                    permission=f"{resource}.{action}",
+                ),
             )
 
     def require_role_scope(
@@ -110,18 +121,25 @@ class RbacPolicy:
                 if not self.has_workspace(user, workspace_id, "role", action) and not self.has_global(
                     user, "role", action
                 ):
-                    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=Refusal("permission_required", "Access denied", permission=f"role.{action}"),
+                    )
             elif not self.has_workspace(user, workspace_id, "role", action):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=f"Permission denied: role.{action} required",
+                    detail=Refusal(
+                        "permission_required", f"Permission denied: role.{action} required", permission=f"role.{action}"
+                    ),
                 )
             return
 
         if not self.has_global(user, "role", action):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Permission denied: role.{action} required",
+                detail=Refusal(
+                    "permission_required", f"Permission denied: role.{action} required", permission=f"role.{action}"
+                ),
             )
 
     def require_role_access(self, user: models.AuthUser, role: Role, required_action: str) -> None:
@@ -152,9 +170,11 @@ class RbacPolicy:
             if not allowed:
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail=(
+                    detail=Refusal(
+                        "permission_required",
                         "Permission denied: cannot grant a role carrying a permission you do not "
-                        f"hold ({permission_key(permission.resource, permission.action)})"
+                        f"hold ({permission_key(permission.resource, permission.action)})",
+                        permission=permission_key(permission.resource, permission.action),
                     ),
                 )
 

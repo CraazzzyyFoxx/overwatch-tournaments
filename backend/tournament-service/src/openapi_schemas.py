@@ -370,7 +370,9 @@ OPERATIONS: dict[str, Op] = {
         request=schemas.BalancerRegistrationUpdateRequest, response=schemas.BalancerRegistrationRead
     ),
     "rpc.tournament.reg_approve": Op(response=schemas.BalancerRegistrationRead),
-    "rpc.tournament.reg_reject": Op(response=schemas.BalancerRegistrationRead),
+    "rpc.tournament.reg_reject": Op(
+        request=schemas.RegistrationRejectRequest, response=schemas.BalancerRegistrationRead
+    ),
     "rpc.tournament.reg_include_balancer": Op(response=schemas.BalancerRegistrationRead),
     "rpc.tournament.reg_withdraw": Op(response=schemas.BalancerRegistrationRead),
     "rpc.tournament.reg_restore": Op(response=schemas.BalancerRegistrationRead),

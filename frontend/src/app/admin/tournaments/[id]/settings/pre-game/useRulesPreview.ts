@@ -36,7 +36,8 @@ export interface RulesPreview {
   example: { trial: PickBanTrial | null; round: PickBanRound } | undefined;
   /** Both answer an older draft: the next answer is on its way. */
   stale: boolean;
-  failed: boolean;
+  /** Why the server could not judge the rules; null when it could. */
+  error: Error | null;
   retry: () => void;
   setWinner: (map: number, team: PickBanTrialTeam) => void;
   shuffle: () => void;
@@ -115,7 +116,7 @@ export function useRulesPreview({
     problems,
     example,
     stale: answer != null && (preview.isPlaceholderData || asked !== question),
-    failed: preview.isError,
+    error: preview.error,
     retry: () => void preview.refetch(),
     setWinner: (map, team) =>
       setWinners((current) =>

@@ -79,7 +79,7 @@ export function ActivityFeed({ workspaceId, className }: Readonly<{ workspaceId:
       }
     >
       {query.isError ? (
-        <BlockError title={title} onRetry={() => void query.refetch()} />
+        <BlockError title={title} error={query.error} onRetry={() => void query.refetch()} />
       ) : !groups ? (
         <div className="space-y-2">
           {Array.from({ length: 5 }, (_, index) => (

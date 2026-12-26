@@ -7,9 +7,13 @@ export default class streamService {
    * so a cookie-less visitor (crawler, first hit, tenant host) is not asked for
    * a workspace id the endpoint does not scope by.
    */
-  static async getTournamentStreams(tournamentId: number): Promise<TournamentStreams> {
+  static async getTournamentStreams(
+    tournamentId: number,
+    opts: { timeout?: number } = {}
+  ): Promise<TournamentStreams> {
     return apiFetch(`/api/v1/streams/tournament/${tournamentId}`, {
       skipWorkspace: true,
+      timeout: opts.timeout,
     }).then((response) => response.json());
   }
 

@@ -80,16 +80,21 @@ The secret files are gitignored. Alertmanager runs as `nobody`: make them readab
 
 ## Running it
 
-On the monitoring host, from a checkout:
+The monitoring host follows the releases by itself: cron there runs
+[`ops/monitoring/sync.sh`](../ops/monitoring/sync.sh) in a checkout that serves nothing else. It moves the
+checkout to the newest release tag on `master` and, if anything under `monitoring/` changed, checks the config
+and recreates the stack.
 
-```bash
-git pull
-make monitoring-up                               # docker compose -f docker-compose.monitoring.yml up -d
-curl -s -XPOST 127.0.0.1:19090/-/reload          # after changing rules or prometheus.home.yml
+```
+*/10 * * * * <checkout>/ops/monitoring/sync.sh >> <log> 2>&1
 ```
 
+To try a change before its release, edit it in that checkout and run
+`curl -s -XPOST 127.0.0.1:19090/-/reload` (rules and `prometheus.home.yml`) or `make monitoring-up`; undo it
+before the next release, whose checkout stops on a dirty file.
+
 On the production host the agent ships with every release: `ops/deploy/remote-deploy.sh`
-checks out the tag and `make prod-up` recreates `alloy` when its image, definition or
+checks out the tag and `make prod-rollout` recreates `alloy` when its image, definition or
 `moscow.alloy` changes (the Makefile stamps the file's hash on the service).
 
 Retention: Prometheus 14 days / 2 GB, Loki 7 days (`loki/loki.yml`), Tempo 48 hours
@@ -110,8 +115,11 @@ down:
 | `ProdHttpDown` | the blackbox probe of `https://owt.craazzzyyfoxx.me/health` fails for 2 minutes |
 | `ProdSshUnresponsive` | the production host's `:22` sends no `SSH-2.0-` banner for 2 minutes — TCP accepting while userspace is stalled |
 
-There is no dead man's switch for the monitoring host itself: if it (or its Alertmanager) is
-down, nothing alerts.
+The monitoring host itself is watched from GitHub:
+[`watch.yml`](../.github/workflows/watch.yml) opens the site and the ingest endpoint about every ten
+minutes and opens an issue labelled `watch` (GitHub mails it) when one of them stops answering, closes it when it
+answers again, and posts both to Discord once the repository secret `DISCORD_ALERT_WEBHOOK` exists. It does not
+see a dead Alertmanager on a live host.
 
 `HostIOPressureHigh` (`infrastructure.yml`) is the early warning: tasks fully stalled on I/O
 more than 30% of the time.
@@ -210,6 +218,7 @@ docker exec owt-monitoring-alertmanager-1 wget -qO- \
 - `docker-compose.monitoring.yml` — the monitoring stack (project `owt-monitoring`)
 - `monitoring/prometheus/prometheus.home.yml` — Prometheus on the monitoring host: blackbox probes and self-monitoring
 - `monitoring/prometheus/rules/` — alert and recording rules (shared with the dev stack)
+- `ops/monitoring/sync.sh` — keeps this stack on the newest release; `.github/workflows/ci-monitoring.yml` checks the configs before one
 - `monitoring/blackbox/blackbox.yml` — probe modules `http_2xx`, `ssh_banner`
 - `monitoring/alertmanager/alertmanager.yml` — routing, Discord receiver
 - `monitoring/loki/loki.yml`, `monitoring/tempo/tempo.yml` — backends (shared with the dev stack)

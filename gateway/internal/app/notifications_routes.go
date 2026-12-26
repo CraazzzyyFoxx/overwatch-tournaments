@@ -6,8 +6,8 @@ import (
 	"github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 )
 
-// NotificationRoutes is the personal inbox: a paginated read, the bulk
-// read-mark write and the delete. All AuthRequired — the audience is computed
+// NotificationRoutes is the personal inbox (a paginated read, the bulk
+// read-mark write and the delete) and how it reaches the reader in Discord. All AuthRequired — the audience is computed
 // in the worker from the injected identity alone, never from a client-supplied
 // id, so there is nothing here to serve without one.
 //
@@ -23,6 +23,10 @@ var NotificationRoutes = []edge.RouteSpec{
 	// the row belonging to the injected identity and reads no id from the body.
 	{Method: "GET", Pattern: "/api/v1/notifications/preferences", Queue: "rpc.app.notification_preferences_get", Auth: edge.AuthRequired},
 	{Method: "PUT", Pattern: "/api/v1/notifications/preferences", Queue: "rpc.app.notification_preferences_update", Body: true, Auth: edge.AuthRequired},
+	// Whether Discord lets the bot DM the caller, and one more try at the message
+	// it refused.
+	{Method: "GET", Pattern: "/api/v1/notifications/discord-dm", Queue: "rpc.app.notification_discord_dm_get", Auth: edge.AuthRequired},
+	{Method: "POST", Pattern: "/api/v1/notifications/discord-dm/check", Queue: "rpc.app.notification_discord_dm_check", Auth: edge.AuthRequired},
 }
 
 // NotificationAdminRoutes is the operator screen for the notifications a

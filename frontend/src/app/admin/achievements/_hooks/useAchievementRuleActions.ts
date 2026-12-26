@@ -4,9 +4,12 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import adminService from "@/services/admin.service";
 import { achievementQueryKeys } from "@/lib/achievements/query-keys";
 import { ALL_DISCIPLINES } from "@/lib/site/discipline-scope";
+import { WordedError } from "@/lib/worded-error";
 import type {
   AchievementRule,
   AchievementRuleExportEnvelope,
@@ -60,6 +63,7 @@ export function useAchievementRuleActions({
   onEvaluated: () => void;
 }) {
   const t = useTranslations("adminAchievements");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
 
   const [evaluationResult, setEvaluationResult] = useState<EvaluationRunRead | null>(null);
@@ -84,6 +88,7 @@ export function useAchievementRuleActions({
     });
 
   const deleteMutation = useMutation({
+    meta: { errorTitle: t("errors.delete"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ scope, id }: { scope: RuleScope; id: number }) =>
       adminService.deleteAchievementRule(scope.workspaceId, id),
     onSuccess: (_data, { scope }) => {
@@ -93,11 +98,13 @@ export function useAchievementRuleActions({
   });
 
   const seedMutation = useMutation({
+    meta: { errorTitle: t("errors.seed") },
     mutationFn: (scope: RuleScope) => adminService.seedAchievementRules(scope.workspaceId, scope.discipline),
     onSuccess: (_data, scope) => invalidateRules(scope),
   });
 
   const hardResetMutation = useMutation({
+    meta: { errorTitle: t("errors.reset") },
     mutationFn: (scope: RuleScope) => adminService.hardResetAchievementRules(scope.workspaceId, scope.discipline),
     onSuccess: (data, scope) => {
       invalidateRules(scope);
@@ -106,8 +113,35 @@ export function useAchievementRuleActions({
     },
   });
 
+  /**
+   * The rules in a picked export file. One that does not parse, or is not portable v2, never reaches the
+   * server: the likely cause is the wrong or an old file, and the admin needs to be told which one they picked.
+   */
+  const readRules = async (file: File): Promise<AchievementRuleExportEnvelope> => {
+    const text = await file.text();
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw new WordedError(t("list.invalidJson", { name: file.name }));
+    }
+    const problem = portableFileProblem(parsed);
+    if (problem) {
+      throw new WordedError(
+        problem.kind === "version"
+          ? t("list.importUnsupportedVersion", { name: file.name, version: String(problem.version ?? "—") })
+          : problem.kind === "hero_id"
+            ? t("list.importLegacyHero", { name: file.name, slug: problem.slug })
+            : t("list.importNotPortable", { name: file.name })
+      );
+    }
+    // portableFileProblem proved the envelope; the server validates every rule in it.
+    return parsed as AchievementRuleExportEnvelope;
+  };
+
   const importMutation = useMutation({
-    mutationFn: (data: AchievementRuleExportEnvelope) => adminService.importAchievementRules(workspaceId!, data),
+    meta: { suppressErrorToast: true },
+    mutationFn: async (file: File) => adminService.importAchievementRules(workspaceId!, await readRules(file)),
     onSuccess: (data) => {
       // The file names its own games, so every game's list may have moved.
       queryClient.invalidateQueries({ queryKey: achievementQueryKeys.adminListsOf(workspaceId) });
@@ -116,14 +150,16 @@ export function useAchievementRuleActions({
       setImportResult(data);
     },
     onError: (error) => {
-      // The server refused the whole file (unsupported format, a missing or foreign
-      // character, a disabled game): say so, and report no success.
+      // The file is not an export, or the server refused the whole of it (a missing or
+      // foreign character, a disabled game): say so, and report no success.
       setImportResult(null);
-      setImportError(error instanceof Error ? error.message : t("list.importFailed"));
+      setImportError(describeError(error).message);
     },
   });
 
   const evaluateMutation = useMutation({
+    // Its dialog stays open and says why.
+    meta: { suppressErrorToast: true },
     mutationFn: ({ scope, params }: { scope: RuleScope; params: { tournament_id?: number; rule_ids?: number[] } }) =>
       adminService.evaluateAchievements(scope.workspaceId, scope.discipline, params),
     onSuccess: (data) => {
@@ -133,6 +169,7 @@ export function useAchievementRuleActions({
   });
 
   const testMutation = useMutation({
+    meta: { errorTitle: t("errors.test"), errorRow: (ruleId: number) => ruleId },
     mutationFn: (ruleId: number) => adminService.testAchievementRule(workspaceId!, ruleId),
     // A new run replaces the last result: the panel shows it pending, not the previous rule's sample.
     onMutate: () => setTestResult(null),
@@ -141,12 +178,22 @@ export function useAchievementRuleActions({
   });
 
   const toggleMutation = useMutation({
+    meta: {
+      errorTitle: ({ enabled }: { enabled: boolean }) => t(enabled ? "errors.enable" : "errors.disable"),
+      errorRow: ({ id }: { id: number }) => id,
+      retrySafe: true,
+    },
     mutationFn: ({ scope, id, enabled }: { scope: RuleScope; id: number; enabled: boolean }) =>
       adminService.updateAchievementRule(scope.workspaceId, id, { enabled }),
     onSuccess: (_data, { scope }) => invalidateRules(scope),
   });
 
   const deleteOverrideMutation = useMutation({
+    meta: {
+      errorTitle: t("errors.removeOverride"),
+      errorRow: ({ id }: { id: number }) => id,
+      retrySafe: true
+    },
     mutationFn: ({ scope, id }: { scope: RuleScope; id: number }) =>
       adminService.deleteAchievementOverride(scope.workspaceId, id),
     onSuccess: (_data, { scope }) => invalidateOverrides(scope),
@@ -154,47 +201,25 @@ export function useAchievementRuleActions({
 
   /** Streams the selected game's rules to the browser as the v2 JSON the importer reads back. */
   const exportRules = async () => {
-    const { blob, filename } = await adminService.exportAchievementRules(workspaceId!, discipline!);
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(objectUrl);
+    try {
+      const { blob, filename } = await adminService.exportAchievementRules(workspaceId!, discipline!);
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      notify.apiError(error, { title: t("errors.export") });
+    }
   };
 
-  /**
-   * Parses a picked export file and imports it. A parse failure — or a file that
-   * is not portable v2 — is reported rather than thrown, and never reaches the
-   * server as a success: the likely cause is the wrong or an old file, and the
-   * admin needs to be told which one they picked.
-   */
-  const importRulesFromFile = async (file: File) => {
+  const importRulesFromFile = (file: File) => {
     setImportError(null);
     setImportResult(null);
-    const text = await file.text();
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(text);
-    } catch {
-      setImportError(t("list.invalidJson", { name: file.name }));
-      return;
-    }
-    const problem = portableFileProblem(parsed);
-    if (problem) {
-      setImportError(
-        problem.kind === "version"
-          ? t("list.importUnsupportedVersion", { name: file.name, version: String(problem.version ?? "—") })
-          : problem.kind === "hero_id"
-            ? t("list.importLegacyHero", { name: file.name, slug: problem.slug })
-            : t("list.importNotPortable", { name: file.name })
-      );
-      return;
-    }
-    // portableFileProblem proved the envelope; the server validates every rule in it.
-    importMutation.mutate(parsed as AchievementRuleExportEnvelope);
+    importMutation.mutate(file);
   };
 
   const evaluate = (tournamentId: number | undefined, ruleIds: Set<number>) =>

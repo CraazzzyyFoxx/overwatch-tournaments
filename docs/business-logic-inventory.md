@@ -58,7 +58,9 @@ Grant-only catalog + workspace system roles + a **deny overlay** that beats ever
 | `owner` | `admin.*` |
 | `admin` | Everything except governance (`role` / `permission`) and `workspace.delete` / `workspace_member.delete` |
 | `host` | Player reads + full `custom_game` CRUD (this **is** the right to run a mix) |
-| `player` | `*.read` on `_PLAYER_READ_RESOURCES` |
+| `referee` | Player reads + the organizer's reads (`_STAFF_READ_RESOURCES`) + match results and the registration queue |
+| `caster` | Player reads + `match.read` + `cast.control` |
+| `player` | `*.read` on `_PLAYER_READ_RESOURCES`: nothing that shows organizer-only data |
 
 Allow-by-default capabilities exist only so a deny row can revoke them: `account.avatar`, `account.social`, `registration.self_register`, `workspace.self_create`.
 
@@ -122,6 +124,10 @@ A new sign-up opens with the answers of the player's newest entry in another tou
 Registration statuses are a per-workspace catalog. `ready` / `incomplete` **cannot be written by hand** — they are derived from roles + ranks.
 
 One registration per player per tournament (partial unique). Withdrawal is **final** — an invite cannot revive a withdrawn/rejected row.
+
+**Reason of a status.** An `insufficient_data` or `rejected` entry may carry the organizer's reason, private to the registrant and the organizers. A change of status drops it. `registration.rejected` and `registration.incomplete` carry it to the player; the latter goes out when the entry becomes incomplete and again when its reason is set or changed.
+
+**In reserve.** When the last formation fed by a registration node completes, `tournament.reserve` goes once per person and node to every approved entry (checked in, when the node holds a check-in) whose player is on no team of the tournament. Never for a hidden tournament, team sign-up or a tournament with individual rounds.
 
 ### Flex / playable role
 
@@ -372,7 +378,7 @@ Stage config: `max_rounds` (default 5), best-of (any), `pairing_mode` `score` | 
 
 - `member_required` — a registration has no workspace member;
 - `one_role_required` — a player does not have exactly one playable (ranked) role (no flex);
-- `duplicate_member` — one workspace member is registered twice;
+- `member_registered_twice` — one workspace member is registered twice;
 - `role_outside_shape` / `role_count_mismatch` — a role is not in the shape, or a role's head-count is not `T × shape[role]`;
 - `odd_team_count` / `too_few_players` — `T`, the teams per round, is odd or zero (a single team is odd);
 - `playoff_too_large` — `K` is greater than `T`.
@@ -428,6 +434,8 @@ Start then replaces the stage's `PlayerStanding` rows with the **frozen pool** (
 Encounter status: `OPEN | PENDING | COMPLETED`. An encounter (`encounter.encounter`) seats `slot_count` participations (`encounter.team`, append-only; a replaced occupant is `active = false`). The official result is `result_status` (`none | pending_confirmation | confirmed | disputed`) with `result_source` `games | series_claim | admin | import`, and every change of it bumps `result_version` and writes one `encounter.result_audit` row. The result of one position is the **encounter game** (`encounter.game`, with one `game_team` row per participation): `state` `planned | awaiting_result | disputed | confirmed | cancelled`, `result_source` `captain_agreement | admin | admin_log`. The series score is wins over confirmed, non-cancelled games (the `wins` scoring preset). A `Match` is the parsed-log record of a played map and carries statistics, not the result.
 
 **Who is a seat's captain.** `resolve_participant` (and `is_participant_captain` for FFA lobbies) answers from two sources. A seat with a source team — a team-backed tournament seat — is found through the team's live `Team.captain_id` only, so its member is always the captain. A seat with `team_id IS NULL` — a mix round or an Individual Swiss round team — is found through the roster snapshot (`encounter.team_member` → workspace member → player) and carries the snapshot's `is_captain`; for a tournament encounter a snapshot miss falls through to the `Team.captain_id` path, for a mix it does not. The same snapshot captain files the game claims and the series report, reads the chat, takes part in map veto and hero pick-ban, and is paged on a per-game dispute (mix behaviour unchanged); a series-level dispute pages staff only, as before. Disputes are resolved by an admin.
+
+**In play** (`is_live`, the `live` filter and counts; `encounter/live.py`): not `COMPLETED`, and one of: `started_at` without `ended_at`; `PENDING` with a reported game position; `PENDING` past `scheduled_at` without `ended_at`; or a pre-game room that began (every seat ready, or the first pick-ban session) at most 3 hours ago, without `ended_at`. A live encounter always carries its `games`.
 
 Two report layers, plus log evidence:
 
@@ -569,7 +577,16 @@ Feature extraction reads players' whole-match totals (`stats.match_line`, `entit
 
 **Discord.** Only `.txt` / `.log` / `.json`. Already `done` → skip. Reactions ✅/⚠️/❌. Subscription resync from OAuth + workspace.
 
-**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant. With a `dedupe_key` a row is written once per kind, key and recipient (unique index), and only a written row is delivered.
+**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant. With a `dedupe_key` a row is written once per kind, key and recipient (unique index), and only a written row is delivered. A bell-only kind (`registration.opened`, `recap.ready`, `predictions.settled`) gets no delivery event, only the realtime signal.
+
+**Opened registration** (a registration node enters `open` and its window is really open; nothing about a hidden tournament). The community's channel gets one post per node. Personal rows, none for a hidden community:
+
+- `registration.invite` (DM group `invites`, on by default, with a switch per community in `invite_workspaces`): accounts whose player in the last 365 days played in a visible tournament of this community that has started (a roster seat, or a place in an individual Swiss table) or in a recorded mix round of it. Once per tournament.
+- `registration.opened` (bell only), once per node: the community's members (not removed, not `observed_only`), whoever played a visible tournament or a mix of the same game in any community in the last 365 days (only if this community is `verified` or `trusted`), and the already invited when another node opens. Closing and reopening a node is news to nobody. Rows written before this were one per community (audience `workspace`) and still render.
+- Neither goes to an inactive account, to somebody with a registration in this tournament, whatever its status, or to somebody denied `registration.self_register` globally or in this community.
+- A community's staff sees who was invited, but not who got the bell: those rows also name players of other communities.
+
+**New community.** `workspace.created` (bell and DM group `platform`) goes to every active superuser except the creator. A community's staff does not see these rows.
 
 **Reminders** (tick, every minute). `tournament.tomorrow` from 19:00 community time on the evening before the start date (a UTC calendar day), until midnight, to approved registrations. `check_in.closing` 30 minutes before the check-in ends, or half of the window if that is less, to whoever has not checked in. `encounter.soon` 15 minutes before the match to both rosters, without whoever signed up and is withdrawn, rejected or banned since; a team still in its previous match of the tournament (counted for at most 3 hours) hears right after it; dead 3 hours after the match's time; skipped for whoever got `encounter.scheduled` for the same match less than 30 minutes before it.
 

@@ -28,6 +28,7 @@ export function EvaluateAchievementsDialog({
   onSelectedRuleIdsChange,
   onRun,
   isRunning,
+  error,
 }: Readonly<{
   onClose: () => void;
   tournaments: Tournament[];
@@ -38,6 +39,8 @@ export function EvaluateAchievementsDialog({
   onSelectedRuleIdsChange: (next: Set<number>) => void;
   onRun: () => void;
   isRunning: boolean;
+  /** Why the last run could not start. */
+  error?: string;
 }>) {
   const t = useTranslations("adminAchievements");
   const rulesByCategory = groupRulesByCategory(rules);
@@ -67,6 +70,7 @@ export function EvaluateAchievementsDialog({
       submitLabel={t("evaluation.run")}
       submittingLabel={t("common.evaluating")}
       isSubmitting={isRunning}
+      errorMessage={error}
     >
       <div className="space-y-2">
         <Label htmlFor="eval-tournament">{t("evaluateDialog.tournamentOptional")}</Label>

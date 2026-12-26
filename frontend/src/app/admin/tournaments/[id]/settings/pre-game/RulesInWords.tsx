@@ -10,7 +10,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { useRoleCodeName } from "@/hooks/useRoleName";
 import { actorsMessageKey } from "@/lib/tournament/pick-ban-config";
 import type { HeroRules, MapRules, RulesCore } from "@/lib/tournament/pre-game-rules";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { PickBanFirstBanRotation, PickBanKind } from "@/types/tournament.types";
 
 import type { CatalogueItem } from "./ItemToggles";

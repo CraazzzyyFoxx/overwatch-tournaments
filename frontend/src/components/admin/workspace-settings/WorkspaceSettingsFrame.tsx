@@ -79,9 +79,14 @@ export function WorkspaceSettingsFrame({
     );
   }
 
-  if (settings.isError) {
+  if (settings.loadError) {
     return (
-      <PageStateCard state="error" title={t("loadErrorTitle")} onAction={settings.refetch} />
+      <PageStateCard
+        state="error"
+        title={t("loadErrorTitle")}
+        error={settings.loadError}
+        onAction={settings.refetch}
+      />
     );
   }
 

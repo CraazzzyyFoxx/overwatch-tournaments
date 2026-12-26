@@ -15,7 +15,8 @@ import {
   DialogTitle
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
 import { useDiscordGuildInfo } from "@/hooks/useDiscordEntities";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import workspaceService from "@/services/workspace.service";
 import type { DiscordGuildInfo } from "@/types/discord.types";
 import type { ManageableDiscordGuild, Workspace } from "@/types/workspace.types";
@@ -75,6 +76,7 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
   const settings = useWorkspaceSettingsForm(workspaceId, "discord");
   const { invalidate } = settings;
   const queryClient = useQueryClient();
+  const describeError = useDescribeError();
   const [error, setError] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [unlinkOpen, setUnlinkOpen] = useState(false);
@@ -82,6 +84,8 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
   const guildsQuery = useQuery({
     queryKey: userQueryKeys.myDiscordGuilds(),
     queryFn: () => workspaceService.myDiscordGuilds(),
+    // The picker says it; a linked server's card does without the list.
+    meta: { suppressErrorToast: true },
     retry: false
   });
   const guildInfoQuery = useDiscordGuildInfo(workspaceId, Boolean(workspaceId));
@@ -101,6 +105,7 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
   };
 
   const bind = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (guildId: string) =>
       workspaceService.verifyDiscordGuild(workspaceId as number, guildId),
     onSuccess: () => {
@@ -109,22 +114,17 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
       refresh();
       notify.success(t("linkedSuccess"));
     },
-    onError: (cause) => {
-      setError(bindFailure(cause, t));
-      notify.apiError(cause, { title: t("linkError") });
-    }
+    onError: (cause) => setError(bindFailure(cause, t, describeError))
   });
 
   const unlink = useMutation({
+    meta: { errorTitle: t("unlinkError") },
     mutationFn: () => workspaceService.clearDiscordGuild(workspaceId as number),
     onSuccess: () => {
       setUnlinkOpen(false);
       setError(null);
       refresh();
       notify.success(t("unlinkedSuccess"));
-    },
-    onError: (cause) => {
-      notify.apiError(cause, { title: t("unlinkError") });
     }
   });
 
@@ -144,7 +144,7 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
             boundId={boundId}
             guilds={manageable}
             loading={guildsQuery.isLoading}
-            failed={guildsQuery.isError}
+            loadError={guildsQuery.error}
             onRetry={() => void guildsQuery.refetch()}
             pendingId={bind.isPending ? (bind.variables ?? null) : null}
             error={error}
@@ -195,7 +195,8 @@ export function DiscordSection({ workspaceId }: Readonly<{ workspaceId: number |
               </SettingGroup>
             )}
 
-            <Dialog open={pickerOpen} onOpenChange={setPickerOpen}>
+            {/* Held open while linking: a refusal is said only in here. */}
+            <Dialog open={pickerOpen} onOpenChange={(open) => setPickerOpen(open || bind.isPending)}>
               <DialogContent className="max-w-xl">
                 <DialogHeader>
                   <DialogTitle>{t("changeTitle")}</DialogTitle>

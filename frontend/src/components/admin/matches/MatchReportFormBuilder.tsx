@@ -6,6 +6,7 @@ import { AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { SaveBar } from "@craazzzyyfoxx/admin-kit/kit/SaveBar";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { SettingGroup, SettingRow, SettingsGrid } from "@/components/kit/SettingRow";
 import { PageStateCard } from "@/components/ui/page-state-card";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
@@ -14,7 +15,7 @@ import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { notify } from "@/lib/notify";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import reportFormService from "@/services/report-form.service";
 import {
   DEFAULT_MATCH_REPORT_BUILT_INS,
@@ -134,6 +135,7 @@ function BuiltInRow({
 export function MatchReportFormBuilder({ tournamentId }: Readonly<{ tournamentId: number }>) {
   const reportUnsaved = useUnsavedReporter();
   const t = useTranslations("matchReportFormAdmin");
+  const describeError = useDescribeError();
   const queryClient = useQueryClient();
   const idBase = useId();
 
@@ -200,6 +202,8 @@ export function MatchReportFormBuilder({ tournamentId }: Readonly<{ tournamentId
   const atFieldLimit = customFields.length >= MAX_CUSTOM_FIELDS;
 
   const saveMutation = useMutation({
+    // The save bar says it.
+    meta: { suppressErrorToast: true },
     mutationFn: () =>
       reportFormService.saveReportForm(tournamentId, {
         built_in_fields: builtIns,
@@ -216,8 +220,7 @@ export function MatchReportFormBuilder({ tournamentId }: Readonly<{ tournamentId
       await queryClient.invalidateQueries({ queryKey });
       setDraft(null);
       notify.success(t("saved"));
-    },
-    onError: (error) => notify.apiError(error, { title: t("saveError") })
+    }
   });
 
   const updateBuiltIn = (key: BuiltInKey, updates: Partial<ReportBuiltInFieldConfig>) =>
@@ -270,7 +273,7 @@ export function MatchReportFormBuilder({ tournamentId }: Readonly<{ tournamentId
       <PageStateCard
         state="error"
         title={t("loadError")}
-        description={formQuery.error instanceof Error ? formQuery.error.message : undefined}
+        error={formQuery.error}
         onAction={() => void formQuery.refetch()}
       />
     );
@@ -444,9 +447,12 @@ export function MatchReportFormBuilder({ tournamentId }: Readonly<{ tournamentId
         onDirtyChange={reportUnsaved}
         dirty={hasChanges}
         summary={t("unsavedChanges")}
-        error={blockingError}
+        error={blockingError ?? (saveMutation.isError ? describeError(saveMutation.error).message : null)}
         saving={saveMutation.isPending}
-        onDiscard={() => setDraft(null)}
+        onDiscard={() => {
+          setDraft(null);
+          saveMutation.reset();
+        }}
         // A blocked save is explained in the bar itself; sending it would only buy a 422.
         onSave={() => (blockingError ? undefined : saveMutation.mutate())}
       />
