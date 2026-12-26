@@ -39,7 +39,7 @@ class ProgressiveStandingReadTests(IsolatedAsyncioTestCase):
                 order = ["points", "progressive_score"] if enabled else ["points"]
                 row.stage = Stage(id=1, stage_type=enums.StageType.SWISS, tiebreak_order=order)
                 async with AsyncSession() as session:
-                    read = await flows_service.to_pydantic(session, row, [])
+                    read = await flows_service.to_pydantic(session, row, [], bye_rounds={})
                 wire = read.model_dump(mode="json", exclude_none=True)
                 if enabled:
                     self.assertEqual(wire["progressive_rounds"], rounds)

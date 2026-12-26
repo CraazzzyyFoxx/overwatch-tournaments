@@ -8,9 +8,11 @@ import { ResTag } from "@/components/match/cells";
 import { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { ProfileStat } from "@/components/profile/atoms";
+import { TournamentNextStep } from "@/components/registration/NextStepCard";
 import { StatBand } from "@/components/site/StatBand";
 import TeamName, { TeamLogo } from "@/components/TeamName";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import {
   Table,
@@ -25,6 +27,8 @@ import { useFormatter } from "@/lib/datetime/client";
 import { isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import { groupDisplayName } from "@/lib/tournament/group";
+import { teamStep } from "@/lib/tournament/next-step";
+import { tournamentHref } from "@/lib/tournament/url";
 import { cn } from "@/lib/utils";
 import type { Encounter } from "@/types/encounter.types";
 import type { StageSummary, Standings, Tournament } from "@/types/tournament.types";
@@ -171,6 +175,7 @@ export function OverviewLiveView({
   stage,
   stageEncounters,
   stageStandings,
+  standings,
   miniBracket,
   ffaTable,
   presenter,
@@ -186,6 +191,8 @@ export function OverviewLiveView({
   stage: StageSummary | null;
   stageEncounters: readonly Encounter[];
   stageStandings: readonly Standings[];
+  /** Every stage's: the viewer's team may play in a division running beside the one drawn. */
+  standings: readonly Standings[];
   miniBracket: React.ReactNode;
   ffaTable: React.ReactNode;
   presenter: OverviewMatchPresenter;
@@ -276,11 +283,19 @@ export function OverviewLiveView({
 
   return (
     <div className="grid min-w-0 gap-4">
+      {/* A later day's check-in waits for whoever already plays too; the rest is for a viewer the rosters, once read,
+          have on no team: a rostered one has `MyLiveCard`. */}
+      <TournamentNextStep
+        tournament={tournament}
+        shows={(kind) => kind === "checkIn" || (!viewerId && roster.teams.length > 0)}
+      />
       {viewerId ? (
         <MyLiveCard
+          tournament={tournament}
           viewerId={viewerId}
           roster={roster}
           encounters={encounters}
+          standings={standings}
           groupRows={groupRows}
           ontology={ontology}
           presenter={presenter}
@@ -340,7 +355,8 @@ function LiveNumbers({
   const format = useFormatter();
   const done = encounters.filter(isEncounterCompleted);
   const stageDone = stageEncounters.filter(isEncounterCompleted).length;
-  const maps = done.reduce(
+  // A series still being played counts the maps already won in it.
+  const maps = encounters.reduce(
     (sum, encounter) => sum + encounter.teams.reduce((s, seat) => s + seat.score, 0),
     0
   );
@@ -363,21 +379,26 @@ function LiveNumbers({
 }
 
 function MyLiveCard({
+  tournament,
   viewerId,
   roster,
   encounters,
+  standings,
   groupRows,
   ontology,
   presenter
 }: Readonly<{
+  tournament: Tournament;
   viewerId: number;
   roster: TournamentRoster;
   encounters: readonly Encounter[];
+  standings: readonly Standings[];
   groupRows: readonly GroupRow[];
   ontology: RoleOntology | null;
   presenter: OverviewMatchPresenter;
 }>) {
   const t = useTranslations("tournamentDetail");
+  const tStep = useTranslations("registration.nextStep");
   const entry = roster.byUser.get(viewerId);
   if (!entry) return null;
   const { player, team } = entry;
@@ -389,18 +410,9 @@ function MyLiveCard({
     .map((encounter) => ({ encounter, seat: seriesFor(encounter, team.id) }))
     .filter((row): row is { encounter: Encounter; seat: TeamSeries } => row.seat !== null)
     .sort((a, b) => String(a.encounter.played_at).localeCompare(String(b.encounter.played_at)));
-  // On now, else the earliest unfinished series whose opponent is known.
-  const next =
-    mine.find(isEncounterLive) ??
-    mine
-      .filter(
-        (encounter) =>
-          !isEncounterCompleted(encounter) &&
-          encounter.teams.filter((seat) => seat.team_id != null).length === 2
-      )
-      .sort((a, b) => a.round - b.round || a.id - b.id)[0] ??
-    null;
-  const opponent = next?.teams.find((seat) => seat.team_id !== team.id) ?? null;
+  const step = teamStep(tournament, team, mine, standings);
+  const next = step?.kind === "match" ? step.encounter : null;
+  const opponent = step?.kind === "match" ? step.opponent : null;
   const won = played.filter((row) => row.seat.result === "w").length;
   const lost = played.filter((row) => row.seat.result === "l").length;
   const draws = played.length - won - lost;
@@ -424,7 +436,7 @@ function MyLiveCard({
           </div>
           <div>
             <div className="flex items-center justify-between gap-3">
-              <Eyebrow>{next ? t("overview.live.nextMatch") : t("overview.live.noNext")}</Eyebrow>
+              <Eyebrow>{step ? t("overview.live.nextMatch") : t("overview.live.noNext")}</Eyebrow>
               {next && isEncounterLive(next) ? (
                 <Badge hue="var(--aqt-status-live)" size="sm">
                   {t("overview.live.onAir")}
@@ -432,27 +444,37 @@ function MyLiveCard({
               ) : null}
             </div>
             {next && opponent ? (
-              <HoverPrefetchLink
-                href={presenter.bracketHref(next)}
-                className="mt-2 block transition-colors hover:text-[color:var(--aqt-teal)]"
-              >
-                <span className="flex items-center gap-2 text-heading font-semibold">
-                  {t("overview.live.vs")}
-                  <TeamName
-                    team={{ name: opponent.name, image_url: opponent.team?.image_url }}
-                    size="sm"
-                  />
-                </span>
-                <span className="mt-1 block text-caption text-[color:var(--aqt-fg-muted)]">
-                  {round(next)}
-                  {next.best_of ? `, Bo${next.best_of}` : ""}
-                </span>
-              </HoverPrefetchLink>
-            ) : (
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+                <HoverPrefetchLink
+                  href={presenter.bracketHref(next)}
+                  className="block min-w-0 transition-colors hover:text-[color:var(--aqt-teal)]"
+                >
+                  <span className="flex items-center gap-2 text-heading font-semibold">
+                    {t("overview.live.vs")}
+                    <TeamName
+                      team={{ name: opponent.name, image_url: opponent.team?.image_url }}
+                      size="sm"
+                    />
+                  </span>
+                  <span className="mt-1 block text-caption text-[color:var(--aqt-fg-muted)]">
+                    {round(next)}
+                    {next.best_of ? `, Bo${next.best_of}` : ""}
+                  </span>
+                </HoverPrefetchLink>
+                <Button asChild>
+                  <HoverPrefetchLink href={tournamentHref(tournament, `/pregame/${next.id}`)}>
+                    {tStep("match.room")}
+                  </HoverPrefetchLink>
+                </Button>
+              </div>
+            ) : step ? (
+              // The last result stands in the team's matches beside this: here only what comes next.
               <p className="mt-2 text-caption text-[color:var(--aqt-fg-muted)]">
-                {t("overview.live.waiting")}
+                {step.kind === "waitingOpponent"
+                  ? `${tStep("waitingOpponent")}, ${round(step.encounter)}`
+                  : tStep(step.kind === "team" ? "team.note" : "waitingRound.note")}
               </p>
-            )}
+            ) : null}
           </div>
           <div className="grid grid-cols-2 gap-x-6 gap-y-5">
             <ProfileStat

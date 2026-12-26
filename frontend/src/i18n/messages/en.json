@@ -730,6 +730,65 @@
       "register": "Register",
       "registerFor": "Register for {node}"
     },
+    "nextStep": {
+      "label": "Your next step",
+      "openEntry": "Open my registration",
+      "review": {
+        "title": "Your registration is under review",
+        "note": "The answer will arrive in your notifications."
+      },
+      "incomplete": {
+        "title": "Your registration is incomplete",
+        "note": "The organizer is missing some of your details."
+      },
+      "approved": {
+        "title": "Your registration is approved",
+        "checkInAt": "Check-in starts {time}.",
+        "checkInLater": "Check-in will start later."
+      },
+      "waitStart": "Waiting for the tournament to start.",
+      "checkIn": {
+        "title": "Confirm you are playing",
+        "titleUntil": "Confirm you are playing by {time}",
+        "note": "Teams are built from the players who checked in.",
+        "action": "Check in",
+        "cantCome": "I can't make it"
+      },
+      "cantCome": {
+        "title": "Can't make it?",
+        "description": "Your registration will be withdrawn and your place freed. Only the organizer can bring it back.",
+        "confirm": "Withdraw registration"
+      },
+      "checkInMissed": {
+        "title": "Check-in is closed",
+        "note": "You did not check in. If you are ready to play, message the organizer."
+      },
+      "waitingTeams": {
+        "title": "You are in",
+        "note": "Waiting for the teams to be formed."
+      },
+      "noTeam": {
+        "title": "The teams are formed, you are a reserve",
+        "note": "You may be called in as a substitute."
+      },
+      "team": {
+        "title": "You are on {team}",
+        "note": "Waiting for the first match.",
+        "action": "My team"
+      },
+      "match": {
+        "title": "{team} vs {opponent}",
+        "live": "Live",
+        "room": "Open the room"
+      },
+      "waitingOpponent": "Waiting for an opponent",
+      "waitingRound": {
+        "won": "Won {score} against {opponent}",
+        "lost": "Lost {score} to {opponent}",
+        "drawn": "Drew {score} with {opponent}",
+        "note": "Waiting for the next round."
+      }
+    },
     "myCard": {
       "title": "Your Registration",
       "queuePosition": "{position} / {total}",
@@ -3410,6 +3469,7 @@
       "played": "{played} of {total, plural, one {# match} other {# matches}} played"
     },
     "watchStream": "Watch the broadcast",
+    "watchLive": "Watch, {count} live",
     "overview": {
       "loading": "Loading the tournament overview",
       "registration": {
@@ -3514,10 +3574,9 @@
         "matchesPlayed": "Matches played",
         "mapsPlayed": "Maps played",
         "nextMatch": "Next match",
-        "noNext": "No match yet",
+        "noNext": "No next match",
         "onAir": "live",
         "vs": "vs",
-        "waiting": "Waiting for the next round's pairings.",
         "groupPlace": "Place in group",
         "noneYet": "The team has not played yet."
       },
@@ -3673,7 +3732,9 @@
       "stagesLabel": "Map pool by stage",
       "rounds": {
         "title": "By round",
-        "wholeStage": "Whole stage"
+        "wholeStage": "Whole stage",
+        "restOfStage": "Other rounds of this stage",
+        "rest": "Other rounds"
       },
       "col": {
         "map": "Map",
@@ -3784,7 +3845,12 @@
         "emptyDescription": "Hero bans in this tournament did not run on the site."
       }
     },
+    "matchCard": {
+      "liveStreams": "Live, {count} streaming",
+      "playing": "{map}, playing"
+    },
     "matchRow": {
+      "playing": "Live, map {n}: {map}",
       "openInBracket": "Open in bracket",
       "map": "Map {n}",
       "mapStats": "Map stats",
@@ -3811,6 +3877,7 @@
       "rosterColumn": "Roster",
       "sr": "SR",
       "record": "W–L",
+      "recordWithDraws": "W–D–L",
       "byGroup": "By group",
       "searchLabel": "Search team or player",
       "searchPlaceholder": "Team or player…",
@@ -4683,6 +4750,7 @@
     "colMapDiff": "Map Δ",
     "swissQualified": "Qualified",
     "swissEliminated": "Eliminated",
+    "byeRounds": "{count, plural, =1 {bye in round {rounds}} other {byes in rounds {rounds}}}",
     "priority": "Priority {n}",
     "buchholzMedianFull": "median / full",
     "progressiveScore": "Progress",
@@ -4708,6 +4776,7 @@
     "grandFinal": "Grand Final",
     "thirdPlace": "Third place",
     "grandFinalReset": "Grand Final Reset",
+    "bye": "{team} has a bye this round",
     "spoken": {
       "upperRound": "Upper bracket, round {n}",
       "upperSemifinal": "Upper bracket semifinal",
@@ -4948,6 +5017,7 @@
       "verdictWin": "Series won by {team}",
       "verdictDraw": "Series drawn",
       "verdictPending": "Series not decided",
+      "verdictLive": "Playing map {n}: {map}",
       "placementShort": "Placement",
       "pipsAria": "Map results: {summary}",
       "pipUnplayed": "not played",
@@ -6866,6 +6936,7 @@
       "colCloseness": "Close.",
       "colLogs": "Logs",
       "noMatches": "No matches for current filter",
+      "against": "vs {opponent}",
       "searchOpponentLabel": "Search opponent"
     },
     "tournaments": {
@@ -7463,6 +7534,7 @@
       "mine": "My matches",
       "nextMatch": "Next match",
       "noNext": "No matches scheduled",
+      "noOther": "No other matches scheduled",
       "allMine": "All my matches",
       "tbd": "Opponent to be decided",
       "tournamentsCount": "{count, plural, one {# tournament} other {# tournaments}}",

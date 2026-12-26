@@ -3,9 +3,9 @@
 import { TournamentParticipantsSkeleton } from "../_components/TournamentSkeletons";
 import { TournamentPageState } from "../_components/TournamentPageState";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
-import { FinishedParticipantsView } from "./_components/FinishedParticipantsView";
+import { RosterParticipantsView } from "./_components/RosterParticipantsView";
 import { TournamentParticipantsView } from "./_components/TournamentParticipantsView";
-import { overviewVariant } from "./tournamentOverview.model";
+import { showsRosters } from "./participants.model";
 
 /**
  * Resolves the shared tournament overview so the route file stays a one-line
@@ -13,8 +13,8 @@ import { overviewVariant } from "./tournamentOverview.model";
  * already primed by the layout, so this is a cache read in practice — the
  * guards below only fire if that layout contract ever changes.
  *
- * Until the tournament is over the participants ARE the registrations; once it
- * is, the page shows who went where in the draft and how it paid off.
+ * Until play starts the participants ARE the registrations; from then on the
+ * page shows who plays for which team (`showsRosters`).
  */
 export default function TournamentParticipantsPage({ slug }: Readonly<{ slug: string }>) {
   // Keyed by `slug`: shares TournamentClientLayout's overview cache entry.
@@ -28,8 +28,8 @@ export default function TournamentParticipantsPage({ slug }: Readonly<{ slug: st
     }
     return <TournamentParticipantsSkeleton />;
   }
-  if (overviewVariant(tournamentQuery.data) === "completed") {
-    return <FinishedParticipantsView tournament={tournamentQuery.data} />;
+  if (showsRosters(tournamentQuery.data)) {
+    return <RosterParticipantsView tournament={tournamentQuery.data} />;
   }
   return <TournamentParticipantsView tournament={tournamentQuery.data} />;
 }

@@ -6,6 +6,7 @@ import {
   encounterSeatScore,
   getSeriesSeconds,
   getSeriesVerdict,
+  liveMap,
   looseSlots,
   slotsTellSeries
 } from "@/lib/encounter/detail";
@@ -203,6 +204,28 @@ describe("buildSeriesSlots", () => {
       encounter({ status: "completed", current_map_index: 1, matches: [match(1, 2, 0)] })
     );
     expect(done.some((slot) => slot.isLive)).toBe(false);
+  });
+
+  it("takes the first chosen map without a result as the live one when no index is reported", () => {
+    const game = (position: number, state: string, name: string | null) =>
+      ({
+        id: position,
+        position,
+        map_id: name && position,
+        map: name && { id: position, name },
+        state,
+        teams: []
+      }) as unknown as Encounter["games"][number];
+    const liveIn = (is_live: boolean, ...games: Encounter["games"]) =>
+      liveMap(buildSeriesSlots(encounter({ status: "open", is_live, games })));
+    const won = game(1, "confirmed", "Busan");
+
+    expect(liveIn(true, won, game(2, "awaiting_result", "Dorado"), game(3, "awaiting_result", "Ilios"))).toEqual({
+      n: 2,
+      map: "Dorado"
+    });
+    expect(liveIn(true, won, game(2, "planned", null))).toBeNull();
+    expect(liveIn(false, won, game(2, "awaiting_result", "Dorado"))).toBeNull();
   });
 
   it("attaches the parsed log to the position it names, and scores from the game", () => {

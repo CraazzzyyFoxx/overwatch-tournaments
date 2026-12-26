@@ -1,3 +1,4 @@
+import type { Encounter } from "@/types/encounter.types";
 import type { StreamEntry, TournamentStreams } from "@/types/stream.types";
 
 /**
@@ -34,6 +35,29 @@ export function buildLiveTeamStreams(
   }
 
   return byTeam;
+}
+
+/** Team id → how many of its players' channels are on air. The feed names a channel once. */
+export function countLiveTeamChannels(
+  streams: TournamentStreams | undefined
+): ReadonlyMap<number, number> {
+  const byTeam = new Map<number, number>();
+  for (const entry of streams?.participants ?? []) {
+    const teamId = entry.player?.team?.id;
+    if (teamId != null) byTeam.set(teamId, (byTeam.get(teamId) ?? 0) + 1);
+  }
+  return byTeam;
+}
+
+/** The channels on air from every team of the match. */
+export function liveChannelsOf(
+  encounter: Pick<Encounter, "teams">,
+  channelsByTeam: ReadonlyMap<number, number>
+): number {
+  return encounter.teams.reduce(
+    (sum, seat) => sum + (seat.team_id == null ? 0 : (channelsByTeam.get(seat.team_id) ?? 0)),
+    0
+  );
 }
 
 /**

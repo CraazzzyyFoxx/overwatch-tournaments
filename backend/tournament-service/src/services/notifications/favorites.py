@@ -27,7 +27,8 @@ from shared.core.enums import EncounterStatus
 from shared.core.tournament_state import FINISHED_STATUSES
 from shared.repository import FavoriteEventRepository, StreamTargetRepository
 from shared.services.notifications import FAVORITE_PLAYERS_SHOWN, PersonalNotification, notify_users
-from src.services.notifications.match_clock import SOON, is_public_pairing, room_began_at
+from src.services.encounter.live import room_began_at
+from src.services.notifications.match_clock import SOON, is_public_pairing
 from src.services.prediction import predicted_team
 
 __all__ = ("KINDS", "announce", "record")

@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { getFormatter } from "@/lib/datetime/server";
 import { MessageSquare } from "lucide-react";
 
+import { tournamentStreamsQueryOptions } from "@/app/(site)/tournaments/[slug]/_queries/tournamentStreams";
 import { LinkTabs } from "@/components/kit/LinkTabs";
 import { MissingPage } from "@/components/site/MissingPage";
 import { HeroStamp, PageHero } from "@/components/site/PageHero";
@@ -17,6 +18,7 @@ import MatchLogIndicator from "@/components/match/MatchLogIndicator";
 import { EntityWorkspace } from "@/components/workspace/EntityWorkspace";
 import { SITE_NAME, SITE_URL } from "@/config/site";
 import { isNotFoundError } from "@/lib/api/error";
+import { getLiveStreams } from "@/lib/site/public-data";
 import { cn } from "@/lib/utils";
 import encounterService from "@/services/encounter.service";
 import ffaService from "@/services/ffa.service";
@@ -34,7 +36,9 @@ import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import EncounterHeader, { type EncounterHeaderFact } from "./components/EncounterHeader";
 import EncounterMapRow from "./components/EncounterMapRow";
 import LobbyMaps from "./components/LobbyMaps";
+import EncounterLiveStreams from "./components/EncounterLiveStreams";
 import EncounterWatch from "./components/EncounterWatch";
+import { showsLiveStreams } from "./components/encounter-streams";
 import EncounterRosterPanel from "@/components/match/EncounterRosterPanel";
 import EncounterSeriesStats from "./components/EncounterSeriesStats";
 import EncounterCaptainReports from "./components/EncounterCaptainReports";
@@ -147,7 +151,18 @@ const EncounterPage = async (props: {
   const pregame = prefetchPregame(queryClient, Number(params.id));
   const encounter = await loadEncounter(params.id);
   if (!encounter) return <MissingPage skeleton={<Loading />} />;
-  const [t, format, hasPregame] = await Promise.all([getTranslations(), getFormatter(), pregame]);
+  const [t, format, hasPregame] = await Promise.all([
+    getTranslations(),
+    getFormatter(),
+    pregame,
+    // Read here so the live list, which stands above the tab's content, does not push it down when it arrives.
+    !isLobby(encounter) && showsLiveStreams(encounter)
+      ? queryClient.prefetchQuery({
+          ...tournamentStreamsQueryOptions(encounter.tournament_id),
+          queryFn: () => getLiveStreams(encounter.tournament_id)
+        })
+      : null
+  ]);
 
   // A lobby is not a duel with more teams: it has no per-map scoreboard, no
   // rosters to compare side by side and no captain reports. Its whole result
@@ -296,6 +311,9 @@ const EncounterPage = async (props: {
             href: tabHref(tab)
           }))}
         />
+
+        {/* On every tab: a series with no map on record yet has no overview tab. */}
+        <EncounterLiveStreams encounter={encounter} />
 
         {active === "overview" ? (
           <>

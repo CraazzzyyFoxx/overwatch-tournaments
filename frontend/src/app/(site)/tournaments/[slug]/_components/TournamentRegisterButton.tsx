@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
 import { CheckCircle2, Clock, LogIn, UserPlus, XCircle } from "lucide-react";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 
@@ -12,18 +13,27 @@ import { cn } from "@/lib/utils";
 import { hasPlayStarted } from "@/lib/tournament/stages";
 import { displayStatus } from "@/lib/tournament/status";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
+import { useMinuteClock } from "@/hooks/useMinuteClock";
 import { useViewerRegistrationNode } from "@/hooks/useViewerRegistrationNode";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 import registrationService from "@/services/registration.service";
-import { isSignUpOpen, nodesOfKind, registrationIntake } from "@/lib/tournament/flow-nodes";
+import {
+  isCheckInOpen,
+  isSignUpOpen,
+  nodesOfKind,
+  registrationIntake
+} from "@/lib/tournament/flow-nodes";
 import { tournamentMyRegistrationQueryOptions } from "@/lib/tournament/registrations-query";
 import { tournamentHref } from "@/lib/tournament/url";
 import type { Tournament } from "@/types/tournament.types";
 
 import { useTranslations } from "next-intl";
+import { CheckInDialog, useCheckIn } from "@/components/registration/CheckInDialog";
 import RegistrationWizard from "@/components/registration/RegistrationWizard";
 import TeamRegistrationEntry from "@/components/registration/TeamRegistrationEntry";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+
+import { isTournamentOverviewPath } from "./tournament-section-nav";
 
 type Props = {
   tournament: Tournament;
@@ -53,6 +63,9 @@ export default function TournamentRegisterButton({
       ? viewerNode
       : (nodesOfKind(tournament, "registration").find((node) => node.id === cardNodeId) ?? null);
   const registrationNodeId = registrationNode?.id ?? null;
+  const pathname = usePathname() ?? "";
+  const now = useMinuteClock() ?? undefined;
+  const checkIn = useCheckIn(tournament, registrationNode);
 
   const formQuery = useQuery({
     queryKey: tournamentQueryKeys.registrationForm(workspaceId, tournamentId),
@@ -88,6 +101,35 @@ export default function TournamentRegisterButton({
     authStatus !== "idle" &&
     authStatus !== "loading" &&
     !(isAuthenticated && myRegQuery.isLoading);
+
+  // "Approved" would tell a player who still has to check in that they are done, and a later day checks in while an
+  // earlier one is played. Overview and Participants show a card with the button itself, so the slot leaves it to them.
+  if (
+    myReg?.status === "approved" &&
+    myReg.checked_in !== true &&
+    isCheckInOpen(registrationNode, now)
+  ) {
+    if (
+      isTournamentOverviewPath(pathname) ||
+      /^\/tournaments\/[^/]+\/participants\/?$/.test(pathname)
+    ) {
+      return null;
+    }
+    return (
+      <>
+        <Button
+          type="button"
+          variant="positive"
+          size={small ? "sm" : "default"}
+          onClick={() => checkIn.setOpen(true)}
+        >
+          <CheckCircle2 aria-hidden />
+          {t("registration.nextStep.checkIn.action")}
+        </Button>
+        <CheckInDialog checkIn={checkIn} />
+      </>
+    );
+  }
 
   // The viewer's own registration, for as long as it is news: through check-in
   // and the forming of the teams, open window or not. Once the matches are on,

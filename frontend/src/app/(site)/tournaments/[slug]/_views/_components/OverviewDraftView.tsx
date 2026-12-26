@@ -8,6 +8,7 @@ import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import PlayerName, { PersonLabel } from "@/components/PlayerName";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { ProfileStat } from "@/components/profile/atoms";
+import { TournamentNextStep } from "@/components/registration/NextStepCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -70,12 +71,14 @@ export function OverviewDraftView({
   if (!draft)
     return (
       <div className="grid min-w-0 gap-4">
+        <TournamentNextStep tournament={tournament} />
         {prizesCard}
         {reference}
       </div>
     );
   return (
     <DraftBody
+      tournament={tournament}
       slug={slug}
       draft={draft}
       viewerId={viewerId}
@@ -88,6 +91,7 @@ export function OverviewDraftView({
 }
 
 function DraftBody({
+  tournament,
   slug,
   draft,
   viewerId,
@@ -96,6 +100,7 @@ function DraftBody({
   reference,
   prizesCard
 }: Readonly<{
+  tournament: Tournament;
   slug: string;
   draft: TournamentDraft;
   viewerId: number | null;
@@ -127,6 +132,11 @@ function DraftBody({
 
   return (
     <div className="grid min-w-0 gap-4">
+      {/* "Waiting for the teams" is what `MyDraftCard` tells whoever is on the board, pick by pick. */}
+      <TournamentNextStep
+        tournament={tournament}
+        shows={(kind) => !viewerId || kind !== "waitingTeams"}
+      />
       {viewerId ? (
         <MyDraftCard
           viewerId={viewerId}

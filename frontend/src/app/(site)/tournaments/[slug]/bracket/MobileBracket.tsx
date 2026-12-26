@@ -20,6 +20,7 @@ import { swissPools } from "@/lib/bracket/swiss";
 import { duelSeats } from "@/lib/encounter/seats";
 import { isEncounterCompleted } from "@/lib/encounter/status";
 import { streamEntryKey } from "@/lib/social/stream-platform";
+import type { ByesByRound } from "@/lib/tournament/byes";
 import { airStateOf, type OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import type { Encounter } from "@/types/encounter.types";
@@ -31,6 +32,8 @@ import { MatchCard } from "../_components/MatchCard";
 type MobileBracketProps = {
   encounters: Encounter[];
   type: StageType;
+  /** Who sits each Swiss round out. */
+  byes?: ByesByRound;
   /** Round of the deep-linked `?match=`, so that round opens first. */
   highlightMatchId?: number | null;
   onEdit?: (encounter: Encounter) => void;
@@ -56,6 +59,7 @@ type MobileBracketProps = {
 export function MobileBracket({
   encounters,
   type,
+  byes,
   highlightMatchId = null,
   onEdit,
   onReport,
@@ -221,6 +225,11 @@ export function MobileBracket({
             })}
           </ul>
         </section>
+      ))}
+      {byes?.get(current.round)?.map((team, index) => (
+        <p key={index} data-bye className="text-caption text-[color:var(--aqt-fg-dim)]">
+          {t("bracket.bye", { team })}
+        </p>
       ))}
     </div>
   );

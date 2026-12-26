@@ -19,11 +19,15 @@ import { MapCard } from "../_components/MapCard";
 import { SectionToolbar } from "../_components/SectionToolbar";
 import { TournamentPageState } from "../_components/TournamentPageState";
 import { TournamentMapsSkeleton } from "../_components/TournamentSkeletons";
-import { useTournamentMapPool, type MapPoolScopeView } from "../_hooks/useTournamentMapPool";
+import {
+  useTournamentMapPool,
+  type MapPoolRest,
+  type MapPoolScopeView
+} from "../_hooks/useTournamentMapPool";
 import { CardColumns } from "./_components/OverviewCards";
 import { balanceColumns } from "./tournamentInsights.model";
 
-/** What was played where: `<stageId>:<round | all>:<map position, 0 = any>` → map id → times. */
+/** What was played from which pool: `<pool key>:<map position, 0 = any>` → map id → times. */
 type PlayedIndex = Map<string, Map<number, number>>;
 
 /**
@@ -42,18 +46,21 @@ export default function TournamentMapsPage({ tournament }: Readonly<{ tournament
   }
   if (mapPool.isPending) return <TournamentMapsSkeleton />;
 
-  // Each played map counts for its round and for its stage, at its own position and at "any" (a pool-mode round).
+  // Each played map counts for the pool its match played from: its own round's, else the stage's. At its own position
+  // and at "any" (a pool-mode round). The third-place match shares the final's round, never its pool.
+  const ownPools = new Set(
+    mapPool.stages.flatMap((stage) => stage.rounds.map((round) => round.key))
+  );
   const played: PlayedIndex = new Map();
   for (const encounter of (encountersQuery.data?.results ?? []).filter(isEncounterCompleted)) {
+    const own = `${encounter.is_third_place ? "third" : "round"}:${encounter.stage_id}:${encounter.round}`;
+    const scope = ownPools.has(own) ? own : `stage:${encounter.stage_id}`;
     for (const match of encounter.matches ?? []) {
-      for (const round of [String(encounter.round), "all"]) {
-        const positions = match.map_index ? [0, match.map_index] : [0];
-        for (const position of positions) {
-          const key = `${encounter.stage_id}:${round}:${position}`;
-          const counts = played.get(key) ?? new Map<number, number>();
-          counts.set(match.map_id, (counts.get(match.map_id) ?? 0) + 1);
-          played.set(key, counts);
-        }
+      for (const position of match.map_index ? [0, match.map_index] : [0]) {
+        const key = `${scope}:${position}`;
+        const counts = played.get(key) ?? new Map<number, number>();
+        counts.set(match.map_id, (counts.get(match.map_id) ?? 0) + 1);
+        played.set(key, counts);
       }
     }
   }
@@ -129,8 +136,15 @@ export default function TournamentMapsPage({ tournament }: Readonly<{ tournament
           const { left, right, tail } = open
             ? { left: [], right: [], tail: null }
             : balanceColumns(stage.rounds, (round) => (round.slots?.length ?? 1) + 0.6);
+          const nameOf = (round: MapPoolScopeView) =>
+            round.round ??
+            t(
+              stage.rounds.length > 1
+                ? "tournamentDetail.mapPool.rounds.restOfStage"
+                : "tournamentDetail.mapPool.rounds.wholeStage"
+            );
           const card = (round: MapPoolScopeView) => (
-            <RoundCard key={round.key} round={round} played={played} />
+            <RoundCard key={round.key} round={round} name={nameOf(round)} played={played} />
           );
           return (
             <section key={stage.stageId} aria-label={stage.stageName} className="grid gap-3">
@@ -142,13 +156,22 @@ export default function TournamentMapsPage({ tournament }: Readonly<{ tournament
               ) : (
                 <>
                   <CardColumns even main={left.map(card)} side={right.map(card)} />
-                  {tail ? <RoundCard round={tail} played={played} wide /> : null}
+                  {tail ? (
+                    <RoundCard round={tail} name={nameOf(tail)} played={played} wide />
+                  ) : null}
                 </>
               )}
             </section>
           );
         })
       )}
+      {mapPool.rest && selected === null ? (
+        <RoundCard
+          round={mapPool.rest}
+          name={t("tournamentDetail.mapPool.rounds.rest")}
+          wide
+        />
+      ) : null}
     </section>
   );
 }
@@ -166,17 +189,18 @@ function ModeIcon({ mode }: Readonly<{ mode: CatalogEntityRead | null }>) {
   );
 }
 
-/** A round: one row per map of the series, its mode named beside the number, the candidates three abreast. */
+/**
+ * A round: one row per map of the series, its mode named beside the number, the candidates three abreast. Without
+ * `played` (the pool of the other rounds, spread over the tournament) it says nothing about counts.
+ */
 function RoundCard({
   round,
+  name,
   played,
   wide = false
-}: Readonly<{ round: MapPoolScopeView; played: PlayedIndex; wide?: boolean }>) {
+}: Readonly<{ round: MapPoolRest; name: string; played?: PlayedIndex; wide?: boolean }>) {
   const t = useTranslations();
   const tp = useTranslations("tournamentDetail");
-  // `round:<stageId>:<round>` or `stage:<stageId>` (a config for the whole stage).
-  const [, stageId, roundNumber] = round.key.split(":");
-  const scope = `${stageId}:${roundNumber ?? "all"}`;
   const slots = round.slots ?? [
     { position: 0, maps: round.pool.byGamemode.flatMap((group) => group.maps) }
   ];
@@ -184,7 +208,7 @@ function RoundCard({
   return (
     <TournamentTeamCardFrame
       data-map-pool-round={round.key}
-      name={round.round ?? t("tournamentDetail.mapPool.rounds.wholeStage")}
+      name={name}
       metricValue={round.slots ? `Bo${round.slots.length}` : undefined}
     >
       {/* Full width (the round left over under the columns), the series' maps sit side by side. */}
@@ -196,7 +220,7 @@ function RoundCard({
       >
         {slots.map((slot) => {
           const mode = singleMode(slot.maps);
-          const counts = played.get(`${scope}:${slot.position}`);
+          const counts = played?.get(`${round.key}:${slot.position}`);
           const times = (map: CatalogEntityRead) => (counts ? (counts.get(map.id) ?? 0) : null);
           // Once maps are played, the order is the news: the most played first, the ones nobody took last.
           const maps = counts

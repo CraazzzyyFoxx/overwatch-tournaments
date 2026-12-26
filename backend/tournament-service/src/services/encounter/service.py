@@ -6,7 +6,7 @@ import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased, with_expression
+from sqlalchemy.orm import aliased, joinedload, with_expression
 from sqlalchemy.orm.strategy_options import _AbstractLoad
 
 from shared import models
@@ -24,6 +24,7 @@ from shared.services.tournament.visibility import visible_tournament_ids_subquer
 from src import schemas
 from src.core.query_page import execute_page_with_total
 from src.core.workspace import workspace_filter
+from src.services.encounter.live import live_condition, room_began_at
 from src.services.tournament import service as tournament_service
 
 
@@ -294,51 +295,11 @@ def _apply_encounter_filters(
     return query
 
 
-def _live_condition(now: datetime) -> sa.ColumnElement[bool]:
-    """A series in play: started and not ended, a game position reported, or a pending match past its slot.
-
-    Every branch is NULL-free, so ``NOT`` of it (``_upcoming_condition``) never drops a row. A decided series is
-    never live, whatever its hand-set clock says. :func:`encounter_is_live` is this for one loaded row.
-    """
-    return sa.and_(
-        models.Encounter.status != enums.EncounterStatus.COMPLETED,
-        sa.or_(
-            sa.and_(
-                models.Encounter.started_at.isnot(None),
-                models.Encounter.ended_at.is_(None),
-            ),
-            sa.and_(
-                models.Encounter.status == enums.EncounterStatus.PENDING,
-                models.Encounter.current_game_position.isnot(None),
-            ),
-            sa.and_(
-                models.Encounter.status == enums.EncounterStatus.PENDING,
-                models.Encounter.scheduled_at.isnot(None),
-                models.Encounter.scheduled_at <= now,
-                models.Encounter.ended_at.is_(None),
-            ),
-        ),
-    )
-
-
-def encounter_is_live(encounter: models.Encounter, now: datetime) -> bool:
-    """:func:`_live_condition` for one loaded row -- the two must agree."""
-    if encounter.status == enums.EncounterStatus.COMPLETED:
-        return False
-    if encounter.started_at is not None and encounter.ended_at is None:
-        return True
-    if encounter.status != enums.EncounterStatus.PENDING:
-        return False
-    if encounter.current_game_position is not None:
-        return True
-    return encounter.scheduled_at is not None and encounter.scheduled_at <= now and encounter.ended_at is None
-
-
 def _upcoming_condition(now: datetime) -> sa.ColumnElement[bool]:
     """Not decided and not in play: every open or pending series, scheduled or not."""
     return sa.and_(
         models.Encounter.status.in_([enums.EncounterStatus.OPEN, enums.EncounterStatus.PENDING]),
-        sa.not_(_live_condition(now)),
+        sa.not_(live_condition(now)),
     )
 
 
@@ -379,7 +340,7 @@ def _board_flags(
         sa.select(
             encounter.id,
             encounter.status,
-            _live_condition(now).label("live"),
+            live_condition(now).label("live"),
             _upcoming_condition(now).label("upcoming"),
             completed.label("completed"),
             observations.c.has_logs.is_(True).label("has_logs"),
@@ -536,6 +497,35 @@ class EncounterService:
             page=params.page,
             only_count=params.only_count,
         )
+
+    async def room_began_by_encounter(
+        self, session: AsyncSession, encounter_ids: typing.Sequence[int]
+    ) -> dict[int, datetime | None]:
+        """:func:`room_began_at` of each encounter, in one statement."""
+        if not encounter_ids:
+            return {}
+        rows = await session.execute(
+            sa.select(models.Encounter.id, room_began_at()).where(models.Encounter.id.in_(encounter_ids))
+        )
+        return dict(rows.all())
+
+    async def games_by_encounter(
+        self, session: AsyncSession, encounter_ids: typing.Sequence[int]
+    ) -> dict[int, list[models.EncounterGame]]:
+        """The not cancelled games of each encounter in order, with their map and mode, in one statement."""
+        if not encounter_ids:
+            return {}
+        game = models.EncounterGame
+        rows = await session.scalars(
+            sa.select(game)
+            .where(game.encounter_id.in_(encounter_ids), game.state != enums.EncounterGameState.CANCELLED)
+            .options(joinedload(game.map), joinedload(game.mode))
+            .order_by(game.encounter_id, game.position, game.id)
+        )
+        games: dict[int, list[models.EncounterGame]] = {}
+        for row in rows:
+            games.setdefault(row.encounter_id, []).append(row)
+        return games
 
     async def played_at_by_encounter(
         self, session: AsyncSession, encounter_ids: typing.Sequence[int]

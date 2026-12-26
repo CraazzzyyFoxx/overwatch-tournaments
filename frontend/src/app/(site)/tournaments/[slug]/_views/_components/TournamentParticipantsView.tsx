@@ -1,22 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { usePathname, useSearchParams } from "next/navigation";
 import { EyeOff, LayoutGrid, Table2 } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle
-} from "@craazzzyyfoxx/admin-kit/ui/alert-dialog";
-import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
@@ -29,8 +18,6 @@ import {
   SelectTrigger,
   SelectValue
 } from "@craazzzyyfoxx/admin-kit/ui/select";
-import { getApiErrorMessage } from "@/lib/api/error";
-import { formatAdmissionRefusal } from "@/lib/registration/admission";
 import { localizedStatusMeta } from "@/lib/registration/balancer-statuses";
 import { isCheckInOpen, registrationIntake, registrationNodeConfig } from "@/lib/tournament/flow-nodes";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -44,10 +31,11 @@ import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useViewerRegistrationNode } from "@/hooks/useViewerRegistrationNode";
 import registrationService from "@/services/registration.service";
-import CheckInSubscriptionProof from "@/components/registration/CheckInSubscriptionProof";
+import { CheckInDialog, useCheckIn } from "@/components/registration/CheckInDialog";
 import MyTeamSection from "@/components/registration/MyTeamSection";
 import MyInviteOffers from "@/components/registration/MyInviteOffers";
 import RegistrationTeamsList from "@/components/registration/RegistrationTeamsList";
+import { useWithdraw, WithdrawDialog } from "@/components/registration/WithdrawDialog";
 import type { Tournament } from "@/types/tournament.types";
 import type { RegistrationStatus } from "@/types/registration.types";
 
@@ -92,14 +80,11 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
   const t = useTranslations();
   const tStatus = useTranslations("registrationOrganizer");
   const { user, status: authStatus } = useAuthProfile();
-  const queryClient = useQueryClient();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const searchParamsString = searchParams.toString();
   const resultsHeadingRef = useRef<HTMLDivElement>(null);
   const previousResultsSignatureRef = useRef<string | null>(null);
-  const [isWithdrawDialogOpen, setIsWithdrawDialogOpen] = useState(false);
-  const [isCheckInDialogOpen, setIsCheckInDialogOpen] = useState(false);
   const [expandedIds, setExpandedIds] = useState<Set<number>>(new Set());
 
   // Stable identity: the row list is memoized, and a fresh callback per render
@@ -119,7 +104,6 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
   const isAuthenticated = authStatus === "authenticated" && user !== null;
 
   const registrationNode = useViewerRegistrationNode(tournament);
-  const registrationNodeId = registrationNode?.id ?? null;
   const requireSubscription = registrationNodeConfig(registrationNode).require_subscription;
 
   const myRegQuery = useQuery({
@@ -134,42 +118,9 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
     queryFn: () => registrationService.getForm(tournament.id)
   });
 
-  const withdrawMutation = useMutation({
-    mutationFn: () => registrationService.withdrawMyRegistration(tournament.id, registrationNodeId!),
-    onSuccess: async () => {
-      setIsWithdrawDialogOpen(false);
-      await Promise.all([
-        queryClient.invalidateQueries({
-          queryKey: tournamentQueryKeys.registration(tournament.workspace_id, tournament.id)
-        }),
-        queryClient.invalidateQueries({
-          queryKey: tournamentQueryKeys.registrationsList(tournament.workspace_id, tournament.id)
-        }),
-        queryClient.invalidateQueries({
-          queryKey: tournamentQueryKeys.registrationForm(tournament.workspace_id, tournament.id)
-        })
-      ]);
-    }
-  });
-
-  const checkInMutation = useMutation({
-    mutationFn: () => registrationService.checkInMyRegistration(tournament.id, registrationNodeId!),
-    onSuccess: (updated) => {
-      setIsCheckInDialogOpen(false);
-      // The response IS the updated registration: write it into the cache
-      // instead of refetching. The list refetch is fire-and-forget — our own
-      // commit just invalidated the gateway entry, so awaiting it kept the
-      // button spinning through the post-invalidation rebuild (and the WS
-      // structure_changed event refreshes the list anyway).
-      queryClient.setQueryData(
-        tournamentQueryKeys.registration(tournament.workspace_id, tournament.id, registrationNodeId ?? 0),
-        updated
-      );
-      void queryClient.invalidateQueries({
-        queryKey: tournamentQueryKeys.registrationsList(tournament.workspace_id, tournament.id)
-      });
-    }
-  });
+  const withdraw = useWithdraw(tournament, registrationNode);
+  const checkIn = useCheckIn(tournament, registrationNode);
+  const openCheckIn = checkIn.setOpen;
 
   const registrationList = listQuery.data ?? null;
   // Empty by construction when the organizer hid the list: the server ships no
@@ -192,14 +143,12 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
 
   // The check-in window is open and this player still has to confirm: open the
   // dialog for them rather than trusting they will find the button. `claimCheckInPrompt`
-  // makes it once per tournament per browser.
-  /* eslint-disable react-hooks/set-state-in-effect -- The claim is a localStorage write (an external system), so it cannot run during render, and the dialog opens only for the render that won it. */
+  // makes it once per tournament per browser: a localStorage write, so it cannot run during render.
   useEffect(() => {
     if (!canCheckIn) return;
     if (!claimCheckInPrompt(window.localStorage, tournament.id)) return;
-    setIsCheckInDialogOpen(true);
-  }, [canCheckIn, tournament.id]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+    openCheckIn(true);
+  }, [canCheckIn, openCheckIn, tournament.id]);
 
   const divisionGrid = useDivisionGrid(tournament.discipline);
   // The owner game's metadata: its identity provider names the roster's identity columns, its
@@ -562,10 +511,10 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
         <MyRegistrationCard
           registration={myRegistration}
           canCheckIn={canCheckIn}
-          onCheckIn={() => setIsCheckInDialogOpen(true)}
-          onWithdraw={() => setIsWithdrawDialogOpen(true)}
-          isCheckingIn={checkInMutation.isPending}
-          isWithdrawing={withdrawMutation.isPending}
+          onCheckIn={() => checkIn.setOpen(true)}
+          onWithdraw={() => withdraw.setOpen(true)}
+          isCheckingIn={checkIn.mutation.isPending}
+          isWithdrawing={withdraw.mutation.isPending}
           tournament={tournament}
           form={form}
           columns={builtColumns}
@@ -587,67 +536,8 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
         </>
       )}
 
-      <AlertDialog
-        open={isCheckInDialogOpen}
-        onOpenChange={(open) => {
-          setIsCheckInDialogOpen(open);
-          // A stale refusal from the previous attempt must not greet the next one:
-          // the whole point of the phrase field is that the answer changes.
-          if (!open) checkInMutation.reset();
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("common.confirmCheckIn")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("common.checkInDesc")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {/* The subscription requirement is enforced by THIS action, so the last
-              manual proof it accepts — the phrase from a subscriber-only post —
-              belongs here and nowhere else. */}
-          <CheckInSubscriptionProof
-            tournamentId={tournament.id}
-            requirement={form?.subscription_requirement_json}
-            registrationNodeId={registrationNodeId}
-            active={isCheckInDialogOpen && requireSubscription}
-          />
-          {checkInMutation.isError && (
-            <p role="alert" className="text-sm text-[color:var(--aqt-rose)]">
-              {formatAdmissionRefusal(t, checkInMutation.error) ??
-                getApiErrorMessage(checkInMutation.error, t("common.checkInFailed"))}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={checkInMutation.isPending}>
-              {t("common.cancel")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              onClick={(event) => {
-                event.preventDefault();
-                checkInMutation.mutate();
-              }}
-              disabled={checkInMutation.isPending}
-              variant="positive"
-            >
-              {checkInMutation.isPending ? t("common.checkingIn") : t("common.checkIn")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <ConfirmDialog
-        open={isWithdrawDialogOpen}
-        onOpenChange={setIsWithdrawDialogOpen}
-        intent={{
-          title: t("common.withdrawReg"),
-          description: t("common.withdrawDesc"),
-          confirmLabel: withdrawMutation.isPending
-            ? t("common.withdrawing")
-            : t("common.confirmWithdraw"),
-          tone: "danger"
-        }}
-        pending={withdrawMutation.isPending}
-        onConfirm={() => withdrawMutation.mutate()}
-      />
+      <CheckInDialog checkIn={checkIn} />
+      <WithdrawDialog withdraw={withdraw} />
 
       {!listHidden && view === "table" && (
         <p aria-atomic="true" aria-live="polite" className="sr-only">

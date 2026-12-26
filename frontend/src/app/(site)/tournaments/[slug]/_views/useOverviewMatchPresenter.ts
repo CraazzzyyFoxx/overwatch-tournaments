@@ -5,8 +5,9 @@ import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { useFormatter } from "@/lib/datetime/client";
 import { UNKNOWN_ROUND_SHAPE, type BracketRoundShape } from "@/lib/bracket/round-name";
 import type { Encounter } from "@/types/encounter.types";
-import type { StreamEntry } from "@/types/stream.types";
 import type { StageSummary } from "@/types/tournament.types";
+
+import { liveChannelsOf } from "../bracket/bracketLiveStreams";
 
 /**
  * How one encounter reads on the overview — the stamp, the round name, the card
@@ -21,6 +22,7 @@ export type OverviewMatchPresenter = {
   clock: (value: Date | string | null) => string | null;
   encounterRound: (encounter: Encounter) => string;
   eyebrowOf: (encounter: Encounter) => string;
+  /** Channels on air from both teams. */
   streamsCountOf: (encounter: Encounter) => number;
   bracketHref: (encounter: Encounter) => string;
 };
@@ -30,13 +32,13 @@ export function useOverviewMatchPresenter({
   stage,
   stageId,
   roundShapeByStage,
-  liveTeamStreams
+  liveTeamChannels
 }: Readonly<{
   slug: string;
   stage: StageSummary | null;
   stageId: number | null;
   roundShapeByStage: Record<number, BracketRoundShape>;
-  liveTeamStreams: ReadonlyMap<number, StreamEntry>;
+  liveTeamChannels: ReadonlyMap<number, number>;
 }>): OverviewMatchPresenter {
   const format = useFormatter();
   const t = useTranslations("bracket");
@@ -73,9 +75,7 @@ export function useOverviewMatchPresenter({
       .join(" · ");
   };
 
-  const streamsCountOf = (encounter: Encounter) =>
-    encounter.teams.filter((seat) => seat.team_id != null && liveTeamStreams.has(seat.team_id))
-      .length;
+  const streamsCountOf = (encounter: Encounter) => liveChannelsOf(encounter, liveTeamChannels);
 
   const bracketHref = (encounter: Encounter) =>
     `/tournaments/${slug}/bracket?stage=${encounter.stage_id ?? stageId ?? ""}&match=${encounter.id}`;

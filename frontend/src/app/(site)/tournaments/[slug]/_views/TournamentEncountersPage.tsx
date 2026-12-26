@@ -15,8 +15,10 @@ import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { bracketRoundShape } from "@/lib/bracket/view";
 import { useFormatter } from "@/lib/datetime/client";
 import { getPublicPageQueryPresentation } from "@/lib/public-page-query-presentation";
+import { byesByRound } from "@/lib/tournament/byes";
 import { tournamentEncountersQueryOptions } from "@/lib/tournament/encounters-query";
 import { groupDisplayName, groupHue } from "@/lib/tournament/group";
+import { tournamentStandingsQueryOptions } from "@/lib/tournament/standings-query";
 import { areStreamsVisible, displayStatus } from "@/lib/tournament/status";
 import { cn } from "@/lib/utils";
 import type { Encounter } from "@/types/encounter.types";
@@ -41,7 +43,7 @@ import {
   type MatchBlock,
   type MatchesView
 } from "./tournamentMatches.model";
-import { buildLiveTeamStreams } from "../bracket/bracketLiveStreams";
+import { countLiveTeamChannels, liveChannelsOf } from "../bracket/bracketLiveStreams";
 import { CardColumns } from "./_components/OverviewCards";
 import { balanceColumns } from "./tournamentInsights.model";
 import { useTournamentRoster, useViewerUserId } from "./useTournamentRoster";
@@ -78,6 +80,11 @@ export default function TournamentEncountersPage({
   const streamsQuery = useTournamentStreamsQuery(
     areStreamsVisible(displayStatus(tournament)) ? tournament.id : undefined
   );
+  // Only for who sat a Swiss round out: the matches do not wait for it.
+  const standingsQuery = useQuery({
+    ...tournamentStandingsQueryOptions(tournament),
+    enabled: tournament.stages.some((stage) => stage.stage_type === "swiss")
+  });
   const ffa = useFfaStageLobbies(tournament);
   const roster = useTournamentRoster(tournament);
   const viewerId = useViewerUserId((id) => roster.byUser.has(id));
@@ -149,7 +156,7 @@ export default function TournamentEncountersPage({
 
   const countLabel = (count: number) => t("tournamentDetail.matches.matchCount", { count });
   const groupWord = t("common.group");
-  const liveTeamStreams = buildLiveTeamStreams(streamsQuery.data);
+  const liveTeamChannels = countLiveTeamChannels(streamsQuery.data);
 
   const timeTrailing = (encounter: Encounter) => {
     const stage = tournament.stages.find((item) => item.id === encounter.stage_id);
@@ -177,6 +184,9 @@ export default function TournamentEncountersPage({
     return <TournamentMatchesSkeleton />;
   }
 
+  // Narrowed to a team or a map, the list is that team's matches: somebody else's bye is not one of them.
+  const swissStandings =
+    teamFilter === null && mapFilter === null ? (standingsQuery.data ?? []) : [];
   const stageGroups =
     view === "round"
       ? collectStages(rows, tournament).map((stage) => {
@@ -191,6 +201,7 @@ export default function TournamentEncountersPage({
             key: stageKey(stage.id),
             name: stage.name,
             grouped: !elimination,
+            byes: byesByRound(swissStandings.filter((row) => row.stage_id === stage.id)),
             blocks: elimination
               ? [...blocks].sort((a, b) => {
                   const ra = a.rows[0]?.encounter.round ?? 0;
@@ -216,7 +227,7 @@ export default function TournamentEncountersPage({
       : null;
   const groups =
     view === "time"
-      ? [{ key: "time", name: "", grouped: false, blocks: timeSections?.days ?? [] }]
+      ? [{ key: "time", name: "", grouped: false, byes: undefined, blocks: timeSections?.days ?? [] }]
       : stageGroups;
 
   const query = searchParams?.toString() ?? "";
@@ -301,11 +312,7 @@ export default function TournamentEncountersPage({
                         encounter={encounter}
                         eyebrow={timeTrailing(encounter)}
                         href={bracketHref(encounter) ?? `/encounters/${encounter.id}`}
-                        streamsCount={
-                          encounter.teams.filter(
-                            (seat) => seat.team_id != null && liveTeamStreams.has(seat.team_id)
-                          ).length
-                        }
+                        streamsCount={liveChannelsOf(encounter, liveTeamChannels)}
                       />
                     ))}
                   </div>
@@ -322,6 +329,7 @@ export default function TournamentEncountersPage({
                           <GroupRoundCard
                             key={block.key}
                             block={block}
+                            byes={group.byes?.get(block.rows[0].encounter.round)}
                             groupWord={groupWord}
                             match={match}
                           />
@@ -367,16 +375,20 @@ export default function TournamentEncountersPage({
 /**
  * A group stage's round as one card: its groups side by side under their own labels, so a row needs no group chip and
  * both columns end on the card's edge. A stage without groups splits the round's matches in halves instead.
+ * The teams that sit the round out close the card.
  */
 function GroupRoundCard({
   block,
+  byes,
   groupWord,
   match
 }: Readonly<{
   block: MatchBlock;
+  byes?: string[];
   groupWord: string;
   match: (row: MatchListRow, withGroup: boolean) => React.ReactNode;
 }>) {
+  const t = useTranslations("bracket");
   const byGroup = new Map<string, MatchListRow[]>();
   for (const row of block.rows) {
     byGroup.set(row.group ?? "", [...(byGroup.get(row.group ?? "") ?? []), row]);
@@ -413,6 +425,15 @@ function GroupRoundCard({
           </div>
         ))}
       </div>
+      {byes?.map((team, index) => (
+        <p
+          key={index}
+          data-bye
+          className="border-t border-[color:var(--aqt-border)] px-3.5 py-2.5 text-caption text-[color:var(--aqt-fg-dim)]"
+        >
+          {t("bye", { team })}
+        </p>
+      ))}
     </TournamentTeamCardFrame>
   );
 }

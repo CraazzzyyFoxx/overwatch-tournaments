@@ -28,6 +28,7 @@ import { kindOf } from "@/lib/flow/kinds";
 import { draftFormationNode } from "@/lib/tournament/flow-nodes";
 import { formatDateRange } from "@/lib/datetime";
 import { prizeAmount } from "@/lib/tournament/prizes";
+import { onAirCount, watchLabel } from "@/lib/tournament/watch";
 import { useFormatter } from "@/lib/datetime/client";
 import { OnAirContext, useTournamentCast } from "@/hooks/cast/useTournamentCast";
 import { useInvalidation } from "@/hooks/useInvalidation";
@@ -192,15 +193,15 @@ export default function TournamentClientLayout({
 
   // While the tournament is played, the overview's main action is the
   // broadcast. The hero only: every other section has the Stream tab under it.
-  const watchButton =
-    isOverviewSection && statusVariant === "live" && (streams?.official?.length ?? 0) > 0 ? (
-      <Button asChild>
-        <HoverPrefetchLink href={`${overviewHref}/stream`}>
-          <Radio aria-hidden />
-          {t("tournamentDetail.watchStream")}
-        </HoverPrefetchLink>
-      </Button>
-    ) : null;
+  const watch = isOverviewSection && statusVariant === "live" ? watchLabel(streams, t) : null;
+  const watchButton = watch ? (
+    <Button asChild>
+      <HoverPrefetchLink href={`${overviewHref}/stream`}>
+        <Radio aria-hidden />
+        {watch}
+      </HoverPrefetchLink>
+    </Button>
+  ) : null;
   // A hidden tournament, or any tournament of a hidden community, has no public feed to subscribe to.
   const calendarButton =
     !isEnded && !tournament.is_hidden && community?.is_hidden === false ? (
@@ -326,6 +327,7 @@ export default function TournamentClientLayout({
         stages={stages}
         hasTeams={teamsCount > 0}
         hasStreams={hasStreamSection(streams, vods)}
+        liveStreams={onAirCount(streams)}
         hasRules={Boolean(tournament.rules?.trim())}
         hasMapPool={hasMapPool}
         hasLeaderboard={(tournament.flow_nodes ?? []).some((n) => kindOf(n) === "leaderboard")}

@@ -22,6 +22,8 @@ from sqlalchemy import event as sa_event
 from shared.core import enums
 from shared.models.achievements import AchievementRule, EvaluationRun
 from shared.models.catalog.role import CatalogRole, RoleDimension
+from shared.models.encounter import EncounterTeam
+from shared.models.encounter.readiness import EncounterReadiness
 from shared.models.identity.social import SocialAccount
 from shared.models.identity.user import User
 from shared.models.registration.registration import Registration, RegistrationForm, RegistrationRole
@@ -275,6 +277,28 @@ def test_a_live_swiss_counts_its_undrawn_rounds(db_session) -> None:
     (card,) = dashboard.tournaments
     assert card.play is not None
     assert (card.play.encounters_completed, card.play.encounters_total) == (0, 25 + 2 + 1)
+
+
+def test_a_begun_room_counts_as_a_live_encounter_and_a_decided_one_never_does(db_session) -> None:
+    async def seed(session: Any, workspace_id: int, now: datetime) -> dict[str, Any]:
+        rule_id = await seed_scoring_rule(session, workspace_id)
+        tournament = await _tournament(session, workspace_id, TS.LIVE)
+        begun = await _duel(session, tournament, rule_id, completed=False)
+        await _duel(session, tournament, rule_id, completed=False)
+        # Its hand-set clock was never stopped.
+        await _duel(session, tournament, rule_id, started_at=now)
+        seats = await session.scalars(sa.select(EncounterTeam.id).where(EncounterTeam.encounter_id == begun.id))
+        session.add_all(
+            EncounterReadiness(encounter_id=begun.id, encounter_team_id=seat, created_at=now) for seat in seats
+        )
+        await session.flush()
+        return {}
+
+    dashboard, _ids, _now = _run(db_session, seed)
+
+    (card,) = dashboard.tournaments
+    assert card.play is not None
+    assert card.play.encounters_live == 1
 
 
 def test_a_done_wrap_up_drops_the_card(db_session) -> None:

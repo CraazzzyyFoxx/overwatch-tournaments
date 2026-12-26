@@ -52,6 +52,9 @@ export type MapPoolScopeView = {
   slots: MapPoolSlotView[] | null;
 };
 
+/** The tournament-wide config beside narrower ones: what every round without its own pool plays from. */
+export type MapPoolRest = Pick<MapPoolScopeView, "key" | "pool" | "slots">;
+
 /** A stage's own pool: the union of its rounds, and those rounds in play order. */
 export type MapPoolStageView = {
   stageId: number;
@@ -69,6 +72,11 @@ export type TournamentMapPool = {
    * everything and `pool` is already the whole story.
    */
   stages: MapPoolStageView[];
+  /**
+   * `null` while `stages` is empty (then `pool` is it), when no tournament-wide config names a map, or when every
+   * stage has a pool of its own for its other rounds.
+   */
+  rest: MapPoolRest | null;
   isPending: boolean;
   isError: boolean;
   isFetching: boolean;
@@ -166,6 +174,21 @@ export function useTournamentMapPool(tournamentId: number, discipline: string): 
       [...ids].map((id) => mapsById.get(id)).filter((map): map is CatalogEntityRead => map !== undefined);
 
     const pool = groupByGamemode(resolve(collectPoolIds(configs)));
+    const slotsOf = (config: PickBanConfig): MapPoolSlotView[] | null =>
+      config.slots.length === 0
+        ? null
+        : [...config.slots]
+            .sort((left, right) => left.position - right.position)
+            .map((slot) => ({
+              position: slot.position,
+              maps: resolve(
+                new Set(
+                  slot.reserve_item_id == null
+                    ? slot.candidates
+                    : [...slot.candidates, slot.reserve_item_id]
+                )
+              )
+            }));
 
     const stagesById = new Map((stagesQuery.data ?? []).map((stage) => [stage.id, stage] as const));
     const scopes: MapPoolScopeView[] = configs
@@ -174,18 +197,6 @@ export function useTournamentMapPool(tournamentId: number, discipline: string): 
         const stageId = config.stage_id as number;
         const stage = stagesById.get(stageId);
         const stageName = stage?.name ?? `#${stageId}`;
-        const slots = [...config.slots]
-          .sort((left, right) => left.position - right.position)
-          .map((slot) => ({
-            position: slot.position,
-            maps: resolve(
-              new Set(
-                slot.reserve_item_id == null
-                  ? slot.candidates
-                  : [...slot.candidates, slot.reserve_item_id]
-              )
-            )
-          }));
         // No encounters are read here, so the stage's shape is unknown: a round
         // keeps its plain depth rather than being guessed into a final.
         const round =
@@ -204,11 +215,13 @@ export function useTournamentMapPool(tournamentId: number, discipline: string): 
           round,
           title: round == null ? stageName : `${stageName} · ${round}`,
           pool: groupByGamemode(resolve(collectPoolIds([config]))),
-          slots: slots.length > 0 ? slots : null,
+          slots: slotsOf(config),
           // The third-place match reads right after the round it shares.
           order: (stage?.order ?? stageId) * 1000 + roundOrder(config.round) + (config.third_place ? 0.5 : 0)
         };
       })
+      // Rules that name no maps leave their matches to the wider pool.
+      .filter((scope) => scope.pool.total > 0)
       .sort((left, right) => left.order - right.order);
 
     // Consecutive runs are one stage, since the sort put them in play order.
@@ -233,7 +246,16 @@ export function useTournamentMapPool(tournamentId: number, discipline: string): 
       stage.pool = groupByGamemode(resolve(ids));
     }
 
-    return { pool, stages };
+    const base = configs.find((config) => config.stage_id == null);
+    const basePool = base && groupByGamemode(resolve(collectPoolIds([base])));
+    const stageWide = new Set(scopes.filter((scope) => scope.round === null).map((scope) => scope.stageId));
+    const isPlayed = stagesQuery.data?.some((stage) => !stageWide.has(stage.id)) ?? true;
+    const rest: MapPoolRest | null =
+      base && basePool && basePool.total > 0 && stages.length > 0 && isPlayed
+        ? { key: "tournament", pool: basePool, slots: slotsOf(base) }
+        : null;
+
+    return { pool, stages, rest };
   }, [configsQuery.data, mapsQuery.data, stagesQuery.data, roundLabel, tBracket]);
 
   return {

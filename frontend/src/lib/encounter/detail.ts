@@ -5,8 +5,9 @@ import type {
   MatchParticipant
 } from "@/types/encounter.types";
 import { acceptedScore, seriesMatchesByPosition } from "@/components/pick-ban/pick-ban-model";
+import { mapWithModeName } from "@/lib/catalog/mode";
 import { duelSeats, duelWinner, seatsBySlot, type Duel, type DuelSlot } from "@/lib/encounter/seats";
-import { getEncounterWinner, isEncounterCompleted } from "@/lib/encounter/status";
+import { getEncounterWinner, isEncounterCompleted, isEncounterLive } from "@/lib/encounter/status";
 
 /**
  * Derivations for the encounter (series) detail page.
@@ -70,7 +71,7 @@ export interface SeriesSlot {
   /** The parsed log's score, in the encounter's seat order. */
   parsedScore: Duel<number> | null;
   winner: DuelSlot | null;
-  /** The map the encounter says is being played right now. */
+  /** The map being played right now. */
   isLive: boolean;
 }
 
@@ -83,10 +84,19 @@ export function buildSeriesSlots(encounter: Encounter): SeriesSlot[] {
     ...games.map((game) => game.position),
     ...matches.map((match) => match.map_index ?? 0)
   );
-  const live = isEncounterCompleted(encounter) ? null : encounter.current_map_index;
   const positions = Array.from({ length: slotCount }, (_, index) => index + 1);
 
   const gameAt = (position: number) => games.find((game) => game.position === position) ?? null;
+  // A pre-game room never reports the index: its series is on the first chosen map without an accepted result.
+  const live = isEncounterCompleted(encounter)
+    ? null
+    : (encounter.current_map_index ??
+      (isEncounterLive(encounter)
+        ? positions.findIndex((position) => {
+            const game = gameAt(position);
+            return game?.map_id != null && game.state !== "confirmed";
+          })
+        : null));
   const byPosition = seriesMatchesByPosition(
     matches,
     positions.map((position) => gameAt(position)?.map_id ?? null)
@@ -107,6 +117,13 @@ export function buildSeriesSlots(encounter: Encounter): SeriesSlot[] {
       isLive: live != null && live === index
     };
   });
+}
+
+/** The number and the name of the map being played; `null` while it is not chosen. */
+export function liveMap(slots: readonly SeriesSlot[]): { n: number; map: string } | null {
+  const slot = slots.find(({ isLive }) => isLive);
+  const map = mapWithModeName(slot?.game?.map ?? slot?.match?.map, slot?.game?.mode ?? slot?.match?.mode);
+  return slot?.index == null || map == null ? null : { n: slot.index, map };
 }
 
 /** Played: a parsed log or an accepted result. */
