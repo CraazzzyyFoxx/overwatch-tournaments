@@ -44,7 +44,7 @@ export IMAGE_TAG="${TAG}"
 # and stop. The running stack, the checkout and nginx.conf stay as they are; the
 # compose file is read from the tag itself, so a service the release adds gets
 # fetched too. The later real deploy of the same tag finds every image on disk
-# and is down to migrations plus `prod-up`.
+# and is down to migrations plus the rollout.
 if [ "${PULL_ONLY:-false}" = "true" ]; then
     PREFETCH_FILE="$(mktemp -p "$REPO_DIR" .prefetch.XXXXXX.yml)"
     trap 'rm -f "$PREFETCH_FILE"; docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
@@ -65,7 +65,7 @@ git checkout --detach "refs/tags/${TAG}"
 # pulled, and a GHCR failure still stops the deploy at `up`.
 docker compose -f "${COMPOSE_FILE}" pull --quiet --policy missing
 
-# `make prod-up` recreates nginx whenever nginx.conf changed (the Makefile stamps
+# The rollout recreates nginx whenever nginx.conf changed (the Makefile stamps
 # its hash on the service), and a broken file would then take the whole site
 # down. Test the checked-out file in a throwaway container of the same image
 # first; `set -e` stops the deploy here, before migrations, with the old stack
@@ -110,7 +110,7 @@ docker compose -f "${COMPOSE_FILE}" exec -T rabbitmq sh -c '
     rabbitmqctl list_queues -q name durable | awk "\$2 == \"false\" && \$1 ~ /^rpc\\./ {print \$1}" |
         while read -r q; do rabbitmqctl -q delete_queue "$q" >/dev/null; done' </dev/null
 
-make prod-up PROD_SIZE="${PROD_SIZE}"
+make prod-rollout PROD_SIZE="${PROD_SIZE}" </dev/null
 
 docker compose -f "${COMPOSE_FILE}" ps --format '{{.Service}}|{{.State}}|{{.Health}}' | sort
 

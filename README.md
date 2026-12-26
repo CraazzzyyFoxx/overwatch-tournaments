@@ -240,6 +240,7 @@ Gateway configuration is documented in `backend/env/gateway.env.example` and [`g
 | `make monitoring-up` | Start the separate monitoring stack                         |
 | `make backup-run`    | Create and verify a database backup                         |
 | `make prod-up`       | Start production (`PROD_SIZE=small\|medium\|large`)         |
+| `make prod-rollout`  | Move running production to this checkout without an outage  |
 
 Run `make help` for the complete command list. Component-specific log and restart targets are defined in the root [`Makefile`](./Makefile).
 

@@ -453,10 +453,25 @@ git tag -a v1.2.0 -m "…" && git push origin v1.2.0
 images on GitHub-hosted runners and pushes them to GHCR (one runner per image,
 registry-backed build cache), opens one ssh session to the production host that pulls the
 tag, runs `alembic upgrade head` from the *new* image while the *old* containers still
-serve, recreates the stack (`make prod-up`), and finally publishes the GitHub Release —
-notes rendered from the Conventional Commit subjects since the previous tag by
-[`ops/release/changelog.sh`](../ops/release/changelog.sh). The Release is written last on
-purpose: it means "this is what production is running", not "somebody clicked publish".
+serve, replaces the running copies service by service (`make prod-rollout`), and finally
+publishes the GitHub Release — notes rendered from the Conventional Commit subjects since
+the previous tag by [`ops/release/changelog.sh`](../ops/release/changelog.sh). The Release is
+written last on purpose: it means "this is what production is running", not "somebody clicked
+publish".
+
+**The API stays up during a release** ([`ops/deploy/rollout.sh`](../ops/deploy/rollout.sh)). New copies
+start beside the old ones and take over once they are ready: a worker when its consumers run
+(`GET /health`), the gateway when `/ready` answers, the frontend when its healthcheck passes. RabbitMQ
+moves the workers' share by itself; for the gateway and the frontend nginx is told which copies serve
+(`nginx/live/`). The old copies then finish what they started and stop. WebSockets reconnect to the new
+gateway. If a copy never gets ready, the release stops there with the old copies serving: fix and deploy
+again, or deploy the previous tag; services already on that tag are skipped. discord-worker,
+stats-worker and analytics-worker run in one copy each and restart in place.
+
+Old and new code therefore work side by side for a few minutes, so migrations, RPC payloads and events
+must be additive. A release that cannot be needs a maintenance window: set `DEPLOY_FREEZE=true`, push the
+tag, then on the host `make maint-on`, check the tag out, `make prod-migrate`, `make prod-up`,
+`make maint-off`.
 
 The `stats01` maintenance cutover is an exception: this ordinary rolling sequence is insufficient.
 All writers must be drained for reviewed preparation, upgrade and immutable initial receipt capture;

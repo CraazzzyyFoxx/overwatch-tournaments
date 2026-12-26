@@ -98,6 +98,11 @@ incident came from exactly that. Ship it in two deploys:
    drop then needs a fresh migration. Safer, as `legacy01` does: without the flag, raise when the
    storage still holds rows (nothing dropped, nothing stamped) and drop when it is empty.
 
+**The same holds for messages.** A release runs old and new copies side by side for a few minutes
+([`ops/deploy/rollout.sh`](./ops/deploy/rollout.sh)): the old gateway calls new workers, an old worker
+reads an event a new one wrote. Add an RPC field, a subject or an event in one release; rename or drop the
+old form in the next.
+
 ## Generated artifacts
 
 Three files are committed but derived, and CI fails if they drift:

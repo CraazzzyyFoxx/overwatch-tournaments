@@ -1,5 +1,5 @@
 .PHONY: help dev-build dev-up dev-up-full dev-down dev-restart dev-logs dev-ps dev-health dev-rebuild \
-	prod-build prod-pull prod-migrate prod-pgbouncer-reconnect prod-discord-emoji prod-up prod-down prod-logs prod-scale prod-small prod-medium prod-large migrate discord-emoji test clean \
+	prod-build prod-pull prod-migrate prod-pgbouncer-reconnect prod-discord-emoji prod-rollout prod-up prod-down prod-logs prod-scale prod-small prod-medium prod-large migrate discord-emoji test clean \
 	maint-on maint-eta maint-off jwt-public-key prod-jwt-public-key \
 	build up down restart logs ps health build-prod up-prod down-prod logs-prod \
 	app-logs identity-logs stats-logs frontend-logs discord-logs balancer-logs stream-logs \
@@ -77,6 +77,7 @@ help:
 	@echo "  make prod-migrate   - alembic upgrade head from the pulled image, then prod-pgbouncer-reconnect"
 	@echo "  make prod-pgbouncer-reconnect - RECONNECT the bundled pgBouncer (re-prepares statements after a column retype)"
 	@echo "  make prod-discord-emoji - Upload the bot's missing Discord emoji (one-shot)"
+	@echo "  make prod-rollout   - Move the running production stack to this checkout without an outage"
 	@echo "  make prod-up        - Start production stack (PROD_SIZE=small|medium|large)"
 	@echo "  make prod-down      - Stop production stack"
 	@echo "  make prod-logs      - Follow production logs"
@@ -166,6 +167,13 @@ prod-pull:
 prod-up:
 	@test -n "$(PROD_SCALE)" || (echo "unknown PROD_SIZE=$(PROD_SIZE) (want small|medium|large)"; exit 1)
 	$(PROD_COMPOSE) up -d --remove-orphans --wait $(foreach s,$(PROD_SCALE),--scale $(s))
+
+# What a release runs: replaces the running copies one service at a time, then `prod-up` starts or recreates
+# whatever is left. A release that is not additive (old code cannot live with the new schema or messages) needs the
+# maintenance page and a plain `prod-up` instead.
+prod-rollout:
+	ops/deploy/rollout.sh $(PROD_SCALE)
+	@$(MAKE) --no-print-directory prod-up
 
 prod-down:
 	$(PROD_COMPOSE) down --remove-orphans
