@@ -8,6 +8,10 @@ on:
   # develop itself.
   schedule:
     - cron: "0 1 * * *"
+  # Bring-up only.
+  push:
+    branches:
+      - ci/e2e-nightly
   workflow_dispatch:
     inputs:
       ref:
@@ -49,7 +53,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || 'develop' }}
+          ref: ${{ github.event_name == 'push' && github.sha || inputs.ref || 'develop' }}
           persist-credentials: false
 
       # Nine images plus BuildKit's copy of their layers do not fit the ~14 GB
@@ -127,6 +131,8 @@ jobs:
       # `make` hands E2E_ARGS to the shell, so quotes in the input work. A filter
       # may match nothing in one of the suites.
       - name: Run the suite
+        # Shorter than the job's limit, which would also cut off the report and the logs.
+        timeout-minutes: 60
         env:
           ARGS: ${{ matrix.projects }} ${{ inputs.args && format('{0} --pass-with-no-tests', inputs.args) || '' }}
         run: make e2e E2E_ARGS="$ARGS"
@@ -139,9 +145,9 @@ jobs:
             echo "### ${{ matrix.suite }}: failed tests"
             if [ -f "$results" ]; then
               jq -r '
-                [.. | objects | select(has("specs")) | .specs[] | select(.ok | not)]
-                | if length == 0 then "No test failed; see the job log." else
-                    .[] | "- `\(.file):\(.line)` [\(.tests[0].projectName)] \(.title)" end
+                [.. | objects | select(has("specs")) | .specs[] | . as $spec | .tests[] | select(.status == "unexpected")
+                  | "- `\($spec.file):\($spec.line)` [\(.projectName)] \($spec.title)"]
+                | if length == 0 then "No test failed; see the job log." else .[] end
               ' "$results"
             else
               echo "The suite did not start; see the job log."

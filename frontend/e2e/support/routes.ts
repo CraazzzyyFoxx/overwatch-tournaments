@@ -46,11 +46,9 @@ export type PageRoute = {
   notFoundFor?: ViewerKind[];
   /** A picture for OBS: it draws nothing while no broadcast is on, so only a crash or a 404 is wrong. */
   blank?: boolean;
-  /** A known product defect: the page is not checked for these viewers until it is fixed. */
-  defect?: { viewers: ViewerKind[]; what: string };
+  /** A known product defect: the page hydrates different HTML than the server sent (React #418) for these viewers. */
+  hydrationDefectFor?: ViewerKind[];
 };
-
-export const MAPS_HYDRATION = "the Maps tab of a tournament without a map pool hydrates different HTML than the server sent (React #418)";
 
 /** An id no table reaches (int4 max). */
 export const MISSING_ID = 2_147_483_647;
@@ -144,7 +142,8 @@ export const ROUTES: PageRoute[] = [
     site(
       `tournaments/[slug]/${tab}`,
       (d) => `/tournaments/${d.tournaments.live.slug}/${tab}`,
-      tab === "maps" ? { defect: { viewers: ["admin", "user", "anon"], what: MAPS_HYDRATION } } : {}
+      // Without a map pool.
+      tab === "maps" ? { hydrationDefectFor: ["admin", "user", "anon"] } : {}
     )
   ),
   site(
@@ -153,9 +152,7 @@ export const ROUTES: PageRoute[] = [
   ),
   site("users", () => "/users"),
   site("users/[slug]", (d) => `/users/${d.player.slug}`),
-  site("users/compare", () => "/users/compare", {
-    defect: { viewers: ["admin", "user"], what: "Compare hydrates different text than the server sent for a signed-in viewer (React #418)" },
-  }),
+  site("users/compare", () => "/users/compare", { hydrationDefectFor: ["admin", "user"] }),
   site("users/heroes-compare", () => "/users/heroes-compare"),
   site("workspace/[slug]", (d) => `/workspace/${d.workspace.slug}`),
 

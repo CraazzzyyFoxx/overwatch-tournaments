@@ -6,7 +6,6 @@ import { AUTH_DIR, BASE_URL } from "../support/env";
 import { expect, openPage, test as base } from "../support/fixtures";
 import { completeStages, createStage, formTeams, startStage, listEncounters, openRegistration, seedTeams, setResult } from "../support/flows";
 import {
-  MAPS_HYDRATION,
   ROUTES,
   TOURNAMENT_CASES,
   TOURNAMENT_TABS,
@@ -225,6 +224,8 @@ async function useWorkspace(page: Page, workspaceId: number) {
 const REFUSED = /Failed to load resource: the server responded with a status of 40[134]/;
 /** The teams page calls notFound() after its loading shell was streamed; Next reports that boundary as React #419. */
 const STREAMED_NOT_FOUND = /Minified React error #419/;
+/** Tolerated only on the pages `hydrationDefectFor` names. */
+const HYDRATION_MISMATCH = /Minified React error #418/;
 
 async function visit(page: Page, route: PageRoute, smoke: SmokeData, viewer: ViewerKind, errors: string[]) {
   const url = route.url(smoke);
@@ -241,6 +242,9 @@ async function visit(page: Page, route: PageRoute, smoke: SmokeData, viewer: Vie
     return;
   }
   await expectContent(page, url);
+  if (route.hydrationDefectFor?.includes(viewer)) {
+    errors.splice(0, errors.length, ...errors.filter((error) => !HYDRATION_MISMATCH.test(error)));
+  }
 }
 
 test("route inventory covers every page.tsx", () => {
@@ -255,22 +259,17 @@ test("route inventory covers every page.tsx", () => {
 
 for (const route of ROUTES) {
   test.describe(route.file, () => {
-    const defect = (viewer: ViewerKind) => test.fixme(!!route.defect?.viewers.includes(viewer), route.defect?.what);
-
     test("platform admin", async ({ page, smoke, pageErrors }) => {
-      defect("admin");
       await useWorkspace(page, smoke.workspace.id);
       await visit(page, route, smoke, "admin", pageErrors);
     });
 
     test("signed-in user without a role", async ({ pageAs, smoke, viewer, pageErrors }) => {
-      defect("user");
       await visit(await pageAs(viewer), route, smoke, "user", pageErrors);
     });
 
     if (route.access === "public") {
       test("anonymous", async ({ page, smoke, pageErrors }) => {
-        defect("anon");
         await page.context().clearCookies();
         await visit(page, route, smoke, "anon", pageErrors);
       });
@@ -297,7 +296,6 @@ for (const status of TOURNAMENT_CASES) {
   test.describe(`public tournament tabs: ${status}`, () => {
     for (const tab of TOURNAMENT_TABS) {
       test(`/${tab || "overview"} anonymous`, async ({ page, smoke, pageErrors }) => {
-        test.fixme(tab === "maps" && status !== "hidden", MAPS_HYDRATION);
         await page.context().clearCookies();
         const slug = smoke.tournaments[status].slug;
         const url = `/tournaments/${slug}${tab ? `/${tab}` : ""}`;
@@ -311,6 +309,9 @@ for (const status of TOURNAMENT_CASES) {
         }
         await expect(page, `${url}: stays on the tournament`).toHaveURL(new RegExp(`/tournaments/${slug}`));
         await expectContent(page, url);
+        if (tab === "maps") {
+          pageErrors.splice(0, pageErrors.length, ...pageErrors.filter((error) => !HYDRATION_MISMATCH.test(error)));
+        }
       });
     }
   });
