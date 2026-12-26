@@ -30,11 +30,6 @@ STAMP=$(date -u +%Y%m%d-%H%M%S)
 DAY=$(date -u +%Y-%m-%d)
 mkdir -p "$TMP"
 
-# One run at a time, and none during a release's migration (ops/deploy/remote-deploy.sh takes the same lock): pg_dump
-# holds a lock on every table until it ends, an ALTER TABLE queues behind it, and every read queues behind the ALTER.
-exec 9>/run/lock/owt-db.lock
-flock -w 1800 9
-
 # textfile for monitoring/prometheus/rules/backup.yml (node-exporter already scrapes this dir)
 PROM_FILE="$TEXTFILE_DIR/$METRIC.prom"
 prev_metric() {
@@ -74,15 +69,24 @@ cleanup() {
 	rm -rf "${TMP:?}"/*
 	return $rc
 }
+
+# One run at a time, and none during a release's migration (ops/deploy/remote-deploy.sh takes the same lock): pg_dump
+# holds a lock on every table until it ends, an ALTER TABLE queues behind it, and every read queues behind the ALTER.
+exec 9>/run/lock/owt-db.lock
+flock -w 1800 9 || { echo "=== $(date -u +%FT%TZ) gave up waiting for $PREFIX: the lock is held" >&2; write_metrics; exit 1; }
 trap cleanup EXIT
+rm -rf "${TMP:?}"/* # a run killed half-way leaves a truncated dump, and everything here gets uploaded
 
 # The image the database runs, by id: a tag can move or be pruned by ops/cleanup, and Docker Hub is unreachable.
 PG_IMAGE=$(docker inspect -f '{{.Image}}' "$CONTAINER")
 
 echo "=== $(date -u +%FT%TZ) backup start ($PREFIX/$HOSTTAG)"
 docker exec "$CONTAINER" pg_dumpall -U "$PGSUPER" --globals-only | gzip -6 > "$TMP/globals-$STAMP.sql.gz"
-for db in $(docker exec "$CONTAINER" psql -U "$PGSUPER" -d postgres -Atc \
-    "select datname from pg_database where not datistemplate and datallowconn and datname <> 'postgres' order by 1"); do
+# Its own assignment: inside `for` a failed psql would mean no databases, nothing dumped and a run reported as good.
+DATABASES=$(docker exec "$CONTAINER" psql -U "$PGSUPER" -d postgres -Atc \
+    "select datname from pg_database where not datistemplate and datallowconn and datname <> 'postgres' order by 1")
+[ -n "$DATABASES" ] || { echo "no databases to dump" >&2; exit 1; }
+for db in $DATABASES; do
   # --statistics: pg_restore refreshes the materialized views before anything is analyzed, and without planner
   # statistics stats.mv_entity_global_stats takes minutes instead of seconds.
   docker exec "$CONTAINER" pg_dump -U "$PGSUPER" -Fc -Z6 --statistics "${SKIP[@]}" -d "$db" > "$TMP/$db-$STAMP.dump"

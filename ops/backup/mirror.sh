@@ -32,5 +32,5 @@ find "$MIRROR_DIR/pg" -type f -mtime +90 -delete
 # Straight into this host's Prometheus; BackupMirrorMissing (monitoring/prometheus/rules/backup.yml) watches its age.
 printf '# TYPE %s gauge\n%s %s\n' owt_backup_mirror_last_success_timestamp_seconds \
 	owt_backup_mirror_last_success_timestamp_seconds "$(date +%s)" |
-	docker exec -i owt-monitoring-prometheus-1 promtool push metrics http://127.0.0.1:9090/api/v1/write
+	docker exec -i owt-monitoring-prometheus-1 promtool push metrics http://127.0.0.1:9090
 echo "=== $(date -u +%FT%TZ) mirror ok, $(du -sh "$MIRROR_DIR" | cut -f1)"

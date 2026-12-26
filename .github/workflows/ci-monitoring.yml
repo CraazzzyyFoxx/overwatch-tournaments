@@ -9,6 +9,7 @@ on:
     paths:
       - "monitoring/**"
       - "docker-compose.monitoring.yml"
+      - "docker-compose.production.yml"
       - ".github/workflows/ci-monitoring.yml"
   pull_request:
     types:
@@ -17,6 +18,7 @@ on:
     paths:
       - "monitoring/**"
       - "docker-compose.monitoring.yml"
+      - "docker-compose.production.yml"
       - ".github/workflows/ci-monitoring.yml"
 
 permissions:
