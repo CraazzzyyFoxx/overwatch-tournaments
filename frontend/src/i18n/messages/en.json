@@ -615,6 +615,10 @@
       "explainer": "You play as usual. You have also said the organizers can call you in if somebody drops or you cannot make the start.",
       "lateNotice": "Registration is closed — your sign-up will be marked as a late one. It changes nothing else about it."
     },
+    "previous": {
+      "notice": "Answers are taken from your entry to {tournament}, {date}. Check them and submit.",
+      "startOver": "Start over"
+    },
     "wizard": {
       "title": "Register",
       "titleFor": "Register for {name}",

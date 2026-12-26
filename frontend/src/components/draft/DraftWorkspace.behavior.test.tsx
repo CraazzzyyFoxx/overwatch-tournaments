@@ -198,10 +198,14 @@ function render(seat: DraftGating, snapshot: DraftBoard = board()) {
     )
   );
   const html = document.body.innerHTML.replaceAll("&quot;", '"');
+  title = document.title;
   act(() => root.unmount());
   container.remove();
   return html;
 }
+
+/** The tab's title while the last rendered room stood. */
+let title = "";
 
 describe("DraftWorkspace seats", () => {
   test("a spectator reads the clock, and gets no organizer strip", () => {
@@ -220,6 +224,16 @@ describe("DraftWorkspace seats", () => {
     expect(html).toContain('shell.seat.captain:{"team":"Team 10"}');
     expect(html).toContain("shell.strip.myTurn");
     expect(html).not.toContain("shell.admin.label");
+  });
+
+  test("the tab's title names the turn only while it is the captain's own", () => {
+    document.title = "Draft";
+    render(gating({ isCaptain: true, myTeamId: 11 }));
+    expect(title).toBe("Draft");
+
+    render(captainOnClock);
+    expect(title).toBe("● yourTurn");
+    expect(document.title).toBe("Draft");
   });
 
   test("a captain waiting for their turn sees how far away it is", () => {

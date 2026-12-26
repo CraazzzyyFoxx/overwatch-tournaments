@@ -2,7 +2,7 @@ A live draft builds teams by letting captains take turns picking players from a 
 
 ## Before you start
 
-A draft is only available when the tournament's team formation is set to **Draft**: in the **General** card of the stage the formation feeds (**Admin → Tournaments → Bracket → Stages**, row **Teams formed by**), or on the formation box in **Bracket → Flow**. The **Teams → Draft** tab then appears, and everything happens there. The pick order below — snake, linear or custom — is set in the same place, under **Draft format**, and every draft of the tournament starts with it. The format is locked while a draft holds the roster, and the method is locked once team formation has started. Roster size and the number of rounds come from the tournament's roster shape — see [Balancer and teams](/docs/organizers/team-formation). The player pool is the balancer's pool, so it is easier to fix ranks and roles there beforehand.
+A draft is only available when the tournament's team formation is set to **Draft**: in the **General** card of the stage the formation feeds (**Control panel → Tournaments → Bracket → Stages**, row **Teams formed by**), or on the formation box in **Bracket → Flow**. The **Teams → Draft** tab then appears, and everything happens there. The pick order below — snake, linear or custom — is set in the same place, under **Draft format**, and every draft of the tournament starts with it. The format is locked while a draft holds the roster, and the method is locked once team formation has started. Roster size and the number of rounds come from the tournament's roster shape — see [Balancer and teams](/docs/organizers/team-formation). The player pool is the balancer's pool, so it is easier to fix ranks and roles there beforehand.
 
 ## Setup, step by step
 
@@ -10,8 +10,8 @@ The setup wizard has six steps, and you cannot move on while the current one has
 
 | Step | What you do |
 | --- | --- |
-| **Parameters** | Roster size, number of teams, timing and the rules used throughout. |
-| **Pool** | Check capacity, role coverage and data quality. |
+| **Parameters** | Roster size, timing and the rules used throughout. |
+| **Pool** | Set the number of teams; check capacity, role coverage and data quality. |
 | **Captains** | Choose exactly as many captains as there are teams, and name their teams. |
 | **Order** | Calculate or arrange the captain order and preview every round. |
 | **Review** | Run server validation and clear every blocker. |
@@ -20,7 +20,6 @@ The setup wizard has six steps, and you cannot move on while the current one has
 ### Parameters
 
 - **Final roster size** is shown for reference only; it comes from the tournament settings. Below it you see how many picks each team gets — the captain already occupies one seat.
-- **Number of teams** — from 2 to 32. You will select the same number of captains on the next step.
 - **Time per pick** — 30, 45, 60 or 90 seconds, or your own value between 10 and 600 seconds.
 - **Overtime** — 0, 15, 30 or 60 seconds, or your own value up to 300. When the main clock runs out, the captain on the clock gets this grace period, and only then does the server autopick. **Off** means an immediate autopick.
 - **Advanced settings** holds **Allow admin override**: an organizer can correct a pick in an exceptional situation, and every correction is recorded.
@@ -35,13 +34,15 @@ The setup wizard has six steps, and you cannot move on while the current one has
 
 With **Custom**, each round can use **Linear (1 → N)**, **Reverse (N → 1)**, **Weakest captain first**, **Strongest captain first**, **Lowest team average first** or **Highest team average first**. The last two are computed from the rosters as they stand, so that round's order is only known when the round begins.
 
-When teams in such a round tie on average, the weaker captain picks first under the lowest-average rule and the stronger one under the highest-average rule. When the captains' ranks tie too, the seed decides — the order from the **Order** step: 1 → N by default, and the **Equal average and captain rank: reverse seed (N → 1)** switch flips it.
+When teams in such a round tie on average, the weaker captain picks first under the lowest-average rule and the stronger one under the highest-average rule. When the captains' ranks tie too, the seed decides — the order from the **Order** step: 1 → N by default. The **Equal average: reverse the tie-break** switch reverses both the captain rank and the seed.
 
 Captains of equal rank keep their seed order under **Weakest captain first**, and **Strongest captain first** is its exact mirror, ties included: whoever picked last among equal captains in a weakest-first round picks first among them in a strongest-first one.
 
 ### Pool and captains
 
-The **Pool** step shows how many players are ready to be drafted, how the declared roles are covered, who has no rank or no linked account, and who is excluded. Blockers are spelled out: there are fewer eligible players than roster slots; a number of pool players have no rank; there are not enough eligible tank, damage or support players. Ranks are added in the balancer.
+The **Pool** step sets the **Number of teams** — from 2 to 32. You will select the same number of captains on the next step.
+
+It also shows how many players are ready to be drafted, how the declared roles are covered, who has no rank or no linked account, and who is excluded. Blockers are spelled out: there are fewer eligible players than roster slots; a number of pool players have no rank; there are not enough eligible tank, damage or support players. Ranks are added in the balancer.
 
 On **Captains** you select exactly as many players as there are teams. There is a search by BattleTag or name and the sort options **Rank: high to low**, **Rank: low to high** and **Name (A–Z)**. Each team can be given a name right away; the field is optional.
 
@@ -97,7 +98,7 @@ While the draft runs, **Teams → Draft** becomes a control room. It shows the s
 The actions:
 
 - **Pause** and **Resume** control the flow. Both, plus adding seconds to the clock, the autopick and rolling the last pick back, are also in the **Organizer** strip inside the draft room, where you can see the board. The strip also opens the **Journal**: every pick, pause, extension, rollback and override with its time and author.
-- **Overriding a pick** happens in the draft room: select a player for the team on the clock, give a reason and press **Override**. The reason is mandatory and goes into the journal.
+- **Overriding a pick** happens in the draft room: select a player for the team on the clock, give a reason and press **Pick … for the captain**. The reason is mandatory and goes into the journal.
 - **Run autopick** — the server picks the highest-ranked safe option for the current captain and closes the pick at once. The captain cannot undo it.
 - **Roll back last pick** — the picked player returns to the pool, the pick is handed back to that team's captain, and the draft stays paused until you resume it manually.
 - **Cancel draft** — available in **Ready**, **Live** and **Paused**.

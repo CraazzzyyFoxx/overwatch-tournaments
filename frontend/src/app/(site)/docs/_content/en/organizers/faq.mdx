@@ -1,22 +1,18 @@
 Short answers to the things that most often break or look wrong. Each answer says what happened and where to go next.
 
-<Callout>
-Admin section and button names are given in English, exactly as they appear on screen. The public site is translated.
-</Callout>
-
 ## Phases, schedule and visibility
 
 ### The phase did not change at its scheduled time
 
-Almost always the same cause: someone changed the status by hand, and any manual status change switches **Automatic phase transitions** off. The other cause is simply no schedule entry for that phase. Check both in **Settings → Schedule**; see [Phases and schedule](/docs/organizers/schedule).
+There are usually two causes: **Automatic phase transitions** is off, or the phase simply has no start time. Check both in **Settings → Schedule**; see [Phases and schedule](/docs/organizers/schedule).
 
 ### Registration closed earlier than I expected
 
-Registration is open exactly while the **Registration** phase window runs: with no schedule entry it is closed, and **Ends at (optional)** closes it early. To take late entries without erasing the announced date, turn on **Allow late registration** in **Settings → Schedule** — see [Registration and entries](/docs/organizers/registration).
+Registration takes entries while its status is **Open** and the time is inside its window, and **Ends at (optional)** closes it early. To take late entries without erasing the announced date, turn on **Allow late registration** in **Settings → Registration** — see [Registration and entries](/docs/organizers/registration).
 
 ### Players cannot see the tournament on the site
 
-A hidden tournament is not shown on the public site at all — the page simply is not found. Untick **Hidden (preview) — not visible to the public** in **Settings → Preview allowlist**; a tournament created through the wizard with **Save as draft** stays hidden until it is published. See [Phases and schedule](/docs/organizers/schedule).
+A hidden tournament is not shown on the public site at all — the page simply is not found. Turn off **Hidden from the public (preview)** in **Settings → Preview allowlist**; a new tournament is created hidden and stays so until it is published. See [Phases and schedule](/docs/organizers/schedule).
 
 ## Entries and admission
 
@@ -26,7 +22,7 @@ Open **Registration → Entries** and read the reason on the entry: it names the
 
 ### The subscription toggle is on but nobody is refused
 
-The rule itself lives on the workspace, not on the tournament: if no providers are selected in **Admin → Settings → Subscriptions**, the **Require an active subscription** toggle enforces nothing — the note under it says so. The other case is a provider that is unconfigured or unreachable, in which case the check is read in the player's favour. See [Subscriptions and admission](/docs/organizers/subscriptions).
+The rule itself lives on the workspace, not on the tournament: if no providers are selected in **Control panel → Settings → Subscriptions**, the **Require an active subscription** toggle enforces nothing — the note under it says so. The other case is a provider that is unconfigured or unreachable, in which case the check is read in the player's favour. See [Subscriptions and admission](/docs/organizers/subscriptions).
 
 ### The tournament has no Registration → Teams tab
 
@@ -86,15 +82,15 @@ Those names land in a separate queue of unresolved names, and platform administr
 
 ### I cannot remove the workspace owner
 
-The last owner cannot be removed: make someone else an owner in **Admin → Members** first, then take the role off the previous one. See [Roles and permissions](/docs/organizers/roles).
+The last owner cannot be removed: make someone else an owner in **Control panel → Members** first, then take the role off the previous one. See [Roles and permissions](/docs/organizers/roles).
 
 ### A host cannot open the admin panel
 
-The **Host** role lets someone run mixes but deliberately does not open the admin panel. If they need the admin, give them a suitable role in **Admin → Members**; see [Roles and permissions](/docs/organizers/roles).
+The **Host** role lets someone run mixes but deliberately does not open the admin panel. If they need the admin, give them a suitable role in **Control panel → Members**; see [Roles and permissions](/docs/organizers/roles).
 
 ### The custom domain will not verify
 
-Verification looks for a DNS TXT record carrying the value shown on screen, and DNS changes take time to spread. Check that the records match **Admin → Settings → Domain** exactly and press **Verify now**; the screen also re-checks the domain on its own while it is pending. See [Workspace settings](/docs/organizers/workspace).
+Verification looks for a DNS TXT record carrying the value shown on screen, and DNS changes take time to spread. Check that the records match **Control panel → Settings → Domain** exactly and press **Verify now**; the screen also re-checks the domain on its own while it is pending. See [Workspace settings](/docs/organizers/workspace).
 
 ## See also
 

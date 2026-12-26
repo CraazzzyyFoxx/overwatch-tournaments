@@ -1,4 +1,4 @@
-This article walks a tournament all the way through: from the **Create tournament** dialog to the last match. Admin screens are named exactly as they appear on screen.
+This article walks a tournament all the way through: from the **New tournament** dialog to the last match. Admin screens are named exactly as they appear on screen.
 
 ## Before you start
 
@@ -6,13 +6,13 @@ Creating a tournament requires the matching permission in the workspace — see 
 
 ## Step 1. Create the tournament
 
-Open **Admin → Tournaments** and press **Create tournament**. The **New tournament** dialog asks only for what a tournament cannot exist without:
+Open **Control panel → Tournaments** and press **Create tournament**. The **New tournament** dialog asks only for what a tournament cannot exist without:
 
 - **Game** — the game the tournament is played in. It defaults to the game the list is filtered by. The game cannot be changed after creation.
 - **Source** — **Manual**, or **Import from Challonge**: a Challonge bracket with group stages enabled, whose stages are all created automatically.
 - **Name** — required. A Challonge import asks for **Challonge URL or slug** instead.
 - **Date range** — start and end date. Required.
-- **Starting format** — the stages the tournament starts with: **Single stage**, **Groups → playoff**, **Groups → re-formation → playoff**, **Individual Swiss → draft → playoff** or **League season**. It is a preset: after creation you change the stages in **Bracket** and, for advanced shapes, the graph in **Bracket → Flow**. A Challonge import has no such choice, because its stages come from the bracket.
+- **Starting format** — the stages the tournament starts with: **Single stage**, **Groups → playoff**, **Groups → re-formation → playoff**, **Individual Swiss → draft → playoff** or **League season (N days, best K)**. It is a preset: after creation you change the stages in **Bracket** and, for advanced shapes, the graph in **Bracket → Flow**. A Challonge import has no such choice, because its stages come from the bracket.
 
 **Create tournament** creates it hidden and opens its **Overview**. Everything else — the public URL slug, description, division grid, scoring, schedule and registration — is set in the tournament's settings, and the readiness checklist below points at each of them.
 
@@ -47,41 +47,40 @@ The details live in their own articles: [Registration and entries](/docs/organiz
 The **Overview** tab shows where the tournament stands and what it is still missing:
 
 - At the top, **Next action**: the single most useful thing to do next, with a link to the right screen.
-- A phase strip: done, current and upcoming phases. If the tournament was moved to a phase outside its own chain, an **Off track** marker appears beside the strip.
-- The checklist itself, grouped into **Setup**, **Registration**, **Team formation**, **Bracket**, **Live** and **Finish**.
-- The tiles **Stages**, **Challonge**, **Discord** and **Log coverage** — a short summary of stages, integrations and how many matches have logs.
+- A phase strip: done, current and upcoming phases.
+- The checklist itself, grouped into **Setup**, **Registration**, **Team formation**, **Bracket**, **Matches** and **Wrap-up**.
 
 Every checklist row carries a state: **Done**, **To do**, **Attention**, **Skipped**, or **No access** if you lack the permission for that area.
 
 | Group | Rows |
 |---|---|
-| **Setup** | **Phase schedule**, **Division grid**, **Registration form**, **Registration open** |
-| **Registration** | **Approved registrations**, **Ranks covered**, **Check-in** |
+| **Setup** | **Phase schedule**, **Division grid**, **Registration form** |
+| **Registration** | **Registrations reviewed**, **Ranks covered**, **Check-in** |
 | **Team formation** | **Player pool ready**, **Balance saved**, **Balance exported** — or **Draft completed** when teams are drafted |
-| **Bracket** | **Stages configured**, **Maps and bans**, **Stage slots filled**, **Bracket generated**, **Tournament live** |
-| **Live** | **Logs cover matches** |
-| **Finish** | **Completed**, **Archived** |
+| **Bracket** | **Stages configured**, **Maps and bans**, **Stage slots filled**, **Bracket generated** |
+| **Matches** | **Results confirmed**, **Logs cover matches** |
+| **Wrap-up** | **Achievements evaluated**, **Standings recalculated** |
 
-The registration-form rows are omitted when the bracket comes from Challonge: such a tournament does not run its own questionnaire. **Check-in** is marked **Skipped** when no check-in phase is scheduled. **Approved registrations** is informational and never asks for a minimum. **Maps and bans** asks for attention when the room will not open in some rounds. What to do about it is described in [Running matches](/docs/organizers/matches).
+The **Registration form** row is omitted when the bracket comes from Challonge: such a tournament does not need its own questionnaire. **Check-in** is informational: it shows how many entries have checked in and carries no state. **Logs cover matches** is marked **Skipped** when no logs were uploaded to the tournament. **Registrations reviewed** asks for attention while there are entries nobody has reviewed. **Maps and bans** asks for attention when the room will not open in some rounds. What to do about it is described in [Running matches](/docs/organizers/matches).
 
 ## Step 4. Publishing
 
-While a tournament is hidden the public site does not show it at all. That is controlled by the **Hidden (preview) — not visible to the public** checkbox in **Settings → Preview allowlist**.
+While a tournament is hidden the public site does not show it at all. That is controlled by the **Hidden from the public (preview)** switch in **Settings → Preview allowlist**.
 
-While the box is ticked you can add workspace members to the preview allowlist below it, so they can open the tournament page before it goes public. Adding and removing take effect immediately and need no separate save. Untick the box when the tournament is ready.
+While it is on you can add workspace members to the preview allowlist below it, so they can open the tournament page before it goes public. Adding and removing take effect immediately and need no separate save. Turn it off when the tournament is ready to be published.
 
 ## Step 5. Running it to the end
 
-The tournament's status is changed with the selector in the tournament section's header. The public page follows the status, and a manual status change switches automatic phase transitions off.
+The tournament's status follows by itself from what happens to its registration, teams and stages. Registration and team formation are moved with the buttons in the tournament section's header, a stage with its own buttons on the **Bracket** tab. The public page follows the status.
 
 From there the usual order is:
 
 1. Registration opens and entries collect on the **Registration** tab — see [Registration and entries](/docs/organizers/registration).
 2. Teams are formed by the balancer, by a draft, or from captain-registered teams — see [Balancer and teams](/docs/organizers/team-formation) and [Captain draft](/docs/organizers/draft).
 3. Stages and the bracket are configured — see [Stages and brackets](/docs/organizers/brackets).
-4. The tournament reaches **Live** and the first group stage starts on its own.
+4. The first stage is started with the **Start** button, or by itself if it is ready to start and the schedule has a time for it.
 5. Matches are played, reports and logs come in — see [Running matches](/docs/organizers/matches) and [Logs and impact](/docs/organizers/logs).
-6. The tournament is set to **Completed**, and later to **Archived** if you want.
+6. When everything has been played, the tournament becomes **Completed**. After that you can put it away with **Archive**.
 
 ## See also
 

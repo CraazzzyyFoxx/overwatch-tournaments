@@ -2,7 +2,7 @@ There are three ways to build the teams of a tournament: the balancer, a live dr
 
 ## Choosing the method
 
-The method is set in the **General** card of a stage the formation feeds (**Bracket → Stages**, row **Teams formed by**), or on the **Formation** box in **Bracket → Flow** (see [The Flow tab](/docs/organizers/flow)). It locks once team formation has started. A tournament can have several formation boxes, each with its own method; the stage's card shows the one that feeds it. Whether entries are players one by one or whole teams is set in **Settings → Registration**, in **Who registers**.
+The method is set in the **General** card of a stage the formation feeds (**Bracket → Stages**, row **Teams formed by**), or on the **Formation** box in **Bracket → Flow** (see [Tournament flow](/docs/organizers/flow)). It locks once team formation has started. A tournament can have several formation boxes, each with its own method; the stage's card shows the one that feeds it. Whether entries are players one by one or whole teams is set in **Settings → Registration**, in **Who registers**.
 
 | Value | What it means |
 | --- | --- |
@@ -11,29 +11,29 @@ The method is set in the **General** card of a stage the formation feeds (**Brac
 | **Registered teams** | Captains build their own rosters at registration and you review them. |
 | **Manual** | You put the rosters together yourself in **Teams → Roster**. |
 
-The choice changes the tournament screens: the **Teams → Draft** tab and the draft phase in the schedule exist only when a formation box is in **Draft** mode, and the **Bench** group with its **Substitutes per team** field in **Settings → Roster shape** only when a registration box takes teams. Draft setup is covered in [Captain draft](/docs/organizers/draft); what a player sees is in [Draft](/docs/players/draft) and [Captain teams](/docs/players/captain-teams).
+The choice changes the tournament screens: the **Teams → Draft** tab exists only when a formation box is in **Draft** mode, and the **Bench** group with its **Substitutes per team** field in **Settings → Roster shape** only when a registration box takes teams. Draft setup is covered in [Captain draft](/docs/organizers/draft); what a player sees is in [Draft](/docs/players/draft) and [Captain teams](/docs/players/captain-teams).
 
 ## Roster shape
 
 The roster shape is how many slots of each kind one team has. It is set in **Settings → Roster shape** and applies equally to the balancer, the draft and the roster checks on captain-built teams.
 
-- **Inherit from the workspace** — follow the workspace shape.
-- **Overwatch 5v5 · 1/2/2** — 1 tank, 2 damage, 2 support.
-- **6 flex slots** — six slots with no fixed role.
-- **Custom shape** — your own counts in **Slots per team** for **Tank**, **Damage**, **Support** and **Flex**.
+- **Preset** — a ready-made shape. For Overwatch it is **5v5 role queue**: 1 tank, 2 damage, 2 support. Choosing one replaces the whole shape.
+- **Starters** — how many players start: a minimum and a maximum.
+- **Mode** — how roles count. **Off** — roles do not matter; **Enforced** — the required role minimums become the team's slots.
+- **Required** — how many players of each role a team needs. The **Add role** list adds a role.
 
-A team can have between 1 and 12 slots. A flex slot is not tied to a role: any player fits it. If the tournament pins no shape of its own, the workspace shape is used, and if there is none, the built-in Overwatch 5v5 one.
+A team can have between 1 and 12 slots. A flex slot is not tied to a role: any player fits it. If the tournament sets no shape of its own, the workspace shape is used, and if there is none, the built-in Overwatch 5v5 one.
 
 A draft needs at least two slots: the captain already occupies one seat, so a draft has one round fewer than the roster size.
 
 <Callout>
-Once a draft session exists for the tournament, the roster shape is locked and the editor says so: **A draft session has already been created, so the roster shape is locked. Complete or cancel it to change the shape.** The same rule applies to the draft format.
+Once a draft session exists for the tournament, the roster shape is locked and the editor says so: **The draft has locked this team format.** Complete or cancel the session to change the shape. The same rule applies to the draft format.
 </Callout>
 
 ## Running the balancer
 
 1. Open the tournament, go to **Teams → Roster** and press **Open balancer**.
-2. Build the pool in the **Balancing Pool** sidebar: players outside it are on the **Excluded** filter, and changing a player's balancer status brings them in. Only players in the pool are considered at all.
+2. Build the pool in the **Balancing Pool** sidebar: players outside it are on the **Excluded** filter, and changing a player's **Balancer status** brings them in. Only players in the pool are considered at all.
 3. Clear the problem cards. The **Resolve issues** step and its **Review conflicts** button list players with no rank or no role, and you can fix them right there. The **Skip N invalid** switch leaves them out instead.
 4. Pick a preset — **Standard**, **Preference Focused**, **Combined**, **High Quality** or **Custom**. **Settings** opens the **Balancer settings** panel; values are saved for this tournament, **Reset** restores the preset and **Save settings** keeps your edits.
 5. Press **Run balance**.
@@ -70,13 +70,13 @@ The buttons under the split:
 
 ## The teams editor
 
-Finished teams live in **Teams → Roster**. **Manage teams** opens the team list, **Open team** one team's page.
+Finished teams live in **Teams → Roster**. **Manage teams** opens the team list, **Open page** one team's page.
 
 On a team page:
 
 - **Captain** — chosen from that team's own players.
 - **Roster** — a table with **Player**, **Role**, **Rank**, **Sub-role**, **Flags** and **Actions**. Role, rank, sub-role and flags save as you change them.
-- A substitute is added with the **Replace … with a substitute** action on a player: the sub sits under the slot they cover. Above the table you can see how many starters and how many substitutes the team has.
+- A substitute is added with the **Replace** action on a player: the sub sits under the slot they cover. Above the table you can see how many starters and how many substitutes the team has.
 
 <Callout type="warning">
 Deleting a team on its page removes the roster from the tournament along with every player and their match statistics. This cannot be undone.
@@ -84,7 +84,7 @@ Deleting a team on its page removes the roster from the tournament along with ev
 
 ## Teams built by captains
 
-With **Team registration**, the captains' entries sit in **Registration → Teams**. The state filters are **Forming**, **Roster complete**, **In tournament** and **Rejected and disbanded**.
+With the **Registered teams** method, the captains' entries sit in **Registration → Teams**. The state filters are **Forming**, **Roster complete**, **In tournament** and **Rejected and disbanded**.
 
 1. Check the teams: each row shows the captain, a roster summary of the form "Starters: … of … · substitutes: … of …" and how many admission problems the team has.
 2. Select the teams you want and press **Add selected teams**.

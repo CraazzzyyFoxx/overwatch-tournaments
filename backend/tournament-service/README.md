@@ -74,7 +74,7 @@ Method groups:
 | Public reads | `get_*`, `list_*`, `lookup_*`, `statistics_*`, `encounters_overview`, `encounters_insights`, `tournaments_facets`, `saved_view*` | Tournaments, teams, encounters, matches, stages, standings, statistics and saved encounter views |
 | Computation jobs | `job_*`, `standing_recalculate` | Job status reads and manual standings recomputation |
 | Registration (admin) | `reg_*`, `regstatus_*` | The registration queue, bulk operations, rank autofill, exports, status catalog |
-| Registration (public) | `reg_pub_*`, `sub_me`, `sub_redeem_code` | Self-service registration, check-in, subscription status |
+| Registration (public) | `reg_pub_*`, `sub_me`, `sub_redeem_code` | Self-service registration, the answers of the player's last entry, check-in, subscription status |
 | Registered teams | `regteam_*` | Captain team formation, invites and invite caps, roster changes, crest images |
 | Subscription config | `sub_config_*`, `sub_requirement_*` | Per-workspace provider credentials and the entitlement rule |
 | Stages and brackets | `stage_*` | Activation, generation, merge, wiring, seeding, best-of, planned rounds, progress, preview |

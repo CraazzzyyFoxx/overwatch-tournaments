@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
@@ -8,7 +8,6 @@ import { EditableAvatar } from "@/components/ui/editable-avatar";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
-import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { ApiError } from "@/lib/api/error";
 import { MAX_AVATAR_BYTES } from "@/lib/uploads";
@@ -17,13 +16,11 @@ import { translateRegistrationTeamError } from "@/lib/registration/team-errors";
 import { isRoleSlot, type SlotCode } from "@/lib/roster/shape";
 import { showsRoles } from "@/lib/roster/ontology";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
-import meService from "@/services/me.service";
 import registrationTeamService from "@/services/registration-team.service";
 import type { RegistrationForm, RegistrationSubmitInput } from "@/types/registration.types";
 
 import RosterSlotPicker, { type RosterSlotOption } from "./RosterSlotPicker";
 import RegistrationSchemaForm from "./RegistrationSchemaForm";
-import { userQueryKeys } from "@/lib/users/query-keys";
 
 interface TeamRegistrationWizardProps {
   workspaceId: number;
@@ -65,7 +62,6 @@ export default function TeamRegistrationWizard({
 }: Readonly<TeamRegistrationWizardProps>) {
   const t = useTranslations("registrationTeams");
   const tErrors = useTranslations("registrationTeams.errors");
-  const { user: authUser } = useAuthProfile();
   const queryClient = useQueryClient();
   // The slot tiles are the form's own game's roles (the owner read names the game).
   const metadata = useDisciplineMetadata(form.workspace_id, form.discipline);
@@ -92,12 +88,6 @@ export default function TeamRegistrationWizard({
     [imagePreview],
   );
 
-  const userQuery = useQuery({
-    queryKey: userQueryKeys.mySocial(),
-    queryFn: () => meService.getSocialAccounts(),
-    enabled: !!authUser,
-    staleTime: 60_000,
-  });
 
   /**
    * The same two rules the server enforces (`team_name_required` /
@@ -274,7 +264,6 @@ export default function TeamRegistrationWizard({
         // The dialog title already names the task and the tournament; a second
         // visible heading here would also put an `<h3>` above an `<h2>`.
         hideTitle
-        userProfile={userQuery.data}
         // The captain's chosen slot drives the role step, so the matrix shows the
         // one row they will actually play instead of asking the question twice. A
         // `flex` slot names no role, so it locks nothing — locking on it would

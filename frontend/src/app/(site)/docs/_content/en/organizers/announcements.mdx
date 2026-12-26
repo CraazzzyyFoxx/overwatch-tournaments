@@ -2,7 +2,7 @@ Announcements are notices you write yourself: they land in players' notification
 
 ## Announcements
 
-The screen is **Admin → Announcements**. At the top are the audience tabs: **This workspace** and, if you have platform-wide access, **Platform-wide**. The tab picks both the feed you read and the audience a new announcement goes to.
+The screen is **Control panel → Announcements**. At the top are the audience tabs: **This workspace** and, if you have platform-wide access, **Platform-wide**. The tab picks both the feed you read and the audience a new announcement goes to.
 
 To publish:
 
@@ -35,9 +35,9 @@ A platform-wide announcement is shown as a banner floating over the page: on eve
 
 ## Sent notifications
 
-The **Admin → Notifications** screen lists the system notifications this workspace produced: team invites, registration decisions, disputed reports, scheduled matches. These are not announcements — nobody writes them, the platform does.
+The **Control panel → Notifications** screen lists the system notifications this workspace produced: team invites, registration decisions, disputed reports, scheduled matches. These are not announcements — nobody writes them, the platform does.
 
-The tabs filter the list by kind; the columns are **Kind**, **Recipient**, **Sent** and **State** (**In inboxes** or **Retired**). **Retire** takes one notification down, **Retire every one of this kind** takes down all of the selected kind at once.
+The tabs filter the list by kind; the columns are **Kind**, **Recipient**, **Sent** and **State** (empty while the notification is in inboxes, a **Retired** icon once it is taken down). **Retire** takes one notification down, **Retire every one of this kind** takes down all of the selected kind at once.
 
 <Callout type="warning">
 A retired notification disappears from every recipient's inbox and stops counting toward their unread badge. It cannot be brought back from this screen. The records and the read marks stay.
@@ -45,7 +45,7 @@ A retired notification disappears from every recipient's inbox and stops countin
 
 ## Discord in a tournament's settings
 
-The **Admin → Tournaments → tournament → Settings → Discord** screen decides what this tournament posts on Discord:
+The **Control panel → Tournaments → tournament → Settings → Discord** screen decides what this tournament posts on Discord:
 
 - **Post announcements to Discord** — registration, check-in and predictions opening, match times and the tournament's result go to the workspace's announcement channel: the one of the tournament's game, or the common one if the game has none. On by default.
 - **Message players on Discord** — invites, registration decisions, check-in and match times for this tournament reach players as Discord direct messages. Switched off, those notifications only appear on the site. On by default.
@@ -54,7 +54,7 @@ The same screen holds **Discord match logs** — the channel the bot reads match
 
 ## Workspace notification settings
 
-The **Tournament announcements** block on **Admin → Settings → Discord** decides where and what the bot announces on behalf of the whole workspace. It appears once a Discord server is linked, and every change saves immediately.
+The **Tournament announcements** block on **Control panel → Settings → Discord** decides where and what the bot announces on behalf of the whole workspace. It appears once a Discord server is linked, and every change saves immediately.
 
 - **Channel**: the common channel the bot posts in. With neither this one nor a game's own channel it posts nothing; personal notifications and the in-app inbox are unaffected. Hidden tournaments never reach the channel, whatever is ticked below.
 - **Channels by game**: a channel for each game. The row is there once the workspace has at least two games enabled; a game without its own channel posts to the common one.
@@ -84,7 +84,7 @@ Discord direct messages only work if the player has linked Discord to their acco
 
 | Problem | What to do |
 | --- | --- |
-| Nothing arrives in the channel | Check three things: an **Announcement channel** is picked, the kind is ticked under **What gets posted**, and **Post announcements to Discord** is on for the tournament |
+| Nothing arrives in the channel | Check three things: a **Channel** is picked, the event is ticked under **Events**, and **Post announcements to Discord** is on for the tournament |
 | A hidden tournament is never announced | That is intended: hidden tournaments never reach the channel |
 | Players get no direct messages | Check **Message players on Discord** in the tournament settings; the player needs a linked Discord and may have switched messages off |
 | Published, but nobody sees it | Look at the **State**: **Scheduled** means the time has not arrived, **Unpublished** means it was taken down |

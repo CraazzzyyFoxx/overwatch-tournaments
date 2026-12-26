@@ -178,11 +178,9 @@ def registration_public_keys(
     without it falls back to the form's current public keys, which is exactly the
     manual/unversioned case where ``form_version_id`` is NULL.
 
-    ``reserve`` is the one key added unconditionally. Its visibility is FIXED
+    ``reserve`` is the one key added unconditionally: its visibility is FIXED
     public by the builtin catalog, so no version can have collected it in
-    confidence -- and the schedule imposes it on every late sign-up whether or
-    not the form ever asked the question. Leaving it to the schema would hide
-    exactly the rows the reserve group exists to show.
+    confidence.
     """
     current = schema_from_form(form)
     fallback = (current.public_keys() if current is not None else frozenset()) | _ALWAYS_PUBLIC

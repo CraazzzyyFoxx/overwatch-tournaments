@@ -1,37 +1,33 @@
 Шесть готовых сценариев — от обычного 5v5 с балансировщиком до еженедельного микса. Каждый сценарий это короткий чек-лист со ссылками на подробные статьи; названия экранов и кнопок в админке приведены так, как они выглядят на экране.
 
-<Callout>
-Админка платформы англоязычная, поэтому названия разделов, вкладок и кнопок ниже даны по-английски: **Settings → Schedule**, **Generate bracket** и так далее. Публичная часть сайта переводится.
-</Callout>
-
 ## Обычный турнир 5v5 на балансировщике
 
 Самый частый формат: игроки подают заявки поодиночке, команды собирает балансировщик.
 
-1. **Admin → Tournaments → New tournament**. На шаге **Basics** введите название и даты. Дальше можно нажать **Save as draft** — турнир создастся скрытым, и никто его пока не увидит.
-2. Команды сразу собираются **Balancer**; способ меняется в **Bracket → Stages**, карточка **General**, строка **Teams formed by**. **Settings → General**: при необходимости выберите **Division grid version**.
-3. **Settings → Roster shape**: оставьте **Наследовать от воркспейса** или выберите **Overwatch 5v5 · 1/2/2**.
-4. **Settings → Schedule**: задайте окна фаз **Registration**, **Check-in** и **Live** и включите **Automatic phase transitions**. Подробнее — в статье [Фазы и расписание](/docs/organizers/schedule).
-5. **Settings → Registration**: решите, нужно ли **Автоодобрение**, и настройте анкету через **Открыть конструктор формы**. Подробнее — в статье [Регистрация и заявки](/docs/organizers/registration).
-6. **Settings → Admission**: включите нужные требования допуска — см. статью [Подписки и допуск](/docs/organizers/subscriptions).
-7. **Settings → Preview allowlist**: снимите галочку **Hidden (preview) — not visible to the public**, чтобы турнир появился на публичном сайте.
-8. Когда заявки собраны и чек-ин прошёл, откройте **Teams → Roster → Open balancer**. В балансировщике: на фильтре **Excluded** смените игроку balancer status, чтобы добавить его в пул, **Run balance** — собрать команды, **Save** — сохранить вариант, **Export to tournament** — перенести команды в турнир. Подробнее — в статье [Балансировщик и команды](/docs/organizers/team-formation).
-9. **Bracket → Add stage**: создайте стадию, заполните её командами на вкладке **Items**, нажмите **Generate bracket**, проверьте результат, затем **Mark ready** и **Start**. Подробнее — в статье [Стадии и сетка](/docs/organizers/brackets).
-10. Ведите матчи на вкладке **Matches** — см. статью [Проведение матчей](/docs/organizers/matches).
-11. Загрузите логи через **Matches → Logs → Upload logs**, чтобы получить статистику и достижения. Подробнее — в статье [Логи матчей](/docs/organizers/logs).
-12. Переведите турнир в статус **Completed**, когда всё сыграно.
+1. **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.tournaments" /> → <Ui k="adminTournaments.list.create" />**. Введите название и даты. Турнир создастся скрытым, и никто его пока не увидит.
+2. Способ сбора команд задаётся в **<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.layout.stages" />**, карточка **<Ui k="adminBracket.editor.general" />**, строка **<Ui k="adminBracket.feed.formedBy" />**: выберите **<Ui k="adminTournament.flow.inspector.modes.balancer" />**. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.general" />**: при необходимости выберите другую шкалу в поле **<Ui k="adminTournament.general.divisionGrid" />**.
+3. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.roster" />**: проверьте состав команды. Обычный 5v5 с ролями — это вариант **5v5 role queue** в поле **<Ui k="common.roleOntology.preset" />**.
+4. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.schedule" />**: задайте время для регистрации (**<Ui k="adminTournament.schedule.phases.open" />** и **<Ui k="adminTournament.schedule.phases.check_in" />**), формирования команд и стадий (**<Ui k="adminTournament.schedule.phases.start" />**) и включите **<Ui k="adminTournament.schedule.automatic" />**. Подробнее — в статье [Фазы и расписание](/docs/organizers/schedule).
+5. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.registration" />**: решите, нужно ли **Автоодобрение**, и настройте анкету в разделе **<Ui k="registrationFormAdmin.page.questionnaire.title" />**. Подробнее — в статье [Регистрация и заявки](/docs/organizers/registration).
+6. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.admission" />**: включите нужные требования допуска — см. статью [Подписки и допуск](/docs/organizers/subscriptions).
+7. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.preview" />**: выключите **<Ui k="adminTournament.previewExtra.hidden" />**, чтобы турнир появился на публичном сайте.
+8. Когда заявки собраны и чек-ин прошёл, откройте **<Ui k="adminTournament.shell.tabs.teams" /> → <Ui k="adminTournament.teams.tabs.roster" /> → <Ui k="adminTournament.teams.openBalancer" />**. В балансировщике: на фильтре **<Ui k="balancerTool.pool.view.excluded" />** смените игроку **<Ui k="balancerTool.page.statusMenu.label" />**, чтобы добавить его в пул, **<Ui k="balancerTool.page.run.runBalance" />** — собрать команды, **<Ui k="balancerTool.actions.save" />** — сохранить вариант, **<Ui k="balancerTool.actions.export" />** — перенести команды в турнир. Подробнее — в статье [Балансировщик и команды](/docs/organizers/team-formation).
+9. **<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.list.add" />**: создайте стадию, заполните её командами на вкладке **<Ui k="adminBracket.editor.items" />**, нажмите **<Ui k="adminBracket.editor.generate" />**, проверьте результат, затем **<Ui k="adminBracket.editor.markReady" />** и **<Ui k="adminBracket.editor.start" />**. Подробнее — в статье [Стадии и сетка](/docs/organizers/brackets).
+10. Ведите матчи на вкладке **<Ui k="adminTournament.shell.tabs.matches" />** — см. статью [Проведение матчей](/docs/organizers/matches).
+11. Загрузите логи через **<Ui k="adminTournament.shell.tabs.matches" /> → <Ui k="adminTournament.matches.tabs.logs" /> → <Ui k="adminTournament.logs.upload" />**, чтобы получить статистику и достижения. Подробнее — в статье [Логи матчей](/docs/organizers/logs).
+12. Когда всё сыграно, турнир сам получит статус **<Ui k="common.statusBadge.completed" />**.
 
 ## Турнир с драфтом капитанов
 
 Тот же турнир, но вместо балансировщика команды собирают капитаны вживую.
 
-1. Шаги 1–7 предыдущего сценария, но в карточке **General** стадии (**Bracket → Stages**) поставьте **Teams formed by** → **Draft**; порядок пиков выберите там же в поле **Draft format**.
-2. **Settings → Schedule**: добавьте окно фазы **Team formation** — оно появляется в расписании только у турниров с драфтом.
-3. **Settings → Roster shape** определяет, сколько кругов будет в драфте: на один меньше, чем игроков в команде. Форму состава нельзя менять после того, как сессия драфта создана.
-4. Когда пул собран, откройте **Teams → Draft** и пройдите мастер: **Параметры**, **Пул**, **Капитаны**, **Порядок**, **Проверка**, **Готово**.
-5. На шаге **Готово** нажмите **Запустить драфт**. Дальше открывается **Пульт управления драфтом**: **Поставить на паузу**, **Продолжить**, **Отменить драфт**.
+1. Шаги 1–7 предыдущего сценария, но в карточке **<Ui k="adminBracket.editor.general" />** стадии (**<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.layout.stages" />**) поставьте **<Ui k="adminBracket.feed.formedBy" />** → **<Ui k="adminTournament.flow.inspector.modes.draft" />**; порядок пиков выберите там же в поле **<Ui k="adminBracket.feed.draftFormat" />**.
+2. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.schedule" />**: в карточке формирования команд задайте **<Ui k="adminTournament.schedule.phases.start" />** — время, когда оно начнётся.
+3. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.roster" />** определяет, сколько кругов будет в драфте: на один меньше, чем игроков в команде. Форму состава нельзя менять после того, как сессия драфта создана.
+4. Когда пул собран, откройте **<Ui k="adminTournament.shell.tabs.teams" /> → <Ui k="adminTournament.teams.tabs.draft" />** и пройдите мастер: **Параметры**, **Пул**, **Капитаны**, **Порядок**, **Проверка**, **Готово**.
+5. На шаге **Готово** нажмите **Запустить драфт**. Дальше открывается управление драфтом: **Поставить на паузу**, **Продолжить**, **Отменить драфт**.
 6. Когда драфт завершён, нажмите **Экспортировать команды** — составы попадут в турнир. Подробнее — в статье [Драфт капитанов](/docs/organizers/draft).
-7. Дальше всё как обычно: **Bracket**, **Matches**, логи, **Completed**.
+7. Дальше всё как обычно: **<Ui k="adminTournament.shell.tabs.bracket" />**, **<Ui k="adminTournament.shell.tabs.matches" />**, логи, статус **<Ui k="common.statusBadge.completed" />**.
 
 <Callout type="warning">
 Пока сессия драфта активна, нельзя изменить ни форму состава, ни формат драфта. Чтобы что-то поправить, сначала завершите или отмените сессию.
@@ -41,15 +37,15 @@
 
 Команды собираются заранее самими капитанами, платформа их только проверяет и принимает.
 
-1. **Admin → Tournaments → New tournament** — как в первом сценарии.
-2. **Settings → Registration**: выберите **Кто регистрируется** → **Команды (регистрирует капитан)**. В карточке **General** стадии (**Bracket → Stages**): **Teams formed by** → **Registered teams**.
-3. **Settings → Roster shape**: задайте форму состава и, если нужна скамейка, укажите **Запасных на команду**. Это поле есть только у турниров с регистрацией команд.
-4. **Settings → Admission**, группа **Регистрация команд**: **Минимальный рейтинг основы**, **Максимальный рейтинг основы**, **Максимальный разброс рейтинга**, **Уникальный Discord**, **Членство на Discord-сервере**. Правила проверяются только по основе; запасные не учитываются.
+1. **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.tournaments" /> → <Ui k="adminTournaments.list.create" />** — как в первом сценарии.
+2. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.registration" />**: выберите **Кто регистрируется** → **Команды (регистрирует капитан)**. В карточке **<Ui k="adminBracket.editor.general" />** стадии (**<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.layout.stages" />**): **<Ui k="adminBracket.feed.formedBy" />** → **<Ui k="adminTournament.flow.inspector.modes.registered" />**.
+3. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.roster" />**: задайте форму состава и, если нужна скамейка, укажите **Запасных на команду**. Это поле есть только у турниров с регистрацией команд.
+4. **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.admission" />**, группа **Регистрация команд**: **Минимальный рейтинг основы**, **Максимальный рейтинг основы**, **Максимальный разброс рейтинга**, **Уникальный Discord**, **Членство на Discord-сервере**. Правила проверяются только по основе; запасные не учитываются.
 5. Если турнир платный, в той же группе выберите **Кто платит** — **Каждый игрок** или **Команда (платит капитан)**.
 6. Откройте регистрацию. Капитаны собирают составы сами и рассылают приглашения — что при этом видит игрок, описано в статье [Команды капитанов и приглашения](/docs/players/captain-teams).
-7. Следите за составами на вкладке **Registration → Teams**: там видно, каких слотов не хватает и какие проверки не пройдены.
+7. Следите за составами на вкладке **<Ui k="adminTournament.shell.tabs.registration" /> → <Ui k="adminTournament.registration.tabs.teams" />**: там видно, каких слотов не хватает и какие проверки не пройдены.
 8. Когда составы готовы, выделите их и нажмите **Добавить выбранные команды**. Неполные, пустые и команды из листа ожидания будут пропущены, и экран назовёт причину по каждой.
-9. Дальше — **Bracket**, **Matches**, логи, **Completed**.
+9. Дальше — **<Ui k="adminTournament.shell.tabs.bracket" />**, **<Ui k="adminTournament.shell.tabs.matches" />**, логи, статус **<Ui k="common.statusBadge.completed" />**.
 
 <Callout>
 В этом формате ни балансировщик, ни драфт не запускаются. Игрок, подавший заявку, но не попавший ни в одну команду, участником не станет: экран предупредит, что таких игроков нужно пригласить в команду или снять заявку.
@@ -60,15 +56,15 @@
 Групповой этап по швейцарской системе, затем сетка на вылет.
 
 1. Соберите команды любым способом из сценариев выше.
-2. **Bracket → Add stage**: создайте первую стадию с форматом **Swiss**. В блоке **General** задайте **Swiss max rounds** — сколько туров будет сыграно.
-3. На вкладке **Items** этой стадии заведите группу и заполните её командами. Пункт меню **Seed by SR** раскидает команды по группам змейкой по рейтингу.
-4. **Tiebreakers**: выберите **Standings preset**. В блоке **Points** при необходимости задайте **Swiss bye points** — сколько очков получает команда за пропущенный тур.
-5. **Add stage** ещё раз, формат **Double Elimination** — стадия встанет в следующую фазу. Кнопка спрашивает **Who advances from “‹первая стадия›”**: выберите **Top N overall** (или **Top N from each group**, если у первой стадии несколько групп) и число команд; новая стадия сама связывается с первой.
-6. В карточке **General** плей-офф строки **Takes participants from**, **Rule** и число можно поменять позже, пока стадия в **Draft**. При **Top N from each group** задайте **Start in the upper bracket, per group**, если часть прошедших команд должна стартовать в нижней сетке — элемент **Lower bracket** создастся сам. Схемы, которых **Bracket** выразить не может (диапазон, ручной выбор, слияния), собираются в **Bracket → Flow** — см. [Вкладка Flow](/docs/organizers/flow).
-7. В плей-офф, блок **General** вкладки **Settings**: **Grand final** — **No reset** или **With reset**. При **With reset** дополнительный матч создаётся только если гранд-финал выиграет команда из нижней сетки.
-8. Запустите швейцарскую стадию: **Generate bracket**, затем **Mark ready** и **Start**.
-9. Первый тур играется, следующий появляется сам, как только все встречи тура закрыты — и так до значения **Swiss max rounds** или раньше, если пороги **Qualification & elimination** уже решили судьбу всех команд. Вручную туры добавлять не нужно.
-10. Когда швейцарка отыграна, пометьте плей-офф готовым и запустите его: **Start** сгенерирует сетку, если её ещё нет, и включит стадию.
+2. **<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.list.add" />**: создайте первую стадию с форматом **<Ui k="adminBracket.labels.types.swiss" />**. В блоке **<Ui k="adminBracket.editor.general" />** задайте **<Ui k="adminBracket.settings.swissRounds" />** — сколько туров будет сыграно.
+3. На вкладке **<Ui k="adminBracket.editor.items" />** этой стадии заведите группу и заполните её командами. Пункт меню **<Ui k="adminBracket.editor.seed" />** раскидает команды по группам змейкой по рейтингу.
+4. **<Ui k="adminBracket.editor.tiebreakers" />**: выберите **<Ui k="adminBracket.settings.standingsPreset" />**. В блоке **<Ui k="adminBracket.editor.points" />** при необходимости задайте **<Ui k="adminBracket.settings.byePoints" />** — сколько очков получает команда за пропущенный тур.
+5. **<Ui k="adminBracket.list.add" />** ещё раз, формат **<Ui k="adminBracket.labels.types.double_elimination" />** — стадия встанет в следующую фазу. Кнопка спрашивает **Кто проходит дальше из «…»**: выберите **<Ui k="adminBracket.feed.modes.top" />** (или **<Ui k="adminBracket.feed.modes.per_item_top" />**, если у первой стадии несколько групп) и число команд; новая стадия сама связывается с первой.
+6. В карточке **<Ui k="adminBracket.editor.general" />** плей-офф строки **<Ui k="adminBracket.feed.source" />**, **<Ui k="adminBracket.feed.rule" />** и число можно поменять позже, пока стадия в статусе **<Ui k="common.flowPath.status.stage.draft" />**. При **<Ui k="adminBracket.feed.modes.per_item_top" />** задайте **<Ui k="adminBracket.feed.upper" />**, если часть прошедших команд должна стартовать в нижней сетке — элемент **<Ui k="adminBracket.labels.itemTypes.bracket_lower" />** создастся сам. Схемы, которых **<Ui k="adminTournament.shell.tabs.bracket" />** выразить не может (диапазон, ручной выбор, слияния), собираются в **<Ui k="adminTournament.shell.tabs.bracket" /> → <Ui k="adminBracket.layout.flow" />** — см. [Схема турнира](/docs/organizers/flow).
+7. В плей-офф, блок **<Ui k="adminBracket.editor.general" />** вкладки **<Ui k="adminBracket.editor.settings" />**: **<Ui k="adminBracket.settings.grandFinal" />** — **<Ui k="adminBracket.settings.noReset" />** или **<Ui k="adminBracket.settings.withReset" />**. В варианте **<Ui k="adminBracket.settings.withReset" />** дополнительный матч создаётся только если гранд-финал выиграет команда из нижней сетки.
+8. Запустите швейцарскую стадию: **<Ui k="adminBracket.editor.generate" />**, затем **<Ui k="adminBracket.editor.markReady" />** и **<Ui k="adminBracket.editor.start" />**.
+9. Первый тур играется, следующий появляется сам, как только все встречи тура закрыты — и так до значения **<Ui k="adminBracket.settings.swissRounds" />** или раньше, если пороги **<Ui k="adminBracket.editor.swiss" />** уже решили судьбу всех команд. Вручную туры добавлять не нужно.
+10. Когда швейцарка отыграна, пометьте плей-офф готовым и запустите его: **<Ui k="adminBracket.editor.start" />** сгенерирует сетку, если её ещё нет, и включит стадию.
 11. Подробности по посеву, очкам и тай-брейкам — в статье [Стадии и сетка](/docs/organizers/brackets).
 
 <Callout>
@@ -79,12 +75,12 @@
 
 Заявки принимаются от всех, но пройти дальше могут только подписчики сообщества.
 
-1. Сначала правило: **Admin → Settings → Subscriptions**, раздел **Требование подписки**. Правило одно на весь воркспейс: выберите провайдеров и режим — **Все из перечисленного** или **Любое из перечисленного**. Без выбранных провайдеров проверка не работает.
-2. В турнире: **Settings → Admission** → **Требовать активную подписку**. Подпись под переключателем показывает, какое именно правило воркспейса будет применяться.
+1. Сначала правило: **<Ui k="nav.items.admin.title" /> → <Ui k="adminShell.nav.settings" /> → <Ui k="adminWorkspace.workspaceSettings.sections.subscriptions" />**, раздел **Требование подписки**. Правило одно на весь воркспейс: выберите провайдеров и режим — **Все из перечисленного** или **Любое из перечисленного**. Без выбранных провайдеров проверка не работает.
+2. В турнире: **<Ui k="adminTournament.shell.tabs.settings" /> → <Ui k="adminTournament.settings.sections.admission" />** → **Требовать активную подписку**. Подпись под переключателем показывает, какое именно правило воркспейса будет применяться.
 3. Там же выберите **Проверять**: **Только на чек-ине** или **На заявке и чек-ине**. Первый вариант оставляет подачу заявки открытой для всех и отказывает только на чек-ине; второй закрывает и саму заявку.
 4. Если команды регистрируются целиком, выберите **Кто платит**: **Каждый игрок** или **Команда (платит капитан)**.
 5. Дальше обычный ход турнира: расписание, регистрация, чек-ин, формирование команд, сетка.
-6. На вкладке **Registration → Entries** есть фильтр **Subscription** — по нему видно, у кого проверка не прошла. Что именно видит игрок, описано в статье [Требования допуска](/docs/players/admission).
+6. На вкладке **<Ui k="adminTournament.shell.tabs.registration" /> → <Ui k="adminTournament.registration.tabs.entries" />** есть фильтр **<Ui k="registrationsAdmin.filters.subscription" />** — по нему видно, у кого проверка не прошла. Что именно видит игрок, описано в статье [Требования допуска](/docs/players/admission).
 
 <Callout type="warning">
 Если результат проверки определить нельзя — провайдер недоступен, аккаунт не привязан, провайдер не настроен, — проверка трактуется в пользу игрока и не блокирует. Турнир «только для подписчиков» не станет закрытым сам по себе: правило воркспейса должно быть настроено и провайдеры подключены. Подробнее — в статье [Подписки и допуск](/docs/organizers/subscriptions).
@@ -94,7 +90,7 @@
 
 Микс — это разовая кастомка на состав сообщества: без сетки, без турнирной таблицы, без записи в общую статистику.
 
-1. Нужна роль **Host** в воркспейсе или более широкие права: без неё раздел миксов недоступен. См. статью [Роли и права](/docs/organizers/roles).
+1. Нужна роль **<Ui k="adminAccess.member.hostRole" />** в воркспейсе или более широкие права: без неё раздел миксов недоступен. См. статью [Роли и права](/docs/organizers/roles).
 2. Откройте **Миксы** в меню сайта и нажмите **Создать микс**. Можно начать с пустого состава или скопировать предыдущий микс — переносятся состав и настройки, история матчей не переносится.
 3. **Добавить игроков** — выберите их из состава воркспейса. Галочка у имени значит, что человек играет следующий матч; в карточке игрока можно поправить роли и ранг или гарантировать ему место.
 4. **Собрать команды** — платформа соберёт две команды. Если игроков больше, чем мест, кто-то подождёт: очередь учитывает, кто дольше всех сидел без игры.

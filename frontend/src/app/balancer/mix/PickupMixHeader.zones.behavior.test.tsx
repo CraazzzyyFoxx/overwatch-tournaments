@@ -10,7 +10,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
-import { pickMessages } from "@/i18n/zones";
+import { pageMessages } from "@/test/zone-messages";
 import type { CustomGame } from "@/services/custom-game.service";
 
 import { PickupMixHeader } from "./PickupMixHeader";
@@ -135,7 +135,7 @@ function settings(heroBanPreset: string) {
 }
 
 describe.each(["tools", "web"] as const)("the mix's header and settings under the %s bundle", (zone) => {
-  const messages = pickMessages(en, zone);
+  const messages = pageMessages(en, zone);
 
   it("names the mix's preset to a viewer", async () => {
     expect(await mount(messages, header("hero_classic"))).toEqual([]);
@@ -158,7 +158,7 @@ describe.each(["tools", "web"] as const)("the mix's header and settings under th
 });
 
 it("misses the copy in a bundle without the projection: the cases above are the bundle's doing", async () => {
-  const { pickBan: _projected, ...withoutPickBan } = pickMessages(en, "tools");
+  const { pickBan: _projected, ...withoutPickBan } = pageMessages(en, "tools");
 
   // A preset the copy lacks falls back to its code without an error; any other missing message reports one.
   await mount(withoutPickBan, header("hero_classic"));

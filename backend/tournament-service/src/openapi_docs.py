@@ -1577,6 +1577,10 @@ DOCS: dict[str, dict] = {
         "summary": "Get my registration",
         "description": "Permission: authenticated user; self-service — resolved from the caller's own token, never from a supplied id. Returns the calling user's registration for a tournament, or null if none.",
     },
+    "rpc.tournament.reg_pub_previous": {
+        "summary": "Get the answers of my last entry",
+        "description": "Permission: authenticated user; self-service — resolved from the caller's own token, never from a supplied id. Returns what a new sign-up opens with: the roles, accounts, stream POV and on-call answers of the caller's newest entry in another tournament of the same game (any community), cut to what this tournament's form asks and would accept, with that tournament's name and the submission time; null when nothing carries over. Notes, the organizer's own questions and ranks are never included.",
+    },
     "rpc.tournament.reg_pub_update_me": {
         "summary": "Update my registration",
         "description": "Permission: authenticated user; self-service — the caller's own registration only. Lets a user update their own still-pending registration after re-validating the input.",

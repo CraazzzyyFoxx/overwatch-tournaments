@@ -39,7 +39,7 @@ const SELF_SERVICE: RegExp[] = [
   /^\/api\/v1\/notifications/,
   /^\/api\/v1\/encounters\/views/,
   /^\/api\/v1\/workspaces$/, // self-create, capped (app-service rpc/workspaces.py _create: workspace.self_create capability)
-  /\/registration(\/me(\/.*)?)?$/,
+  /\/registration(\/previous|\/me(\/.*)?)?$/,
   /\/registration-teams$/,
   /\/registration-teams\/(my-invites|free-agents)$/, // free agents: any account, by design (public_rpc.py regteam_free_agents)
   /\/registration-teams\/invites\/(accept|decline)$/,

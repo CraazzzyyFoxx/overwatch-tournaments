@@ -19,10 +19,11 @@ import { MatchImport } from "@/components/pick-ban/MatchImport";
 import { LogUploadDialog, type LogUploadHandle } from "@/components/logs/LogUploadDialog";
 import { useCastState } from "@/hooks/cast/useCastState";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useTurnAlert } from "@/hooks/useTurnAlert";
 import { RETURN_TO_PARAM, safeReturnPath } from "@/lib/auth/return-to";
 import encounterService from "@/services/encounter.service";
 import type { Encounter } from "@/types/encounter.types";
-import type { PickBanKind } from "@/types/tournament.types";
+import type { PickBanKind, PickBanState } from "@/types/tournament.types";
 
 import { RoomChat } from "@/components/chat/RoomChat";
 import { encounterChatRoom } from "@/lib/realtime/chat-rooms";
@@ -30,7 +31,8 @@ import {
   CHARACTER_PICK_BAN_KIND,
   PICK_BAN_UNAVAILABLE_COPY,
   gameAtPosition,
-  pickBanSeats
+  pickBanSeats,
+  turnKey
 } from "@/components/pick-ban/pick-ban-model";
 import { isLobby } from "@/lib/encounter/seats";
 import { buildSeriesSlots } from "@/lib/encounter/detail";
@@ -150,7 +152,8 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
   }
 
   const { encounter, mapState, heroState } = room;
-  if (room.isError || encounter === null || mapState === null || heroState === null) {
+  // Nothing to show at all. A poll that failed later keeps the board, and the turn on it is not announced twice.
+  if (encounter === null || mapState === null || heroState === null) {
     return (
       <EmptyRoomCard
         icon={<ShieldAlert className="h-6 w-6 text-[color:var(--aqt-amber)]" aria-hidden />}
@@ -547,6 +550,7 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
 
   return screen(
     <>
+      <TurnAlert state={activeState} />
       <PickBanPanel
         key={activeKind}
         kind={activeKind}
@@ -564,6 +568,13 @@ function PregameRoomBody({ encounterId, seriesReport = true }: Readonly<PregameR
     </>,
     { playing }
   );
+}
+
+/** A component of its own: the room's screens part before a hook could read the step on the clock. */
+function TurnAlert({ state }: Readonly<{ state: PickBanState }>) {
+  const t = useTranslations("pickBan.room");
+  useTurnAlert(state.viewer_can_act, `● ${t("captain.yourTurn")}`, turnKey(state));
+  return null;
 }
 
 /** The log dialog and, behind it, the watcher: while this match is on air the watcher also tells the broadcast the score. */

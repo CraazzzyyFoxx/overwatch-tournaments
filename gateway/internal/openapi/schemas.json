@@ -11727,6 +11727,14 @@
       "description": "Permission: public; no authentication required \u2014 gated only by the tournament's visibility rule. Returns the live public registration list for a tournament with tournament-history and division grids.",
       "summary": "List public registrations"
     },
+    "rpc.tournament.reg_pub_previous": {
+      "description": "Permission: authenticated user; self-service \u2014 resolved from the caller's own token, never from a supplied id. Returns what a new sign-up opens with: the roles, accounts, stream POV and on-call answers of the caller's newest entry in another tournament of the same game (any community), cut to what this tournament's form asks and would accept, with that tournament's name and the submission time; null when nothing carries over. Notes, the organizer's own questions and ranks are never included.",
+      "response": {
+        "array": false,
+        "ref": "tournament.PreviousAnswersRead"
+      },
+      "summary": "Get the answers of my last entry"
+    },
     "rpc.tournament.reg_pub_recheck_me": {
       "description": "Permission: authenticated user; self-service \u2014 the caller's own registration only. Forces a live subscription check and queues a re-fetch of the registration's BattleTags, each only when the tournament requires it; returns 204 and the client refetches its registration. One call per user per 60 seconds: a repeat answers 429 with Retry-After.",
       "summary": "Re-check my profile and subscriptions"
@@ -62778,6 +62786,32 @@
         "rooms"
       ],
       "title": "PregameRoomsRead",
+      "type": "object"
+    },
+    "tournament.PreviousAnswersRead": {
+      "description": "The answers of the caller's last entry in this game that this tournament's form asks and would take.",
+      "properties": {
+        "answers": {
+          "additionalProperties": true,
+          "title": "Answers",
+          "type": "object"
+        },
+        "submitted_at": {
+          "format": "date-time",
+          "title": "Submitted At",
+          "type": "string"
+        },
+        "tournament_name": {
+          "title": "Tournament Name",
+          "type": "string"
+        }
+      },
+      "required": [
+        "tournament_name",
+        "submitted_at",
+        "answers"
+      ],
+      "title": "PreviousAnswersRead",
       "type": "object"
     },
     "tournament.PrizePlace": {

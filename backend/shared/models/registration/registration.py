@@ -333,8 +333,8 @@ class RegistrationEntry(db.TimeStampIntegerMixin):
     # pulled from the pool).
     exclude_reason: Mapped[str | None] = mapped_column(String(64), nullable=True)
     #: "Call me in if a replacement is needed." The registrant's OWN declaration, answered through the ``reserve``
-    #: builtin question. It is not a pool state: membership stays ``balancer_status``. Also imposed by the schedule --
-    #: a sign-up past the open window's ``ends_at`` is a reserve whatever the answer said.
+    #: builtin question. It is not a pool state: membership stays ``balancer_status``. Nor does the schedule
+    #: set it: a late sign-up keeps the registrant's answer.
     is_reserve: Mapped[bool] = mapped_column(Boolean(), nullable=False, server_default="false", default=False)
     # Bench member. Exported as ``Player.is_substitution=True`` with a NULL ``related_player_id`` (nobody has been
     # replaced yet); ``Team.avg_sr`` / ``total_sr`` filter on ``is_substitution`` alone, so that stays correct.

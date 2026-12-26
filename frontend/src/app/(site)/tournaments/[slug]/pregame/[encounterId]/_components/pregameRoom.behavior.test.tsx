@@ -806,6 +806,31 @@ describe("phase selection", () => {
     expect(document.body.querySelector('button[title="Hero 101"]')).toBeTruthy();
   });
 
+  it("puts the captain's turn in the tab title until the turn passes", async () => {
+    document.title = "Match";
+    const pool = [entry({ id: 1, item_id: 21 }), entry({ id: 2, item_id: 22 })];
+    const sequence = [step({ index: 0 }), step({ index: 1, actors: [AWAY] })];
+    const map = readyState({ session: session({ kind: "map" }), sequence, pool });
+    const hero = readyState({ session: session({ kind: "hero" }) });
+    mockStates({ ...map, viewer_can_act: true, acting_team_ids: [HOME] }, hero);
+    const vibrate = vi.fn();
+    Object.defineProperty(navigator, "vibrate", { value: vibrate, configurable: true });
+    await render();
+    expect(document.title).toBe(`● ${ROOM.captain.yourTurn}`);
+
+    // A dropped poll takes neither the board nor the turn away, so the next good one announces nothing.
+    getPickBanState.mockRejectedValue(new Error("offline"));
+    await act(async () => roomClient.invalidateQueries());
+    await settle();
+    expect(document.body.textContent).toContain("Map 21");
+    expect(vibrate).toHaveBeenCalledTimes(1);
+
+    mockStates({ ...map, current_step_index: 1, acting_team_ids: [AWAY] }, hero);
+    await act(async () => roomClient.invalidateQueries());
+    await settle();
+    expect(document.title).toBe("Match");
+  });
+
   it("offers the undo beside the pool a captain is still acting on", async () => {
     // The other placement: mid-sequence, where the misclick happens. Both read
     // the same server-side `undo` block, so neither screen holds its own idea

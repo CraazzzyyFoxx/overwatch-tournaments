@@ -1,19 +1,16 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
-import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { ApiError, getApiErrorMessage } from "@/lib/api/error";
 import { formatAdmissionRefusal } from "@/lib/registration/admission";
 import registrationService from "@/services/registration.service";
-import meService from "@/services/me.service";
 import type { RegistrationForm, RegistrationSubmitInput } from "@/types/registration.types";
 
 import RegistrationSchemaForm from "./RegistrationSchemaForm";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
-import { userQueryKeys } from "@/lib/users/query-keys";
 
 interface RegistrationWizardProps {
   workspaceId: number;
@@ -33,21 +30,9 @@ export default function RegistrationWizard({
   onClose,
 }: Readonly<RegistrationWizardProps>) {
   const t = useTranslations();
-  const { user: authUser } = useAuthProfile();
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
-  // Registrant's OWN social accounts — the authoritative self view, the same
-  // source the profile settings modal uses. getUserByName was a public/
-  // player-name lookup that could resolve to a different identity or omit
-  // accounts, so it wrongly reported "no linked accounts" here even when the
-  // profile showed them linked.
-  const userQuery = useQuery({
-    queryKey: userQueryKeys.mySocial(),
-    queryFn: () => meService.getSocialAccounts(),
-    enabled: !!authUser,
-    staleTime: 60_000,
-  });
 
   const mutation = useMutation({
     mutationFn: (payload: RegistrationSubmitInput) =>
@@ -87,7 +72,6 @@ export default function RegistrationWizard({
         registrationNodeId={registrationNodeId}
         form={form}
         tournamentName={tournamentName}
-        userProfile={userQuery.data}
         onSubmit={async ({ form_version_id, answers }) => {
           setError(null);
           await mutation.mutateAsync({ form_version_id, answers });
