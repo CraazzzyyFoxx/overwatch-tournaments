@@ -98,6 +98,7 @@ Procedures for an operator. Commands are meant to be run verbatim.
 | [`releases/2026-12-25-scene-transitions.md`](./releases/2026-12-25-scene-transitions.md) | A transition between the OBS scenes made from the style in the browser, `transition` in the style document, one scene switch per press. No migration; **try it on a live OBS after the deploy**; **take the transitions out of the styles before a rollback** |
 | [`releases/2026-12-25-postgres-19.md`](./releases/2026-12-25-postgres-19.md) | PostgreSQL 18 → 19.0 on Moscow and the dev server: `ops/postgres/upgrade-19.sh`, how long the site waited, the way back until 2027-01-01, what to delete afterwards |
 | [`releases/2026-12-26-marvel-rivals-source.md`](./releases/2026-12-26-marvel-rivals-source.md) | Marvel Rivals ranks from RivalsTracker and heroes from the Marvel Rivals Wiki instead of the dead marvelrivalsapi.com, without an API key. No migration; **run the catalog sync once**, production has no Marvel Rivals heroes or maps before it |
+| [`releases/2026-12-26-site-polish.md`](./releases/2026-12-26-site-polish.md) | Defects of the public site: lists load 128 px copies of avatars instead of the originals. No migration; **run `backfill_small_avatars` after the deploy** |
 
 ## Designs, plans and reviews
 

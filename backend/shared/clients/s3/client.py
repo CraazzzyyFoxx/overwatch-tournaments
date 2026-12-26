@@ -29,6 +29,11 @@ class StorageUnavailableError(ApiHTTPException):
         )
 
 
+def small_avatar_key(key: str) -> str:
+    """The key of the small copy stored beside an avatar: the extension replaced by ``.small.webp``."""
+    return f"{key.rpartition('.')[0]}.small.webp"
+
+
 def _add_content_md5(request: Any, **_kwargs: Any) -> None:
     """Attach the legacy ``Content-MD5`` header ``DeleteObjects`` needs.
 
@@ -259,12 +264,13 @@ class S3Client:
     # ── Batch operations ─────────────────────────────────────────────────
 
     async def delete_prefix(self, prefix: str, *, keep: str | None = None) -> int:
-        """Delete all objects under a prefix except ``keep``. Returns count of deleted objects.
+        """Delete all objects under a prefix except ``keep`` and its small copy. Returns count of deleted objects.
 
         Uses the batch ``delete_objects`` API (up to 1000 keys per call) instead
         of one request per key.
         """
-        keys = [key for key in await self.list_objects(prefix) if key != keep]
+        kept = () if keep is None else (keep, small_avatar_key(keep))
+        keys = [key for key in await self.list_objects(prefix) if key not in kept]
         if not keys:
             return 0
         deleted = 0

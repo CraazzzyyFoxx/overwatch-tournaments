@@ -2,48 +2,106 @@
 
 import * as React from "react";
 import { useTranslations } from "next-intl";
-import { Avatar as AvatarPrimitive } from "radix-ui";
 
 import { cn } from "@/lib/utils";
 
-const Avatar = React.forwardRef<
-  React.ElementRef<typeof AvatarPrimitive.Root>,
-  React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Root>
->(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Root
-    ref={ref}
-    className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
-    {...props}
-  />
-));
-Avatar.displayName = AvatarPrimitive.Root.displayName;
+const AvatarContext = React.createContext<{ loaded: boolean; setLoaded: (loaded: boolean) => void }>({
+  loaded: false,
+  setLoaded: () => {}
+});
 
+const Avatar = React.forwardRef<HTMLSpanElement, React.ComponentPropsWithoutRef<"span">>(
+  ({ className, ...props }, ref) => {
+    const [loaded, setLoaded] = React.useState(false);
+    const context = React.useMemo(() => ({ loaded, setLoaded }), [loaded]);
+    return (
+      <AvatarContext.Provider value={context}>
+        <span
+          ref={ref}
+          className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
+          {...props}
+        />
+      </AvatarContext.Provider>
+    );
+  }
+);
+Avatar.displayName = "Avatar";
+
+/**
+ * A plain lazy `<img>`, not Radix's, which preloads through `new Image()` however far below the screen the avatar is.
+ * It lies invisible over the fallback until it has loaded, and gives way to it for good when it fails.
+ */
 const AvatarImage = React.forwardRef<
-  React.ElementRef<typeof AvatarPrimitive.Image>,
-  React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Image>
->(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Image
-    ref={ref}
-    className={cn("aspect-square h-full w-full object-contain select-none", className)}
-    {...props}
-  />
-));
-AvatarImage.displayName = AvatarPrimitive.Image.displayName;
+  HTMLImageElement,
+  Omit<React.ComponentPropsWithoutRef<"img">, "src"> & { src?: string }
+>(({ className, src, alt = "", onLoad, onError, ...props }, ref) => {
+  const { setLoaded } = React.useContext(AvatarContext);
+  const imageRef = React.useRef<HTMLImageElement>(null);
+  React.useImperativeHandle(ref, () => imageRef.current as HTMLImageElement);
+  // Kept with its src, so an avatar recycled onto another picture starts over.
+  const [settled, setSettled] = React.useState<{ src: string; ok: boolean } | null>(null);
+  const status = settled !== null && settled.src === src ? settled.ok : null;
 
-const AvatarFallback = React.forwardRef<
-  React.ElementRef<typeof AvatarPrimitive.Fallback>,
-  React.ComponentPropsWithoutRef<typeof AvatarPrimitive.Fallback>
->(({ className, ...props }, ref) => (
-  <AvatarPrimitive.Fallback
-    ref={ref}
-    className={cn(
-      "flex h-full w-full items-center justify-center rounded-full bg-[color:var(--aqt-overlay-3)] text-label font-medium text-[color:var(--aqt-fg-muted)]",
-      className
-    )}
-    {...props}
-  />
-));
-AvatarFallback.displayName = AvatarPrimitive.Fallback.displayName;
+  React.useLayoutEffect(() => {
+    const image = imageRef.current;
+    if (!src || !image?.complete) return;
+    // The server's `<img>` may have settled before hydration, with nobody listening. A failed one is asked for again
+    // to hear its error.
+    if (image.naturalWidth > 0) setSettled({ src, ok: true });
+    else image.src = src;
+  }, [src]);
+
+  React.useLayoutEffect(() => {
+    setLoaded(status === true);
+    return () => setLoaded(false);
+  }, [status, setLoaded]);
+
+  if (!src || status === false) return null;
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- avatars come from hosts the optimizer does not allow
+    <img
+      ref={imageRef}
+      alt={alt}
+      // Before `src`: set after it, the browser has already begun to download.
+      loading="lazy"
+      decoding="async"
+      className={cn(
+        "absolute inset-0 aspect-square h-full w-full object-contain select-none",
+        status === null && "opacity-0",
+        className
+      )}
+      {...props}
+      src={src}
+      onLoad={(event) => {
+        setSettled({ src, ok: true });
+        onLoad?.(event);
+      }}
+      onError={(event) => {
+        setSettled({ src, ok: false });
+        onError?.(event);
+      }}
+    />
+  );
+});
+AvatarImage.displayName = "AvatarImage";
+
+const AvatarFallback = React.forwardRef<HTMLSpanElement, React.ComponentPropsWithoutRef<"span">>(
+  ({ className, ...props }, ref) => {
+    // Gone under a loaded picture: it would shine through a transparent one.
+    if (React.useContext(AvatarContext).loaded) return null;
+    return (
+      <span
+        ref={ref}
+        className={cn(
+          "flex h-full w-full items-center justify-center rounded-full bg-[color:var(--aqt-overlay-3)] text-label font-medium text-[color:var(--aqt-fg-muted)]",
+          className
+        )}
+        {...props}
+      />
+    );
+  }
+);
+AvatarFallback.displayName = "AvatarFallback";
 
 interface AvatarStackProps extends React.HTMLAttributes<HTMLDivElement> {
   /** Max avatars shown before collapsing the remainder into a "+N" bubble. Default 5. */
