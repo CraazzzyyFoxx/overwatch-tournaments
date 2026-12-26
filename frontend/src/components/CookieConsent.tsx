@@ -8,7 +8,6 @@ import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { SITE_NAME } from "@/config/site";
 import {
   COOKIE_CONSENT_COOKIE,
   COOKIE_CONSENT_TTL_DAYS,
@@ -139,13 +138,14 @@ ym(${ymId}, 'init', {clickmap:true, trackLinks:true, accurateTrackBounce:true});
         <section
           data-cookie-consent=""
           aria-labelledby="cookie-consent-title"
-          className="fixed end-4 start-[calc(1rem+var(--aqt-page-start))] bottom-[calc(1rem+var(--aqt-bottom-nav-h))] z-50 mx-auto max-w-5xl rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card)]/95 p-4 shadow-xl backdrop-blur animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none supports-[padding:max(0px)]:pb-[max(1rem,env(safe-area-inset-bottom))] md:flex md:items-center md:gap-6"
+          className="fixed end-4 start-[calc(1rem+var(--aqt-page-start))] bottom-[calc(1rem+var(--aqt-bottom-nav-h))] z-50 mx-auto max-w-5xl rounded-xl border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-card)]/95 p-3 shadow-xl backdrop-blur animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none supports-[padding:max(0px)]:pb-[max(0.75rem,env(safe-area-inset-bottom))] md:flex md:items-center md:gap-6 md:p-4"
         >
-          <div className="min-w-0 md:flex-1">
+          {/* On a phone the title is only the region's name: the text says it all, and height is what the page lacks. */}
+          <div className="relative min-w-0 md:flex-1">
             <div className="flex items-start justify-between gap-2">
               <h2
                 id="cookie-consent-title"
-                className="text-sm font-semibold text-[color:var(--aqt-fg)]"
+                className="text-sm font-semibold text-[color:var(--aqt-fg)] max-md:sr-only"
               >
                 {t("legal.cookieConsent.title")}
               </h2>
@@ -158,7 +158,7 @@ ym(${ymId}, 'init', {clickmap:true, trackLinks:true, accurateTrackBounce:true});
                   variant="ghost"
                   size="icon"
                   aria-label={t("common.close")}
-                  className={`-me-1.5 -mt-1.5 shrink-0 text-[color:var(--aqt-fg-muted)] ${CHOICE_CLASS}`}
+                  className={`-me-1.5 -mt-1.5 shrink-0 text-[color:var(--aqt-fg-muted)] max-md:absolute max-md:end-0 max-md:top-0 ${CHOICE_CLASS}`}
                   onClick={closeNotice}
                 >
                   <X aria-hidden />
@@ -166,9 +166,10 @@ ym(${ymId}, 'init', {clickmap:true, trackLinks:true, accurateTrackBounce:true});
               )}
             </div>
 
-            <p className="mt-1.5 text-pretty text-caption leading-relaxed text-[color:var(--aqt-fg-dim)]">
+            <p
+              className={`text-pretty text-caption text-[color:var(--aqt-fg-dim)] md:mt-1.5 ${consent === null ? "" : "max-md:pe-9"}`}
+            >
               {t.rich("legal.cookieConsent.body", {
-                siteName: SITE_NAME,
                 privacy: (chunks) => (
                   <Link
                     prefetch={false}
@@ -182,7 +183,7 @@ ym(${ymId}, 'init', {clickmap:true, trackLinks:true, accurateTrackBounce:true});
             </p>
 
             {consent !== null && (
-              <p className="mt-2 text-caption font-medium text-[color:var(--aqt-fg-muted)]">
+              <p className="mt-1 text-caption font-medium text-[color:var(--aqt-fg-muted)] md:mt-2">
                 {consent === "accepted"
                   ? t("legal.cookieConsent.statusOn")
                   : t("legal.cookieConsent.statusOff")}
@@ -190,14 +191,20 @@ ym(${ymId}, 'init', {clickmap:true, trackLinks:true, accurateTrackBounce:true});
             )}
           </div>
 
-          <div className="mt-4 flex shrink-0 flex-wrap gap-2 md:mt-0">
-            <Button type="button" className={CHOICE_CLASS} onClick={() => decide("accepted")}>
+          <div className="mt-3 flex shrink-0 gap-2 md:mt-0">
+            <Button
+              type="button"
+              aria-label={t("legal.cookieConsent.acceptLabel")}
+              className={`max-md:flex-1 ${CHOICE_CLASS}`}
+              onClick={() => decide("accepted")}
+            >
               {t("legal.cookieConsent.accept")}
             </Button>
             <Button
               type="button"
               variant="outline"
-              className={CHOICE_CLASS}
+              aria-label={t("legal.cookieConsent.declineLabel")}
+              className={`max-md:flex-1 ${CHOICE_CLASS}`}
               onClick={() => decide("declined")}
             >
               {t("legal.cookieConsent.decline")}

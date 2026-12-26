@@ -667,7 +667,7 @@
   --foot-clear: 7.5rem;
 }
 :root:has([data-cookie-consent]) {
-  --foot-clear: 20rem;
+  --foot-clear: 10rem;
 }
 @media (min-width: 1024px) {
   :root:has([data-cookie-consent]) {

@@ -8399,9 +8399,11 @@
     },
     "cookieConsent": {
       "title": "Cookies",
-      "body": "{siteName} needs functional cookies to keep you signed in and remember your language. Analytics cookies are optional and only measure how pages are used — see the <privacy>privacy policy</privacy>.",
-      "accept": "Accept analytics",
-      "decline": "Decline analytics",
+      "body": "The site keeps your sign-in and language in cookies. Analytics is optional: <privacy>what it collects</privacy>.",
+      "accept": "Accept",
+      "acceptLabel": "Accept analytics",
+      "decline": "Decline",
+      "declineLabel": "Decline analytics",
       "manage": "Cookie settings",
       "statusOn": "Analytics cookies are on.",
       "statusOff": "Analytics cookies are off."
