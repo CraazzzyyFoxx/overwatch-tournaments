@@ -115,30 +115,37 @@ PERMISSION_CATALOG: tuple[PermissionSpec, ...] = (
 _ALL_PERMISSION_NAMES = frozenset(permission.name for permission in PERMISSION_CATALOG)
 
 _GOVERNANCE_RESOURCES = frozenset(("role", "permission"))
+# Everyone who signs up for a tournament gets ``player``, so nothing here may open what only organizers should see.
 _PLAYER_READ_RESOURCES = frozenset(
     (
         "workspace",
-        "workspace_member",
-        "user",
         "tournament",
         "stage",
-        "team",
-        "player",
-        "match",
         "standing",
-        "registration_form",
-        "registration",
-        "registration_status",
-        "balancer",
         "custom_game",
         "analytics",
         "achievement",
         "division_grid",
+        "asset",
+        "tournament_link",
+    )
+)
+# Reads behind the organizer's pages: members' emails, registrations with organizers-only answers and staff notes,
+# draft fit and suggestions, the pre-game rooms board and history.
+_STAFF_READ_RESOURCES = frozenset(
+    (
+        "workspace_member",
+        "user",
+        "team",
+        "player",
+        "match",
+        "registration_form",
+        "registration",
+        "registration_status",
+        "balancer",
         "log",
         "discord_channel",
         "challonge",
-        "asset",
-        "tournament_link",
     )
 )
 
@@ -156,19 +163,18 @@ def _admin_permission_names() -> tuple[str, ...]:
     return tuple(names)
 
 
+def _read_permission_names(resources: frozenset[str]) -> tuple[str, ...]:
+    return tuple(p.name for p in PERMISSION_CATALOG if p.action == "read" and p.resource in resources)
+
+
 def _player_permission_names() -> tuple[str, ...]:
-    return tuple(
-        permission.name
-        for permission in PERMISSION_CATALOG
-        if permission.action == "read" and permission.resource in _PLAYER_READ_RESOURCES
-    )
+    return _read_permission_names(_PLAYER_READ_RESOURCES)
 
 
 def _host_permission_names() -> tuple[str, ...]:
     """Everything a ``player`` gets, plus full authorship over mixes (custom games).
 
-    A host still needs the ordinary player read access -- hosting a mix means
-    seeing rosters, standings, etc. like anyone else -- but on top of that gets
+    A host still needs the ordinary player read access, but on top of that gets
     ``custom_game`` create/update/delete so they can actually run one. See
     ``_require_mix`` in ``balancer-service/src/rpc/custom.py``: membership alone
     alone does not open mixes, this is the grant that does.
@@ -178,7 +184,7 @@ def _host_permission_names() -> tuple[str, ...]:
 
 
 def _referee_permission_names() -> tuple[str, ...]:
-    """Everything a ``player`` reads, plus running matches and registrations.
+    """Everything a ``player`` reads, the organizer's reads, plus running matches and registrations.
 
     The staff role with the fewest destructive writes: results inside a bracket
     somebody else built, and the registration queue minus roles and ranks. No
@@ -191,12 +197,15 @@ def _referee_permission_names() -> tuple[str, ...]:
         "registration.reject",
         "registration.check_in",
     )
-    return tuple(dict.fromkeys((*_player_permission_names(), *extra)))
+    return (*_player_permission_names(), *_read_permission_names(_STAFF_READ_RESOURCES), *extra)
 
 
 def _caster_permission_names() -> tuple[str, ...]:
-    """Everything a ``player`` reads, plus the broadcast's controls. Not staff: see ``has_admin_panel_access``."""
-    return (*_player_permission_names(), "cast.control")
+    """Everything a ``player`` reads, plus the broadcast's controls and the match list its panel picks from.
+
+    Not staff: see ``has_admin_panel_access``.
+    """
+    return (*_player_permission_names(), "match.read", "cast.control")
 
 
 def permission_names_for_workspace_role(role_name: str) -> tuple[str, ...]:
