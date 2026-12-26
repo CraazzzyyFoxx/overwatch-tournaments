@@ -180,6 +180,9 @@ class ActionDispatcher:
             # submit costs neither an identity lookup nor a platform call.
             return Outcome("failed", code="bad_values")
         outcome = await self._call(discord_user_id, action.subject, request, timeout=action.timeout)
+        if action_name == "notifications.mute_workspace" and outcome.code == "workspace_not_found":
+            # The community was deleted since the card was sent: it writes to nobody, which is what was asked for.
+            return Outcome("ok")
         if action_name == "registration.view" and isinstance(outcome.data, Mapping):
             # The registration names its roles by code; whose codes they are is the tournament's to say.
             return replace(outcome, discipline=await self._tournament_discipline(outcome.data.get("tournament_id")))
@@ -260,7 +263,7 @@ class ActionDispatcher:
                     emoji="bell_off",
                 )
                 return self._card(AMBER, copy.text(locale, "mute_prompt"), mute_all, self._settings_link(locale))
-            if action_name == "notifications.mute":
+            if action_name in ("notifications.mute", "notifications.mute_workspace"):
                 text = _say("ok", copy.success_text(locale, action_name))
                 return self._card(GREEN, text, self._settings_link(locale))
             if action_name == "registration.view":

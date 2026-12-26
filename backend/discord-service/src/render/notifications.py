@@ -66,6 +66,8 @@ _COLORS: dict[str, int] = {
     "team.rejected": RED,
     "team.disbanded": RED,
     "registration.opened": TEAL,
+    "registration.invite": TEAL,
+    "workspace.created": BLUE,
     "check_in.opened": AMBER,
     "encounter.scheduled": BLUE,
     "encounter.on_air": AMBER,
@@ -212,6 +214,20 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Открыта регистрация на **{tournament_name}**.",
             ("**Набор:** {node_name}", "**Закрытие:** {closes_at}"),
         ),
+        "registration.invite": (
+            "Регистрация открыта",
+            "Открыта регистрация на **{tournament_name}**.",
+            (
+                "**Набор:** {node_name}",
+                "**Закрытие:** {closes_at}",
+                "-# Пишем вам, потому что в последний год вы играли в сообществе {workspace_name}.",
+            ),
+        ),
+        "workspace.created": (
+            "Новое сообщество",
+            "Создано сообщество **{workspace_name}**. Проверьте его, чтобы оно появилось в каталоге.",
+            ("**Адрес:** {workspace_slug}", "**Владелец:** {owner_name}"),
+        ),
         "check_in.opened": (
             "Чек-ин открыт",
             "Открыт чек-ин на **{tournament_name}** — подтвердите участие.",
@@ -306,6 +322,20 @@ TEMPLATES: dict[str, dict[str, tuple[str, str, tuple[str, ...]]]] = {
             "Registration for **{tournament_name}** is open.",
             ("**Intake:** {node_name}", "**Closes:** {closes_at}"),
         ),
+        "registration.invite": (
+            "Registration opened",
+            "Registration for **{tournament_name}** is open.",
+            (
+                "**Intake:** {node_name}",
+                "**Closes:** {closes_at}",
+                "-# You got this because you played in {workspace_name} in the last year.",
+            ),
+        ),
+        "workspace.created": (
+            "New community",
+            "**{workspace_name}** was created. Review it so it can appear in the directory.",
+            ("**Address:** {workspace_slug}", "**Owner:** {owner_name}"),
+        ),
         "check_in.opened": (
             "Check-in opened",
             "Check-in for **{tournament_name}** is open — confirm you are playing.",
@@ -375,6 +405,8 @@ _HEADING_EMOJI: dict[str, str] = {
     "team.rejected": "error",
     "team.disbanded": "error",
     "registration.opened": "join",
+    "registration.invite": "join",
+    "workspace.created": "info",
     "check_in.opened": "clock",
     "encounter.scheduled": "vs",
     "encounter.on_air": "live",
@@ -408,6 +440,8 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "participants": "Перейти к участникам",
         "pregame": "Открыть матч",
         "tournament": "Открыть турнир",
+        "sign_up": "Записаться",
+        "workspace": "Открыть сообщество",
         "match_room": "Комната матча",
         "pick_ban": "Бан-пик",
         "match": "Матч",
@@ -419,6 +453,8 @@ _LINK_LABELS: dict[str, dict[str, str]] = {
         "participants": "View participants",
         "pregame": "Open match",
         "tournament": "Open tournament",
+        "sign_up": "Sign up",
+        "workspace": "Open community",
         "match_room": "Match room",
         "pick_ban": "Pick-ban",
         "match": "Match",
@@ -439,6 +475,7 @@ _ACTION_LABELS: dict[str, dict[str, str]] = {
         # The DM's way out, deliberately small: it opens a reply only the reader
         # sees, and the switch-everything-off button lives there, not on the card.
         "notifications.menu": "Уведомления",
+        "notifications.mute_workspace": "Не писать об этом сообществе",
     },
     "en": {
         "invite.accept": "Accept",
@@ -446,6 +483,7 @@ _ACTION_LABELS: dict[str, dict[str, str]] = {
         "check_in": "Check in",
         "registration.view": "My registration",
         "notifications.menu": "Notifications",
+        "notifications.mute_workspace": "Don't write about this community",
     },
 }
 _ACTION_EMOJI = {
@@ -454,6 +492,7 @@ _ACTION_EMOJI = {
     "check_in": "ok",
     "registration.view": "info",
     "notifications.menu": "bell_off",
+    "notifications.mute_workspace": "bell_off",
 }
 
 #: The kinds a Discord message exists for at all.
@@ -485,6 +524,7 @@ _PREGAME_KINDS = frozenset(
 _FAVORITE_KINDS = frozenset({"favorite.registered", "favorite.playing", "favorite.live", "favorite.placed"})
 _TOURNAMENT_KINDS = _FAVORITE_KINDS | {
     "registration.opened",
+    "registration.invite",
     "check_in.opened",
     "check_in.closing",
     "predictions.opened",
@@ -512,6 +552,8 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
         if isinstance(custom_game_id, int) and isinstance(lobby, str) and lobby in tuple(LOBBY_LETTERS):
             return f"/balancer/mix/{custom_game_id}/lobby/{lobby}"
         return None
+    if kind == "workspace.created":
+        return f"/admin/workspaces/{payload['workspace_id']}"
     tournament_id = payload.get("tournament_id")
     if not isinstance(tournament_id, int):
         return None
@@ -527,6 +569,10 @@ def deep_link_path(kind: str, payload: Mapping[str, Any]) -> str | None:
 
 
 def _destination(kind: str) -> str:
+    if kind == "registration.invite":
+        return "sign_up"
+    if kind == "workspace.created":
+        return "workspace"
     if kind in _MIX_ROOM_KINDS:
         return "mix_room"
     if kind in _PARTICIPANTS_KINDS:
@@ -798,6 +844,15 @@ def render_discord(
             onward.append(DiscordLinkButton(label=labels["calendar"], url=f"{base}{path}/calendar.ics", emoji="clock"))
         if kind in _FAVORITE_KINDS:
             onward += _favorite_links(payload, base, labels)
+        if kind == "registration.invite":
+            onward.append(
+                DiscordActionButton(
+                    label=actions["notifications.mute_workspace"],
+                    action="notifications.mute_workspace",
+                    target=str(payload["workspace_id"]),
+                    emoji=_ACTION_EMOJI["notifications.mute_workspace"],
+                )
+            )
     if personal:
         onward.append(
             DiscordActionButton(

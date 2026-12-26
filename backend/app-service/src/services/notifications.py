@@ -35,6 +35,7 @@ import sqlalchemy as sa
 from cashews import cache
 
 from shared import models
+from shared.core.errors import ApiExc, ApiHTTPException
 from shared.core.errors import BaseAPIException as HTTPException
 from shared.models.identity.auth_user import AuthUser
 from shared.repository.notification import (
@@ -46,10 +47,11 @@ from shared.repository.notification import (
 from shared.repository.notification_recipients import NotificationRecipientRepository
 from shared.services import discord_messages
 from shared.services.notifications import (
+    INVITE_WORKSPACES_KEY,
     STAFF_PERMISSION,
     STAFF_WORKSPACES_KEY,
     effective_discord_dm,
-    wants_staff_workspace,
+    wants_workspace,
 )
 from shared.services.subscriptions.strategies import load_provider_user_ids
 from src import schemas
@@ -232,11 +234,16 @@ async def preferences(session: Any, *, auth_user_id: int) -> schemas.Notificatio
     ``discord_linked`` rides along because the switches are inert without a
     connected account: a settings page that offers three toggles and delivers
     nothing is the bug this field prevents. ``staff_workspaces`` is where the
-    ``staff`` group can page this account, each with its own switch.
+    ``staff`` group can page this account, ``invite_workspaces`` where an
+    invite can come from (played there in the last year) or was switched off,
+    each with its own switch.
     """
     stored = await preference_repository.stored_discord_dm(session, auth_user_id)
     linked = await load_provider_user_ids(session, auth_user_ids=[auth_user_id], oauth_provider="discord")
     staff = await recipient_repository.staff_workspaces(session, auth_user_id, *STAFF_PERMISSION)
+    switches = stored.get(INVITE_WORKSPACES_KEY)
+    muted = [int(key) for key, enabled in switches.items() if enabled is False] if isinstance(switches, dict) else []
+    inviting = await recipient_repository.invite_workspaces(session, auth_user_id, also=muted)
     return schemas.NotificationPreferencesRead(
         discord_dm=schemas.NotificationDmGroups(**effective_discord_dm(stored)),
         discord_linked=bool(linked.get(auth_user_id)),
@@ -244,9 +251,17 @@ async def preferences(session: Any, *, auth_user_id: int) -> schemas.Notificatio
             schemas.NotificationStaffWorkspace(
                 workspace_id=workspace_id,
                 name=name,
-                enabled=wants_staff_workspace(stored, workspace_id),
+                enabled=wants_workspace(stored, STAFF_WORKSPACES_KEY, workspace_id),
             )
             for workspace_id, name in staff
+        ],
+        invite_workspaces=[
+            schemas.NotificationInviteWorkspace(
+                workspace_id=workspace_id,
+                name=name,
+                enabled=wants_workspace(stored, INVITE_WORKSPACES_KEY, workspace_id),
+            )
+            for workspace_id, name in inviting
         ],
     )
 
@@ -257,6 +272,7 @@ async def update_preferences(
     auth_user_id: int,
     discord_dm: dict[str, bool],
     staff_workspaces: Mapping[int, bool] | None = None,
+    invite_workspaces: Mapping[int, bool] | None = None,
 ) -> schemas.NotificationPreferencesRead:
     """Merge a partial edit into the stored switches and answer with the effect.
 
@@ -265,7 +281,8 @@ async def update_preferences(
     it -- and one toggle flipped in a stale tab cannot silently re-assert the
     other two. The per-workspace staff switches merge the same way, and only
     for workspaces the account is staff in: anything else would be a stored
-    key that never does anything.
+    key that never does anything. An invite switch takes any workspace that
+    exists: the button under an old invite works after the year is over.
     """
     changes: dict[str, Any] = dict(discord_dm)
     if staff_workspaces:
@@ -278,6 +295,21 @@ async def update_preferences(
             raise HTTPException(status_code=422, detail=f"Not staff in workspace(s): {foreign}")
         changes[STAFF_WORKSPACES_KEY] = {
             str(workspace_id): enabled for workspace_id, enabled in staff_workspaces.items()
+        }
+    if invite_workspaces:
+        known = {
+            workspace_id
+            for workspace_id, _ in await recipient_repository.invite_workspaces(
+                session, auth_user_id, also=invite_workspaces
+            )
+        }
+        if unknown := sorted(set(invite_workspaces) - known):
+            raise ApiHTTPException(
+                status_code=422,
+                detail=[ApiExc(code="workspace_not_found", msg=f"Unknown workspace(s): {unknown}")],
+            )
+        changes[INVITE_WORKSPACES_KEY] = {
+            str(workspace_id): enabled for workspace_id, enabled in invite_workspaces.items()
         }
     await preference_repository.merge_discord_dm(session, auth_user_id=auth_user_id, changes=changes)
     await session.commit()
@@ -308,6 +340,7 @@ async def _admin_summary(session: Any, *, auth_user_id: int) -> schemas.AdminUse
         discord_dm=prefs.discord_dm,
         discord_linked=prefs.discord_linked,
         staff_workspaces=prefs.staff_workspaces,
+        invite_workspaces=prefs.invite_workspaces,
         unread_count=unread,
         # ``effective_status`` rather than the stored one: a DM the broker
         # dropped reads ``lost``, which is exactly the diagnosis the inspector
@@ -342,6 +375,7 @@ async def admin_update_user_preferences(
     auth_user_id: int,
     discord_dm: dict[str, bool],
     staff_workspaces: Mapping[int, bool] | None = None,
+    invite_workspaces: Mapping[int, bool] | None = None,
 ) -> schemas.AdminUserNotificationsRead:
     """Flip another account's DM switches on their behalf, then answer as the read.
 
@@ -352,6 +386,10 @@ async def admin_update_user_preferences(
     """
     await _require_auth_user(session, auth_user_id)
     await update_preferences(
-        session, auth_user_id=auth_user_id, discord_dm=discord_dm, staff_workspaces=staff_workspaces
+        session,
+        auth_user_id=auth_user_id,
+        discord_dm=discord_dm,
+        staff_workspaces=staff_workspaces,
+        invite_workspaces=invite_workspaces,
     )
     return await _admin_summary(session, auth_user_id=auth_user_id)

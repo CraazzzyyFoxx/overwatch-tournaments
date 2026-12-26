@@ -43,6 +43,8 @@ from src.interactions.dispatcher import (  # noqa: E402
     Outcome,
 )
 from src.render.card import DiscordAction, DiscordCard  # noqa: E402
+from src.render.notifications import render_discord  # noqa: E402
+from src.ui import GREEN  # noqa: E402
 
 SITE = "https://owt.example"
 IDENTITY = {"sub": 77, "username": "kira", "credential_type": "discord", "workspaces": []}
@@ -419,11 +421,49 @@ class MuteEverythingTests(IsolatedAsyncioTestCase):
         (_, body) = rpc.calls[-1]
         self.assertEqual(
             body["payload"],
-            {"discord_dm": dict.fromkeys(("tournament", "matches", "team", "staff", "favorites"), False)},
+            {
+                "discord_dm": dict.fromkeys(
+                    ("tournament", "matches", "team", "staff", "favorites", "invites", "platform"), False
+                )
+            },
         )
         # The prompt becomes the answer rather than gaining a second reply beneath it.
         prompt.followup.send.assert_not_awaited()
         self.assertIn("отключены", _reply_text(prompt.edit_original_response.await_args.kwargs["view"]))
+
+
+class MuteCommunityTests(IsolatedAsyncioTestCase):
+    async def test_one_click_stops_that_communitys_invites_even_if_it_is_gone_by_now(self) -> None:
+        payload = {"tournament_id": 3, "tournament_name": "Cup", "workspace_id": 7, "workspace_name": "Org"}
+        card = render_discord("registration.invite", payload, locale="ru", site_url=SITE, personal=True)
+        gone = {"fields": [{"field": None, "msg": "Unknown workspace(s): [7]", "code": "workspace_not_found"}]}
+        for name, answer in (
+            ("saved", rpc_ok({})),
+            ("deleted since", rpc_error("unprocessable", "Unknown workspace(s): [7]", gone)),
+        ):
+            with self.subTest(name):
+                rpc = _Rpc({IDENTITY_SUBJECT: rpc_ok(IDENTITY), "rpc.app.notification_preferences_update": answer})
+                dm = _interaction()
+                with (
+                    patch.object(dispatcher_module, "request_rpc", rpc),
+                    patch.object(discord.ui.LayoutView, "from_message", side_effect=lambda *a, **k: card_view(card)),
+                ):
+                    await _dispatcher().handle(dm, *parse_custom_id("owt:notifications.mute_workspace:7"))
+
+                self.assertEqual({"invite_workspaces": {"7": False}}, rpc.calls[-1][1]["payload"])
+                container, row = dm.followup.send.await_args.kwargs["view"].to_components()
+                self.assertEqual(GREEN, container["accent_color"])
+                self.assertEqual([f"{SITE}/?settings=notifications"], [button["url"] for button in row["components"]])
+                # The card keeps its sign-up link and loses the spent button.
+                _container, left = dm.edit_original_response.await_args.kwargs["view"].to_components()
+                self.assertEqual(
+                    [f"{SITE}/tournaments/3", "owt:notifications.menu:all"],
+                    [button.get("url") or button["custom_id"] for button in left["components"]],
+                )
+
+    def test_the_target_is_one_workspace_id(self) -> None:
+        for refused in ("all", "7-1", "x"):
+            self.assertIsNone(parse_custom_id(f"owt:notifications.mute_workspace:{refused}"), refused)
 
 
 class SeatFormTests(IsolatedAsyncioTestCase):

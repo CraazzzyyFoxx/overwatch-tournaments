@@ -144,7 +144,7 @@ Rules per area. `/api/docs` has them per subject:
     adds an entry to that node (409 when it has a live one); `sheet_upsert` cannot move a feed that
     already synced rows to another node (409 `feed_node_locked`).
   - `registration.approved` / `registration.rejected` payloads carry `registration_node_id`, and
-    `node_name` (like `registration.opened` and `check_in.opened`) only when the tournament has more
+    `node_name` (like `registration.opened`, `registration.invite` and `check_in.opened`) only when the tournament has more
     than one registration node.
   - Team check-in evaluates every member's admission in one batch before it takes the team lock.
     409 `roster_changed` when the roster moved in between.

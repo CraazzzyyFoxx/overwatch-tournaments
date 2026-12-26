@@ -35,6 +35,7 @@ DiscordAction = Literal[
     "registration.view",
     "notifications.menu",
     "notifications.mute",
+    "notifications.mute_workspace",
     "mix.join",
     "mix.leave",
     "mix.roles",

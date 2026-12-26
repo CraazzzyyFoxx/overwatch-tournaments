@@ -10,7 +10,7 @@ caller remembering to skip them.
 
 ``workspace_staff_auth_user_ids`` is the other side of the same page -- the
 organizers rather than the players -- and starts from ``auth.user`` directly,
-because staff hold RBAC roles, not rosters.
+because staff hold RBAC roles, not rosters. So does ``superuser_auth_user_ids``.
 
 Ids only, never rows: the notifier needs recipients, and selecting the
 registration/player rows would drag their whole identity graph into a write
@@ -20,21 +20,27 @@ transaction that is about to commit.
 from __future__ import annotations
 
 from collections.abc import Collection, Sequence
+from datetime import timedelta
 from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from shared import models
+from shared.core.chrono import tournament_chrono_key
 
 # Association tables, not mapped classes: the membership edges carry no
 # behaviour, and ``models`` exports only the entities.
 from shared.models.identity.rbac import role_permissions, user_roles
+from shared.services.tournament.visibility import visible_tournaments_predicate
 
 __all__ = ("NotificationRecipientRepository",)
 
 #: A registration entry that takes no part; ``banned`` is a refusal too (it needs the ``reject`` permission).
 _OUT_STATUSES = ("withdrawn", "rejected", "banned")
+
+#: How long somebody who played counts as a player of that community and that game.
+_PLAYED_WITHIN = timedelta(days=365)
 
 
 class NotificationRecipientRepository:
@@ -109,6 +115,88 @@ class NotificationRecipientRepository:
             .having(sa.func.bool_and(entry.status.in_(_OUT_STATUSES)))
         )
         return {(int(tournament_id), int(account)) for tournament_id, account in (await session.execute(query)).all()}
+
+    async def registration_opened_auth_user_ids(
+        self, session: AsyncSession, *, tournament_id: int, workspace_id: int, discipline: str | None
+    ) -> dict[int, bool]:
+        """Active accounts to tell that the tournament takes registrations -> whether they played in its workspace.
+
+        They are who played there in the last year, the workspace's members and, with a ``discipline``, who played that
+        game anywhere in the last year. Not whoever has a registration in this tournament already, a withdrawn or
+        refused one included, nor whoever may not register there (``registration.self_register`` is denied to them).
+        """
+        played, member = _played().subquery("played"), models.WorkspaceMember
+        here = played.c.workspace_id == workspace_id
+        people = sa.union_all(
+            sa.select(played.c.player_id, here.label("played_here")).where(
+                here if discipline is None else sa.or_(here, played.c.discipline == discipline)
+            ),
+            sa.select(member.player_id, sa.false()).where(
+                member.workspace_id == workspace_id, member.removed_at.is_(None), member.observed_only.is_(False)
+            ),
+        ).subquery("people")
+        registration, entry = models.Registration, models.RegistrationEntry
+        registered = (
+            sa.select(member.player_id)
+            .join(registration, registration.workspace_member_id == member.id)
+            .where(
+                registration.tournament_id == tournament_id,
+                registration.deleted_at.is_(None),
+                registration.entries.any(entry.deleted_at.is_(None)),
+            )
+        )
+        deny, permission = models.UserPermissionDeny, models.Permission
+        denied = (
+            sa.select(deny.id)
+            .join(permission, permission.id == deny.permission_id)
+            .where(
+                deny.user_id == models.AuthUser.id,
+                permission.resource == "registration",
+                permission.action == "self_register",
+                sa.or_(deny.workspace_id.is_(None), deny.workspace_id == workspace_id),
+            )
+        )
+        query = (
+            sa.select(models.AuthUser.id, sa.func.bool_or(people.c.played_here))
+            .select_from(people)
+            .join(models.User, models.User.id == people.c.player_id)
+            .join(models.AuthUser, models.AuthUser.id == models.User.auth_user_id)
+            .where(models.AuthUser.is_active.is_(True), people.c.player_id.not_in(registered), ~denied.exists())
+            .group_by(models.AuthUser.id)
+        )
+        return {int(account): played_here for account, played_here in (await session.execute(query)).all()}
+
+    async def told(self, session: AsyncSession, *, kind: str, dedupe_key: str) -> dict[int, dict[str, Any]]:
+        """Account -> the payload of the personal row it already has for this event."""
+        row = models.Notification
+        query = sa.select(row.recipient_auth_user_id, row.payload_json).where(
+            row.kind == kind, row.dedupe_key == dedupe_key, row.audience == "user"
+        )
+        return {int(account): payload for account, payload in (await session.execute(query)).all()}
+
+    async def invite_workspaces(
+        self, session: AsyncSession, auth_user_id: int, *, also: Collection[int]
+    ) -> list[tuple[int, str]]:
+        """``(workspace_id, name)`` of every workspace this account played in within the last year, and of ``also``
+        where they still exist. Sorted by name for a stable list."""
+        played = _played().subquery("played")
+        mine = (
+            sa.select(played.c.workspace_id)
+            .join(models.User, models.User.id == played.c.player_id)
+            .where(models.User.auth_user_id == auth_user_id)
+        )
+        workspace = models.Workspace
+        query = (
+            sa.select(workspace.id, workspace.name)
+            .where(sa.or_(workspace.id.in_(mine), workspace.id.in_(also)))
+            .order_by(workspace.name, workspace.id)
+        )
+        return [(int(workspace_id), name) for workspace_id, name in (await session.execute(query)).all()]
+
+    async def superuser_auth_user_ids(self, session: AsyncSession) -> list[int]:
+        account = models.AuthUser
+        query = sa.select(account.id).where(account.is_superuser.is_(True), account.is_active.is_(True))
+        return [int(value) for value in (await session.scalars(query)).all()]
 
     async def team_roster_auth_user_ids(self, session: AsyncSession, team_ids: Sequence[int]) -> dict[int, list[int]]:
         """Accounts on each of these tournament team rosters, keyed by team id.
@@ -188,6 +276,36 @@ class NotificationRecipientRepository:
         )
         result = await session.execute(query)
         return [(int(workspace_id), name) for workspace_id, name in result.all()]
+
+
+def _played() -> sa.CompoundSelect:
+    """``(workspace_id, discipline, player_id)`` of everybody who played in the last year, repeats included.
+
+    A tournament counts once it has started and only while anybody may see it: a roster seat, or a place in the
+    personal table of an individual Swiss, whose teams have no roster. A mix counts by its recorded rounds, so signing
+    up for one, or sitting it out, is not playing.
+    """
+    tournament, member, encounter = models.Tournament, models.WorkspaceMember, models.Encounter
+    seat = models.CustomGameRoundMember
+    since = sa.func.now() - _PLAYED_WITHIN
+    started, ended, _id = tournament_chrono_key()
+
+    def tournaments(roster: type[models.Player] | type[models.PlayerStanding]) -> sa.Select:
+        return (
+            sa.select(tournament.workspace_id, tournament.discipline, member.player_id)
+            .join(roster, roster.tournament_id == tournament.id)
+            .join(member, member.id == roster.workspace_member_id)
+            .where(started <= sa.func.now(), ended >= since, visible_tournaments_predicate(None))
+        )
+
+    return sa.union_all(
+        tournaments(models.Player),
+        tournaments(models.PlayerStanding),
+        sa.select(encounter.workspace_id, encounter.discipline, member.player_id)
+        .join(seat, seat.encounter_id == encounter.id)
+        .join(member, member.id == seat.workspace_member_id)
+        .where(seat.busy.is_(False), encounter.created_at >= since),
+    )
 
 
 def _staff_grants(resource: str, action: str, *columns: Any) -> sa.Select:

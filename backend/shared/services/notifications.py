@@ -28,9 +28,10 @@ again") pass no key. ``uq_notification_dedupe`` is what holds it: the insert is
 delivered, so of two racing transactions one writes and the other goes on in
 silence. The SELECT before it only makes a repeat cheap.
 
-Delivery outside the app rides the same transaction: a personal row enqueues a
-``NotificationCreatedEvent`` in the outbox (app-service turns it into a Discord
-DM), and ``broadcast()`` enqueues a channel post without writing any row.
+Delivery outside the app rides the same transaction: a personal row of a kind in
+``NOTIFICATION_KIND_GROUPS`` enqueues a ``NotificationCreatedEvent`` in the
+outbox (app-service turns it into a Discord DM), and ``broadcast()`` enqueues a
+channel post without writing any row.
 """
 
 from __future__ import annotations
@@ -56,6 +57,7 @@ from shared.services.realtime import DomainEvent, Resource, Scope, emit
 
 __all__ = (
     "BROADCASTABLE_KINDS",
+    "INVITE_WORKSPACES_KEY",
     "NOTIFICATION_CREATED_EVENT",
     "NOTIFICATION_GROUPS",
     "NOTIFICATION_KINDS",
@@ -82,6 +84,7 @@ __all__ = (
     "PredictionsSettledPayload",
     "RecapReadyPayload",
     "RegistrationDecisionPayload",
+    "RegistrationInvitePayload",
     "TeamInviteAnsweredPayload",
     "TeamInviteReceivedPayload",
     "TeamRejectedPayload",
@@ -89,13 +92,14 @@ __all__ = (
     "TournamentFinishedPayload",
     "TournamentPhaseOpenedPayload",
     "TournamentTomorrowPayload",
+    "WorkspaceCreatedPayload",
     "broadcast",
     "effective_discord_dm",
     "notify",
     "notify_users",
     "validate_notification_payload",
     "wants_discord_dm",
-    "wants_staff_workspace",
+    "wants_workspace",
 )
 
 Audience = Literal["user", "workspace", "global"]
@@ -213,13 +217,34 @@ class TournamentPhaseOpenedPayload(_Payload):
     the phase. ``closes_at`` is the phase row's ``ends_at``; absent when the
     window has no end (or late registration lifts it). ``node_name`` and
     ``registration_node_id`` name the registration node whose phase opened
-    ("Day 3"); the check-in button needs the id to find the entry."""
+    ("Day 3"); the check-in button needs the id to find the entry. The
+    workspace is named on the personal ``registration.opened`` rows alone: they
+    also reach people outside it."""
 
     tournament_id: int
     tournament_name: str
     node_name: str | None = None
     registration_node_id: int | None = None
     closes_at: datetime | None = None
+    workspace_id: int | None = None
+    workspace_name: str | None = None
+
+
+class RegistrationInvitePayload(TournamentPhaseOpenedPayload):
+    """``registration.invite``: ``registration.opened`` for somebody who played in that workspace in the last year."""
+
+    registration_node_id: int
+    workspace_id: int
+    workspace_name: str
+
+
+class WorkspaceCreatedPayload(_Payload):
+    """``workspace.created``: tells the platform's superusers of a new workspace, which starts unverified."""
+
+    workspace_id: int
+    workspace_name: str
+    workspace_slug: str
+    owner_name: str
 
 
 class EncounterScheduledPayload(_Payload):
@@ -420,6 +445,7 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "team.disbanded": TeamRosterEventPayload,
     "team.rejected": TeamRejectedPayload,
     "registration.opened": TournamentPhaseOpenedPayload,
+    "registration.invite": RegistrationInvitePayload,
     "check_in.opened": TournamentPhaseOpenedPayload,
     "encounter.scheduled": EncounterScheduledPayload,
     "tournament.tomorrow": TournamentTomorrowPayload,
@@ -436,6 +462,7 @@ NOTIFICATION_KINDS: dict[str, type[BaseModel]] = {
     "predictions.opened": PredictionsOpenedPayload,
     "predictions.settled": PredictionsSettledPayload,
     "tournament.finished": TournamentFinishedPayload,
+    "workspace.created": WorkspaceCreatedPayload,
 }
 
 #: Kinds ``broadcast()`` may post to a workspace channel. Everything else is
@@ -447,19 +474,19 @@ BROADCASTABLE_KINDS: frozenset[str] = frozenset(
 
 #: The switches a user sees for Discord DMs. Groups rather than one toggle per
 #: kind: twelve checkboxes is a settings page nobody reads. ``staff`` is the
-#: organizer's pager and is the only group split further, per workspace -- see
-#: ``STAFF_WORKSPACES_KEY``.
-NotificationGroup = Literal["tournament", "matches", "team", "staff", "favorites"]
+#: organizer's pager; it and ``invites`` are split further, per workspace -- see
+#: ``_WORKSPACE_SWITCHES``. ``platform`` only ever reaches superusers.
+NotificationGroup = Literal["tournament", "matches", "team", "staff", "favorites", "invites", "platform"]
 NOTIFICATION_GROUPS: tuple[NotificationGroup, ...] = get_args(NotificationGroup)
 
 #: Groups a user has to switch on: news about other people, which nobody asked to have in their DMs by starring them.
 _OPT_IN_GROUPS: frozenset[NotificationGroup] = frozenset({"favorites"})
 
-#: Every personal kind -> its DM group. ``registration.opened`` and
-#: ``announcement.published`` are never personal (``predictions.opened`` and
-#: ``tournament.finished`` are not even a row), and ``recap.ready`` and
-#: ``predictions.settled`` are personal but in-app only, so they are absent: a
-#: kind missing here is never DMed.
+#: Every DMed kind -> its DM group. ``announcement.published`` is never personal
+#: (``predictions.opened`` and ``tournament.finished`` are not even a row), and
+#: ``registration.opened``, ``recap.ready`` and ``predictions.settled`` are
+#: personal but in-app only, so they are absent: a kind missing here is never
+#: DMed and gets no delivery event.
 NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "tournament.tomorrow": "tournament",
     "check_in.opened": "tournament",
@@ -482,6 +509,8 @@ NOTIFICATION_KIND_GROUPS: dict[str, NotificationGroup] = {
     "favorite.playing": "favorites",
     "favorite.live": "favorites",
     "favorite.placed": "favorites",
+    "registration.invite": "invites",
+    "workspace.created": "platform",
 }
 
 #: The permission that makes somebody an organizer of a workspace for the
@@ -495,6 +524,12 @@ STAFF_PERMISSION: tuple[str, str] = ("match", "result")
 #: staff opt-outs, ``{"<workspace_id>": false}``. String keys because JSON has
 #: no other kind; like the groups, only what the user changed is stored.
 STAFF_WORKSPACES_KEY = "staff_workspaces"
+
+#: The same for invites: the workspaces whose new tournaments the user does not want to be written about.
+INVITE_WORKSPACES_KEY = "invite_workspaces"
+
+#: DM group -> the key of its per-workspace switches.
+_WORKSPACE_SWITCHES: dict[NotificationGroup, str] = {"staff": STAFF_WORKSPACES_KEY, "invites": INVITE_WORKSPACES_KEY}
 
 
 def effective_discord_dm(stored: Mapping[str, Any]) -> dict[NotificationGroup, bool]:
@@ -510,9 +545,9 @@ def effective_discord_dm(stored: Mapping[str, Any]) -> dict[NotificationGroup, b
     }
 
 
-def wants_staff_workspace(stored: Mapping[str, Any], workspace_id: int) -> bool:
-    """The per-workspace staff switch alone, default on; the group switch is separate."""
-    overrides = stored.get(STAFF_WORKSPACES_KEY)
+def wants_workspace(stored: Mapping[str, Any], key: str, workspace_id: int) -> bool:
+    """One workspace's switch under ``key`` alone, default on; the group switch is separate."""
+    overrides = stored.get(key)
     return not isinstance(overrides, Mapping) or overrides.get(str(workspace_id)) is not False
 
 
@@ -520,13 +555,14 @@ def wants_discord_dm(stored: Mapping[str, Any], kind: str, *, workspace_id: int 
     """Whether a personal row of ``kind`` should also reach the user's Discord DMs.
 
     ``workspace_id`` is the row's source workspace; it only matters for a
-    ``staff`` kind, where the group switch and that workspace's switch must
-    both be on.
+    ``staff`` or ``invites`` kind, where the group switch and that workspace's
+    switch must both be on.
     """
     group = NOTIFICATION_KIND_GROUPS.get(kind)
     if group is None or not effective_discord_dm(stored)[group]:
         return False
-    return group != "staff" or workspace_id is None or wants_staff_workspace(stored, workspace_id)
+    key = _WORKSPACE_SWITCHES.get(group)
+    return key is None or workspace_id is None or wants_workspace(stored, key, workspace_id)
 
 
 def validate_notification_payload(
@@ -602,8 +638,9 @@ async def notify(
     committed by somebody else while this call was writing its own -- it is
     returned and nothing is written, signalled or delivered.
 
-    A personal row is flushed (the delivery event needs its id) and enqueues a
-    ``NotificationCreatedEvent`` in the outbox, so app-service can DM it.
+    A personal row is flushed (the delivery event needs its id) and, unless its
+    kind is in-app only, enqueues a ``NotificationCreatedEvent`` in the outbox,
+    so app-service can DM it.
     Workspace and global rows stay in the app: channel posts go through
     ``broadcast()``.
     """
@@ -733,7 +770,8 @@ async def _deliver_personal(
     rows: Sequence[Notification],
     actor_auth_user_id: int | None,
 ) -> None:
-    """Signal each recipient's inbox once, then enqueue one delivery event per row.
+    """Signal each recipient's inbox once, then enqueue one delivery event per row; ``rows`` share a kind, and an
+    in-app only one gets no event: Discord is all its consumer does.
 
     One flush gives a row still pending its id (the delivery event carries it),
     a second writes every outbox row.
@@ -754,6 +792,8 @@ async def _deliver_personal(
             actor_user_id=actor_auth_user_id,
         )
     await session.flush()
+    if rows[0].kind not in NOTIFICATION_KIND_GROUPS:
+        return
     for row in rows:
         await enqueue_outbox_event(
             session,

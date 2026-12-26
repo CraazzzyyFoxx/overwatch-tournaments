@@ -40,9 +40,10 @@ from shared.core import enums, tournament_state
 from shared.core.chrono import chrono_sort_key
 from shared.domain.bracket_roles import third_place_condition
 from shared.domain.pick_ban_config import has_pool
+from shared.domain.workspace_tier import is_verified_or_trusted
 from shared.repository import TournamentRecalculationStateRepository
 from shared.repository.notification_recipients import NotificationRecipientRepository
-from shared.services.notifications import PersonalNotification, broadcast, notify, notify_users
+from shared.services.notifications import PersonalNotification, broadcast, notify_users
 from src.services.bracket.advancement import AdvanceOutcome, advance_after_result
 from src.services.notifications.finished import finished_post_reader
 from src.services.prediction import prediction_service
@@ -138,9 +139,7 @@ class LifecycleNotifier:
             return
 
         if tournament.is_hidden:
-            # A hidden tournament is admin-only, and this kind has no personal
-            # recipients at all -- a workspace row would announce it to every
-            # member's bell, a broadcast to a public channel.
+            # A hidden tournament is admin-only: nobody hears of it, no channel either.
             return
 
         entry = _phase_entry(schedule, "open")
@@ -152,23 +151,52 @@ class LifecycleNotifier:
             # ``allow_late_registration`` lifts ``ends_at``, so there is no closing time to promise.
             "closes_at": None if node_config(node).allow_late_registration else (entry.ends_at if entry else None),
         }
-        dedupe_key = f"flow_node:{node.id}"
-        await notify(
-            session,
-            kind="registration.opened",
-            audience="workspace",
-            workspace_id=tournament.workspace_id,
-            payload=payload,
-            dedupe_key=dedupe_key,
-        )
+        await self._tell_players(session, tournament, node, payload)
         if tournament.discord_broadcasts_enabled:
             await broadcast(
                 session,
                 kind="registration.opened",
                 payload=payload,
                 workspace_id=tournament.workspace_id,
-                dedupe_key=dedupe_key,
+                dedupe_key=f"flow_node:{node.id}",
             )
+
+    async def _tell_players(
+        self, session: AsyncSession, tournament: models.Tournament, node: models.FlowNode, payload: dict[str, Any]
+    ) -> None:
+        """Invite whoever played in this community in the last year, once per tournament; the bell tells everybody else
+        who may care, and the invited ones of the tournament's next intakes."""
+        workspace_id = tournament.workspace_id
+        workspace = (
+            await session.execute(
+                sa.select(
+                    models.Workspace.name, models.Workspace.is_hidden, models.Workspace.verification_status
+                ).where(models.Workspace.id == workspace_id)
+            )
+        ).one()
+        if workspace.is_hidden:
+            return
+        payload = {**payload, "workspace_id": workspace_id, "workspace_name": workspace.name}
+        invite_key, opened_key = f"tournament:{tournament.id}", f"flow_node:{node.id}"
+        invited = await self.recipient_repo.told(session, kind="registration.invite", dedupe_key=invite_key)
+        accounts = await self.recipient_repo.registration_opened_auth_user_ids(
+            session,
+            tournament_id=tournament.id,
+            workspace_id=workspace_id,
+            # Anybody can create a community and a tournament: until it is verified, only its own people hear of it.
+            discipline=tournament.discipline if is_verified_or_trusted(workspace) else None,
+        )
+        invites: list[PersonalNotification] = []
+        opened: list[PersonalNotification] = []
+        for account, played_here in accounts.items():
+            invite = invited.get(account)
+            if invite is None and played_here:
+                invites.append(PersonalNotification(account, payload, invite_key, workspace_id))
+            elif invite is None or invite["registration_node_id"] != node.id:
+                # An intake closed and opened again is not news to whoever was invited to it.
+                opened.append(PersonalNotification(account, payload, opened_key, workspace_id))
+        await notify_users(session, kind="registration.invite", notifications=invites)
+        await notify_users(session, kind="registration.opened", notifications=opened)
 
     async def _check_in_opened(
         self,

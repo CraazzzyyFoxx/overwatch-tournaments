@@ -149,6 +149,7 @@ class NodeWindowTests(FlowCase):
         node = await self.node("registration", "draft", name="Day 3")
         await self.node("registration", "draft", name="Day 4")
         async with self.Session() as s:
+            await self._member(s)
             await flow_node_service.transition(s, node, FlowNodeStatus.OPEN, actor=self.actor)
             await s.commit()
         async with self.Session() as s:
@@ -156,7 +157,7 @@ class NodeWindowTests(FlowCase):
                 await s.scalars(
                     sa.select(models.Notification).where(
                         models.Notification.kind == "registration.opened",
-                        models.Notification.workspace_id == self.workspace_id,
+                        models.Notification.recipient_auth_user_id == self.user.id,
                     )
                 )
             )
@@ -190,22 +191,25 @@ class NodeWindowTests(FlowCase):
         self.assertEqual("Day 3", rows[0].payload_json["node_name"])
         self.assertEqual(node, rows[0].payload_json["registration_node_id"])
 
+    async def _member(self, s) -> models.WorkspaceMember:
+        """``self.user``'s membership of the workspace, made on first use."""
+        member = await s.scalar(
+            sa.select(models.WorkspaceMember)
+            .join(models.User, models.User.id == models.WorkspaceMember.player_id)
+            .where(models.User.auth_user_id == self.user.id, models.WorkspaceMember.workspace_id == self.workspace_id)
+        )
+        if member is None:
+            player = models.User(name=self.tag, auth_user_id=self.user.id)
+            s.add(player)
+            await s.flush()
+            member = models.WorkspaceMember(workspace_id=self.workspace_id, player_id=player.id)
+            s.add(member)
+            await s.flush()
+        return member
+
     async def _approved_entry(self, node_id: int) -> None:
         async with self.Session() as s:
-            member = await s.scalar(
-                sa.select(models.WorkspaceMember)
-                .join(models.User, models.User.id == models.WorkspaceMember.player_id)
-                .where(
-                    models.User.auth_user_id == self.user.id, models.WorkspaceMember.workspace_id == self.workspace_id
-                )
-            )
-            if member is None:
-                player = models.User(name=self.tag, auth_user_id=self.user.id)
-                s.add(player)
-                await s.flush()
-                member = models.WorkspaceMember(workspace_id=self.workspace_id, player_id=player.id)
-                s.add(member)
-                await s.flush()
+            member = await self._member(s)
             registration = await s.scalar(
                 sa.select(models.Registration).where(
                     models.Registration.tournament_id == self.tournament_id,
