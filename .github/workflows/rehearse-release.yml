@@ -58,6 +58,7 @@ jobs:
             s|^POSTGRES_DB=.*|POSTGRES_DB=owt|; s|^POSTGRES_HOST=.*|POSTGRES_HOST=pgbouncer|
             s|^POSTGRES_PORT=.*|POSTGRES_PORT=6432|; s|^DB_PGBOUNCER=.*|DB_PGBOUNCER=true|" backend/env/common.env
           echo "DATABASE_URL=postgresql+psycopg://owt:$password@postgres:5432/owt" >> backend/env/common.env
+          sed -i 's|^PROXY_IP=.*|PROXY_IP=proxy|; s|^PROXY_PORT=.*|PROXY_PORT=1080|' backend/env/stats.env
           # Every request has to reach a worker: no response cache, no sign-in limit.
           sed -i 's|^GATEWAY_RESPONSE_CACHE_TTL=.*|GATEWAY_RESPONSE_CACHE_TTL=0|
             s|^GATEWAY_AUTH_RATE_LIMIT=.*|GATEWAY_AUTH_RATE_LIMIT=1000000|' backend/env/gateway.env
