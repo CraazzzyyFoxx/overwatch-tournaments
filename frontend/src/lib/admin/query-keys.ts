@@ -100,6 +100,9 @@ export const adminQueryKeys = {
   tournamentVoice: (tournamentId: KeyPart) =>
     ["admin", "tournament", tournamentId, "voice"] as const,
   tournamentFlow: (tournamentId: KeyPart) => ["admin", "tournament", tournamentId, "flow"] as const,
+  /** Not under the tournament's prefix: Save invalidates that, and the draft it just saved names nodes that are gone. */
+  flowDryRun: (tournamentId: KeyPart, read: unknown, changes: unknown) =>
+    ["admin", "flow-dry-run", tournamentId, read, changes] as const,
   tournamentTeamFormat: (tournamentId: KeyPart, workspaceId: KeyPart, discipline: KeyPart) =>
     ["admin", "tournament", tournamentId, "team-format", workspaceId, discipline] as const,
   tournamentEncountersCount: (tournamentId: KeyPart) =>
