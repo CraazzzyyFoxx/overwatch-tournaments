@@ -178,7 +178,7 @@ async def upload_avatar(
             small = await asyncio.to_thread(make_small_avatar, file_data)
         except ValueError as exc:
             logger.info(f"Refused an avatar for {entity_type}/{entity_id}: {exc} ({exc.__cause__!r})")
-            return UploadResult(success=False, key="", error=str(exc))
+            return UploadResult(success=False, key="", error=Refusal("image_unreadable", str(exc)))
 
     ext = detect_extension(content_type)
     file_hash = _content_hash(file_data)
