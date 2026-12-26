@@ -65,7 +65,6 @@ describe("balancer page in Russian", () => {
             onExcludeInvalidPlayersChange={noop}
             onOpenSettings={noop}
             settingsDirty={false}
-            hasBalance={false}
             canRunBalance
             onRunBalance={noop}
             isRunPending={false}
@@ -137,34 +136,39 @@ describe("balancer page in Russian", () => {
     expect(html).not.toContain("Compare");
   });
 
-  it("drops the solver's score once players were moved by hand", () => {
-    const payload = {
-      teams: [team(1, 2000), team(2, 2400)],
-      statistics: { mmr_std_dev: 200, off_role_count: 3, off_role_above_minimum: 2, composite_score: 0.94 }
-    } as unknown as InternalBalancePayload;
-    const solved = inRussian(<BalanceStatsRow payload={payload} edited={false} />);
-    const edited = inRussian(<BalanceStatsRow payload={payload} edited />);
+  it("says how good the balance is, with the solver's score only where it has one", () => {
+    const stats = (composite_score: number | null) =>
+      inRussian(
+        <BalanceStatsRow
+          payload={
+            {
+              teams: [team(1, 2000), team(2, 2400)],
+              statistics: { mmr_std_dev: 200, off_role_count: 3, off_role_above_minimum: 2, composite_score }
+            } as unknown as InternalBalancePayload
+          }
+        />
+      );
 
-    expect(solved).toContain(ru.balancerTool.page.stats.quality);
-    expect(edited).not.toContain(ru.balancerTool.page.stats.quality);
-    // What is counted from the teams themselves stays.
-    for (const html of [solved, edited]) {
-      expect(html).toContain("2200");
-      expect(html).toContain("400");
-      expect(html).toContain("(+2)");
-    }
+    expect(stats(0.94)).toContain(ru.balancerTool.page.stats.quality);
+    expect(stats(null)).not.toContain(ru.balancerTool.page.stats.quality);
+    for (const figure of ["2200", "400", "(+2)"]) expect(stats(null)).toContain(figure);
   });
 
-  it("puts teams of near averages on separate lines instead of over each other", () => {
-    const html = inRussian(<TeamDistribution teams={[1500, 1501, 1502, 1800, 1500].map((rating, i) => team(i + 1, rating))} />);
-    const badges = [...html.matchAll(/left:([\d.]+)%;top:([\d.]+)(?:rem)?/g)].map(([, left, top]) => ({ left: Number(left), top }));
+  it("puts teams of near averages on separate lines, at any width of the chart", () => {
+    const html = inRussian(<TeamDistribution teams={[1000, 1000, 1008, 1080, 1100, 2000].map((rating, i) => team(i + 1, rating))} />);
+    // Places and widths are all shares of the chart: a badge of fixed pixels ran over its neighbour on a phone.
+    const badges = [...html.matchAll(/left:([\d.]+)%;top:([\d.]+)(?:rem)?;width:([\d.]+)%/g)].map(([, left, top, width]) => ({
+      from: Number(left),
+      to: Number(left) + Number(width),
+      top
+    }));
 
-    expect(badges).toHaveLength(5);
+    expect(badges).toHaveLength(6);
     for (const [i, a] of badges.entries()) {
-      for (const b of badges.slice(i + 1)) {
-        if (a.top === b.top) expect(Math.abs(a.left - b.left)).toBeGreaterThanOrEqual(7);
-      }
+      expect(a.to).toBeLessThanOrEqual(100);
+      for (const b of badges.slice(i + 1)) if (a.top === b.top) expect(b.from).toBeGreaterThanOrEqual(a.to);
     }
+    expect(html).not.toMatch(/min-w-/);
   });
 
   it("names the export steps and their status", () => {

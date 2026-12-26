@@ -47,8 +47,6 @@ type PresetRunPanelProps = {
   onExcludeInvalidPlayersChange: (value: boolean) => void;
   onOpenSettings: () => void;
   settingsDirty: boolean;
-  /** A balance is on screen: its Save is the page's main action then, and running again is not. */
-  hasBalance: boolean;
   canRunBalance: boolean;
   onRunBalance: () => void;
   isRunPending: boolean;
@@ -77,7 +75,6 @@ export function PresetRunPanel({
   onExcludeInvalidPlayersChange,
   onOpenSettings,
   settingsDirty,
-  hasBalance,
   canRunBalance,
   onRunBalance,
   isRunPending,
@@ -152,13 +149,8 @@ export function PresetRunPanel({
         <SlidersHorizontal aria-hidden />
         {settingsDirty ? <StatusDot tone="warning" className="absolute right-1 top-1" /> : null}
       </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant={hasBalance ? "outline" : "default"}
-        onClick={onRunBalance}
-        disabled={!canRunBalance}
-      >
+      {/* Never the filled one: before the first balance that is the checklist's Run, after it Save and the export. */}
+      <Button type="button" size="sm" variant="outline" onClick={onRunBalance} disabled={!canRunBalance}>
         {isRunPending || isJobRunning ? <Spinner /> : <Sparkles aria-hidden />}
         {t("run.runBalance")}
       </Button>

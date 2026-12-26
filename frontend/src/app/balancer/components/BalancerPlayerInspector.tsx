@@ -99,7 +99,8 @@ export function BalancerPlayerInspector({
       title={player.identity}
       subtitle={placement}
       // The tool's shell does not scroll, so there is nothing to stick to: the panel is as tall as the teams beside it.
-      className="relative top-auto max-h-none shrink-0"
+      // Drawn out for a wide table elsewhere, it still leaves them a card's width on a 1024px screen.
+      className="relative top-auto max-h-none max-w-[40vw] shrink-0"
       actions={
         <>
           <Button type="button" variant="outline" size="sm" onClick={() => onEdit(player.id)}>
@@ -144,6 +145,7 @@ export function BalancerPlayerInspector({
       <RegistrationInspectorBody
         registration={registration}
         discipline={discipline}
+        divisionGrid={divisionGrid}
         ontology={ontology}
         catalog={form?.subrole_catalog}
         schemaFields={form?.form_schema.sections.flatMap((section) => section.fields) ?? []}

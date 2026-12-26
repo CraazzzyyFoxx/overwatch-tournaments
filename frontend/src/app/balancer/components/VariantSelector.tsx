@@ -114,7 +114,11 @@ export function VariantSelector({
               onSelectVariant(id);
               setComparing(false);
             }}
-            onDeleteVariant={onDeleteVariant}
+            onDeleteVariant={(id) => {
+              // The strip and its dialog go with the second variant: left open, it would be back on the next run.
+              if (variants.length === 2) setComparing(false);
+              onDeleteVariant(id);
+            }}
           />
         </DialogContent>
       </Dialog>

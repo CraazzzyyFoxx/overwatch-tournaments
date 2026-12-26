@@ -17,7 +17,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { resolveDivisionFromRank } from "@/lib/divisions/grid";
 import { cn } from "@/lib/utils";
-import { formatSubRoleLabel, splitHandle } from "@/lib/player";
+import { formatSubRoleLabel } from "@/lib/player";
 import type { DivisionGrid } from "@/types/workspace.types";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import type { RoleOntology } from "@/lib/roster/ontology";
@@ -29,17 +29,23 @@ import type {
 import {
   parseInternalBalancePlayerId,
 } from "./balance-editor-helpers";
+import { isOffRole } from "./balancer-page-helpers";
 
-/** Widths of a team's columns: the name gets what is left, and the preferred roles go when that is too little. */
+/**
+ * Widths of a team's columns: the name gets what is left, and the preferred roles go when that is too little. Their
+ * column closes, it does not leave the table: the rows between players span all four, and a fourth column that no cell
+ * sizes would share the name's width.
+ */
 export const TEAM_COLUMN = {
   role: "w-9",
   player: "",
-  prefs: "hidden w-14 @[17.5rem]/team:table-cell",
+  prefs: "w-0 @[17.5rem]/team:w-14",
   rank: "w-20",
 };
 
 type BalanceEditorPlayerPreviewRowProps = {
   player: InternalBalancePlayer;
+  nameOf: (handle: string) => string;
   roleKey: BalancerRosterKey;
   divisionGrid: DivisionGrid;
   ontology: RoleOntology | null;
@@ -53,6 +59,7 @@ type BalanceEditorPlayerPreviewRowProps = {
 
 type BalanceEditorPlayerTableRowProps = {
   player: InternalBalancePlayer;
+  nameOf: (handle: string) => string;
   roleKey: BalancerRosterKey;
   divisionGrid: DivisionGrid;
   ontology: RoleOntology | null;
@@ -67,6 +74,7 @@ type BalanceEditorPlayerTableRowProps = {
 
 type DroppableRoleSectionProps = {
   teamIndex: number;
+  nameOf: (handle: string) => string;
   containerId: string;
   roleKey: BalancerRosterKey;
   players: InternalBalancePlayer[];
@@ -80,6 +88,7 @@ type DroppableRoleSectionProps = {
 
 export function BalanceEditorPlayerPreviewRow({
   player,
+  nameOf,
   roleKey,
   divisionGrid,
   ontology,
@@ -96,6 +105,7 @@ export function BalanceEditorPlayerPreviewRow({
         <TableBody>
           <BalanceEditorPlayerTableRow
             player={player}
+            nameOf={nameOf}
             roleKey={roleKey}
             divisionGrid={divisionGrid}
             ontology={ontology}
@@ -114,6 +124,7 @@ export function BalanceEditorPlayerPreviewRow({
 
 function BalanceEditorPlayerTableRow({
   player,
+  nameOf,
   roleKey,
   divisionGrid,
   ontology,
@@ -131,9 +142,7 @@ function BalanceEditorPlayerTableRow({
   const division = resolveDivisionFromRank(divisionGrid, player.assigned_rating);
   const isSelected = playerId !== null && selectedPlayerId === playerId;
   const preferredRoles = player.role_preferences.slice(0, 3);
-  const preferredRole = preferredRoles[0];
-  const assignedOffRole =
-    !player.is_flex && preferredRole !== undefined && preferredRole !== roleKey;
+  const assignedOffRole = isOffRole(player, roleKey);
   const subRoleLabel = formatSubRoleLabel(player.sub_role);
 
   return (
@@ -170,7 +179,7 @@ function BalanceEditorPlayerTableRow({
         <div className="flex min-w-0 items-center gap-1.5">
           {player.is_captain ? <Crown aria-hidden className="size-3.5 shrink-0 text-[color:var(--aqt-warm)]" /> : null}
           <span className="min-w-0 truncate font-medium text-[color:var(--aqt-fg)]" title={player.name}>
-            {splitHandle(player.name).name}
+            {nameOf(player.name)}
           </span>
           {/* Gives way first: the name is what a row is found by. */}
           {subRoleLabel ? (
@@ -180,8 +189,8 @@ function BalanceEditorPlayerTableRow({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className={cn("px-0 py-0", TEAM_COLUMN.prefs)}>
-        <div className="flex items-center justify-end gap-1">
+      <TableCell className={cn("p-0", TEAM_COLUMN.prefs)}>
+        <div className="hidden items-center justify-end gap-1 @[17.5rem]/team:flex">
           {preferredRoles.map((preference, index) => {
             const highlightPreferredRole = assignedOffRole && index === 0;
 
@@ -298,6 +307,7 @@ function DraggableBalanceEditorPlayerTableRow(
 
 export function DroppableRoleSection({
   teamIndex,
+  nameOf,
   containerId,
   roleKey,
   players,
@@ -332,6 +342,7 @@ export function DroppableRoleSection({
         <Fragment key={player.uuid}>
           <DraggableBalanceEditorPlayerTableRow
             player={player}
+            nameOf={nameOf}
             teamIndex={teamIndex}
             playerIndex={playerIndex}
             roleKey={roleKey}

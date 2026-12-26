@@ -98,6 +98,21 @@ export function BalanceEditor({
       deviation: sampleStdDev(averages),
     };
   }, [teamCards]);
+  // A handle's tag costs the row half its name, so it is shown where it tells something: two players of one name.
+  const nameOf = useMemo(() => {
+    const seen = new Set<string>();
+    const shared = new Set<string>();
+    const players = [...teamCards.flatMap((team) => Object.values(team.roster).flat()), ...(value?.benched_players ?? [])];
+    for (const player of players) {
+      const { name } = splitHandle(player.name);
+      if (seen.has(name)) shared.add(name);
+      seen.add(name);
+    }
+    return (handle: string) => {
+      const { name } = splitHandle(handle);
+      return shared.has(name) ? handle : name;
+    };
+  }, [teamCards, value?.benched_players]);
   // The buckets this tournament's roster shape actually fields (a 1-2-2 shape
   // has no open row, an all-open shape only that one), in the owner game's role
   // order: the same capacity read the move rules gate on, so the card never
@@ -253,7 +268,7 @@ export function BalanceEditor({
                   onClick={() => onSelectPlayer?.(playerId)}
                   className="text-[color:var(--aqt-fg)]"
                 >
-                  {splitHandle(player.name).name}
+                  {nameOf(player.name)}
                 </Button>
               );
             })}
@@ -269,6 +284,7 @@ export function BalanceEditor({
               key={`${team.id}-${teamIndex}`}
               team={team}
               teamIndex={teamIndex}
+              nameOf={nameOf}
               bucketKeys={bucketKeys}
               teamsAverage={teamsAverage}
               divisionGrid={divisionGrid}
@@ -287,6 +303,7 @@ export function BalanceEditor({
         {activePlayer ? (
           <BalanceEditorPlayerPreviewRow
             player={activePlayer.player}
+            nameOf={nameOf}
             roleKey={activePlayer.roleKey}
             divisionGrid={divisionGrid}
             ontology={ontology}

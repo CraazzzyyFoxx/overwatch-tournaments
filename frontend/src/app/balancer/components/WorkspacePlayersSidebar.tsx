@@ -10,6 +10,7 @@ import {
   HandleContextMenuItems,
   HandleCopyButton,
 } from "@/app/balancer/components/HandleCopyControls";
+import { isPlayerPress } from "@/app/balancer/components/PoolPlayerCard";
 import { WorkspacePlayerSheet } from "@/app/balancer/components/WorkspacePlayerSheet";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
@@ -105,13 +106,8 @@ const RosterMemberRow = memo(function RosterMemberRow({ member, ontology, grid, 
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <li
-          // `Element`, not `HTMLElement`: a click on an action button's SVG icon
-          // has an `SVGElement` target and would fall through to the row.
           onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest("[data-card-action]")) {
-              return;
-            }
-            onOpen(member);
+            if (isPlayerPress(event)) onOpen(member);
           }}
           className="cursor-pointer rounded-lg px-1.5 py-1 transition-colors hover:bg-[color:var(--aqt-overlay-2)]"
         >

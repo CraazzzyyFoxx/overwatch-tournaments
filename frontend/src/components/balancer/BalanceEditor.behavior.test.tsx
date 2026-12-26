@@ -110,6 +110,27 @@ describe("BalanceEditor", () => {
     expect(rowRoles(scope)).toEqual(["Top", "Jungle", "Mid", "Bot", "Support"]);
   });
 
+  it("shows a handle's tag only where two players share the name, and no gap between equal teams", async () => {
+    const rated = (name: string, rating: number) => ({ ...seat(name, "tank"), assigned_rating: rating });
+    const scope = await mount(
+      {
+        teams: [
+          { id: 1, name: "Echo#1111", average_mmr: 0, roster: { tank: [rated("Echo#1111", 1000)], damage: [rated("Mango#5", 1001)], support: [] } },
+          { id: 2, name: "Echo#2222", average_mmr: 0, roster: { tank: [rated("Echo#2222", 1001)], damage: [rated("Onyx#6", 1000)], support: [] } },
+        ],
+        statistics: {},
+        benched_players: [],
+      },
+      OW_METADATA,
+    );
+
+    const text = scope.textContent ?? "";
+    for (const shown of ["Echo#1111", "Echo#2222", "Mango", "Onyx"]) expect(text).toContain(shown);
+    expect(text).not.toMatch(/Mango#5|Onyx#6/);
+    // Both average 1000.5: rounded before the subtraction, each read one point above the other.
+    expect(text).not.toMatch(/[+−]1(?!\d)/);
+  });
+
   it("opens a player on Enter and lifts them on Space", async () => {
     const onSelectPlayer = vi.fn();
     const payload = payloadOf({ tank: [{ ...seat("Tank One", "tank"), uuid: "7" }], damage: [], support: [] });

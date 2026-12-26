@@ -104,9 +104,13 @@ describe("BalancerPlayerInspector", () => {
 
   it("asks for the career of the linked account, and says when there is none", async () => {
     cardQuery.mockReturnValue({ isPending: true });
-    const scope = await mount({ registration: { ...REGISTRATION, user_id: null } });
+    const linked = await mount();
+    expect(cardQuery).toHaveBeenLastCalledWith(50, "overwatch");
+    expect(linked.textContent).not.toContain("No account on the platform");
+    await act(async () => root.unmount());
 
-    expect(cardQuery).toHaveBeenCalledWith(null, "overwatch");
+    const scope = await mount({ registration: { ...REGISTRATION, user_id: null } });
+    expect(cardQuery).toHaveBeenLastCalledWith(null, "overwatch");
     expect(scope.textContent).toContain("No account on the platform");
   });
 

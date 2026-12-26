@@ -15911,6 +15911,10 @@
             "title": "No players match this search",
             "description": "Try another handle, role, or division."
           },
+          "none": {
+            "title": "No registrations yet",
+            "description": "Players appear here once you approve their registrations."
+          },
           "all": {
             "title": "No players in the pool",
             "description": "Open the Excluded filter and change a player's balancer status to include them."
@@ -15939,7 +15943,8 @@
         "addToSelection": "Add to selection",
         "removeFromSelection": "Remove from selection",
         "fix": "Fix",
-        "fixNamed": "Fix {name}"
+        "fixNamed": "Fix {name}",
+        "roleWithoutRank": "{role}: no rank"
       },
       "card": {
         "exclude": "Exclude",
@@ -16206,7 +16211,7 @@
         "set": "Set balancer status"
       },
       "stats": {
-        "objectives": "balance={balance} comfort={comfort} (normalized 0..1)",
+        "objectives": "Team evenness {balance}, role comfort {comfort}, on a scale from 0 to 1.",
         "quality": "Score",
         "qualityHint": "The balancer's overall score: lower is better. Only variants of one run compare.",
         "stdDevHint": "Standard deviation of team MMR — lower means the teams are closer together.",

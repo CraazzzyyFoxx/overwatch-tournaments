@@ -37,7 +37,7 @@ export function BalanceToolbar({
         />
         <BalanceActionsBar {...actions} />
       </div>
-      <BalanceStatsRow payload={activeVariant.payload} edited={activeVariant.dirty === true} />
+      <BalanceStatsRow payload={activeVariant.payload} />
     </section>
   );
 }

@@ -51,7 +51,8 @@ export function BalanceActionsBar({
   const exportLabel = isBalanceExported ? t("exported") : t("export");
 
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-2">
+    // Wraps within itself too: with the player's card drawn out on a 1024px screen this column is narrower than the three.
+    <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
       <Button
         type="button"
         size="sm"

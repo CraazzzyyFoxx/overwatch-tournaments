@@ -11,7 +11,6 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
-import { splitHandle } from "@/lib/player";
 import type { RoleOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type {
@@ -20,7 +19,7 @@ import type {
 } from "@/types/balancer-admin.types";
 import type { DivisionGrid } from "@/types/workspace.types";
 
-import { calculateTeamAverageFromPayload, calculateTeamTotalFromPayload } from "./balancer-page-helpers";
+import { calculateTeamAverageValueFromPayload, calculateTeamTotalFromPayload } from "./balancer-page-helpers";
 import { DroppableRoleSection, TEAM_COLUMN } from "./BalanceEditorPlayerRows";
 import { isRoleDropAllowed, type BalanceActiveDrag } from "./balance-editor-helpers";
 import type { RemoteDrag } from "./useBalancerDragGhosts";
@@ -31,6 +30,8 @@ export type TeamsAverage = { mean: number; deviation: number };
 type BalanceEditorTeamCardProps = {
   team: InternalBalancePayload["teams"][number];
   teamIndex: number;
+  /** What a handle reads as here: the name, with its tag where two players share it. */
+  nameOf: (handle: string) => string;
   /** Roster buckets to draw, in order — the ones the tournament's shape fields. */
   bucketKeys: BalancerRosterKey[];
   teamsAverage: TeamsAverage;
@@ -53,6 +54,7 @@ type BalanceEditorTeamCardProps = {
 export function BalanceEditorTeamCard({
   team,
   teamIndex,
+  nameOf,
   bucketKeys,
   teamsAverage,
   divisionGrid,
@@ -65,7 +67,8 @@ export function BalanceEditorTeamCard({
 }: Readonly<BalanceEditorTeamCardProps>) {
   const t = useTranslations("balancerTool.editor");
   const slotLabel = useSlotLabel(ontology);
-  const average = calculateTeamAverageFromPayload(team);
+  const average = calculateTeamAverageValueFromPayload(team);
+  // Rounded once, at the end: two equal teams of 1000.5 are not each one point above the other.
   const delta = Math.round(average - teamsAverage.mean);
   const distance = Math.abs(delta);
 
@@ -74,13 +77,13 @@ export function BalanceEditorTeamCard({
       <div className="flex h-9 items-center gap-2 border-b border-[color:var(--aqt-border)] px-3 text-label tabular-nums">
         <span className="shrink-0 text-[color:var(--aqt-fg-faint)]">#{team.id}</span>
         <h3 className="min-w-0 flex-1 truncate text-caption font-semibold text-[color:var(--aqt-fg)]" title={team.name}>
-          {splitHandle(team.name).name}
+          {nameOf(team.name)}
         </h3>
         <span className="hidden shrink-0 text-[color:var(--aqt-fg-dim)] @[21rem]/team:inline">
           {t("teamHeader.total")} {Math.round(calculateTeamTotalFromPayload(team))}
         </span>
         <span className="shrink-0 text-[color:var(--aqt-fg-dim)]">
-          {t("teamHeader.average")} <span className="font-semibold text-[color:var(--aqt-fg)]">{average}</span>
+          {t("teamHeader.average")} <span className="font-semibold text-[color:var(--aqt-fg)]">{Math.round(average)}</span>
         </span>
         {delta === 0 ? null : (
           <span
@@ -137,6 +140,7 @@ export function BalanceEditorTeamCard({
           <DroppableRoleSection
             key={`${team.id}-${roleKey}`}
             teamIndex={teamIndex}
+            nameOf={nameOf}
             containerId={`${teamIndex}:${roleKey}`}
             roleKey={roleKey}
             players={team.roster[roleKey]}

@@ -190,9 +190,10 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
       () => poolPlayers.filter((s) => hasBlockingIssues(s.issues)),
       [poolPlayers],
     );
+    // Excluded players too, as the filter lists them.
     const rankDeltaPlayers = useMemo(
-      () => poolPlayers.filter((s) => s.issues.some((i) => i.code === "rank_delta_warning")),
-      [poolPlayers],
+      () => allPlayerValidationStates.filter((s) => s.issues.some((i) => i.code === "rank_delta_warning")),
+      [allPlayerValidationStates],
     );
 
     const normalizedSearchQuery = searchQuery.trim().toLowerCase();
@@ -239,8 +240,9 @@ export const BalancingPoolSidebar = forwardRef<BalancingPoolSidebarHandle, Balan
         value === "all" || value === poolView || (count > 0 && !(value === "ready" && count === poolPlayers.length)),
     );
 
-    // Search first: a query that matched nothing is about the query, whatever the view.
-    const emptyState = normalizedSearchQuery.length > 0 ? "search" : poolView;
+    // Nobody to list at all comes before the search, and the search before the view: each text names its own way out.
+    const emptyState =
+      allPlayerValidationStates.length === 0 ? "none" : normalizedSearchQuery.length > 0 ? "search" : poolView;
 
     const validPlayerIds = useMemo(
       () => new Set(allPlayerValidationStates.map((state) => state.player.id)),

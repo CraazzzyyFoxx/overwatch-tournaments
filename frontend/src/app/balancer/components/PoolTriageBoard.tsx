@@ -30,7 +30,7 @@ import {
 } from "@/components/balancer/balancer-page-helpers";
 
 import type { StatusOptionGroups } from "./BalancerStatusMenu";
-import { PoolPlayerCard } from "./PoolPlayerCard";
+import { isPlayerPress, PoolPlayerCard } from "./PoolPlayerCard";
 
 type PoolTriageBoardProps = {
   open: boolean;
@@ -57,10 +57,6 @@ const LANE_ACCENTS: Record<PoolLane, string> = {
   needs_fix: "border-amber-300/20 bg-amber-500/[0.07]",
   ready: "border-emerald-300/20 bg-emerald-500/[0.07]",
 };
-
-function isCardActionTarget(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest("[data-card-action]") !== null;
-}
 
 function TriagePlayerCard({
   state,
@@ -197,10 +193,7 @@ function TriageLaneColumn({
               <li
                 key={state.player.id}
                 onClick={(event) => {
-                  if (isCardActionTarget(event.target)) {
-                    return;
-                  }
-                  onSelectPlayer(state.player.id);
+                  if (isPlayerPress(event)) onSelectPlayer(state.player.id);
                 }}
               >
                 <TriagePlayerCard

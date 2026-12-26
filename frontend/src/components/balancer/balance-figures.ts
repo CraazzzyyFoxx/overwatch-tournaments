@@ -3,9 +3,9 @@ import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 import { calculateTeamAverageFromPayload } from "./balancer-page-helpers";
 
 /**
- * What one balance is weighed against another by. Less is better in every figure, and every figure still holds after a
- * player is moved by hand. The solver's own score is not here: it is measured against the other solutions of its run,
- * so it says nothing across runs, and nothing about a balance edited since.
+ * What one balance is weighed against another by. Less is better in every figure, and every figure is counted again
+ * when a player is moved by hand. The solver's own score is not here: it is measured against the other solutions of
+ * its run, so it says nothing across runs, and a balance edited since has none.
  */
 export type BalanceFigures = {
   deviation: number | null;

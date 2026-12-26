@@ -33,19 +33,44 @@ function Figure({ label, title, tone, children }: Readonly<{ label: string; titl
   );
 }
 
+/** A fact that opens what explains it. */
+function FigurePopover({
+  label,
+  value,
+  hint,
+  className,
+  children
+}: Readonly<{
+  label: string;
+  value?: ReactNode;
+  /** What opens, for a screen reader, where the label alone does not say. */
+  hint?: string;
+  className: string;
+  children: ReactNode;
+}>) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="outline" size="xs" className="group/trigger">
+          {label}
+          {value}
+          {hint ? <span className="sr-only">{hint}</span> : null}
+          <ChevronDown aria-hidden className={triggerChevronClass} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className={className}>
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /**
  * How good the balance on screen is, as one line of facts. What explains a figure opens from it: the spread shows
  * where every team stands, the pool why the balancer could not do better. Who was left out is not counted here, the
- * teams name them.
+ * teams name them. The solver's score is there while the teams are the ones it scored.
  */
-export function BalanceStatsRow({
-  payload,
-  edited
-}: Readonly<{
-  payload: InternalBalancePayload;
-  /** Players were moved since the solver ran: its score speaks of teams that are no longer on screen. */
-  edited: boolean;
-}>) {
+export function BalanceStatsRow({ payload }: Readonly<{ payload: InternalBalancePayload }>) {
   const t = useTranslations("balancerTool.page.stats");
   const tDistribution = useTranslations("balancerTool.page.distribution");
   const format = useFormatter();
@@ -55,10 +80,8 @@ export function BalanceStatsRow({
   const stats: BalanceStatistics = payload.statistics ?? {};
   const { deviation, spread, offRole, collisions } = balanceFigures(payload);
   const mean = Math.round(teams.reduce((sum, team) => sum + calculateTeamAverageValueFromPayload(team), 0) / teams.length);
-  const { feasibility } = stats;
+  const { feasibility, balance_objective_norm: evenness, comfort_objective_norm: comfort } = stats;
   const shortfall = (feasibility?.roles ?? []).reduce((total, role) => total + Math.max(0, role.demand - role.supply), 0);
-  const objective = (normalized: number | null | undefined, raw: number | null | undefined) =>
-    (normalized ?? raw)?.toFixed(3) ?? "—";
 
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption">
@@ -75,48 +98,45 @@ export function BalanceStatsRow({
             {collisions}
           </Figure>
         ) : null}
-        {stats.composite_score != null && !edited ? (
-          <Figure
-            label={t("quality")}
-            title={`${t("qualityHint")}\n${t("objectives", {
-              balance: objective(stats.balance_objective_norm, stats.balance_objective),
-              comfort: objective(stats.comfort_objective_norm, stats.comfort_objective)
-            })}`}
-          >
-            {formatDecimal(format, stats.composite_score)}
-          </Figure>
-        ) : null}
+        {/* Nothing to draw a scale of. */}
+        {spread === 0 && teams.length > 1 ? <Figure label={tDistribution("spread")}>0</Figure> : null}
       </dl>
 
+      {stats.composite_score != null ? (
+        <FigurePopover
+          label={t("quality")}
+          value={<span className="tabular-nums text-[color:var(--aqt-fg)]">{formatDecimal(format, stats.composite_score)}</span>}
+          className="w-72 space-y-2 p-4 text-caption"
+        >
+          <p>{t("qualityHint")}</p>
+          {evenness != null && comfort != null ? (
+            <p className="text-[color:var(--aqt-fg-muted)]">
+              {t("objectives", { balance: formatDecimal(format, evenness), comfort: formatDecimal(format, comfort) })}
+            </p>
+          ) : null}
+        </FigurePopover>
+      ) : null}
+
       {spread ? (
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="xs" className="group/trigger">
-              {tDistribution("spread")}
-              <span className="tabular-nums text-[color:var(--aqt-fg)]">{spread}</span>
-              <ChevronDown aria-hidden className={triggerChevronClass} />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-[min(34rem,calc(100vw-2rem))] p-4">
-            <h3 className="mb-3 text-body font-semibold">{tDistribution("title")}</h3>
-            <TeamDistribution teams={teams} />
-          </PopoverContent>
-        </Popover>
+        <FigurePopover
+          label={tDistribution("spread")}
+          value={<span className="tabular-nums text-[color:var(--aqt-fg)]">{spread}</span>}
+          className="w-[min(34rem,calc(100vw-2rem))] p-4"
+        >
+          <h3 className="mb-3 text-body font-semibold">{tDistribution("title")}</h3>
+          <TeamDistribution teams={teams} />
+        </FigurePopover>
       ) : null}
 
       {feasibility ? (
-        <Popover>
-          <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="xs" aria-label={t("poolAria")} className="group/trigger">
-              {t("pool")}
-              {shortfall > 0 ? <span className={cn("tabular-nums", TONE_TEXT.danger)}>−{shortfall}</span> : null}
-              <ChevronDown aria-hidden className={triggerChevronClass} />
-            </Button>
-          </PopoverTrigger>
-          <PopoverContent align="start" className="w-72 p-0">
-            <PoolDiagnostics stats={stats} feasibility={feasibility} />
-          </PopoverContent>
-        </Popover>
+        <FigurePopover
+          label={t("pool")}
+          value={shortfall > 0 ? <span className={cn("tabular-nums", TONE_TEXT.danger)}>−{shortfall}</span> : null}
+          hint={t("poolAria")}
+          className="w-72 p-0"
+        >
+          <PoolDiagnostics stats={stats} feasibility={feasibility} />
+        </FigurePopover>
       ) : null}
     </div>
   );

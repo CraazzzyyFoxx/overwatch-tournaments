@@ -206,11 +206,47 @@ describe("BalancingPoolSidebar", () => {
     if (!row) throw new Error("Expected the Aria row");
 
     // The bulk-select control owns its clicks; the row must not open behind it.
-    await click(row.querySelector("[data-card-action]"));
+    await click(row.querySelector("[role=checkbox]"));
+    expect(scope.textContent).toContain("1 selected");
     expect(onSelectPlayer).not.toHaveBeenCalled();
 
     await click(row);
 
     expect(onSelectPlayer).toHaveBeenCalledWith(1);
+  });
+
+  it("does not open the player's card behind a command of their right-click menu", async () => {
+    const scope = await mount();
+    await act(async () => {
+      scope
+        .querySelector("[data-player-id='1']")
+        ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+      await tick();
+    });
+    // The menu is in a portal, yet React bubbles its clicks to the row that rendered it.
+    await click([...document.querySelectorAll("[role=menuitem]")].find((item) => item.textContent?.includes("Edit roles and ranks")));
+
+    expect(onEditPlayer).toHaveBeenCalledWith(1);
+    expect(onSelectPlayer).not.toHaveBeenCalled();
+  });
+
+  it("offers the rank filter when only excluded players are flagged, and lists them", async () => {
+    const flagged: PlayerValidationState = {
+      player: player(9, "Rhea#9999", { is_in_pool: false }),
+      issues: [{ code: "rank_delta_warning" } as PlayerValidationState["issues"][number]]
+    };
+    const scope = await mount({
+      allPlayerValidationStates: [POOL_STATES[0], flagged],
+      workspaceBalancerConfig: { rank_delta_threshold: 300 } as ComponentProps<typeof BalancingPoolSidebar>["workspaceBalancerConfig"]
+    });
+
+    await click(pill(scope, "Rank Δ"));
+    expect(scope.textContent).toContain("Rhea#9999");
+  });
+
+  it("sends nobody to the Excluded filter while there are no registrations at all", async () => {
+    const scope = await mount({ allPlayerValidationStates: [] });
+    expect(scope.textContent).toContain("No registrations yet");
+    expect(scope.textContent).not.toContain("Excluded");
   });
 });

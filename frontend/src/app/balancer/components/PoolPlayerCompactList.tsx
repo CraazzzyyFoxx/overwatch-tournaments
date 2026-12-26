@@ -15,6 +15,7 @@ import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
 import { hasBlockingIssues, poolPlayerRoles } from "@/components/balancer/balancer-page-helpers";
 import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
+import { useSlotLabel } from "@/hooks/useSlotLabel";
 import { canonicalDisplay } from "@/lib/player";
 import { roleTint, type RoleOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,7 @@ import type { DivisionGrid } from "@/types/workspace.types";
 
 import { BalancerStatusMenu } from "./BalancerStatusMenu";
 import { useIssueLabel, useIssueMessage } from "./IssueChip";
-import { PoolPlayerContextMenu, type PoolPlayerActions } from "./PoolPlayerCard";
+import { isPlayerPress, PoolPlayerContextMenu, type PoolPlayerActions } from "./PoolPlayerCard";
 
 type PoolPlayerCompactListProps = Omit<PoolPlayerActions, "player" | "registration" | "actionsDisabled"> & {
   playerStates: Array<{
@@ -83,6 +84,7 @@ const PoolPlayerRow = memo(function PoolPlayerRow({
     actions;
   const t = useTranslations("balancerTool.pool");
   const tCommon = useTranslations("common");
+  const slotLabel = useSlotLabel(ontology);
   const issueLabel = useIssueLabel();
   const issueMessage = useIssueMessage();
   const { rankedRoles, declaredRoles, primary } = poolPlayerRoles(player);
@@ -156,11 +158,14 @@ const PoolPlayerRow = memo(function PoolPlayerRow({
           <div className="flex h-6 items-center gap-2 text-label text-[color:var(--aqt-fg-dim)]">
             {declaredRoles.length > 0 ? (
               <span className="flex shrink-0 items-center gap-1">
-                {declaredRoles.map((role) => (
-                  <span key={role} className={cn("inline-flex", !rankedRoles.includes(role) && "opacity-40")}>
-                    <PlayerRoleIcon role={role} ontology={ontology} size={14} />
-                  </span>
-                ))}
+                {declaredRoles.map((role) => {
+                  const label = rankedRoles.includes(role) ? slotLabel(role) : t("list.roleWithoutRank", { role: slotLabel(role) });
+                  return (
+                    <span key={role} title={label} className={cn("inline-flex", !rankedRoles.includes(role) && "opacity-40")}>
+                      <PlayerRoleIcon role={role} ontology={ontology} size={14} label={label} />
+                    </span>
+                  );
+                })}
               </span>
             ) : null}
             {player.is_flex ? <span className="shrink-0">{tCommon("roles.flex")}</span> : null}
@@ -275,16 +280,10 @@ export function PoolPlayerCompactList({
   };
 
   // One click on a row shows the player's card. The handler sits on the `<li>`
-  // rather than the row's own `div` — `onClick` on a non-interactive `div` is
-  // what the design gate rejects — and subtrees marked `data-card-action`
-  // (bulk select, status menu, exclude) keep their own clicks. The check
-  // is `Element`, not `HTMLElement`: a click landing on a button's SVG icon
-  // has an `SVGElement` target and would otherwise fall through to here.
+  // rather than the row's own `div`: `onClick` on a non-interactive `div` is
+  // what the design gate rejects.
   const openRow = (index: number) => (event: MouseEvent<HTMLLIElement>) => {
-    if (event.target instanceof Element && event.target.closest("[data-card-action]")) {
-      return;
-    }
-    actions.onSelectPlayer?.(playerStates[index].player.id);
+    if (isPlayerPress(event)) actions.onSelectPlayer?.(playerStates[index].player.id);
   };
 
   return (

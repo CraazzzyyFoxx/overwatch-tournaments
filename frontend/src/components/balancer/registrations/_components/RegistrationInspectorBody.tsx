@@ -27,6 +27,7 @@ import type { FormField } from "@/types/forms.types";
 import type { RequirementVerdict, SubroleCatalog } from "@/types/registration.types";
 
 import type { CareerUserSignals } from "@/types/career-signals.types";
+import type { DivisionGrid } from "@/types/workspace.types";
 
 import { formatSubmittedAt } from "../registrationsTable.model";
 import RegistrationCareerSection from "./RegistrationCareerSection";
@@ -190,19 +191,22 @@ function RolesRanksList({
   roles,
   rankSources,
   discipline,
+  divisionGrid,
   ontology,
   catalog
 }: Readonly<{
   roles: AdminRegistration["roles"];
   rankSources: readonly RankSource[];
   discipline: string;
+  divisionGrid?: DivisionGrid;
   ontology: LadderedOntology | null;
   catalog?: SubroleCatalog;
 }>) {
   const i18n = useTranslations("registrationsAdmin");
   const tRows = useTranslations("common.roleRankRows");
   const nameOf = useRoleName();
-  const grid = useDivisionGrid(discipline);
+  const workspaceGrid = useDivisionGrid(discipline);
+  const grid = divisionGrid ?? workspaceGrid;
   // A `role_ranks` answer is on the game's own scale, so its crest comes off the
   // native ladder, never the workspace grid (see `AnswerValue`).
   const nativeLadder = ontology?.native_ladder.length ? { tiers: [...ontology.native_ladder] } : undefined;
@@ -323,6 +327,7 @@ export default function RegistrationInspectorBody({
   catalog,
   schemaFields,
   schemaKnown,
+  divisionGrid,
   canWriteNotes,
   canModerateNotes,
   careerSignals,
@@ -339,6 +344,8 @@ export default function RegistrationInspectorBody({
   /** Whether the tournament's schema has actually been read. While it has not,
    *  no answer may be called dropped — there is nothing to have dropped it. */
   schemaKnown: boolean;
+  /** The grid the rank crests resolve in, where the tournament pins its own; the workspace's otherwise. */
+  divisionGrid?: DivisionGrid;
   /** `registration.update`: add organizer notes. */
   canWriteNotes: boolean;
   /** `registration.delete`: remove other organizers' notes. */
@@ -421,6 +428,7 @@ export default function RegistrationInspectorBody({
           rankSources={rankSources}
           catalog={catalog}
           discipline={discipline}
+          divisionGrid={divisionGrid}
           ontology={ontology}
         />
       </section>

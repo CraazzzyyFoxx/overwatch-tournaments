@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef, type CSSProperties, type ReactElement, type ReactNode } from "react";
+import { forwardRef, type CSSProperties, type MouseEvent, type ReactElement, type ReactNode } from "react";
 import { Pencil, ShieldX } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -51,6 +51,15 @@ export type PoolPlayerActions = {
   onSetPoolMembership?: (playerId: number, isInPool: boolean) => unknown;
   onSetBalancerStatus?: (playerId: number, balancerStatus: string) => unknown;
 };
+
+/**
+ * Whether a click on a player's list item is on the player, not on a control of their own (`data-card-action`) and not
+ * on an item of their right-click menu: that one is in a portal, but React bubbles its clicks to the list item.
+ */
+export function isPlayerPress({ target, currentTarget }: MouseEvent<HTMLElement>): boolean {
+  // `Element`, not `HTMLElement`: a click on a button's icon has an `SVGElement` target.
+  return target instanceof Element && currentTarget.contains(target) && !target.closest("[data-card-action]");
+}
 
 /** The right-click menu of a pool player, the same on a pool row and on a triage card. */
 export function PoolPlayerContextMenu({

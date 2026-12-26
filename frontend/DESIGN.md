@@ -912,16 +912,17 @@ organizer weighs players against teams there for an hour, so from 1024×650 all
 of it stands in one window and the page itself never scrolls:
 
 - Three zones side by side: the pool (or, in its place, the workspace roster),
-  the teams, the open player's card (`kit/Inspector`). A press on a player
-  anywhere opens the card, and the card covers nothing. Only editing goes over
-  the page, in a sheet.
+  the teams, the open player's card (`kit/Inspector`). A press on a player, in
+  the pool or in a team, opens the card, and the card covers nothing. Only
+  editing goes over the page, in a sheet.
 - Two lines over the teams: which variant and what to do with it, then how good
   it is, as text. What explains a figure opens from that figure. Notices scroll
   away with the teams.
 - The teams take every pixel left: a 36px head, 32px rows, `auto-fill` columns
   from 264px, no card around the cards.
 - The top bar holds what a run needs; a command pressed once a tournament is in
-  its menu. One filled button at a time: run, then save, then export.
+  its menu. One filled button at a time: the checklist's run, then save, then
+  export; the top bar's own run is never it.
 
 ## 15. Never
 

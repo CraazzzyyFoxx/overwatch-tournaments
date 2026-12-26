@@ -2,11 +2,13 @@ import type {
   BalancerPlayerRecord,
   BalancerPlayerRoleEntry,
   BalancerRoleCode,
+  BalancerRosterKey,
   InternalBalancePayload,
   InternalBalancePlayer
 } from "@/types/balancer-admin.types";
 import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
 import { getActiveRoleEntries } from "@/components/balancer/workspace-helpers";
+import { OPEN_SLOT_CODE } from "@/lib/roster/shape";
 
 export type { PlayerValidationIssue };
 
@@ -153,19 +155,17 @@ export function countTeamPlayers(team: InternalBalancePayload["teams"][number]):
   return teamPlayers(team).length;
 }
 
+/** On a role other than their first. An open slot names no role, so nobody is off-role on it (the server's `_is_off_role`). */
+export function isOffRole(player: InternalBalancePlayer, roleKey: BalancerRosterKey): boolean {
+  const preferredRole = player.role_preferences[0];
+  return !player.is_flex && roleKey !== OPEN_SLOT_CODE && Boolean(preferredRole) && preferredRole !== roleKey;
+}
+
 export function calculateOffRoleCountFromPayload(
   team: InternalBalancePayload["teams"][number]
 ): number {
   return Object.entries(team.roster).reduce(
-    (sum, [roleKey, players]) =>
-      sum +
-      players.filter((player) => {
-        if (player.is_flex) {
-          return false;
-        }
-        const preferredRole = player.role_preferences[0];
-        return Boolean(preferredRole) && preferredRole !== roleKey;
-      }).length,
+    (sum, [roleKey, players]) => sum + players.filter((player) => isOffRole(player, roleKey)).length,
     0
   );
 }

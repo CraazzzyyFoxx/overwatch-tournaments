@@ -40,10 +40,10 @@ export function TeamDistribution({ teams }: Readonly<{ teams: InternalBalanceTea
               key={id}
               title={label}
               className={cn(
-                "absolute flex h-6 min-w-7 items-center justify-center rounded-md border text-label font-semibold tabular-nums",
+                "absolute flex h-6 items-center justify-center rounded-md border text-label font-semibold tabular-nums",
                 accent
               )}
-              style={{ left: `${left}%`, top: `${line * 1.75}rem` }}
+              style={{ left: `${left}%`, top: `${line * 1.75}rem`, width: `${BADGE_SHARE}%` }}
             >
               <span aria-hidden>{id}</span>
               <span className="sr-only">{label}</span>

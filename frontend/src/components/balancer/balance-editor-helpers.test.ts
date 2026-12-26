@@ -80,6 +80,40 @@ describe("canPlayerPlayRole", () => {
   });
 });
 
+describe("statistics after a move by hand", () => {
+  const both = { role_preferences: ["tank", "damage"], all_ratings: { tank: 3000, damage: 2800 } };
+
+  it("drops the solver's scores and counts anew how far off-role is above the pool's minimum", () => {
+    // Team 1 holds its tank and a damage player; moving that tank to team 2's free damage seat puts them off-role.
+    const payload = makePayload([
+      { tank: [makePlayer({ uuid: "1", ...both })], damage: [makePlayer({ uuid: "2", role_preferences: ["damage"], all_ratings: { damage: 2900 } })] },
+      { tank: [makePlayer({ uuid: "3" })] },
+    ]);
+    payload.statistics = {
+      composite_score: 0.94,
+      balance_objective_norm: 0.1,
+      off_role_count: 0,
+      off_role_above_minimum: 0,
+      feasibility: { roles: [], structural_min_off_role: 0, flex_player_count: 0 },
+    };
+
+    const next = moveBalancePlayer(payload, "1", { kind: "role-container", teamIndex: 1, roleKey: "damage" });
+
+    // Kept, the old values read "0.94" and "1 · optimal" over rosters the solver never saw, saved ones included.
+    expect(next?.statistics).toMatchObject({
+      composite_score: null,
+      balance_objective_norm: null,
+      off_role_count: 1,
+      off_role_above_minimum: 1,
+    });
+  });
+
+  it("calls nobody off-role on an open slot, as the server does", () => {
+    const [team] = makePayload([{ flex: [makePlayer({ role_preferences: ["support"] })] }]).teams;
+    expect(calculateOffRoleCountFromPayload(team)).toBe(0);
+  });
+});
+
 describe("moveBalancePlayer role validation", () => {
   it("rejects moving a player into a role they cannot play", () => {
     const support = makePlayer({

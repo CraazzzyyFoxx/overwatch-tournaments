@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import dynamic from "next/dynamic";
+import { flushSync } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 import { AlertTriangle } from "lucide-react";
@@ -311,8 +312,10 @@ export function BalancerMainPageClient() {
   }, [savedBalanceQuery.data]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  // The registration nodes to read are known only with the tournament.
+  // The registration nodes to read are known only with the tournament: the pool waits for both, and fails with either.
   const isPoolLoading = tournamentQuery.isLoading || registrationsQuery.isLoading;
+  const failedPoolRead = [tournamentQuery, registrationsQuery].find((query) => query.isError && !query.data);
+  const failedRead = failedPoolRead ?? [savedBalanceQuery].find((query) => query.isError && !query.data);
   const registrations = registrationsQuery.data ?? [];
   const {
     registrationsById,
@@ -583,6 +586,13 @@ export function BalancerMainPageClient() {
     else panel?.collapse();
   }, [poolPanelRef]);
 
+  // Each of the two lists has the switch in its own header, and the one just hidden took the focus with it: it goes
+  // to the switch now on screen, or a keyboard is thrown back to the top of the page.
+  const handleLeftViewChange = useCallback((view: string) => {
+    flushSync(() => setLeftView(view as LeftView));
+    for (const item of document.querySelectorAll<HTMLElement>("[data-left-view] [aria-checked=true]")) item.focus();
+  }, []);
+
   const handleCloseInspector = useCallback(() => setSelectedPlayerId(null), []);
 
   // The stats of the player the pointer rests on, in the pool or in a team, are read ahead: the card opens with them.
@@ -769,10 +779,11 @@ export function BalancerMainPageClient() {
   const togglePoolCollapsed = isWideLayout ? handleTogglePoolCollapsed : undefined;
   const viewSwitch = roster ? (
     <ToggleGroup
+      data-left-view
       size="sm"
       aria-label={t("leftView.label")}
       value={leftView}
-      onValueChange={(view) => setLeftView(view as LeftView)}
+      onValueChange={handleLeftViewChange}
     >
       <ToggleGroupItem value="pool">{t("leftView.pool")}</ToggleGroupItem>
       <ToggleGroupItem value="roster">{t("leftView.roster")}</ToggleGroupItem>
@@ -790,7 +801,7 @@ export function BalancerMainPageClient() {
           collapsed={isPoolCollapsed}
           onToggleCollapsed={togglePoolCollapsed}
           isLoading={isPoolLoading}
-          onRetry={registrationsQuery.isError && !registrationsQuery.data ? registrationsQuery.refetch : undefined}
+          onRetry={failedPoolRead ? () => void failedPoolRead.refetch() : undefined}
           allPlayerValidationStates={enrichedPlayerValidationStates}
           ontology={ontology}
           divisionGrid={divisionGrid}
@@ -894,7 +905,6 @@ export function BalancerMainPageClient() {
         onExcludeInvalidPlayersChange={setExcludeInvalidPlayers}
         onOpenSettings={() => setIsConfigDrawerOpen(true)}
         settingsDirty={isConfigDirty}
-        hasBalance={activeVariant !== null}
         canRunBalance={canRunBalance}
         onRunBalance={() => runBalanceMutation.mutate()}
         isRunPending={runBalanceMutation.isPending}
@@ -933,6 +943,7 @@ export function BalancerMainPageClient() {
       <BalancerEditorPanel
         activeVariant={activeVariant}
         isLoading={isPoolLoading || savedBalanceQuery.isLoading}
+        onRetry={failedRead ? () => void failedRead.refetch() : undefined}
         notices={notices}
         divisionGrid={divisionGrid}
         ontology={ontology}
@@ -1073,12 +1084,8 @@ export function BalancerMainPageClient() {
             >
               {leftPanelElement}
             </ResizablePanel>
-            <ResizableHandle
-              withHandle
-              // Let go anywhere: the pointer leaves the 1px line as soon as it drags it.
-              onPointerDown={() => window.addEventListener("pointerup", savePoolWidth, { once: true })}
-              onKeyUp={savePoolWidth}
-            />
+            {/* The separator holds the pointer while it is dragged, so the release is its own event wherever it happens. */}
+            <ResizableHandle withHandle onPointerUp={savePoolWidth} onKeyUp={savePoolWidth} />
             <ResizablePanel id="balancer-teams" minSize="40%" className="grid min-h-0 pl-3">
               {balancerContentElement}
             </ResizablePanel>
