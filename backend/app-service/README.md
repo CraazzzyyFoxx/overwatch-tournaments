@@ -237,7 +237,7 @@ In compose (`app-svc` in both files, default profile — always started):
 - Dev mounts `backend/app-service` and `backend/shared` and runs with `--reload --reload-dir` for
   both, with `WATCHFILES_FORCE_POLLING=true`. No healthcheck.
 - Production runs the bare command, sets a CPU ceiling of 2.00 and `restart: always`, and declares a
-  healthcheck of `python -c "import sys; sys.exit(0)"`.
+  healthcheck on `GET :9109/health` (broker connection and consumers).
 - Both wait on `redis`, `rabbitmq` and `proxy` being healthy.
 
 Layering check — `services.user` and `services.workspace` stay independent of each other, and the
@@ -252,11 +252,11 @@ The contracts are explained in
 
 ## Operational notes
 
-- **Startup cache purge.** `serve.py` FLUSHDBs Redis `/3` and `/4` on boot, so a redeploy never
+- **Cache purge.** `serve.py` FLUSHDBs Redis `/3` and `/4` on boot and after shutdown (a release runs
+  both images side by side for a moment), so a redeploy never
   serves entries produced by the previous image's serializers. `/4` is also stats-service's
   read-cache database: an app-svc restart cold-starts those caches too.
 - **Replicas.** Safe: RPC and `notification_delivery` are competing consumers, and the outbox drain
   takes its batch `FOR UPDATE SKIP LOCKED`.
-- **The production healthcheck proves only that Python starts.** It does not test the broker
-  connection, the database, or subscriber registration; a worker with a dead broker still reports
-  healthy.
+- **The production healthcheck does not test the database**, only the broker connection and that every
+  consumer runs.

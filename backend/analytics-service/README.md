@@ -251,8 +251,8 @@ Under compose, `analytics-svc` starts by default; `analytics-worker` is behind t
 docker compose --profile workers up -d analytics-worker
 ```
 
-Both healthchecks in `docker-compose.production.yml` are `python -c "import sys; sys.exit(0)"`
-— they prove the interpreter runs, not that the broker is connected.
+Both healthchecks in `docker-compose.production.yml` ask `GET /health` on `WORKER_METRICS_PORT`: 200 once
+the broker connection is up and every consumer of the process runs.
 
 **GPU.** `docker-compose.gpu.yml` overrides `analytics-worker` alone: it swaps the image to
 one built from [`../analytics-worker.gpu.Dockerfile`](../analytics-worker.gpu.Dockerfile),

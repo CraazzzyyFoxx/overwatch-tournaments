@@ -14,6 +14,7 @@ from shared.messaging.config import NOTIFICATION_DELIVERY_DLQ
 from shared.messaging.outbox import drain_outbox
 from shared.messaging.topology import declare_dead_letter_queue
 from shared.observability import (
+    Readiness,
     make_rabbit_broker,
     set_worker_broker,
     setup_logging,
@@ -58,6 +59,8 @@ broker = make_rabbit_broker(
     config.settings.rabbitmq_url, logger=logger, prefetch_count=config.settings.rpc_prefetch_count
 )
 app = FastStream(broker)
+# ``GET /health`` on the metrics port: unready until the consumers run, again once shutdown begins.
+readiness = Readiness(broker)
 
 # The cashews singleton is process-global and has no default backend. The
 # @cache-decorated flows raise NotConfiguredError without this — call it before
@@ -159,8 +162,8 @@ async def start_worker() -> None:
         release=config.settings.sentry_release,
         engine=db.async_engine,
     )
-    if config.settings.worker_metrics_port is not None:
-        start_worker_metrics_server(config.settings.worker_metrics_port)
+    readiness.bind()
+    start_worker_metrics_server(config.settings.worker_metrics_port, ready=readiness)
     await _flush_read_caches()
     # The modules' role ontologies are projected before the first message is served.
     async with db.async_session_maker() as session:
@@ -181,9 +184,22 @@ async def _flush_read_caches() -> None:
             await client.aclose()
 
 
+@app.after_startup
+async def serve_worker() -> None:
+    readiness.serving(True)
+
+
 @app.on_shutdown
 async def stop_worker() -> None:
+    readiness.serving(False)
     _outbox_scheduler.shutdown()
+
+
+@app.after_shutdown
+async def close_resources() -> None:
+    # Only once broker.stop() has let the in-flight handlers finish: they use these.
+    # A release starts the new copy beside this one, so this one cached entries after that copy's flush.
+    await _flush_read_caches()
     await clients.s3_client.close()
     # Process-global redis client behind the quota gate (see configure_quota).
     await close_quota()
