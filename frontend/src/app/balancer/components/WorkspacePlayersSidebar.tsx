@@ -1,19 +1,10 @@
 "use client";
 
-import { memo, useDeferredValue, useId, useRef, useState } from "react";
+import { memo, useDeferredValue, useId, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
-import {
-  PanelRightClose,
-  PanelRightOpen,
-  Pencil,
-  Search,
-  UserPlus,
-  Users,
-  X,
-} from "lucide-react";
+import { PanelLeftClose, Pencil, Search, UserPlus, X } from "lucide-react";
 
-import { ICON_BUTTON_CLASS } from "@/components/balancer/balancer-page-helpers";
 import { PersonLabel } from "@/components/PlayerName";
 import {
   HandleContextMenuItems,
@@ -58,8 +49,10 @@ type WorkspacePlayersSidebarProps = {
   workspaceId: number;
   discipline: string;
   canEdit: boolean;
-  collapsed?: boolean;
-  onToggleCollapsed?: () => void;
+  /** Stands for the title: the switch back to the balancing pool this list shares its panel with. */
+  viewSwitch?: ReactNode;
+  /** Folds the panel; absent where the panels stack and there is nothing to fold it into. */
+  onCollapse?: () => void;
 };
 
 type RosterMemberRowProps = {
@@ -73,19 +66,15 @@ type RosterMemberRowProps = {
 };
 
 /**
- * The tournament pool row, simplified.
+ * The tournament pool row, simplified, in the same two lines: the name with the
+ * top rank, then the ranked-role glyphs and a handle copy button — and nothing
+ * that only exists for a tournament registration: the balancer status menu, the
+ * pool exclude button, the issues.
  *
- * Same anatomy as `PoolPlayerCompactList`'s row — the ranked-role glyphs
- * beside the name, the division icon and accent-coloured top rank on the
- * right, a handle copy button, and a right-click menu — minus everything
- * that only exists for a tournament registration: the balancer status menu,
- * the pool include/exclude button, and the Flex / Ready / issue chips.
- *
- * Editing opens `WorkspacePlayerSheet` the same three ways the pool row opens
- * the tournament sheet: the name, a double-click, the context menu. The row used
- * to end in three crest pickers instead, which charged every row for a control
- * most rows never use and offered no way to clear a rank at all — that picker
- * listed divisions and nothing else.
+ * Editing opens `WorkspacePlayerSheet` from the row, the name or the context
+ * menu. The row used to end in three crest pickers instead, which charged every
+ * row for a control most rows never use and offered no way to clear a rank at
+ * all — that picker listed divisions and nothing else.
  *
  * There is no lineup toggle: this panel is mounted once, by the tournament
  * balancer page, which keeps no per-row selection of its own — a mix picks
@@ -124,55 +113,46 @@ const RosterMemberRow = memo(function RosterMemberRow({ member, ontology, grid, 
             }
             onOpen(member);
           }}
-          className={cn(
-            "group grid w-full cursor-pointer grid-cols-1 items-start gap-2 rounded-lg border px-2.5 py-2 transition-colors",
-            "border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)]",
-            "hover:border-[color:var(--aqt-border-2)] hover:bg-[color:var(--aqt-overlay-3)]",
-          )}
+          className="cursor-pointer rounded-lg px-1.5 py-1 transition-colors hover:bg-[color:var(--aqt-overlay-2)]"
         >
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                {rankedRoles.length > 0 ? (
-                  <div className="flex shrink-0 items-center gap-1">
-                    {rankedRoles.map((role) => (
-                      <span key={role} title={slotLabel(role)}>
-                        <PlayerRoleIcon role={role} ontology={ontology} size={15} label={slotLabel(role)} />
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="shrink-0 text-label text-[color:var(--aqt-fg-dim)]">{t("noRoles")}</span>
-                )}
-                <Button
-                  type="button"
-                  variant="link"
-                  size="inline"
-                  data-card-action
-                  onClick={() => onOpen(member)}
-                  title={t("edit", { name: label })}
-                  className="min-w-0 justify-start"
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="link"
+              size="inline"
+              data-card-action
+              onClick={() => onOpen(member)}
+              title={t("edit", { name: label })}
+              className="min-w-0 flex-1 shrink justify-start overflow-hidden"
+            >
+              <PersonLabel display={member.display} showCanonical className="text-caption font-medium text-[color:var(--aqt-fg)]" />
+            </Button>
+            {topRank ? (
+              <span className="flex shrink-0 items-center gap-1.5">
+                <RankCrest rank={topRank.rank} grid={grid} size={18} />
+                <span
+                  title={t("roster.highestRank", { role: slotLabel(topRank.role), rank: topRank.rank })}
+                  className="min-w-8 text-right text-caption font-semibold tabular-nums"
+                  style={{ color: roleTint(ontology, topRank.role) }}
                 >
-                  <PersonLabel display={member.display} showCanonical className="text-caption font-medium text-[color:var(--aqt-fg)]" />
-                </Button>
-              </div>
-
-              <div className="flex shrink-0 items-center gap-1.5" data-card-action>
-                {topRank ? <RankCrest rank={topRank.rank} grid={grid} size={20} /> : null}
-                {topRank ? (
-                  <span
-                    title={t("roster.highestRank", { role: slotLabel(topRank.role), rank: topRank.rank })}
-                    className="min-w-10 text-right text-caption font-semibold tabular-nums"
-                    style={{ color: roleTint(ontology, topRank.role) }}
-                  >
-                    {topRank.rank}
+                  {topRank.rank}
+                </span>
+              </span>
+            ) : null}
+          </div>
+          <div className="flex h-6 items-center gap-1 text-label text-[color:var(--aqt-fg-dim)]">
+            {rankedRoles.length > 0
+              ? rankedRoles.map((role) => (
+                  <span key={role} className="inline-flex" title={slotLabel(role)}>
+                    <PlayerRoleIcon role={role} ontology={ontology} size={14} label={slotLabel(role)} />
                   </span>
-                ) : (
-                  <span className="text-label text-[color:var(--aqt-fg-dim)]">{t("roster.noRanks")}</span>
-                )}
-                {member.identity?.handle ? <HandleCopyButton handle={member.identity.handle} /> : null}
-              </div>
-            </div>
+                ))
+              : t("roster.noRanks")}
+            {member.identity?.handle ? (
+              <span className="ml-auto flex" data-card-action>
+                <HandleCopyButton handle={member.identity.handle} className="size-6 border-transparent bg-transparent" />
+              </span>
+            ) : null}
           </div>
         </li>
       </ContextMenuTrigger>
@@ -192,8 +172,8 @@ export function WorkspacePlayersSidebar({
   workspaceId,
   discipline,
   canEdit,
-  collapsed = false,
-  onToggleCollapsed,
+  viewSwitch,
+  onCollapse,
 }: Readonly<WorkspacePlayersSidebarProps>) {
   const t = useTranslations("balancerTool.pool.roster");
   const tCommon = useTranslations("common");
@@ -265,50 +245,6 @@ export function WorkspacePlayersSidebar({
     return t("range", { first, last: first + shown - 1, total: count });
   };
 
-  if (collapsed) {
-    return (
-      <Card className="flex min-h-0 min-w-0 flex-col items-center gap-3 p-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-expanded={false}
-          className={cn(ICON_BUTTON_CLASS, "h-9 w-9")}
-          onClick={onToggleCollapsed}
-        >
-          <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
-          <span className="sr-only">{t("expand")}</span>
-        </Button>
-        <div className="flex flex-1 flex-col items-center gap-2 pt-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-muted)]">
-            <Users className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <Eyebrow
-            as="div"
-            aria-hidden="true"
-            tone="dim"
-            className="text-center [writing-mode:vertical-rl]"
-          >
-            {t("railLabel")}
-          </Eyebrow>
-        </div>
-        {/* `?? 0` used to claim an empty workspace for as long as the first page
-            was in flight, and a bare dash announces as "em dash". */}
-        {total == null ? (
-          <Skeleton className="h-6 w-8 rounded-lg" />
-        ) : (
-          <div
-            title={t("railCount", { count: total })}
-            className="rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] px-2 py-1 text-label tabular-nums text-[color:var(--aqt-fg-muted)]"
-          >
-            {total}
-            <span className="sr-only"> {t("railUnit", { count: total })}</span>
-          </div>
-        )}
-      </Card>
-    );
-  }
-
   const submitHandle = () => {
     if (!provider) return;
     const tag = displaySocialHandle(provider, handleText);
@@ -338,26 +274,14 @@ export function WorkspacePlayersSidebar({
   return (
     // `min-w-0`: as a grid item this panel inherits `min-width: auto`, so below
     // roughly 300px it overflowed its own track instead of truncating rows.
-    <Card className="flex min-h-0 min-w-0 flex-col p-4">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          {/* Short enough to hold one line at the narrowest sidebar width; the
-              workspace is already the tool's context, and the rail says the same. */}
-          <Eyebrow as="div" tone="dim">
+    <Card role="region" aria-label={t("listLabel")} className="flex min-h-0 min-w-0 flex-col p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        {viewSwitch ?? (
+          <Eyebrow as="h2" tone="dim">
             {t("railLabel")}
           </Eyebrow>
-          <div className="mt-1 text-sm tabular-nums text-[color:var(--aqt-fg-muted)]">
-            {total == null ? (
-              <div role="status">
-                <span className="sr-only">{t("loading")}</span>
-                <Skeleton aria-hidden className="my-0.5 h-4 w-16" />
-              </div>
-            ) : (
-              t("playerCount", { count: total })
-            )}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
+        )}
+        <div className="flex shrink-0 items-center gap-0.5">
           {/* Secondary: adding a tag is rare next to reading and ranking the roster,
               so it lives behind an icon instead of a permanent three-row form. */}
           {canEdit ? (
@@ -369,9 +293,14 @@ export function WorkspacePlayersSidebar({
               }}
             >
               <PopoverTrigger asChild>
-                <Button type="button" variant="ghost" size="icon" className={ICON_BUTTON_CLASS}>
-                  <UserPlus className="h-4 w-4" aria-hidden="true" />
-                  <span className="sr-only">{t("addTrigger")}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  title={t("addTrigger")}
+                  aria-label={t("addTrigger")}
+                >
+                  <UserPlus aria-hidden="true" />
                 </Button>
               </PopoverTrigger>
               <PopoverContent align="end" className="w-64 p-3">
@@ -427,17 +356,17 @@ export function WorkspacePlayersSidebar({
               </PopoverContent>
             </Popover>
           ) : null}
-          {onToggleCollapsed ? (
+          {onCollapse ? (
             <Button
               type="button"
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-expanded
-              className={ICON_BUTTON_CLASS}
-              onClick={onToggleCollapsed}
+              title={t("collapse")}
+              aria-label={t("collapse")}
+              onClick={onCollapse}
             >
-              <PanelRightClose className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">{t("collapse")}</span>
+              <PanelLeftClose aria-hidden="true" />
             </Button>
           ) : null}
         </div>
@@ -506,13 +435,13 @@ export function WorkspacePlayersSidebar({
         </div>
       ) : null}
 
-      {/* Below `xl` the balancer shell drops its fixed height, so an uncapped scroller
+      {/* Below `lg` the balancer shell drops its fixed height, so an uncapped scroller
           would grow to its content and push a scrollbar onto the document. */}
-      <div className="mt-3 min-h-0 max-h-[calc(100svh-16rem)] flex-1 overflow-y-auto overflow-x-hidden pr-2">
+      <div className="mt-3 min-h-0 max-h-[45svh] flex-1 overflow-y-auto overflow-x-hidden pr-2 lg:max-h-none">
         {membersQuery.isLoading ? (
-          <div className="space-y-1.5">
+          <div className="space-y-0.5">
             {[0, 1, 2, 3, 4, 5].map((row) => (
-              <Skeleton key={row} className="h-11 w-full rounded-xl" />
+              <Skeleton key={row} className="h-13 w-full rounded-lg" />
             ))}
           </div>
         ) : membersQuery.isError && !pageData ? (
@@ -543,7 +472,7 @@ export function WorkspacePlayersSidebar({
             />
           )
         ) : (
-          <ul className="space-y-1.5" aria-label={t("listLabel")}>
+          <ul className="space-y-0.5" aria-label={t("listLabel")}>
             {members.map((member) => (
               <RosterMemberRow
                 key={member.member_id}

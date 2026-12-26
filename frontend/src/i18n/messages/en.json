@@ -15869,6 +15869,7 @@
     "title": "Balancer: {tournament}",
     "pool": {
       "noRoles": "No roles",
+      "open": "Open {name}'s card",
       "edit": "Edit {name}",
       "playerActions": "Player actions",
       "view": {
@@ -15881,7 +15882,6 @@
       "sidebar": {
         "title": "Balancing Pool",
         "railLabel": "Pool",
-        "playerCount": "{count} players",
         "needFixCount": "{count} pooled players need fixes",
         "expand": "Expand Balancing Pool sidebar",
         "collapse": "Collapse Balancing Pool sidebar",
@@ -15936,16 +15936,17 @@
       "list": {
         "label": "Pool players",
         "select": "Select {name}",
-        "unselect": "Unselect {name}",
         "addToSelection": "Add to selection",
-        "removeFromSelection": "Remove from selection"
+        "removeFromSelection": "Remove from selection",
+        "fix": "Fix",
+        "fixNamed": "Fix {name}"
       },
       "card": {
         "exclude": "Exclude",
         "excludeLabel": "Exclude {name} from the balancer",
         "excludeTitle": "Exclude from balancer",
-        "ready": "Ready",
-        "editProfile": "Edit full profile"
+        "editRanks": "Edit roles and ranks",
+        "ready": "Ready"
       },
       "issues": {
         "missingRankedRole": "No ranked roles",
@@ -15990,12 +15991,8 @@
         "noRanks": "No ranks yet",
         "editRanks": "Edit ranks",
         "added": "{handle} saved to the workspace",
-        "expand": "Expand workspace players sidebar",
         "collapse": "Collapse workspace players sidebar",
         "railLabel": "Players",
-        "railCount": "{count} workspace players",
-        "railUnit": "workspace players",
-        "loading": "Loading…",
         "playerCount": "{count} {count, plural, one {player} other {players}}",
         "addTrigger": "Add a workspace player",
         "addBy": "Add by {provider} identity",
@@ -16044,12 +16041,12 @@
         "title": "Select a tournament",
         "description": "Open a tournament from the tournament hub to work with registrations and the Balancing Pool."
       },
-      "counters": {
+      "leftView": {
+        "label": "Which list to show",
         "pool": "Pool",
-        "ready": "Ready",
-        "needFix": "Need Fix",
-        "flex": "Flex"
+        "roster": "Players"
       },
+      "balance": "Balance",
       "presets": {
         "CUSTOM": "Custom",
         "DEFAULT": "Standard",
@@ -16061,6 +16058,8 @@
         "skipInvalid": "Skip {count} invalid",
         "presetPlaceholder": "Preset",
         "settings": "Settings",
+        "settingsDirty": "Settings: unsaved changes",
+        "more": "Files and ranks",
         "runBalance": "Run balance",
         "loadJson": "Load balance JSON",
         "loadJsonHint": "Load a balance JSON downloaded from this tool as a preview variant — nothing is written to the tournament",
@@ -16167,20 +16166,26 @@
       },
       "variant": {
         "saved": "Saved balance #{id}",
+        "savedShort": "Saved",
         "generated": "Balance {index}",
-        "imported": "Imported {fileName}"
+        "imported": "Imported {fileName}",
+        "importedShort": "Imported"
       },
       "variantSelector": {
-        "offRoleNone": "All players on first preference",
-        "offRoleMinimum": "Off-role {count} (structural minimum)",
-        "offRoleAboveMin": "Off-role {count} (+{above} above min)",
-        "stdDev": "StdDev",
-        "quality": "Composite quality score (lower = better)",
+        "label": "Balance variants",
+        "compare": "Compare",
+        "allTitle": "Compare balances",
+        "allDescription": "Less is better in every column, the best value is marked. Click a row to open its balance.",
+        "columns": {
+          "variant": "Variant",
+          "deviation": "StdDev",
+          "spread": "Spread",
+          "offRole": "Off-role",
+          "collisions": "Sub-role collisions",
+          "benched": "Spare"
+        },
         "delete": "Delete variant",
-        "deleteNamed": "Delete {label}",
-        "showAll": "Show all",
-        "allTitle": "All balances",
-        "allDescription": "Compare every generated variant and select one to load it into the editor."
+        "deleteNamed": "Delete {label}"
       },
       "checklist": {
         "poolStep": "Add players to pool",
@@ -16202,20 +16207,18 @@
       },
       "stats": {
         "objectives": "balance={balance} comfort={comfort} (normalized 0..1)",
-        "quality": "Quality {score}",
+        "quality": "Score",
+        "qualityHint": "The balancer's overall score: lower is better. Only variants of one run compare.",
         "stdDevHint": "Standard deviation of team MMR — lower means the teams are closer together.",
-        "stdDev": "StdDev {value}",
-        "benchedHint": "{count, plural, =1 {# player} other {# players}} didn't fit a team: the pool is short of one more full team. They are not excluded and stay in the pool.",
-        "benched": "Spare {count}",
+        "stdDev": "StdDev",
         "collisionsHint": "{count} teams pair players with the same sub-role.",
-        "collisions": "Collisions {count}",
         "poolAria": "Pool diagnostics: role supply, off-role floor, flex headroom",
         "pool": "Pool",
         "offRolePerfect": "All players assigned to their first preference.",
         "offRoleMinimum": "{count} off-role assignments — structural minimum for this dataset (no balancer can do better).",
         "offRoleCount": "{count} off-role assignments.",
         "offRoleAboveMin": "{count} off-role assignments — {above} above the structural minimum of {min}.",
-        "offRole": "Off-role {count}",
+        "offRole": "Off-role",
         "optimal": "optimal",
         "offRoleFloor": "Off-role floor",
         "offRoleFloorHint": "Forced by the pool — no balancer can go below this.",
@@ -16256,10 +16259,6 @@
         "title": "Team distribution",
         "avg": "Avg",
         "spread": "Spread",
-        "range": "Range",
-        "expand": "Expand team distribution chart",
-        "collapse": "Collapse team distribution chart",
-        "teamsBucket": "Teams {ids} — avg {average}",
         "teamBucket": "Team {id} — avg {average}"
       },
       "importErrors": {
@@ -16542,12 +16541,26 @@
         "saveFailed": "Could not save the workspace settings"
       }
     },
+    "player": {
+      "edit": "Edit",
+      "issues": "What to fix",
+      "stats": "Past tournaments",
+      "placement": {
+        "team": "Team #{id} {name}",
+        "spare": "Spare: didn't fit a team",
+        "unplaced": "In the pool, not in this balance",
+        "pool": "In the pool",
+        "excluded": "Excluded from the pool"
+      }
+    },
     "editor": {
       "empty": "Run the balancer to edit teams.",
       "unassigned": "Didn't fit a team — spare",
       "teamHeader": {
         "total": "Total:",
-        "average": "Avg:"
+        "average": "Avg:",
+        "above": "{delta} above the teams' average",
+        "below": "{delta} below the teams' average"
       },
       "columns": {
         "role": "Role",
@@ -16568,16 +16581,16 @@
       "autofill": "Rank autofill"
     },
     "actions": {
-      "regenerate": "Regenerate",
       "save": "Save",
       "saved": "Saved",
       "savedHint": "This balance is already saved — edit the rosters or generate a new variant to save again.",
       "export": "Export to tournament",
+      "exportShort": "Export",
       "exported": "Exported",
       "exportedHint": "This balance is already exported — edit the rosters or generate a new variant to export again.",
       "exportRanks": "Re-export ranks",
       "exportRanksHint": "Push the saved balance's ranks onto the already-exported players. Teams and the bracket stay untouched.",
-      "advanced": "Advanced",
+      "advanced": "More actions",
       "downloadJson": "Download JSON",
       "copyNames": "Copy names",
       "saveImage": "Save as image"

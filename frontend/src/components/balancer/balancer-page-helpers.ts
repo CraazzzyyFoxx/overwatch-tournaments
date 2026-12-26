@@ -1,4 +1,10 @@
-import type { BalancerPlayerRecord, InternalBalancePayload, InternalBalancePlayer } from "@/types/balancer-admin.types";
+import type {
+  BalancerPlayerRecord,
+  BalancerPlayerRoleEntry,
+  BalancerRoleCode,
+  InternalBalancePayload,
+  InternalBalancePlayer
+} from "@/types/balancer-admin.types";
 import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
 import { getActiveRoleEntries } from "@/components/balancer/workspace-helpers";
 
@@ -69,24 +75,26 @@ export const TEAM_BADGE_ACCENTS = [
   "border-indigo-400/20 bg-indigo-500/10 text-indigo-200"
 ];
 
-/**
- * Secondary-control chrome for the whole tool. `rounded-lg` steps down from the
- * `rounded-xl` panels these sit in, and every surface is a token: the previous
- * `bg-black/15` / `hover:bg-white/[0.05]` pair was re-typed by hand in nine
- * files and workspace theming cannot reach a raw alpha wash.
- */
-export const MUTED_BUTTON_CLASS =
-  "rounded-lg border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]";
-
-/** `MUTED_BUTTON_CLASS` for the tool's dense toolbar; pair with `Button size="sm"`. */
-export const TOOLBAR_BUTTON_CLASS = `px-3 ${MUTED_BUTTON_CLASS}`;
-
-/** Square icon-button chrome shared by both balancer sidebars. */
-export const ICON_BUTTON_CLASS =
-  "h-8 w-8 rounded-lg border border-[color:var(--aqt-border)] bg-[color:var(--aqt-bg-2)] text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]";
-
 export function createVariantLabel(index: number): string {
   return `Balance ${index}`;
+}
+
+/**
+ * What a pool row or triage card draws of a player's roles, in priority order: the roles that are on, the ones among
+ * them with a rank, and the entry whose rank speaks for the player.
+ */
+export function poolPlayerRoles(player: BalancerPlayerRecord): {
+  declaredRoles: BalancerRoleCode[];
+  rankedRoles: BalancerRoleCode[];
+  primary: BalancerPlayerRoleEntry | null;
+} {
+  const entries = [...player.role_entries_json].sort((left, right) => left.priority - right.priority);
+  const ranked = entries.filter((entry) => entry.is_active && entry.rank_value !== null);
+  return {
+    declaredRoles: [...new Set(entries.filter((entry) => entry.is_declared_active).map((entry) => entry.role))],
+    rankedRoles: [...new Set(ranked.map((entry) => entry.role))],
+    primary: ranked[0] ?? entries[0] ?? null
+  };
 }
 
 function getPrimaryDivision(player: BalancerPlayerRecord): number {

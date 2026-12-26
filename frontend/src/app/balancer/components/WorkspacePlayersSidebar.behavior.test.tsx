@@ -115,12 +115,7 @@ async function unmountAll() {
   document.body.innerHTML = "";
 }
 
-async function mount(
-  props: {
-    canEdit?: boolean;
-    collapsed?: boolean;
-  } = {},
-) {
+async function mount() {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -132,8 +127,7 @@ async function mount(
         <WorkspacePlayersSidebar
           workspaceId={WORKSPACE_ID}
           discipline="overwatch"
-          canEdit={props.canEdit ?? true}
-          collapsed={props.collapsed ?? false}
+          canEdit
         />
       </QueryClientProvider>,
     );
@@ -269,7 +263,7 @@ describe("WorkspacePlayersSidebar", () => {
     // The permanent three-row form is gone: the panel is a roster first.
     expect(scope.querySelector("input[placeholder='Name#1234']")).toBeNull();
 
-    await click(button(scope, "Add a workspace player"));
+    await click(scope.querySelector("button[aria-label='Add a workspace player']"));
 
     // Radix portals the popover, so the form lives outside the panel subtree.
     const submit = button(document.body, "Add player");
@@ -309,21 +303,17 @@ describe("WorkspacePlayersSidebar", () => {
 
   it("never renders a lineup toggle: this panel keeps no selection of its own", async () => {
     const scope = await mount();
-    const row = scope.querySelector("li");
-    // The placeholder that held a toggle's place used to indent every row
-    // against nothing -- the balancer page has no lineup to toggle into.
-    expect(row?.className).toContain("grid-cols-1");
-    expect(row?.querySelector("button[aria-label*='the lineup']")).toBeNull();
+    expect(scope.querySelector("li button[aria-label*='the lineup']")).toBeNull();
   });
 
-  it("keeps the collapsed rail count honest while the first page is in flight", async () => {
+  it("claims no count and no empty roster while the first page is in flight", async () => {
     list.mockReturnValue(Promise.withResolvers<never>().promise);
 
-    const scope = await mount({ collapsed: true });
+    const scope = await mount();
 
     // `?? 0` used to render a confident "0" for every workspace during load.
     expect(scope.textContent).not.toMatch(/\d/);
-    expect(scope.querySelector(".animate-pulse")).not.toBeNull();
+    expect(scope.textContent).not.toContain("No workspace players yet");
   });
 
   it("stays the simplified pool row: no status, no exclude, no state chips", async () => {

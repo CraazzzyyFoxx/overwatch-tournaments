@@ -1,18 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import {
-  AlertCircle,
-  Armchair,
-  BarChart2,
-  CheckCircle2,
-  LayoutGrid,
-  Shuffle,
-  Sparkles,
-  Trash2
-} from "lucide-react";
-import { cn } from "@/lib/utils";
+import { Table2, Trash2 } from "lucide-react";
+
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { RowButton } from "@craazzzyyfoxx/admin-kit/ui/row-button";
 import {
   Dialog,
   DialogContent,
@@ -20,150 +10,45 @@ import {
   DialogHeader,
   DialogTitle
 } from "@craazzzyyfoxx/admin-kit/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { balanceFigures, type BalanceFigures } from "@/components/balancer/balance-figures";
 import type { BalanceVariant } from "@/components/balancer/workspace-helpers";
+import { useFormatter } from "@/lib/datetime/client";
+import { cn } from "@/lib/utils";
 
-const INLINE_VARIANT_LIMIT = 8;
+const FIGURES = ["deviation", "spread", "offRole", "collisions", "benched"] as const satisfies readonly (keyof BalanceFigures)[];
 
 type VariantSelectorProps = {
   variants: BalanceVariant[];
   activeVariantId: string | null;
   onSelectVariant: (id: string) => void;
-  onDeleteVariant?: (id: string) => void;
+  onDeleteVariant: (id: string) => void;
 };
 
-type VariantCardProps = {
-  variant: BalanceVariant;
-  isActive: boolean;
-  onSelect: () => void;
-  onDelete?: () => void;
-  className?: string;
-};
-
-function VariantCard({ variant, isActive, onSelect, onDelete, className }: Readonly<VariantCardProps>) {
-  const t = useTranslations("balancerTool.page");
-  const source = variant.labelSource;
-  const label =
-    source?.kind === "saved"
-      ? t("variant.saved", { id: String(source.id) })
-      : source?.kind === "generated"
-        ? t("variant.generated", { index: source.index })
-        : source?.kind === "imported"
-          ? t("variant.imported", { fileName: source.fileName })
-          : variant.label;
-  const stats = variant.payload.statistics;
-  const offRoles = stats?.off_role_count ?? 0;
-  const offRoleAboveMin = stats?.off_role_above_minimum ?? null;
-  const offRoleOptimal = offRoles === 0 || offRoleAboveMin === 0;
-  const offRoleTooltip = (() => {
-    if (offRoles === 0) return t("variantSelector.offRoleNone");
-    if (offRoleAboveMin === 0) return t("variantSelector.offRoleMinimum", { count: offRoles });
-    if (offRoleAboveMin != null) {
-      return t("variantSelector.offRoleAboveMin", { count: offRoles, above: offRoleAboveMin });
+/** A variant's name from where it came from: in full, and as short as a segment has room for. */
+function useVariantName(): (variant: BalanceVariant) => { full: string; short: string } {
+  const t = useTranslations("balancerTool.page.variant");
+  return ({ label, labelSource }) => {
+    switch (labelSource?.kind) {
+      case "saved":
+        return { full: t("saved", { id: String(labelSource.id) }), short: t("savedShort") };
+      case "generated":
+        return { full: t("generated", { index: labelSource.index }), short: String(labelSource.index) };
+      case "imported":
+        return { full: t("imported", { fileName: labelSource.fileName }), short: t("importedShort") };
+      default:
+        return { full: label, short: label };
     }
-    return t("stats.offRole", { count: offRoles });
-  })();
-  const collisions = stats?.sub_role_collision_count ?? 0;
-  const benched = variant.payload.benched_players?.length ?? stats?.unbalanced_count ?? 0;
-  const stddev = stats?.mmr_std_dev;
-  const quality = stats?.composite_score;
-
-  return (
-    // The delete control is a sibling of the card, not a child: a real
-    // <button> nested inside another <button> is invalid HTML, and the old
-    // role="button" span reimplemented Enter/Space by hand to dodge that.
-    <div className={cn("group relative", className)}>
-      <RowButton
-        aria-pressed={isActive}
-        onClick={onSelect}
-        className={cn(
-          "h-full rounded-lg border px-3 py-2",
-          isActive
-            ? "border-primary/35 bg-primary/[0.12] text-[color:var(--aqt-fg)] hover:bg-primary/[0.12]"
-            : "border-[color:var(--aqt-border)] bg-[color:var(--aqt-overlay-1)] text-[color:var(--aqt-fg-muted)] hover:bg-[color:var(--aqt-overlay-3)] hover:text-[color:var(--aqt-fg)]",
-          onDelete ? "pr-9" : undefined
-        )}
-      >
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{label}</span>
-        </div>
-        {stats != null ? (
-          <div className="mt-1.5 flex items-center gap-2.5">
-            <span
-              title={offRoleTooltip}
-              className={cn(
-                "flex items-center gap-1 text-label font-semibold tabular-nums",
-                offRoles === 0
-                  ? "text-[color:var(--aqt-fg-dim)]"
-                  : offRoleOptimal
-                    ? "text-emerald-300/90"
-                    : "text-orange-300/90"
-              )}
-            >
-              {offRoleOptimal && offRoles > 0 ? (
-                <CheckCircle2 className="h-3 w-3" />
-              ) : (
-                <AlertCircle className="h-3 w-3" />
-              )}
-              {offRoles}
-            </span>
-            <span
-              title={t("stats.collisionsLabel")}
-              className={cn(
-                "flex items-center gap-1 text-label font-semibold tabular-nums",
-                collisions > 0 ? "text-primary/90" : "text-[color:var(--aqt-fg-dim)]"
-              )}
-            >
-              <Shuffle className="h-3 w-3" />
-              {collisions}
-            </span>
-            <span
-              title={t("stats.benchedLabel")}
-              className={cn(
-                "flex items-center gap-1 text-label font-semibold tabular-nums",
-                benched > 0 ? "text-amber-300/90" : "text-[color:var(--aqt-fg-dim)]"
-              )}
-            >
-              <Armchair className="h-3 w-3" />
-              {benched}
-            </span>
-            {stddev != null ? (
-              <span
-                title={t("variantSelector.stdDev")}
-                className="flex items-center gap-1 text-label font-semibold tabular-nums text-blue-300/70"
-              >
-                <BarChart2 className="h-3 w-3" />
-                {stddev.toFixed(1)}
-              </span>
-            ) : null}
-            {quality != null ? (
-              <span
-                title={t("variantSelector.quality")}
-                className="flex items-center gap-1 text-label font-semibold tabular-nums text-emerald-300/80"
-              >
-                <Sparkles className="h-3 w-3" />
-                {quality.toFixed(2)}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </RowButton>
-      {onDelete ? (
-        <Button
-          type="button"
-          variant="ghost-destructive"
-          size="icon-xs"
-          onClick={onDelete}
-          title={t("variantSelector.delete")}
-          aria-label={t("variantSelector.deleteNamed", { label })}
-          className="absolute right-2 top-2 opacity-0 transition-opacity focus-visible:opacity-100 group-hover:opacity-100"
-        >
-          <Trash2 aria-hidden />
-        </Button>
-      ) : null}
-    </div>
-  );
+  };
 }
 
+/**
+ * Which balance is on screen. Every variant is one press away in one 32px row, and "Compare" sets them side by side
+ * in a table; as cards they took the height of a team and showed two and a half at a time on a laptop. A lone balance
+ * has nothing to switch to, so it is only named.
+ */
 export function VariantSelector({
   variants,
   activeVariantId,
@@ -171,63 +56,151 @@ export function VariantSelector({
   onDeleteVariant
 }: Readonly<VariantSelectorProps>) {
   const t = useTranslations("balancerTool.page.variantSelector");
-  const [showAll, setShowAll] = useState(false);
+  const nameOf = useVariantName();
+  const [comparing, setComparing] = useState(false);
+  const stripRef = useRef<HTMLDivElement>(null);
 
-  if (variants.length <= 1) return null;
+  // Picked in the table, or the first of a new run, the variant may stand past the strip's edge.
+  useEffect(() => {
+    stripRef.current?.querySelector('[aria-checked="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [activeVariantId]);
+
+  if (variants.length === 0) return null;
+  if (variants.length === 1) {
+    const { full } = nameOf(variants[0]);
+    return (
+      <h2 className="min-w-0 flex-1 basis-40 truncate text-ui font-semibold" title={full}>
+        {full}
+      </h2>
+    );
+  }
 
   return (
-    <>
-      <div className="flex items-stretch gap-2">
-        {/* Scrolls rather than `overflow-hidden`: a clipped half-card reads as a
-            rendering bug, and the variants past the edge were unreachable
-            without opening "Show all". */}
-        <div className="flex min-w-0 flex-1 items-stretch gap-2 overflow-x-auto">
-          {variants.slice(0, INLINE_VARIANT_LIMIT).map((variant) => (
-            <VariantCard
-              key={variant.id}
-              variant={variant}
-              isActive={variant.id === activeVariantId}
-              onSelect={() => onSelectVariant(variant.id)}
-              onDelete={onDeleteVariant ? () => onDeleteVariant(variant.id) : undefined}
-              className="shrink-0"
-            />
-          ))}
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setShowAll(true)}
-          className="shrink-0 self-center"
-        >
-          <LayoutGrid aria-hidden />
-          {t("showAll")}
-        </Button>
-      </div>
+    <div className="flex min-w-0 flex-1 basis-64 items-center gap-2">
+      <ToggleGroup
+        ref={stripRef}
+        size="sm"
+        aria-label={t("label")}
+        value={activeVariantId ?? undefined}
+        onValueChange={onSelectVariant}
+        className="scroll-more min-w-0 overflow-x-auto"
+      >
+        {variants.map((variant) => {
+          const { full, short } = nameOf(variant);
+          return (
+            <ToggleGroupItem key={variant.id} value={variant.id} aria-label={full} title={full} className="shrink-0 tabular-nums">
+              {short}
+            </ToggleGroupItem>
+          );
+        })}
+      </ToggleGroup>
+      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setComparing(true)}>
+        <Table2 aria-hidden />
+        {t("compare")}
+      </Button>
 
-      <Dialog open={showAll} onOpenChange={setShowAll}>
-        <DialogContent className="max-w-3xl">
+      <Dialog open={comparing} onOpenChange={setComparing}>
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t("allTitle")}</DialogTitle>
             <DialogDescription>{t("allDescription")}</DialogDescription>
           </DialogHeader>
-          <div className="grid max-h-[60vh] grid-cols-2 gap-2 overflow-y-auto pr-1 sm:grid-cols-3">
-            {variants.map((variant) => (
-              <VariantCard
-                key={variant.id}
-                variant={variant}
-                isActive={variant.id === activeVariantId}
-                onSelect={() => {
-                  onSelectVariant(variant.id);
-                  setShowAll(false);
-                }}
-                onDelete={onDeleteVariant ? () => onDeleteVariant(variant.id) : undefined}
-                className="w-full"
-              />
-            ))}
-          </div>
+          <VariantTable
+            variants={variants}
+            activeVariantId={activeVariantId}
+            onSelectVariant={(id) => {
+              onSelectVariant(id);
+              setComparing(false);
+            }}
+            onDeleteVariant={onDeleteVariant}
+          />
         </DialogContent>
       </Dialog>
-    </>
+    </div>
+  );
+}
+
+/** The variants as rows, the best figure of each column marked. A press anywhere on a row opens its balance. */
+function VariantTable({
+  variants,
+  activeVariantId,
+  onSelectVariant,
+  onDeleteVariant
+}: Readonly<VariantSelectorProps>) {
+  const t = useTranslations("balancerTool.page.variantSelector");
+  const format = useFormatter();
+  const nameOf = useVariantName();
+  const rows = variants.map((variant) => ({ variant, figures: balanceFigures(variant.payload) }));
+  // The least of each column, unless every variant has it: then it tells nobody apart.
+  const best = Object.fromEntries(
+    FIGURES.map((key) => {
+      const values = rows.flatMap(({ figures }) => figures[key] ?? []);
+      const least = Math.min(...values);
+      return [key, values.some((value) => value > least) ? least : null];
+    })
+  );
+
+  return (
+    <Table wrapperClassName="max-h-[60vh]">
+      <TableHeader>
+        <TableRow>
+          <TableHead>{t("columns.variant")}</TableHead>
+          {FIGURES.map((key) => (
+            <TableHead key={key} className="text-right">
+              {t(`columns.${key}`)}
+            </TableHead>
+          ))}
+          <TableHead className="w-10">
+            <span className="sr-only">{t("delete")}</span>
+          </TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map(({ variant, figures }) => {
+          const { full } = nameOf(variant);
+          return (
+            <TableRow
+              key={variant.id}
+              aria-current={variant.id === activeVariantId ? "true" : undefined}
+              className="cursor-pointer"
+              onClick={() => onSelectVariant(variant.id)}
+            >
+              <TableCell>
+                {/* The row's keyboard way in: its press bubbles to the row. */}
+                <Button type="button" variant="link" size="inline" className="text-[color:var(--aqt-fg)]">
+                  {full}
+                </Button>
+              </TableCell>
+              {FIGURES.map((key) => {
+                const value = figures[key];
+                return (
+                  <TableCell
+                    key={key}
+                    className={cn("text-right tabular-nums", value !== null && value === best[key] && ["font-semibold", TONE_TEXT.success])}
+                  >
+                    {value === null ? null : format.number(value, { maximumFractionDigits: 1, useGrouping: false })}
+                  </TableCell>
+                );
+              })}
+              <TableCell className="py-0 text-right">
+                <Button
+                  type="button"
+                  variant="ghost-destructive"
+                  size="icon-xs"
+                  title={t("delete")}
+                  aria-label={t("deleteNamed", { label: full })}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onDeleteVariant(variant.id);
+                  }}
+                >
+                  <Trash2 aria-hidden />
+                </Button>
+              </TableCell>
+            </TableRow>
+          );
+        })}
+      </TableBody>
+    </Table>
   );
 }

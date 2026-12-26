@@ -36,7 +36,6 @@ import type { DivisionGrid } from "@/types/workspace.types";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import type { RoleOntology } from "@/lib/roster/ontology";
 
-import { MUTED_BUTTON_CLASS } from "@/components/balancer/balancer-page-helpers";
 import { balanceBucketKeys } from "@/components/balancer/balance-editor-helpers";
 import { BalanceTeamHeader } from "@/components/balancer/BalanceTeamHeader";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
@@ -231,7 +230,6 @@ export function BalanceImageExportDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className={MUTED_BUTTON_CLASS}
                   onClick={handleDownloadAll}
                   disabled={isGenerating || images.length === 0}
                 >
@@ -242,7 +240,6 @@ export function BalanceImageExportDialog({
                   type="button"
                   variant="outline"
                   size="sm"
-                  className={MUTED_BUTTON_CLASS}
                   onClick={() => {
                     if (fullImageBlob) {
                       void handleCopyImage(fullImageBlob, t("fullCopied"));
@@ -284,7 +281,6 @@ export function BalanceImageExportDialog({
                         type="button"
                         variant="outline"
                         size="sm"
-                        className={MUTED_BUTTON_CLASS}
                         onClick={() =>
                           void handleCopyImage(image.blob, t("imageCopied", { index: index + 1 }))
                         }

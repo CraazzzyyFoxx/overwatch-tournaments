@@ -1,4 +1,4 @@
-import type { RefObject } from "react";
+import type { ReactNode } from "react";
 
 import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 import type { DivisionGrid } from "@/types/workspace.types";
@@ -6,17 +6,20 @@ import type { RoleOntology } from "@/lib/roster/ontology";
 
 import { BalanceEditor } from "@/components/balancer/BalanceEditor";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
+import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 
 import { BalancerSetupChecklist } from "./BalancerSetupChecklist";
 import type { BalanceVariant } from "@/components/balancer/workspace-helpers";
 
 type BalancerEditorPanelProps = {
   activeVariant: BalanceVariant | null;
-  balanceEditorRef: RefObject<HTMLDivElement | null>;
+  /** The pool or the saved balance is still being read: too early to say what is left to do. */
+  isLoading: boolean;
+  /** What the organizer has to know first. It scrolls away with the teams: pinned, it took their room on a laptop. */
+  notices?: ReactNode;
   divisionGrid: DivisionGrid;
   ontology: RoleOntology | null;
   selectedPlayerId: number | null;
-  collapsedTeamIds: number[];
   poolPlayerCount: number;
   invalidPlayerCount: number;
   canRunBalance: boolean;
@@ -26,7 +29,6 @@ type BalancerEditorPanelProps = {
   workspaceId?: number | null;
   onChangePayload: (payload: InternalBalancePayload) => void;
   onSelectPlayer: (playerId: number | null) => void;
-  onToggleTeam: (teamId: number) => void;
   onBrowseExcluded: () => void;
   onReviewConflicts: () => void;
   onRunBalance: () => void;
@@ -34,11 +36,11 @@ type BalancerEditorPanelProps = {
 
 export function BalancerEditorPanel({
   activeVariant,
-  balanceEditorRef,
+  isLoading,
+  notices,
   divisionGrid,
   ontology,
   selectedPlayerId,
-  collapsedTeamIds,
   poolPlayerCount,
   invalidPlayerCount,
   canRunBalance,
@@ -48,41 +50,44 @@ export function BalancerEditorPanel({
   workspaceId = null,
   onChangePayload,
   onSelectPlayer,
-  onToggleTeam,
   onBrowseExcluded,
   onReviewConflicts,
   onRunBalance
 }: Readonly<BalancerEditorPanelProps>) {
-  return (
-    <Card className="flex min-h-0 flex-1 flex-col p-4">
-      {activeVariant ? (
-        <div className="min-h-0 flex-1 overflow-y-auto pr-1">
-          <BalanceEditor
-            ref={balanceEditorRef}
-            value={activeVariant.payload}
-            onChange={onChangePayload}
-            divisionGrid={divisionGrid}
-            ontology={ontology}
-            selectedPlayerId={selectedPlayerId}
-            onSelectPlayer={onSelectPlayer}
-            collapsedTeamIds={collapsedTeamIds}
-            onToggleTeam={onToggleTeam}
-            realtimeTopic={realtimeTopic}
-            currentUserId={currentUserId}
-            workspaceId={workspaceId}
+  if (!activeVariant && isLoading) return <Skeleton className="min-h-80 flex-1 rounded-xl" />;
+  if (!activeVariant) {
+    return (
+      <>
+        {notices}
+        <Card className="flex min-h-0 flex-1 flex-col p-4">
+          <BalancerSetupChecklist
+            poolPlayerCount={poolPlayerCount}
+            invalidPlayerCount={invalidPlayerCount}
+            canRunBalance={canRunBalance}
+            isRunPending={isRunPending}
+            onBrowseExcluded={onBrowseExcluded}
+            onReviewConflicts={onReviewConflicts}
+            onRunBalance={onRunBalance}
           />
-        </div>
-      ) : (
-        <BalancerSetupChecklist
-          poolPlayerCount={poolPlayerCount}
-          invalidPlayerCount={invalidPlayerCount}
-          canRunBalance={canRunBalance}
-          isRunPending={isRunPending}
-          onBrowseExcluded={onBrowseExcluded}
-          onReviewConflicts={onReviewConflicts}
-          onRunBalance={onRunBalance}
-        />
-      )}
-    </Card>
+        </Card>
+      </>
+    );
+  }
+  // The teams stand on the page's own ground: each is a card already, and a card around them took 32px of every row.
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
+      {notices}
+      <BalanceEditor
+        value={activeVariant.payload}
+        onChange={onChangePayload}
+        divisionGrid={divisionGrid}
+        ontology={ontology}
+        selectedPlayerId={selectedPlayerId}
+        onSelectPlayer={onSelectPlayer}
+        realtimeTopic={realtimeTopic}
+        currentUserId={currentUserId}
+        workspaceId={workspaceId}
+      />
+    </div>
   );
 }

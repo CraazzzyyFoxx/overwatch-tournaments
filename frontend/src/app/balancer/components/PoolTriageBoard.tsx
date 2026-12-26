@@ -44,6 +44,7 @@ type PoolTriageBoardProps = {
   statusOptions?: StatusOptionGroups;
   selectedPlayerId?: number | null;
   onSelectPlayer: (playerId: number | null) => void;
+  onEditPlayer?: (playerId: number) => void;
   onSetPoolMembership?: (playerId: number, isInPool: boolean) => unknown;
   onSetBalancerStatus?: (playerId: number, balancerStatus: string) => unknown;
   actionsDisabled?: boolean;
@@ -70,6 +71,7 @@ function TriagePlayerCard({
   selectedPlayerId,
   actionsDisabled = false,
   onSelectPlayer,
+  onEditPlayer,
   onSetPoolMembership,
   onSetBalancerStatus,
 }: Readonly<{
@@ -81,6 +83,7 @@ function TriagePlayerCard({
   selectedPlayerId?: number | null;
   actionsDisabled?: boolean;
   onSelectPlayer: (playerId: number | null) => void;
+  onEditPlayer?: (playerId: number) => void;
   onSetPoolMembership?: (playerId: number, isInPool: boolean) => unknown;
   onSetBalancerStatus?: (playerId: number, balancerStatus: string) => unknown;
 }>) {
@@ -96,7 +99,6 @@ function TriagePlayerCard({
   return (
     <PoolPlayerCard
       ref={setNodeRef}
-      variant="card"
       player={state.player}
       issues={state.issues}
       registration={registration}
@@ -106,6 +108,7 @@ function TriagePlayerCard({
       selected={selectedPlayerId === state.player.id}
       actionsDisabled={actionsDisabled}
       onSelectPlayer={onSelectPlayer}
+      onEditPlayer={onEditPlayer}
       onSetPoolMembership={onSetPoolMembership}
       onSetBalancerStatus={onSetBalancerStatus}
       style={transform ? { transform: `translate3d(${transform.x}px, ${transform.y}px, 0)` } : undefined}
@@ -140,6 +143,7 @@ function TriageLaneColumn({
   selectedPlayerId,
   actionsDisabled,
   onSelectPlayer,
+  onEditPlayer,
   onSetPoolMembership,
   onSetBalancerStatus,
 }: Readonly<{
@@ -152,6 +156,7 @@ function TriageLaneColumn({
   selectedPlayerId?: number | null;
   actionsDisabled?: boolean;
   onSelectPlayer: (playerId: number | null) => void;
+  onEditPlayer?: (playerId: number) => void;
   onSetPoolMembership?: (playerId: number, isInPool: boolean) => unknown;
   onSetBalancerStatus?: (playerId: number, balancerStatus: string) => unknown;
 }>) {
@@ -207,6 +212,7 @@ function TriageLaneColumn({
                   selectedPlayerId={selectedPlayerId}
                   actionsDisabled={actionsDisabled}
                   onSelectPlayer={onSelectPlayer}
+                  onEditPlayer={onEditPlayer}
                   onSetPoolMembership={onSetPoolMembership}
                   onSetBalancerStatus={onSetBalancerStatus}
                 />
@@ -233,6 +239,7 @@ export function PoolTriageBoard({
   statusOptions,
   selectedPlayerId,
   onSelectPlayer,
+  onEditPlayer,
   onSetPoolMembership,
   onSetBalancerStatus,
   actionsDisabled = false,
@@ -292,6 +299,7 @@ export function PoolTriageBoard({
                 selectedPlayerId={selectedPlayerId}
                 actionsDisabled={actionsDisabled}
                 onSelectPlayer={onSelectPlayer}
+                onEditPlayer={onEditPlayer}
                 onSetPoolMembership={onSetPoolMembership}
                 onSetBalancerStatus={onSetBalancerStatus}
               />

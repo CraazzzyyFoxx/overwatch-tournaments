@@ -326,6 +326,8 @@ export default function RegistrationInspectorBody({
   canWriteNotes,
   canModerateNotes,
   careerSignals,
+  afterRoles,
+  linkTarget,
   t
 }: Readonly<{
   registration: AdminRegistration;
@@ -343,6 +345,10 @@ export default function RegistrationInspectorBody({
   canModerateNotes: boolean;
   /** The registrant's game-career signals; absent when the game collects none, the viewer may not read them or they are not in yet. */
   careerSignals?: CareerUserSignals | null;
+  /** A section of the screen's own, right under the ranks: the balancer's tournament statistics. */
+  afterRoles?: ReactNode;
+  /** `_blank` where leaving the page would lose work on it (the balancer's unsaved teams). */
+  linkTarget?: "_blank";
   t: AdmissionTranslator;
 }>) {
   const i18n = useTranslations("registrationsAdmin");
@@ -403,7 +409,7 @@ export default function RegistrationInspectorBody({
               canvas for a time series, and the person page already draws it. */}
           {registration.user_id != null ? (
             <Button asChild variant="link" size="sm" className="h-auto shrink-0 gap-1 p-0 text-xs">
-              <Link href={`/admin/people/${registration.user_id}`}>
+              <Link href={`/admin/people/${registration.user_id}`} target={linkTarget}>
                 {i18n("inspector.openRankHistory")}
                 <ArrowRight className="size-3.5" aria-hidden />
               </Link>
@@ -419,8 +425,10 @@ export default function RegistrationInspectorBody({
         />
       </section>
 
+      {afterRoles}
+
       {careerSignals ? (
-        <RegistrationCareerSection ontology={ontology} signals={careerSignals} />
+        <RegistrationCareerSection ontology={ontology} signals={careerSignals} linkTarget={linkTarget} />
       ) : null}
 
       {hasQuestionnaire ? (

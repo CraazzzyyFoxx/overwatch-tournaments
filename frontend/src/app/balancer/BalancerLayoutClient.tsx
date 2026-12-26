@@ -159,13 +159,13 @@ export function BalancerLayoutClient({
   }
 
   return (
-    // `xl:fixed inset-0` takes the tool out of flow, so nothing inside it — however a descendant
+    // `lg:fixed inset-0` takes the tool out of flow, so nothing inside it — however a descendant
     // sizes itself — can add height to the document. `h-svh` + `overflow-hidden` alone only clip:
     // the shell still occupies flow, and any sibling or mis-sized subtree brings back a page
-    // scrollbar on top of the app shell. Below `xl` the tool stacks and scrolls normally.
-    <div className="flex min-h-svh flex-col bg-background/95 xl:fixed xl:inset-0 xl:h-svh xl:min-h-0 xl:overflow-hidden">
+    // scrollbar on top of the app shell. Below `lg` the tool stacks and scrolls normally.
+    <div className="flex min-h-svh flex-col bg-background/95 lg:fixed lg:inset-0 lg:h-svh lg:min-h-0 lg:overflow-hidden">
       <BalancerToolTopBar summary={summary} />
-      <main className="flex flex-1 flex-col gap-4 overflow-x-hidden p-3 xl:min-h-0 xl:overflow-hidden md:p-4">
+      <main className="flex flex-1 flex-col overflow-x-hidden p-3 lg:min-h-0 lg:overflow-hidden">
         <h1 className="sr-only">{t("title", { tournament: summary.name })}</h1>
         <BalancerShell>{children}</BalancerShell>
       </main>

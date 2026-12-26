@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act } from "react";
+import { act, type ComponentProps } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -54,6 +54,7 @@ const POOL_STATES: PlayerValidationState[] = [
 ];
 
 const onSelectPlayer = vi.fn();
+const onEditPlayer = vi.fn();
 
 function tick() {
   const { promise, resolve } = Promise.withResolvers<void>();
@@ -61,7 +62,7 @@ function tick() {
   return promise;
 }
 
-async function mount() {
+async function mount(props: Partial<ComponentProps<typeof BalancingPoolSidebar>> = {}) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   await act(async () => {
@@ -73,6 +74,8 @@ async function mount() {
         applications={[]}
         selectedPlayerId={null}
         onSelectPlayer={onSelectPlayer}
+        onEditPlayer={onEditPlayer}
+        {...props}
       />,
     );
   });
@@ -110,6 +113,7 @@ function pill(scope: Element, label: string) {
 beforeEach(() => {
   document.body.innerHTML = "";
   onSelectPlayer.mockReset();
+  onEditPlayer.mockReset();
 });
 
 describe("BalancingPoolSidebar", () => {
@@ -161,10 +165,10 @@ describe("BalancingPoolSidebar", () => {
     expect(scope.textContent).toContain("Select all 3");
   });
 
-  it("opens the player editor from a keyboard-reachable control", async () => {
+  it("opens the player's card from a keyboard-reachable control", async () => {
     const scope = await mount();
     const nameButton = [...scope.querySelectorAll("button")].find((node) =>
-      node.getAttribute("title") === "Edit Aria#1111",
+      node.getAttribute("title") === "Open Aria#1111's card",
     );
 
     await click(nameButton);
@@ -172,7 +176,29 @@ describe("BalancingPoolSidebar", () => {
     expect(onSelectPlayer).toHaveBeenCalledWith(1);
   });
 
-  it("opens the player editor on one row click, but not from a row action", async () => {
+  it("goes straight to the ranks of a player who needs a fix, without their card", async () => {
+    const scope = await mount();
+
+    expect(scope.querySelector("[aria-label='Fix Aria#1111']")).toBeNull();
+    await click(scope.querySelector("[aria-label='Fix Cyrus#3333']"));
+
+    expect(onEditPlayer).toHaveBeenCalledWith(3);
+    expect(onSelectPlayer).not.toHaveBeenCalled();
+  });
+
+  it("claims an empty pool neither while it loads nor when it could not be read", async () => {
+    const loading = await mount({ allPlayerValidationStates: [], isLoading: true });
+    expect(loading.textContent).not.toContain("No players in the pool");
+    expect(loading.textContent).not.toMatch(/\d/);
+
+    const onRetry = vi.fn();
+    const failed = await mount({ allPlayerValidationStates: [], onRetry });
+    expect(failed.textContent).not.toContain("No players in the pool");
+    await click(pill(failed, "Retry"));
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it("opens the player's card on one row click, but not from a row action", async () => {
     const scope = await mount();
     const row = [...scope.querySelectorAll("li")].find((node) =>
       node.textContent?.includes("Aria#1111"),

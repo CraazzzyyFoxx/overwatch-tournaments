@@ -2,21 +2,30 @@
 
 import { memo, useRef, type MouseEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Check } from "lucide-react";
+import { Check, ShieldX } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { EmptyNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { Checkbox } from "@craazzzyyfoxx/admin-kit/ui/checkbox";
 import { ContextMenuItem, ContextMenuSeparator } from "@craazzzyyfoxx/admin-kit/ui/context-menu";
+import { TONE_TEXT } from "@craazzzyyfoxx/admin-kit/ui/tone";
+import { PersonLabel } from "@/components/PlayerName";
+import PlayerRoleIcon from "@/components/PlayerRoleIcon";
+import { RankCrest } from "@/components/RankCrest";
+import { hasBlockingIssues, poolPlayerRoles } from "@/components/balancer/balancer-page-helpers";
+import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
+import { canonicalDisplay } from "@/lib/player";
+import { roleTint, type RoleOntology } from "@/lib/roster/ontology";
 import { cn } from "@/lib/utils";
 import type { AdminRegistration, BalancerPlayerRecord } from "@/types/balancer-admin.types";
-import type { RoleOntology } from "@/lib/roster/ontology";
 import type { DivisionGrid } from "@/types/workspace.types";
-import type { StatusOptionGroups } from "./BalancerStatusMenu";
-import { PoolPlayerCard, type PoolPlayerCardProps } from "./PoolPlayerCard";
-import type { PlayerValidationIssue } from "@/components/balancer/workspace-helpers";
 
-type PoolPlayerCompactListProps = {
+import { BalancerStatusMenu } from "./BalancerStatusMenu";
+import { useIssueLabel, useIssueMessage } from "./IssueChip";
+import { PoolPlayerContextMenu, type PoolPlayerActions } from "./PoolPlayerCard";
+
+type PoolPlayerCompactListProps = Omit<PoolPlayerActions, "player" | "registration" | "actionsDisabled"> & {
   playerStates: Array<{
     player: BalancerPlayerRecord;
     issues: PlayerValidationIssue[];
@@ -26,82 +35,189 @@ type PoolPlayerCompactListProps = {
   /** The owner game's grid the rows' division crests resolve in. */
   divisionGrid: DivisionGrid;
   registrationsById?: Map<number, AdminRegistration>;
-  statusOptions?: StatusOptionGroups;
   selectedPlayerId?: number | null;
   selectedBulkIds?: ReadonlySet<number>;
   onToggleBulkSelection?: (playerId: number) => void;
-  onSelectPlayer?: (playerId: number | null) => void;
-  onSetPoolMembership?: (playerId: number, isInPool: boolean) => unknown;
-  onSetBalancerStatus?: (playerId: number, balancerStatus: string) => unknown;
   actionsDisabled?: boolean;
   emptyTitle: string;
   emptyDescription: string;
 };
 
-
-/** A single-line row is ~52px; rows carrying issue chips are ~76px. */
-const ESTIMATED_ROW_HEIGHT = 64;
+/** Every row is the same two lines, whatever it has to say. */
+const ESTIMATED_ROW_HEIGHT = 52;
 /** Seed used until the ResizeObserver reports the real scroller height. */
 const INITIAL_VIEWPORT_HEIGHT = 800;
-const ROW_GAP = 6;
+const ROW_GAP = 2;
 /** Below this a plain list is cheaper than measuring every row; matches the pool sizes we see. */
 const VIRTUALIZATION_THRESHOLD = 50;
 
-
-type PoolPlayerRowProps = Omit<PoolPlayerCardProps, "variant" | "leading" | "menuItems" | "className" | "style"> & {
+type PoolPlayerRowProps = PoolPlayerActions & {
+  issues: PlayerValidationIssue[];
+  ontology: RoleOntology | null;
+  divisionGrid: DivisionGrid;
+  selected: boolean;
   isBulkSelected: boolean;
   onToggleBulkSelection?: (playerId: number) => void;
 };
 
 /**
+ * One pool player in two lines: who and how strong, then the roles and the one thing that needs the organizer. A ready
+ * player says nothing about being ready, and the rest (every issue in full, alt accounts, the status) is on the
+ * player's card, so the name keeps its room in a 260px panel.
+ *
  * Memoized so a keystroke in the pool search only re-renders the rows whose data changed.
- * Each row mounts two Radix roots (context menu + status menu), which is why the list is
- * also virtualized — 200 pooled players would otherwise cost ~500ms per filter change.
+ * Each row mounts a Radix context menu, which is why the list is also virtualized — 200 pooled
+ * players would otherwise cost ~500ms per filter change.
  */
 const PoolPlayerRow = memo(function PoolPlayerRow({
+  issues,
+  ontology,
+  divisionGrid,
+  selected,
   isBulkSelected,
   onToggleBulkSelection,
-  ...card
+  onSelectPlayer,
+  ...actions
 }: PoolPlayerRowProps) {
-  const t = useTranslations("balancerTool.pool.list");
-  const { player } = card;
+  const { player, registration, statusOptions, actionsDisabled, onEditPlayer, onSetPoolMembership, onSetBalancerStatus } =
+    actions;
+  const t = useTranslations("balancerTool.pool");
+  const tCommon = useTranslations("common");
+  const issueLabel = useIssueLabel();
+  const issueMessage = useIssueMessage();
+  const { rankedRoles, declaredRoles, primary } = poolPlayerRoles(player);
+  // A status given by hand is worth reading on the row; "ready" and "incomplete" are computed and the row shows why.
+  const status = registration && !registration.balancer_status_meta.is_builtin ? registration.balancer_status_meta.name : null;
+  const [issue] = issues;
+  const note = !issue ? status : issue.code === "status_blocks_ready" && status ? status : issueLabel(issue);
 
   return (
-    <PoolPlayerCard
-      {...card}
-      variant="row"
-      className={cn(isBulkSelected && !card.selected && "border-cyan-400/35 bg-cyan-500/[0.06]")}
-      leading={
-        <Button
-          type="button"
-          variant="outline"
-          size="icon-sm"
-          data-card-action
-          aria-pressed={isBulkSelected}
-          aria-label={t(isBulkSelected ? "unselect" : "select", { name: player.identity })}
-          onClick={() => onToggleBulkSelection?.(player.id)}
-          className={cn(
-            "shrink-0",
-            isBulkSelected
-              ? "border-cyan-300/50 bg-cyan-500/18 text-cyan-100"
-              : "text-[color:var(--aqt-fg-dim)] hover:text-[color:var(--aqt-fg-muted)]",
-          )}
-        >
-          {isBulkSelected ? <Check aria-hidden="true" /> : <span aria-hidden="true" className="size-2 rounded-full bg-current" />}
-        </Button>
-      }
+    <PoolPlayerContextMenu
+      {...actions}
       menuItems={
         onToggleBulkSelection ? (
           <>
             <ContextMenuSeparator />
             <ContextMenuItem onClick={() => onToggleBulkSelection(player.id)}>
               <Check className="h-4 w-4" />
-              {isBulkSelected ? t("removeFromSelection") : t("addToSelection")}
+              {isBulkSelected ? t("list.removeFromSelection") : t("list.addToSelection")}
             </ContextMenuItem>
           </>
         ) : null
       }
-    />
+    >
+      <div
+        data-player-id={player.id}
+        className={cn(
+          "flex cursor-pointer items-center gap-2 rounded-lg px-1.5 py-1 transition-colors",
+          selected ? "bg-[color:var(--aqt-overlay-3)]" : "hover:bg-[color:var(--aqt-overlay-2)]"
+        )}
+      >
+        <span data-card-action className="flex size-6 shrink-0 items-center justify-center">
+          <Checkbox
+            checked={isBulkSelected}
+            onCheckedChange={() => onToggleBulkSelection?.(player.id)}
+            aria-label={t("list.select", { name: player.identity })}
+          />
+        </span>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="link"
+              size="inline"
+              data-card-action
+              aria-current={selected ? "true" : undefined}
+              onClick={() => onSelectPlayer?.(player.id)}
+              title={t("open", { name: player.identity })}
+              className="min-w-0 flex-1 shrink justify-start overflow-hidden"
+            >
+              <PersonLabel
+                display={canonicalDisplay(player.identity)}
+                showCanonical
+                className="text-caption font-medium text-[color:var(--aqt-fg)]"
+                tagClassName="text-label"
+              />
+            </Button>
+            {primary?.rank_value != null ? (
+              <span className="flex shrink-0 items-center gap-1.5">
+                <RankCrest division={primary.division_number} grid={divisionGrid} size={18} />
+                <span
+                  className="min-w-8 text-right text-caption font-semibold tabular-nums"
+                  style={{ color: roleTint(ontology, primary.role) }}
+                >
+                  {primary.rank_value}
+                </span>
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex h-6 items-center gap-2 text-label text-[color:var(--aqt-fg-dim)]">
+            {declaredRoles.length > 0 ? (
+              <span className="flex shrink-0 items-center gap-1">
+                {declaredRoles.map((role) => (
+                  <span key={role} className={cn("inline-flex", !rankedRoles.includes(role) && "opacity-40")}>
+                    <PlayerRoleIcon role={role} ontology={ontology} size={14} />
+                  </span>
+                ))}
+              </span>
+            ) : null}
+            {player.is_flex ? <span className="shrink-0">{tCommon("roles.flex")}</span> : null}
+            <span className="flex min-w-0 flex-1 items-center gap-1">
+              {note ? (
+                <span
+                  className={cn("truncate", issue && TONE_TEXT.warning)}
+                  title={issues.length > 0 ? issues.map(issueMessage).join("\n") : note}
+                >
+                  {note}
+                </span>
+              ) : null}
+              {issues.length > 1 ? (
+                <span className={cn("shrink-0 tabular-nums", TONE_TEXT.warning)}>+{issues.length - 1}</span>
+              ) : null}
+            </span>
+            <span data-card-action className="flex shrink-0 items-center gap-1">
+              {player.is_in_pool ? (
+                <>
+                  {hasBlockingIssues(issues) && onEditPlayer ? (
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="inline"
+                      aria-label={t("list.fixNamed", { name: player.identity })}
+                      onClick={() => onEditPlayer(player.id)}
+                    >
+                      {t("list.fix")}
+                    </Button>
+                  ) : null}
+                  {/* Exclude only: an excluded player comes back through a balancer status change. */}
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    disabled={actionsDisabled || !onSetPoolMembership}
+                    aria-label={t("card.excludeLabel", { name: player.identity })}
+                    title={t("card.excludeTitle")}
+                    onClick={() => onSetPoolMembership?.(player.id, false)}
+                  >
+                    <ShieldX aria-hidden />
+                  </Button>
+                </>
+              ) : (
+                <BalancerStatusMenu
+                  size="compact"
+                  value={registration?.balancer_status}
+                  statusOptions={statusOptions}
+                  disabled={actionsDisabled}
+                  onChange={registration ? (next) => onSetBalancerStatus?.(player.id, next) : undefined}
+                />
+              )}
+            </span>
+          </div>
+        </div>
+      </div>
+    </PoolPlayerContextMenu>
   );
 });
 
@@ -110,16 +226,13 @@ export function PoolPlayerCompactList({
   ontology,
   divisionGrid,
   registrationsById,
-  statusOptions,
   selectedPlayerId,
   selectedBulkIds,
   onToggleBulkSelection,
-  onSelectPlayer,
-  onSetPoolMembership,
-  onSetBalancerStatus,
   actionsDisabled = false,
   emptyTitle,
   emptyDescription,
+  ...actions
 }: Readonly<PoolPlayerCompactListProps>) {
   const t = useTranslations("balancerTool.pool.list");
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -147,43 +260,40 @@ export function PoolPlayerCompactList({
 
     return (
       <PoolPlayerRow
+        {...actions}
         player={player}
         issues={issues}
         ontology={ontology}
         divisionGrid={divisionGrid}
         registration={registrationsById?.get(player.id) ?? null}
-        statusOptions={statusOptions}
         selected={player.id === selectedPlayerId}
         isBulkSelected={selectedBulkIds?.has(player.id) ?? false}
         onToggleBulkSelection={onToggleBulkSelection}
-        onSelectPlayer={onSelectPlayer}
-        onSetPoolMembership={onSetPoolMembership}
-        onSetBalancerStatus={onSetBalancerStatus}
         actionsDisabled={actionsDisabled}
       />
     );
   };
 
-  // One click on a row opens the player sheet. The handler sits on the `<li>`
+  // One click on a row shows the player's card. The handler sits on the `<li>`
   // rather than the row's own `div` — `onClick` on a non-interactive `div` is
   // what the design gate rejects — and subtrees marked `data-card-action`
-  // (bulk select, status menu, copy controls) keep their own clicks. The check
+  // (bulk select, status menu, exclude) keep their own clicks. The check
   // is `Element`, not `HTMLElement`: a click landing on a button's SVG icon
   // has an `SVGElement` target and would otherwise fall through to here.
   const openRow = (index: number) => (event: MouseEvent<HTMLLIElement>) => {
     if (event.target instanceof Element && event.target.closest("[data-card-action]")) {
       return;
     }
-    onSelectPlayer?.(playerStates[index].player.id);
+    actions.onSelectPlayer?.(playerStates[index].player.id);
   };
 
   return (
-    // Below `xl` the balancer shell drops its `h-svh`/`overflow-hidden`, so `flex-1` alone would
-    // resolve to the full virtual height and push a scrollbar onto the document. The cap keeps the
-    // pool its own scroll region; at `xl` the flex track is smaller and the cap never applies.
+    // Below `lg` the pool stands over the teams in a page that scrolls, and `flex-1` alone would
+    // resolve to the full virtual height. Under half the screen keeps it its own scroll region
+    // with the page still there to grab around it, and the teams a short scroll away.
     <div
       ref={scrollRef}
-      className="min-h-0 max-h-[calc(100svh-16rem)] flex-1 overflow-y-auto overflow-x-hidden pr-2"
+      className="min-h-0 max-h-[45svh] flex-1 overflow-y-auto overflow-x-hidden pr-1 lg:max-h-none"
     >
       {shouldVirtualize ? (
         <ul
@@ -205,7 +315,7 @@ export function PoolPlayerCompactList({
           ))}
         </ul>
       ) : (
-        <ul aria-label={t("label")} className="space-y-1.5">
+        <ul aria-label={t("label")} className="space-y-0.5">
           {playerStates.map((state, index) => (
             <li key={state.player.id} onClick={openRow(index)}>
               {row(index)}

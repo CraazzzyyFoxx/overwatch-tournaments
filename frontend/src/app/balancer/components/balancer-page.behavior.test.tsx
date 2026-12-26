@@ -1,20 +1,22 @@
 // @vitest-environment happy-dom
-// The balancer page's run panel, setup checklist, variant strip and operation dialog read their
-// copy from `balancerTool.page`, so a Russian reader sees Russian rather than English literals.
+// The balancer page's run panel, setup checklist, variant strip, stats line and operation dialog read
+// their copy from `balancerTool.page`, so a Russian reader sees Russian rather than English literals.
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
-import { Users } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 
 import ru from "@/i18n/messages/ru.json";
 import type { BalanceVariant } from "@/components/balancer/workspace-helpers";
+import type { InternalBalancePayload, InternalBalanceTeam } from "@/types/balancer-admin.types";
 
+import { BalanceStatsRow } from "./BalanceStatsRow";
 import { BalancerOperationDialog } from "./BalancerOperationDialog";
 import { BalancerSetupChecklist } from "./BalancerSetupChecklist";
 import { createOperationSteps } from "./operation-steps";
 import { PresetRunPanel } from "./PresetRunPanel";
+import { TeamDistribution } from "./TeamDistribution";
 import { EXPORT_TO_TOURNAMENT_STEPS } from "./useBalancerLayout";
 import { VariantSelector } from "./VariantSelector";
 
@@ -37,8 +39,12 @@ const inRussian = (node: ReactNode) =>
 
 const noop = () => {};
 
+/** A team of one, so its average is that player's rating. */
+const team = (id: number, rating: number) =>
+  ({ id, name: `Team ${id}`, average_mmr: rating, roster: { tank: [{ uuid: String(id), assigned_rating: rating }] } }) as unknown as InternalBalanceTeam;
+
 describe("balancer page in Russian", () => {
-  it("words the run controls and the job card", async () => {
+  it("words the run controls and the running job", async () => {
     // The run controls portal into the tool top-bar's slot.
     const slot = document.createElement("div");
     slot.id = "balancer-header-slot";
@@ -50,7 +56,7 @@ describe("balancer page in Russian", () => {
       root.render(
         <NextIntlClientProvider locale="ru" messages={ru}>
           <PresetRunPanel
-            counters={[{ label: "Пул", value: 3, icon: Users }]}
+            tournamentId={80}
             presetOptions={["DEFAULT"]}
             selectedPreset="DEFAULT"
             onSelectPreset={noop}
@@ -59,6 +65,7 @@ describe("balancer page in Russian", () => {
             onExcludeInvalidPlayersChange={noop}
             onOpenSettings={noop}
             settingsDirty={false}
+            hasBalance={false}
             canRunBalance
             onRunBalance={noop}
             isRunPending={false}
@@ -77,10 +84,11 @@ describe("balancer page in Russian", () => {
     const text = document.body.textContent ?? "";
     expect(text).toContain(ru.balancerTool.page.run.runBalance);
     expect(text).toContain("Пропустить с ошибками: 2");
-    expect(text).toContain(ru.balancerTool.page.run.job);
-    expect(text).toContain(ru.balancerTool.page.job.status.running);
-    for (const english of ["Run balance", "Load balance JSON", "Export players", "Balance job", "Settings"]) {
-      expect(text).not.toContain(english);
+    expect(document.querySelector("[role=progressbar]")?.getAttribute("aria-label")).toBe(ru.balancerTool.page.run.job);
+    expect(document.querySelector("[role=status]")?.textContent).toBe(ru.balancerTool.page.job.status.running);
+    expect(document.querySelector(`button[aria-label="${ru.balancerTool.page.run.settings}"]`)).not.toBeNull();
+    for (const english of ["Run balance", "Settings", "Files and ranks", "Balance job"]) {
+      expect(document.body.innerHTML).not.toContain(english);
     }
 
     act(() => root.unmount());
@@ -118,14 +126,45 @@ describe("balancer page in Russian", () => {
         ]}
         activeVariantId="saved-12"
         onSelectVariant={noop}
+        onDeleteVariant={noop}
       />
     );
 
     expect(html).toContain("Сохранённый баланс #12");
     expect(html).toContain("Баланс 1");
-    expect(html).toContain(ru.balancerTool.page.variantSelector.showAll);
+    expect(html).toContain(ru.balancerTool.page.variantSelector.compare);
     expect(html).not.toContain("Saved balance");
-    expect(html).not.toContain("Show all");
+    expect(html).not.toContain("Compare");
+  });
+
+  it("drops the solver's score once players were moved by hand", () => {
+    const payload = {
+      teams: [team(1, 2000), team(2, 2400)],
+      statistics: { mmr_std_dev: 200, off_role_count: 3, off_role_above_minimum: 2, composite_score: 0.94 }
+    } as unknown as InternalBalancePayload;
+    const solved = inRussian(<BalanceStatsRow payload={payload} edited={false} />);
+    const edited = inRussian(<BalanceStatsRow payload={payload} edited />);
+
+    expect(solved).toContain(ru.balancerTool.page.stats.quality);
+    expect(edited).not.toContain(ru.balancerTool.page.stats.quality);
+    // What is counted from the teams themselves stays.
+    for (const html of [solved, edited]) {
+      expect(html).toContain("2200");
+      expect(html).toContain("400");
+      expect(html).toContain("(+2)");
+    }
+  });
+
+  it("puts teams of near averages on separate lines instead of over each other", () => {
+    const html = inRussian(<TeamDistribution teams={[1500, 1501, 1502, 1800, 1500].map((rating, i) => team(i + 1, rating))} />);
+    const badges = [...html.matchAll(/left:([\d.]+)%;top:([\d.]+)(?:rem)?/g)].map(([, left, top]) => ({ left: Number(left), top }));
+
+    expect(badges).toHaveLength(5);
+    for (const [i, a] of badges.entries()) {
+      for (const b of badges.slice(i + 1)) {
+        if (a.top === b.top) expect(Math.abs(a.left - b.left)).toBeGreaterThanOrEqual(7);
+      }
+    }
   });
 
   it("names the export steps and their status", () => {

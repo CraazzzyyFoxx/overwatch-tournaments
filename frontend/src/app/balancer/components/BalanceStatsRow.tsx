@@ -1,109 +1,119 @@
 "use client";
 
-import { AlertCircle, Armchair, BarChart2, CheckCircle2, ChevronDown, Shuffle, Sparkles } from "lucide-react";
+import type { ReactNode } from "react";
+import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
+import { triggerChevronClass } from "@craazzzyyfoxx/admin-kit/ui/chevron";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Popover, PopoverContent, PopoverTrigger } from "@craazzzyyfoxx/admin-kit/ui/popover";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "@craazzzyyfoxx/admin-kit/ui/table";
+import { TONE_TEXT, type Tone } from "@craazzzyyfoxx/admin-kit/ui/tone";
+import { balanceFigures } from "@/components/balancer/balance-figures";
+import { calculateTeamAverageValueFromPayload } from "@/components/balancer/balancer-page-helpers";
 import { useRoleCodeName } from "@/hooks/useRoleName";
+import { useFormatter } from "@/lib/datetime/client";
+import { formatDecimal } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import type { InternalBalancePayload } from "@/types/balancer-admin.types";
 import type { FeasibilityReport } from "@/types/balancer.types";
 
-export type VariantStats = {
-  mmr_std_dev?: number | null;
-  off_role_count?: number | null;
-  sub_role_collision_count?: number | null;
-  unbalanced_count?: number | null;
-  composite_score?: number | null;
-  balance_objective?: number | null;
-  comfort_objective?: number | null;
-  balance_objective_norm?: number | null;
-  comfort_objective_norm?: number | null;
-  off_role_rate?: number | null;
-  off_role_above_minimum?: number | null;
-  feasibility?: FeasibilityReport | null;
-} | null;
+import { TeamDistribution } from "./TeamDistribution";
+
+type BalanceStatistics = NonNullable<InternalBalancePayload["statistics"]>;
+
+/** One fact of the line: its name and its value, coloured only when it asks for attention. */
+function Figure({ label, title, tone, children }: Readonly<{ label: string; title?: string; tone?: Tone; children: ReactNode }>) {
+  return (
+    <div className="flex items-baseline gap-1.5" title={title}>
+      <dt className="text-[color:var(--aqt-fg-dim)]">{label}</dt>
+      <dd className={cn("font-semibold tabular-nums", tone ? TONE_TEXT[tone] : "text-[color:var(--aqt-fg)]")}>{children}</dd>
+    </div>
+  );
+}
 
 /**
- * The bar carries up to ten stats. Past ~1536px of viewport the row wrapped and doubled the
- * toolbar's height, so only the stats you act on stay inline: how good the balance is, and
- * whether anyone was left out. The pool diagnostics that explain *why* the balancer could not do
- * better — per-role supply, the structural off-role floor, flex headroom — sit one click away.
+ * How good the balance on screen is, as one line of facts. What explains a figure opens from it: the spread shows
+ * where every team stands, the pool why the balancer could not do better. Who was left out is not counted here, the
+ * teams name them.
  */
-export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
+export function BalanceStatsRow({
+  payload,
+  edited
+}: Readonly<{
+  payload: InternalBalancePayload;
+  /** Players were moved since the solver ran: its score speaks of teams that are no longer on screen. */
+  edited: boolean;
+}>) {
   const t = useTranslations("balancerTool.page.stats");
-  if (!stats) {
-    return null;
-  }
+  const tDistribution = useTranslations("balancerTool.page.distribution");
+  const format = useFormatter();
+  const { teams } = payload;
+  if (teams.length === 0) return null;
 
-  const feasibility = stats.feasibility ?? null;
-  const roles = feasibility?.roles ?? [];
-  const shortfall = roles.reduce((total, role) => total + Math.max(0, role.demand - role.supply), 0);
-  const collisions = stats.sub_role_collision_count;
-  const benched = stats.unbalanced_count;
+  const stats: BalanceStatistics = payload.statistics ?? {};
+  const { deviation, spread, offRole, collisions } = balanceFigures(payload);
+  const mean = Math.round(teams.reduce((sum, team) => sum + calculateTeamAverageValueFromPayload(team), 0) / teams.length);
+  const { feasibility } = stats;
+  const shortfall = (feasibility?.roles ?? []).reduce((total, role) => total + Math.max(0, role.demand - role.supply), 0);
+  const objective = (normalized: number | null | undefined, raw: number | null | undefined) =>
+    (normalized ?? raw)?.toFixed(3) ?? "—";
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      {stats.composite_score != null ? (
-        <Badge
-          shape="pill"
-          tone="success"
-          title={t("objectives", {
-            balance: stats.balance_objective_norm?.toFixed(3) ?? stats.balance_objective?.toFixed(3) ?? "—",
-            comfort: stats.comfort_objective_norm?.toFixed(3) ?? stats.comfort_objective?.toFixed(3) ?? "—"
-          })}
-          className="tabular-nums"
-        >
-          <Sparkles className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("quality", { score: stats.composite_score.toFixed(2) })}
-        </Badge>
-      ) : null}
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-caption">
+      <dl className="contents">
+        <Figure label={tDistribution("avg")}>{mean}</Figure>
+        {deviation !== null ? (
+          <Figure label={t("stdDev")} title={t("stdDevHint")}>
+            {formatDecimal(format, deviation, 1)}
+          </Figure>
+        ) : null}
+        {offRole !== null ? <OffRoleFigure stats={stats} count={offRole} /> : null}
+        {collisions ? (
+          <Figure label={t("collisionsLabel")} title={t("collisionsHint", { count: collisions })}>
+            {collisions}
+          </Figure>
+        ) : null}
+        {stats.composite_score != null && !edited ? (
+          <Figure
+            label={t("quality")}
+            title={`${t("qualityHint")}\n${t("objectives", {
+              balance: objective(stats.balance_objective_norm, stats.balance_objective),
+              comfort: objective(stats.comfort_objective_norm, stats.comfort_objective)
+            })}`}
+          >
+            {formatDecimal(format, stats.composite_score)}
+          </Figure>
+        ) : null}
+      </dl>
 
-      {stats.mmr_std_dev != null ? (
-        <Badge shape="pill" tone="info" title={t("stdDevHint")} className="tabular-nums">
-          <BarChart2 className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("stdDev", { value: stats.mmr_std_dev.toFixed(1) })}
-        </Badge>
-      ) : null}
-
-      <OffRoleChip stats={stats} />
-
-      {benched != null && benched > 0 ? (
-        <Badge shape="pill" tone="warning" title={t("benchedHint", { count: benched })} className="tabular-nums">
-          <Armchair className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("benched", { count: benched })}
-        </Badge>
-      ) : null}
-
-      {collisions != null && collisions > 0 ? (
-        <Badge shape="pill" tone="accent" title={t("collisionsHint", { count: collisions })} className="tabular-nums">
-          <Shuffle className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          {t("collisions", { count: collisions })}
-        </Badge>
+      {spread ? (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="outline" size="xs" className="group/trigger">
+              {tDistribution("spread")}
+              <span className="tabular-nums text-[color:var(--aqt-fg)]">{spread}</span>
+              <ChevronDown aria-hidden className={triggerChevronClass} />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-[min(34rem,calc(100vw-2rem))] p-4">
+            <h3 className="mb-3 text-body font-semibold">{tDistribution("title")}</h3>
+            <TeamDistribution teams={teams} />
+          </PopoverContent>
+        </Popover>
       ) : null}
 
       {feasibility ? (
         <Popover>
           <PopoverTrigger asChild>
-            <Button
-              type="button"
-              variant={shortfall > 0 ? "destructive" : "outline"}
-              size="xs"
-              aria-label={t("poolAria")}
-              className={cn(
-                "rounded-full tabular-nums",
-                shortfall === 0 && "text-[color:var(--aqt-fg-muted)] hover:text-[color:var(--aqt-fg)]",
-              )}
-            >
+            <Button type="button" variant="outline" size="xs" aria-label={t("poolAria")} className="group/trigger">
               {t("pool")}
-              {shortfall > 0 ? ` −${shortfall}` : ""}
-              <ChevronDown aria-hidden="true" />
+              {shortfall > 0 ? <span className={cn("tabular-nums", TONE_TEXT.danger)}>−{shortfall}</span> : null}
+              <ChevronDown aria-hidden className={triggerChevronClass} />
             </Button>
           </PopoverTrigger>
-          <PopoverContent align="end" className="w-72 p-0">
+          <PopoverContent align="start" className="w-72 p-0">
             <PoolDiagnostics stats={stats} feasibility={feasibility} />
           </PopoverContent>
         </Popover>
@@ -112,40 +122,28 @@ export function BalanceStatsRow({ stats }: Readonly<{ stats: VariantStats }>) {
   );
 }
 
-function OffRoleChip({ stats }: Readonly<{ stats: NonNullable<VariantStats> }>) {
+/** Players off the role they asked for, against the least this pool allows. */
+function OffRoleFigure({ stats, count }: Readonly<{ stats: BalanceStatistics; count: number }>) {
   const t = useTranslations("balancerTool.page.stats");
-  const count = stats.off_role_count;
-  if (count == null) {
-    return null;
-  }
-
-  const aboveMin = stats.off_role_above_minimum;
-  const structuralMin = stats.feasibility?.structural_min_off_role;
-  const isPerfect = count === 0;
-  const isOptimal = aboveMin === 0 && count > 0;
-  const ratePart = stats.off_role_rate != null ? ` (${(stats.off_role_rate * 100).toFixed(1)}%)` : "";
-  const suffix = isOptimal ? ` (${t("optimal")})` : aboveMin != null && aboveMin > 0 ? ` (+${aboveMin})` : "";
+  const above = stats.off_role_above_minimum;
+  const min = stats.feasibility?.structural_min_off_role;
 
   const title = (() => {
-    if (isPerfect) return t("offRolePerfect");
-    if (isOptimal) {
-      return structuralMin != null ? t("offRoleMinimum", { count }) : t("offRoleCount", { count });
-    }
-    if (aboveMin != null && structuralMin != null) {
-      return t("offRoleAboveMin", { count, above: aboveMin, min: structuralMin });
-    }
+    if (count === 0) return t("offRolePerfect");
+    if (above === 0 && min != null) return t("offRoleMinimum", { count });
+    if (above != null && min != null) return t("offRoleAboveMin", { count, above, min });
     return t("offRoleCount", { count });
   })();
 
-  const Icon = isPerfect || isOptimal ? CheckCircle2 : AlertCircle;
-
   return (
-    <Badge shape="pill" tone={isPerfect || isOptimal ? "success" : "warning"} title={title} className="tabular-nums">
-      <Icon className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-      {t("offRole", { count })}
-      {ratePart}
-      {suffix}
-    </Badge>
+    <Figure label={t("offRole")} title={title} tone={above != null && above > 0 ? "warning" : undefined}>
+      {count}
+      {count > 0 && above === 0 ? (
+        <span className="font-normal text-[color:var(--aqt-fg-dim)]"> · {t("optimal")}</span>
+      ) : above != null && above > 0 ? (
+        ` (+${above})`
+      ) : null}
+    </Figure>
   );
 }
 
@@ -153,12 +151,12 @@ function PoolDiagnostics({
   stats,
   feasibility,
 }: Readonly<{
-  stats: NonNullable<VariantStats>;
+  stats: BalanceStatistics;
   feasibility: FeasibilityReport;
 }>) {
   const t = useTranslations("balancerTool.page.stats");
   const roleName = useRoleCodeName();
-  const rows: Array<{ label: string; value: string; hint?: string; tone?: "warn" }> = [];
+  const rows: Array<{ label: string; value: string; hint?: string }> = [];
 
   if (feasibility.structural_min_off_role > 0) {
     rows.push({
@@ -202,7 +200,7 @@ function PoolDiagnostics({
                 <TableCell
                   className={cn(
                     "px-3 py-1.5 text-right font-medium tabular-nums",
-                    delta < 0 ? "text-rose-300" : "text-emerald-300",
+                    delta < 0 ? TONE_TEXT.danger : TONE_TEXT.success,
                   )}
                 >
                   {delta < 0 ? t("short", { count: -delta }) : delta > 0 ? `+${delta}` : t("even")}

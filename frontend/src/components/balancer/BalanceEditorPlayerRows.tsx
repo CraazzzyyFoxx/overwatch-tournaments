@@ -9,7 +9,6 @@ import { useTranslations } from "next-intl";
 import PlayerRoleIcon from "@/components/PlayerRoleIcon";
 import { RankCrest } from "@/components/RankCrest";
 import { Card } from "@craazzzyyfoxx/admin-kit/ui/card";
-import { Eyebrow, eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import {
   Table,
   TableBody,
@@ -18,7 +17,7 @@ import {
 } from "@craazzzyyfoxx/admin-kit/ui/table";
 import { resolveDivisionFromRank } from "@/lib/divisions/grid";
 import { cn } from "@/lib/utils";
-import { formatSubRoleLabel } from "@/lib/player";
+import { formatSubRoleLabel, splitHandle } from "@/lib/player";
 import type { DivisionGrid } from "@/types/workspace.types";
 import { useSlotLabel } from "@/hooks/useSlotLabel";
 import type { RoleOntology } from "@/lib/roster/ontology";
@@ -30,6 +29,14 @@ import type {
 import {
   parseInternalBalancePlayerId,
 } from "./balance-editor-helpers";
+
+/** Widths of a team's columns: the name gets what is left, and the preferred roles go when that is too little. */
+export const TEAM_COLUMN = {
+  role: "w-9",
+  player: "",
+  prefs: "hidden w-14 @[17.5rem]/team:table-cell",
+  rank: "w-20",
+};
 
 type BalanceEditorPlayerPreviewRowProps = {
   player: InternalBalancePlayer;
@@ -84,8 +91,8 @@ export function BalanceEditorPlayerPreviewRow({
   onSelectPlayer,
 }: Readonly<BalanceEditorPlayerPreviewRowProps>) {
   return (
-    <Card className="w-[24rem] max-w-[calc(100vw-2rem)] overflow-hidden">
-      <Table>
+    <Card className="@container/team w-80 max-w-[calc(100vw-2rem)] overflow-hidden">
+      <Table className="table-fixed">
         <TableBody>
           <BalanceEditorPlayerTableRow
             player={player}
@@ -133,6 +140,7 @@ function BalanceEditorPlayerTableRow({
     <TableRow
       ref={rowRef}
       style={style}
+      data-player-id={playerId ?? undefined}
       aria-current={isSelected ? "true" : undefined}
       className={cn(
         "cursor-grab focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring active:cursor-grabbing",
@@ -145,34 +153,35 @@ function BalanceEditorPlayerTableRow({
         }
       }}
       {...dragHandleProps}
+      onKeyDown={(event) => {
+        // Space lifts the row, Enter opens its player; while the row is in the air Enter drops it.
+        if (event.key === "Enter" && !dragging && playerId !== null) {
+          event.preventDefault();
+          onSelectPlayer?.(playerId);
+          return;
+        }
+        dragHandleProps?.onKeyDown?.(event);
+      }}
     >
-      <TableCell className="w-13 px-4 py-2.5">
-        <div className="flex justify-center">
-          <PlayerRoleIcon role={roleKey} ontology={ontology} size={18} />
-        </div>
+      <TableCell className={cn("h-8 py-0 pl-3 pr-0", TEAM_COLUMN.role)}>
+        <PlayerRoleIcon role={roleKey} ontology={ontology} size={16} />
       </TableCell>
-      <TableCell className="min-w-45 py-2.5 pr-2">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <div className="flex min-w-0 items-center gap-2">
-            {player.is_captain ? <Crown aria-hidden className="size-3.5 shrink-0 text-[color:var(--aqt-warm)]" /> : null}
-            <span className="truncate text-sm font-semibold text-[color:var(--aqt-fg)]" title={player.name}>
-              {player.name}
-            </span>
-          </div>
+      <TableCell className="px-2 py-0">
+        <div className="flex min-w-0 items-center gap-1.5">
+          {player.is_captain ? <Crown aria-hidden className="size-3.5 shrink-0 text-[color:var(--aqt-warm)]" /> : null}
+          <span className="min-w-0 truncate font-medium text-[color:var(--aqt-fg)]" title={player.name}>
+            {splitHandle(player.name).name}
+          </span>
+          {/* Gives way first: the name is what a row is found by. */}
           {subRoleLabel ? (
-            <Eyebrow tone="dim" className="truncate" title={subRoleLabel}>
+            <span className="min-w-0 shrink-[999] truncate text-label text-[color:var(--aqt-fg-dim)]" title={subRoleLabel}>
               {subRoleLabel}
-            </Eyebrow>
+            </span>
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="w-18 px-2 py-2.5">
-        <div className="flex justify-center">
-          {division != null ? <RankCrest division={division} grid={divisionGrid} size={26} /> : null}
-        </div>
-      </TableCell>
-      <TableCell className="w-22 px-3 py-2.5">
-        <div className="flex items-center justify-center gap-1">
+      <TableCell className={cn("px-0 py-0", TEAM_COLUMN.prefs)}>
+        <div className="flex items-center justify-end gap-1">
           {preferredRoles.map((preference, index) => {
             const highlightPreferredRole = assignedOffRole && index === 0;
 
@@ -193,6 +202,14 @@ function BalanceEditorPlayerTableRow({
               </span>
             );
           })}
+        </div>
+      </TableCell>
+      <TableCell className={cn("py-0 pl-2 pr-3", TEAM_COLUMN.rank)}>
+        <div className="flex items-center justify-end gap-1.5">
+          {division != null ? <RankCrest division={division} grid={divisionGrid} size={18} /> : null}
+          <span className="min-w-8 text-right font-semibold tabular-nums text-[color:var(--aqt-fg)]">
+            {Math.round(player.assigned_rating)}
+          </span>
         </div>
       </TableCell>
     </TableRow>
@@ -339,7 +356,7 @@ export function DroppableRoleSection({
         <TableRow className="hover:bg-transparent">
           <TableCell
             colSpan={4}
-            className={cn(eyebrowClass(), "px-3 py-2.5 text-center")}
+            className="h-8 px-3 py-0 text-center text-label text-[color:var(--aqt-fg-faint)]"
           >
             {t("dropHere", { role: slotLabel(roleKey).toLowerCase() })}
           </TableCell>
