@@ -101,13 +101,14 @@ export function LinkedAccountsGroup() {
   const setPrimary = useMutation({
     mutationFn: (id: number) => meService.setSocialPrimary(id),
     onSuccess: writeSocial,
-    meta: { errorTitle: t("linked.primaryFailed"), retrySafe: true }
+    meta: { errorTitle: t("linked.primaryFailed"), errorRow: (id: number) => id }
   });
   const setVisibility = useMutation({
     mutationFn: ({ id, visible }: { id: number; visible: boolean }) => meService.setSocialVisibility(id, visible),
     onSuccess: writeSocial,
     meta: {
       errorTitle: ({ visible }: { visible: boolean }) => t(visible ? "linked.showFailed" : "linked.hideFailed"),
+      errorRow: ({ id }: { id: number }) => id,
       retrySafe: true
     }
   });

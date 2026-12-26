@@ -82,8 +82,7 @@ export default function MyInviteOffers({ tournament }: Readonly<{ tournament: To
       notify.success(t("offers.accepted", { team: offer.team_name }));
       await invalidate();
     },
-    meta: { suppressErrorToast: true },
-    onError: failure(t("offers.acceptFailed")),
+    ...failure(t("offers.acceptFailed")),
   });
 
   const declineMutation = useMutation({
@@ -93,8 +92,7 @@ export default function MyInviteOffers({ tournament }: Readonly<{ tournament: To
       notify.success(t("offers.declined"));
       await invalidate();
     },
-    meta: { suppressErrorToast: true },
-    onError: failure(t("accept.declineFailed")),
+    ...failure(t("accept.declineFailed")),
   });
 
   const busy = acceptMutation.isPending || declineMutation.isPending;

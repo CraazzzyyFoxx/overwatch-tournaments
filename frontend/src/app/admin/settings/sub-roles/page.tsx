@@ -314,7 +314,7 @@ function RoleCard({
 
   // Switching off lives in the editor; a folded row only comes back.
   const restore = useMutation({
-    meta: { errorTitle: t("errors.update"), retrySafe: true },
+    meta: { errorTitle: t("errors.update"), errorRow: (entry: PlayerSubRole) => entry.id, retrySafe: true },
     mutationFn: (entry: PlayerSubRole) => adminService.updatePlayerSubRole(entry.id, { is_active: true }),
     onSuccess: async (_result, entry) => {
       await invalidate();

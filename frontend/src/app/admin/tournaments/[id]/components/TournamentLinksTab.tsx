@@ -102,7 +102,7 @@ export function TournamentLinksTab({
   // through it (and stays gated by `tournament_link.delete`) while restoring is
   // a plain update — same split as the workspace sub-role catalog.
   const deactivateMutation = useMutation({
-    meta: { errorTitle: t("archiveError") },
+    meta: { errorTitle: t("archiveError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deleteTournamentLink(id),
     onSuccess: async () => {
       await invalidateLinks();
@@ -114,7 +114,7 @@ export function TournamentLinksTab({
   });
 
   const restoreMutation = useMutation({
-    meta: { errorTitle: t("restoreError"), retrySafe: true },
+    meta: { errorTitle: t("restoreError"), errorRow: (id: number) => id, retrySafe: true },
     mutationFn: (id: number) => adminService.updateTournamentLink(id, { is_active: true }),
     onSuccess: async () => {
       await invalidateLinks();
@@ -127,7 +127,7 @@ export function TournamentLinksTab({
   // own mutation rather than folded into `updateMutation` because that one
   // belongs to the dialog: it closes the form and reports "Link updated".
   const makePrimaryMutation = useMutation({
-    meta: { errorTitle: t("primaryError"), retrySafe: true },
+    meta: { errorTitle: t("primaryError"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ id, sortOrder }: { id: number; sortOrder: number }) =>
       adminService.updateTournamentLink(id, { sort_order: sortOrder }),
     onSuccess: async () => {

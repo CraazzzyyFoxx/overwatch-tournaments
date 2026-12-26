@@ -20,6 +20,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type * as CustomGameModule from "@/services/custom-game.service";
 import type { CustomGame, CustomGamePlayerPatch } from "@/services/custom-game.service";
@@ -689,10 +690,10 @@ describe("usePickupMix", () => {
       await tick();
     });
 
-    expect(notify.error).toHaveBeenCalledWith("voice.voiceMove", {
-      description: "voice.general_voice_not_configured",
-    });
-    expect(notify.apiError).not.toHaveBeenCalled();
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
+      new WordedError("voice.general_voice_not_configured"),
+      { title: "voice.voiceMove" },
+    );
 
     voiceMove.mockRejectedValueOnce(new ApiError(500, [{ msg: "boom", code: "error" }]));
 
@@ -702,9 +703,8 @@ describe("usePickupMix", () => {
       await tick();
     });
 
-    expect(notify.error).toHaveBeenCalledTimes(1);
-    expect(notify.apiError).toHaveBeenCalledTimes(1);
-    expect(notify.apiError).toHaveBeenCalledWith(expect.any(ApiError), { title: "voice.voiceMove" });
+    expect(notify.apiError).toHaveBeenCalledTimes(2);
+    expect(notify.apiError).toHaveBeenLastCalledWith(expect.any(ApiError), { title: "voice.voiceMove" });
   });
 });
 

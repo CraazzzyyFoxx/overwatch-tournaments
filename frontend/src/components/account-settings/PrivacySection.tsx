@@ -39,7 +39,7 @@ export default function PrivacySection() {
       queryClient.setQueryData(userQueryKeys.mySocial(), user);
       if (kind === "sessions") void queryClient.invalidateQueries({ queryKey: userQueryKeys.statsAll(user.id) });
     },
-    meta: { errorTitle: t("privacyFailed"), retrySafe: true }
+    meta: { errorTitle: t("privacyFailed"), errorRow: ({ kind }: { kind: string }) => kind, retrySafe: true }
   });
   const disabled = !socialQuery.data || setVisibility.isPending;
 

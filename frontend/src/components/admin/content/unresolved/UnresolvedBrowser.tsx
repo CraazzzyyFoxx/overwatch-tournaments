@@ -60,7 +60,7 @@ export function UnresolvedBrowser() {
   }, []);
 
   const attachMutation = useMutation({
-    meta: { errorTitle: t("catalog.attachError") },
+    meta: { errorTitle: t("catalog.attachError"), errorRow: ({ miss }: { miss: CatalogAliasMissRead }) => miss.id },
     mutationFn: ({ miss, entityId }: { miss: CatalogAliasMissRead; entityId: number }) =>
       adminService.attachCatalogAlias({
         entity_id: entityId,
@@ -80,7 +80,7 @@ export function UnresolvedBrowser() {
   });
 
   const dismissMutation = useMutation({
-    meta: { errorTitle: t("catalog.hideError") },
+    meta: { errorTitle: t("catalog.hideError"), errorRow: (miss: CatalogAliasMissRead) => miss.id },
     mutationFn: (miss: CatalogAliasMissRead) => adminService.dismissCatalogAliasMiss(miss.id),
     onSuccess: (_result, miss) => {
       notify.success(t("catalog.hidden", { name: miss.raw_name }));

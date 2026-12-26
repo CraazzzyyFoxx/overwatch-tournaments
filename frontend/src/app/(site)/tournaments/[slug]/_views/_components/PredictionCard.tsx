@@ -194,7 +194,7 @@ function PickForm({
   const save = useMutation({
     mutationFn: (teamIds: number[]) => tournamentService.savePrediction(tournamentId, teamIds),
     // Reported below: the global handler would say it a second time.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("saveError") },
     onSuccess: async (saved) => {
       // A read sent before the save would put the old prediction back.
       await queryClient.cancelQueries({ queryKey });

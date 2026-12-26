@@ -34,6 +34,9 @@ export function makeQueryClient() {
     ),
     mutationCache: new MutationCache(mutationFailures),
     defaultOptions: {
+      // By default a write made offline waits without a word and goes out by itself when the network is back, minutes
+      // later. It fails at once instead, and the toast says there is no connection.
+      mutations: { networkMode: "always" },
       queries: {
         staleTime: 60 * 1000,
         refetchOnWindowFocus: true,

@@ -179,7 +179,7 @@ function TrialRoom({
       return trial;
     },
     // A board move is toasted by the board's own mutation, which awaits this one; only the dialog's buttons speak here.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("moveFailed") },
     onError: (error, { command }) => {
       if (typeof command === "string" || command.type === "result") {
         notify.apiError(error, { title: t("moveFailed") });

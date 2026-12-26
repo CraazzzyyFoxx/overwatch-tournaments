@@ -8,6 +8,7 @@ import { expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import type { NotificationItem } from "@/types/notification.types";
 
 import { NotificationActions } from "./NotificationActions";
@@ -19,7 +20,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const accept = vi.hoisted(() => vi.fn());
 vi.mock("@/services/registration-team.service", () => ({ default: { accept } }));
-vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { error: vi.fn(), apiError: vi.fn() } }));
+vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { apiError: vi.fn() } }));
 
 it("says a refused answer even when the bell was closed before it came", async () => {
   const answer = Promise.withResolvers<never>();
@@ -43,7 +44,8 @@ it("says a refused answer even when the bell was closed before it came", async (
   await act(async () => root.unmount());
   await act(async () => answer.reject(new ApiError(409, [{ code: "invite_expired", msg: "This invite has expired" }])));
 
-  expect(notify.error).toHaveBeenCalledExactlyOnceWith(en.registrationTeams.offers.acceptFailed, {
-    description: en.registrationTeams.errors.invite_expired
-  });
+  expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
+    new WordedError(en.registrationTeams.errors.invite_expired),
+    { title: en.registrationTeams.offers.acceptFailed }
+  );
 });

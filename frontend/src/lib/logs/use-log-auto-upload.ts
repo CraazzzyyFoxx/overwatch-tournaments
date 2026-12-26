@@ -95,8 +95,8 @@ const FEED_SIZE = 8;
 const stampOf = (file: LogFileEntry) => `${file.lastModified}:${file.size}`;
 
 /** Why the server did not take one file of an upload. */
-export const refusedFile = ({ error, code, values }: LogUploadError) =>
-  storedRefusal({ detail: error, fields: code ? [{ ...values, msg: error, code }] : undefined });
+export const refusedFile = ({ error, status, fields }: LogUploadError) =>
+  storedRefusal({ detail: error, fields }, status);
 
 /** Resolves on the next tick, or at once when aborted. The worker keeps the pace while the tab is hidden behind the game. */
 function startClock(signal: AbortSignal): () => Promise<void> {

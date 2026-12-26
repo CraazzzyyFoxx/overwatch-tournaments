@@ -111,14 +111,12 @@ export default function InviteAcceptWizard({
 
   const declineMutation = useMutation({
     mutationFn: () => registrationTeamService.decline(reference),
-    // `onError` says it.
-    meta: { suppressErrorToast: true },
+    ...failure(t("accept.declineFailed")),
     onSuccess: async () => {
       notify.success(t("accept.declineSuccess"));
       await invalidate();
       onClose();
     },
-    onError: failure(t("accept.declineFailed")),
   });
 
   // `flex` has no matrix row, and a role-less roster asks no role question at all,

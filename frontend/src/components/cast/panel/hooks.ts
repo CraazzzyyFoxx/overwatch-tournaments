@@ -10,6 +10,7 @@ import { encounterQueryKeys } from "@/lib/encounters/query-keys";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { formationModes } from "@/lib/tournament/flow-nodes";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { WordedError } from "@/lib/worded-error";
 import castService from "@/services/cast.service";
 import encounterService from "@/services/encounter.service";
 import tournamentService from "@/services/tournament.service";
@@ -132,9 +133,8 @@ export function useCastUpdate(workspaceId: number) {
       if (refusal === "cast_match_changed") {
         void queryClient.invalidateQueries({ queryKey: castQueryKeys.state(workspaceId) });
       }
-      if (refusal) notify.error(t(refusal));
-      else notify.apiError(error, { title: t("failed") });
+      notify.apiError(refusal ? new WordedError(t(refusal)) : error, { title: t("failed") });
     },
-    meta: { suppressErrorToast: true }
+    meta: { suppressErrorToast: true, errorTitle: t("failed") }
   });
 }

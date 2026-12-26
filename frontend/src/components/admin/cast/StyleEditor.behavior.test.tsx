@@ -470,7 +470,7 @@ describe("work that ends after something else was opened", () => {
     expect(service.uploadAsset).not.toHaveBeenCalled();
     service.uploadAsset.mockResolvedValue(asset("image"));
     await chooseFile(FONTS, font());
-    expect(toast.error).toHaveBeenCalledTimes(2);
+    expect(toast.apiError).toHaveBeenCalledTimes(2);
     await press("Save");
     expect(JSON.stringify(sentLayers())).not.toContain("asset:7");
   });

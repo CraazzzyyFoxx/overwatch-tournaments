@@ -6,6 +6,7 @@ import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 
 import { ApiError } from "@/lib/api/error";
 import { registrationTeamErrorCode, translateRegistrationTeamError } from "@/lib/registration/team-errors";
+import { WordedError } from "@/lib/worded-error";
 
 /**
  * The server answered "no", as opposed to not answering, failing itself, or asking to sign in first. A code of the team
@@ -26,11 +27,20 @@ export function useTeamFailureText() {
     isRefusal(error) ? translateRegistrationTeamError(t, error) : describeError(error).message;
 }
 
-/** `onError: failure(t("rename.failed"))`: the same as a toast under a heading. The mutation suppresses the global one. */
+export interface TeamFailure {
+  meta: { suppressErrorToast: true; errorTitle: string };
+  onError: (error: unknown) => void;
+}
+
+/**
+ * `useMutation({ ...failure(t("rename.failed")), … })`: the same as a toast under a heading. The shared toast is off, it
+ * would show the server's English; its title stays, for a success to take the toast away.
+ */
 export function useTeamFailureToast() {
   const t = useTranslations("registrationTeams.errors");
-  return (title: string) => (error: unknown) => {
-    if (isRefusal(error)) notify.error(title, { description: translateRegistrationTeamError(t, error) });
-    else notify.apiError(error, { title });
-  };
+  return (title: string): TeamFailure => ({
+    meta: { suppressErrorToast: true, errorTitle: title },
+    onError: (error: unknown) =>
+      notify.apiError(isRefusal(error) ? new WordedError(translateRegistrationTeamError(t, error)) : error, { title })
+  });
 }

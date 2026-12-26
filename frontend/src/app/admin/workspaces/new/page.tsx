@@ -240,7 +240,7 @@ export default function NewWorkspacePage() {
             state
           }))}
           aside={
-            id !== null && activeStep !== "done" ? (
+            id !== null && activeStep !== "done" && !binding ? (
               <Link
                 href="/admin/settings"
                 onClick={() => setCurrentWorkspace(id)}

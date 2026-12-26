@@ -285,7 +285,9 @@ def test_same_bytes_cannot_move_another_mixs_job(stats_parity_database, monkeypa
             response = await mix_upload(env, ours, encounter_id=await _round(env, ours, live=True))
 
             assert response.uploaded == []
-            assert [(error.code, error.values) for error in response.errors] == [("stats_upload_scope_conflict", {})]
+            assert [(error.status, error.fields[0]["code"]) for error in response.errors] == [
+                (409, "stats_upload_scope_conflict")
+            ]
             job = await job_of(env, job_id)
             assert (job.status, job.hint_encounter_id) == (STATUS.FAILED, their_match)
 

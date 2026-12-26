@@ -59,7 +59,7 @@ export function RankHealthDashboard({ discipline }: Readonly<{ discipline: strin
   const stats = statsQuery.data;
 
   const reenableMutation = useMutation({
-    meta: { errorTitle: t("reenableError") },
+    meta: { errorTitle: t("reenableError"), errorRow: () => discipline },
     mutationFn: () => adminService.reenableDisabledRankCollection(discipline, false),
     onSuccess: (result) => {
       notify.success(t("reenabled", { count: result.reenabled }));
@@ -68,7 +68,7 @@ export function RankHealthDashboard({ discipline }: Readonly<{ discipline: strin
   });
 
   const toggleMutation = useMutation({
-    meta: { errorTitle: tCommon("collectionToggleError"), retrySafe: true },
+    meta: { errorTitle: tCommon("collectionToggleError"), errorRow: () => discipline, retrySafe: true },
     // The state asked for, not "the other one": a retry must not flip it back.
     mutationFn: async (enabled: boolean) => {
       const settingKey = rankCollectionKey(discipline);

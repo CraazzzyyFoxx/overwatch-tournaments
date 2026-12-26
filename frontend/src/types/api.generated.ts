@@ -30146,22 +30146,19 @@ export interface components {
         };
         /** LogUploadError */
         "stats.LogUploadError": {
-            /**
-             * Code
-             * @default null
-             */
-            code: string | null;
             /** Error */
             error: string;
-            /** Filename */
-            filename: string | null;
             /**
-             * Values
+             * Fields
              * @default null
              */
-            values: {
+            fields: {
                 [key: string]: unknown;
-            } | null;
+            }[] | null;
+            /** Filename */
+            filename: string | null;
+            /** Status */
+            status: number;
         };
         /** LogUploadItem */
         "stats.LogUploadItem": {

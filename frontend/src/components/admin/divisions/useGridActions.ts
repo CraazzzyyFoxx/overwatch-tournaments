@@ -71,7 +71,11 @@ export function useGridActions({
   });
 
   const archive = useMutation({
-    meta: { errorTitle: t("errors.gridArchive"), retrySafe: true },
+    meta: {
+      errorTitle: t("errors.gridArchive"),
+      errorRow: ({ grid }: { grid: DivisionGridEntity }) => grid.id,
+      retrySafe: true
+    },
     mutationFn: (input: { grid: DivisionGridEntity; archived: boolean }) =>
       workspaceService.updateDivisionGrid(input.grid.id, { archived: input.archived }),
     onSuccess: async (grid, input) => {

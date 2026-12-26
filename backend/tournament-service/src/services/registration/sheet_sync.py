@@ -260,6 +260,14 @@ class SheetSyncResult:
     locked: bool = False
 
 
+def _kept(reason: object) -> str:
+    """``feed.last_error``: a named refusal as ``code: text``, for the admin to say in the reader's language.
+
+    The column has no room for values, and a translated sentence cannot do without them: such a refusal is kept as text.
+    """
+    return f"{reason.code}: {reason}" if isinstance(reason, Refusal) and not reason.values else str(reason)
+
+
 class SheetSyncService:
     def __init__(
         self,
@@ -987,7 +995,7 @@ class SheetSyncService:
                 summary = f"Synced with {skipped} skipped row(s)"
                 if row_errors:
                     summary += f" and {len(row_errors)} field error(s)"
-                feed.last_error = summary
+                feed.last_error = _kept(Refusal("sheet_rows_skipped", summary))
             else:
                 feed.last_error = None
             if created or updated or withdrawn:
@@ -1012,11 +1020,7 @@ class SheetSyncService:
             await session.rollback()
             feed.last_synced_at = now
             feed.last_sync_status = "failed"
-            detail = exc.detail
-            # The column has no room for values, and a translated sentence cannot do without them.
-            feed.last_error = (
-                f"{detail.code}: {detail}" if isinstance(detail, Refusal) and not detail.values else str(detail)
-            )
+            feed.last_error = _kept(exc.detail)
             await session.commit()
             raise
         except httpx.HTTPError as exc:
@@ -1024,7 +1028,7 @@ class SheetSyncService:
             refusal = Refusal("sheet_fetch_failed", "Failed to fetch Google Sheet")
             feed.last_synced_at = now
             feed.last_sync_status = "failed"
-            feed.last_error = f"{refusal.code}: {refusal}"
+            feed.last_error = _kept(refusal)
             await session.commit()
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=refusal) from exc
 

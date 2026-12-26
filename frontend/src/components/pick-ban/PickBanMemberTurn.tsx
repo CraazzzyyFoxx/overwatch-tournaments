@@ -128,7 +128,7 @@ export function PickBanAssignBoard({
         : adminService.adminPickBanSubmit(encounterId, { kind, encounter_team_id: teamId, items, lock });
     },
     // `onError` toasts it, unless the refusal is moot.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("assign.failed") },
     onError: (error, { teamId, revision, lock }) => {
       const team = teamSave(teamId);
       if (lock) {

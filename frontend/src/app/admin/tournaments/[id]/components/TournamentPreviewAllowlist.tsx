@@ -66,7 +66,7 @@ export function TournamentPreviewAllowlist({
   );
 
   const addMutation = useMutation({
-    meta: { errorTitle: t("addError") },
+    meta: { errorTitle: t("addError"), errorRow: (authUserId: number) => authUserId },
     mutationFn: (authUserId: number) =>
       adminService.addTournamentPreviewUser(tournamentId, authUserId),
     onSuccess: () => {
@@ -76,7 +76,7 @@ export function TournamentPreviewAllowlist({
   });
 
   const removeMutation = useMutation({
-    meta: { errorTitle: t("removeError"), retrySafe: true },
+    meta: { errorTitle: t("removeError"), errorRow: (authUserId: number) => authUserId, retrySafe: true },
     mutationFn: (authUserId: number) =>
       adminService.removeTournamentPreviewUser(tournamentId, authUserId),
     onSuccess: () => {

@@ -16,6 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
 import { encounterChatRoom } from "@/lib/realtime/chat-rooms";
+import { WordedError } from "@/lib/worded-error";
 import type { RealtimeEventEnvelope } from "@/types/realtime.types";
 
 import { RoomChat } from "./RoomChat";
@@ -311,8 +312,9 @@ describe("room chat", () => {
     await settle();
 
     expect(postMessage).toHaveBeenCalledWith(ROOM, "gl hf");
-    expect(vi.mocked(notify.error).mock.calls).toEqual(reason ? [[CHAT.sendFailed, { description: reason }]] : []);
-    expect(vi.mocked(notify.apiError).mock.calls).toEqual(reason ? [] : [[error, { title: CHAT.sendFailed }]]);
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(reason ? new WordedError(reason) : error, {
+      title: CHAT.sendFailed
+    });
     expect(input.value).toBe("gl hf");
   });
 });

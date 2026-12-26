@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useInvalidation } from "@/hooks/useInvalidation";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { RoleRef } from "@/lib/roster/role-ref";
+import { WordedError } from "@/lib/worded-error";
 import {
   customGameKeys,
   customGameService,
@@ -281,7 +282,7 @@ export function usePickupMix(
       const before = context?.before;
       if (before != null) patchRow(workspaceMemberId, () => before);
     },
-    meta: { errorTitle: tFailed("player") },
+    meta: { errorTitle: tFailed("player"), errorRow: (input: PickupPlayerPatchInput) => input.workspaceMemberId },
     onSettled: () => {
       // This one still counts as in flight while its own callback runs.
       if (queryClient.isMutating({ mutationKey: patchKey }) > 1) return;
@@ -342,7 +343,11 @@ export function usePickupMix(
         [String(input.teamIndex)]: input.name,
       }),
     onSuccess: applyGame,
-    meta: { errorTitle: tFailed("teamName"), retrySafe: true },
+    meta: {
+      errorTitle: tFailed("teamName"),
+      errorRow: (input: PickupTeamNameInput) => input.teamIndex,
+      retrySafe: true
+    },
   });
 
   const renameMix = useMutation({
@@ -495,19 +500,18 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tBotLobby("created"));
     },
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: tFailed("botLobby") },
     onError: (error) => {
       const title = tFailed("botLobby");
       const refusal = botLobbyRefusal(error);
       if (refusal == null) return notify.apiError(error, { title });
-      notify.error(title, {
-        description:
-          refusal.code === "lobby_bot_rate_limited"
-            ? refusal.minutes == null
-              ? tBotLobby("errors.rateLimitedLater")
-              : tBotLobby("errors.rateLimited", { minutes: refusal.minutes })
-            : tBotLobby(`errors.${refusal.code}`),
-      });
+      const reason =
+        refusal.code === "lobby_bot_rate_limited"
+          ? refusal.minutes == null
+            ? tBotLobby("errors.rateLimitedLater")
+            : tBotLobby("errors.rateLimited", { minutes: refusal.minutes })
+          : tBotLobby(`errors.${refusal.code}`);
+      notify.apiError(new WordedError(reason), { title });
     },
   });
 
@@ -615,7 +619,7 @@ export function usePickupMix(
       // The roster sidebar shows the same two layers this write changes one of.
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(workspaceId) });
     },
-    meta: { errorTitle: tFailed("ranks") },
+    meta: { errorTitle: tFailed("ranks"), errorRow: (input: PickupAuthorRanksInput) => input.workspaceMemberId },
   });
 
   /**
@@ -763,8 +767,7 @@ export function usePickupMix(
    */
   const notifyVoiceError = (title: string) => (error: unknown) => {
     const refusal = voiceRefusal(error);
-    if (refusal) notify.error(title, { description: tVoiceError(refusal) });
-    else notify.apiError(error, { title });
+    notify.apiError(refusal ? new WordedError(tVoiceError(refusal)) : error, { title });
   };
 
   /** The mix's whole voice setup at once -- the endpoint replaces it, not patches it. */
@@ -793,7 +796,7 @@ export function usePickupMix(
     mutationFn: (lobbyIndex: number | null) =>
       customGameService.voiceMove(workspaceId, selectedGameId as number, lobbyIndex),
     onSuccess: notifyVoiceReport,
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: tFailed("voiceMove") },
     onError: notifyVoiceError(tFailed("voiceMove")),
   });
 
@@ -802,7 +805,7 @@ export function usePickupMix(
     mutationFn: (lobbyIndex: number | null) =>
       customGameService.voiceReturn(workspaceId, selectedGameId as number, lobbyIndex),
     onSuccess: notifyVoiceReport,
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: tFailed("voiceReturn") },
     onError: notifyVoiceError(tFailed("voiceReturn")),
   });
 

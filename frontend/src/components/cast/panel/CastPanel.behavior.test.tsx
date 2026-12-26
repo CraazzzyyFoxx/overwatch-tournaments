@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ru from "@/i18n/messages/ru.json";
 import { CAST_SCENE_KEYS } from "@/lib/cast/scenes";
 import { TEMPLATE_DOCUMENT } from "@/lib/cast/template";
+import { WordedError } from "@/lib/worded-error";
 import adminService from "@/services/admin.service";
 import castService from "@/services/cast.service";
 import encounterService from "@/services/encounter.service";
@@ -401,7 +402,9 @@ it("explains a refusal in words the caster can act on", async () => {
   );
   await render();
   await act(async () => button("Сетка")?.click());
-  expect(notify.error).toHaveBeenCalledWith(ru.cast.panel.errors.cast_match_not_ready);
+  expect(notify.apiError).toHaveBeenCalledWith(new WordedError(ru.cast.panel.errors.cast_match_not_ready), {
+    title: ru.cast.panel.errors.failed
+  });
 });
 
 describe("an OBS report from a read", () => {
@@ -549,7 +552,9 @@ describe("the match on air", () => {
     expect(castService.update).toHaveBeenLastCalledWith(3, { mark: { encounter_id: 9, position: 2, team_id: 71 } });
     await act(async () => button("Отменить")?.click());
     expect(castService.update).toHaveBeenLastCalledWith(3, { mark: { encounter_id: 9, position: 1, team_id: null } });
-    expect(notify.error).toHaveBeenCalledWith(ru.cast.panel.errors.cast_match_changed);
+    expect(notify.apiError).toHaveBeenCalledWith(new WordedError(ru.cast.panel.errors.cast_match_changed), {
+      title: ru.cast.panel.errors.failed
+    });
     expect(vi.mocked(castService.getState).mock.calls.length).toBeGreaterThan(reads);
   });
 

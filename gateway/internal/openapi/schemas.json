@@ -35641,21 +35641,25 @@
     },
     "stats.LogUploadError": {
       "properties": {
-        "code": {
+        "error": {
+          "title": "Error",
+          "type": "string"
+        },
+        "fields": {
           "anyOf": [
             {
-              "type": "string"
+              "items": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "type": "array"
             },
             {
               "type": "null"
             }
           ],
           "default": null,
-          "title": "Code"
-        },
-        "error": {
-          "title": "Error",
-          "type": "string"
+          "title": "Fields"
         },
         "filename": {
           "anyOf": [
@@ -35668,23 +35672,15 @@
           ],
           "title": "Filename"
         },
-        "values": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Values"
+        "status": {
+          "title": "Status",
+          "type": "integer"
         }
       },
       "required": [
         "filename",
-        "error"
+        "error",
+        "status"
       ],
       "title": "LogUploadError",
       "type": "object"

@@ -2,6 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -649,9 +650,9 @@ describe("MatchReportDialog series validation", () => {
     await act(async () => {
       submitButton()?.click();
     });
-    expect(notify.error).toHaveBeenCalledExactlyOnceWith(messages.matchReport.submitErrorMessage, {
-      description: messages.matchReport.errors.stale_state
-    });
-    expect(notify.apiError).not.toHaveBeenCalled();
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
+      new WordedError(messages.matchReport.errors.stale_state),
+      { title: messages.matchReport.submitErrorMessage }
+    );
   });
 });

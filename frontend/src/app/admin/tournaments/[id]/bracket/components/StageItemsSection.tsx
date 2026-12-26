@@ -97,21 +97,29 @@ export function StageItemsSection({
 
   // Every write below refetches after a failure too: a refusal usually means the slots have changed elsewhere.
   const updateItemTypeMutation = useMutation({
-    meta: { errorTitle: t("typeError"), retrySafe: true },
+    meta: {
+      errorTitle: t("typeError"),
+      errorRow: ({ stageItemId }: { stageItemId: number }) => stageItemId,
+      retrySafe: true
+    },
     mutationFn: ({ stageItemId, type }: { stageItemId: number; type: StageItemType }) =>
       adminService.updateStageItem(stageItemId, { type }),
     onSettled: () => onChanged()
   });
 
   const updateItemNameMutation = useMutation({
-    meta: { errorTitle: t("renameError"), retrySafe: true },
+    meta: {
+      errorTitle: t("renameError"),
+      errorRow: ({ stageItemId }: { stageItemId: number }) => stageItemId,
+      retrySafe: true
+    },
     mutationFn: ({ stageItemId, name }: { stageItemId: number; name: string }) =>
       adminService.updateStageItem(stageItemId, { name }),
     onSettled: () => onChanged()
   });
 
   const updateInputMutation = useMutation({
-    meta: { errorTitle: t("changeTeamError") },
+    meta: { errorTitle: t("changeTeamError"), errorRow: ({ inputId }: { inputId: number }) => inputId },
     mutationFn: ({ inputId, teamId }: { inputId: number; teamId: number }) =>
       adminService.updateStageItemInput(inputId, { team_id: teamId, input_type: "final" }),
     onSuccess: () => {
@@ -122,7 +130,7 @@ export function StageItemsSection({
   });
 
   const createInputMutation = useMutation({
-    meta: { errorTitle: t("addTeamError") },
+    meta: { errorTitle: t("addTeamError"), errorRow: ({ stageItemId }: { stageItemId: number }) => stageItemId },
     mutationFn: ({
       stageItemId,
       slot,
@@ -148,7 +156,7 @@ export function StageItemsSection({
   });
 
   const moveSeedMutation = useMutation({
-    meta: { errorTitle: t("moveError") },
+    meta: { errorTitle: t("moveError"), errorRow: ({ inputId }: { inputId: number }) => inputId },
     mutationFn: ({
       inputId,
       stageItemId,

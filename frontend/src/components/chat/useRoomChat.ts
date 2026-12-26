@@ -9,6 +9,7 @@ import { useAuthProfile } from "@/hooks/useAuthProfile";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { ApiError } from "@/lib/api/error";
 import { roomChatQueryKey, type ChatRoomDescriptor } from "@/lib/realtime/chat-rooms";
+import { WordedError } from "@/lib/worded-error";
 import roomChatService from "@/services/roomChat.service";
 import type {
   ChatEnvelope,
@@ -158,14 +159,14 @@ export function useRoomChat(room: ChatRoomDescriptor) {
   const send = useMutation({
     mutationFn: (body: string) => roomChatService.postMessage(room, body),
     onSuccess: applyMessage,
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("sendFailed") },
     // 429 is the throttle, 403 + `chat_muted` a mute the envelope did not know about yet (muted mid-compose).
     onError: (error) => {
       const title = t("sendFailed");
       const status = error instanceof ApiError ? error.status : null;
-      if (status === 429) notify.error(title, { description: t("throttled") });
+      if (status === 429) notify.apiError(new WordedError(t("throttled")), { title });
       else if (status === 403 && (error as ApiError).details.some((detail) => detail.code === "chat_muted")) {
-        notify.error(title, { description: t("sendMuted") });
+        notify.apiError(new WordedError(t("sendMuted")), { title });
       } else notify.apiError(error, { title });
     }
   });
@@ -173,7 +174,7 @@ export function useRoomChat(room: ChatRoomDescriptor) {
   const remove = useMutation({
     mutationFn: (messageId: number) => roomChatService.deleteMessage(room, messageId),
     onSuccess: (_result, messageId) => applyDeleted(messageId),
-    meta: { errorTitle: t("deleteFailed") }
+    meta: { errorTitle: t("deleteFailed"), errorRow: (messageId: number) => messageId }
   });
 
   const setVisibility = useMutation({
@@ -187,13 +188,13 @@ export function useRoomChat(room: ChatRoomDescriptor) {
     mutationFn: ({ authUserId, minutes }: { authUserId: number; minutes: number | null }) =>
       roomChatService.setMute(room, authUserId, minutes),
     onSuccess: applyMute,
-    meta: { errorTitle: t("muteFailed") }
+    meta: { errorTitle: t("muteFailed"), errorRow: ({ authUserId }: { authUserId: number }) => authUserId }
   });
 
   const unmute = useMutation({
     mutationFn: (authUserId: number) => roomChatService.clearMute(room, authUserId),
     onSuccess: (_result, authUserId) => applyUnmute(authUserId),
-    meta: { errorTitle: t("muteFailed") }
+    meta: { errorTitle: t("muteFailed"), errorRow: (authUserId: number) => authUserId }
   });
 
   return {

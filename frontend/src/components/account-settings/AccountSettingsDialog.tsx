@@ -194,7 +194,7 @@ const AccountSettingsDialog = () => {
                 </div>
                 {activeTab === "profile" && profileHref ? (
                   <Button variant="outline" size="sm" asChild className="shrink-0">
-                    <Link href={profileHref} onClick={close}>
+                    <Link href={profileHref} onClick={(event) => (renaming ? event.preventDefault() : close())}>
                       {t("publicProfile")}
                       <ArrowUpRight aria-hidden />
                     </Link>

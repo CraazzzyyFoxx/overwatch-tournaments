@@ -30,6 +30,7 @@ import {
   type ReportCustomFieldDefinition
 } from "@/types/encounter.types";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
+import { WordedError } from "@/lib/worded-error";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 
 export interface MatchReportFormProps {
@@ -363,14 +364,13 @@ export function MatchReportForm({
       onSubmitted();
     },
     // `onError` words it.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("matchReport.submitErrorMessage") },
     onError: (error) => {
       // A code the form knows is worded here, in the captain's language; anything
       // else keeps the server's own message.
       const known = seriesReportErrorCodes(error);
-      const title = t("matchReport.submitErrorMessage");
-      if (known.length === 0) notify.apiError(error, { title });
-      else notify.error(title, { description: known.map((code) => t(`matchReport.errors.${code}`)).join("\n") });
+      const worded = new WordedError(known.map((code) => t(`matchReport.errors.${code}`)).join("\n"));
+      notify.apiError(known.length === 0 ? error : worded, { title: t("matchReport.submitErrorMessage") });
     }
   });
 

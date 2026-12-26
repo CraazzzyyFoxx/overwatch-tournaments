@@ -173,7 +173,7 @@ export function StyleEditor({
     mutationKey: styleSaveKey(workspaceId, style.id),
     mutationFn: (sent: CastStyleDocument) =>
       castService.updateStyle(workspaceId, style.id, { revision, document: sent }),
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("saveFailed") },
     onSuccess: async (stored, sent) => {
       settleDraft(workspaceId, sent, stored);
       setRevision(stored.revision);
@@ -218,7 +218,7 @@ export function StyleEditor({
   });
   const load = useMutation({
     mutationFn: onReload,
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("recovery.loadFailed") },
     onError: (error) => {
       if (isNotFoundError(error)) setConfirming("deleted");
       else notify.apiError(error, { title: t("recovery.loadFailed") });

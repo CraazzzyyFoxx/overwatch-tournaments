@@ -18,6 +18,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import en from "@/i18n/messages/en.json";
 import ru from "@/i18n/messages/ru.json";
 import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import type { Tournament } from "@/types/tournament.types";
 
 import MyInviteOffers from "./MyInviteOffers";
@@ -32,7 +33,6 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 const listMyInvites = vi.fn();
 const accept = vi.fn();
 const decline = vi.fn();
-const notifyError = vi.fn();
 const notifyApiError = vi.fn();
 const notifySuccess = vi.fn();
 let authStatus = "authenticated";
@@ -43,7 +43,6 @@ let authUser: unknown = { id: 1 };
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({
   notify: {
     success: (...args: unknown[]) => notifySuccess(...args),
-    error: (...args: unknown[]) => notifyError(...args),
     apiError: (...args: unknown[]) => notifyApiError(...args),
     dismissFailures: vi.fn()
   },
@@ -110,7 +109,6 @@ beforeEach(() => {
   listMyInvites.mockReset().mockResolvedValue({ items: [{ ...OFFER }] });
   accept.mockReset().mockResolvedValue({});
   decline.mockReset().mockResolvedValue(undefined);
-  notifyError.mockReset();
   notifySuccess.mockReset();
   document.body.innerHTML = "";
 });
@@ -171,11 +169,11 @@ describe("my invite offers", () => {
       buttons[0].dispatchEvent(new MouseEvent("click", { bubbles: true }));
     });
 
-    expect(notifyError).toHaveBeenCalledExactlyOnceWith(ru.registrationTeams.offers.acceptFailed, {
-      description: ru.registrationTeams.errors.player_not_free
-    });
-    // The global toast would show the server's English msg.
-    expect(notifyApiError).not.toHaveBeenCalled();
+    // Once: the global toast, a second call, would show the server's English msg.
+    expect(notifyApiError).toHaveBeenCalledExactlyOnceWith(
+      new WordedError(ru.registrationTeams.errors.player_not_free),
+      { title: ru.registrationTeams.offers.acceptFailed }
+    );
   });
 
   it("renders nothing at all when there is nothing to answer", async () => {

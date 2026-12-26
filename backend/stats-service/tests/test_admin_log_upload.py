@@ -174,8 +174,14 @@ class AdminLogUploadRpcTests(IsolatedAsyncioTestCase):
                 {
                     "filename": "live.log",
                     "error": uploads.MATCH_NOT_FINISHED_MESSAGE,
-                    "code": "log_match_not_finished",
-                    "values": {},
+                    "status": 400,
+                    "fields": [
+                        {
+                            "field": None,
+                            "msg": uploads.MATCH_NOT_FINISHED_MESSAGE,
+                            "code": "log_match_not_finished",
+                        }
+                    ],
                 }
             ],
             data["errors"],

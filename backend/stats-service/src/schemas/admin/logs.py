@@ -104,9 +104,9 @@ class LogUploadItem(BaseModel):
 class LogUploadError(BaseModel):
     filename: str | None
     error: str
-    #: The code and values of a named refusal (``shared.core.errors.Refusal``).
-    code: str | None = None
-    values: dict[str, Any] | None = None
+    #: What the same failure would answer as a request of its own: its HTTP status and ``fields`` (``http_error``).
+    status: int
+    fields: list[dict[str, Any]] | None = None
 
 
 class LogUploadResponse(BaseModel):

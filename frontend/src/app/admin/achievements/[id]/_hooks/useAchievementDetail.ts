@@ -161,7 +161,7 @@ export function useAchievementDetailMutations({
   });
 
   const deleteOverrideMutation = useMutation({
-    meta: { errorTitle: t("errors.removeOverride"), retrySafe: true },
+    meta: { errorTitle: t("errors.removeOverride"), errorRow: (id: number) => id, retrySafe: true },
     mutationFn: (id: number) => adminService.deleteAchievementOverride(workspaceId!, id),
     onSuccess: onOverrideRemoved
   });

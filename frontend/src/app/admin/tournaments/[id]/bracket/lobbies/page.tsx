@@ -203,7 +203,7 @@ function GamesCountForm({ lobby }: Readonly<{ lobby: FfaLobby }>) {
   const [games, setGames] = useState<number | null>(lobby.best_of);
 
   const mutation = useMutation({
-    meta: { errorTitle: t("gamesError"), retrySafe: true },
+    meta: { errorTitle: t("gamesError"), errorRow: () => lobby.encounter_id },
     mutationFn: (value: number) => ffaService.setGamesCount(lobby.encounter_id, value),
     onSuccess: (updated) => {
       notify.success(t("saved", { name: lobby.name, count: updated.best_of }));

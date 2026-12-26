@@ -118,7 +118,7 @@ export function FlowNodeControls({
     },
     onSuccess: () => invalidateTournamentWorkspace(queryClient, tournament.id),
     // Toasted here: the global toast cannot list the moves to make first.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("error") },
     onError: (error, { nodeId, status }) => {
       // A refusal names one blocked step; the plan lists every move it waits on, in order.
       const refused = error instanceof ApiError && error.status === 409;

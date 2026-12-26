@@ -1342,7 +1342,8 @@
       },
       "defaultsTitle": "Defaults for a new mix",
       "defaultsDesc": "Copied into each new mix of this game; change them in the mix's header any time.",
-      "saveFailed": "Could not save your mix preferences"
+      "saveFailed": "Could not save your mix preferences",
+      "notSaved": "Not saved"
     },
     "name": {
       "label": "Your name",
@@ -8887,7 +8888,7 @@
     "status_name_not_latin": "The name needs at least one Latin letter or digit. Add one.",
     "status_name_required": "The status has no name. Enter one.",
     "status_name_reserved": "A system status already uses this name. Change the Latin letters or digits in it.",
-    "status_name_taken": "Another status was created with the same Latin letters and digits in its name, even if it is called something else now. Choose another name.",
+    "status_name_taken": "This name makes the same internal code as another status. Choose another name.",
     "step_already_answered": "This side has already answered this step. The step can be reopened once everyone has answered.",
     "step_changed": "The pick-ban is on a different step now. Refresh the page.",
     "storage_not_configured": "This site has no file storage set up.",
@@ -8975,7 +8976,8 @@
     "invite_not_found": "This invite no longer exists.",
     "invite_already_accepted": "The player has already accepted this invite.",
     "invite_revoked": "This invite has already been withdrawn.",
-    "invite_declined": "The player has already declined this invite."
+    "invite_declined": "The player has already declined this invite.",
+    "sheet_rows_skipped": "The last sync skipped some rows or could not read some fields. Run it again to see which."
   },
   "notFound": {
     "title": "Page not found",
@@ -17422,7 +17424,7 @@
         "failedHint": "Check your connection and try again."
       },
       "errors": {
-        "failed": "That did not work. Try again",
+        "failed": "Could not change the broadcast",
         "cast_no_tournament": "Choose a tournament first.",
         "cast_match_not_ready": "Both teams of this match are not known yet. Choose another one.",
         "cast_match_changed": "The broadcast has changed. Check what is on air now and press again if you still need to.",

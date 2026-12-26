@@ -145,7 +145,11 @@ export function RegistrationNotesPanel({
     onSettled: refresh
   });
   const removeAttachmentMutation = useMutation({
-    meta: { errorTitle: t("removeFileFailed"), retrySafe: true },
+    meta: {
+      errorTitle: t("removeFileFailed"),
+      errorRow: ({ attachmentId }: { attachmentId: number }) => attachmentId,
+      retrySafe: true
+    },
     mutationFn: (input: { noteId: number; attachmentId: number }) =>
       registrationNoteService.removeAttachment(tournamentId, input.noteId, input.attachmentId),
     onSettled: refresh

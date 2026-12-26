@@ -114,7 +114,7 @@ export function useRegistrationMutations({
       notify.success(t("approved"));
       revalidateRegistrations();
     },
-    meta: { errorTitle: t("failed.approve") }
+    meta: { errorTitle: t("failed.approve"), errorRow: (registrationId: number) => registrationId }
   });
 
   const rejectMutation = useMutation({
@@ -124,7 +124,7 @@ export function useRegistrationMutations({
       notify.success(t("rejected"));
       revalidateRegistrations();
     },
-    meta: { errorTitle: t("failed.reject") }
+    meta: { errorTitle: t("failed.reject"), errorRow: (registrationId: number) => registrationId }
   });
 
   const withdrawMutation = useMutation({
@@ -135,7 +135,7 @@ export function useRegistrationMutations({
       notify.success(t("withdrawn"));
       revalidateRegistrations();
     },
-    meta: { errorTitle: t("failed.withdraw") }
+    meta: { errorTitle: t("failed.withdraw"), errorRow: (registrationId: number) => registrationId }
   });
 
   const restoreMutation = useMutation({
@@ -146,7 +146,7 @@ export function useRegistrationMutations({
       notify.success(t("restored"));
       revalidateRegistrations();
     },
-    meta: { errorTitle: t("failed.restore") }
+    meta: { errorTitle: t("failed.restore"), errorRow: (registrationId: number) => registrationId }
   });
 
   const deleteMutation = useMutation({
@@ -208,7 +208,10 @@ export function useRegistrationMutations({
       notify.success(t("balancerUpdated"));
       revalidateRegistrations();
     },
-    meta: { errorTitle: t("failed.balancer") }
+    meta: {
+      errorTitle: t("failed.balancer"),
+      errorRow: ({ registrationId }: { registrationId: number }) => registrationId
+    }
   });
 
   const checkInMutation = useMutation({
@@ -220,7 +223,8 @@ export function useRegistrationMutations({
       revalidateRegistrations();
     },
     meta: {
-      errorTitle: ({ checkedIn }: { checkedIn: boolean }) => t(checkedIn ? "failed.checkIn" : "failed.checkInRemove")
+      errorTitle: ({ checkedIn }: { checkedIn: boolean }) => t(checkedIn ? "failed.checkIn" : "failed.checkInRemove"),
+      errorRow: ({ registrationId }: { registrationId: number }) => registrationId
     }
   });
 

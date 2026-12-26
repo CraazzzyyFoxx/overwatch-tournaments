@@ -164,7 +164,7 @@ function AccountRow({
     }
   });
   const primaryMutation = useMutation({
-    meta: { errorTitle: t("primaryFailed", { username: account.username }), retrySafe: true },
+    meta: { errorTitle: t("primaryFailed", { username: account.username }) },
     mutationFn: () => adminService.setSocialAccountPrimary(userId, account.id),
     onSuccess: (user) => {
       invalidate();

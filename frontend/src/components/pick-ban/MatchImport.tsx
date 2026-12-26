@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
 import { ApiError } from "@/lib/api/error";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
+import { WordedError } from "@/lib/worded-error";
 import { useFormatter } from "@/lib/datetime/client";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { customGameKeys, customGameService } from "@/services/custom-game.service";
@@ -98,7 +99,7 @@ export function MatchImport({ scope }: Readonly<{ scope: MatchImportScope }>) {
       mix?.onSubmitted();
     },
     // `onError` words it.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("failed") },
     onError: (error) => {
       const code =
         error instanceof ApiError
@@ -106,8 +107,7 @@ export function MatchImport({ scope }: Readonly<{ scope: MatchImportScope }>) {
               .map((detail) => detail.code)
               .find((value): value is ImportErrorCode => IMPORT_ERROR_CODES.some((known) => known === value))
           : undefined;
-      if (code != null) notify.error(t("failed"), { description: t(`errors.${code}`) });
-      else notify.apiError(error, { title: t("failed") });
+      notify.apiError(code == null ? error : new WordedError(t(`errors.${code}`)), { title: t("failed") });
     },
     onSettled: () => void queryClient.invalidateQueries({ queryKey: key })
   });

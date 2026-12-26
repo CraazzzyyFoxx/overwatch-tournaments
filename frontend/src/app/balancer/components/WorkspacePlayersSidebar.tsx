@@ -228,7 +228,11 @@ export function WorkspacePlayersSidebar({
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(workspaceId) });
     },
-    meta: { errorTitle: t("rankFailed"), retrySafe: true },
+    meta: {
+      errorTitle: t("rankFailed"),
+      errorRow: ({ memberId, role }: { memberId: number; role: string }) => `${memberId}:${role}`,
+      retrySafe: true
+    },
   });
 
   const pageData = membersQuery.data;

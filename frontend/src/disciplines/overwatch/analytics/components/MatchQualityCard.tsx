@@ -127,7 +127,10 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
       queryClient.invalidateQueries({
         queryKey: analyticsQueryKeys.anomalyFeedback(tournamentId),
       }),
-    meta: { errorTitle: t("analytics.matchQuality.verdictFailed") },
+    meta: {
+      errorTitle: t("analytics.matchQuality.verdictFailed"),
+      errorRow: ({ playerId, kind }: { playerId: number; kind: string }) => `${playerId}:${kind}`
+    },
   });
 
   // Encounters so each row names its two teams instead of a raw id.

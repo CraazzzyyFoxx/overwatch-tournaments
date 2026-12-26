@@ -44,20 +44,25 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
 
   const checkIn = useMutation({
     mutationFn: () => registrationService.checkInMyRegistration(tournamentId as number, registrationNodeId as number),
-    meta: { suppressErrorToast: true },
-    onSuccess: () => onResolved("checkedIn"),
-    onError: failure(tCommon("checkInFailed"))
+    ...failure(tCommon("checkInFailed")),
+    onSuccess: () => onResolved("checkedIn")
   });
+  const answerFailed = {
+    accepted: failure(tTeams("offers.acceptFailed")),
+    declined: failure(tTeams("accept.declineFailed"))
+  };
   const answerInvite = useMutation({
     mutationFn: async (answer: "accepted" | "declined") => {
       if (answer === "accepted") await registrationTeamService.accept({ invite_id: inviteId as number });
       else await registrationTeamService.decline({ invite_id: inviteId as number });
       return answer;
     },
-    meta: { suppressErrorToast: true },
+    meta: {
+      suppressErrorToast: true,
+      errorTitle: (answer: keyof typeof answerFailed) => answerFailed[answer].meta.errorTitle
+    },
     onSuccess: (answer) => onResolved(answer),
-    onError: (error, answer) =>
-      failure(tTeams(answer === "accepted" ? "offers.acceptFailed" : "accept.declineFailed"))(error)
+    onError: (error, answer) => answerFailed[answer].onError(error)
   });
 
   if (done) {

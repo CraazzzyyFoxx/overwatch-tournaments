@@ -6,6 +6,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import type { TeamFailure } from "@/hooks/useTeamFailure";
 import { registrationTeamErrorCode } from "@/lib/registration/team-errors";
 import type { SlotCode } from "@/lib/roster/shape";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -59,7 +60,7 @@ interface UseMyTeamInviteInput {
   offerableSlots: SlotCode[];
   benchSlots: SlotCode[];
   invalidate: () => Promise<unknown>;
-  failure: (title: string) => (err: unknown) => void;
+  failure: (title: string) => TeamFailure;
   /** The cap counts every invite ever issued, including ones long since
    *  revoked, so that refusal is otherwise a dead end: nothing on screen
    *  accounts for the ceiling. Opens the ledger that does. */
@@ -121,6 +122,7 @@ export function useMyTeamInvite({
   const targetAgent =
     freeAgents.find((agent) => agent.registration_id === targetRegistrationId) ?? null;
 
+  const failed = failure(t("invite.failed"));
   const inviteMutation = useMutation({
     mutationFn: () => {
       if (!canEditRoster || !inviteSlot || !selectableSlots.includes(inviteSlot)) {
@@ -148,9 +150,9 @@ export function useMyTeamInvite({
       if (!invite.token) setInviteOpen(false);
       await invalidate();
     },
-    meta: { suppressErrorToast: true },
+    meta: failed.meta,
     onError: (err) => {
-      failure(t("invite.failed"))(err);
+      failed.onError(err);
       if (registrationTeamErrorCode(err) === "invite_cap_reached") onInviteCapReached();
     },
   });

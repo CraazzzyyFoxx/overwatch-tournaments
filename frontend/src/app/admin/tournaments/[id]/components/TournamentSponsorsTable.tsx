@@ -86,7 +86,7 @@ export function TournamentSponsorsTable({
     variables: logoChange,
     isPending: logoPending
   } = useMutation({
-    meta: { errorTitle: t("logoError") },
+    meta: { errorTitle: t("logoError"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ id, file }: { id: number; file: File | null }) =>
       file ? adminService.uploadSponsorLogo(id, file) : adminService.deleteSponsorLogo(id),
     onSuccess: refresh

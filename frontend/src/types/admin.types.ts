@@ -1675,9 +1675,9 @@ interface LogUploadItem {
 export interface LogUploadError {
   filename: string | null;
   error: string;
-  /** A named refusal: its code and the values its sentence needs. */
-  code?: string | null;
-  values?: Record<string, unknown> | null;
+  /** What the same failure would answer as a request of its own. */
+  status: number;
+  fields?: Record<string, unknown>[] | null;
 }
 
 export interface LogUploadResponse {

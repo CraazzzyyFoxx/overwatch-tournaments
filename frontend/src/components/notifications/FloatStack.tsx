@@ -290,7 +290,11 @@ function useActiveAnnouncement(initial: NotificationItem[] | undefined, authUser
       void queryClient.invalidateQueries({ queryKey: notificationQueryKeys.list() });
       void queryClient.invalidateQueries({ queryKey: notificationQueryKeys.activeAnnouncements() });
     },
-    meta: { errorTitle: t("announcement.dismissFailed"), retrySafe: true }
+    meta: {
+      errorTitle: t("announcement.dismissFailed"),
+      errorRow: (ids: number[]) => ids.join(),
+      retrySafe: true
+    }
   });
 
   // Newest wins, and the order is established here rather than trusted from the

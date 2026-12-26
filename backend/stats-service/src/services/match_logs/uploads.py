@@ -19,6 +19,7 @@ from shared.repository import CustomGameRepository, CustomGameRoundRepository
 from shared.repository.identity import UserRepository
 from shared.repository.stats import IngestJobRepository
 from shared.repository.tournament import TournamentRepository
+from shared.rpc.common import http_error
 from shared.rpc.identity import ensure_workspace_permission
 from shared.schemas.events import AchievementEvaluateEvent
 from shared.services.audit import record_admin_audit
@@ -321,14 +322,16 @@ class UploadService:
                 )
             except HTTPException as exc:
                 await session.rollback()
-                failure = schemas.LogUploadError(filename=filename, error=str(exc.detail))
-                if isinstance(exc.detail, Refusal):
-                    failure.code, failure.values = exc.detail.code, exc.detail.values
-                errors.append(failure)
+                message, details = http_error(exc)
+                errors.append(
+                    schemas.LogUploadError(
+                        filename=filename, error=message, status=exc.status_code, fields=details.get("fields")
+                    )
+                )
             except Exception as exc:  # noqa: BLE001 - collected per file
                 await session.rollback()
                 logger.exception("Failed to upload and queue admin log {}", filename)
-                errors.append(schemas.LogUploadError(filename=filename, error=str(exc)))
+                errors.append(schemas.LogUploadError(filename=filename, error=str(exc), status=500))
 
         return schemas.LogUploadResponse(uploaded=uploaded, errors=errors)
 

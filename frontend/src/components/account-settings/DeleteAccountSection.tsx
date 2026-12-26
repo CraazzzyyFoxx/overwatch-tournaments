@@ -48,7 +48,7 @@ export default function DeleteAccountSection() {
   // sign-in are answered inside the dialog; any other refusal closes it and
   // goes to the toast.
   const deleteAccount = useMutation({
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("failed") },
     mutationFn: () => meService.deleteAccount(hasPassword ? password : undefined),
     onSuccess: () => {
       clearAuth();

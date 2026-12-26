@@ -19,6 +19,7 @@ import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
 import * as browserDirectory from "@/lib/logs/browser-directory";
 import { canonicalDisplay } from "@/lib/player";
+import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { Toaster } from "@craazzzyyfoxx/admin-kit/ui/toaster";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
@@ -3131,10 +3132,9 @@ describe("side selection", () => {
       await settle();
 
       expect(correctGameResult).toHaveBeenCalledWith(4242, 901, expect.objectContaining({ reason: "wrong winner" }));
-      expect(notify.error).toHaveBeenCalledExactlyOnceWith(ROOM.admin.correctFailed, {
-        description: ROOM.admin.dependentRoundStarted
+      expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(new WordedError(ROOM.admin.dependentRoundStarted), {
+        title: ROOM.admin.correctFailed
       });
-      expect(notify.apiError).not.toHaveBeenCalled();
     });
 
     it("reads a side pick back in the room history by the side's name", async () => {

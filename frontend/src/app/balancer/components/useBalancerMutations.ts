@@ -235,7 +235,7 @@ export function useBalancerMutations({
     },
     // The roles may be saved and only the move into the pool refused.
     onError: () => void invalidateRegistrations(),
-    meta: { errorTitle: t("failed.player") }
+    meta: { errorTitle: t("failed.player"), errorRow: ({ playerId }: { playerId: number }) => playerId }
   });
 
   const setPlayerPoolMembershipMutation = useMutation({
@@ -261,7 +261,8 @@ export function useBalancerMutations({
       }
     },
     meta: {
-      errorTitle: ({ isInPool }: { isInPool: boolean }) => t(isInPool ? "failed.include" : "failed.exclude")
+      errorTitle: ({ isInPool }: { isInPool: boolean }) => t(isInPool ? "failed.include" : "failed.exclude"),
+      errorRow: ({ playerId }: { playerId: number }) => playerId
     }
   });
 
@@ -272,7 +273,7 @@ export function useBalancerMutations({
       patchRegistrationInCache(registration);
       notify.success(t("toasts.statusUpdated"));
     },
-    meta: { errorTitle: t("failed.status") }
+    meta: { errorTitle: t("failed.status"), errorRow: ({ playerId }: { playerId: number }) => playerId }
   });
 
   const bulkPoolMembershipMutation = useMutation({

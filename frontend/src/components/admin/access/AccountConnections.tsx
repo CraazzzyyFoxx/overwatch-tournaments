@@ -40,7 +40,7 @@ export function AccountLinkedPlayer({
   const linkedPlayer = getSingleLinkedPlayer(account.linked_players);
 
   const link = useMutation({
-    meta: { errorTitle: t("linkError") },
+    meta: { errorTitle: t("linkError"), errorRow: (playerId: number) => playerId },
     mutationFn: (playerId: number) =>
       rbacService.assignLinkedPlayer(account.id, { player_id: playerId }),
     onSuccess: async () => {
@@ -51,7 +51,7 @@ export function AccountLinkedPlayer({
   });
 
   const unlink = useMutation({
-    meta: { errorTitle: t("unlinkError"), retrySafe: true },
+    meta: { errorTitle: t("unlinkError"), errorRow: (playerId: number) => playerId },
     mutationFn: (playerId: number) => rbacService.removeLinkedPlayer(account.id, playerId),
     onSuccess: async () => {
       await invalidateAccount(queryClient);

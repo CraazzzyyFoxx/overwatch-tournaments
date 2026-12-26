@@ -277,7 +277,7 @@ export default function BalancerPickupListPage() {
       void queryClient.invalidateQueries({ queryKey: customGameKeys.all(closed.workspace_id) });
       notify.success(t("toast.mixClosed"));
     },
-    meta: { errorTitle: t("failed.close") }
+    meta: { errorTitle: t("failed.close"), errorRow: (game: CustomGameListItem) => game.id }
   });
 
   if (!all && workspaceId == null && hostWorkspaceId == null) {

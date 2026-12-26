@@ -24,6 +24,7 @@ import {
   SelectValue,
 } from "@craazzzyyfoxx/admin-kit/ui/select";
 import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import pickBanService from "@/services/pickBan.service";
 import type { PickBanGame } from "@/types/tournament.types";
@@ -134,7 +135,7 @@ export function MapReportDialog({
       onOpenChange(false);
     },
     // `onError` words it.
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("failed") },
     onError: (error) => {
       // A server code the captain can act on gets its own sentence; anything
       // else falls back to the generic failure with the server's own text.
@@ -142,11 +143,7 @@ export function MapReportDialog({
         error instanceof ApiError
           ? error.details.map((detail) => detail.code).find(isClaimErrorCode)
           : undefined;
-      if (code != null) {
-        notify.error(t("failed"), { description: t(`errors.${code}`) });
-        return;
-      }
-      notify.apiError(error, { title: t("failed") });
+      notify.apiError(code == null ? error : new WordedError(t(`errors.${code}`)), { title: t("failed") });
     },
     onSettled: () => {
       for (const key of invalidateKeys) void queryClient.invalidateQueries({ queryKey: key });

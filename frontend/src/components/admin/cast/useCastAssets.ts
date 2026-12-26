@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 
 import { ApiError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
+import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type { CastAsset, CastAssetKind } from "@/types/cast.types";
@@ -94,15 +95,14 @@ export function useStyleAssets(workspaceId: number, own: CastAsset[]): CastAsset
 export function useUploadAsset(workspaceId: number) {
   const t = useTranslations("cast.styles.files");
   const queryClient = useQueryClient();
-  const refuseKind = (kind: CastAssetKind | undefined) =>
-    notify.error(t(`wrongKind.${kind ?? "any"}`));
+  const refuse = (reason: string) => notify.apiError(new WordedError(reason), { title: t("uploadFailed") });
   return useMutation({
     mutationFn: async ({ file, kind }: AssetUpload) => {
       if (!(kind ? [kind] : KINDS).some((wanted) => isOfKind(file, wanted))) throw new WrongKind();
       if (file.size > MAX_BYTES) throw new FileTooBig();
       return castService.uploadAsset(workspaceId, file);
     },
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("uploadFailed") },
     onSuccess: async (asset, { kind, onUploaded }) => {
       const list = { queryKey: castQueryKeys.assets(workspaceId), exact: true };
       // A list asked for before the upload does not have the file and must not land after it.
@@ -116,13 +116,13 @@ export function useUploadAsset(workspaceId: number) {
       );
       void queryClient.invalidateQueries(list);
       // The server goes by what is in the file, not by its name.
-      if (kind && asset.kind !== kind) refuseKind(kind);
+      if (kind && asset.kind !== kind) refuse(t(`wrongKind.${kind}`));
       else onUploaded?.(asset);
     },
     onError: (error, { file, kind }) => {
-      if (error instanceof WrongKind) refuseKind(kind);
-      else if (error instanceof FileTooBig) notify.error(t("tooBig", { name: file.name }));
-      else if (hasErrorCode(error, "cast_storage_full")) notify.error(t("storageFull"));
+      if (error instanceof WrongKind) refuse(t(`wrongKind.${kind ?? "any"}`));
+      else if (error instanceof FileTooBig) refuse(t("tooBig", { name: file.name }));
+      else if (hasErrorCode(error, "cast_storage_full")) refuse(t("storageFull"));
       else notify.apiError(error, { title: t("uploadFailed") });
     }
   });

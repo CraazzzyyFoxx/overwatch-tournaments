@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
 import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import type { PickBanGame } from "@/types/tournament.types";
 
@@ -100,16 +101,14 @@ describe("a refused map report", () => {
     await submitRefusedWith("side_pick_required");
 
     expect(reportGame).toHaveBeenCalledWith(4242, 901, expect.objectContaining({ basis_version: 1 }));
-    expect(notify.error).toHaveBeenCalledWith(REPORT.failed, {
-      description: REPORT.errors.side_pick_required
+    expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(new WordedError(REPORT.errors.side_pick_required), {
+      title: REPORT.failed
     });
-    expect(notify.apiError).not.toHaveBeenCalled();
   });
 
   it("leaves a side refusal it has no sentence for to the server's own message", async () => {
     await submitRefusedWith("side_locked");
 
     expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(expect.any(ApiError), { title: REPORT.failed });
-    expect(notify.error).not.toHaveBeenCalled();
   });
 });

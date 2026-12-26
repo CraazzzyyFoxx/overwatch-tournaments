@@ -51,7 +51,7 @@ export function CastStylesSection({ workspaceId }: Readonly<{ workspaceId: numbe
       target.kind === "style"
         ? castService.deleteStyle(workspaceId, target.style.id)
         : castService.deleteAsset(workspaceId, target.asset.id),
-    meta: { suppressErrorToast: true },
+    meta: { suppressErrorToast: true, errorTitle: t("deleteFailed") },
     onSuccess: async (_, target) => {
       if (target.kind === "style") {
         dropDraft(workspaceId, target.style.id);

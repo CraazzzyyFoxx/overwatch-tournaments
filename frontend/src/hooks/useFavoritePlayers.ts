@@ -69,12 +69,12 @@ export function useFavoritePlayers() {
       void offerDiscordMessages(id);
       return queryClient.invalidateQueries({ queryKey: FAVORITE_PLAYERS_QUERY_KEY });
     },
-    meta: { errorTitle: tFavorite("addFailed") },
+    meta: { errorTitle: tFavorite("addFailed"), errorRow: (id: number) => id },
   });
   const remove = useMutation({
     mutationFn: (id: number) => meService.removeFavoritePlayer(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: FAVORITE_PLAYERS_QUERY_KEY }),
-    meta: { errorTitle: tFavorite("removeFailed"), retrySafe: true },
+    meta: { errorTitle: tFavorite("removeFailed"), errorRow: (id: number) => id, retrySafe: true },
   });
 
   return {
