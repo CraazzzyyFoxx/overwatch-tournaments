@@ -18,14 +18,14 @@ mkdir -p "$MIRROR_DIR"
 
 # `copy`, never `sync`: what is deleted at Timeweb has to stay here. One transfer at a time: every connection starts
 # another server on production.
-pull() {
+pull() { # <bucket path> <directory here> [rclone options]
 	docker run --rm --user "$(id -u):$(id -g)" -v "$SSH_DIR:/ssh:ro" -v "$MIRROR_DIR:/mirror" \
 		dockerhub.timeweb.cloud/rclone/rclone:latest copy ":sftp:$1" "/mirror/$2" \
 		--sftp-host "$SOURCE_HOST" --sftp-user root --sftp-key-file /ssh/id_ed25519 \
 		--sftp-known-hosts-file /ssh/known_hosts --sftp-shell-type none --sftp-connections 3 \
-		--transfers 1 --checkers 1 --bwlimit 20M --stats-one-line
+		--transfers 1 --checkers 1 --bwlimit 20M --stats-one-line "${@:3}"
 }
-pull "$BUCKET/pg" pg
+pull "$BUCKET/pg" pg --max-age 90d
 pull "$MEDIA_BUCKET" media
 find "$MIRROR_DIR/pg" -type f -mtime +90 -delete
 
