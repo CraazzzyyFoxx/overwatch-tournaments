@@ -730,6 +730,65 @@
       "register": "Зарегистрироваться",
       "registerFor": "Регистрация: {node}"
     },
+    "nextStep": {
+      "label": "Ваш следующий шаг",
+      "openEntry": "Открыть заявку",
+      "review": {
+        "title": "Заявка на проверке",
+        "note": "Ответ придёт в уведомления."
+      },
+      "incomplete": {
+        "title": "Заявка неполная",
+        "note": "Организатору не хватает данных."
+      },
+      "approved": {
+        "title": "Заявка одобрена",
+        "checkInAt": "Чек-ин начнётся {time}.",
+        "checkInLater": "Чек-ин начнётся позже."
+      },
+      "waitStart": "Ждём начала турнира.",
+      "checkIn": {
+        "title": "Подтвердите участие",
+        "titleUntil": "Подтвердите участие до {time}",
+        "note": "Команды соберут из тех, кто прошёл чек-ин.",
+        "action": "Пройти чек-ин",
+        "cantCome": "Не смогу прийти"
+      },
+      "cantCome": {
+        "title": "Не сможете прийти?",
+        "description": "Заявка будет отозвана, место освободится. Вернуть её сможет только организатор.",
+        "confirm": "Отозвать заявку"
+      },
+      "checkInMissed": {
+        "title": "Чек-ин закрыт",
+        "note": "Вы его не прошли. Если готовы играть, напишите организатору."
+      },
+      "waitingTeams": {
+        "title": "Вы в игре",
+        "note": "Ждём, пока соберут команды."
+      },
+      "noTeam": {
+        "title": "Команды собраны, вы в запасе",
+        "note": "Вас могут позвать на замену."
+      },
+      "team": {
+        "title": "Вы в команде {team}",
+        "note": "Ждём первый матч.",
+        "action": "Моя команда"
+      },
+      "match": {
+        "title": "{team} против {opponent}",
+        "live": "Идёт",
+        "room": "Открыть комнату"
+      },
+      "waitingOpponent": "Ждём соперника",
+      "waitingRound": {
+        "won": "Победа {score} над {opponent}",
+        "lost": "Поражение {score} от {opponent}",
+        "drawn": "Ничья {score} с {opponent}",
+        "note": "Ждём следующий раунд."
+      }
+    },
     "myCard": {
       "title": "Ваша заявка",
       "queuePosition": "{position} / {total}",
@@ -3410,6 +3469,7 @@
       "played": "сыграно {played} из {total, plural, one {# матча} few {# матчей} many {# матчей} other {# матча}}"
     },
     "watchStream": "Смотреть трансляцию",
+    "watchLive": "Смотреть, {count} в эфире",
     "overview": {
       "loading": "Загружаем обзор турнира",
       "registration": {
@@ -3514,10 +3574,9 @@
         "matchesPlayed": "Сыграно матчей",
         "mapsPlayed": "Сыграно карт",
         "nextMatch": "Следующий матч",
-        "noNext": "Матча пока нет",
+        "noNext": "Следующего матча нет",
         "onAir": "идёт",
         "vs": "против",
-        "waiting": "Ждём пары следующего раунда.",
         "groupPlace": "Место в группе",
         "noneYet": "Команда ещё не сыграла."
       },
@@ -3673,7 +3732,9 @@
       "stagesLabel": "Пул карт по этапам",
       "rounds": {
         "title": "По раундам",
-        "wholeStage": "Весь этап"
+        "wholeStage": "Весь этап",
+        "restOfStage": "Остальные раунды этапа",
+        "rest": "Остальные раунды"
       },
       "col": {
         "map": "Карта",
@@ -3784,7 +3845,12 @@
         "emptyDescription": "В этом турнире баны героев не проводились на сайте."
       }
     },
+    "matchCard": {
+      "liveStreams": "Идёт, {count} в эфире",
+      "playing": "{map}, играют"
+    },
     "matchRow": {
+      "playing": "Идёт, карта {n}: {map}",
       "openInBracket": "Открыть в сетке",
       "map": "Карта {n}",
       "mapStats": "Статистика карты",
@@ -3811,6 +3877,7 @@
       "rosterColumn": "Состав",
       "sr": "SR",
       "record": "В–П",
+      "recordWithDraws": "В–Н–П",
       "byGroup": "По группе",
       "searchLabel": "Поиск команды или игрока",
       "searchPlaceholder": "Команда или игрок…",
@@ -4683,6 +4750,7 @@
     "colMapDiff": "Δ карт",
     "swissQualified": "Прошёл",
     "swissEliminated": "Выбыл",
+    "byeRounds": "{count, plural, =1 {пропуск раунда {rounds}} other {пропуск раундов {rounds}}}",
     "priority": "Приоритет {n}",
     "buchholzMedianFull": "медианный / полный",
     "progressiveScore": "Прогресс",
@@ -4708,6 +4776,7 @@
     "grandFinal": "Гранд-финал",
     "thirdPlace": "За 3-е место",
     "grandFinalReset": "Гранд-финал, рематч",
+    "bye": "{team} пропускает раунд",
     "spoken": {
       "upperRound": "Верхняя сетка, раунд {n}",
       "upperSemifinal": "Полуфинал верхней сетки",
@@ -4948,6 +5017,7 @@
       "verdictWin": "Победа в серии: {team}",
       "verdictDraw": "Серия сыграна вничью",
       "verdictPending": "Серия не завершена",
+      "verdictLive": "Идёт карта {n}: {map}",
       "placementShort": "Место",
       "pipsAria": "Результаты карт: {summary}",
       "pipUnplayed": "не сыграна",
@@ -6866,6 +6936,7 @@
       "colCloseness": "Напряж.",
       "colLogs": "Логи",
       "noMatches": "Нет матчей по текущему фильтру",
+      "against": "против {opponent}",
       "searchOpponentLabel": "Поиск соперника"
     },
     "tournaments": {
@@ -7463,6 +7534,7 @@
       "mine": "Мои матчи",
       "nextMatch": "Ближайший матч",
       "noNext": "Назначенных матчей нет",
+      "noOther": "Других назначенных матчей нет",
       "allMine": "Все мои матчи",
       "tbd": "Соперник не определён",
       "tournamentsCount": "{count, plural, one {# турнир} few {# турнира} other {# турниров}}",
