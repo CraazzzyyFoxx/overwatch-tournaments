@@ -613,7 +613,7 @@ faststream run serve:app
 In compose the dev container adds `--reload --reload-dir /app/tournament-service --reload-dir
 /app/shared` with forced polling (`WATCHFILES_FORCE_POLLING=true`), and bind-mounts both the service
 and `backend/shared`. Both environments' healthcheck probes `http://localhost:9103/health`, so
-`make prod-up` (`up --wait`) waits for the consumers, and `stop_grace_period: 30s` covers the broker's 20 s
+a release waits for the consumers before it stops the old copies, and `stop_grace_period: 30s` covers the broker's 20 s
 drain. No profile: the service starts with the default stack. Resource ceilings are 0.5 CPU /
 512 MB in dev and 1.0 CPU / 768 MB per replica in production, 2 replicas at `PROD_SIZE=small|medium`
 and 4 at `large` (`Makefile`).

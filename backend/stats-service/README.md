@@ -186,8 +186,8 @@ generation (bumped by app-service profile/identity edits) and, for the compare r
 generations when a workspace is hidden, shown or deleted. Achievement rarity (`RARITY_GENERATIONS`) depends on rosters,
 any user's edit and `ACHIEVEMENTS`: whoever changes an award, an override or a rule must bump it after the commit
 (`invalidate_after_commit`). Nothing is invalidated by pattern; the TTLs (`USERS_CACHE_TTL`,
-`USER_PROFILE_CACHE_TTL`, `RECORDS_CACHE_TTL`) are the safety net. The RPC process FLUSHDBs `/4` at startup, so a redeploy never serves entries written by the previous
-image's serializers (app-svc's startup flushes the same database).
+`USER_PROFILE_CACHE_TTL`, `RECORDS_CACHE_TTL`) are the safety net. The RPC process FLUSHDBs `/4` at startup and after shutdown, so a redeploy never serves entries written by the previous
+image's serializers (app-svc flushes the same database).
 
 **Invalidation consumer (worker).** `cache_invalidation_stats_service` (`CACHE_INVALIDATION_STATS_QUEUE`), bound to
 the `cache.invalidation` exchange (`cache.invalidated.#`), on its own channel (prefetch 4). A service whose write
