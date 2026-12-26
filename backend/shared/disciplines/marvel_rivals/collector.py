@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import math
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any, Literal
@@ -21,7 +20,7 @@ from shared.clients.circuit_breaker import CircuitBreakerOpen
 from shared.core import enums
 from shared.core.social import PROVIDERS, SocialProvider
 from shared.disciplines.marvel_rivals import ladder, quota, season
-from shared.disciplines.marvel_rivals.client import api_key, marvel_rivals_client, settings
+from shared.disciplines.marvel_rivals.client import marvel_rivals_client, settings
 from shared.disciplines.marvel_rivals.quota import COOLDOWN_KEY
 from shared.disciplines.marvel_rivals.ranks import DISCIPLINE
 from shared.disciplines.rank_collection import (
@@ -72,14 +71,13 @@ __all__ = (
     "enqueue_fetch",
     "ensure_state",
     "handle_player_refresh",
-    "is_private",
     "mark_failure",
     "mark_invalid",
     "mark_not_found",
     "mark_ok",
     "process_fetch",
-    "profile_seasons",
     "rank_client",
+    "read_profile",
     "run_collection_tick",
     "run_fetch_log_purge",
     "shutdown_scheduler",
@@ -129,7 +127,6 @@ class MarvelRivalsRankCollectionConfig(RankCollectionConfig):
         le=6000,
     )
     scope: RankCollectionScope = "registrations_only"
-    season_key: str | None = Field(default=None, pattern=r"^[0-9]{1,12}$")
 
 
 async def collection_config(session: AsyncSession) -> MarvelRivalsRankCollectionConfig:
@@ -145,7 +142,6 @@ async def collection_config(session: AsyncSession) -> MarvelRivalsRankCollection
 
 _session_factory: Any | None = None
 _broker: Any | None = None
-_warned_missing_api_key = False
 
 
 def configure(*, session_factory: Any, redis: Any, broker: Any | None = None) -> None:
@@ -183,38 +179,39 @@ class AccountRank:
 UNRANKED = AccountRank(None, None, None, None, None, None, False)
 
 
-def profile_seasons(profile: Mapping[str, Any]) -> Mapping[str, Any]:
-    node = profile
-    for key in ("player", "info", "rank_game_season"):
-        child = node.get(key)
-        if not isinstance(child, Mapping):
-            return {}
-        node = child
-    return node
+def read_profile(profile: Any, current_season: int) -> tuple[AccountRank, bool]:
+    """The rank a profile shows and whether the player hides it (a hidden profile shows none).
+
+    The API is undocumented and may change unannounced, so a shape it has not had before is an error: it must neither
+    end a rank collected earlier nor pass for a player's consent to show one. The fetch log keeps that error, so it
+    names the field and never its value.
+    """
+    try:
+        overview = profile["visibility"]["overview"]
+        if overview is False:
+            return UNRANKED, True
+        if overview is not True:
+            raise quota.MarvelRivalsError("unreadable profile: visibility.overview is not a boolean")
+        return account_rank(season.select_entry(profile["player"]["info"]["rank_game_season"], current_season)), False
+    except ValidationError as exc:
+        reason = ", ".join(f"{'.'.join(map(str, error['loc']))} {error['type']}" for error in exc.errors())
+    except KeyError as exc:
+        reason = f"KeyError {exc}"
+    except (AttributeError, TypeError, ValueError) as exc:
+        reason = type(exc).__name__
+    raise quota.MarvelRivalsError(f"unreadable profile: {reason}")
 
 
-def is_private(profile: Mapping[str, Any]) -> bool:
-    return profile.get("isPrivate") is True
-
-
-def account_rank(selected: tuple[int, Mapping[str, Any]] | None) -> AccountRank:
-    if selected is None:
+def account_rank(entry: season.SeasonEntry | None) -> AccountRank:
+    if entry is None or (tier := ladder.tier_of_level(entry.level)) is None:
         return UNRANKED
-    key, entry = selected
-    level, score = entry.get("level"), entry.get("rank_score")
-    if type(level) is not int or type(score) not in (int, float) or not math.isfinite(score):
-        return UNRANKED
-    tier = ladder.tier_of_level(level)
-    if tier is None:
-        return UNRANKED
-    wins = entry.get("win_count")
     return AccountRank(
         tier.native_division,
         tier.native_tier,
-        int(score),
-        wins if type(wins) is int else None,
-        key,
-        ladder.rank_value(level, score),
+        int(entry.rank_score),
+        entry.win_count if type(entry.win_count) is int else None,
+        entry.rank_game_id,
+        ladder.rank_value(entry.level, entry.rank_score),
         True,
     )
 
@@ -342,15 +339,16 @@ async def _fetch_and_record(
     if invalid:
         status, error = enums.RankCollectionStatus.error.value, INVALID_UID_ERROR
     else:
-        window = None if config.season_key else await season.current_season(http, redis=redis, limit=limit)
-        if not config.season_key and (window is None or await quota.cooling_down(redis)):
+        current_season = await season.current_season(http, redis=redis, limit=limit)
+        if current_season is None or await quota.cooling_down(redis):
             # An unknown season is not evidence that the player lost their rank.
             deferred = config.backoff_base_seconds
         else:
             try:
-                profile = await quota.get_json(http, f"/api/v1/player/{uid}", redis=redis, limit=limit)
-                if not isinstance(profile, Mapping):
-                    raise quota.MarvelRivalsError("unreadable profile")
+                profile = await quota.get_json(http, f"/player/{uid}", redis=redis, limit=limit)
+                observed, private = read_profile(profile, current_season)
+                if private:
+                    status, error = enums.RankCollectionStatus.not_found.value, PRIVATE_PROFILE_ERROR
             except quota.OverBudget as exc:
                 deferred = exc.retry_after
             except quota.NotFound:
@@ -359,15 +357,6 @@ async def _fetch_and_record(
                 status, error = enums.RankCollectionStatus.rate_limited.value, str(exc)
             except (quota.MarvelRivalsError, CircuitBreakerOpen, httpx.HTTPError) as exc:
                 status, error = enums.RankCollectionStatus.error.value, str(exc)
-            else:
-                if is_private(profile):
-                    status, error = enums.RankCollectionStatus.not_found.value, PRIVATE_PROFILE_ERROR
-                else:
-                    observed = account_rank(
-                        season.select_entry(profile_seasons(profile), season_key=config.season_key, window=window)
-                    )
-                    if not await quota.cooling_down(redis):
-                        await quota.request_update(http, uid, redis=redis, limit=limit)
 
     now = _now()
     async with sessions() as session:
@@ -402,9 +391,10 @@ async def _fetch_and_record(
                     ],
                 )
                 written = 1
-            mark_ok(state, now=now, config=config)
-        elif invalid:
+        if invalid:
             mark_invalid(state, now=now, config=config)
+        elif status == enums.RankCollectionStatus.ok.value:
+            mark_ok(state, now=now, config=config)
         elif status == enums.RankCollectionStatus.not_found.value:
             mark_not_found(state, now=now, config=config)
         else:
@@ -419,6 +409,10 @@ async def _fetch_and_record(
             written=written,
         )
         await session.commit()
+    # Only now, so that no failure here loses the poll. A hidden profile too: nothing else would show that the player
+    # has opened it again.
+    if observed is not None and not await quota.cooling_down(redis):
+        await quota.request_update(http, uid, redis=redis, limit=limit)
 
 
 async def process_fetch(
@@ -512,12 +506,6 @@ async def run_collection_tick(
     *, redis: Any | None = None, broker: Any | None = None, session_factory: Any | None = None
 ) -> int:
     """One scheduling pass (Redis leader lock across replicas): seed, pace, claim, enqueue. Returns the enqueued count."""
-    global _warned_missing_api_key
-    if not api_key():
-        if not _warned_missing_api_key:
-            logger.warning("Marvel Rivals rank collection skipped: no API key configured")
-            _warned_missing_api_key = True
-        return 0
     redis_client = redis or quota.redis_client()
     sessions = session_factory or _sessions()
     try:

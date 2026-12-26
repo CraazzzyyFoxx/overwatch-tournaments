@@ -157,7 +157,6 @@ SPEC = DisciplineSpec(
     #: Sides swap within a map, as in Overwatch.
     sides=(),
     kinds={"character": "Hero", "map": "Map", "mode": "Mode"},
-    #: marvelrivalsapi hero ``role``, lower-cased.
     character_classes=("vanguard", "duelist", "strategist"),
     #: A hero is unique within a team; both teams may field the same hero.
     character_uniqueness="team",
