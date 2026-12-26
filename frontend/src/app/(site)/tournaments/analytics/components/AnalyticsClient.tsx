@@ -221,6 +221,7 @@ const AnalyticsPage = ({ scope }: Readonly<{ scope: StatsScope }>) => {
             // server-side; gating the board's fetches keeps the public baseline from firing a 403.
             canReadV2: canAccessPermission("analytics.read", owner.workspace_id),
             canUpdate: hasPermission("analytics.update"),
+            canSeeFlags: canAccessPermission("analytics.update", owner.workspace_id),
             ended: getTournamentStatusMeta(displayStatus(owner)).isEnded,
             hero
           }}

@@ -185,6 +185,8 @@ export type SlotProps = {
     canReadV2: boolean;
     /** The viewer may recalculate / edit analytics. */
     canUpdate: boolean;
+    /** The viewer may update analytics in the owner workspace: the server sends the players' flags to nobody else. */
+    canSeeFlags: boolean;
     /** The tournament has ended: its places 1–3 are medals (DESIGN.md §2). */
     ended: boolean;
     hero: (parts: AnalyticsHeroParts) => ReactNode;

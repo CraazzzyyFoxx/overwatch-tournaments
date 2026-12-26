@@ -104,8 +104,9 @@ export function SiteShell({
           className={cn(
             measure,
             "flex flex-1 flex-col gap-4 pt-5 outline-hidden md:gap-6",
-            // No footer here to keep the room's own bar off its last row.
-            room ? "pb-[var(--overlay-bar-h,0px)] pt-2" : "md:pt-6"
+            // No footer in a room to keep its own bar off its last row. Elsewhere the page is a screen tall from the
+            // first paint: a footer in sight would be pushed out by the content that is still loading.
+            room ? "pb-[var(--overlay-bar-h,0px)] pt-2" : "min-h-svh md:pt-6"
           )}
         >
           {children}

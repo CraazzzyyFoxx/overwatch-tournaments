@@ -65,6 +65,8 @@ interface AnalyticsStandingsProps {
   headerEnd?: ReactNode;
   /** The viewer may read the v2 model: the Impact and vs-similar columns exist only then. */
   canReadV2: boolean;
+  /** The viewer is sent the players' flags: their column exists only then. */
+  canSeeFlags: boolean;
   /** The tournament is over: places 1–3 are medals. */
   ended: boolean;
 }
@@ -160,6 +162,7 @@ function TeamRows({
   performanceByPlayer,
   ontology,
   canReadV2,
+  canSeeFlags,
   canEdit,
   ended,
   showGroup,
@@ -172,6 +175,7 @@ function TeamRows({
   performanceByPlayer: Map<number, PerformanceV2>;
   ontology: RoleOntology;
   canReadV2: boolean;
+  canSeeFlags: boolean;
   canEdit: boolean;
   ended: boolean;
   showGroup: boolean;
@@ -294,9 +298,11 @@ function TeamRows({
             </IconTooltip>
           ) : null}
         </TableCell>
-        <TableCell className={CELL_CLASS}>
-          <AnomalyKinds anomalies={team.anomalies} />
-        </TableCell>
+        {canSeeFlags ? (
+          <TableCell className={CELL_CLASS}>
+            <AnomalyKinds anomalies={team.anomalies} />
+          </TableCell>
+        ) : null}
       </TableRow>
       {open
         ? players.map((player) => {
@@ -368,20 +374,22 @@ function TeamRows({
                     ) : null}
                   </span>
                 </TableCell>
-                <TableCell className={CELL_CLASS}>
-                  {player.anomalies.length > 0 ? (
-                    <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                      {player.anomalies.map((anomaly, index) => (
-                        <AnomalyFlag
-                          key={`${player.id}-${anomaly.kind}-${index}`}
-                          kind={anomaly.kind}
-                          reasons={anomaly.reasons}
-                          label="short"
-                        />
-                      ))}
-                    </span>
-                  ) : null}
-                </TableCell>
+                {canSeeFlags ? (
+                  <TableCell className={CELL_CLASS}>
+                    {player.anomalies.length > 0 ? (
+                      <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        {player.anomalies.map((anomaly, index) => (
+                          <AnomalyFlag
+                            key={`${player.id}-${anomaly.kind}-${index}`}
+                            kind={anomaly.kind}
+                            reasons={anomaly.reasons}
+                            label="short"
+                          />
+                        ))}
+                      </span>
+                    ) : null}
+                  </TableCell>
+                ) : null}
               </TableRow>
             );
           })
@@ -424,6 +432,7 @@ const AnalyticsStandings = ({
   ontology,
   headerEnd,
   canReadV2,
+  canSeeFlags,
   ended
 }: AnalyticsStandingsProps) => {
   const t = useTranslations();
@@ -494,9 +503,7 @@ const AnalyticsStandings = ({
                 <Head term="shift" numeric>
                   {t("analytics.standings.colManual")}
                 </Head>
-                <Head term="watch">
-                  {t("analytics.standings.colFlags")}
-                </Head>
+                {canSeeFlags ? <Head term="watch">{t("analytics.standings.colFlags")}</Head> : null}
               </TableRow>
             </TableHeader>
             {visibleTeams.map((team) => (
@@ -509,6 +516,7 @@ const AnalyticsStandings = ({
                 performanceByPlayer={performanceByPlayer}
                 ontology={ontology}
                 canReadV2={canReadV2}
+                canSeeFlags={canSeeFlags}
                 canEdit={canEdit}
                 ended={ended}
                 showGroup={showGroup}

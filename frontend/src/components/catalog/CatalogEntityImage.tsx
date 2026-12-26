@@ -43,7 +43,7 @@ interface CatalogEntityImageProps {
  * the entity only: it never derives a player's assigned role (or its colour) from a character's `class`.
  *
  * Through the image optimizer (`Image`): the portraits are 256px originals shown at 26–40px, and one screen can carry
- * dozens of them. Not Radix `AvatarImage`, which preloads regardless of `loading`.
+ * dozens of them.
  */
 export default function CatalogEntityImage({
   entity,

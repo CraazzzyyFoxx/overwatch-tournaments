@@ -82,9 +82,12 @@ export default function TournamentRegisterButton({
   // Who is asking is unknown until the profile resolves, and the server render
   // and hydration always see "idle" — with the form seeded server-side, a
   // signed-in viewer would otherwise be offered "Login to register" first, and
-  // a registered one "Registration closed" before their own status.
-  if (authStatus === "idle" || authStatus === "loading") return null;
-  if (isAuthenticated && myRegQuery.isLoading) return null;
+  // a registered one "Registration closed" before their own status. Until then
+  // a guest's control keeps its place, unseen, so the header does not grow.
+  const viewerKnown =
+    authStatus !== "idle" &&
+    authStatus !== "loading" &&
+    !(isAuthenticated && myRegQuery.isLoading);
 
   // The viewer's own registration, for as long as it is news: through check-in
   // and the forming of the teams, open window or not. Once the matches are on,
@@ -145,7 +148,8 @@ export default function TournamentRegisterButton({
       <div
         className={cn(
           "inline-flex items-center gap-2 rounded-md border border-[color:var(--aqt-border-2)] bg-[color:var(--aqt-overlay-2)] font-medium text-[color:var(--aqt-fg-dim)]",
-          small ? "h-8 px-3 text-caption" : "h-9 px-4 text-sm"
+          small ? "h-8 px-3 text-caption" : "h-9 px-4 text-sm",
+          !viewerKnown && "invisible"
         )}
       >
         <Clock className="size-4" aria-hidden />
@@ -154,9 +158,14 @@ export default function TournamentRegisterButton({
     );
   }
 
-  if (!isAuthenticated) {
+  if (!isAuthenticated || !viewerKnown) {
     return (
-      <Button type="button" size={small ? "sm" : "default"} onClick={handleAuthClick}>
+      <Button
+        type="button"
+        size={small ? "sm" : "default"}
+        onClick={handleAuthClick}
+        className={viewerKnown ? undefined : "invisible"}
+      >
         <LogIn aria-hidden />
         {t("registration.button.loginToRegister")}
       </Button>

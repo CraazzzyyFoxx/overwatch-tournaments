@@ -99,7 +99,7 @@ async function settle() {
   }
 }
 
-async function render(locale: "en" | "ru", release: Release | null = null) {
+async function render(locale: "en" | "ru", release: Release | null = null, newcomerRelease: string | null = null) {
   const container = document.createElement("div");
   document.body.appendChild(container);
   const root = createRoot(container);
@@ -109,7 +109,12 @@ async function render(locale: "en" | "ru", release: Release | null = null) {
     root.render(
       <NextIntlClientProvider locale={locale} messages={locale === "ru" ? ru : en} timeZone="UTC">
         <QueryClientProvider client={client}>
-          <FloatStack initialAnnouncements={announcements} tenantWorkspaceId={null} release={release} />
+          <FloatStack
+            initialAnnouncements={announcements}
+            tenantWorkspaceId={null}
+            release={release}
+            newcomerRelease={newcomerRelease}
+          />
         </QueryClientProvider>
       </NextIntlClientProvider>
     );
@@ -307,6 +312,20 @@ describe("FloatStack tray", () => {
       expect(document.cookie).not.toContain("owt-release-seen=2.0.0");
     }
   );
+
+  it("starts a first-time browser at the newest release, without a card", async () => {
+    const container = await render("en", null, "2.0.0");
+
+    expect(section(container, en.notifications.release.label)).toBeNull();
+    expect(document.cookie).toContain("owt-release-seen=2.0.0");
+  });
+
+  it("keeps what a returning browser has read when it gets a newcomer's cached page", async () => {
+    document.cookie = "owt-release-seen=1.9.0; path=/";
+    await render("en", null, "2.0.0");
+
+    expect(document.cookie).toContain("owt-release-seen=1.9.0");
+  });
 
   it("drops the release card on /changelog and counts the release as seen", async () => {
     pathname = "/changelog";

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import contextlib
 import importlib
+import logging
 from datetime import UTC, datetime
 from statistics import NormalDist
 from types import SimpleNamespace
@@ -8,10 +10,15 @@ from unittest import IsolatedAsyncioTestCase, TestCase
 from unittest.mock import AsyncMock, patch
 
 from shared.division_grid import DEFAULT_GRID, DivisionGrid, DivisionTier
+from shared.rbac.catalog import permission_names_for_workspace_role
+from shared.rpc.identity import rehydrate_user
 from shared.schemas.role import RoleRef
+from src.core import db
 from src.domain.forecast import predict_player_division
+from src.rpc import reads as rpc_reads
 
 analytics_flows = importlib.import_module("src.services.analytics.reads")
+flows_service = analytics_flows.flows_service
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -110,6 +117,33 @@ def _shift(
         sample_matches=9,
         log_coverage=0.5,
     )
+
+
+def _identity(workspace_id: int, role: str, **overrides: object) -> dict:
+    """An account holding one system role in one workspace, as the gateway injects it."""
+    permissions = [
+        dict(zip(("resource", "action"), name.split(".", 1), strict=True))
+        for name in permission_names_for_workspace_role(role)
+    ]
+    workspace = {"workspace_id": workspace_id, "rbac_roles": [role], "rbac_permissions": permissions}
+    return {"user_id": 1, "is_active": True, "workspaces": [workspace], **overrides}
+
+
+def _session(*, hidden: bool) -> SimpleNamespace:
+    """Knows tournament 7 of workspace 5; nobody is on its preview list, and it holds no scrim rooms."""
+    row = SimpleNamespace(id=7, workspace_id=5, is_hidden=hidden, workspace_is_hidden=False)
+    found = SimpleNamespace(one_or_none=lambda: row, scalars=lambda: SimpleNamespace(all=list))
+    return SimpleNamespace(execute=AsyncMock(return_value=found), scalar=AsyncMock(return_value=None))
+
+
+async def _rpc(subject: str, query: dict, identity: dict | None, *, hidden: bool = False) -> dict:
+    """Call a registered read handler the way the gateway does; the caller stubs what it reads."""
+    handlers: dict = {}
+    broker = SimpleNamespace(subscriber=lambda name: lambda fn: handlers.setdefault(name, fn))
+    data = {"query": query} if identity is None else {"query": query, "identity": identity}
+    with patch.object(db, "async_session_maker", lambda: contextlib.nullcontext(_session(hidden=hidden))):
+        rpc_reads.register(broker, logging.getLogger("test"))
+    return await handlers[f"rpc.analytics.{subject}"](data, msg=None)
 
 
 class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
@@ -220,7 +254,9 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
             ),
             patch.object(analytics_flows, "get_division_grid", AsyncMock(return_value=DEFAULT_GRID)),
         ):
-            result = await analytics_flows.flows_service.get_analytics(session, tournament_id=7, algorithm_id=11)
+            result = await analytics_flows.flows_service.get_analytics(
+                session, tournament_id=7, algorithm_id=11, viewer=rehydrate_user(_identity(5, "admin"))
+            )
 
         serialized_team = result.teams[0]
         serialized_player = serialized_team.players[0]
@@ -338,6 +374,121 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
             )
 
         get_analytics.assert_awaited_once_with(session, 7, algorithm, workspace_id=5)
+
+    async def _rpc_read(self, identity: dict | None, workspace_id: int) -> tuple[dict, AsyncMock]:
+        """One flagged player of a tournament of workspace 5, read through ``rpc.analytics.get_analytics``."""
+        flag = {"player_id": 42, "kind": "smurf", "score": 0.71, "reasons": ["top_impact"]}
+        anomalies = AsyncMock(return_value=[(501, [flag])])
+        service = analytics_flows.analytics_read_service
+        rows = [(_team(), _player(), _shift(), _analytics())]
+        with (
+            patch.object(service, "get_algorithm", AsyncMock(return_value=SimpleNamespace(id=11))),
+            patch.object(service, "get_analytics", AsyncMock(return_value=rows)),
+            patch.object(service, "get_predicted_places", AsyncMock(return_value={})),
+            patch.object(service, "get_match_quality_anomalies", anomalies),
+            patch.object(analytics_flows, "get_division_grid", AsyncMock(return_value=DEFAULT_GRID)),
+        ):
+            query = {"tournament_id": ["7"], "algorithm": ["11"], "workspace_id": [str(workspace_id)]}
+            envelope = await _rpc("get_analytics", query, identity)
+        self.assertTrue(envelope["ok"], envelope)
+        return envelope["data"], anomalies
+
+    async def test_flags_are_neither_read_nor_sent_to_those_who_do_not_run_the_tournament(self) -> None:
+        viewers = {
+            "anonymous": (None, 5),
+            "member": (_identity(5, "player"), 5),
+            "owner of another workspace naming it": (_identity(6, "owner"), 6),
+            "deactivated admin": (_identity(5, "admin", is_active=False), 5),
+        }
+        for name, (identity, workspace_id) in viewers.items():
+            with self.subTest(name):
+                data, anomalies = await self._rpc_read(identity, workspace_id)
+
+                anomalies.assert_not_awaited()
+                self.assertEqual([], data["teams"][0]["anomalies"])
+                self.assertEqual([], data["teams"][0]["players"][0]["anomalies"])
+                self.assertEqual(0, data["summary"]["anomaly_count"])
+
+    async def test_flags_are_sent_to_those_who_run_the_tournament(self) -> None:
+        for role in ("owner", "admin"):
+            with self.subTest(role):
+                data, _ = await self._rpc_read(_identity(5, role), 5)
+
+                self.assertEqual("smurf", data["teams"][0]["anomalies"][0]["kind"])
+                self.assertEqual("smurf", data["teams"][0]["players"][0]["anomalies"][0]["kind"])
+                self.assertEqual(1, data["summary"]["anomaly_count"])
+
+
+class HiddenTournamentTests(IsolatedAsyncioTestCase):
+    async def test_only_those_who_may_see_the_tournament_get_its_analytics(self) -> None:
+        viewers = {
+            "anonymous": (None, False),
+            "member": (_identity(5, "player"), False),
+            "admin of another workspace": (_identity(6, "admin"), False),
+            "admin": (_identity(5, "admin"), True),
+        }
+        query = {"tournament_id": ["7"], "algorithm": ["11"]}
+        for subject in ("get_analytics", "get_streaks"):
+            for name, (identity, allowed) in viewers.items():
+                read = AsyncMock(return_value=[])
+                with self.subTest(subject=subject, viewer=name), patch.object(flows_service, subject, read):
+                    envelope = await _rpc(subject, query, identity, hidden=True)
+
+                    self.assertEqual(allowed, envelope["ok"], envelope)
+                    self.assertEqual(int(allowed), read.await_count)
+                    if not allowed:
+                        self.assertEqual("not_found", envelope["error"]["code"])
+
+
+class FlagReadPermissionTests(IsolatedAsyncioTestCase):
+    """The ML reads that carry flags ask for the global ``analytics.update``; the rest of match quality for ``read``."""
+
+    def setUp(self) -> None:
+        flows = analytics_flows.flows_service
+        row = SimpleNamespace(
+            encounter_id=501, algorithm_id=3, competitiveness=1, predictability=2, skill_balance=3, quality_score=4
+        )
+        self.flag = {"player_id": 42, "kind": "smurf"}
+        self.flags = AsyncMock(return_value=[(501, [self.flag])])
+        self.rows = {"player_anomalies": AsyncMock(return_value=[]), "feedback_list": AsyncMock(return_value=[])}
+        for target, name, stub in (
+            (flows, "_owned", AsyncMock(return_value=(True, 3))),
+            (flows.match_quality, "list_by_tournament", AsyncMock(return_value=[row])),
+            (flows.player_anomalies, "list_by_tournament", self.rows["player_anomalies"]),
+            (flows.feedback, "list_by_tournament", self.rows["feedback_list"]),
+            (analytics_flows.analytics_read_service, "get_match_quality_anomalies", self.flags),
+        ):
+            patcher = patch.object(target, name, stub)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    @staticmethod
+    async def _call(subject: str, *actions: str) -> dict:
+        permissions = [{"resource": "analytics", "action": action} for action in actions]
+        return await _rpc(subject, {"tournament_id": ["7"]}, {"user_id": 1, "permissions": permissions})
+
+    async def test_a_reader_gets_match_quality_without_the_flags(self) -> None:
+        envelope = await self._call("match_quality", "read")
+
+        self.assertEqual([(501, None)], [(row["encounter_id"], row["anomaly_flags"]) for row in envelope["data"]])
+        self.flags.assert_not_awaited()
+
+    async def test_a_reader_is_refused_the_flags_and_their_reviews(self) -> None:
+        for subject, rows in self.rows.items():
+            with self.subTest(subject):
+                envelope = await self._call(subject, "read")
+
+                self.assertEqual("forbidden", envelope["error"]["code"])
+                rows.assert_not_awaited()
+
+    async def test_an_updater_gets_all_three(self) -> None:
+        quality = await self._call("match_quality", "read", "update")
+
+        self.assertEqual([self.flag], quality["data"][0]["anomaly_flags"])
+        for subject, rows in self.rows.items():
+            with self.subTest(subject):
+                self.assertTrue((await self._call(subject, "read", "update"))["ok"])
+                rows.assert_awaited_once()
 
 
 def _grid(tiers: int) -> DivisionGrid:

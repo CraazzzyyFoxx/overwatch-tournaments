@@ -7,7 +7,6 @@ import { OBJECT_TITLE_CLASS } from "@/components/site/PageHero";
 import Image from "@/components/ui/image";
 import { WorkspaceAvatar } from "@/components/workspace/WorkspaceAvatar";
 import { useTournamentPicture } from "@/hooks/useTournamentPicture";
-import { useWorkspaceStore } from "@/stores/workspace.store";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { HoverPrefetchLink } from "@/components/HoverPrefetchLink";
 import Link from "next/link";
@@ -36,6 +35,7 @@ import { useTournamentQuery } from "@/hooks/useTournamentClientData";
 import { useEntityWorkspace } from "@/hooks/useEntityWorkspace";
 import { usePermissions } from "@/hooks/usePermissions";
 import { castPanelPath } from "@/lib/cast/scenes";
+import { useTournamentCommunity } from "../_hooks/useTournamentCommunity";
 import { useTournamentStreamsQuery, useTournamentVodsQuery } from "../_hooks/useTournamentStreams";
 import { useTournamentHasMapPool } from "../_hooks/useTournamentMapPool";
 import { useTournamentPredictions } from "../_hooks/useTournamentPredictions";
@@ -122,9 +122,7 @@ export default function TournamentClientLayout({
   const hasMapPool = useTournamentHasMapPool(inRoom ? undefined : tournamentId);
   const predictions = useTournamentPredictions(inRoom ? undefined : tournamentId).data;
   const picture = useTournamentPicture(inRoom ? undefined : tournament);
-  const community = useWorkspaceStore((state) =>
-    state.workspaces.find((item) => item.id === tournament?.workspace_id)
-  );
+  const community = useTournamentCommunity(tournament?.workspace_id);
 
   const { hasWorkspacePermission } = usePermissions();
 
@@ -298,6 +296,7 @@ export default function TournamentClientLayout({
               dates={formatDateRange(format, tournament.start_date, tournament.end_date)}
               counts={counts}
               community={community}
+              asOf={tournamentQuery.dataUpdatedAt}
             />
             {tournament.sponsors?.length ? <SponsorStrip sponsors={tournament.sponsors} /> : null}
           </div>

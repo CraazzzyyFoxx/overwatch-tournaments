@@ -63,7 +63,7 @@
       "summary": "Explain player"
     },
     "rpc.analytics.feedback_list": {
-      "description": "Permission: global `analytics.read`. Returns all anomaly-feedback rows recorded for a tournament.",
+      "description": "Permission: global `analytics.update`. Returns all anomaly-feedback rows recorded for a tournament.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -100,7 +100,7 @@
       "summary": "Get algorithm"
     },
     "rpc.analytics.get_analytics": {
-      "description": "Permission: public; no authentication required. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing.",
+      "description": "Permission: public; authentication optional. Returns per-team analytics (players, wins/losses, shifts) for a tournament and required algorithm; 404 if the algorithm is missing, or the tournament is hidden from the caller. `anomalies` are filled only for a caller with `analytics.update` in the tournament's workspace, and empty for everyone else.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -131,7 +131,7 @@
       "summary": "Tournament analytics"
     },
     "rpc.analytics.get_streaks": {
-      "description": "Permission: public; no authentication required. Returns players' placement streaks across recent tournaments for the given tournament_id.",
+      "description": "Permission: public; authentication optional. Returns players' placement streaks across recent tournaments for the given tournament_id; 404 if the tournament is hidden from the caller.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -235,7 +235,7 @@
       "summary": "List algorithms"
     },
     "rpc.analytics.match_quality": {
-      "description": "Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id.",
+      "description": "Permission: global `analytics.read`. Returns per-encounter match-quality rows for a tournament, optionally filtered by algorithm_id. `anomaly_flags` are null unless the caller also holds global `analytics.update`.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -283,7 +283,7 @@
       "summary": "Performance rows"
     },
     "rpc.analytics.player_anomalies": {
-      "description": "Permission: global `analytics.read`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
+      "description": "Permission: global `analytics.update`. Returns player-anomaly rows for a tournament, optionally filtered by player_id and kind.",
       "query_params": [
         {
           "name": "tournament_id",
@@ -11284,7 +11284,7 @@
       "summary": "List teams"
     },
     "rpc.tournament.list_tournaments": {
-      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `per_page=-1` returns every matching row up to 500.",
+      "description": "Permission: public; no authentication required \u2014 the page is filtered to the tournaments the viewer may see, so hidden ones surface only for their workspace's admins and preview-allowlisted users. Returns a paginated, sortable list of tournaments. `query` finds them as the site search (`/search`) does: each of its words in the name, the address or the community's name, also when typed in the other keyboard layout. `status` may be repeated (`?status=live&status=playoffs`) and matches any of the values. `registration_open=true` keeps the tournaments with a registration open or in check-in. `underway=true` keeps the `live` ones that do more than sign players up: no registration is open or in check-in, or a stage has started. `per_page=-1` returns every matching row up to 500.",
       "query_params": [
         {
           "name": "page",
@@ -11406,6 +11406,15 @@
           "schema": {
             "default": false,
             "title": "Registration Open",
+            "type": "boolean"
+          }
+        },
+        {
+          "name": "underway",
+          "required": false,
+          "schema": {
+            "default": false,
+            "title": "Underway",
             "type": "boolean"
           }
         },
@@ -12869,7 +12878,7 @@
       "summary": "Upload tournament image"
     },
     "rpc.tournament.tournaments_facets": {
-      "description": "Permission: public; no authentication required \u2014 every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter.",
+      "description": "Permission: public; no authentication required \u2014 every count is filtered to the tournaments the viewer may see. Returns chip counters for the tournaments list: unfiltered total/live plus per-status counts, each axis counted without its own filter, and `registration_open` and `underway`, the counts behind the list's filters of the same names.",
       "query_params": [
         {
           "name": "workspace_id",
@@ -69485,13 +69494,18 @@
         "total": {
           "title": "Total",
           "type": "integer"
+        },
+        "underway": {
+          "title": "Underway",
+          "type": "integer"
         }
       },
       "required": [
         "total",
         "live",
         "by_status",
-        "registration_open"
+        "registration_open",
+        "underway"
       ],
       "title": "TournamentFacets",
       "type": "object"
@@ -69931,6 +69945,11 @@
           },
           "title": "Status",
           "type": "array"
+        },
+        "underway": {
+          "default": false,
+          "title": "Underway",
+          "type": "boolean"
         },
         "workspace_id": {
           "anyOf": [

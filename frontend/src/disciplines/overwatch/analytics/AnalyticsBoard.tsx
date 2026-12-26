@@ -96,7 +96,7 @@ function Guide() {
 
 /**
  * Overwatch's tournament analytics board (the `analytics` slot): the ranking-algorithm choice (`?algorithm=`), the
- * v1 shift result plus the permission-gated v2 ML reads, and what the page shows from them — the verdict and the six
+ * v1 shift result plus the permission-gated v2 ML reads, and what the page shows from them — the verdict and the
  * figures in the host's hero, the standings beside the team/player panel below it. Every read is keyed by this
  * tournament (and owner workspace), with no placeholder: another tournament's algorithms or result never stand in
  * while this one's load, and the result is not requested until this tournament's own algorithm list has confirmed
@@ -108,6 +108,7 @@ export default function AnalyticsBoard({
   metadata,
   canReadV2,
   canUpdate,
+  canSeeFlags,
   ended,
   hero
 }: Readonly<SlotProps["analytics"]>) {
@@ -131,7 +132,7 @@ export default function AnalyticsBoard({
   const preferredAlgorithmId = getPreferredAnalyticsAlgorithmId(algorithms);
 
   const analyticsQuery = useQuery({
-    queryKey: analyticsQueryKeys.performance(workspaceId, tournamentId, algorithmId),
+    queryKey: analyticsQueryKeys.performance(workspaceId, tournamentId, algorithmId, canSeeFlags),
     queryFn: ({ signal }) => analyticsService.getAnalytics(tournamentId, algorithmId!, workspaceId, { signal }),
     enabled: activeAlgorithm !== null
   });
@@ -163,6 +164,8 @@ export default function AnalyticsBoard({
   // Fan-facing view model: per-player impact, the six KPIs, the verdict. Derived from the public v1 payload (+ v2
   // impact when allowed).
   const viewModel = useAnalyticsViewModel(analytics, performanceByPlayer, canReadV2);
+  // Without the flags their count is an unknown, not a zero.
+  const kpis = viewModel?.kpis.filter((kpi) => canSeeFlags || kpi.id !== "watch");
 
   const [standingsMode, setStandingsMode] = useState<StandingsMode>("standings");
 
@@ -262,6 +265,7 @@ export default function AnalyticsBoard({
         tournamentId={tournamentId}
         teams={viewModel.teams}
         canReadV2={canReadV2}
+        canSeeFlags={canSeeFlags}
         ended={ended}
         showGroups={viewModel.groupCount > 1}
         mode={standingsMode}
@@ -288,7 +292,7 @@ export default function AnalyticsBoard({
             {viewModel ? <VerdictLede verdict={viewModel.verdict} /> : null} <Guide />
           </>
         ),
-        stats: viewModel ? <KpiStats kpis={viewModel.kpis} /> : loadingResult ? <KpiStatsSkeleton /> : undefined,
+        stats: kpis ? <KpiStats kpis={kpis} /> : loadingResult ? <KpiStatsSkeleton /> : undefined,
         controls: algorithmPicker
       })}
       {canUpdate ? <OrganizerTools tournamentId={tournamentId} workspaceId={workspaceId} /> : null}

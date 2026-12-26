@@ -1,16 +1,28 @@
 """Higher-level upload helpers with validation on top of S3Client."""
 
+import asyncio
 import hashlib
+import io
+import threading
 from typing import Literal
 
 from loguru import logger
+from PIL import Image, ImageOps
 
-from .client import S3Client
+from .client import S3Client, StorageUnavailableError, small_avatar_key
 from .types import UploadResult
 
 ALLOWED_IMAGE_TYPES = {"image/webp", "image/png", "image/jpeg", "image/gif"}
 MAX_AVATAR_SIZE = 5 * 1024 * 1024  # 5 MB (keep in sync with frontend MAX_AVATAR_BYTES)
 MAX_ASSET_SIZE = 5 * 1024 * 1024  # 5 MB
+
+#: The box a small copy fits: a 64 px avatar on a 2x screen.
+SMALL_AVATAR_SIDE = 128
+#: Pixels a header may declare. A WebP of 4096x4096 takes ~250 MB to decode and identity-svc has 512 MB; a JPEG is
+#: decoded at a fraction of its size, so a phone's 48 MP photo is cheap.
+MAX_AVATAR_PIXELS = 4096 * 4096
+MAX_JPEG_AVATAR_PIXELS = 50_000_000
+_decoding = threading.Lock()  # one picture at a time per process, for the same memory
 
 # Leading magic bytes per MIME type. The client-supplied ``content_type`` is
 # untrusted, so the real file signature is verified against it before upload.
@@ -71,11 +83,47 @@ def _validate_image(data: bytes, content_type: str, max_size: int) -> str | None
     return None
 
 
+def make_small_avatar(data: bytes) -> bytes:
+    """A WebP copy of the picture's first frame that fits ``SMALL_AVATAR_SIDE``, upright, alpha kept.
+
+    Raises ``ValueError`` for a picture that cannot be decoded or declares too many pixels.
+    """
+    with _decoding:
+        try:
+            with Image.open(io.BytesIO(data), formats=("GIF", "JPEG", "PNG", "WEBP")) as image:
+                pixels = image.width * image.height
+                if pixels > (MAX_JPEG_AVATAR_PIXELS if image.format == "JPEG" else MAX_AVATAR_PIXELS):
+                    raise ValueError(f"{image.width}x{image.height} pixels")
+                image.draft("RGB", (SMALL_AVATAR_SIDE * 2, SMALL_AVATAR_SIDE * 2))
+                small: Image.Image = image
+                # A palette cannot be scaled smoothly.
+                if small.mode not in ("RGB", "RGBA") or "transparency" in small.info:
+                    small = small.convert("RGBA" if small.has_transparency_data else "RGB")
+                small.thumbnail((SMALL_AVATAR_SIDE, SMALL_AVATAR_SIDE))
+                copy = io.BytesIO()
+                ImageOps.exif_transpose(small).save(copy, "WEBP")
+        except Exception as exc:  # on a broken file Pillow's decoders raise anything from OSError to SyntaxError
+            raise ValueError("The image cannot be read or has too many pixels") from exc
+    return copy.getvalue()
+
+
+async def store_small_avatar(s3: S3Client, key: str, small: bytes) -> bool:
+    """Store the small copy of the avatar at ``key``; a failure is logged, the original serves in its place."""
+    try:
+        return await s3.put_object(small_avatar_key(key), small, "image/webp", public=True)
+    except StorageUnavailableError:
+        logger.exception(f"Failed to store the small copy of {key}")
+        return False
+
+
 #: Entities whose images live under ``avatars/``. Not a taxonomy — every member
 #: is a table whose rows carry an uploaded image URL.
 AvatarEntityType = Literal[
     "users", "workspaces", "players", "teams", "registration_teams", "tournaments", "tournament_sponsors"
 ]
+
+#: The entities whose avatars get a small copy; ``frontend/src/lib/avatar-url.ts`` asks for it by the same rule.
+SMALL_COPY_ENTITIES: tuple[AvatarEntityType, ...] = ("users", "players")
 
 
 def avatar_prefix(entity_type: AvatarEntityType, entity_id: int, variant: str | None = None) -> str:
@@ -109,10 +157,19 @@ async def upload_avatar(
     ``delete_old_avatar(..., keep=result.key)``. Deleting first would leave the row
     pointing at a deleted object whenever the upload or the commit failed.
     Key format: avatars/{entity_type}/{entity_id}/[{variant}/]{content_hash}.{ext}
+    ``SMALL_COPY_ENTITIES`` also get a small copy beside it (``small_avatar_key``).
     """
     error = _validate_image(file_data, content_type, max_size)
     if error:
         return UploadResult(success=False, key="", error=error)
+
+    small: bytes | None = None
+    if entity_type in SMALL_COPY_ENTITIES:
+        try:
+            small = await asyncio.to_thread(make_small_avatar, file_data)
+        except ValueError as exc:
+            logger.info(f"Refused an avatar for {entity_type}/{entity_id}: {exc} ({exc.__cause__!r})")
+            return UploadResult(success=False, key="", error=str(exc))
 
     ext = detect_extension(content_type)
     file_hash = _content_hash(file_data)
@@ -121,6 +178,8 @@ async def upload_avatar(
     ok = await s3.put_object(key, file_data, content_type, public=True)
     if not ok:
         return UploadResult(success=False, key=key, error="Failed to upload to S3")
+    if small is not None:
+        await store_small_avatar(s3, key, small)
 
     public_url = s3.get_public_url(key)
     logger.info(f"Uploaded avatar: {key}")
@@ -169,7 +228,7 @@ async def delete_old_avatar(
     variant: str | None = None,
     keep: str | None,
 ) -> None:
-    """Delete an entity's avatar files (optionally one ``variant`` only) except ``keep``.
+    """Delete an entity's avatar files (optionally one ``variant`` only) except ``keep`` and its small copy.
 
     Call it once the row pointing at ``keep`` (``None``: the cleared row) has
     committed. Best effort: a failure only leaves stale objects behind, so it is

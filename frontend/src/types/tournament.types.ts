@@ -319,6 +319,8 @@ export interface TournamentFacets {
   live: number;
   /** Tournaments with a registration node `open` or in `check_in`: the "Registration" chip. */
   registration_open: number;
+  /** `live` tournaments that do more than sign players up: the "Live" chip. */
+  underway: number;
   by_status: Record<TournamentStatus, number>;
 }
 

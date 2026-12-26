@@ -433,7 +433,8 @@ section menu of their own.
 - **Footer** (`SiteFooter`): from `md` a sheet like the sidebar's, 8px clear of
   it and of the window, its lower edge level with the sidebar's foot; on a phone
   a band from edge to edge. Only what has no other home: guides by reader, a
-  community's links, legal.
+  community's links, legal. It never stands in the first screen: `<main>` is at
+  least a screen tall (`min-h-svh`), so loading content does not push it away.
 - **Rooms** (`ROOMS`: the draft, the pre-game room, a scrim): the sidebar steps
   back to its rail, there is no footer and no bottom bar, and the page takes
   the window's full width. A room opens with a stage (whose turn it is, for how
