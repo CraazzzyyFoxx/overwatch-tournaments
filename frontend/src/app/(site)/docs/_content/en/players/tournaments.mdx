@@ -38,16 +38,16 @@ Tournament sections sit in one rail of tabs. Some of them show up later than oth
 | --- | --- | --- |
 | **Overview** | The schedule; before the start the sign-ups by role, then the strongest teams and the first round's maps; during play the matches and the bracket; after it the champion with the roster, the runners-up and the best moments; always how it's played (stages and their rules), the description and the organizer's links | Always |
 | **Rules** | The tournament regulations with a table of contents | If the organizer published rules |
-| **Participants** | Every application, by role or as a table, with search and a division filter | Always, though the organizer may hide the list itself and publish only the counts |
-| **Maps** | The tournament map pool, per stage and per round | Always |
-| **Teams** | Rosters with average SR and win-loss record | Once teams have been formed |
+| **Participants** | Every application, by role or as a table, with search and a division filter. Once matches have started: who plays for which team and in which role | Always, though the organizer may hide the list itself and publish only the counts |
+| **Maps** | The tournament map pool, per stage and per round. A round without a pool of its own plays the maps of the **Other rounds** card | Always |
+| **Teams** | Rosters with average SR and the series record: wins and losses, plus draws if the tournament had any | Once teams have been formed |
 | **Bracket** | The stage bracket plus a switch to **Standings** | Once tournament matches have started |
 | **Matches** | Every match with filters by stage, team and map | Once tournament matches have started |
 | **Statistics** | The **Heroes** and **Maps** tabs for this tournament | Once tournament matches have started |
 | **Predictions** | Votes for the top three, the tournament's table and the community's all-time one | While predictions are open, and afterwards if anybody made one |
 | **Streams** | Participant broadcasts, best moments, and the recordings of past broadcasts with match timestamps | While the tournament runs and somebody is live, and after it while recordings with matches still exist |
 
-The order of the tabs follows the phase: before play starts **Participants** sits near the front, and once matches begin it moves to the end to make room for the bracket and the matches. If a section is still locked, the hint explains why: **Available when tournament play begins.**, **The organizer has not published tournament stages yet.** or **Available once teams are formed.**
+The order of the tabs follows the phase: before play starts **Participants** sits near the front, and once matches begin it moves to the end to make room for the bracket and the matches. While the tournament is played, **Streams** sits right after **Overview**, with the number of channels on air beside its name. If a section is still locked, the hint explains why: **Available when tournament play begins.**, **The organizer has not published tournament stages yet.** or **Available once teams are formed.**
 
 ## How teams are built
 
@@ -78,13 +78,14 @@ On round-robin and Swiss stages the **Bracket** section has a switch over to **S
 What the table holds:
 
 - **A lock beside the place** — the organizer set that place by hand. It holds no matter what results come later.
-- **W·D·L** — wins, draws and losses.
 - **Pts** — the total under this tournament's scoring. How much a win, a draw and a loss are worth is the organizer's choice, and an individual stage may use different values.
+- **W·D·L** — wins, draws and losses.
 - **H2H** — head-to-head. When teams are level on points, the first question is who beat whom directly.
 - **Buchholz** — the strength-of-opposition tiebreaker: the tougher a team's schedule was, the higher the number. It is shown in two forms, median and full.
 - **Form** — the recent run of results.
 - The **Top N advance** line — teams above it move on. On double elimination the table also marks the **Top N → upper bracket** cut.
 - **Qualified** and **Eliminated** — on a Swiss stage with win or loss limits: the team has reached one and is not paired any more. It keeps its place in the table.
+- **Bye in round N** under a team's name — on a Swiss stage with an odd number of teams, the team sat that round out and got the points the organizer set for it. The bracket and the **Matches** section name it at the end of the same round.
 
 <Callout>
 Standings count only fully played rounds. While a round still has an open match, it stays out of the maths — otherwise places would jump after every map.
@@ -121,7 +122,9 @@ You see how others voted after making your own prediction. Who picked what is op
 
 ## Streams
 
-If participants stream on Twitch, their broadcasts are collected in the **Streams** section: the live channels, how many people are watching and how long each has been on air. While the tournament is played, its header offers **Watch the broadcast**, and the organizer's official broadcast also docks in a corner of the page.
+If participants stream on Twitch, their broadcasts are collected in the **Streams** section: the live channels, how many people are watching and how long each has been on air. While the tournament is played and somebody is live, the **Overview**, the home page and the community's page have a button to this section: **Watch the broadcast** when the official broadcast is live, or, for example, **Watch, 11 live** when only participants are streaming. The organizer's official broadcast also docks in a corner of the page.
+
+Until a match is over, its page lists the players of both teams who are live now. Pick one to open the channel in a new tab.
 
 While a participant streams their POV, the site records when their team's matches happened on that stream. The recordings are collected under **Past broadcasts**: each lists the matches with their timestamps, and picking one plays the recording right on the page from the start of that map. The match page carries the same timestamps under **Watch the match**, where they open the recording on Twitch. A map's time comes from its match log or from the pre-game room, where the bans before the map end; with neither, the link goes to the start of the match. Recordings only appear if the streamer keeps past broadcasts on Twitch, and they disappear once Twitch deletes them.
 

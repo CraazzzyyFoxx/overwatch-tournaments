@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Crown } from "lucide-react";
 import { useTranslations } from "next-intl";
 
@@ -16,13 +17,19 @@ import { PlaceBadge } from "@/components/ui/place-badge";
 import { SearchField } from "@craazzzyyfoxx/admin-kit/ui/search-field";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useFormatter } from "@/lib/datetime/client";
-import type { DraftEntry, PlayerStat, TournamentDraft } from "@/lib/tournament/insights-query";
+import {
+  tournamentDraftQueryOptions,
+  tournamentPlayerStatsQueryOptions,
+  type DraftEntry,
+  type PlayerStat,
+  type TournamentDraft
+} from "@/lib/tournament/insights-query";
 import { cn } from "@/lib/utils";
 import type { Team } from "@/types/team.types";
 import type { Tournament } from "@/types/tournament.types";
 
 import { SectionToolbar } from "../../_components/SectionToolbar";
-import { useTournamentInsights } from "../../_hooks/useTournamentInsights";
+import { overviewVariant } from "../tournamentOverview.model";
 import { useTournamentRoster, type RosterEntry } from "../useTournamentRoster";
 import { playerMatches } from "../tournamentTeams.model";
 import { wideOnly } from "./OverviewCards";
@@ -43,18 +50,27 @@ type ParticipantRow = {
   value: number | null;
 };
 
-/** A finished tournament's participants: who played where and, after a draft, who went when and how it paid off. */
-export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: Tournament }>) {
+/**
+ * The participants once they are in teams: who plays where and, after a draft, who went when. Places, and how the draft
+ * paid off, are said only when the tournament is over: until then they move with every result.
+ */
+export function RosterParticipantsView({ tournament }: Readonly<{ tournament: Tournament }>) {
   const t = useTranslations("tournamentDetail");
   const tRoot = useTranslations();
   const roster = useTournamentRoster(tournament);
-  const insights = useTournamentInsights(tournament);
+  const finished = overviewVariant(tournament) === "completed";
+  const statsQuery = useQuery({
+    ...tournamentPlayerStatsQueryOptions(tournament),
+    enabled: finished
+  });
+  // The statistics tab may have left a live tournament's numbers in the cache.
+  const stats = finished ? statsQuery.data : undefined;
+  const draft = useQuery(tournamentDraftQueryOptions(tournament)).data ?? null;
   const ontology =
     useDisciplineMetadata(tournament.workspace_id, tournament.discipline).data ?? null;
   const format = useFormatter();
   const [filter, setFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
-  const draft = insights.draft;
 
   const rows = useMemo<ParticipantRow[]>(() => {
     const pickOf = new Map((draft?.picks ?? []).map((pick) => [pick.userId, pick]));
@@ -71,14 +87,14 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
           : draft || entry.player.is_substitution
             ? { kind: "sub" }
             : null;
-      const impactRank = insights.players[userId]?.impact_rank;
+      const impactRank = stats?.players[userId]?.impact_rank;
       const value =
-        pick && impactRank && picked > 0 && insights.playersTotal > 0
-          ? pick.overall / picked - impactRank.rank / insights.playersTotal
+        pick && stats && impactRank && picked > 0 && stats.playersTotal > 0
+          ? pick.overall / picked - impactRank.rank / stats.playersTotal
           : null;
       return { entry, slot, impactRank, value };
     });
-  }, [roster.byUser, draft, insights.players, insights.playersTotal]);
+  }, [roster.byUser, draft, stats]);
 
   const needle = query.trim().toLowerCase();
   const visible = rows.filter((row) => {
@@ -136,7 +152,7 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
       sortValue: (row) => row.entry.player.display.name.toLowerCase(),
       cell: (row) => (
         <span className="flex min-w-0 items-center gap-2.5">
-          <PlayerRoleIcon role={row.entry.player.role} ontology={ontology} size={16} decorative />
+          <PlayerRoleIcon role={row.entry.player.role} ontology={ontology} size={16} />
           <PlayerName display={row.entry.player.display} className="max-w-[14rem] text-caption" />
         </span>
       )
@@ -164,10 +180,11 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
       key: "team",
       label: t("participants.results.team"),
       ascendingFirst: true,
-      sortValue: (row) => row.entry.team.placement,
+      sortValue: (row) =>
+        finished ? row.entry.team.placement : row.entry.team.name.toLowerCase(),
       cell: (row) => (
         <span className="flex min-w-0 items-center gap-2">
-          <PlaceBadge place={row.entry.team.placement} />
+          {finished ? <PlaceBadge place={row.entry.team.placement} /> : null}
           <TeamName team={row.entry.team} size="xs" className="max-w-[12rem]" />
         </span>
       )
@@ -221,7 +238,14 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
       aria-label={t("participants.results.section")}
     >
       {draft ? (
-        <DraftSummary rows={rows} teams={roster.teams} rounds={rounds} draft={draft} two={two} />
+        <DraftSummary
+          rows={rows}
+          teams={roster.teams}
+          rounds={rounds}
+          draft={draft}
+          finished={finished}
+          two={two}
+        />
       ) : null}
       <CardSurface flush>
         <SectionToolbar
@@ -279,12 +303,14 @@ export function FinishedParticipantsView({ tournament }: Readonly<{ tournament: 
           key={draft ? "draft" : "teams"}
           rows={visible}
           columns={columns}
+          // Row numbers beside teams would read as places while the places are still open.
+          numbered={finished}
           rowKey={(row) => row.entry.player.id}
           defaultSort={{ key: draft ? "pick" : "team", ascending: true }}
           label={t("participants.results.table")}
           empty={t("participants.results.empty")}
         />
-        {draft ? (
+        {draft && finished ? (
           <p className="border-t border-[color:var(--aqt-border)] px-4.5 py-3 text-label text-[color:var(--aqt-fg-dim)]">
             {t("participants.results.footnote")}
           </p>
@@ -299,12 +325,14 @@ function DraftSummary({
   teams,
   rounds,
   draft,
+  finished,
   two
 }: Readonly<{
   rows: readonly ParticipantRow[];
   teams: readonly Team[];
   rounds: readonly number[];
   draft: TournamentDraft;
+  finished: boolean;
   two: (value: number) => string;
 }>) {
   const t = useTranslations("tournamentDetail");
@@ -370,7 +398,7 @@ function DraftSummary({
             label: t("participants.results.captainsCount"),
             value: draft.captains.length,
             note:
-              playedCaptains === draft.captains.length
+              !finished || playedCaptains === draft.captains.length
                 ? null
                 : t("participants.results.played", { count: playedCaptains })
           },
@@ -397,41 +425,45 @@ function DraftSummary({
             : [])
         ]}
       />
-      <CardSurface
-        title={t("participants.results.strength")}
-        subtitle={wideOnly(t("participants.results.strengthSub"))}
-      >
-        <Eyebrow className="block">{t("participants.results.over")}</Eyebrow>
-        <ul className="mt-2 grid gap-2">{over.map(teamLine)}</ul>
-        <Eyebrow className="mt-4 block">{t("participants.results.under")}</Eyebrow>
-        <ul className="mt-2 grid gap-2">{under.map(teamLine)}</ul>
-      </CardSurface>
-      <CardSurface
-        title={t("participants.results.bestByRound")}
-        subtitle={wideOnly(t("participants.results.bestByRoundSub"))}
-      >
-        <ol className="grid gap-2.5">
-          {steals.map(({ label, row }) =>
-            row ? (
-              <li
-                key={label}
-                className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-2"
-              >
-                <span className="text-label text-[color:var(--aqt-fg-muted)]">{label}</span>
-                <span className="min-w-0">
-                  <PlayerName display={row.entry.player.display} className="text-caption" />
-                  <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">
-                    {row.entry.team.name}
-                  </span>
-                </span>
-                <span className="aqt-tnum text-caption font-semibold">
-                  {row.impactRank ? two(row.impactRank.value) : "—"}
-                </span>
-              </li>
-            ) : null
-          )}
-        </ol>
-      </CardSurface>
+      {finished ? (
+        <>
+          <CardSurface
+            title={t("participants.results.strength")}
+            subtitle={wideOnly(t("participants.results.strengthSub"))}
+          >
+            <Eyebrow className="block">{t("participants.results.over")}</Eyebrow>
+            <ul className="mt-2 grid gap-2">{over.map(teamLine)}</ul>
+            <Eyebrow className="mt-4 block">{t("participants.results.under")}</Eyebrow>
+            <ul className="mt-2 grid gap-2">{under.map(teamLine)}</ul>
+          </CardSurface>
+          <CardSurface
+            title={t("participants.results.bestByRound")}
+            subtitle={wideOnly(t("participants.results.bestByRoundSub"))}
+          >
+            <ol className="grid gap-2.5">
+              {steals.map(({ label, row }) =>
+                row ? (
+                  <li
+                    key={label}
+                    className="grid grid-cols-[5.5rem_minmax(0,1fr)_auto] items-center gap-2"
+                  >
+                    <span className="text-label text-[color:var(--aqt-fg-muted)]">{label}</span>
+                    <span className="min-w-0">
+                      <PlayerName display={row.entry.player.display} className="text-caption" />
+                      <span className="block truncate text-label text-[color:var(--aqt-fg-dim)]">
+                        {row.entry.team.name}
+                      </span>
+                    </span>
+                    <span className="aqt-tnum text-caption font-semibold">
+                      {row.impactRank ? two(row.impactRank.value) : "—"}
+                    </span>
+                  </li>
+                ) : null
+              )}
+            </ol>
+          </CardSurface>
+        </>
+      ) : null}
     </div>
   );
 }

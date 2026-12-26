@@ -1,8 +1,13 @@
-import { formationModes } from "@/lib/tournament/flow-nodes";
+import {
+  currentRegistrationNode,
+  formationModes,
+  registrationIntake
+} from "@/lib/tournament/flow-nodes";
 import type { RegistrationStatus } from "@/types/registration.types";
 import type { Tournament } from "@/types/tournament.types";
 
 import { IDENTITY_EXTRAS_COLUMN_ID } from "./_components/participantsColumns.model";
+import { overviewVariant } from "./tournamentOverview.model";
 
 export type StatusFilter = "all" | RegistrationStatus;
 
@@ -32,6 +37,25 @@ export const STATUS_FILTER_ORDER: RegistrationStatus[] = [
 export function hasPoolFormation(tournament: Pick<Tournament, "flow_nodes">): boolean {
   const modes = formationModes(tournament);
   return modes.has("balancer") || modes.has("draft");
+}
+
+/**
+ * The participants are shown by team instead of by sign-up: always once the tournament is over, and during play when
+ * players signed up one by one and the teams exist. A sign-up still open then is the next wave's, and only the sign-up
+ * list has its check-in and withdrawal.
+ */
+export function showsRosters(
+  tournament: Pick<Tournament, "status" | "stages" | "flow_nodes" | "teams_count">
+): boolean {
+  const variant = overviewVariant(tournament);
+  if (variant !== "live") return variant === "completed";
+  const status = currentRegistrationNode(tournament)?.status;
+  return (
+    (tournament.teams_count ?? 0) > 0 &&
+    registrationIntake(tournament) !== "team" &&
+    status !== "open" &&
+    status !== "check_in"
+  );
 }
 
 /** Organizer-only columns: the player's notes and their extra BattleTags —
