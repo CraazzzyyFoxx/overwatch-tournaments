@@ -1,0 +1,62 @@
+name: Watch production
+
+# The only check that does not run on our own hosts. Every alert rule is evaluated on the monitoring host at home, so
+# nothing tells when that host is down, nor when production goes down meanwhile (monitoring/README.md).
+#
+# The memory between runs is an open issue labelled `watch`: opened when a target stops answering (GitHub mails it),
+# closed when it answers again. Both messages also go to Discord once the secret DISCORD_ALERT_WEBHOOK exists.
+# GitHub starts scheduled runs from the default branch only, and often late.
+on:
+  schedule:
+    - cron: "3/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+concurrency:
+  group: watch-production
+
+jobs:
+  probe:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 9
+    steps:
+      - name: Open the site and the monitoring host
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          WEBHOOK: ${{ secrets.DISCORD_ALERT_WEBHOOK }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          tell() {
+            [ -z "$WEBHOOK" ] || jq -n --arg content "$1" '{$content}' |
+              curl --silent --show-error --fail --max-time 20 -H 'Content-Type: application/json' -d @- "$WEBHOOK"
+          }
+          # watch <title> <what it means> <url> [curl options]
+          watch() {
+            local title=$1 meaning=$2 url=$3 answers='' issue
+            shift 3
+            for _ in 1 2 3 4; do
+              curl --silent --show-error --output /dev/null --max-time 20 "$@" "$url" && answers=yes && break
+              sleep 25
+            done
+            issue=$(gh issue list --label watch --state open --json number,title \
+              --jq ".[] | select(.title == \"$title\") | .number")
+            echo "$title: ${answers:-no} (open issue: ${issue:-none})"
+            if [ -z "$answers" ] && [ -z "$issue" ]; then
+              gh issue create --label watch --title "$title" \
+                --body "@$GITHUB_REPOSITORY_OWNER $url did not answer four times in two minutes. $meaning [Run]($RUN_URL)"
+              tell "🔴 **$title.** $meaning <$url>"
+            elif [ -n "$answers" ] && [ -n "$issue" ]; then
+              gh issue close "$issue" --comment "It answers again. [Run]($RUN_URL)"
+              tell "🟢 **$title:** it answers again."
+            fi
+          }
+
+          gh label create watch --color B60205 --description "Opened and closed by the Watch production workflow" --force
+          watch "The site does not answer" "Visitors cannot open it." \
+            https://owt.craazzzyyfoxx.me/health --fail
+          # Any HTTP answer will do: the address only lets production in.
+          watch "The monitoring host does not answer" "No other alert works until it is back." \
+            https://ingest.owt.craazzzyyfoxx.me/
