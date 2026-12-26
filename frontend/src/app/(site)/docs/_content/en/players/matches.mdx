@@ -3,7 +3,7 @@ A match on the platform is a series of maps with a shared pre-game: the two team
 ## Finding your match
 
 - On the tournament page — the **Matches** section. It opens once the tournament's matches have started.
-- On the site-wide **Encounters** page — every series of every tournament in one place, with a **My team's series** view and a search by team, player or matchup.
+- On the site-wide **Encounters** page — every series of every tournament in one place, with a **My team** quick filter in the **Presets** menu and a search by team, player or matchup.
 - The encounter page itself shows the series score, the maps, the rosters and the captain reports.
 
 If a pre-game is configured for the match, the encounter page carries a **Pre-game room** button. That room is where everything happens.
@@ -53,13 +53,15 @@ Round one is opened by the **higher seed**. The seed is shown under the team's n
 
 Who opens the later rounds depends on the tournament's settings. There are five options:
 
-- **The same side every round** — whoever opened round one keeps opening.
-- **Sides alternate** — the opener changes every round regardless of results.
-- **The winner of the previous round**.
-- **The loser of the previous round**.
-- **The loser's choice** — the side that lost picks who bans first, and the room waits for their answer. That captain gets a "Choose who opens the next round" dialog, while the opponent sees "Waiting for the other team to choose who bans first this round."
+- **Always the higher seed** — whoever opened round one keeps opening.
+- **Teams take turns** — the opener changes every round regardless of results.
+- **Who won the last one**.
+- **Who lost the last one**.
+- **The loser decides** — the side that lost picks who bans first, and the room waits for their answer. That captain gets a "Choose who opens the next round" dialog, while the opponent sees "Waiting for the other team to choose who bans first this round."
 
-If the organizer set a **Turn timer**, the captain on the clock sees a countdown. The limit is optional — without it captains take as long as they need.
+If the organizer set a **Time per turn**, the captain on the clock sees a countdown. The limit is optional — without it captains take as long as they need.
+
+When the turn comes to you, the open room beeps once, vibrates on a phone and shows "Your turn" in the tab's title.
 
 ## Repeats and undo
 
@@ -78,7 +80,7 @@ The chat is folded into a button in the bottom right corner, and the number on i
 Once a map is played, both captains report the score independently. Until both reports are in, the other one stays hidden — it is marked **Sealed until both**.
 
 - The reports match — the map is locked in, the series score moves, and the next map's bans open.
-- The reports differ — you get **Reports differ** and the organizer decides the result. They are notified about the dispute.
+- The reports differ — you get **Reports disagree** and the organizer decides the result. They are notified about the dispute.
 
 Before a map is locked in you can fix your own report with **Change my report**.
 
@@ -88,7 +90,7 @@ Once a map's result is confirmed it is closed. The room says "This map's result 
 
 ## The match report
 
-When the pre-game and the maps are done, captains fill in the **Match report** for the whole series: the score, the **Map replay codes**, a **Match quality** rating and a **Comment**. The organizer can make some fields required and add their own.
+When the pre-game and the maps are done, captains fill in the **Report the match** form for the whole series: the score, the **Map replay codes**, a **Match quality** rating and a **Comment**. The organizer can make some fields required and add their own.
 
 The logic is the same: matching reports give **Reports match. Result confirmed.** Different ones give **Reports differ. Result disputed.** and go to the organizer. A confirmed result can only be changed by an admin.
 

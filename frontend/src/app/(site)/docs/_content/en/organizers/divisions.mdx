@@ -21,7 +21,7 @@ To fill ranks into a tournament's entries in bulk, use the **Rank autofill** tab
 
 ## The division grid
 
-Open **Admin → Settings → Divisions**.
+Open **Control panel → Settings → Divisions**.
 
 Every enabled game has a grid of its own from the start: its v1 is the game's built-in ladder, one division per rank (Overwatch 45, League of Legends 31, Deadlock 66, VALORANT 25, Marvel Rivals 23), and it is in force unless the workspace had already chosen another grid for that game. A game enabled later gets its grid the same way.
 
@@ -49,7 +49,7 @@ With several games enabled, the page opens on **Grids by game**: one row per gam
 A draft can be published once every check passes: each ladder rank lands in exactly one division, rank ranges do not overlap, all names are set and unique, the draft is saved, and no mapping decisions are left. A crest for every division, and ladder ranks for every division on a custom scale, are advice, not conditions.
 
 <Callout>
-Publishing and activating are two separate steps. A published version becomes immutable, but it only becomes the workspace grid after **Activate**.
+Publishing and activating are two separate steps. A published version becomes immutable, but it only becomes the workspace grid once it is activated.
 </Callout>
 
 ## Versions and edits
@@ -74,14 +74,14 @@ A grid the workspace does not own (a system or shared grid) cannot be edited her
 
 ## Pin a version to one tournament
 
-By default a tournament reads the active version for its game. Each game has its own workspace default: activating an Overwatch grid does not replace a LoL grid. To pin a specific version, open that tournament at **Admin → Tournaments → Settings → General** and pick it in **Division grid version**. **Workspace default** returns the tournament to its game's shared setting.
+By default a tournament reads the active version for its game. Each game has its own workspace default: activating an Overwatch grid does not replace a LoL grid. To pin a specific version, open that tournament at **Control panel → Tournaments → Settings → General** and pick it in **Division grid version**. **Workspace default** returns the tournament to its game's shared setting.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| **Publish** is disabled | Read the **Ready to publish?** list on the **Impact** tab; it names what is missing. |
-| **Activate** is disabled | Mappings are incomplete. Open the **Mappings** tab and close the remaining decisions. |
+| **Publish v…** is disabled | Read the **Ready to publish?** list on the **Impact** tab; it names what is missing. |
+| **Activate v…** is disabled | Mappings are incomplete. Open the **Mappings** tab and close the remaining decisions. |
 | A version cannot be edited | Published versions are immutable, because tournaments are pinned to them. Press **Create draft from this version**. |
 | Players sit on the built-in ladder although a grid exists | The version is published but not activated. Press **Activate v…**. |
 

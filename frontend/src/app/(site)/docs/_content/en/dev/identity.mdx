@@ -72,7 +72,7 @@ A `?token=` query parameter is never read — not by REST and not by the WebSock
 
 ## API keys
 
-Keys are created in the admin UI: **Admin → Access → API keys → Create key**. The form asks for a name, a workspace, a set of scopes and an optional expiry; issuing a key in a workspace takes the `team.create` permission — in that workspace or globally — or a superuser. The page calls the site's own `/bff/account/api-keys` endpoint, which authorizes with the session cookie and only then calls `POST /api/v1/auth/api-keys` — which is why a key can never mint another key.
+Keys are created in the admin UI: **Control panel → Access → API keys → Create key**. The form asks for a name, a workspace, a set of scopes and an optional expiry; issuing a key in a workspace takes the `team.create` permission — in that workspace or globally — or a superuser. The page calls the site's own `/bff/account/api-keys` endpoint, which authorizes with the session cookie and only then calls `POST /api/v1/auth/api-keys` — which is why a key can never mint another key.
 
 A key looks like this:
 

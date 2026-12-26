@@ -40,13 +40,13 @@ The **Attention** column says why a room needs someone:
 | **Turn overdue** | The current step's timer has run out. |
 | **Late, not ready** | Kick-off has passed and a captain still has not confirmed readiness. |
 
-Narrow the list with the **Needs attention** toggle and the **Phase** and **Stage** chips; the **Current step** and **Timer** columns name the step the room is on and count its timer down live. **Open room** takes you into the room and brings you back to this list when you leave it.
+Narrow the list with the **Attention** toggle and the **Phase** and **Stage** chips; the **Current step** and **Timer** columns name the step the room is on and count its timer down live. **Open room** takes you into the room and brings you back to this list when you leave it.
 
 The newest encounters come first: the list is sorted by **Scheduled**, latest kick-off on top, and a room with no time yet sits above them all. Click a header to sort by **Match**, **Scheduled**, **Phase** (in the order a room moves through it) or **Attention** (most flags first); click it again to reverse. The sort is kept in the page address, so a shared link opens the same view.
 
 ## Organizer controls inside a room
 
-The organizer block is available on **every screen of a room** — the readiness gate, the map veto, the hero bans, the per-map result and the final report — with a **Map / Heroes** switch when both kinds are configured, so a stuck room can be unstuck without leaving the screen it is stuck on.
+The organizer block is available on **every screen of a room** — the readiness gate, the map veto, the hero bans, the per-map result and the final report — with a **Map veto** / **Hero bans** switch when both kinds are configured, so a stuck room can be unstuck without leaving the screen it is stuck on.
 
 From there you can act for a side, submit a blind draft on its behalf, reopen the last revealed step, name who opens a round, reset a session, and correct a recorded result.
 
@@ -241,7 +241,7 @@ Each captain files their own report independently — there is no submit-and-con
 | Two reports, scores match | **Confirmed** — the result is recorded and the team advances |
 | Two reports, scores differ | **Disputed** — an organizer decides |
 
-A captain may resubmit until the result is confirmed. Afterwards only an admin can change it, and the captain is told so: **This match result has been confirmed and can only be changed by an admin.**
+A captain may resubmit until the result is confirmed. Afterwards only an admin can change it, and the captain is told so: **The result is already confirmed. Ask an organizer to reopen it.**
 
 For the player's side of this, see [Matches: pick-ban and results](/docs/players/matches).
 
@@ -249,12 +249,12 @@ For the player's side of this, see [Matches: pick-ban and results](/docs/players
 
 When the reports disagree, both captains are notified, not just the one who reported second: from inside the disagreement there is no telling which side is wrong. As organizer you see the dispute count as a badge on the **Reports** sub-tab.
 
-**Reports** shows both versions of the score side by side. The filters are **Result** (**None**, **Pending confirmation**, **Confirmed**, **Disputed**), **Reports filed** (**No reports**, **Awaiting second**, **Both reported**) and the **Reports disagree** toggle. The **Series check** column flags a score that is impossible at this series length.
+**Reports** shows both versions of the score side by side. The filters are **Result** (**None**, **Pending confirmation**, **Confirmed**, **Disputed**), **Captain reports** (**No reports**, **Awaiting second report**, **Both reported**) and the **Reports disagree** toggle. In the **Captain reports** column, a score that is impossible at this series length is marked **Score outside best-of**.
 
 **Resolve result** opens the adjudication:
 
 1. Choose which score is right: **Adopt … report** for one team's version, or **Enter the score manually**.
-2. Optionally set a **Closeness override** — a whole number from 1 to 10. Left blank, the encounter takes the average of the filed reports.
+2. If needed, fill in **Closeness override (1–10, optional)** with a whole number. Left blank, the encounter takes the average of the filed reports.
 3. Press **Confirm result**.
 
 A draw cannot be recorded on an elimination stage; the button stays disabled. **Change history** in the same dialog lists every change to the result: the action, who made it and the score afterwards.
@@ -280,7 +280,7 @@ The encounter leaves the confirmed state and stops counting toward the standings
 
 **Correct a single map.** In the encounter's pre-game room, the **Correct a result** block changes one map's score. A **Reason** is mandatory here — without it the **Save result** button stays disabled. The reason goes into the change history along with the new score.
 
-Flipping which side won a map scraps and re-opens the round that outcome had opened. If the captains have already picked or banned something in that round, the platform refuses: undo their moves or reset the session first. If a later match has already started on the old result, the platform refuses: **A later match has already started on this result. Roll that one back first.**
+Flipping which side won a map scraps and re-opens the round that outcome had opened. If the captains have already picked or banned something in that round, the platform refuses: undo their moves or reset the session first. If the next game has already started on the old result, the platform refuses: **The next game already started on the old result. Undo that game's pick-ban, or reset the room, before correcting.**
 
 ## A preview bracket does not accept reports
 
@@ -292,7 +292,7 @@ Until the stage is started, its encounters exist only as a preview. Captains can
 | --- | --- |
 | Captains say the veto room is closed | Check that the stage is started and that both teams are ready. Then open **Settings → Maps and bans**: the line at the top says if this round is short of maps or has no rules chosen. |
 | The room will not open for the second map | Hero bans for map N wait until map N has been chosen and played. |
-| A reported score is impossible at this format | The **Series check** column shows **Score outside best-of** — settle the encounter by hand through **Resolve result**. |
+| A reported score is impossible at this format | The **Captain reports** column shows **Score outside best-of** — settle the encounter by hand through **Resolve result**. |
 | A result needs changing but the next match is already under way | Reopen the next match's result first, then correct this one. |
 
 ## See also

@@ -4,7 +4,7 @@ Admission is the set of checks a tournament runs before it lets a player into a 
 
 The subscription rule lives on the workspace, not on the tournament. Each tournament only decides whether to enforce it.
 
-Open **Admin → Settings → Subscriptions**, the **Subscription requirement** card.
+Open **Control panel → Settings → Subscriptions**, the **Subscription requirement** card.
 
 1. Pick a **Match** mode: **All of the below** or **Any one of the below**.
 2. Press **Add provider** and give each row a provider and a minimum tier.
@@ -27,7 +27,7 @@ Each provider has its own card on the same page, titled with its name. Every pro
 
 ### Discord role
 
-1. Set the workspace Discord server in **Admin → Settings → Discord**. It is set once per workspace, and our bot must also be a member of it.
+1. Set the workspace Discord server in **Control panel → Settings → Discord**. It is set once per workspace, and our bot must also be a member of it.
 2. In the **Role → tier** block press **Add role** and create one row per subscription level: the role, the tier number and its name.
 3. Press **Save**.
 
@@ -51,7 +51,7 @@ Rotate codes per tournament: a code is shareable, so it proves access to a level
 
 ## Turn the check on for a tournament
 
-Open the tournament and go to **Admin → Tournaments → Settings → Admission**, the **Subscription** block.
+Open the tournament and go to **Control panel → Tournaments → Settings → Admission**, the **Subscription** block.
 
 - **Require an active subscription** — apply the workspace rule to this tournament. The line next to it states what the workspace requires and links to **Configure the workspace rule**.
 - **Check at** — **Check-in only** or **Sign-up and check-in**.
@@ -93,12 +93,12 @@ Players see these messages next to their entry. On the left is what they see, on
 
 | Message | Fix |
 | --- | --- |
-| **Discord server is not configured** | Set the workspace Discord server in **Admin → Settings → Discord**. |
+| **Discord server is not configured** | Set the workspace Discord server in **Control panel → Settings → Discord**. |
 | **Subscription tiers are not mapped to Discord roles** | Fill in the **Role → tier** block on the **Boosty** card. |
 | **Role mapping is out of date** | The role was deleted or replaced on the server — pick it again in the **Role → tier** block. |
 | **Twitch channel is not configured** | Fill in **Broadcaster ID** and **Broadcaster login**. |
 | **Twitch channel cannot have subscribers** | Only Affiliate and Partner channels have subscriptions. Point at an eligible channel or pick another verification method. |
-| **Profile checks are switched off** | Rank collection for that BattleTag was switched off after repeated failures. Turn it back on in **Admin → Collectors → Rank** (Overwatch) with **Re-enable all accounts**. |
+| **Profile checks are switched off** | Rank collection for that BattleTag was switched off after repeated failures. Turn it back on in **Control panel → Collectors → Rank** (Overwatch) with **Re-enable all accounts**. |
 
 These messages are not tournament settings and cannot be fixed from workspace admin: **Discord bot is not deployed**, **Twitch app credentials are missing**, **Discord server is unreachable**, **Provider is unavailable**, **Subscription data is still loading**. While they last the check blocks nobody; tell the platform administrator.
 
@@ -106,7 +106,7 @@ The remaining messages — **Link your Discord account**, **Link your Twitch acc
 
 ## Confirming the checks are running
 
-**Admin → Collectors → Subscriptions** shows how many players are tracked, when the last check ran, and a check history with **Provider**, **State**, **Tier** and **Reason** columns. **Check all now** runs a check across every tournament that enforces the requirement. See [Content and data collection](/docs/organizers/content).
+**Control panel → Collectors → Subscriptions** shows how many players are tracked, when the last check ran, and a check history with **Provider**, **State**, **Tier** and **Reason** columns. **Check all now** runs a check across every tournament that enforces the requirement. See [Content and data collection](/docs/organizers/content).
 
 ## See also
 
