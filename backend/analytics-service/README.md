@@ -53,6 +53,8 @@ sets 9108 and is consistent. This is a defect, not a convention.
   The public tournament read carries flags only for a viewer with `analytics.update` in the
   tournament's own workspace; everyone else gets empty `anomalies`. The player-anomaly and
   feedback reads, and `anomaly_flags` of match quality, need the global `analytics.update`.
+- **Hidden tournaments** — the public reads of one tournament, its analytics and streaks,
+  answer 404 to a viewer who may not see it.
 
 Analytics never ingests: match logs and tournament results are owned upstream. It only
 derives numbers from what is already in the database.

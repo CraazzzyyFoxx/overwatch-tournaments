@@ -4,10 +4,11 @@ Each handler calls a flow/query and coerces the result through its response
 model (``src/schemas/analytics_read.py``, ``src/schemas/ml.py``) with the
 default ``exclude_none=False``.
 
-Auth: rating reads are public (gateway ``AuthNone``). The tournament analytics
-read is public too, but ``AuthOptional``: only a viewer who may update
-analytics in the tournament's own workspace gets the anomaly flags, everybody
-else gets the same shape with none. ML + job reads require a global
+Auth: rating reads are public (gateway ``AuthNone``). The reads of one
+tournament, its analytics and streaks, are public too, but ``AuthOptional``: a
+hidden tournament is a 404 to whoever may not see it, and only a viewer who may
+update analytics in the tournament's own workspace gets the anomaly flags,
+everybody else gets the same shape with none. ML + job reads require a global
 ``analytics.read`` permission (gateway ``AuthRequired`` + ``has_permission``);
 the reads of the flags themselves (``player_anomalies``, ``feedback_list`` and
 ``anomaly_flags`` of ``match_quality``) require a global ``analytics.update``.
@@ -21,6 +22,7 @@ from faststream.rabbit.annotations import RabbitMessage
 
 from shared.core import pagination
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.services.tournament.visibility import ensure_tournament_viewable
 from src.core import db
 from src.core.jobs import job_runtime, reconcile_and_get_active_job
 from src.schemas.ml import (
@@ -43,6 +45,13 @@ def _req_int(data: dict[str, Any], key: str) -> int:
     if value is None:
         raise HTTPException(status_code=422, detail=f"{key} is required")
     return value
+
+
+async def _viewable_tournament_id(session: Any, data: dict[str, Any]) -> int:
+    """``tournament_id`` of a public read. The route must be AuthOptional, so that the viewer reaches here."""
+    tournament_id = _req_int(data, "tournament_id")
+    await ensure_tournament_viewable(session, c.optional_actor(data), tournament_id)
+    return tournament_id
 
 
 def register(broker: Any, logger: Any) -> None:
@@ -75,7 +84,7 @@ def register(broker: Any, logger: Any) -> None:
         async def op(session: Any) -> Any:
             return await flows_service.get_analytics(
                 session,
-                _req_int(data, "tournament_id"),
+                await _viewable_tournament_id(session, data),
                 _req_int(data, "algorithm"),
                 workspace_id=c.q1(data, "workspace_id", int),
                 viewer=c.optional_actor(data),
@@ -86,7 +95,7 @@ def register(broker: Any, logger: Any) -> None:
     @broker.subscriber("rpc.analytics.get_streaks")
     async def _get_streaks(data: dict, msg: RabbitMessage) -> dict:
         async def op(session: Any) -> Any:
-            return await flows_service.get_streaks(session, _req_int(data, "tournament_id"))
+            return await flows_service.get_streaks(session, await _viewable_tournament_id(session, data))
 
         return await c.envelope(logger, "get_streaks", op, session_factory=sf)
 

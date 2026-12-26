@@ -18,6 +18,7 @@ from src.domain.forecast import predict_player_division
 from src.rpc import reads as rpc_reads
 
 analytics_flows = importlib.import_module("src.services.analytics.reads")
+flows_service = analytics_flows.flows_service
 
 NOW = datetime(2026, 1, 1, tzinfo=UTC)
 
@@ -128,12 +129,19 @@ def _identity(workspace_id: int, role: str, **overrides: object) -> dict:
     return {"user_id": 1, "is_active": True, "workspaces": [workspace], **overrides}
 
 
-async def _rpc(subject: str, query: dict, identity: dict | None) -> dict:
+def _session(*, hidden: bool) -> SimpleNamespace:
+    """Knows tournament 7 of workspace 5; nobody is on its preview list, and it holds no scrim rooms."""
+    row = SimpleNamespace(id=7, workspace_id=5, is_hidden=hidden, workspace_is_hidden=False)
+    found = SimpleNamespace(one_or_none=lambda: row, scalars=lambda: SimpleNamespace(all=list))
+    return SimpleNamespace(execute=AsyncMock(return_value=found), scalar=AsyncMock(return_value=None))
+
+
+async def _rpc(subject: str, query: dict, identity: dict | None, *, hidden: bool = False) -> dict:
     """Call a registered read handler the way the gateway does; the caller stubs what it reads."""
     handlers: dict = {}
     broker = SimpleNamespace(subscriber=lambda name: lambda fn: handlers.setdefault(name, fn))
     data = {"query": query} if identity is None else {"query": query, "identity": identity}
-    with patch.object(db, "async_session_maker", lambda: contextlib.nullcontext(SimpleNamespace())):
+    with patch.object(db, "async_session_maker", lambda: contextlib.nullcontext(_session(hidden=hidden))):
         rpc_reads.register(broker, logging.getLogger("test"))
     return await handlers[f"rpc.analytics.{subject}"](data, msg=None)
 
@@ -409,6 +417,27 @@ class AnalyticsFlowsTests(IsolatedAsyncioTestCase):
                 self.assertEqual("smurf", data["teams"][0]["anomalies"][0]["kind"])
                 self.assertEqual("smurf", data["teams"][0]["players"][0]["anomalies"][0]["kind"])
                 self.assertEqual(1, data["summary"]["anomaly_count"])
+
+
+class HiddenTournamentTests(IsolatedAsyncioTestCase):
+    async def test_only_those_who_may_see_the_tournament_get_its_analytics(self) -> None:
+        viewers = {
+            "anonymous": (None, False),
+            "member": (_identity(5, "player"), False),
+            "admin of another workspace": (_identity(6, "admin"), False),
+            "admin": (_identity(5, "admin"), True),
+        }
+        query = {"tournament_id": ["7"], "algorithm": ["11"]}
+        for subject in ("get_analytics", "get_streaks"):
+            for name, (identity, allowed) in viewers.items():
+                read = AsyncMock(return_value=[])
+                with self.subTest(subject=subject, viewer=name), patch.object(flows_service, subject, read):
+                    envelope = await _rpc(subject, query, identity, hidden=True)
+
+                    self.assertEqual(allowed, envelope["ok"], envelope)
+                    self.assertEqual(int(allowed), read.await_count)
+                    if not allowed:
+                        self.assertEqual("not_found", envelope["error"]["code"])
 
 
 class FlagReadPermissionTests(IsolatedAsyncioTestCase):

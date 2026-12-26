@@ -14,18 +14,19 @@ import "github.com/CraazzzyyFoxx/anak-tournaments/gateway/internal/edge"
 
 // ReadRoutes are the migrated read endpoints (typed RPC).
 //
-// Rating reads (/analytics algorithms, standings, streaks) are public
-// (AuthNone). The tournament read is public but AuthOptional: the worker adds
-// the anomaly flags for those who may update the tournament's analytics, so its
-// body is per-viewer and must never get a respcache AuthedRead grant. ML + job
-// reads require a global analytics.read permission, the reads of the flags a
-// global analytics.update (AuthRequired here + has_permission in the handler).
+// Rating reads (/analytics algorithms) are public (AuthNone). The reads of one
+// tournament, its analytics and streaks, are public but AuthOptional: the worker
+// answers 404 for a tournament hidden from the viewer and adds the anomaly flags
+// for those who may update the tournament's analytics, so their bodies are
+// per-viewer and must never get a respcache AuthedRead grant. ML + job reads
+// require a global analytics.read permission, the reads of the flags a global
+// analytics.update (AuthRequired here + has_permission in the handler).
 var ReadRoutes = []edge.RouteSpec{
 	// rating reads (public)
 	{Method: "GET", Pattern: "/api/v1/analytics/algorithms", Queue: "rpc.analytics.list_algorithms", AllQuery: true, Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/analytics/algorithms/{id}", Queue: "rpc.analytics.get_algorithm", IDParam: "id", Auth: edge.AuthNone},
 	{Method: "GET", Pattern: "/api/v1/analytics", Queue: "rpc.analytics.get_analytics", AllQuery: true, NoWorkspaceFill: true, Auth: edge.AuthOptional},
-	{Method: "GET", Pattern: "/api/v1/analytics/streaks", Queue: "rpc.analytics.get_streaks", AllQuery: true, Auth: edge.AuthNone},
+	{Method: "GET", Pattern: "/api/v1/analytics/streaks", Queue: "rpc.analytics.get_streaks", AllQuery: true, NoWorkspaceFill: true, Auth: edge.AuthOptional},
 	// ML reads (require analytics.read; player-anomalies* analytics.update)
 	{Method: "GET", Pattern: "/api/v1/analytics/performance", Queue: "rpc.analytics.performance", AllQuery: true, Auth: edge.AuthRequired},
 	{Method: "GET", Pattern: "/api/v1/analytics/standings/distribution", Queue: "rpc.analytics.standings", AllQuery: true, Auth: edge.AuthRequired},

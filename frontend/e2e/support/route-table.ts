@@ -294,7 +294,7 @@ export const ROUTES: Route[] = [
   {"method":"POST","pattern":"/api/v1/analytics/recalculate","auth":"required","success":202,"table":"analytics.WriteRoutes"},
   {"method":"POST","pattern":"/api/v1/analytics/shift","auth":"required","success":200,"table":"analytics.WriteRoutes"},
   {"method":"GET","pattern":"/api/v1/analytics/standings/distribution","auth":"required","success":200,"table":"analytics.ReadRoutes"},
-  {"method":"GET","pattern":"/api/v1/analytics/streaks","auth":"none","success":200,"table":"analytics.ReadRoutes"},
+  {"method":"GET","pattern":"/api/v1/analytics/streaks","auth":"optional","success":200,"table":"analytics.ReadRoutes"},
   {"method":"GET","pattern":"/api/v1/announcements/active","auth":"optional","success":200,"table":"app.AnnouncementPublicRoutes"},
   {"method":"DELETE","pattern":"/api/v1/assets/{asset_type}/{slug}","auth":"required","success":200,"table":"app.BinaryDocRoutes"},
   {"method":"POST","pattern":"/api/v1/assets/{asset_type}/{slug}","auth":"required","success":200,"table":"app.BinaryDocRoutes"},
