@@ -36,9 +36,8 @@ import sqlalchemy as sa
 from cashews import cache
 
 from shared import models
-from shared.core.errors import ApiExc, ApiHTTPException
+from shared.core.errors import ApiExc, ApiHTTPException, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
-from shared.core.errors import Refusal
 from shared.models.identity.auth_user import AuthUser
 from shared.repository.notification import (
     DEFAULT_PAGE_LIMIT,

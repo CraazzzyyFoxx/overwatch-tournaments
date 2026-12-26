@@ -12644,7 +12644,7 @@
       "summary": "Save a custom bracket layout"
     },
     "rpc.tournament.stage_encounters_clear": {
-      "description": "Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_started` for matches with activity.",
+      "description": "Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_have_activity` for matches with activity.",
       "summary": "Delete a stage's matches"
     },
     "rpc.tournament.stage_generate": {
@@ -12676,7 +12676,7 @@
       "summary": "Get stage progress"
     },
     "rpc.tournament.stage_regenerate": {
-      "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_started` for matches with activity.",
+      "description": "Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_have_activity` for matches with activity.",
       "response": {
         "array": false,
         "ref": "tournament.TournamentComputationJobRead"

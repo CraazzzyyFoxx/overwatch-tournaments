@@ -8234,7 +8234,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a stage's matches
-         * @description Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_started` for matches with activity.
+         * @description Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_have_activity` for matches with activity.
          *
          *     RPC subject: `rpc.tournament.stage_encounters_clear`
          */
@@ -8343,7 +8343,7 @@ export interface paths {
         put?: never;
         /**
          * Regenerate stage bracket
-         * @description Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_started` for matches with activity.
+         * @description Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_have_activity` for matches with activity.
          *
          *     RPC subject: `rpc.tournament.stage_regenerate`
          */
