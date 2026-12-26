@@ -5,6 +5,7 @@ the same logging verbosity, the deadline middleware, graceful shutdown and
 (opt-in) RPC concurrency. Mirrors the ``setup_*`` helpers in this package.
 """
 
+import asyncio
 import logging
 from typing import Any
 
@@ -23,11 +24,15 @@ class _DrainingBroker(RabbitBroker):
     """
 
     async def stop(self, *exc_info: Any) -> None:
-        for subscriber in self.subscribers:
-            queue, tag = subscriber._queue_obj, subscriber._consumer_tag
-            if queue is not None and tag is not None and not queue.channel.is_closed:
-                await queue.cancel(tag)
-                subscriber._consumer_tag = None  # what FastStream's own stop() would cancel again
+        try:
+            async with asyncio.timeout(5):
+                for subscriber in self.subscribers:
+                    queue, tag = subscriber._queue_obj, subscriber._consumer_tag
+                    if queue is not None and tag is not None and not queue.channel.is_closed:
+                        await queue.cancel(tag)
+                        subscriber._consumer_tag = None  # what FastStream's own stop() would cancel again
+        except Exception:  # the connection is going down as well: nothing is delivered any more, drain all the same
+            logging.getLogger(__name__).warning("consumers were not cancelled before the drain", exc_info=True)
         await super().stop(*exc_info)
 
 
