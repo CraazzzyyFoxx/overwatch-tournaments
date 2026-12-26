@@ -137,9 +137,10 @@ test.describe("members and RBAC", () => {
     type Who = keyof typeof as;
     const expectations: { what: string; call: (api: (typeof as)[Who]) => Promise<number>; allowed: Who[] }[] = [
       {
+        // The list carries every member's email.
         what: "read members",
         call: async (api) => (await api.raw("GET", `/api/v1/workspaces/${ws.id}/members`)).status(),
-        allowed: ["owner", "admin", "host", "player"],
+        allowed: ["owner", "admin"],
       },
       {
         what: "edit workspace settings",

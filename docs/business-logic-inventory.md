@@ -58,7 +58,9 @@ Grant-only catalog + workspace system roles + a **deny overlay** that beats ever
 | `owner` | `admin.*` |
 | `admin` | Everything except governance (`role` / `permission`) and `workspace.delete` / `workspace_member.delete` |
 | `host` | Player reads + full `custom_game` CRUD (this **is** the right to run a mix) |
-| `player` | `*.read` on `_PLAYER_READ_RESOURCES` |
+| `referee` | Player reads + the organizer's reads (`_STAFF_READ_RESOURCES`) + match results and the registration queue |
+| `caster` | Player reads + `match.read` + `cast.control` |
+| `player` | `*.read` on `_PLAYER_READ_RESOURCES`: nothing that shows organizer-only data |
 
 Allow-by-default capabilities exist only so a deny row can revoke them: `account.avatar`, `account.social`, `registration.self_register`, `workspace.self_create`.
 
