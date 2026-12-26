@@ -11,6 +11,7 @@ import { apiFetch } from "@/lib/api/fetch";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { mutationFailures } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import adminService from "@/services/admin.service";
+import type { TournamentReadiness } from "@/types/admin.types";
 import type { Stage, StageItemType } from "@/types/tournament.types";
 
 import { StageEditor } from "./StageEditor";
@@ -45,6 +46,7 @@ const { editor } = en.adminBracket;
 beforeEach(() => {
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
   vi.spyOn(adminService, "getStagePlannedRounds").mockResolvedValue([]);
+  readiness([]);
   root = createRoot(document.body.appendChild(document.createElement("div")));
 });
 
@@ -57,6 +59,11 @@ afterEach(async () => {
   vi.mocked(apiFetch).mockReset();
   vi.clearAllMocks();
 });
+
+const readiness = (stages: TournamentReadiness["pregame_stages"]) =>
+  vi
+    .spyOn(adminService, "getTournamentReadiness")
+    .mockResolvedValue({ pregame_stages: stages } as unknown as TournamentReadiness);
 
 async function mount(stageType: Stage["stage_type"], totals = [0], published = false) {
   const types: StageItemType[] = stageType === "double_elimination"
@@ -94,7 +101,7 @@ async function mount(stageType: Stage["stage_type"], totals = [0], published = f
         <TooltipProvider>
           <StageEditor
             stage={stage} stages={[stage]} tournament={undefined} teams={[]} isTeamsLoading={false}
-            progressByStageId={new Map([[stage.id, progress]])} isSuperuser
+            progressByStageId={new Map([[stage.id, progress]])}
             encountersHref="/admin/tournaments/84/matches/encounters"
             onChanged={onChanged} onSelect={vi.fn()}
           />
@@ -113,6 +120,101 @@ async function click(label: string) {
   expect(target, label).toBeDefined();
   await act(async () => target!.click());
 }
+
+async function openMenu() {
+  await act(async () => {
+    const trigger = document.querySelector<HTMLElement>('[aria-label="Actions for Finals"]');
+    trigger?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    trigger?.click();
+  });
+}
+
+const menuItem = (label: string) =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((node) => node.textContent?.trim() === label);
+
+async function choose(label: string) {
+  await openMenu();
+  const target = menuItem(label);
+  expect(target, label).toBeDefined();
+  await act(async () => target!.click());
+}
+
+const dialog = () => document.querySelector('[role="alertdialog"]')?.textContent ?? "";
+
+describe("deleting matches or the stage", () => {
+  it("deletes only the matches, saying what stays and who sees them go", async () => {
+    await mount("double_elimination", [3, 0], true);
+    await choose(editor.clearMatches);
+    expect(dialog()).toContain("maps and bans");
+    expect(dialog()).toContain(editor.clearMatchesPublishedWarning);
+    expect(apiFetch).not.toHaveBeenCalled();
+
+    vi.mocked(apiFetch).mockResolvedValueOnce(Response.json({ deleted: 3 }));
+    await click(editor.clearMatches);
+    expect(apiFetch).toHaveBeenCalledExactlyOnceWith("/api/v1/admin/stages/10/encounters", { method: "DELETE" });
+    expect(onChanged).toHaveBeenCalledOnce();
+    expect(dialog()).toBe("");
+  });
+
+  it("does not promise to keep the times of lobbies", async () => {
+    await mount("ffa_league", [1]);
+    await choose(editor.clearMatches);
+    expect(dialog()).toContain("with their start times");
+    expect(dialog()).not.toContain("maps and bans");
+  });
+
+  it("offers nothing to delete before the bracket is generated", async () => {
+    await mount("single_elimination");
+    await openMenu();
+    expect(menuItem(editor.delete)).toBeDefined();
+    expect(menuItem(editor.clearMatches)).toBeUndefined();
+  });
+
+  it.each([
+    { type: "single_elimination", totals: [3], listed: true, hinted: true },
+    { type: "single_elimination", totals: [0], listed: true, hinted: false },
+    { type: "ffa_league", totals: [3], listed: false, hinted: false }
+  ] as const)("names the rules a $type with $totals matches takes with it", async ({ type, totals, listed, hinted }) => {
+    await mount(type, [...totals]);
+    await choose(editor.delete);
+    expect(dialog().includes(en.adminBracket.extra.cascadePickBan)).toBe(listed);
+    expect(dialog().includes(editor.deleteStageKeepMaps)).toBe(hinted);
+  });
+});
+
+describe("maps of the stage", () => {
+  const RULES_LINK = 'a[href="/admin/tournaments/84/settings/pre-game"]';
+  /** The checklist is asked once the editor is on screen: the answer comes a few ticks later. */
+  async function answered() {
+    for (let tick = 0; tick < 4; tick += 1) {
+      await act(async () => {
+        const { promise, resolve } = Promise.withResolvers<void>();
+        setTimeout(resolve, 0);
+        await promise;
+      });
+    }
+  }
+
+  it("counts the rounds to fix beside the start button, and leads to them", async () => {
+    readiness([
+      { stage_id: 11, rounds_blocked: 9, rounds_outdated: 9 },
+      { stage_id: 10, rounds_blocked: 3, rounds_outdated: 1 }
+    ]);
+    await mount("double_elimination");
+    await answered();
+    expect(document.querySelector(RULES_LINK)?.textContent).toBe(
+      "Maps and bans not ready: 3 rounds · The format changed, check the maps and bans: 1 round"
+    );
+  });
+
+  it("says nothing about a stage with nothing to fix", async () => {
+    readiness([{ stage_id: 11, rounds_blocked: 9, rounds_outdated: 0 }]);
+    await mount("double_elimination");
+    await answered();
+    expect(adminService.getTournamentReadiness).toHaveBeenCalledWith(84);
+    expect(document.querySelector(RULES_LINK)).toBeNull();
+  });
+});
 
 describe("stage branches", () => {
   it.each(["single_elimination", "double_elimination"] as const)("keeps only renaming and seeding for %s", async (type) => {

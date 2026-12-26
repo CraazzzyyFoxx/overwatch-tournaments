@@ -33,6 +33,7 @@ function readiness(overrides: Partial<TournamentReadiness> = {}): TournamentRead
     standings_recalc_pending: false,
     pregame_configured: true,
     pregame_rounds_blocked: 0,
+    pregame_stages: [],
     registration_form_configured: true,
     registrations_pending: 1,
     registrations_approved: 3,
@@ -77,7 +78,8 @@ const SETUP_MASKED: Partial<TournamentReadiness> = {
   logs_used: null,
   standings_recalc_pending: null,
   pregame_configured: null,
-  pregame_rounds_blocked: null
+  pregame_rounds_blocked: null,
+  pregame_stages: null
 };
 
 function ctx(overrides: Partial<ChecklistContext> = {}): ChecklistContext {
@@ -193,7 +195,7 @@ describe("buildChecklist", () => {
     expect(state("failed")).toBe("warn");
   });
 
-  it("maps and bans ask for rules first, then name the rounds that would not open", () => {
+  it("maps and bans ask for rules first, then count the rounds to fix or look over", () => {
     const missing = byKey(at("live", { pregame_configured: false, pregame_rounds_blocked: 8 }), "pregame");
     expect(missing.state).toBe("todo");
     expect(missing.detail).toBeUndefined();
@@ -201,7 +203,16 @@ describe("buildChecklist", () => {
 
     const blocked = byKey(at("live", { pregame_configured: true, pregame_rounds_blocked: 2 }), "pregame");
     expect(blocked.state).toBe("warn");
-    expect(blocked.detail).toBe("2 rounds will not open");
+    expect(blocked.detail).toBe("2 rounds are not ready");
+
+    const outdated = [
+      { stage_id: 1, rounds_blocked: 0, rounds_outdated: 1 },
+      { stage_id: 2, rounds_blocked: 0, rounds_outdated: 2 }
+    ];
+    const recheck = byKey(at("live", { pregame_stages: outdated }), "pregame");
+    expect([recheck.state, recheck.detail]).toEqual(["warn", "the format changed, check 3 rounds"]);
+    const both = byKey(at("live", { pregame_rounds_blocked: 1, pregame_stages: outdated }), "pregame");
+    expect(both.detail).toBe("1 round is not ready · the format changed, check 3 rounds");
 
     expect(byKey(at("live"), "pregame").state).toBe("done");
     // Asked about nowhere it cannot be answered: a dashboard card, or a viewer without access.

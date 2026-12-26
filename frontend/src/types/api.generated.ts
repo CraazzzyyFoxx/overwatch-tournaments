@@ -8222,6 +8222,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stages/{stage_id}/encounters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a stage's matches
+         * @description Permission: workspace `stage.update`. Deletes every match of the stage and keeps the stage itself: its seeds, round settings and pre-game rules, so its format or bracket layout can be changed and the bracket generated again. Returns `{deleted}`, how many matches there were. Refused like a rebuild: 409 `stage_synced_from_challonge` for Challonge stages, `stage_matches_started` for matches with activity.
+         *
+         *     RPC subject: `rpc.tournament.stage_encounters_clear`
+         */
+        delete: operations["delete__api_v1_admin_stages__stage_id__encounters"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/stages/{stage_id}/generate": {
         parameters: {
             query?: never;
@@ -8321,7 +8343,7 @@ export interface paths {
         put?: never;
         /**
          * Regenerate stage bracket
-         * @description Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 for Challonge stages or matches with activity.
+         * @description Permission: workspace `stage.update`. Enqueues an atomic rebuild from current seeds and round settings (202 Accepted). Individual match edits are lost. Published pairings notify captains again. Returns 409 `stage_synced_from_challonge` for Challonge stages and `stage_matches_started` for matches with activity.
          *
          *     RPC subject: `rpc.tournament.stage_regenerate`
          */
@@ -8887,7 +8909,7 @@ export interface paths {
         };
         /**
          * Tournament readiness checklist
-         * @description Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the living readiness checklist for one tournament, telling its organisers what is still missing before it can run: schedule/grid/stage-slot configuration, bracket, duel log coverage and pending standings recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or `team.read`, 404 if the tournament is unknown; hidden tournaments of the caller's own workspace are visible.
+         * @description Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the living readiness checklist for one tournament, telling its organisers what is still missing before it can run: schedule/grid/stage-slot configuration, bracket, pre-game rules (the duel rounds, generated or not, whose room would not open, and `pregame_stages`: how many of them each stage has, beside the rounds whose rules were chosen for another format), duel log coverage and pending standings recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or `team.read`, 404 if the tournament is unknown; hidden tournaments of the caller's own workspace are visible.
          *
          *     RPC subject: `rpc.tournament.tournament_readiness`
          */
@@ -9065,7 +9087,7 @@ export interface paths {
         };
         /**
          * List pick-ban configs
-         * @description Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` — all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round —, `revision` — a fingerprint of their content that admin_pick_ban_rules_save takes back — and `sources` — `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.
+         * @description Permission: workspace `match.update` on the tournament's workspace (this read is gated on the write action, like its sibling config writes). Returns `configs` — all pick-ban configs of the tournament for both kinds (map, hero), cascade levels ordered kind, stage, round; `stage_type` is the format the stage had when a round's config was last saved, so one that differs from the stage's own was chosen for another match —, `revision` — a fingerprint of their content that admin_pick_ban_rules_save takes back — and `sources` — `{tournament_id, name, start_date}` of the workspace's other tournaments of the same game that have configs to copy, newest first, only those the caller may list. The hidden scrim container is a 422 `pick_ban_rules_tournament_only`: its configs belong to single rooms.
          *
          *     RPC subject: `rpc.tournament.admin_pick_ban_config_list`
          */
@@ -9094,7 +9116,7 @@ export interface paths {
         get?: never;
         /**
          * Save all pick-ban rules of a tournament
-         * @description Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.
+         * @description Permission: workspace `match.update` on the tournament's workspace. Replaces the whole set in one transaction: each entry of `configs` is created or updated at its (kind, stage, round, third_place) level and every config not listed is deleted. `revision` is the one the list returned: 409 `pick_ban_rules_changed` when the configs changed since, nothing written. 422 `duplicate_scope` when two entries name one level; 422 `pick_ban_rules_tournament_only` for the hidden scrim container; 400 when a stage belongs to another tournament. The entries of a stage deleted meanwhile are dropped, the rest is saved. Each entry passes the upsert's validation (`ruleset_invalid`, `pool_item_not_in_catalog`, `pool_required`), except that a pool may be unfinished: slots with fewer than two candidates and pools shorter than the series are saved. A set holds at most 500 configs, 5000 steps, conditions and constraints, and 40000 pool items (422 beyond). An entry with `phases: []` and no pool is a closed level: nothing is picked there on purpose, and wider configs do not apply to it. Answers what the list answers, with the new `revision`.
          *
          *     RPC subject: `rpc.tournament.admin_pick_ban_rules_save`
          */
@@ -9159,7 +9181,7 @@ export interface paths {
         };
         /**
          * List pre-game rooms
-         * @description Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config or already has a session, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.
+         * @description Permission: workspace `match.read` on the tournament's workspace. The organizer's board of every pre-game room of a tournament: one row per non-FFA encounter that resolves to a pooled pick-ban config, already has a session or has map rules without the maps to play, carrying readiness, the map and hero session summaries (open step, acting sides, deadline), the series' game counts, a single `phase` (`teams_unknown`/`readiness`/`map`/`hero`/`report`/`done`/`idle`) and the `attention` flags staff act on (`game_disputed`, `result_disputed`, `awaiting_choice`, `overdue`, `maps_missing`, `late_not_ready`). Strictly read-only, unlike the room's own state read: it never creates a session, opens a position or settles an expired step, and it answers the whole tournament in a constant number of queries. Rows are ordered stage, round, encounter id; preview-bracket encounters with no session are omitted.
          *
          *     RPC subject: `rpc.tournament.admin_pregame_rooms`
          */
@@ -36027,6 +36049,18 @@ export interface components {
         /** StageNodeConfig */
         "tournament.StageNodeConfig": Record<string, never>;
         /**
+         * StagePregameGaps
+         * @description What keeps the pre-game rules of one duel stage from being ready.
+         */
+        "tournament.StagePregameGaps": {
+            /** Rounds Blocked */
+            rounds_blocked: number;
+            /** Rounds Outdated */
+            rounds_outdated: number;
+            /** Stage Id */
+            stage_id: number;
+        };
+        /**
          * StageRoundScheduleUpdate
          * @description Planned starts of the rounds named here; ``null`` drops a round's plan. The not-started matches of each named
          *     round take the new time, except ``keep_encounter_ids`` (matches moved on their own the organizer keeps).
@@ -36848,6 +36882,8 @@ export interface components {
             pregame_configured: boolean | null;
             /** Pregame Rounds Blocked */
             pregame_rounds_blocked: number | null;
+            /** Pregame Stages */
+            pregame_stages: components["schemas"]["tournament.StagePregameGaps"][] | null;
             /** Registration Form Configured */
             registration_form_configured: boolean | null;
             /** Registrations Approved */
@@ -68365,6 +68401,84 @@ export interface operations {
             };
         };
     };
+    delete__api_v1_admin_stages__stage_id__encounters: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stage_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     post__api_v1_admin_stages__stage_id__generate: {
         parameters: {
             query?: never;
@@ -93754,6 +93868,7 @@ export enum TournamentPregameRoomRowAttention {
     result_disputed = "result_disputed",
     awaiting_choice = "awaiting_choice",
     overdue = "overdue",
+    maps_missing = "maps_missing",
     late_not_ready = "late_not_ready"
 }
 export enum TournamentPregameRoomRowPhase {

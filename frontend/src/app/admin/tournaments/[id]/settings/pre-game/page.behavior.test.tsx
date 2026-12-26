@@ -10,7 +10,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import en from "@/i18n/messages/en.json";
+import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { ApiError } from "@/lib/api/error";
+import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { heroCore, mapCore, type HeroRules, type MapRules, type RulesCore } from "@/lib/tournament/pre-game-rules";
 import { catalogEntity, catalogMap, catalogMode } from "@/test/catalog";
 import type {
@@ -139,6 +141,7 @@ const row = (kind: "map" | "hero", core: RulesCore, rest: Partial<PickBanConfig>
   stage_id: null,
   round: null,
   third_place: false,
+  stage_type: rest.round == null ? null : "single_elimination",
   mode: core.mode,
   first_pick_rule: "higher_seed",
   first_ban_rotation: core.rotation,
@@ -452,14 +455,93 @@ describe("Maps and bans", () => {
     expect(new URLSearchParams(window.location.search).get("round")).toBe("10:2");
   });
 
+  it("asks for a look at the rounds of a stage that changed its format, until they are saved", async () => {
+    getEncounters.mockResolvedValue({ results: [] });
+    getStagePlannedRounds.mockResolvedValue([1, 2]);
+    await open(document_(SAVED));
+    expect(text()).toContain("All set");
+
+    // Only the stages are read again: the rounds must follow their format on their own.
+    getStages.mockResolvedValue([{ ...PLAYOFFS, stage_type: "double_elimination" }]);
+    getStagePlannedRounds.mockResolvedValue([-2, -1, 1, 2, 3]);
+    await act(async () => queries.invalidateQueries({ queryKey: adminQueryKeys.stages(84) }));
+    await settle();
+    expect(document.getElementById("round-10:-2")).not.toBeNull();
+    expect(text()).toMatch(/The stage format changed\. Check the maps and bans: [^,]+, [^,]+\. Keep as is/);
+    expect(text()).not.toContain("All set");
+
+    // A save of anything else looks them over too: one button is enough.
+    await press(card(HEROES_GROUP, "No bans"));
+    expect(named("button", "Keep as is")).toBeUndefined();
+    await press(control("Discard"));
+
+    // Somebody else saved meanwhile: with nothing to discard here, the page reads their rules by itself.
+    saveRules.mockRejectedValueOnce(new ApiError(409, [{ msg: "changed", code: "pick_ban_rules_changed" }]));
+    getRules.mockResolvedValue(document_(SAVED, { revision: "r7" }));
+    await press(control("Keep as is"));
+    expect(notify.error).toHaveBeenLastCalledWith("The rules have just changed. Check them once more.");
+    await settle();
+    await press(control("Keep as is"));
+    expect(saveRules.mock.calls.map(([, input]) => input.revision)).toEqual(["r1", "r7"]);
+    expect(text()).toContain("All set");
+  });
+
+  it("leaves every saved rule where it was when its round is fine as it is", async () => {
+    // Both rounds play the same list of their own: an edit reads it as the tournament's and drops the tournament's one.
+    const list = mapCore({ ...MAP_RULES, format: "list" });
+    const own = (id: number, round: number) =>
+      row("map", list, { id, stage_id: 10, round, stage_type: "double_elimination", item_ids: [1, 2, 3, 4, 5] });
+    const rows = [row("map", list, { id: 1, item_ids: [1, 2, 3, 4, 5, 6] }), own(2, 1), own(3, 2), SAVED[3]];
+    await open(document_(rows));
+    await press(control("Keep as is"));
+
+    expect(saveRules).toHaveBeenCalledExactlyOnceWith(84, {
+      revision: "r1",
+      configs: rows.map(({ id: _id, tournament_id: _tournament, stage_type: _format, ...rest }) => rest)
+    });
+  });
+
+  it.each([
+    { wins: null, rounds: 3 },
+    { wins: 3, rounds: 5 }
+  ])("lists $rounds rounds of a Swiss of four that ends a team's run at $wins wins", async ({ wins, rounds }) => {
+    const items = [{ inputs: [1, 2, 3, 4].map((team_id) => ({ team_id })) }];
+    getStages.mockResolvedValue([{ ...PLAYOFFS, stage_type: "swiss", max_rounds: 5, swiss_qualify_wins: wins, items }]);
+    getEncounters.mockResolvedValue({ results: [] });
+    await open(document_([SAVED[0]]));
+    expect(document.querySelectorAll('[id^="round-10:"]')).toHaveLength(rounds);
+  });
+
+  it.each([
+    { what: "the longer run of a group added since", groups: [4, 6], rounds: 5 },
+    { what: "nothing for teams a group got since", groups: [6], rounds: 3 }
+  ])("adds $what to the generated rounds of a round robin", async ({ groups, rounds }) => {
+    const items = groups.map((teams, index) => ({
+      id: index + 1,
+      inputs: Array.from({ length: teams }, (_, team) => ({ team_id: team + 1 }))
+    }));
+    getStages.mockResolvedValue([{ ...PLAYOFFS, stage_type: "round_robin", items }]);
+    getEncounters.mockResolvedValue({
+      results: [1, 2, 3].map((round) => ({ stage_id: 10, stage_item_id: 1, round, best_of: 3 }))
+    });
+    await open(document_([SAVED[0]]));
+    expect(document.querySelectorAll('[id^="round-10:"]')).toHaveLength(rounds);
+  });
+
   it("keeps the edits and says why when somebody else saved first", async () => {
     saveRules.mockRejectedValue(new ApiError(409, [{ msg: "changed", code: "pick_ban_rules_changed" }]));
     await open(document_(SAVED));
     await press(card(HEROES_GROUP, "No bans"));
+    const theirs = row("hero", heroCore({ ...HERO_RULES, format: "blind" }), { id: 4, item_ids: [101, 102, 103] });
+    getRules.mockResolvedValue(document_([...SAVED.slice(0, 3), theirs], { revision: "r7" }));
     await press(control("Save changes"));
 
-    expect(text()).toContain("Someone else has changed the rules.");
+    expect(text()).toContain("someone else saved them, or a stage was deleted");
     expect(card(HEROES_GROUP, "No bans").getAttribute("aria-checked")).toBe("true");
+    // The message promises the current rules after a discard.
+    await press(control("Discard"));
+    expect(card(HEROES_GROUP, "Taking turns").getAttribute("aria-checked")).toBe("false");
+    expect(card(HEROES_GROUP, "No bans").getAttribute("aria-checked")).toBe("false");
   });
 
   it("says beside the save button why the server refused", async () => {

@@ -16,6 +16,7 @@ from shared.core.errors import BaseAPIException as HTTPException
 from shared.core.errors import Refusal
 from shared.domain.encounter_naming import build_encounter_name_from_ids
 from shared.models.tournament.player_role import PlayerRole
+from shared.repository.player_standing import PlayerStandingRepository
 from shared.services.encounter.participants import MemberSnapshot, place_team
 from src.domain.admin.best_of import best_of_config, resolve_best_of, resolve_swiss_best_of
 from src.domain.bracket import (
@@ -55,6 +56,8 @@ from src.services.encounter.ffa import ffa_encounter_service
 from src.services.encounter.room_reconcile import request_stage_reconcile
 from src.services.individual_swiss import individual_swiss_rounds_service
 from src.services.standings.service import StageEncounter, rank_group, standings_service
+
+_player_standings = PlayerStandingRepository()
 
 
 def _with_decisive_best_of(
@@ -452,7 +455,9 @@ class StageGenerationMixin(StageServiceBase):
         return existing
 
     async def check_regeneration(self, session: AsyncSession, stage_id: int, *, lock: bool = False) -> int:
-        """Preflight for the RPC, repeated under the worker's tournament → stage locks."""
+        """Whether the stage's matches may be deleted, for a rebuild or for good; returns how many there are.
+
+        Preflight for the RPC, repeated under the writer's tournament → stage locks."""
         encounter = models.Encounter
         ids = select(models.BracketEncounter.encounter_id).where(models.BracketEncounter.stage_id == stage_id)
         if lock:
@@ -481,7 +486,10 @@ class StageGenerationMixin(StageServiceBase):
         ):
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=Refusal("stage_synced_from_challonge", "Cannot regenerate a stage synced from Challonge."),
+                detail=Refusal(
+                    "stage_synced_from_challonge",
+                    "The matches of a stage synced from Challonge cannot be deleted or rebuilt here.",
+                ),
             )
 
         game, seat = models.EncounterGame, models.EncounterGameTeam
@@ -537,12 +545,34 @@ class StageGenerationMixin(StageServiceBase):
                 status_code=status.HTTP_409_CONFLICT,
                 detail=Refusal(
                     "stage_matches_have_activity",
-                    f"Cannot regenerate this stage: {active} of {total} matches have started or have activity.",
+                    f"{active} of {total} matches have started or have activity: none can be deleted or rebuilt.",
                     active=active,
                     total=total,
                 ),
             )
         return total
+
+    async def clear_encounters(self, session: AsyncSession, stage_id: int) -> int:
+        """Delete the stage's matches and keep the stage: its seeds, round settings and pre-game rules. Flushes, does
+        not commit; returns how many matches there were.
+
+        Allowed when a rebuild is (:meth:`check_regeneration`), under the same locks, and leaves the stage as a rebuild
+        finds it: what the deleted rounds wrote beside their matches goes too.
+        """
+        tournament_id = await self.get_tournament_id(session, stage_id)
+        await self.tournament_repo.lock_for_computation(session, tournament_id)
+        await self._lock_stage(session, stage_id)
+        stage = await self.get_stage(session, stage_id, populate_existing=True)
+        deleted = await self.check_regeneration(session, stage_id, lock=True)
+        await self.encounter_repo.delete_for_stage(session, stage_id)
+        if stage.stage_type == enums.StageType.SWISS:
+            for stage_item_id in (None, *(item.id for item in stage.items)):
+                await clear_swiss_byes(session, stage_id, stage_item_id)
+                await clear_swiss_scope_stopped(session, stage_id, stage_item_id)
+        elif stage.stage_type == enums.StageType.INDIVIDUAL_SWISS:
+            await _player_standings.delete_for_stage(session, stage_id)
+        await self._finish_structure_write(session, stage, notify=True, commit=False, schedule_standings=True)
+        return deleted
 
     async def generate_encounters(
         self,

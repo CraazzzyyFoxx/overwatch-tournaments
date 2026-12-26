@@ -203,7 +203,6 @@ async function mount(selected: Stage): Promise<void> {
           teams={[]}
           isTeamsLoading={false}
           progressByStageId={new Map()}
-          isSuperuser
           encountersHref="/admin/tournaments/84/matches/encounters"
           onChanged={() => {}}
           onSelect={() => {}}

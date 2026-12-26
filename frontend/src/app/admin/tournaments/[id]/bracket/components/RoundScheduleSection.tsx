@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { CalendarClock } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
@@ -181,7 +181,6 @@ export function useRoundSchedule({
     queryFn: () => ffaService.getStage(stage.tournament_id, stage.id),
     enabled: isFfa
   });
-  const queryClient = useQueryClient();
 
   // The viewer's own wall clock: the picker's value carries no zone, and the
   // organizer schedules by the time they read on their own clock.
@@ -319,16 +318,9 @@ export function useRoundSchedule({
     // After a failure too: some of the lobbies may have moved.
     onSettled: (count) => {
       if (count === 0) return;
-      // Refreshes the hub's encounters query along with the public bracket and
-      // matches views — those times are what they now render.
+      // Refreshes the hub's encounters and lobbies along with the public bracket
+      // and matches views — those times are what they now render.
       onChanged();
-      // The lobby reads sit outside that workspace bundle, so the FFA panel and
-      // the lobby page would keep printing the old kickoff without this.
-      if (isFfa) {
-        void queryClient.invalidateQueries({
-          queryKey: tournamentQueryKeys.ffaAll(stage.tournament_id)
-        });
-      }
     }
   });
 

@@ -559,7 +559,7 @@ class StageCrudMixin(StageServiceBase):
         if stage.status not in (None, enums.FlowNodeStatus.DRAFT):
             raise ApiHTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=[ApiExc(code="node_frozen", msg="A stage that left draft cannot be deleted")],
+                detail=[ApiExc(code="stage_not_draft", msg="Only a draft stage can be deleted")],
             )
         tournament_id = stage.tournament_id
         # Lazy: ``flow.lifecycle`` imports this package. Tournament lock first, as a node move takes it, before the

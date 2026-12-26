@@ -34,6 +34,7 @@ from shared.core.enums import (
     FirstPickRule,
     MapVetoMode,
     PickBanKind,
+    StageType,
 )
 from shared.core.errors import ApiExc, Refusal
 from shared.core.errors import BaseAPIException as HTTPException
@@ -516,6 +517,7 @@ def serialize_pick_ban_config(config: PickBanConfig) -> dict:
         "stage_id": config.stage_id,
         "round": config.round,
         "third_place": config.third_place,
+        "stage_type": config.stage_type,
         "mode": config.mode,
         "first_pick_rule": config.first_pick_rule,
         "first_ban_rotation": config.first_ban_rotation,
@@ -557,9 +559,11 @@ def _level(config: PickBanConfig | ConfigSpec) -> tuple[PickBanKind, int | None,
 
 
 def _content(config: PickBanConfig) -> dict:
-    """What a config says, whichever row says it."""
+    """What a config says, whichever row says it and whichever format it was said for."""
     return {
-        name: value for name, value in serialize_pick_ban_config(config).items() if name not in ("id", "tournament_id")
+        name: value
+        for name, value in serialize_pick_ban_config(config).items()
+        if name not in ("id", "tournament_id", "stage_type")
     }
 
 
@@ -580,14 +584,16 @@ def rules_revision(configs: Iterable[PickBanConfig]) -> str:
     return hashlib.sha256(document.encode()).hexdigest()[:16]
 
 
-def _new_config(tournament_id: int, spec: ConfigSpec) -> PickBanConfig:
-    """``spec`` as a row not in any session. Both collections are set, so a flush never leaves them to lazy-load."""
+def _new_config(tournament_id: int, spec: ConfigSpec, stage_type: StageType | None = None) -> PickBanConfig:
+    """``spec`` as a row not in any session. Both collections are set, so a flush never leaves them to lazy-load.
+    ``stage_type`` is its stage's format, which only a round's row keeps."""
     return PickBanConfig(
         tournament_id=tournament_id,
         kind=spec.kind,
         stage_id=spec.stage_id,
         round=spec.round,
         third_place=spec.third_place,
+        stage_type=stage_type if spec.round is not None else None,
         mode=spec.mode,
         first_pick_rule=spec.first_pick_rule,
         first_ban_rotation=spec.first_ban_rotation,
@@ -627,6 +633,7 @@ def clone_config(
         stage_id=stage_id,
         round=round,
         third_place=third_place,
+        stage_type=source.stage_type if round is not None else None,
         mode=source.mode,
         first_pick_rule=source.first_pick_rule,
         first_ban_rotation=source.first_ban_rotation,
@@ -816,7 +823,10 @@ class PickBanConfigService:
             # `scope_best_of` may have loaded the row before the lock.
             populate_existing=True,
         )
-        return await self._write(session, config, _new_config(tournament_id, spec))
+        stage_type = None
+        if spec.round is not None:
+            stage_type = await session.scalar(select(Stage.stage_type).where(Stage.id == spec.stage_id))
+        return await self._write(session, config, _new_config(tournament_id, spec, stage_type))
 
     async def _lock_rules(self, session: AsyncSession, tournament_id: int) -> None:
         """Every config write of one tournament in turn, held to commit; take it before reading the rows to write.
@@ -830,6 +840,7 @@ class PickBanConfigService:
         """Store ``new`` at its level: as the row there, or over ``config``, the one already in place (pool loaded)."""
         if config is None:
             return await self.config_repo.create(session, new)
+        config.stage_type = new.stage_type
         config.mode = new.mode
         config.first_pick_rule = new.first_pick_rule
         config.first_ban_rotation = new.first_ban_rotation
@@ -852,8 +863,9 @@ class PickBanConfigService:
         """Make ``specs`` the tournament's whole rule set: write the levels they name, delete every other row.
 
         ``revision`` is the :func:`rules_revision` the caller edited from; 409 ``pick_ban_rules_changed`` once the
-        stored set moved on. A row that already says the same is left alone. Flushes, does not commit; body validation
-        is the caller's, as for :meth:`upsert_config`. Returns how many rows of each kind there were before.
+        stored set moved on. A row that already says the same is left alone. The rules of a stage deleted since are
+        dropped: they went with it, and nothing could play them. Flushes, does not commit; body validation is the
+        caller's, as for :meth:`upsert_config`. Returns how many rows of each kind there were before.
         """
         await _refuse_scrim_container(session, tournament_id)
         repeated = next((level for level, count in Counter(map(_level, specs)).items() if count > 1), None)
@@ -886,25 +898,31 @@ class PickBanConfigService:
                 ],
             )
 
-        stage_ids = {spec.stage_id for spec in specs if spec.stage_id is not None}
-        if stage_ids:
-            own = set(
-                await session.scalars(
-                    select(Stage.id).where(Stage.id.in_(stage_ids), Stage.tournament_id == tournament_id)
+        formats: dict[int | None, StageType] = {}
+        if stage_ids := {spec.stage_id for spec in specs if spec.stage_id is not None}:
+            stages = (
+                await session.execute(
+                    select(Stage.id, Stage.tournament_id, Stage.stage_type).where(Stage.id.in_(stage_ids))
                 )
-            )
-            if stage_ids - own:
+            ).all()
+            if any(stage.tournament_id != tournament_id for stage in stages):
                 raise HTTPException(
                     status_code=status.HTTP_400_BAD_REQUEST,
                     detail=Refusal("stage_wrong_tournament", "Stage does not belong to this tournament"),
                 )
+            formats = {stage.id: stage.stage_type for stage in stages}
 
         left = {_level(config): config for config in stored}
         for spec in specs:
-            new = _new_config(tournament_id, spec)
+            if spec.stage_id is not None and spec.stage_id not in formats:
+                continue
+            new = _new_config(tournament_id, spec, formats.get(spec.stage_id))
             config = left.pop(_level(spec), None)
             if config is None or _content(config) != _content(new):
                 await self._write(session, config, new)
+            else:
+                # Saved as it was: the organizer keeps it for the format the stage has now.
+                config.stage_type = new.stage_type
         await self.config_repo.delete_many(session, left.values())
         return Counter(config.kind for config in stored)
 

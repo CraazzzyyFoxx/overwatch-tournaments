@@ -392,7 +392,7 @@ describe("Stage editor third-place setting", () => {
 
   it.each([
     { custom: true, encounters: [], hint: en.adminBracket.settings.thirdPlaceCustom },
-    { custom: false, encounters: ENCOUNTERS, hint: en.adminBracket.settings.thirdPlaceLocked }
+    { custom: false, encounters: ENCOUNTERS, hint: en.adminBracket.settings.lockedByMatches }
   ])("explains the lock for custom=$custom", async ({ custom, encounters, hint }) => {
     await mount({ ...playoffStage(), has_custom_bracket: custom }, encounters);
     expect(control()?.disabled).toBe(true);

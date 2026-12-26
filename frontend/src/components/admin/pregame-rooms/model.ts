@@ -49,6 +49,7 @@ export const ATTENTION_LABEL: Record<PregameRoomAttention, string> = {
   result_disputed: "attention.resultDisputed",
   awaiting_choice: "attention.waitingChoice",
   overdue: "attention.turnOverdue",
+  maps_missing: "attention.mapsMissing",
   late_not_ready: "attention.lateNotReady"
 };
 
@@ -57,6 +58,7 @@ export const ATTENTION_TONE: Record<PregameRoomAttention, Tone> = {
   result_disputed: "danger",
   awaiting_choice: "warning",
   overdue: "warning",
+  maps_missing: "warning",
   late_not_ready: "warning"
 };
 

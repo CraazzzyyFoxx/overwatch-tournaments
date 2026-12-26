@@ -17,6 +17,7 @@ import itertools
 import json
 import os
 import sys
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, patch
@@ -678,6 +679,66 @@ class OverviewTests(RoomCase):
         (row,) = rooms.rooms
         self.assertEqual("teams_unknown", row.phase)
         self.assertEqual("teams_unknown", row.hero.reason)
+
+    async def test_map_rules_without_maps_ask_for_them_until_the_match_is_over(self) -> None:
+        async def rooms() -> list:
+            async with self.Session() as s:
+                return (await pregame_rooms_service.list_rooms(s, self.tournament_id)).rooms
+
+        async def change(model, **values) -> None:  # noqa: ANN001, ANN003
+            async with self.Session() as s:
+                await s.execute(sa.update(model).where(model.tournament_id == self.tournament_id).values(**values))
+                await s.commit()
+
+        async with self.Session() as s:
+            s.add(
+                PickBanConfig(
+                    tournament_id=self.tournament_id,
+                    kind=enums.PickBanKind.MAP,
+                    mode=enums.MapVetoMode.SLOTS,
+                    ruleset_json=pbr.GENERIC_PRESETS_BY_ID["map_slot_veto"].ruleset.to_json(),
+                )
+            )
+            await s.commit()
+        await change(Encounter, scheduled_at=datetime.now(UTC) - timedelta(hours=1))
+        (row,) = await rooms()
+        # Nobody is late to a room that is not going to open.
+        self.assertEqual((None, None, "idle", ["maps_missing"]), (row.map, row.hero, row.phase, row.attention))
+
+        # A lobby picks no maps, not even one of two seats.
+        for preset, listed in (("points", 0), ("wins", 1)):
+            async with self.Session() as s:
+                (await s.get_one(ScoringRule, (await self.encounter(s)).scoring_rule_id)).preset = preset
+                await s.commit()
+            self.assertEqual(listed, len(await rooms()))
+
+        # Hero bans open all the same: the row is there anyway, and says what is wrong with it.
+        await self.configure(hero_ruleset())
+        await self.ready_all()
+        await self.open_room()
+        (row,) = await rooms()
+        self.assertEqual(("hero", ["maps_missing"]), (row.phase, row.attention))
+
+        await change(
+            Encounter,
+            status=enums.EncounterStatus.COMPLETED,
+            result_status=enums.EncounterResultStatus.CONFIRMED,
+            result_source=enums.EncounterResultSource.ADMIN,
+        )
+        (row,) = await rooms()
+        self.assertEqual(("done", []), (row.phase, row.attention))
+
+        # No map phase at all is a choice, not a gap.
+        await change(Encounter, status=enums.EncounterStatus.OPEN, result_status=enums.EncounterResultStatus.NONE)
+        async with self.Session() as s:
+            await s.execute(
+                sa.update(PickBanConfig)
+                .where(PickBanConfig.tournament_id == self.tournament_id, PickBanConfig.kind == enums.PickBanKind.MAP)
+                .values(ruleset_json={"version": 2, "phases": []})
+            )
+            await s.commit()
+        (row,) = await rooms()
+        self.assertEqual(("hero", []), (row.phase, row.attention))
 
 
 def _unused() -> None:

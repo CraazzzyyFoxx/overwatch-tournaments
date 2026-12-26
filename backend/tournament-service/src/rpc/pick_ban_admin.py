@@ -400,7 +400,10 @@ def register(broker: Any, logger: Any) -> None:
             before = await service.replace_configs(
                 session, tournament_id=tournament_id, specs=specs, revision=body.revision
             )
-            after = Counter(spec.kind for spec in specs)
+            document = await service.rules_document(
+                session, tournament_id=tournament_id, workspace_id=ws_id, discipline=discipline, viewer=user
+            )
+            after = Counter(config["kind"] for config in document["configs"])
             await record_admin_audit(
                 session,
                 action="pick_ban.rules_save",
@@ -411,9 +414,6 @@ def register(broker: Any, logger: Any) -> None:
                 entity_id=tournament_id,
                 before={kind.value: before[kind] for kind in PickBanKind},
                 after={kind.value: after[kind] for kind in PickBanKind},
-            )
-            document = await service.rules_document(
-                session, tournament_id=tournament_id, workspace_id=ws_id, discipline=discipline, viewer=user
             )
             request_tournament_reconcile(session, tournament_id)
             await session.commit()
