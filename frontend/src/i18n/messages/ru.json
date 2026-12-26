@@ -3882,28 +3882,27 @@
       "total": "{count, plural, one {# прогноз} few {# прогноза} many {# прогнозов} other {# прогноза}}",
       "share": "выбрали {share}",
       "all": "Все прогнозы",
-      "tabsLabel": "Таблица прогнозов",
+      "tabsLabel": "Какие прогнозы показать",
       "tabs": {
         "tournament": "Этот турнир",
         "all": "За всё время"
       },
-      "shares": "Распределение голосов",
+      "podium": "Подиум по прогнозам",
+      "finalPodium": "Подиум турнира",
+      "openPodium": "Кто поднимется на подиум?",
+      "predict": "Сделать прогноз",
+      "votes": "{count, plural, one {# голос} few {# голоса} many {# голосов} other {# голоса}}",
+      "guessed": "{count, plural, =0 {никто не угадал} one {угадал # из {total}} few {угадали # из {total}} many {угадали # из {total}} other {угадали # из {total}}}",
       "sharesHidden": "Голоса откроются после вашего прогноза.",
-      "toOverview": "На обзор",
+      "othersHidden": "Чужие прогнозы откроются, когда начнётся первый матч.",
+      "otherVotes": "Другие голоса за {place}",
       "moreTeams": "{count, plural, one {Ещё # команда} few {Ещё # команды} many {Ещё # команд} other {Ещё # команды}}",
-      "tableHidden": {
-        "title": "Таблица пока скрыта",
-        "description": "Чужие прогнозы откроются, когда начнётся первый матч."
-      },
+      "points": "{count, plural, one {<n>#</n> очко} few {<n>#</n> очка} many {<n>#</n> очков} other {<n>#</n> очка}}",
+      "record": "{tournaments, plural, one {# турнир} few {# турнира} many {# турниров} other {# турнира}}{champions, plural, =0 {} one { · угадан # чемпион} few { · угаданы # чемпиона} many { · угадано # чемпионов} other { · угадано # чемпиона}}",
       "table": {
         "label": "Прогнозы на турнир",
         "allTimeLabel": "Прогнозы за всё время",
-        "person": "Участник",
-        "points": "Очки",
-        "tournaments": "Турниры",
-        "tournamentsHint": "Завершённые турниры с прогнозом",
-        "champions": "Чемпионы",
-        "championsHint": "Сколько раз угадан чемпион"
+        "points": "Очки"
       },
       "empty": {
         "title": "Прогнозов нет",
