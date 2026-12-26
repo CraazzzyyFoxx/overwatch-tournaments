@@ -43,6 +43,7 @@ from src.services.dashboard.readiness import (
     standings_recalc_pending,
     team_counts,
 )
+from src.services.encounter.live import live_condition
 
 __all__ = ("AdminDashboardService", "DashboardPermissions", "overview")
 
@@ -83,21 +84,6 @@ class DashboardPermissions:
     @property
     def any_granted(self) -> bool:
         return any(astuple(self))
-
-
-def _live_condition(now: datetime) -> sa.ColumnElement[bool]:
-    """Copy of tournament-service ``services/encounter/service.py::_live_condition`` (services never import
-    each other): a ball in play, a game position reported, or a pending match past its slot."""
-    encounter = models.Encounter
-    return sa.or_(
-        sa.and_(encounter.started_at.is_not(None), encounter.ended_at.is_(None)),
-        sa.and_(encounter.status == enums.EncounterStatus.PENDING, encounter.current_game_position.is_not(None)),
-        sa.and_(
-            encounter.status == enums.EncounterStatus.PENDING,
-            encounter.scheduled_at <= now,
-            encounter.ended_at.is_(None),
-        ),
-    )
 
 
 @dataclass(frozen=True)
@@ -429,7 +415,7 @@ class AdminDashboardService:
                 encounter.tournament_id,
                 count.label("total"),
                 count.filter(encounter.status == enums.EncounterStatus.COMPLETED).label("completed"),
-                count.filter(_live_condition(now)).label("live"),
+                count.filter(live_condition(now)).label("live"),
                 count.filter(
                     encounter.result_status == enums.EncounterResultStatus.NONE,
                     encounter.scheduled_at < now,

@@ -10,9 +10,11 @@ The payload carries no state at all: subscribers refetch the pool on receipt
 to fold in). What changed is already said by the topic and the event type.
 
 Nothing here invalidates a tournament cache: a pick-ban write touches only
-pick-ban tables. The one encounter write that does move a tournament-scoped
-read is a map report resolving a map (``map_report.py``), and it names that
-resource itself. A MIX match's hero room is the exception: its mix's overview
+pick-ban tables. The room writes that do move a tournament-scoped read are a map
+report resolving a map (``map_report.py``), the seats' readiness starting the
+series or taking that back (``pick_ban_session.py``) and a position of the series
+getting its map or losing it (``games.py``), and each names that resource itself.
+A MIX match's hero room is the exception: its mix's overview
 shows the match in Pre-game while the room is missing or running and Live once
 it completed or was cancelled (spec §5), so a write that moves the room across
 that line -- either way: a finish, a cancel, a reopen, an undo, a reset -- also
