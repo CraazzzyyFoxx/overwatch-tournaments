@@ -67,6 +67,7 @@ class NewRowsTests(IsolatedAsyncioTestCase):
         with (
             patch.object(workspaces_rpc, "_SF", lambda: session),
             patch.object(workspaces_rpc.workspace_service, "provision", _committing(_workspace())),
+            patch.object(workspaces_rpc._recipient_repo, "superuser_auth_user_ids", AsyncMock(return_value=[])),
         ):
             envelope = await handler({"identity": _ID, "payload": {"slug": "acme", "name": "Acme Cup"}}, MagicMock())
         self.assertIn("data", envelope)

@@ -35,6 +35,7 @@ __all__ = (
     "NotificationPreferencesRead",
     "NotificationPreferencesUpdate",
     "NotificationStaffWorkspace",
+    "NotificationInviteWorkspace",
     "NotificationDeliveryItem",
     "AdminUserNotificationsRead",
     "NotificationWorkspaceConfigRead",
@@ -168,6 +169,10 @@ class NotificationDmGroups(BaseModel):
     staff: bool
     #: News of the players this account starred: the one group that is off until switched on.
     favorites: bool
+    #: A new tournament of a community this account played in; also per community, ``invite_workspaces``.
+    invites: bool
+    #: News for the platform's superusers; nobody else gets any, so the UI shows it only to them.
+    platform: bool
 
 
 class NotificationDmGroupsUpdate(BaseModel):
@@ -180,6 +185,8 @@ class NotificationDmGroupsUpdate(BaseModel):
     team: bool | None = None
     staff: bool | None = None
     favorites: bool | None = None
+    invites: bool | None = None
+    platform: bool | None = None
 
 
 class NotificationStaffWorkspace(BaseModel):
@@ -194,6 +201,14 @@ class NotificationStaffWorkspace(BaseModel):
     enabled: bool
 
 
+class NotificationInviteWorkspace(BaseModel):
+    """One workspace whose new tournaments this account is invited to, and its own ``invites`` DM switch."""
+
+    workspace_id: int
+    name: str
+    enabled: bool
+
+
 class NotificationPreferencesRead(BaseModel):
     discord_dm: NotificationDmGroups
     #: False = the switches change nothing yet, so the UI offers the link flow
@@ -201,6 +216,8 @@ class NotificationPreferencesRead(BaseModel):
     discord_linked: bool
     #: Empty = not staff anywhere, and the UI hides the ``staff`` group.
     staff_workspaces: list[NotificationStaffWorkspace] = []
+    #: Where the account played in the last 365 days, and every workspace it switched off.
+    invite_workspaces: list[NotificationInviteWorkspace] = []
 
 
 class NotificationPreferencesUpdate(BaseModel):
@@ -210,6 +227,8 @@ class NotificationPreferencesUpdate(BaseModel):
     #: Partial per-workspace staff switches, ``{workspace_id: enabled}``. A
     #: workspace the account is not staff in is a 422.
     staff_workspaces: dict[int, bool] = {}
+    #: The same for invites. A workspace that does not exist is a 422.
+    invite_workspaces: dict[int, bool] = {}
 
 
 class NotificationDeliveryItem(BaseRead):
@@ -245,6 +264,7 @@ class AdminUserNotificationsRead(BaseModel):
     discord_dm: NotificationDmGroups
     discord_linked: bool
     staff_workspaces: list[NotificationStaffWorkspace] = []
+    invite_workspaces: list[NotificationInviteWorkspace] = []
     #: The number this account's own bell shows -- same audience rules as their
     #: inbox, not a global count.
     unread_count: int

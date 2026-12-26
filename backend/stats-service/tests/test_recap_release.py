@@ -311,8 +311,8 @@ class TestRecapRelease(IsolatedAsyncioTestCase):
             discord = await s.scalar(
                 sa.select(sa.func.count()).where(models.DiscordMessage.kind.in_(("recap.ready", "recap.announcement")))
             )
-        # The one delivery event is the standard outbox row; the kind has no DM group, so app-service sends nothing.
-        assert events == 1 and not wants_discord_dm({}, "recap.ready", workspace_id=None)
+        # The kind has no DM group, so there is nothing to deliver.
+        assert events == 0 and not wants_discord_dm({}, "recap.ready", workspace_id=None)
         assert not discord and inactive.id not in await self.recipients()
 
     async def test_late_links_are_caught_up_through_january_31_and_not_after(self):

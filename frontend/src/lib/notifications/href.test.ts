@@ -80,7 +80,13 @@ describe("notification destinations", () => {
         })
       ).toBe("/tournaments/42/pregame/87");
     }
-    for (const kind of ["registration.opened", "check_in.opened", "check_in.closing", "tournament.tomorrow"]) {
+    for (const kind of [
+      "registration.opened",
+      "registration.invite",
+      "check_in.opened",
+      "check_in.closing",
+      "tournament.tomorrow"
+    ]) {
       expect(
         notificationHref({ ...item, kind, payload: { tournament_id: 42, tournament_name: "Cup" } })
       ).toBe("/tournaments/42");
@@ -105,6 +111,12 @@ describe("notification destinations", () => {
     expect(notificationHref({ ...playing, payload: { ...two, encounter_id: 87 } })).toBe("/encounters/87");
     expect(notificationHref({ ...playing, payload: one })).toBe("/tournaments/42");
     expect(notificationHref({ ...playing, payload: { player_names: ["../admin"] } })).toBeNull();
+  });
+
+  it("opens a new community's admin page", () => {
+    const created = { ...item, kind: "workspace.created" };
+    expect(notificationHref({ ...created, payload: { workspace_id: 8 } })).toBe("/admin/workspaces/8");
+    expect(notificationHref({ ...created, payload: { workspace_id: "../8" } })).toBeNull();
   });
 
   it("opens the prediction table for a settled prediction", () => {

@@ -2,6 +2,7 @@ import {
   AlarmClock,
   Ban,
   Bell,
+  Building2,
   CalendarClock,
   CalendarDays,
   CalendarPlus,
@@ -41,6 +42,9 @@ export const KIND_VISUAL: Record<string, readonly [LucideIcon, string]> = {
   // gavel separates it from the captains' own alert at a glance.
   "encounter.dispute_review": [Gavel, "var(--aqt-rose)"],
   "registration.opened": [CalendarPlus, "var(--aqt-teal)"],
+  "registration.invite": [CalendarPlus, "var(--aqt-teal)"],
+  // A superuser has to review the community before it is listed.
+  "workspace.created": [Building2, "var(--aqt-amber)"],
   // Time-boxed and the reader has to act, so it wears the alert tone rather
   // than the neutral one of "registration is open".
   "check_in.opened": [ClipboardCheck, "var(--aqt-amber)"],

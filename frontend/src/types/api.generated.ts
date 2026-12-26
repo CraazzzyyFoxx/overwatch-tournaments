@@ -2699,14 +2699,14 @@ export interface paths {
         };
         /**
          * Read the caller's Discord DM preferences
-         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. Returns the Discord-DM group switches (`tournament`, `matches`, `team`, `staff`) with the defaults filled in: a group the user never touched is on, so a new group reaches everybody without a backfill. `discord_linked` reports whether the account has a Discord connection at all — the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere.
+         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all — the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off.
          *
          *     RPC subject: `rpc.app.notification_preferences_get`
          */
         get: operations["get__api_v1_notifications_preferences"];
         /**
          * Update the caller's Discord DM preferences
-         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. Answers with the same effective shape as the read. In-app notifications are not switchable — this only governs delivery to Discord.
+         * @description Permission: authenticated (active) user; self-service — the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. Answers with the same effective shape as the read. In-app notifications are not switchable — this only governs delivery to Discord.
          *
          *     RPC subject: `rpc.app.notification_preferences_update`
          */
@@ -5355,7 +5355,7 @@ export interface paths {
         };
         /**
          * Read one account's notification state
-         * @description Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent — it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.
+         * @description Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent — it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.
          *
          *     RPC subject: `rpc.app.admin_user_notifications_get`
          */
@@ -5378,7 +5378,7 @@ export interface paths {
         get?: never;
         /**
          * Update one account's Discord DM preferences
-         * @description Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id — the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.
+         * @description Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id — the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in or an `invite_workspaces` key of no workspace. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.
          *
          *     RPC subject: `rpc.app.admin_user_notification_preferences_update`
          */
@@ -14561,8 +14561,12 @@ export interface components {
         "app.NotificationDmGroups": {
             /** Favorites */
             favorites: boolean;
+            /** Invites */
+            invites: boolean;
             /** Matches */
             matches: boolean;
+            /** Platform */
+            platform: boolean;
             /** Staff */
             staff: boolean;
             /** Team */
@@ -14581,10 +14585,20 @@ export interface components {
              */
             favorites: boolean | null;
             /**
+             * Invites
+             * @default null
+             */
+            invites: boolean | null;
+            /**
              * Matches
              * @default null
              */
             matches: boolean | null;
+            /**
+             * Platform
+             * @default null
+             */
+            platform: boolean | null;
             /**
              * Staff
              * @default null
@@ -14619,6 +14633,18 @@ export interface components {
             next_cursor: string | null;
             /** Unread Count */
             unread_count: number;
+        };
+        /**
+         * NotificationInviteWorkspace
+         * @description One workspace whose new tournaments this account is invited to, and its own ``invites`` DM switch.
+         */
+        "app.NotificationInviteWorkspace": {
+            /** Enabled */
+            enabled: boolean;
+            /** Name */
+            name: string;
+            /** Workspace Id */
+            workspace_id: number;
         };
         /** NotificationItem */
         "app.NotificationItem": {
@@ -14677,6 +14703,11 @@ export interface components {
             /** Discord Linked */
             discord_linked: boolean;
             /**
+             * Invite Workspaces
+             * @default []
+             */
+            invite_workspaces: components["schemas"]["app.NotificationInviteWorkspace"][];
+            /**
              * Staff Workspaces
              * @default []
              */
@@ -14685,6 +14716,13 @@ export interface components {
         /** NotificationPreferencesUpdate */
         "app.NotificationPreferencesUpdate": {
             discord_dm?: components["schemas"]["app.NotificationDmGroupsUpdate"];
+            /**
+             * Invite Workspaces
+             * @default {}
+             */
+            invite_workspaces: {
+                [key: string]: boolean;
+            };
             /**
              * Staff Workspaces
              * @default {}
@@ -25901,6 +25939,11 @@ export interface components {
             discord_dm: components["schemas"]["app.NotificationDmGroups"];
             /** Discord Linked */
             discord_linked: boolean;
+            /**
+             * Invite Workspaces
+             * @default []
+             */
+            invite_workspaces: components["schemas"]["app.NotificationInviteWorkspace"][];
             /**
              * Recent Deliveries
              * @default []

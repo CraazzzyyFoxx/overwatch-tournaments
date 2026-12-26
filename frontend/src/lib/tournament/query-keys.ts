@@ -186,6 +186,8 @@ export const tournamentQueryKeys = {
    */
   adminList: (workspaceId: KeyPart, discipline: KeyPart) =>
     ["tournaments", "admin", workspaceId, discipline] as const,
+  /** How many tournaments of the workspace its organizer sees, hidden ones included. */
+  adminCount: (workspaceId: number) => ["tournaments", "admin-count", workspaceId] as const,
   /** `discipline` is a concrete code, or `"all"` for the all-games directory view. */
   listPage: (
     workspaceId: KeyPart,

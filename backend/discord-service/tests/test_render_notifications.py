@@ -31,6 +31,7 @@ from shared.services.notifications import NOTIFICATION_KINDS  # noqa: E402
 from shared.testing import install_postgres_type_shims  # noqa: E402
 from src.discipline_look import DisciplineLook  # noqa: E402
 from src.render import Rendered, render  # noqa: E402
+from src.render.card import DiscordCard  # noqa: E402
 from src.render.notifications import DELIVERABLE_KINDS, TEMPLATES, deep_link_path, render_discord  # noqa: E402
 from src.ui import EMOJI, SHORTCODE, emoji  # noqa: E402
 
@@ -51,6 +52,15 @@ SCHEDULED = {
     "tournament_name": "Cup",
     "team_names": ["A", "B"],
 }
+
+
+def _targets(card: DiscordCard) -> list[str]:
+    """What the buttons under the card open or do, in order."""
+    return [
+        button.url if button.type == "link" else f"{button.action}:{button.target}"
+        for row in card.rows
+        for button in row
+    ]
 
 
 class RenderDiscordTests(TestCase):
@@ -122,6 +132,10 @@ class RenderDiscordTests(TestCase):
             "count": 1,
             "channel": "ana",
             "champion": "T",
+            "workspace_id": 7,
+            "workspace_name": "Org",
+            "workspace_slug": "org",
+            "owner_name": "R",
         }
 
         for locale in ("ru", "en"):
@@ -302,15 +316,55 @@ class RenderDiscordTests(TestCase):
             "check_in.closing": "/tournaments/3",
             "encounter.on_air": "/tournaments/3/pregame/5",
             "registration.opened": "/tournaments/3",
+            "registration.invite": "/tournaments/3",
             "check_in.opened": "/tournaments/3",
             "predictions.opened": "/tournaments/3",
             "tournament.finished": "/tournaments/3",
             "team_invite.answered": None,
+            "workspace.created": "/admin/workspaces/7",
         }
-        payload = {"tournament_id": 3, "encounter_id": 5}
+        payload = {"tournament_id": 3, "encounter_id": 5, "workspace_id": 7}
 
         for kind, expected in cases.items():
             self.assertEqual(deep_link_path(kind, payload), expected, kind)
+
+    def test_an_invite_names_the_community_and_offers_the_sign_up_and_the_way_out(self) -> None:
+        """The names come from the payload, so the card reads the same once the community is deleted."""
+        payload = {"tournament_id": 3, "tournament_name": "Cup_1", "workspace_id": 7, "workspace_name": "*Org*"}
+        for locale in ("ru", "en"):
+            with self.subTest(locale):
+
+                def card(kind: str = "registration.invite", locale: str = locale, **values: object) -> DiscordCard:
+                    return render_discord(kind, values, locale=locale, site_url=SITE, personal=True)
+
+                full = card(**payload, node_name="Day 3", closes_at=DEADLINE)
+                self.assertIn("**Cup\\_1**", full.text)
+                for fact in ("Day 3", f"<t:{DEADLINE_UNIX}:F>", "\\*Org\\*"):
+                    self.assertIn(fact, full.details)
+                self.assertEqual(
+                    [f"{SITE}/tournaments/3", "notifications.mute_workspace:7", "notifications.menu:all"],
+                    _targets(full),
+                )
+
+                # One intake that never closes: only why it came is left under the news.
+                bare = card(**payload)
+                self.assertNotIn("<t:", bare.details)
+                self.assertEqual(1, len(bare.details.splitlines()))
+
+                # The kind next to it, as the channel posts and old rows carry it: no community, so nothing to mute.
+                old = card("registration.opened", tournament_id=3, tournament_name="Cup")
+                self.assertIsNone(old.details)
+                self.assertEqual([f"{SITE}/tournaments/3", "notifications.menu:all"], _targets(old))
+
+    def test_a_new_community_is_named_with_its_owner_and_opens_in_the_admin(self) -> None:
+        payload = {"workspace_id": 7, "workspace_name": "*Org*", "workspace_slug": "org-1", "owner_name": "kate_"}
+        for locale in ("ru", "en"):
+            card = render_discord("workspace.created", payload, locale=locale, site_url=SITE, personal=True)
+
+            self.assertIn("\\*Org\\*", card.text)
+            self.assertIn("org\\-1", card.details)
+            self.assertIn("kate\\_", card.details)
+            self.assertEqual([f"{SITE}/admin/workspaces/7", "notifications.menu:all"], _targets(card))
 
     def test_a_mix_captains_dm_links_the_lobby_room(self) -> None:
         """R3-3: one sentence for the captain and one button, the lobby's own room -- the inbox's href."""

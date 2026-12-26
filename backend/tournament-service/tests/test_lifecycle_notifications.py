@@ -1,4 +1,5 @@
-"""The three tournament lifecycle events that reach an inbox or a channel.
+"""The tournament lifecycle events that reach an inbox or a channel; an opened registration has its own file,
+``test_registration_news_db.py``.
 
 Same shape (and same reasoning) as ``test_notification_producers.py``: an
 in-memory SQLite database behind a synchronous ``Session``, and what is
@@ -383,102 +384,6 @@ class _LifecycleTestCase(IsolatedAsyncioTestCase):
     async def _enter(self, status: enums.FlowNodeStatus) -> None:
         self.fx.node.status = status.value
         await lifecycle_notifier.on_node_entered(self.fx.shim, self.fx.tournament, self.fx.node)
-
-
-class RegistrationOpenedTests(_LifecycleTestCase):
-    """Opening a registration node announces a sign-up that actually works."""
-
-    async def test_an_open_window_announces_to_the_workspace_and_the_channel(self) -> None:
-        closes_at = datetime.now(UTC) + timedelta(days=2)
-        self.fx.schedule(
-            "open",
-            starts_at=datetime.now(UTC) - timedelta(hours=1),
-            ends_at=closes_at,
-        )
-
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        rows = self.fx.notifications("registration.opened")
-        self.assertEqual(1, len(rows))
-        self.assertEqual("workspace", rows[0].audience)
-        self.assertEqual(WORKSPACE_ID, rows[0].workspace_id)
-        self.assertEqual(TOURNAMENT_NAME, rows[0].payload_json["tournament_name"])
-        self.assertNotIn("node_name", rows[0].payload_json)
-        self.assertEqual(self.fx.node.id, rows[0].payload_json["registration_node_id"])
-        self.assertEqual(closes_at, _instant(rows[0].payload_json["closes_at"]))
-        self.assertEqual(f"flow_node:{self.fx.node.id}", rows[0].dedupe_key)
-        self.assertEqual(1, len(self.fx.broadcasts()))
-
-    async def test_the_announcement_names_the_node_when_the_tournament_has_several_intakes(self) -> None:
-        self.fx.session.add(
-            models.FlowNode(tournament_id=TOURNAMENT_ID, kind="registration", name="Other", status="open", config={})
-        )
-        self.fx.session.flush()
-
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        self.assertEqual(self.fx.node.name, self.fx.notifications("registration.opened")[0].payload_json["node_name"])
-
-    async def test_a_window_that_has_not_started_announces_nothing(self) -> None:
-        """A manual move ahead of the schedule leaves the register button
-        refusing; inviting people to it is worse than silence."""
-        self.fx.schedule(
-            "open",
-            starts_at=datetime.now(UTC) + timedelta(days=1),
-            ends_at=datetime.now(UTC) + timedelta(days=3),
-        )
-
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        self.assertEqual([], self.fx.notifications())
-        self.assertEqual([], self.fx.broadcasts())
-
-    async def test_late_registration_promises_no_closing_time(self) -> None:
-        self.fx.node.config = {"allow_late_registration": True}
-        self.fx.schedule(
-            "open",
-            starts_at=datetime.now(UTC) - timedelta(days=3),
-            ends_at=datetime.now(UTC) - timedelta(days=1),
-        )
-
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        rows = self.fx.notifications("registration.opened")
-        self.assertEqual(1, len(rows))
-        self.assertNotIn("closes_at", rows[0].payload_json)
-
-    async def test_a_node_without_a_window_row_is_announced_by_its_status(self) -> None:
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        self.assertEqual(1, len(self.fx.notifications("registration.opened")))
-
-    async def test_a_hidden_tournament_is_not_announced_at_all(self) -> None:
-        self.fx.tournament.is_hidden = True
-        self.fx.schedule("open", starts_at=datetime.now(UTC) - timedelta(hours=1))
-
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        self.assertEqual([], self.fx.notifications())
-        self.assertEqual([], self.fx.broadcasts())
-
-    async def test_muted_discord_keeps_the_workspace_row_but_posts_nothing(self) -> None:
-        self.fx.tournament.discord_broadcasts_enabled = False
-        self.fx.schedule("open", starts_at=datetime.now(UTC) - timedelta(hours=1))
-
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        self.assertEqual(1, len(self.fx.notifications("registration.opened")))
-        self.assertEqual([], self.fx.broadcasts())
-
-    async def test_re_entering_the_phase_does_not_write_a_second_row(self) -> None:
-        """Status flap (open -> closed -> open)."""
-        self.fx.schedule("open", starts_at=datetime.now(UTC) - timedelta(hours=1))
-
-        await self._enter(enums.FlowNodeStatus.OPEN)
-        await self._enter(enums.FlowNodeStatus.CLOSED)
-        await self._enter(enums.FlowNodeStatus.OPEN)
-
-        self.assertEqual(1, len(self.fx.notifications("registration.opened")))
 
 
 class CheckInOpenedTests(_LifecycleTestCase):

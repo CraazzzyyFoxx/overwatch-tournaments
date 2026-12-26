@@ -415,7 +415,7 @@
       "summary": "Update workspace"
     },
     "rpc.app.admin_user_notification_preferences_update": {
-      "description": "Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id \u2014 the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.",
+      "description": "Permission: global `auth_user.update`. Flips the Discord-DM switches of the account named by the path id \u2014 the operator-side twin of the self-service write, with the same partial-merge semantics: an omitted group keeps its stored value, unknown group names are a 422 and so is a `staff_workspaces` key the account is not staff in or an `invite_workspaces` key of no workspace. The edited row is the target's, never the caller's. Answers with the same full payload as the read, so the screen needs no refetch. 404 when the account does not exist.",
       "request": {
         "array": false,
         "ref": "app.NotificationPreferencesUpdate"
@@ -427,7 +427,7 @@
       "summary": "Update one account's Discord DM preferences"
     },
     "rpc.app.admin_user_notifications_get": {
-      "description": "Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent \u2014 it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.",
+      "description": "Permission: global `auth_user.read`. Everything the account inspector shows about the account named by the path id: the effective Discord-DM group switches and per-workspace staff and invite switches with defaults filled in, whether a Discord account is connected at all, the unread count that account's own bell shows (same audience rules as their inbox, not a platform-wide total) and the ten most recent Discord DMs handed to the bot for them, newest first, each with how far it got (`pending`, `posted`, `failed`, or `lost` when the broker dropped it). Skips are never recorded, so an empty `recent_deliveries` means nothing was sent \u2014 it is not a gap in the record. Unlike the self-service preferences read this acts on another account, which the global grant is what authorizes. 404 when the account does not exist.",
       "response": {
         "array": false,
         "ref": "app.AdminUserNotificationsRead"
@@ -1408,7 +1408,7 @@
       "summary": "Retire notifications a workspace produced"
     },
     "rpc.app.notification_preferences_get": {
-      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. Returns the Discord-DM group switches (`tournament`, `matches`, `team`, `staff`) with the defaults filled in: a group the user never touched is on, so a new group reaches everybody without a backfill. `discord_linked` reports whether the account has a Discord connection at all \u2014 the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere.",
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. Returns the Discord-DM group switches with the defaults filled in: a group the user never touched is on, except `favorites`, so a new group needs no backfill. `platform` only ever reaches superusers. `discord_linked` reports whether the account has a Discord connection at all \u2014 the switches deliver nothing without one. `staff_workspaces` lists every workspace where the caller may resolve match results, each with its own effective switch; a staff DM needs both the `staff` group and its workspace's switch on. Empty when the caller is staff nowhere. `invite_workspaces` is the same for the `invites` group: every workspace the caller played in during the last 365 days, plus the ones they switched off.",
       "response": {
         "array": false,
         "ref": "app.NotificationPreferencesRead"
@@ -1416,7 +1416,7 @@
       "summary": "Read the caller's Discord DM preferences"
     },
     "rpc.app.notification_preferences_update": {
-      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. Answers with the same effective shape as the read. In-app notifications are not switchable \u2014 this only governs delivery to Discord.",
+      "description": "Permission: authenticated (active) user; self-service \u2014 the caller's own preferences only. The edit is partial: an omitted group keeps its stored value, so one toggle flipped in a stale tab cannot re-assert the other two. Unknown group names are a 422. `staff_workspaces` (`{workspace_id: bool}`) merges the same way; a workspace the caller is not staff in is a 422. So does `invite_workspaces`, for any workspace that exists; an unknown one is a 422 `workspace_not_found`. Answers with the same effective shape as the read. In-app notifications are not switchable \u2014 this only governs delivery to Discord.",
       "request": {
         "array": false,
         "ref": "app.NotificationPreferencesUpdate"
@@ -14704,6 +14704,14 @@
           "title": "Discord Linked",
           "type": "boolean"
         },
+        "invite_workspaces": {
+          "default": [],
+          "items": {
+            "$ref": "#/components/schemas/app.NotificationInviteWorkspace"
+          },
+          "title": "Invite Workspaces",
+          "type": "array"
+        },
         "recent_deliveries": {
           "default": [],
           "items": {
@@ -17030,8 +17038,16 @@
           "title": "Favorites",
           "type": "boolean"
         },
+        "invites": {
+          "title": "Invites",
+          "type": "boolean"
+        },
         "matches": {
           "title": "Matches",
+          "type": "boolean"
+        },
+        "platform": {
+          "title": "Platform",
           "type": "boolean"
         },
         "staff": {
@@ -17052,7 +17068,9 @@
         "matches",
         "team",
         "staff",
-        "favorites"
+        "favorites",
+        "invites",
+        "platform"
       ],
       "title": "NotificationDmGroups",
       "type": "object"
@@ -17073,6 +17091,18 @@
           "default": null,
           "title": "Favorites"
         },
+        "invites": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Invites"
+        },
         "matches": {
           "anyOf": [
             {
@@ -17084,6 +17114,18 @@
           ],
           "default": null,
           "title": "Matches"
+        },
+        "platform": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Platform"
         },
         "staff": {
           "anyOf": [
@@ -17157,6 +17199,30 @@
         "unread_count"
       ],
       "title": "NotificationInboxRead",
+      "type": "object"
+    },
+    "app.NotificationInviteWorkspace": {
+      "description": "One workspace whose new tournaments this account is invited to, and its own ``invites`` DM switch.",
+      "properties": {
+        "enabled": {
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "workspace_id": {
+          "title": "Workspace Id",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "workspace_id",
+        "name",
+        "enabled"
+      ],
+      "title": "NotificationInviteWorkspace",
       "type": "object"
     },
     "app.NotificationItem": {
@@ -17273,6 +17339,14 @@
           "title": "Discord Linked",
           "type": "boolean"
         },
+        "invite_workspaces": {
+          "default": [],
+          "items": {
+            "$ref": "#/components/schemas/app.NotificationInviteWorkspace"
+          },
+          "title": "Invite Workspaces",
+          "type": "array"
+        },
         "staff_workspaces": {
           "default": [],
           "items": {
@@ -17294,6 +17368,14 @@
       "properties": {
         "discord_dm": {
           "$ref": "#/components/schemas/app.NotificationDmGroupsUpdate"
+        },
+        "invite_workspaces": {
+          "additionalProperties": {
+            "type": "boolean"
+          },
+          "default": {},
+          "title": "Invite Workspaces",
+          "type": "object"
         },
         "staff_workspaces": {
           "additionalProperties": {

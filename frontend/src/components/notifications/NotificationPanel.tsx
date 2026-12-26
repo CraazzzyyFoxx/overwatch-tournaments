@@ -479,11 +479,13 @@ function Row({
       }
       // A phase with no end carries no `closes_at`, a match whose time is not
       // fixed yet carries no `scheduled_at`, and an announcement of a legacy node
-      // carries no `node_name`; an ICU `select` needs its argument in
+      // carries no `node_name`, and an old "registration opened" row no
+      // `workspace_name`; an ICU `select` needs its argument in
       // every case, so the message branches on this sentinel.
-      if (item.kind === "registration.opened" || isCheckInKind(item.kind)) {
+      if (item.kind === "registration.opened" || item.kind === "registration.invite" || isCheckInKind(item.kind)) {
         values.closes_at ??= "none";
         values.node_name ??= "none";
+        values.workspace_name ??= "none";
       }
       if (item.kind === "encounter.scheduled") values.scheduled_at ??= "none";
       if (item.kind === "encounter.soon") values.delayed = String(item.payload.delayed === true);

@@ -1245,6 +1245,14 @@
           "label": "Команды",
           "desc": "Приглашения, ответы на них и исключение из состава."
         },
+        "invites": {
+          "label": "Новые турниры",
+          "desc": "Бот напишет, когда сообщество, в котором вы играли за последний год, откроет регистрацию."
+        },
+        "platform": {
+          "label": "Новые сообщества",
+          "desc": "Бот напишет, когда кто-то создаст сообщество и его нужно будет проверить."
+        },
         "staff": {
           "label": "Организаторам",
           "desc": "Оспоренные результаты, по которым нужно ваше решение. Приходят даже в турнирах с выключенными личными сообщениями."
@@ -9207,7 +9215,8 @@
       "registration": {
         "approved": "Ваша заявка на <b>{tournament_name}</b> одобрена",
         "rejected": "Ваша заявка на <b>{tournament_name}</b> отклонена",
-        "opened": "Регистрация на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} открыта{closes_at, select, none {} other { до {closes_at}}}"
+        "opened": "Регистрация на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}}{workspace_name, select, none {} other { в сообществе <b>{workspace_name}</b>}} открыта{closes_at, select, none {} other { до {closes_at}}}",
+        "invite": "Вы играли в сообществе <b>{workspace_name}</b>. Там открыта регистрация на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}}{closes_at, select, none {} other { до {closes_at}}}"
       },
       "check_in": {
         "opened": "Чек-ин на <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} открыт{closes_at, select, none {} other { до {closes_at}}} — подтвердите участие",
@@ -9237,6 +9246,9 @@
       },
       "tournament": {
         "tomorrow": "<b>{tournament_name}</b> начинается завтра"
+      },
+      "workspace": {
+        "created": "Создано сообщество <b>{workspace_name}</b>. Владелец: {owner_name}"
       },
       "favorite": {
         "registered": "{players} {count, plural, =1 {участвует} other {участвуют}} в турнире <b>{tournament_name}</b>",
@@ -9329,7 +9341,8 @@
         "registration": {
           "approved": "Заявка принята",
           "rejected": "Заявка отклонена",
-          "opened": "Регистрация открыта"
+          "opened": "Регистрация открыта",
+          "invite": "Приглашение в турнир"
         },
         "check_in": {
           "opened": "Чек-ин открыт",
@@ -11854,7 +11867,7 @@
       "announcements": "Публиковать объявления в Discord",
       "announcementsDescription": "Регистрация, открытие чек-ина и время матчей публикуются в канале уведомлений воркспейса.",
       "messages": "Писать игрокам в Discord",
-      "messagesDescription": "Приглашения, решения по регистрации, чек-ин и время матчей этого турнира приходят игрокам в личных сообщениях Discord. Если выключить настройку, они появятся только во внутренних уведомлениях.",
+      "messagesDescription": "Приглашения в турнир и в команду, решения по регистрации, чек-ин и время матчей этого турнира приходят игрокам в личных сообщениях Discord. Если выключить настройку, они появятся только во внутренних уведомлениях.",
       "groups": {
         "notifications": {
           "title": "Уведомления"
@@ -12618,9 +12631,13 @@
       "sessionRowLabel": "Сессия {account}",
       "id": "ID",
       "oauthRowLabel": "Подключение {provider} для {account}",
-      "favoritePlayers": "Избранные игроки"
+      "favoritePlayers": "Избранные игроки",
+      "newTournaments": "Новые турниры",
+      "newCommunities": "Новые сообщества"
     },
     "notifications": {
+      "communityInvites": "Регистрация в сообществах, где человек играл за последний год",
+      "communityReview": "Кто-то создал сообщество, и его нужно проверить",
       "checkInOpening": "Открытие чек-ина, решения по регистрациям",
       "matchMoved": "Матч назначен или перенесён, матч покажут в эфире, спорные отчёты, комната микса для капитана",
       "teamInvites": "Приглашения, ответы, удаления",
@@ -12653,7 +12670,9 @@
       "favoriteRegistered": "Избранный игрок участвует",
       "favoritePlaying": "Избранный игрок начинает играть",
       "favoriteLive": "Избранный игрок в эфире",
-      "favoritePlaced": "Избранный игрок в призах"
+      "favoritePlaced": "Избранный игрок в призах",
+      "tournamentInvite": "Приглашение в турнир",
+      "communityCreated": "Создано новое сообщество"
     },
     "accounts": {
       "noAuthMatches": "Подходящих аккаунтов входа нет. Очистите фильтры, чтобы увидеть все аккаунты.",
@@ -13946,10 +13965,6 @@
         "setupTitle": "Что ещё настроить",
         "nextTitle": "С чего начать",
         "next": {
-          "tournament": {
-            "title": "Создать турнир",
-            "description": "Даты, формат и регистрация: мастер проведёт по шагам."
-          },
           "members": {
             "title": "Собрать команду",
             "description": "Добавьте администраторов и судей, которые будут вести турниры."
@@ -13972,7 +13987,9 @@
         "done": "Готово",
         "todo": "Пока нет",
         "setUp": "Настроить",
+        "create": "Создать",
         "items": {
+          "tournament": "Первый турнир",
           "icon": "Иконка",
           "profile": "Описание и слоган",
           "links": "Ссылки сообщества",
@@ -13983,6 +14000,7 @@
           "verification": "Проверка платформой"
         },
         "hints": {
+          "tournament": "Новый турнир скрыт, пока вы его не опубликуете, поэтому начать можно уже сейчас.",
           "icon": "Показывается рядом с названием везде, где воркспейс в списке.",
           "profile": "Первое, что читает гость на странице сообщества.",
           "links": "Ссылки на Discord, Twitch и Boosty на странице сообщества и в её подвале.",

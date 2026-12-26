@@ -253,6 +253,35 @@ class NotificationAdminRpcTests(IsolatedAsyncioTestCase):
         self.assertFalse(by_kind["ok"])
         self.assertEqual(retired["data"]["retired"], 0)
 
+    async def test_who_the_superusers_are_is_not_shown_to_the_community(self) -> None:
+        self.recipient()
+        system_row = self.produced()
+        told = self.produced(kind="workspace.created")
+
+        result = await self.listed(OWNER)
+        by_kind = await self.listed(OWNER, kind="workspace.created")
+        retired = await self.retire(OWNER, ids=[told])
+
+        self.assertEqual([item["id"] for item in result["data"]["results"]], [system_row])
+        self.assertFalse(by_kind["ok"])
+        self.assertEqual(retired["data"]["retired"], 0)
+
+    async def test_who_got_the_bell_of_an_opened_registration_is_not_shown_to_the_community(self) -> None:
+        """It names players of other communities; a row from when the whole community got one still belongs here."""
+        self.recipient()
+        personal = self.produced(kind="registration.opened")
+        community = self.produced(
+            kind="registration.opened", audience="workspace", recipient_auth_user_id=None, workspace_id=WORKSPACE
+        )
+
+        for query in ({}, {"kind": "registration.opened"}):
+            result = await self.listed(OWNER, **query)
+            self.assertEqual([item["id"] for item in result["data"]["results"]], [community], query)
+        retired = await self.retire(OWNER, kind="registration.opened")
+
+        self.assertEqual(retired["data"]["retired"], 1)
+        self.assertIsNone(self.expires_at(personal))
+
     # -- retire ------------------------------------------------------------
 
     async def test_retiring_a_kind_expires_exactly_that_kind_and_audits_it(self) -> None:

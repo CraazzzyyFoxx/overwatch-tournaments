@@ -50,11 +50,12 @@ MAX_PER_PAGE = 100
 
 _notifications = NotificationRepository()
 
-#: Never shown here: the announcement, which owns a different screen, and the ``favorites`` group, whose rows name
-#: their recipient -- listing them would tell a community's staff who stars whom.
+#: Never shown here: the announcement, which owns a different screen, and the ``favorites`` and ``platform`` groups,
+#: whose rows name their recipient -- listing them would tell a community's staff who stars whom, or who the superusers
+#: are.
 _UNLISTED_KINDS: tuple[str, ...] = (
     ANNOUNCEMENT_KIND,
-    *(kind for kind, group in NOTIFICATION_KIND_GROUPS.items() if group == "favorites"),
+    *(kind for kind, group in NOTIFICATION_KIND_GROUPS.items() if group in ("favorites", "platform")),
 )
 
 #: Every kind an operator can see here. Derived from the registry rather than
@@ -64,7 +65,13 @@ SYSTEM_KINDS: tuple[str, ...] = tuple(kind for kind in NOTIFICATION_KINDS if kin
 
 def _scope(workspace_id: int) -> list[sa.ColumnElement[bool]]:
     model = models.Notification
-    return [model.source_workspace_id == workspace_id, model.kind.not_in(_UNLISTED_KINDS)]
+    return [
+        model.source_workspace_id == workspace_id,
+        model.kind.not_in(_UNLISTED_KINDS),
+        # Who got the bell of an opened registration also names players of other communities. The rows from before it
+        # was personal name nobody and stay.
+        sa.or_(model.kind != "registration.opened", model.audience != "user"),
+    ]
 
 
 def _validated_kind(kind: str | None) -> str | None:

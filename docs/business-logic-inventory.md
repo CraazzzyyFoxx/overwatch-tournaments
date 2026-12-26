@@ -569,7 +569,16 @@ Feature extraction reads players' whole-match totals (`stats.match_line`, `entit
 
 **Discord.** Only `.txt` / `.log` / `.json`. Already `done` → skip. Reactions ✅/⚠️/❌. Subscription resync from OAuth + workspace.
 
-**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant. With a `dedupe_key` a row is written once per kind, key and recipient (unique index), and only a written row is delivered.
+**Notifications.** Append-only, no FKs (must outlive the business rows). Audience `user | workspace | global` with CHECKs. `published_at` is distinct from `created_at` (scheduled announcements). Superuser does **not** bypass `user:{id}:notifications`. Platform-wide banners are superuser-only, not a workspace grant. With a `dedupe_key` a row is written once per kind, key and recipient (unique index), and only a written row is delivered. A bell-only kind (`registration.opened`, `recap.ready`, `predictions.settled`) gets no delivery event, only the realtime signal.
+
+**Opened registration** (a registration node enters `open` and its window is really open; nothing about a hidden tournament). The community's channel gets one post per node. Personal rows, none for a hidden community:
+
+- `registration.invite` (DM group `invites`, on by default, with a switch per community in `invite_workspaces`): accounts whose player in the last 365 days played in a visible tournament of this community that has started (a roster seat, or a place in an individual Swiss table) or in a recorded mix round of it. Once per tournament.
+- `registration.opened` (bell only), once per node: the community's members (not removed, not `observed_only`), whoever played a visible tournament or a mix of the same game in any community in the last 365 days (only if this community is `verified` or `trusted`), and the already invited when another node opens. Closing and reopening a node is news to nobody. Rows written before this were one per community (audience `workspace`) and still render.
+- Neither goes to an inactive account, to somebody with a registration in this tournament, whatever its status, or to somebody denied `registration.self_register` globally or in this community.
+- A community's staff sees who was invited, but not who got the bell: those rows also name players of other communities.
+
+**New community.** `workspace.created` (bell and DM group `platform`) goes to every active superuser except the creator. A community's staff does not see these rows.
 
 **Reminders** (tick, every minute). `tournament.tomorrow` from 19:00 community time on the evening before the start date (a UTC calendar day), until midnight, to approved registrations. `check_in.closing` 30 minutes before the check-in ends, or half of the window if that is less, to whoever has not checked in. `encounter.soon` 15 minutes before the match to both rosters, without whoever signed up and is withdrawn, rejected or banned since; a team still in its previous match of the tournament (counted for at most 3 hours) hears right after it; dead 3 hours after the match's time; skipped for whoever got `encounter.scheduled` for the same match less than 30 minutes before it.
 

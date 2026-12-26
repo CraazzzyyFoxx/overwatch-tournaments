@@ -1249,6 +1249,14 @@
           "label": "Teams",
           "desc": "Invites, answers to them, and being removed from a roster."
         },
+        "invites": {
+          "label": "New tournaments",
+          "desc": "The bot messages you when a community you played in during the last year opens registration."
+        },
+        "platform": {
+          "label": "New communities",
+          "desc": "The bot messages you when someone creates a community and it needs a review."
+        },
         "staff": {
           "label": "For organizers",
           "desc": "Disputed results waiting for your decision. Delivered even in tournaments with direct messages turned off."
@@ -9207,7 +9215,8 @@
       "registration": {
         "approved": "Your registration for <b>{tournament_name}</b> was approved",
         "rejected": "Your registration for <b>{tournament_name}</b> was rejected",
-        "opened": "Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}}"
+        "opened": "Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}}{workspace_name, select, none {} other { in <b>{workspace_name}</b>}} is open{closes_at, select, none {} other { until {closes_at}}}",
+        "invite": "You have played in <b>{workspace_name}</b>. Registration for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open there{closes_at, select, none {} other { until {closes_at}}}"
       },
       "check_in": {
         "opened": "Check-in for <b>{tournament_name}</b>{node_name, select, none {} other { ({node_name})}} is open{closes_at, select, none {} other { until {closes_at}}} — confirm you are playing",
@@ -9237,6 +9246,9 @@
       },
       "tournament": {
         "tomorrow": "<b>{tournament_name}</b> starts tomorrow"
+      },
+      "workspace": {
+        "created": "New community: <b>{workspace_name}</b>. Owner: {owner_name}"
       },
       "favorite": {
         "registered": "{players} {count, plural, one {is} other {are}} playing in <b>{tournament_name}</b>",
@@ -9329,7 +9341,8 @@
         "registration": {
           "approved": "Registration approved",
           "rejected": "Registration rejected",
-          "opened": "Registration opened"
+          "opened": "Registration opened",
+          "invite": "Tournament invite"
         },
         "check_in": {
           "opened": "Check-in opened",
@@ -11854,7 +11867,7 @@
       "announcements": "Post announcements to Discord",
       "announcementsDescription": "Registration and check-in opening and match times go to the workspace's notification channel.",
       "messages": "Message players on Discord",
-      "messagesDescription": "Invites, registration decisions, check-in and match times for this tournament reach players as Discord direct messages. Switched off, they only appear in players' in-app notifications.",
+      "messagesDescription": "Tournament and team invites, registration decisions, check-in and match times for this tournament reach players as Discord direct messages. Switched off, they only appear in players' in-app notifications.",
       "groups": {
         "notifications": {
           "title": "Notifications"
@@ -12618,9 +12631,13 @@
       "sessionRowLabel": "Session of {account}",
       "id": "ID",
       "oauthRowLabel": "{provider} connection for {account}",
-      "favoritePlayers": "Favourite players"
+      "favoritePlayers": "Favourite players",
+      "newTournaments": "New tournaments",
+      "newCommunities": "New communities"
     },
     "notifications": {
+      "communityInvites": "Registration in communities they played in during the last year",
+      "communityReview": "Someone created a community and it needs a review",
       "checkInOpening": "Check-in opening, registration decisions",
       "matchMoved": "Match scheduled or moved, match going on air, disputed reports, a mix room opening for its captain",
       "teamInvites": "Invites, answers, removals",
@@ -12653,7 +12670,9 @@
       "favoriteRegistered": "Favourite player entered",
       "favoritePlaying": "Favourite player about to play",
       "favoriteLive": "Favourite player streaming",
-      "favoritePlaced": "Favourite player placed"
+      "favoritePlaced": "Favourite player placed",
+      "tournamentInvite": "Tournament invite",
+      "communityCreated": "New community created"
     },
     "accounts": {
       "noAuthMatches": "No auth accounts match. Clear the filters to see every account.",
@@ -13946,10 +13965,6 @@
         "setupTitle": "Still to set up",
         "nextTitle": "Where to start",
         "next": {
-          "tournament": {
-            "title": "Create a tournament",
-            "description": "Dates, format and registration: the wizard walks you through them."
-          },
           "members": {
             "title": "Bring in your team",
             "description": "Add the admins and referees who will run tournaments."
@@ -13972,7 +13987,9 @@
         "done": "Done",
         "todo": "Not yet",
         "setUp": "Set up",
+        "create": "Create",
         "items": {
+          "tournament": "First tournament",
           "icon": "Icon",
           "profile": "Description and tagline",
           "links": "Community links",
@@ -13983,6 +14000,7 @@
           "verification": "Platform verification"
         },
         "hints": {
+          "tournament": "A new tournament stays hidden until you publish it, so you can start right away.",
           "icon": "Shown next to the name everywhere the workspace is listed.",
           "profile": "The first thing a visitor reads on the community page.",
           "links": "Discord, Twitch and Boosty links on the community page and in its footer.",

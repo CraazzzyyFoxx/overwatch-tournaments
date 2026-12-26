@@ -43,13 +43,16 @@ from shared.models.division_grid.division_grid import (  # noqa: E402
 from shared.models.identity.auth_user import AuthUser  # noqa: E402
 from shared.models.identity.oauth import OAuthConnection  # noqa: E402
 from shared.models.identity.rbac import Permission, Role, role_permissions, user_roles  # noqa: E402
+from shared.models.identity.user import User  # noqa: E402
 from shared.models.platform.discord_message import DiscordMessage  # noqa: E402
 from shared.models.platform.notification import (  # noqa: E402
     Notification,
     NotificationPreference,
     NotificationWorkspaceConfig,
 )
-from shared.models.tenancy.workspace import Workspace  # noqa: E402
+from shared.models.tenancy.workspace import Workspace, WorkspaceMember  # noqa: E402
+from shared.models.tournament.team import Player, Team  # noqa: E402
+from shared.models.tournament.tournament import Tournament  # noqa: E402
 from shared.services.discord_client import DiscordClient  # noqa: E402
 from shared.services.discord_errors import DiscordUnavailable  # noqa: E402
 from shared.services.notifications import NOTIFICATION_GROUPS  # noqa: E402
@@ -113,6 +116,9 @@ _EDITOR = {
         {"resource": "auth_user", "action": "update"},
     ],
 }
+
+
+_NEWER_GROUPS = {"favorites": False, "invites": True, "platform": True}
 
 
 class _AsyncSessionShim:
@@ -269,12 +275,12 @@ class PreferencesRpcTests(_PostgresCase):
         self.assertTrue(first["ok"], first)
         self.assertEqual(
             first["data"]["discord_dm"],
-            {"tournament": True, "matches": False, "team": True, "staff": True, "favorites": False},
+            {"tournament": True, "matches": False, "team": True, "staff": True, **_NEWER_GROUPS},
         )
         self.assertTrue(second["ok"], second)
         self.assertEqual(
             second["data"]["discord_dm"],
-            {"tournament": True, "matches": False, "team": False, "staff": True, "favorites": False},
+            {"tournament": True, "matches": False, "team": False, "staff": True, **_NEWER_GROUPS},
         )
         self.assertEqual(self.stored(), {"matches": False, "team": False})
 
@@ -355,6 +361,69 @@ class PreferencesRpcTests(_PostgresCase):
         self.assertFalse(answer["ok"], answer)
         self.assertEqual(answer["error"]["code"], "unprocessable")
         self.assertIsNone(self.stored())
+
+    def played_in(self, workspace_id: int, name: str, *, days_ago: int = 30) -> int:
+        """Alice sat on a tournament team of a new workspace ``days_ago`` days ago."""
+        workspace_id += _FAR
+        ended = datetime.now(UTC) - timedelta(days=days_ago)
+        if self.session.get(User, _FAR) is None:
+            self.session.add(User(id=_FAR, name=f"settings{_FAR}", auth_user_id=ALICE))
+        self.session.add(Workspace(id=workspace_id, slug=f"ws{workspace_id}", name=name))
+        self.session.flush()
+        self.session.add(WorkspaceMember(id=workspace_id, workspace_id=workspace_id, player_id=_FAR))
+        self.session.add(
+            Tournament(
+                id=workspace_id, workspace_id=workspace_id, name="Cup", slug=f"cup{workspace_id}", start_date=ended
+            )
+        )
+        self.session.flush()
+        self.session.add(Team(id=workspace_id, tournament_id=workspace_id, name="T", balancer_name="T"))
+        self.session.flush()
+        self.session.add(
+            Player(name="P", tournament_id=workspace_id, team_id=workspace_id, workspace_member_id=workspace_id)
+        )
+        self.session.flush()
+        return workspace_id
+
+    async def test_invites_are_switched_per_community_she_played_in(self) -> None:
+        """Listed: where she played in the last year, and what she muted, played there or not."""
+        beta, alpha = self.played_in(1, "Beta"), self.played_in(2, "Alpha")
+        old = self.played_in(3, "Long ago", days_ago=400)
+
+        def switch(workspace_id: int, name: str, enabled: bool) -> dict[str, Any]:
+            return {"workspace_id": workspace_id, "name": name, "enabled": enabled}
+
+        async def save(**switches: bool) -> dict[str, Any]:
+            return await self.call(
+                "rpc.app.notification_preferences_update",
+                {"identity": _ALICE, "payload": {"invite_workspaces": switches}},
+            )
+
+        read = await self.call("rpc.app.notification_preferences_get", {"identity": _ALICE})
+        self.assertEqual([switch(alpha, "Alpha", True), switch(beta, "Beta", True)], read["data"]["invite_workspaces"])
+
+        await save(**{str(beta): False})
+        # The button under an invite from last year still works.
+        muted = await save(**{str(old): False})
+        self.assertEqual(
+            [switch(alpha, "Alpha", True), switch(beta, "Beta", False), switch(old, "Long ago", False)],
+            muted["data"]["invite_workspaces"],
+        )
+        self.assertEqual({"invite_workspaces": {str(beta): False, str(old): False}}, self.stored())
+
+        unknown = await save(**{str(alpha): False, str(_FAR + 9): False})
+        self.assertEqual("unprocessable", unknown["error"]["code"])
+        self.assertEqual("workspace_not_found", unknown["error"]["details"]["fields"][0]["code"])
+        self.assertEqual({"invite_workspaces": {str(beta): False, str(old): False}}, self.stored())
+
+        admin = await self.call(
+            "rpc.app.admin_user_notification_preferences_update",
+            {"identity": _EDITOR, "id": ALICE, "payload": {"invite_workspaces": {str(beta): True}}},
+        )
+        self.assertEqual(
+            [switch(alpha, "Alpha", True), switch(beta, "Beta", True), switch(old, "Long ago", False)],
+            admin["data"]["invite_workspaces"],
+        )
 
 
 class OverlappingSavesTests(IsolatedAsyncioTestCase):
@@ -528,7 +597,7 @@ class AdminUserNotificationsRpcTests(_PostgresCase):
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(
             answer["data"]["discord_dm"],
-            {"tournament": True, "matches": False, "team": True, "staff": True, "favorites": False},
+            {"tournament": True, "matches": False, "team": True, "staff": True, **_NEWER_GROUPS},
         )
         self.assertTrue(answer["data"]["discord_linked"])
 
@@ -587,7 +656,7 @@ class AdminUserNotificationsRpcTests(_PostgresCase):
         self.assertTrue(answer["ok"], answer)
         self.assertEqual(
             answer["data"]["discord_dm"],
-            {"tournament": True, "matches": False, "team": True, "staff": True, "favorites": False},
+            {"tournament": True, "matches": False, "team": True, "staff": True, **_NEWER_GROUPS},
         )
         self.assertEqual(answer["data"]["unread_count"], 0)
         self.assertEqual(answer["data"]["recent_deliveries"], [])
@@ -603,7 +672,7 @@ class AdminUserNotificationsRpcTests(_PostgresCase):
 
         self.assertEqual(
             answer["data"]["discord_dm"],
-            {"tournament": True, "matches": False, "team": False, "staff": True, "favorites": False},
+            {"tournament": True, "matches": False, "team": False, "staff": True, **_NEWER_GROUPS},
         )
         self.assertEqual(self.stored(TARGET), {"matches": False, "team": False})
 
