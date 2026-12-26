@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 
 import InviteAcceptWizard, { InviteAcceptWizardSkeleton } from "@/components/registration/InviteAcceptWizard";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Skeleton } from "@craazzzyyfoxx/admin-kit/ui/skeleton";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
@@ -74,6 +75,7 @@ export default function InviteLandingPage() {
     queryFn: () => registrationService.getForm(preview!.tournament_id),
     enabled: !!preview?.is_redeemable,
   });
+  useErrorShown([previewQuery.error, formQuery.error]);
 
   // Every answer to the preview opens with the offer's two lines, so the wait
   // draws those.

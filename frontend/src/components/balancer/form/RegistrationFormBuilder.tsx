@@ -679,7 +679,7 @@ export default function RegistrationFormBuilder({
       <PageStateCard
         state="error"
         title={t("loadError.title")}
-        description={loadError.message || t("loadError.fallback")}
+        error={[formQuery.error, identityProviderError]}
         onAction={formQuery.isError ? () => void formQuery.refetch() : onRetryIdentityProvider}
       />
     );

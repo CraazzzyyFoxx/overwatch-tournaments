@@ -103,7 +103,7 @@ export function UsersTableView({
     return (
       <PageStateCard
         state="error"
-        description={(overviewQuery.error as Error)?.message || t("users.list.errors.overview")}
+        error={overviewQuery.error}
         onAction={() => overviewQuery.refetch()}
       />
     );

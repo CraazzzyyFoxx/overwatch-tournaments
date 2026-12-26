@@ -19,7 +19,7 @@ interface PageStateCardProps {
   description?: string;
   /**
    * The failed read's `error`, for `state="error"`: the card gives the reason, the HTTP status and the request id, and
-   * the failure gets no toast.
+   * the failure gets no toast. A card over several reads takes an array of their errors and describes the first.
    */
   error?: unknown;
   /** Shown for `error`; also used as "Clear filters" for `filtered-empty`. */
@@ -85,7 +85,7 @@ export function PageStateCard({
   const Heading = headingLevel === 1 ? "h1" : "h2";
 
   const describeError = useDescribeError();
-  useErrorShown(error);
+  const described = useErrorShown(error);
 
   const copy = COPY[state];
   const resolvedTitle = title ?? t(copy.title as never);
@@ -93,8 +93,8 @@ export function PageStateCard({
   // own empty state (an organizer's "No stages yet", "Select a workspace").
   const resolvedDescription =
     description ??
-    (error != null
-      ? describeError(error).message
+    (described != null
+      ? describeError(described).message
       : state === "empty" && title != null
         ? null
         : t(copy.description as never));
@@ -127,7 +127,7 @@ export function PageStateCard({
               {resolvedDescription}
             </p>
           ) : null}
-          {error != null ? <ErrorDetails error={error} /> : null}
+          {described != null ? <ErrorDetails error={described} /> : null}
         </div>
         {onAction ? (
           <Button variant="outline" size="sm" className="mt-1" onClick={onAction}>

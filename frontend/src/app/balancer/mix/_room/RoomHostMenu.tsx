@@ -59,13 +59,14 @@ export function RoomHostMenu({
   const t = useTranslations("mixes.arena.host");
   const tDraft = useTranslations("mixes.draft");
   const tRoom = useTranslations("mixes.room");
+  const tFailed = useTranslations("mixes.failed");
   const queryClient = useQueryClient();
   const [confirm, setConfirm] = useState<"cancelDraft" | "cancelMatch" | null>(null);
   const refreshHeroes = () => void queryClient.invalidateQueries({ queryKey: heroQueryKey });
   const heroPause = useMutation({
     mutationFn: (paused: boolean) =>
       adminService.adminPickBanPause(heroEncounterId as number, { kind: CHARACTER_PICK_BAN_KIND, paused }),
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: (paused: boolean) => tFailed(paused ? "pauseBans" : "resumeBans") },
     onSettled: refreshHeroes
   });
   const heroExtend = useMutation({
@@ -74,7 +75,7 @@ export function RoomHostMenu({
         kind: CHARACTER_PICK_BAN_KIND,
         seconds: EXTEND_SECONDS
       }),
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("extendBans") },
     onSettled: refreshHeroes
   });
 
@@ -84,10 +85,7 @@ export function RoomHostMenu({
     if (session == null) return;
     draftMutations.lifecycle.mutate(
       { sessionId: session.id, action },
-      {
-        onSuccess: action === "cancel" ? () => notify.success(tDraft("cancelled")) : undefined,
-        onError: (error) => notify.apiError(error)
-      }
+      { onSuccess: action === "cancel" ? () => notify.success(tDraft("cancelled")) : undefined }
     );
   };
   const resolved = (board?.picks ?? []).some((pick) => pick.status === "completed" || pick.status === "autopicked");
@@ -114,10 +112,7 @@ export function RoomHostMenu({
             <DropdownMenuItem
               disabled={draftMutations.autopick.isPending}
               onSelect={() =>
-                draftMutations.autopick.mutate(
-                  { pickId: current.id, version: current.version },
-                  { onError: (error) => notify.apiError(error) }
-                )
+                draftMutations.autopick.mutate({ pickId: current.id, version: current.version })
               }
             >
               {t("autopick")}
@@ -125,10 +120,11 @@ export function RoomHostMenu({
             <DropdownMenuItem
               disabled={draftMutations.extendClock.isPending}
               onSelect={() =>
-                draftMutations.extendClock.mutate(
-                  { pickId: current.id, version: current.version, seconds: EXTEND_SECONDS },
-                  { onError: (error) => notify.apiError(error) }
-                )
+                draftMutations.extendClock.mutate({
+                  pickId: current.id,
+                  version: current.version,
+                  seconds: EXTEND_SECONDS
+                })
               }
             >
               {t("extend", { seconds: EXTEND_SECONDS })}

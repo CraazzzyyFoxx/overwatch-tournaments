@@ -21,7 +21,7 @@ import {
   type RatedPlayer,
   type StatsPeriodKey
 } from "@/app/balancer/mix/pickup-stats";
-import { useMixHistory } from "@/app/balancer/mix/useMixHistory";
+import { readErrors, useMixHistory } from "@/app/balancer/mix/useMixHistory";
 import { BackLink } from "@/components/site/BackLink";
 import { SectionStack } from "@/components/site/open-layout";
 import { PageHero } from "@/components/site/PageHero";
@@ -40,6 +40,7 @@ import { useFormatter } from "@/lib/datetime/client";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { showsGameMarks } from "@/lib/site/discipline-scope";
 import { cn } from "@/lib/utils";
+import { WordedError } from "@/lib/worded-error";
 import {
   customGameKeys,
   customGameService,
@@ -230,7 +231,7 @@ export default function BalancerPickupListPage() {
     ranked,
     viewer,
     loading: pending || (!boardReady && !boardQueries.some((query) => query.isError)),
-    error: boardQueries.some((query) => query.isError),
+    error: readErrors(boardQueries),
     onRetry: () => {
       for (const query of boardQueries) if (query.isError) void query.refetch();
     },
@@ -253,12 +254,12 @@ export default function BalancerPickupListPage() {
   const createGame = useMutation({
     mutationFn: (input: { workspaceId: number; discipline: string; name: string; cloneFromGameId: number | null }) => {
       if (!creationWorkspaces.some((workspace) => workspace.id === input.workspaceId)) {
-        throw new Error(t("create.workspaceRequired"));
+        throw new WordedError(t("create.workspaceRequired"));
       }
       if (input.cloneFromGameId != null && !loadedGames.some((game) =>
         game.id === input.cloneFromGameId && game.workspace_id === input.workspaceId && game.discipline === input.discipline
       )) {
-        throw new Error(t("create.sourceRequired"));
+        throw new WordedError(t("create.sourceRequired"));
       }
       return customGameService.create(input.workspaceId, input.discipline, input.name, input.cloneFromGameId);
     },
@@ -266,7 +267,8 @@ export default function BalancerPickupListPage() {
       void queryClient.invalidateQueries({ queryKey: customGameKeys.lists(created.workspace_id) });
       router.push(`/balancer/mix/${created.id}`);
     },
-    onError: (error) => notify.apiError(error)
+    // The dialog keeps the entries and says why.
+    meta: { suppressErrorToast: true }
   });
   const closeGame = useMutation({
     mutationFn: (game: CustomGameListItem) => customGameService.close(game.workspace_id, game.id),
@@ -274,7 +276,8 @@ export default function BalancerPickupListPage() {
       // Its own page as well: it is read-only from now on.
       void queryClient.invalidateQueries({ queryKey: customGameKeys.all(closed.workspace_id) });
       notify.success(t("toast.mixClosed"));
-    }
+    },
+    meta: { errorTitle: t("failed.close") }
   });
 
   if (!all && workspaceId == null && hostWorkspaceId == null) {
@@ -333,7 +336,7 @@ export default function BalancerPickupListPage() {
             days={playDays(finished, format)}
             hosts={hosts}
             loading={openLoading || recent.loading}
-            error={openQueries.some((query) => query.isError)}
+            error={readErrors(openQueries)}
             onRetry={() => {
               for (const query of openQueries) if (query.isError) void query.refetch();
             }}
@@ -364,7 +367,7 @@ export default function BalancerPickupListPage() {
             items={historyRows}
             loading={historyLoading}
             updating={history.updating}
-            error={gameScope.isError || history.error}
+            error={readErrors([gameScope]) ?? history.error}
             onRetry={() => {
               if (gameScope.isError) gameScope.refetch();
               history.retry();

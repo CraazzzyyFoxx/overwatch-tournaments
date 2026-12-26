@@ -16,10 +16,6 @@ export const EXPORT_TO_TOURNAMENT_STEPS: readonly BalancerOperationStepId[] = [
 
 export const IMPORT_JSON_STEPS: readonly BalancerOperationStepId[] = ["read", "load"];
 
-export function getErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback;
-}
-
 /**
  * The pool, the teams and the player's card stand side by side from Tailwind's `lg` (1024px), the width the shell
  * stops scrolling at and the card docks at; narrower viewports stack the pool over the teams and open the card as a

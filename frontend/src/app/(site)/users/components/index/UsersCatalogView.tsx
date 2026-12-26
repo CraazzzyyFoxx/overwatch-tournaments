@@ -152,7 +152,7 @@ export function UsersCatalogView({
       {catalogQuery.isError ? (
         <PageStateCard
           state="error"
-          description={(catalogQuery.error as Error)?.message || t("users.list.errors.catalog")}
+          error={catalogQuery.error}
           onAction={() => catalogQuery.refetch()}
         />
       ) : catalogQuery.isPending ? (

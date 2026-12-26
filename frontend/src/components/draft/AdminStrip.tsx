@@ -51,8 +51,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
     mutations.lifecycle.mutate(
       { sessionId: session.id, action },
       {
-        onSuccess: () => notify.success(t(`admin.done.${action}`)),
-        onError: (error) => notify.apiError(error)
+        onSuccess: () => notify.success(t(`admin.done.${action}`))
       }
     );
   };
@@ -61,8 +60,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
     mutations.extendClock.mutate(
       { pickId: current.id, version: current.version, seconds },
       {
-        onSuccess: () => notify.success(t("admin.done.extend", { seconds })),
-        onError: (error) => notify.apiError(error)
+        onSuccess: () => notify.success(t("admin.done.extend", { seconds }))
       }
     );
   };
@@ -71,8 +69,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
     mutations.autopick.mutate(
       { pickId: current.id, version: current.version },
       {
-        onSuccess: () => notify.success(t("admin.done.autopick")),
-        onError: (error) => notify.apiError(error)
+        onSuccess: () => notify.success(t("admin.done.autopick"))
       }
     );
   };
@@ -200,7 +197,7 @@ export function AdminStrip({ board, mutations, onlineCaptainIds, ontology }: Rea
           entries={journal.data?.entries}
           ontology={ontology}
           isLoading={journal.isPending}
-          isError={journal.isError}
+          error={journal.data ? null : journal.error}
           onRetry={() => void journal.refetch()}
         />
       )}

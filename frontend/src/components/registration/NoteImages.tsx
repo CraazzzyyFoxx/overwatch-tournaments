@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, ExternalLink, ImageOff, X } from "lucide-rea
 import { useTranslations } from "next-intl";
 
 import Image from "@/components/ui/image";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Dialog,
@@ -48,6 +49,7 @@ export function NoteImageThumb({
 }>) {
   const t = useTranslations("registrationNotes");
   const url = useAttachmentUrl(tournamentId, noteId, attachment.id);
+  useErrorShown(url.error);
   return (
     <Button
       type="button"
@@ -87,6 +89,7 @@ export function NoteImageViewer({
   const t = useTranslations("registrationNotes");
   const current = images[index];
   const url = useAttachmentUrl(tournamentId, noteId, current.id);
+  useErrorShown(url.error);
   const step = (delta: number) => onIndexChange((index + delta + images.length) % images.length);
   const many = images.length > 1;
 

@@ -362,6 +362,8 @@ export function MatchReportForm({
       await refreshEncounterViews(qc, encounter.tournament_id);
       onSubmitted();
     },
+    // `onError` words it.
+    meta: { suppressErrorToast: true },
     onError: (error) => {
       // A code the form knows is worded here, in the captain's language; anything
       // else keeps the server's own message.

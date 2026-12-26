@@ -69,6 +69,7 @@ export function useEncounterSavedViews({ onSaved, onDeleted }: SavedViewCallback
   });
 
   const deleteViewMutation = useMutation({
+    meta: { errorTitle: t("encounters.savedViews.deleteFailed"), retrySafe: true },
     mutationFn: ({ id }: { id: number }) => encounterService.deleteView(id, currentWorkspaceId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: listKey });

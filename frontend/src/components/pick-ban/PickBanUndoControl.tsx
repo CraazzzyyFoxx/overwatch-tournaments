@@ -5,7 +5,6 @@ import { useTranslations } from "next-intl";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import { usePickBanApi } from "./pick-ban-api";
 import type { PickBanKind, PickBanUndo } from "@/types/tournament.types";
@@ -65,7 +64,7 @@ export function PickBanUndoControl({
 
   const mutation = useMutation({
     mutationFn: (consent: boolean) => pickBanService.undoLastAction(kind, encounterId, consent),
-    onError: (error) => notify.apiError(error, { title: t("undo.failed") }),
+    meta: { errorTitle: t("undo.failed") },
     onSettled: () => {
       for (const key of invalidateKeys) {
         void queryClient.invalidateQueries({ queryKey: key });

@@ -73,7 +73,8 @@ export default function MyInviteOffers({ tournament }: Readonly<{ tournament: To
   /** The list is a snapshot: the server can still refuse with `player_not_free`
    *  if another captain recruited the viewer meanwhile, so failures must surface
    *  through the code→i18n map rather than be swallowed. */
-  const failure = (err: unknown) => notify.error(translateRegistrationTeamError(tErrors, err));
+  const failure = (title: string) => (err: unknown) =>
+    notify.error(title, { description: translateRegistrationTeamError(tErrors, err) });
 
   const acceptMutation = useMutation({
     // No registration body: an invitee who is already registered is a free agent
@@ -85,7 +86,8 @@ export default function MyInviteOffers({ tournament }: Readonly<{ tournament: To
       notify.success(t("offers.accepted", { team: offer.team_name }));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("offers.acceptFailed")),
   });
 
   const declineMutation = useMutation({
@@ -95,7 +97,8 @@ export default function MyInviteOffers({ tournament }: Readonly<{ tournament: To
       notify.success(t("offers.declined"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("accept.declineFailed")),
   });
 
   const busy = acceptMutation.isPending || declineMutation.isPending;

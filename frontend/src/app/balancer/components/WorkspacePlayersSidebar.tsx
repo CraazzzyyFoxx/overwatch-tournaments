@@ -444,7 +444,7 @@ export function WorkspacePlayersSidebar({
           <PageStateCard
             state="error"
             title={t("loadFailed")}
-            description={t("loadFailedHint")}
+            error={membersQuery.error}
             actionLabel={tCommon("retry")}
             onAction={() => void membersQuery.refetch()}
             className="px-4 py-8"

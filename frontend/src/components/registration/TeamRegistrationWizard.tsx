@@ -104,6 +104,8 @@ export default function TeamRegistrationWizard({
   const showNameError = nameTouched && nameError !== null;
 
   const mutation = useMutation({
+    // Said in the wizard.
+    meta: { suppressErrorToast: true },
     mutationFn: async (registration: RegistrationSubmitInput) => {
       if (!slot) throw new Error("no slot");
       const team = await registrationTeamService.create(tournamentId, registrationNodeId, {

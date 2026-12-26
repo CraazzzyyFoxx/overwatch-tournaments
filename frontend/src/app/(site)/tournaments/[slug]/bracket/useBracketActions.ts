@@ -111,8 +111,8 @@ export function useBracketActions({
             return;
           }
           setReportEncounter(fresh);
-        } catch {
-          notify.error(t("common.error"), { description: t("common.roleVerificationFailed") });
+        } catch (error) {
+          notify.apiError(error, { title: t("common.roleVerificationFailed") });
         }
       }
     : undefined;

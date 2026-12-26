@@ -88,7 +88,7 @@ export function EncounterRostersModal({
               <Skeleton className="h-72 w-full rounded-xl" />
             </div>
           ) : encounterQuery.isError || encounter === null ? (
-            <PageStateCard state="error" onAction={() => void encounterQuery.refetch()} />
+            <PageStateCard state="error" error={encounterQuery.error} onAction={() => void encounterQuery.refetch()} />
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               <EncounterRosterPanel

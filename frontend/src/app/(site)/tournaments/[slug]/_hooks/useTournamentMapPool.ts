@@ -71,6 +71,8 @@ export type TournamentMapPool = {
   stages: MapPoolStageView[];
   isPending: boolean;
   isError: boolean;
+  /** Why each failed read behind the pool failed, for the card that reports it. */
+  error: (Error | null)[];
   isFetching: boolean;
   refetch: () => void;
 };
@@ -240,6 +242,7 @@ export function useTournamentMapPool(tournamentId: number, discipline: string): 
     ...derived,
     isPending: configsQuery.isPending || mapsQuery.isPending,
     isError: configsQuery.isError || mapsQuery.isError,
+    error: [configsQuery.error, mapsQuery.error],
     isFetching: configsQuery.isFetching || mapsQuery.isFetching,
     refetch: () => {
       void configsQuery.refetch();

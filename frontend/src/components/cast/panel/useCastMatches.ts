@@ -67,6 +67,7 @@ export function useCastMatches(workspaceId: number, tournamentId: number | null,
     startsAt,
     isReady: encounters.data !== undefined && roomRows !== undefined,
     isError: encounters.isLoadingError || (seesRooms && rooms.isLoadingError),
+    error: [encounters.error, rooms.error],
     refetch: () => Promise.all([encounters.refetch(), seesRooms ? rooms.refetch() : null])
   };
 }

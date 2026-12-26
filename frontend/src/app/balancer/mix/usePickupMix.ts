@@ -105,6 +105,7 @@ export function usePickupMix(
   const tDraft = useTranslations("mixes.draft");
   const tToast = useTranslations("mixes.toast");
   const tBotLobby = useTranslations("mixes.botLobby");
+  const tFailed = useTranslations("mixes.failed");
 
   // Every open mix of the workspace, whatever its game: the voice panel names the channels this workspace's OTHER
   // open mixes already took, and voice channels are shared across games. The same page the directory's "now" block
@@ -246,7 +247,7 @@ export function usePickupMix(
       // "My ranks" list and chip count go stale without this.
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(workspaceId) });
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("roster") },
   });
 
   /**
@@ -276,11 +277,11 @@ export function usePickupMix(
       patchRow(workspaceMemberId, (row) => ({ ...row, ...patch }));
       return { before };
     },
-    onError: (error, { workspaceMemberId }, context) => {
+    onError: (_error, { workspaceMemberId }, context) => {
       const before = context?.before;
       if (before != null) patchRow(workspaceMemberId, () => before);
-      notify.apiError(error);
     },
+    meta: { errorTitle: tFailed("player") },
     onSettled: () => {
       // This one still counts as in flight while its own callback runs.
       if (queryClient.isMutating({ mutationKey: patchKey }) > 1) return;
@@ -301,7 +302,7 @@ export function usePickupMix(
           .map((row) => ({ workspace_member_id: row.workspace_member_id, participation: "pool" })),
       ),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("tickAll") },
   });
 
   /**
@@ -332,7 +333,7 @@ export function usePickupMix(
       }
       notify.success(appliedCount > 0 ? tToast("hintsApplied", { count: appliedCount }) : tToast("hintsMatch"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("hints") },
   });
 
   const setTeamNames = useMutation({
@@ -341,13 +342,13 @@ export function usePickupMix(
         [String(input.teamIndex)]: input.name,
       }),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("teamName"), retrySafe: true },
   });
 
   const renameMix = useMutation({
     mutationFn: (name: string) => customGameService.rename(workspaceId, selectedGameId as number, name),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("rename"), retrySafe: true },
   });
 
   /**
@@ -359,7 +360,7 @@ export function usePickupMix(
     mutationFn: ({ lobbyIndex, variantIndex }: { lobbyIndex: number; variantIndex: number }) =>
       customGameService.postToDiscord(workspaceId, selectedGameId as number, lobbyIndex, variantIndex),
     onSuccess: () => notify.success(tToast("sentToDiscord")),
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("postToDiscord") },
   });
 
   const transferHost = useMutation({
@@ -369,7 +370,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("hostTransferred"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("transferHost") },
   });
 
   const addCoHost = useMutation({
@@ -379,7 +380,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("coHostAdded"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("addCoHost") },
   });
 
   const removeCoHost = useMutation({
@@ -389,7 +390,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("coHostRemoved"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("removeCoHost") },
   });
 
   const swapSeats = useMutation({
@@ -403,7 +404,7 @@ export function usePickupMix(
         input.secondUuid,
       ),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("swapSeats") },
   });
 
   const balance = useMutation({
@@ -413,7 +414,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("balanced"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("balance") },
   });
 
   const recordOutcome = useMutation({
@@ -423,7 +424,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("resultRecorded"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("recordResult") },
   });
 
   /** Opens the lobby's match on the lineup it shows; the server splits the team voices when it has them. */
@@ -434,7 +435,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tRoom("started"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("startMatch") },
   });
 
   /** Throws the lobby's live match away; the lineup is ready to start again. */
@@ -444,7 +445,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tRoom("cancelled"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("cancelMatch") },
   });
 
   /** "Make captain" on a seat of the lobby's shown option. */
@@ -452,7 +453,7 @@ export function usePickupMix(
     mutationFn: ({ lobbyIndex, workspaceMemberId }: { lobbyIndex: number; workspaceMemberId: number }) =>
       customGameService.setCaptain(workspaceId, selectedGameId as number, lobbyIndex, workspaceMemberId),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("captain") },
   });
 
   /**
@@ -467,7 +468,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("matchUndone"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("undoMatch") },
   });
 
   /** The map this lobby's next match is on -- rolled or picked; `null` clears it. */
@@ -475,7 +476,7 @@ export function usePickupMix(
     mutationFn: ({ lobbyIndex, mapId }: { lobbyIndex: number; mapId: number | null }) =>
       customGameService.setNextMap(workspaceId, selectedGameId as number, lobbyIndex, mapId),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("nextMap") },
   });
 
   /** The in-game lobby's join code; `null` clears it. */
@@ -483,7 +484,7 @@ export function usePickupMix(
     mutationFn: ({ lobbyIndex, lobbyCode }: { lobbyIndex: number; lobbyCode: string | null }) =>
       customGameService.setLobbyCode(workspaceId, selectedGameId as number, lobbyIndex, lobbyCode),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("lobbyCode") },
   });
 
   /** The host's bot opens the lobby's in-game party for its live match; the code lands in the lobby's `lobby_code`. */
@@ -494,16 +495,19 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tBotLobby("created"));
     },
+    meta: { suppressErrorToast: true },
     onError: (error) => {
+      const title = tFailed("botLobby");
       const refusal = botLobbyRefusal(error);
-      if (refusal == null) return notify.apiError(error);
-      notify.error(
-        refusal.code === "lobby_bot_rate_limited"
-          ? refusal.minutes == null
-            ? tBotLobby("errors.rateLimitedLater")
-            : tBotLobby("errors.rateLimited", { minutes: refusal.minutes })
-          : tBotLobby(`errors.${refusal.code}`)
-      );
+      if (refusal == null) return notify.apiError(error, { title });
+      notify.error(title, {
+        description:
+          refusal.code === "lobby_bot_rate_limited"
+            ? refusal.minutes == null
+              ? tBotLobby("errors.rateLimitedLater")
+              : tBotLobby("errors.rateLimited", { minutes: refusal.minutes })
+            : tBotLobby(`errors.${refusal.code}`),
+      });
     },
   });
 
@@ -547,12 +551,12 @@ export function usePickupMix(
       return { previous };
     },
     onSuccess: (game) => queryClient.setQueryData(customGameKeys.one(workspaceId, game.id), game),
-    onError: (error, _input, context) => {
+    onError: (_error, _input, context) => {
       if (context?.previous != null) {
         queryClient.setQueryData(customGameKeys.one(workspaceId, selectedGameId ?? 0), context.previous);
       }
-      notify.apiError(error);
     },
+    meta: { errorTitle: tFailed("variant") },
   });
 
   /**
@@ -567,7 +571,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("lobbyCount", { count: game.lobby_count }));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("lobbyCount") },
   });
 
   const closeMix = useMutation({
@@ -576,7 +580,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("mixClosed"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("close") },
   });
 
   /** Irreversible: removes the game row and every match it recorded. */
@@ -587,7 +591,7 @@ export function usePickupMix(
       await queryClient.invalidateQueries({ queryKey: customGameKeys.lists(workspaceId) });
       notify.success(tToast("mixDeleted"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("delete") },
   });
 
   /**
@@ -611,7 +615,7 @@ export function usePickupMix(
       // The roster sidebar shows the same two layers this write changes one of.
       await queryClient.invalidateQueries({ queryKey: workspacePlayerKeys.all(workspaceId) });
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("ranks") },
   });
 
   /**
@@ -633,13 +637,13 @@ export function usePickupMix(
   const joinMix = useMutation({
     mutationFn: () => customGameService.joinMix(workspaceId, selectedGameId as number),
     onSuccess: applySeat,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("join") },
   });
 
   const leaveMix = useMutation({
     mutationFn: () => customGameService.leaveMix(workspaceId, selectedGameId as number),
     onSuccess: applySeat,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("leave") },
   });
 
   const updateMySeat = useMutation({
@@ -647,14 +651,14 @@ export function usePickupMix(
       customGameService.updateMySeat(workspaceId, selectedGameId as number, input),
     // Every toggle writes, so success is silent: the cards already show it.
     onSuccess: applySeat,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("mySeat") },
   });
 
   /** The caller's own away switch: answers with their seat, and moves the board every viewer reads. */
   const setMyAway = useMutation({
     mutationFn: (away: boolean) => customGameService.setMyAway(workspaceId, selectedGameId as number, away),
     onSuccess: applySeat,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("away") },
   });
 
   /** The host's switches. Returns the game, so the board is seeded like any other host write. */
@@ -662,7 +666,7 @@ export function usePickupMix(
     mutationFn: (patch: { self_signup?: MixSelfSignup; self_role_edit?: boolean }) =>
       customGameService.setSelfService(workspaceId, selectedGameId as number, patch),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("signupSettings") },
   });
 
   /** The mix's hero room (preset, Fearless, clocks). Returns the game, so the board is seeded like any host write. */
@@ -670,7 +674,7 @@ export function usePickupMix(
     mutationFn: (patch: HeroRoomPatch) =>
       customGameService.setBanPreset(workspaceId, selectedGameId as number, patch),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("banSettings") },
   });
 
   /** The mix's team formation and pick clock. Returns the game, like every host write. */
@@ -678,7 +682,7 @@ export function usePickupMix(
     mutationFn: (settings: { team_formation: MixTeamFormation; draft_pick_seconds: number }) =>
       customGameService.setDraftSettings(workspaceId, selectedGameId as number, settings),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("draftSettings") },
   });
 
   /** Draft: the lobby re-formed as a captain draft (spec §9.2). The variables are the lobby, so only its card spins. */
@@ -688,7 +692,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tDraft("seeded"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("seedDraft") },
   });
 
   const splitPool = useMutation({
@@ -697,7 +701,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tDraft("seeded"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("splitPool") },
   });
 
   const replaceDraftCaptain = useMutation({
@@ -710,14 +714,14 @@ export function usePickupMix(
         input.playerId,
       ),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("captain") },
   });
 
   const addDraftPlayer = useMutation({
     mutationFn: (input: { lobbyIndex: number; workspaceMemberId: number }) =>
       customGameService.addDraftPlayer(workspaceId, selectedGameId as number, input.lobbyIndex, input.workspaceMemberId),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("addDraftPlayer") },
   });
 
   /**
@@ -734,7 +738,7 @@ export function usePickupMix(
       });
       notify.success(tToast("signupPosted"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("postSignup") },
   });
 
   /**
@@ -749,7 +753,7 @@ export function usePickupMix(
       applyGame(game);
       notify.success(tToast("postRemoving"));
     },
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("deletePost") },
   });
 
   /**
@@ -757,13 +761,10 @@ export function usePickupMix(
    * sentence of their own (`mixes.voice.errors.*`); everything else is an
    * ordinary failure and reads as one.
    */
-  const notifyVoiceError = (error: unknown) => {
+  const notifyVoiceError = (title: string) => (error: unknown) => {
     const refusal = voiceRefusal(error);
-    if (refusal) {
-      notify.error(tVoiceError(refusal));
-      return;
-    }
-    notify.apiError(error);
+    if (refusal) notify.error(title, { description: tVoiceError(refusal) });
+    else notify.apiError(error, { title });
   };
 
   /** The mix's whole voice setup at once -- the endpoint replaces it, not patches it. */
@@ -771,7 +772,7 @@ export function usePickupMix(
     mutationFn: (patch: MixVoicePatch) =>
       customGameService.setVoiceChannels(workspaceId, selectedGameId as number, patch),
     onSuccess: applyGame,
-    onError: (error) => notify.apiError(error),
+    meta: { errorTitle: tFailed("voiceSettings") },
   });
 
   /** How many moved, and by name whoever did not and why: that stays up until read, the host is about to call them. */
@@ -792,7 +793,8 @@ export function usePickupMix(
     mutationFn: (lobbyIndex: number | null) =>
       customGameService.voiceMove(workspaceId, selectedGameId as number, lobbyIndex),
     onSuccess: notifyVoiceReport,
-    onError: notifyVoiceError,
+    meta: { suppressErrorToast: true },
+    onError: notifyVoiceError(tFailed("voiceMove")),
   });
 
   /** And back into the general voice. */
@@ -800,7 +802,8 @@ export function usePickupMix(
     mutationFn: (lobbyIndex: number | null) =>
       customGameService.voiceReturn(workspaceId, selectedGameId as number, lobbyIndex),
     onSuccess: notifyVoiceReport,
-    onError: notifyVoiceError,
+    meta: { suppressErrorToast: true },
+    onError: notifyVoiceError(tFailed("voiceReturn")),
   });
 
   return {

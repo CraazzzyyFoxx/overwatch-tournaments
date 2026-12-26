@@ -133,6 +133,8 @@ export function MapReportDialog({
       }
       onOpenChange(false);
     },
+    // `onError` words it.
+    meta: { suppressErrorToast: true },
     onError: (error) => {
       // A server code the captain can act on gets its own sentence; anything
       // else falls back to the generic failure with the server's own text.

@@ -224,7 +224,7 @@ export default function AnalyticsBoard({
         <PageStateCard
           state="error"
           title={t("analytics.page.unavailable")}
-          description={t("analytics.page.unavailableDesc")}
+          error={algorithmsQuery.error}
           onAction={() => void algorithmsQuery.refetch()}
         />
       );
@@ -244,7 +244,7 @@ export default function AnalyticsBoard({
         <PageStateCard
           state="error"
           title={t("analytics.page.unavailable")}
-          description={t("analytics.page.unavailableDesc")}
+          error={analyticsQuery.error}
           onAction={() => void analyticsQuery.refetch()}
         />
       );

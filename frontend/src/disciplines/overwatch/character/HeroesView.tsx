@@ -27,7 +27,7 @@ type StatsView = "overview" | "all";
  * Overwatch's characters tab (the profile's `characterStats` slot): the selected hero's band, its figures against
  * every player's on the hero, its records and its maps, with the hero rail beside them from `xl` up.
  */
-const HeroesView = ({ characters, filterSlot, maps, retryMaps, metadata }: SlotProps["characterStats"]) => {
+const HeroesView = ({ characters, filterSlot, maps, mapsError, retryMaps, metadata }: SlotProps["characterStats"]) => {
   const t = useTranslations();
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [view, setView] = useState<StatsView>("overview");
@@ -157,6 +157,7 @@ const HeroesView = ({ characters, filterSlot, maps, retryMaps, metadata }: SlotP
             <MapsForHero
               heroName={selected.hero.character.name}
               rows={maps === undefined ? undefined : heroMapRows(maps, heroId)}
+              error={mapsError}
               onRetry={retryMaps}
               fill={records.length > 0}
               className={records.length > 0 ? undefined : "lg:col-span-2"}

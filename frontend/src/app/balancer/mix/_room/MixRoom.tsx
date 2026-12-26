@@ -267,7 +267,7 @@ export function MixRoom({ initialGame, lobbyIndex }: Readonly<{ initialGame: Cus
         <PageStateCard
           state="error"
           title={t("draftErrorTitle")}
-          description={t("draftErrorHint")}
+          error={boardQuery.error}
           actionLabel={tMixes("retry")}
           onAction={() => void boardQuery.refetch()}
         />

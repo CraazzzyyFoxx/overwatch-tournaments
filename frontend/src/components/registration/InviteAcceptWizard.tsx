@@ -90,6 +90,8 @@ export default function InviteAcceptWizard({
     // to a form payload: the server has nothing to read there.
     mutationFn: (registration?: RegistrationSubmitInput) =>
       registrationTeamService.accept({ ...reference, registration }),
+    // Said in the wizard.
+    meta: { suppressErrorToast: true },
     onSuccess: async () => {
       notify.success(t("accept.success", { team: teamName }));
       await invalidate();
@@ -108,12 +110,15 @@ export default function InviteAcceptWizard({
 
   const declineMutation = useMutation({
     mutationFn: () => registrationTeamService.decline(reference),
+    // `onError` words it from the team table.
+    meta: { suppressErrorToast: true },
     onSuccess: async () => {
       notify.success(t("accept.declineSuccess"));
       await invalidate();
       onClose();
     },
-    onError: (err: unknown) => notify.error(translateRegistrationTeamError(tErrors, err)),
+    onError: (err: unknown) =>
+      notify.error(t("accept.declineFailed"), { description: translateRegistrationTeamError(tErrors, err) }),
   });
 
   // `flex` has no matrix row, and a role-less roster asks no role question at all,

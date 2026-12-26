@@ -292,6 +292,7 @@ export function LinkedAccountsGroup() {
     body = (
       <PageStateCard
         state="error"
+        error={socialQuery.error}
         onAction={() => void socialQuery.refetch()}
         className="border-0 bg-transparent px-0 py-6"
       />

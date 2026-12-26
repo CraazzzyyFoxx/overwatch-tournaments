@@ -106,7 +106,7 @@ function history(items: CustomGameListItem[], props: Partial<Parameters<typeof M
         items={items}
         loading={false}
         updating={false}
-        error={false}
+        error={null}
         hasMore={false}
         loadingMore={false}
         search=""

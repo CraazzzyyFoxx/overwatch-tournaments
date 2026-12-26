@@ -29,17 +29,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function parsePlayer(raw: unknown, where: string, t: ImportTranslator): InternalBalancePlayer {
   const hint = t("formatHint", { shape: FORMAT_SHAPE });
   if (!isRecord(raw)) {
-    throw new Error(t("notObject", { where, hint }));
+    throw new WordedError(t("notObject", { where, hint }));
   }
   const { uuid, name, assigned_rating: assignedRating } = raw;
   if (typeof uuid !== "string" && typeof uuid !== "number") {
-    throw new Error(t("missingUuid", { where }));
+    throw new WordedError(t("missingUuid", { where }));
   }
   if (typeof name !== "string" || name.length === 0) {
-    throw new Error(t("missingName", { where }));
+    throw new WordedError(t("missingName", { where }));
   }
   if (typeof assignedRating !== "number") {
-    throw new Error(t("missingRating", { where, hint }));
+    throw new WordedError(t("missingRating", { where, hint }));
   }
 
   return {
@@ -68,15 +68,15 @@ function parseTeam(
 ): InternalBalanceTeam {
   const hint = t("formatHint", { shape: FORMAT_SHAPE });
   if (!isRecord(raw)) {
-    throw new Error(t("teamNotObject", { index: index + 1, hint }));
+    throw new WordedError(t("teamNotObject", { index: index + 1, hint }));
   }
   const name = typeof raw.name === "string" && raw.name.length > 0 ? raw.name : null;
   if (name === null) {
-    throw new Error(t("teamMissingName", { index: index + 1 }));
+    throw new WordedError(t("teamMissingName", { index: index + 1 }));
   }
   const roster = raw.roster;
   if (!isRecord(roster)) {
-    throw new Error(t("teamMissingRoster", { team: name, hint }));
+    throw new WordedError(t("teamMissingRoster", { team: name, hint }));
   }
   // Reject unknown buckets instead of silently dropping their players: a bucket is a role code of the owner game
   // or the open slot, in any case (a file written by an older editor says `Tank`).
@@ -95,7 +95,7 @@ function parseTeam(
       continue;
     }
     if (!Array.isArray(players)) {
-      throw new Error(t("rosterNotArray", { team: name, role: roleKey }));
+      throw new WordedError(t("rosterNotArray", { team: name, role: roleKey }));
     }
     parsedRoster[roleKey] = players.map((player, playerIndex) =>
       parsePlayer(
@@ -150,14 +150,14 @@ export function parseImportedBalancePayload(
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new Error(t("invalidJson"));
+    throw new WordedError(t("invalidJson"));
   }
 
   if (!isRecord(raw) || !Array.isArray(raw.teams)) {
-    throw new Error(t("missingTeams", { hint: t("formatHint", { shape: FORMAT_SHAPE }) }));
+    throw new WordedError(t("missingTeams", { hint: t("formatHint", { shape: FORMAT_SHAPE }) }));
   }
   if (raw.teams.length === 0) {
-    throw new Error(t("noTeams"));
+    throw new WordedError(t("noTeams"));
   }
 
   const payload: InternalBalancePayload = {

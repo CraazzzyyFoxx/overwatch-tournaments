@@ -6,6 +6,7 @@ import { Star } from "lucide-react";
 
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { EncounterScoreControls } from "@/components/tournaments/EncounterScoreControls";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { DateTimePicker } from "@/components/ui/date-picker";
@@ -28,6 +29,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { stageNeedsWinner, type EncounterScore } from "@/lib/encounter/score";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { utcToZonedInput, zonedInputToUtc } from "@/lib/workspace/timezone";
 import { useTranslations } from "next-intl";
 import adminService from "@/services/admin.service";
@@ -123,6 +125,18 @@ function suggestResult(
   }
   const current = { one: seats[0].score, two: seats[1].score };
   return current.one === 0 && current.two === 0 ? null : { source: "current", score: current };
+}
+
+/** A failed write, said over the button that sent it. */
+function WriteFailure({ title, error }: Readonly<{ title: string; error: unknown }>) {
+  const describeError = useDescribeError();
+  if (!error) return null;
+  return (
+    <Alert tone="danger">
+      <AlertTitle>{title}</AlertTitle>
+      <AlertDescription className="whitespace-pre-line">{describeError(error).message}</AlertDescription>
+    </Alert>
+  );
 }
 
 export function EncounterEditDialog({
@@ -230,6 +244,8 @@ function EncounterEditDialogBody({
   }
 
   const saveMutation = useMutation({
+    // Said over its button, like the two below.
+    meta: { suppressErrorToast: true },
     mutationFn: async () => {
       const encounterPayload: EncounterUpdateInput = {
         ...(canEditStructure
@@ -250,6 +266,7 @@ function EncounterEditDialogBody({
   });
 
   const confirmMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: (choice: ResultChoice) => {
       if (!pair) throw new Error("An encounter with an empty seat has no result to confirm");
       const [first, second] = pair;
@@ -271,21 +288,16 @@ function EncounterEditDialogBody({
       notify.success(t("matchEdit.resultConfirmed"));
       await refreshEncounterViews(qc, encounter.tournament_id);
       onOpenChange(false);
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("matchEdit.confirmErrorMessage") });
     }
   });
 
   const reopenMutation = useMutation({
+    meta: { suppressErrorToast: true },
     mutationFn: () => adminService.reopenEncounterResult(encounter.id, reason.trim()),
     onSuccess: async () => {
       notify.success(t("matchEdit.resultReopened"));
       await refreshEncounterViews(qc, encounter.tournament_id);
       onOpenChange(false);
-    },
-    onError: (error) => {
-      notify.apiError(error, { title: t("matchEdit.reopenErrorMessage") });
     }
   });
 
@@ -449,6 +461,12 @@ function EncounterEditDialogBody({
             </p>
           </div>
 
+          {isConfirmed ? (
+            <WriteFailure title={t("matchEdit.reopenErrorMessage")} error={reopenMutation.error} />
+          ) : (
+            <WriteFailure title={t("matchEdit.confirmErrorMessage")} error={confirmMutation.error} />
+          )}
+
           <div className="flex justify-end">
             {isConfirmed ? (
               <Button
@@ -543,6 +561,8 @@ function EncounterEditDialogBody({
           </div>
 
           {settingsError && <p className="text-sm text-destructive font-semibold">{settingsError}</p>}
+
+          <WriteFailure title={t("matchEdit.saveErrorMessage")} error={saveMutation.error} />
 
           {canSaveSettings && (
             <div className="flex justify-end">

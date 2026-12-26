@@ -140,11 +140,11 @@ export default function AccountSessionsSection() {
   // Frozen at mount: the tab unmounts when closed, so "5 minutes ago" never
   // drifts far enough to matter and no row needs its own ticking clock.
   const now = useNow();
-  const { data, isLoading, isError, refetch } = useAccountSessions();
+  const { data, isLoading, isError, error, refetch } = useAccountSessions();
   const revoke = useRevokeAccountSession();
 
   if (isError) {
-    return <PageStateCard state="error" title={t("loadFailed")} onAction={() => void refetch()} />;
+    return <PageStateCard state="error" title={t("loadFailed")} error={error} onAction={() => void refetch()} />;
   }
 
   const sessions = data ?? [];

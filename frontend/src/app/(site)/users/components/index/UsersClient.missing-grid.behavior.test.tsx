@@ -103,7 +103,7 @@ it("tells the all-communities view to choose a community instead of printing the
   // No workspace grid applies across communities: no organizer line, no settings link.
   expect(notice?.querySelector("a")).toBeNull();
   expect(container.textContent).not.toContain("division_grid_required");
-  expect(container.textContent).not.toContain(en.users.list.errors.overview);
+  expect(container.textContent).not.toContain(en.common.pageState.error.title);
   // Asked once, on the axis the page browses; never retried, never toasted.
   expect(overviewReads()).toHaveLength(1);
   expect(overviewReads()[0]).toContain("workspace_id=all");

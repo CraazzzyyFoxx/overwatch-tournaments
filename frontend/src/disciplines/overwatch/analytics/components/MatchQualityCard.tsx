@@ -96,7 +96,7 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
   const canReview = hasPermission("analytics.update");
   const queryClient = useQueryClient();
 
-  const { data, isLoading, isError, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: analyticsQueryKeys.matchQuality(tournamentId, canReview),
     queryFn: () => analyticsService.getMatchQuality(tournamentId),
     staleTime: 60_000,
@@ -154,7 +154,7 @@ export default function MatchQualityCard({ tournamentId, playerNames }: Readonly
       <PageStateCard
         state="error"
         title={title}
-        description={t("analytics.matchQuality.unavailable")}
+        error={error}
         onAction={() => void refetch()}
       />
     );

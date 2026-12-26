@@ -37,6 +37,8 @@ export default function RegistrationWizard({
   const mutation = useMutation({
     mutationFn: (payload: RegistrationSubmitInput) =>
       registrationService.register(tournamentId, registrationNodeId, payload),
+    // Said in the wizard.
+    meta: { suppressErrorToast: true },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.registration(workspaceId, tournamentId) });
       await queryClient.invalidateQueries({

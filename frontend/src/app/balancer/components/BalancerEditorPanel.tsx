@@ -19,6 +19,8 @@ type BalancerEditorPanelProps = {
   isLoading: boolean;
   /** Set when one of them could not be read: without it "run the balancer" would be said over a saved balance. */
   onRetry?: () => void;
+  /** Why it could not be read. */
+  error?: unknown;
   /** What the organizer has to know first. It scrolls away with the teams: pinned, it took their room on a laptop. */
   notices?: ReactNode;
   divisionGrid: DivisionGrid;
@@ -42,6 +44,7 @@ export function BalancerEditorPanel({
   activeVariant,
   isLoading,
   onRetry,
+  error,
   notices,
   divisionGrid,
   ontology,
@@ -65,6 +68,7 @@ export function BalancerEditorPanel({
       <PageStateCard
         state="error"
         title={tCommon("loadError")}
+        error={error}
         actionLabel={tCommon("retry")}
         onAction={onRetry}
         className="flex-1"

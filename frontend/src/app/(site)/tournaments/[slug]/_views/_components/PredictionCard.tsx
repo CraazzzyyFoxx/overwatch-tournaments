@@ -93,7 +93,7 @@ function ViewerPredictionCard({
 
   const teamsError = teamsQuery.isError ? (
     <div className="mt-4">
-      <LoadErrorNote title={t("teamsError")} onRetry={() => void teamsQuery.refetch()} />
+      <LoadErrorNote title={t("teamsError")} error={teamsQuery.error} onRetry={() => void teamsQuery.refetch()} />
     </div>
   ) : null;
   const { teams } = teamsQuery;

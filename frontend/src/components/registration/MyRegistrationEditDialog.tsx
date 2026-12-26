@@ -78,6 +78,8 @@ export default function MyRegistrationEditDialog({
   const mutation = useMutation({
     mutationFn: (payload: RegistrationSubmitInput) =>
       registrationService.updateMyRegistration(tournamentId, registration.registration_node_id, payload),
+    // Said in the dialog: under the field it names, or in the banner.
+    meta: { suppressErrorToast: true },
     onSuccess: async (updated) => {
       // The response IS the updated row, so the card behind the dialog re-reads
       // it without a round trip. The public list has to be refetched: this edit

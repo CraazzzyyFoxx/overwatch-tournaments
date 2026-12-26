@@ -644,9 +644,9 @@ describe("MatchReportDialog series validation", () => {
     await act(async () => {
       submitButton()?.click();
     });
-    expect(notify.apiError).toHaveBeenCalledWith(
-      expect.any(ApiError),
-      expect.objectContaining({ description: messages.matchReport.errors.stale_state })
-    );
+    expect(notify.error).toHaveBeenCalledExactlyOnceWith(messages.matchReport.submitErrorMessage, {
+      description: messages.matchReport.errors.stale_state
+    });
+    expect(notify.apiError).not.toHaveBeenCalled();
   });
 });

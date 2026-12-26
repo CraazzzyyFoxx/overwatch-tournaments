@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { ArrowRight, Crosshair, Plus, RotateCw, Skull, Zap, ZapOff } from "lucide-react";
 import type { MatchWithStats } from "@/types/encounter.types";
 import CatalogEntityImage from "@/components/catalog/CatalogEntityImage";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Eyebrow } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { Separator } from "@/components/ui/separator";
@@ -96,7 +97,8 @@ const MID = 44;
 
 const KillFeedTimeline = ({ matchId, members, home, away, round, focus }: KillFeedTimelineProps) => {
   const t = useTranslations();
-  const { status, refetch, timeline } = useMatchTimeline(matchId);
+  const { status, error, refetch, timeline } = useMatchTimeline(matchId);
+  useErrorShown(error);
 
   const nameByMemberId = useMemo(
     () => new Map(members.map((member) => [member.workspace_member_id, member.display.name])),

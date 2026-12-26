@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { IngestLinks } from "@/components/IngestLinks";
+import { LoadErrorNote } from "@craazzzyyfoxx/admin-kit/kit/EmptyNote";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Input } from "@craazzzyyfoxx/admin-kit/ui/input";
 import { Label } from "@craazzzyyfoxx/admin-kit/ui/label";
@@ -96,6 +97,8 @@ export function MatchImport({ scope }: Readonly<{ scope: MatchImportScope }>) {
       notify.success(t("submitted"));
       mix?.onSubmitted();
     },
+    // `onError` words it.
+    meta: { suppressErrorToast: true },
     onError: (error) => {
       const code =
         error instanceof ApiError
@@ -117,7 +120,7 @@ export function MatchImport({ scope }: Readonly<{ scope: MatchImportScope }>) {
       notify.success(t("autoSearch.restarted"));
       mix?.onSubmitted();
     },
-    onError: (error) => notify.apiError(error, { title: t("autoSearch.restartFailed") })
+    meta: { errorTitle: t("autoSearch.restartFailed") }
   });
 
   if (mix == null && gameId == null) return null;
@@ -219,7 +222,7 @@ export function MatchImport({ scope }: Readonly<{ scope: MatchImportScope }>) {
       ) : null}
 
       {imports.isError ? (
-        <p className="text-caption text-[color:var(--aqt-fg-muted)]">{t("loadFailed")}</p>
+        <LoadErrorNote title={t("loadFailed")} error={imports.error} onRetry={() => void imports.refetch()} />
       ) : rows.length > 0 ? (
         <ul className="flex flex-col gap-1.5" aria-label={t("listLabel")}>
           {rows.map((row) => (

@@ -11,9 +11,10 @@ import registrationTeamService from "@/services/registration-team.service";
 interface MyTeamRefresh {
   /** Re-reads every list one roster write can move. */
   invalidate: () => Promise<unknown>;
-  /** Reports a failed write through the code→i18n map: the server's `msg` is
-   *  English and this is a public, Russian-first surface. */
-  failure: (err: unknown) => void;
+  /** Reports a failed write under `title`, through the code→i18n map: the
+   *  server's `msg` is English and this is a public, Russian-first surface. Its
+   *  mutation suppresses the global toast, which would show that `msg`. */
+  failure: (title: string) => (err: unknown) => void;
 }
 
 /**
@@ -50,7 +51,8 @@ export function useMyTeamRefresh(
           queryKey: tournamentQueryKeys.registrationFreeAgents(workspaceId, tournamentId, registrationNodeId),
         }),
       ]),
-    failure: (err: unknown) => notify.error(translateRegistrationTeamError(tErrors, err)),
+    failure: (title) => (err) =>
+      notify.error(title, { description: translateRegistrationTeamError(tErrors, err) }),
   };
 }
 
@@ -87,7 +89,8 @@ export function useMyTeamMutations({
       notify.success(t("invite.revokeSuccess"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("invite.revokeFailed")),
   });
 
   const kickMutation = useMutation({
@@ -96,7 +99,8 @@ export function useMyTeamMutations({
       notify.success(t("member.kickSuccess"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("member.kickFailed")),
   });
 
   const transferMutation = useMutation({
@@ -106,7 +110,8 @@ export function useMyTeamMutations({
       notify.success(t("member.makeCaptainSuccess"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("member.makeCaptainFailed")),
   });
 
   const leaveMutation = useMutation({
@@ -115,7 +120,8 @@ export function useMyTeamMutations({
       notify.success(t("member.leaveSuccess"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("member.leaveFailed")),
   });
 
   const disbandMutation = useMutation({
@@ -124,7 +130,8 @@ export function useMyTeamMutations({
       notify.success(t("disband.success"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("disband.failed")),
   });
 
   const uploadImageMutation = useMutation({
@@ -133,7 +140,8 @@ export function useMyTeamMutations({
       notify.success(t("myCard.logoSaved"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("myCard.logoSaveFailed")),
   });
 
   const deleteImageMutation = useMutation({
@@ -142,7 +150,8 @@ export function useMyTeamMutations({
       notify.success(t("myCard.logoRemoved"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("myCard.logoRemoveFailed")),
   });
 
   const renameMutation = useMutation({
@@ -151,7 +160,8 @@ export function useMyTeamMutations({
       notify.success(t("rename.success"));
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("rename.failed")),
   });
 
   const placeMutation = useMutation({
@@ -169,7 +179,8 @@ export function useMyTeamMutations({
     onSuccess: async () => {
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("member.placeFailed")),
   });
 
   const managerMutation = useMutation({
@@ -178,7 +189,8 @@ export function useMyTeamMutations({
     onSuccess: async () => {
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("member.managerFailed")),
   });
 
   const extendMutation = useMutation({
@@ -191,7 +203,8 @@ export function useMyTeamMutations({
       onExtended(invite.token ?? null);
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("invite.extendFailed")),
   });
 
   const lockMutation = useMutation({
@@ -201,7 +214,8 @@ export function useMyTeamMutations({
       onLocked();
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("lock.failed")),
   });
 
   const checkInMutation = useMutation({
@@ -212,7 +226,8 @@ export function useMyTeamMutations({
       onCheckedIn();
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("checkIn.failed")),
   });
 
   const coverMutation = useMutation({
@@ -225,7 +240,8 @@ export function useMyTeamMutations({
       onCovered();
       await invalidate();
     },
-    onError: failure,
+    meta: { suppressErrorToast: true },
+    onError: failure(t("cover.failed")),
   });
 
   return {

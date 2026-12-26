@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { PersonLabel } from "@/components/PlayerName";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Combobox, ComboboxCheck } from "@craazzzyyfoxx/admin-kit/ui/combobox";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
 import RosterSlotGlyph from "@/components/registration/RosterSlotGlyph";
@@ -93,6 +94,7 @@ export function PlaceMemberDialog({
     queryFn: () => registrationTeamService.listFreeAgents(tournamentId, nodeId),
     enabled: team != null
   });
+  useErrorShown(freeAgentsQuery.error);
 
   const selectedAgent = freeAgentsQuery.data?.items.find(
     (agent) => agent.registration_id === registrationId

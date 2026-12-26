@@ -156,6 +156,7 @@ export default function MixBalancerSection() {
       <PageStateCard
         state="error"
         title={t("mixBalancer.loadError")}
+        error={preferencesQuery.error}
         onAction={() => void preferencesQuery.refetch()}
       />
     );

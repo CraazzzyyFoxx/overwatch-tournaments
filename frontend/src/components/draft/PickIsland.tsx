@@ -295,9 +295,8 @@ function IslandFooter({
         : t(`island.action.${kind}Player`, { player: displayName });
 
   const announceError = (error: unknown) => {
-    // Both: the toast is what a sighted captain notices, the live region is what a screen reader gets.
+    // The mutation's toast is what a sighted captain notices, the live region is what a screen reader gets.
     onAnnounce(describeError(error).message);
-    notify.apiError(error);
   };
 
   const confirm = () => {

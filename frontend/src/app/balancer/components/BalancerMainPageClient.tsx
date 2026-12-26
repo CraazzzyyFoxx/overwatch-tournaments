@@ -30,7 +30,6 @@ import {
 } from "@/app/balancer/components/useBalancerRealtime";
 import { useTournamentDivisionGridVersion } from "@/hooks/useCurrentWorkspace";
 import { usePermissions } from "@/hooks/usePermissions";
-import { useFlowErrorMessage } from "@/hooks/useFlowErrorNotifier";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import { nodesOfKind, poolRegistrationNodeIds } from "@/lib/tournament/flow-nodes";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -42,7 +41,10 @@ import { ratedDimension, slotCodeOrder } from "@/lib/roster/ontology";
 import { slotCodesOf } from "@/lib/roster/shape";
 import { tournamentOverviewQueryOptions } from "@/lib/tournament/overview-query";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { useFlowPath } from "@/hooks/useFlowPath";
+import { ApiError } from "@/lib/api/error";
+import { WordedError } from "@/lib/worded-error";
 import { ConfirmDialog } from "@craazzzyyfoxx/admin-kit/kit/ConfirmDialog";
 import type { FlowStep } from "@/lib/tournament/flow-path";
 import balancerAdminService from "@/services/balancer-admin.service";
@@ -98,7 +100,6 @@ import {
   POOL_DEFAULT_PX,
   POOL_MIN_PX,
   RAIL_WIDTH_PX,
-  getErrorMessage,
   useIsWideBalancerLayout,
   usePersistedPoolWidth
 } from "./useBalancerLayout";
@@ -144,7 +145,7 @@ export function BalancerMainPageClient() {
     (state) => state.entityWorkspaceId ?? state.currentWorkspaceId
   );
   const { canAccessPermission } = usePermissions();
-  const flowErrorMessage = useFlowErrorMessage();
+  const describeError = useDescribeError();
   const flowPath = useFlowPath(tournamentId);
   const tPath = useTranslations("common.flowPath");
   const tRegistrations = useTranslations("registrationsAdmin");
@@ -423,7 +424,7 @@ export function BalancerMainPageClient() {
       : t("presets.CUSTOM");
   const saveConfigMutation = useMutation({
     mutationFn: async () => {
-      if (!tournamentId || formationNodeId === null) throw new Error(t("errors.noTournament"));
+      if (!tournamentId || formationNodeId === null) throw new WordedError(t("errors.noTournament"));
       const saved = await balancerAdminService.upsertTournamentConfig(tournamentId, formationNodeId, {
         config_json: sanitizeBalancerConfig(draftConfig) as Record<string, unknown>
       });
@@ -436,7 +437,8 @@ export function BalancerMainPageClient() {
         queryKey: balancerQueryKeys.tournamentConfig(tournamentId, formationNodeId)
       });
       notify.success(t("toasts.settingsSaved"));
-    }
+    },
+    meta: { errorTitle: t("failed.settings"), retrySafe: true }
   });
 
   const exportPlayersMutation = useMutation({
@@ -448,7 +450,7 @@ export function BalancerMainPageClient() {
       includePrivate: boolean;
     }) => {
       const selectedTournamentId = tournamentId;
-      if (!selectedTournamentId || registrationNodeIds.length === 0) throw new Error(t("errors.noTournament"));
+      if (!selectedTournamentId || registrationNodeIds.length === 0) throw new WordedError(t("errors.noTournament"));
       // One export per feeding node, merged oldest first so the newest node's row wins per player.
       const payloads = await Promise.all(
         registrationNodeIds.map((nodeId) =>
@@ -467,7 +469,8 @@ export function BalancerMainPageClient() {
       notify.success(t("toasts.playersExported"), {
         description: t("toasts.playersExportedDescription", { count: playerCount, format: payload.format })
       });
-    }
+    },
+    meta: { errorTitle: t("failed.exportPlayers") }
   });
 
   const handleSelectPreset = useCallback(
@@ -690,16 +693,16 @@ export function BalancerMainPageClient() {
           );
         },
         onError: (error) => {
-          const known = flowErrorMessage(error);
           // A refusal names one blocked step; the plan names all of them, in the order the server takes them.
-          const steps = formationNodeId !== null ? flowPath.describeSteps(flowPath.plan(formationNodeId, "forming")) : null;
-          setTournamentExportError(
-            known ? [known, steps].filter(Boolean).join("\n\n") : getErrorMessage(error, t("errors.exportFailed"))
-          );
+          const steps =
+            formationNodeId !== null && error instanceof ApiError && error.status === 409
+              ? flowPath.describeSteps(flowPath.plan(formationNodeId, "forming"))
+              : null;
+          setTournamentExportError([describeError(error).message, steps].filter(Boolean).join("\n\n"));
         }
       }
     );
-  }, [exportToTournamentMutation, handleTournamentExportStageChange, flowErrorMessage, flowPath, formationNodeId, t]);
+  }, [exportToTournamentMutation, handleTournamentExportStageChange, describeError, flowPath, formationNodeId, t]);
 
   // Export writes teams only while the formation is forming: the moves that get it there are confirmed, run, then exported.
   const startTournamentExport = useCallback(() => {
@@ -715,7 +718,7 @@ export function BalancerMainPageClient() {
       setExportPrerequisites(null);
       runTournamentExport();
     } catch (error) {
-      notify.error(flowErrorMessage(error) ?? getErrorMessage(error, t("errors.exportFailed")));
+      notify.apiError(error, { title: t("errors.exportFailed") });
     } finally {
       setIsPreparingExport(false);
     }
@@ -743,12 +746,12 @@ export function BalancerMainPageClient() {
             );
           },
           onError: (error) => {
-            setJsonImportError(getErrorMessage(error, t("errors.importFailed")));
+            setJsonImportError(describeError(error).message);
           }
         }
       );
     },
-    [handleJsonImportStageChange, importBalanceMutation, t]
+    [describeError, handleJsonImportStageChange, importBalanceMutation, t]
   );
 
   const quickPoolActionsPending =
@@ -966,6 +969,7 @@ export function BalancerMainPageClient() {
         activeVariant={activeVariant}
         isLoading={isPoolLoading || savedBalanceQuery.isLoading}
         onRetry={failedRead ? () => void failedRead.refetch() : undefined}
+        error={failedRead?.error}
         notices={notices}
         divisionGrid={divisionGrid}
         ontology={ontology}

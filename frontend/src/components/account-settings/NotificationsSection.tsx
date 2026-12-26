@@ -64,6 +64,7 @@ export default function NotificationsSection() {
       <PageStateCard
         state="error"
         title={t("notifications.loadError")}
+        error={preferencesQuery.error}
         onAction={() => void preferencesQuery.refetch()}
       />
     );

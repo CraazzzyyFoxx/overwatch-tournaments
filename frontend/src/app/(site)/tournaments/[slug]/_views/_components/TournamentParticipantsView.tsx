@@ -135,6 +135,7 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
   });
 
   const withdrawMutation = useMutation({
+    meta: { errorTitle: t("common.withdrawFailed"), retrySafe: true },
     mutationFn: () => registrationService.withdrawMyRegistration(tournament.id, registrationNodeId!),
     onSuccess: async () => {
       setIsWithdrawDialogOpen(false);
@@ -153,6 +154,8 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
   });
 
   const checkInMutation = useMutation({
+    // Said in the check-in dialog.
+    meta: { suppressErrorToast: true },
     mutationFn: () => registrationService.checkInMyRegistration(tournament.id, registrationNodeId!),
     onSuccess: (updated) => {
       setIsCheckInDialogOpen(false);
@@ -552,7 +555,7 @@ function TournamentParticipantsView({ tournament }: Readonly<{ tournament: Tourn
   }
 
   if (listQuery.isError && listQuery.data === undefined) {
-    return <TournamentPageState state="initial-error" onRetry={() => void listQuery.refetch()} />;
+    return <TournamentPageState state="initial-error" error={listQuery.error} onRetry={() => void listQuery.refetch()} />;
   }
 
   return (

@@ -32,7 +32,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@craazzzyyfoxx/admin-k
 import { eyebrowClass } from "@craazzzyyfoxx/admin-kit/ui/eyebrow";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
 import { useTurnAlert } from "@/hooks/useTurnAlert";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { cn } from "@/lib/utils";
 import adminService from "@/services/admin.service";
 import type { PickBanAction, PickBanResolvedStep, PickBanState } from "@/types/tournament.types";
@@ -132,7 +131,7 @@ export function RoomBanStage({
     mutationFn: (input: { encounter_team_id: number; item_id: number; action: PickBanAction }) =>
       adminService.adminPickBanAct(encounterId, { kind: CHARACTER_PICK_BAN_KIND, ...input }),
     onSuccess: () => room.cancelSelection(),
-    onError: (error) => notify.apiError(error, { title: tPickBan("admin.actFailed") }),
+    meta: { errorTitle: tPickBan("admin.actFailed") },
     onSettled: () => void queryClient.invalidateQueries({ queryKey })
   });
   const barAction = state.is_complete ? null : (room.captainAction ?? hostAction);

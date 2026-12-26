@@ -8,7 +8,7 @@ import { useMyEncounterRole } from "@/hooks/useMyEncounterRole";
 import encounterService from "@/services/encounter.service";
 import pickBanService from "@/services/pickBan.service";
 import { encounterQueryKeys } from "@/lib/encounters/query-keys";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
 import { useCatalogEntities } from "@/hooks/useCatalogEntities";
 import { useDisciplineMetadata } from "@/hooks/useDisciplineMetadata";
@@ -131,6 +131,8 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
   const mapsQuery = useCatalogEntities(discipline, "map");
   const heroesQuery = useCatalogEntities(discipline, "character");
   const metadataQuery = useDisciplineMetadata(encounterQuery.data?.workspace_id ?? "all", discipline);
+  // The character bans block says it, with its own retry.
+  useErrorShown(metadataQuery.error);
   // `build_unavailable_state` reports `viewer_team_id: null` regardless of
   // identity (there is no session yet to resolve a participation against), so the
   // readiness gate's "you're a captain" check needs its own read.
@@ -242,7 +244,7 @@ export function usePregameRoomData(encounterId: number): PregameRoomData {
 
   const readyMutation = useMutation({
     mutationFn: () => pickBanService.markReady(encounterId),
-    onError: (error) => notify.apiError(error, { title: t("ready.failed") }),
+    meta: { errorTitle: t("ready.failed") },
     onSettled: invalidateStates
   });
 

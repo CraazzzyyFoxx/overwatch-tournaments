@@ -8,6 +8,8 @@ import { useTranslations } from "next-intl";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { HeroFrame } from "@/components/site/PageHero";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
+import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { DraftRoomSkeleton } from "@/components/draft/DraftRoomSkeleton";
 import { RoomChat } from "@/components/chat/RoomChat";
@@ -57,6 +59,8 @@ export function DraftBoard({ sessionId, owner }: Readonly<DraftBoardProps>) {
   const searchParams = useSearchParams();
   const boardKey = tournamentQueryKeys.draftSessionBoard(sessionId);
   const boardQuery = useDraftBoardQuery(sessionId);
+  const describeError = useDescribeError();
+  const boardError = useErrorShown(boardQuery.error);
   const board = boardQuery.data ?? null;
   const { presence, connectionState } = useDraftRealtime(boardKey, board);
   const mutations = useDraftMutations(boardKey);
@@ -75,6 +79,8 @@ export function DraftBoard({ sessionId, owner }: Readonly<DraftBoardProps>) {
     board?.current_pick?.id ?? null,
     Boolean(board && gating?.isMyPick)
   );
+  // The room shows it beside the confirm button, with a retry.
+  useErrorShown(optionsQuery.error);
   // The owner game's role dictionary (owner scope, never the browsing choice): names, glyphs, colours and order.
   const ontology = useDisciplineMetadata(owner.workspaceId, owner.discipline).data ?? null;
   // `?role=` is a filter only for a role this draft's pool has a column for.
@@ -119,7 +125,7 @@ export function DraftBoard({ sessionId, owner }: Readonly<DraftBoardProps>) {
       <DraftStateFrame
         icon={<AlertTriangle className="h-6 w-6 text-[color:var(--aqt-warm)]" />}
         title={t("loadErrorTitle")}
-        hint={t("loadErrorHint")}
+        hint={describeError(boardError).message}
         back={back}
         action={
           <Button variant="outline" onClick={() => boardQuery.refetch()}>

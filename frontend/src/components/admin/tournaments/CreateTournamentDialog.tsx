@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { EntityFormDialog } from "@craazzzyyfoxx/admin-kit/kit/EntityFormDialog";
 import { useDescribeError } from "@craazzzyyfoxx/admin-kit/provider";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
@@ -104,6 +105,7 @@ export function CreateTournamentDialog({
     queryKey: [...tournamentQueryKeys.adminList(workspaceId, game), "copy-sources"],
     queryFn: ({ signal }) => adminService.getTournamentCopySources(workspaceId, game, signal)
   });
+  useErrorShown(pastQuery.error);
   const pastTournaments = pastQuery.data ?? [];
   const noPast = pastQuery.isLoadingError || pastQuery.data?.length === 0;
   const source = chosenSource === "past" && noPast ? "manual" : chosenSource;

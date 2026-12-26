@@ -7,7 +7,6 @@ import { useMutation } from "@tanstack/react-query";
 
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import { Spinner } from "@craazzzyyfoxx/admin-kit/ui/spinner";
-import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import adminService from "@/services/admin.service";
 import type { PickBanKind, PickBanState } from "@/types/tournament.types";
 import { MatchImport } from "@/components/pick-ban/MatchImport";
@@ -91,7 +90,7 @@ export function PregameAdminPanel({
     mutationFn: (input: { encounter_team_id: number; ready: boolean }) =>
       adminService.setEncounterReadiness(encounterId, input),
     onSuccess: onMutated,
-    onError: (error) => notify.apiError(error, { title: t("admin.readinessFailed") })
+    meta: { errorTitle: t("admin.readinessFailed") }
   });
 
   const history = (

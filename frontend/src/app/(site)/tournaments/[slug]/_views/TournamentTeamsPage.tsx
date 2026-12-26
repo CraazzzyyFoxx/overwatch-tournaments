@@ -130,7 +130,7 @@ const TournamentTeamsView = ({ tournament, slug }: { tournament: Tournament; slu
   });
 
   if (presentation.initialState === "error") {
-    return <TournamentPageState state="initial-error" onRetry={() => void teamsQuery.refetch()} />;
+    return <TournamentPageState state="initial-error" error={teamsQuery.error} onRetry={() => void teamsQuery.refetch()} />;
   }
 
   if (presentation.initialState === "skeleton" || presentation.contentState === null) {
@@ -338,7 +338,7 @@ const TournamentTeamsPage = ({ slug }: { slug: string }) => {
   if (!tournamentQuery.data) {
     if (tournamentQuery.isError) {
       return (
-        <TournamentPageState state="initial-error" onRetry={() => void tournamentQuery.refetch()} />
+        <TournamentPageState state="initial-error" error={tournamentQuery.error} onRetry={() => void tournamentQuery.refetch()} />
       );
     }
     return <TournamentTeamsSkeleton />;

@@ -126,17 +126,14 @@ export function RoomDraftStage({
         role: chosenRole,
         dimension: session.roster_shape.dimension
       },
-      { onSuccess: () => setSelection(null), onError: (error) => notify.apiError(error) }
+      { onSuccess: () => setSelection(null) }
     );
   };
 
   const start = () =>
     mutations.lifecycle.mutate(
       { sessionId: session.id, action: "start" },
-      {
-        onSuccess: () => notify.success(tDraft("started")),
-        onError: (error) => notify.apiError(error)
-      }
+      { onSuccess: () => notify.success(tDraft("started")) }
     );
 
   const headline = setup

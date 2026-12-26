@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useFormatter } from "@/lib/datetime/client";
 
 import RosterSlotGlyph from "@/components/registration/RosterSlotGlyph";
+import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
 import { Button } from "@craazzzyyfoxx/admin-kit/ui/button";
 import {
   Sheet,
@@ -78,6 +79,7 @@ export default function InviteHistorySection({
     queryFn: () => registrationTeamService.listInviteHistory(teamId),
     enabled: open
   });
+  useErrorShown(historyQuery.error);
 
   const history = historyQuery.data;
   const capNearby = history != null && history.cap_used >= history.cap_limit - CAP_WARNING_MARGIN;
