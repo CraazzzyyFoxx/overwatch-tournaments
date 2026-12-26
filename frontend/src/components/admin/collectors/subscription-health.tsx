@@ -61,7 +61,7 @@ export function SubscriptionHealthDashboard() {
   });
 
   const toggleMutation = useMutation({
-    meta: { errorTitle: tCommon("collectionToggleError"), retrySafe: true },
+    meta: { errorTitle: tCommon("collectionToggleError"), errorRow: () => "subscriptions", retrySafe: true },
     // The state asked for, not "the other one": a retry must not flip it back.
     mutationFn: async (enabled: boolean) => {
       const setting = await adminService.getSetting(SUBSCRIPTION_KEY);

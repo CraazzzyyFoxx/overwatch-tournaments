@@ -100,7 +100,7 @@ export function TeamsBrowser({
   const filters = useFilters(defs);
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteError") },
+    meta: { errorTitle: t("deleteError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deleteTeam(id),
     onSuccess: () => {
       const removed = pendingDelete;

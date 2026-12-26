@@ -27,20 +27,34 @@ export function useTeamFailureText() {
     isRefusal(error) ? translateRegistrationTeamError(t, error) : describeError(error).message;
 }
 
-export interface TeamFailure {
-  meta: { suppressErrorToast: true; errorTitle: string };
-  onError: (error: unknown) => void;
+type Row<V> = (variables: V) => string | number;
+
+interface TeamFailureMeta {
+  suppressErrorToast: true;
+  errorTitle: string;
+}
+
+/** `row` for an action that every invite or member of a list has: only its success on the same one takes the toast away. */
+export interface TeamFailureToast {
+  (title: string): { meta: TeamFailureMeta; onError: (error: unknown) => void };
+  <V>(
+    title: string,
+    row: Row<V>
+  ): { meta: TeamFailureMeta & { errorRow: Row<V> }; onError: (error: unknown, variables: V) => void };
 }
 
 /**
  * `useMutation({ ...failure(t("rename.failed")), … })`: the same as a toast under a heading. The shared toast is off, it
  * would show the server's English; its title stays, for a success to take the toast away.
  */
-export function useTeamFailureToast() {
+export function useTeamFailureToast(): TeamFailureToast {
   const t = useTranslations("registrationTeams.errors");
-  return (title: string): TeamFailure => ({
-    meta: { suppressErrorToast: true, errorTitle: title },
-    onError: (error: unknown) =>
-      notify.apiError(isRefusal(error) ? new WordedError(translateRegistrationTeamError(t, error)) : error, { title })
+  return <V>(title: string, row?: Row<V>) => ({
+    meta: { suppressErrorToast: true as const, errorTitle: title, errorRow: row as Row<V> },
+    onError: (error: unknown, variables?: V) =>
+      notify.apiError(isRefusal(error) ? new WordedError(translateRegistrationTeamError(t, error)) : error, {
+        title,
+        row: row?.(variables as V)
+      })
   });
 }

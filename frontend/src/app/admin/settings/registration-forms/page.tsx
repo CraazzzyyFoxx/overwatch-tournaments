@@ -173,7 +173,7 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
 
   const saveMutation = useMutation({
     // A toast and not the save bar: a rename saves too, while the bar is hidden.
-    meta: { errorTitle: t("errors.save") },
+    meta: { errorTitle: t("errors.save"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ id, name, form_schema }: { id: number; name: string; form_schema: FormSchema }) =>
       registrationFormTemplatesService.update(workspaceId as number, id, name, form_schema),
     onSuccess: async () => {
@@ -184,7 +184,7 @@ export default function WorkspaceRegistrationFormsSettingsPage() {
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("errors.delete") },
+    meta: { errorTitle: t("errors.delete"), errorRow: (id: number) => id },
     mutationFn: (id: number) => registrationFormTemplatesService.remove(workspaceId as number, id),
     onSuccess: async (_result, id) => {
       if (selectedId === id) {

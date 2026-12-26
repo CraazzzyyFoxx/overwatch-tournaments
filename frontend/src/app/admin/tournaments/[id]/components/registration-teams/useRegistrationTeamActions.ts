@@ -194,7 +194,8 @@ export function useRegistrationTeamActions({
 
   const revokeInviteMutation = useMutation({
     meta: {
-      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.revokeInviteFailed", { team: team.name })
+      errorTitle: ({ team }: { team: RegistrationTeam }) => t("admin.revokeInviteFailed", { team: team.name }),
+      errorRow: ({ inviteId }: { inviteId: number }) => inviteId
     },
     mutationFn: (input: { team: RegistrationTeam; inviteId: number }) =>
       registrationTeamService.revokeInviteAdmin(tournamentId, input.inviteId),

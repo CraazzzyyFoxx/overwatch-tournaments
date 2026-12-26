@@ -6,7 +6,7 @@ import { useState, type Dispatch, type SetStateAction } from "react";
 
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import { useErrorShown } from "@craazzzyyfoxx/admin-kit/kit/request-failures";
-import type { TeamFailure } from "@/hooks/useTeamFailure";
+import type { TeamFailureToast } from "@/hooks/useTeamFailure";
 import { registrationTeamErrorCode } from "@/lib/registration/team-errors";
 import type { SlotCode } from "@/lib/roster/shape";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
@@ -60,7 +60,7 @@ interface UseMyTeamInviteInput {
   offerableSlots: SlotCode[];
   benchSlots: SlotCode[];
   invalidate: () => Promise<unknown>;
-  failure: (title: string) => TeamFailure;
+  failure: TeamFailureToast;
   /** The cap counts every invite ever issued, including ones long since
    *  revoked, so that refusal is otherwise a dead end: nothing on screen
    *  accounts for the ceiling. Opens the ledger that does. */

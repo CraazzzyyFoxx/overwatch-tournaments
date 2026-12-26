@@ -260,7 +260,10 @@ export function DivisionsBrowser({ workspaceId }: Readonly<{ workspaceId: number
   });
 
   const activateMutation = useMutation({
-    meta: { errorTitle: t("errors.activate") },
+    meta: {
+      errorTitle: t("errors.activate"),
+      errorRow: ({ version }: { version: DivisionGridVersion }) => version.id
+    },
     mutationFn: (input: { scope: SubmitScope; version: DivisionGridVersion }) =>
       workspaceService.activateDivisionGridVersion(input.scope.workspaceId, input.version.id),
     onSuccess: async (version, input) => {

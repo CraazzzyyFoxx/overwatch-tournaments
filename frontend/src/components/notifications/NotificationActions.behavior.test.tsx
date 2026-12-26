@@ -46,6 +46,6 @@ it("says a refused answer even when the bell was closed before it came", async (
 
   expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
     new WordedError(en.registrationTeams.errors.invite_expired),
-    { title: en.registrationTeams.offers.acceptFailed }
+    { title: en.registrationTeams.offers.acceptFailed, row: 7 }
   );
 });

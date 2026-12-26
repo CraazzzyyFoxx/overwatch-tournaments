@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useTranslations } from "next-intl";
 
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
-import { useTeamFailureToast, type TeamFailure } from "@/hooks/useTeamFailure";
+import { useTeamFailureToast, type TeamFailureToast } from "@/hooks/useTeamFailure";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import registrationTeamService from "@/services/registration-team.service";
 
@@ -12,7 +12,7 @@ interface MyTeamRefresh {
   /** Re-reads every list one roster write can move. */
   invalidate: () => Promise<unknown>;
   /** The `meta` and `onError` of a write whose failure is a toast under `title`. */
-  failure: (title: string) => TeamFailure;
+  failure: TeamFailureToast;
 }
 
 /**
@@ -86,7 +86,7 @@ export function useMyTeamMutations({
       notify.success(t("invite.revokeSuccess"));
       await invalidate();
     },
-    ...failure(t("invite.revokeFailed")),
+    ...failure(t("invite.revokeFailed"), (inviteId: number) => inviteId),
   });
 
   const kickMutation = useMutation({
@@ -95,7 +95,7 @@ export function useMyTeamMutations({
       notify.success(t("member.kickSuccess"));
       await invalidate();
     },
-    ...failure(t("member.kickFailed")),
+    ...failure(t("member.kickFailed"), (registrationId: number) => registrationId),
   });
 
   const transferMutation = useMutation({
@@ -168,7 +168,7 @@ export function useMyTeamMutations({
     onSuccess: async () => {
       await invalidate();
     },
-    ...failure(t("member.placeFailed")),
+    ...failure(t("member.placeFailed"), (input: { registrationId: number }) => input.registrationId),
   });
 
   const managerMutation = useMutation({
@@ -177,7 +177,7 @@ export function useMyTeamMutations({
     onSuccess: async () => {
       await invalidate();
     },
-    ...failure(t("member.managerFailed")),
+    ...failure(t("member.managerFailed"), (input: { registrationId: number }) => input.registrationId),
   });
 
   const extendMutation = useMutation({
@@ -190,7 +190,7 @@ export function useMyTeamMutations({
       onExtended(invite.token ?? null);
       await invalidate();
     },
-    ...failure(t("invite.extendFailed")),
+    ...failure(t("invite.extendFailed"), (input: { inviteId: number }) => input.inviteId),
   });
 
   const lockMutation = useMutation({

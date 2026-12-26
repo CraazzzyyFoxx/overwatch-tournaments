@@ -172,7 +172,7 @@ describe("my invite offers", () => {
     // Once: the global toast, a second call, would show the server's English msg.
     expect(notifyApiError).toHaveBeenCalledExactlyOnceWith(
       new WordedError(ru.registrationTeams.errors.player_not_free),
-      { title: ru.registrationTeams.offers.acceptFailed }
+      { title: ru.registrationTeams.offers.acceptFailed, row: expect.any(Number) }
     );
   });
 

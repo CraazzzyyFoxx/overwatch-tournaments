@@ -90,7 +90,10 @@ export function PregameAdminPanel({
     mutationFn: (input: { encounter_team_id: number; ready: boolean }) =>
       adminService.setEncounterReadiness(encounterId, input),
     onSuccess: onMutated,
-    meta: { errorTitle: t("admin.readinessFailed") }
+    meta: {
+      errorTitle: t("admin.readinessFailed"),
+      errorRow: (input: { encounter_team_id: number }) => input.encounter_team_id
+    }
   });
 
   const history = (

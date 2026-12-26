@@ -88,7 +88,7 @@ export function useAchievementRuleActions({
     });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("errors.delete") },
+    meta: { errorTitle: t("errors.delete"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: ({ scope, id }: { scope: RuleScope; id: number }) =>
       adminService.deleteAchievementRule(scope.workspaceId, id),
     onSuccess: (_data, { scope }) => {
@@ -169,7 +169,7 @@ export function useAchievementRuleActions({
   });
 
   const testMutation = useMutation({
-    meta: { errorTitle: t("errors.test") },
+    meta: { errorTitle: t("errors.test"), errorRow: (ruleId: number) => ruleId },
     mutationFn: (ruleId: number) => adminService.testAchievementRule(workspaceId!, ruleId),
     // A new run replaces the last result: the panel shows it pending, not the previous rule's sample.
     onMutate: () => setTestResult(null),

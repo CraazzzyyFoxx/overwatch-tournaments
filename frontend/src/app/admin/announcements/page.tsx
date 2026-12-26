@@ -109,7 +109,7 @@ export default function AdminAnnouncementsPage() {
   });
 
   const retire = useMutation({
-    meta: { errorTitle: t("notifications.admin.retire.error") },
+    meta: { errorTitle: t("notifications.admin.retire.error"), errorRow: (row: NotificationItem) => row.id },
     mutationFn: (row: NotificationItem) => notificationService.retireAnnouncement(row.id),
     onSuccess: () => {
       notify.success(t("notifications.admin.retire.done"));

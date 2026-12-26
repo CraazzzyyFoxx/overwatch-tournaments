@@ -101,7 +101,11 @@ export function TeamRosterEditor({
     ]);
 
   const patchPlayer = useMutation({
-    meta: { errorTitle: ({ name }: { name: string }) => t("saveError", { name }), retrySafe: true },
+    meta: {
+      errorTitle: ({ name }: { name: string }) => t("saveError", { name }),
+      errorRow: ({ id }: { id: number }) => id,
+      retrySafe: true
+    },
     mutationFn: ({ id, payload }: { id: number; name: string; payload: PlayerUpdateInput }) =>
       adminService.updatePlayer(id, payload),
     onSuccess: refresh
@@ -117,7 +121,7 @@ export function TeamRosterEditor({
   });
 
   const removePlayer = useMutation({
-    meta: { errorTitle: t("removeError") },
+    meta: { errorTitle: t("removeError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deletePlayer(id),
     onSuccess: async () => {
       setDraft(null);

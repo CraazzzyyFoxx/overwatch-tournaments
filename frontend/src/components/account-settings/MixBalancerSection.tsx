@@ -115,6 +115,8 @@ export default function MixBalancerSection() {
   // track is one write rather than twenty, and a knob nudged back to where it
   // started writes nothing at all.
   const pendingPayload = JSON.stringify(payload);
+  // Of the settings on screen, not of ones changed or put back since.
+  const notSaved = save.isError && dirty && samePayload(payload, save.variables);
   const { mutate } = save;
   useEffect(() => {
     if (!dirty) return;
@@ -178,7 +180,7 @@ export default function MixBalancerSection() {
           aria-live="polite"
           className="ms-auto flex items-center gap-1.5 text-caption text-[color:var(--aqt-fg-dim)]"
         >
-          {save.isError ? (
+          {notSaved ? (
             <>
               {t("mixBalancer.notSaved")}
               <Button type="button" variant="link" size="inline" onClick={() => save.mutate(payload)}>

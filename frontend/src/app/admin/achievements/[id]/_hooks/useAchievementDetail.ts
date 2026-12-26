@@ -117,6 +117,7 @@ export function useAchievementDetailMutations({
   const toggleMutation = useMutation({
     meta: {
       errorTitle: (enabled: boolean) => t(enabled ? "errors.enable" : "errors.disable"),
+      errorRow: () => ruleId,
       retrySafe: true
     },
     mutationFn: (enabled: boolean) =>
@@ -143,7 +144,7 @@ export function useAchievementDetailMutations({
   });
 
   const testMutation = useMutation({
-    meta: { errorTitle: t("errors.test") },
+    meta: { errorTitle: t("errors.test"), errorRow: () => ruleId },
     mutationFn: (tournamentId?: number) =>
       adminService.testAchievementRule(workspaceId!, ruleId, tournamentId),
     onSuccess: (data) => {

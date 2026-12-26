@@ -692,7 +692,7 @@ describe("usePickupMix", () => {
 
     expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(
       new WordedError("voice.general_voice_not_configured"),
-      { title: "voice.voiceMove" },
+      { title: "voice.voiceMove", row: expect.anything() },
     );
 
     voiceMove.mockRejectedValueOnce(new ApiError(500, [{ msg: "boom", code: "error" }]));
@@ -704,7 +704,10 @@ describe("usePickupMix", () => {
     });
 
     expect(notify.apiError).toHaveBeenCalledTimes(2);
-    expect(notify.apiError).toHaveBeenLastCalledWith(expect.any(ApiError), { title: "voice.voiceMove" });
+    expect(notify.apiError).toHaveBeenLastCalledWith(expect.any(ApiError), {
+      title: "voice.voiceMove",
+      row: expect.anything(),
+    });
   });
 });
 

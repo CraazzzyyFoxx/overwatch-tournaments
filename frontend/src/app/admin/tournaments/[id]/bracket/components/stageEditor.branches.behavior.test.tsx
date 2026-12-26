@@ -240,6 +240,7 @@ describe("stage lifecycle", () => {
 
     expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(error, {
       title: editor.transitionError,
+      row: 10,
       description: expect.stringContaining("1. Close registration “Main”")
     });
     expect(notify.error).not.toHaveBeenCalled();

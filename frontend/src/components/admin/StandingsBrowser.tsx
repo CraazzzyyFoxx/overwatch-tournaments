@@ -166,7 +166,7 @@ export function StandingsBrowser({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteError") },
+    meta: { errorTitle: t("deleteError"), errorRow: (standingId: number) => standingId },
     mutationFn: (standingId: number) => adminService.deleteStanding(standingId),
     onSuccess: () => {
       invalidate();

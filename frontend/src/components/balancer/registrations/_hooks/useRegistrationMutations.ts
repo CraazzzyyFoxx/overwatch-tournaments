@@ -157,7 +157,7 @@ export function useRegistrationMutations({
       notify.success(t("deleted"));
       revalidateRegistrations();
     },
-    meta: { errorTitle: t("failed.delete") }
+    meta: { errorTitle: t("failed.delete"), errorRow: (registrationId: number) => registrationId }
   });
 
   const bulkApproveMutation = useMutation({

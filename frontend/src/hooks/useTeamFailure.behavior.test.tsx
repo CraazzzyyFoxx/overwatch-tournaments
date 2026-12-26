@@ -9,7 +9,7 @@ import { ApiError, NetworkError } from "@/lib/api/error";
 import { WordedError } from "@/lib/worded-error";
 import { DescribedErrors } from "@/test/described-errors";
 
-import { useTeamFailureText, useTeamFailureToast, type TeamFailure } from "./useTeamFailure";
+import { useTeamFailureText, useTeamFailureToast, type TeamFailureToast } from "./useTeamFailure";
 
 vi.mock("@craazzzyyfoxx/admin-kit/kit/notify", () => ({ notify: { apiError: vi.fn() } }));
 
@@ -18,7 +18,7 @@ const refusal = (code: string, status = 409) =>
   new ApiError(status, [{ code, msg: "English server text" }], undefined, { method: "POST" });
 
 let text: (error: unknown) => string;
-let failure: (title: string) => TeamFailure;
+let failure: TeamFailureToast;
 function Probe() {
   const nextText = useTeamFailureText();
   const nextFailure = useTeamFailureToast();
@@ -53,10 +53,14 @@ it("words a refusal from the team table, a new code included, and never in the s
   });
 });
 
-it("keeps its title in the meta, for the next success to take the toast away", () => {
-  expect(failure("Could not leave the team").meta).toEqual({
-    suppressErrorToast: true,
-    errorTitle: "Could not leave the team"
+it("the toast and the meta name one title and one row, for a success on that row to take the toast away", () => {
+  const { meta, onError } = failure("Could not decline", (invite: { id: number }) => invite.id);
+  onError(refusal("slot_taken"), { id: 7 });
+  expect(meta.errorTitle).toBe("Could not decline");
+  expect(meta.errorRow({ id: 7 })).toBe(7);
+  expect(notify.apiError).toHaveBeenCalledExactlyOnceWith(expect.any(WordedError), {
+    title: "Could not decline",
+    row: 7
   });
 });
 

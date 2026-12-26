@@ -109,7 +109,7 @@ describe("the styles page", () => {
     await mount(<CastStylesPage />);
     await press("Delete file Moon.woff2");
     await press("Delete");
-    expect(toast.error.mock.lastCall![1].description).toContain("Winter, Cup: final");
+    expect(toast.apiError.mock.lastCall![1].description).toContain("Winter, Cup: final");
     expect(control("Delete file Moon.woff2")).toBeTruthy();
   });
 

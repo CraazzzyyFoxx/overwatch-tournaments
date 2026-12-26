@@ -80,7 +80,11 @@ function VisibilitySwitches({
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    meta: { errorTitle: t("visibilityFailed", { username: account.username }), retrySafe: true },
+    meta: {
+      errorTitle: t("visibilityFailed", { username: account.username }),
+      errorRow: ({ workspace_id }: { workspace_id: number | null }) => `${account.id}:${workspace_id ?? "public"}`,
+      retrySafe: true
+    },
     mutationFn: (vars: { workspace_id: number | null; visible: boolean }) =>
       adminService.setSocialAccountVisibility(userId, account.id, vars),
     onSuccess: (user) => {
@@ -146,7 +150,7 @@ function AccountRow({
   const invalidate = () => queryClient.invalidateQueries({ queryKey: adminQueryKeys.users() });
 
   const updateMutation = useMutation({
-    meta: { errorTitle: t("updateFailed", { username: account.username }) },
+    meta: { errorTitle: t("updateFailed", { username: account.username }), errorRow: () => account.id },
     mutationFn: (username: string) => adminService.updateSocialAccount(userId, account.id, { username }),
     onSuccess: (user) => {
       invalidate();
@@ -155,7 +159,7 @@ function AccountRow({
     }
   });
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteFailed", { username: account.username }) },
+    meta: { errorTitle: t("deleteFailed", { username: account.username }), errorRow: () => account.id },
     mutationFn: () => adminService.deleteSocialAccount(userId, account.id),
     onSuccess: (user) => {
       invalidate();
@@ -164,7 +168,7 @@ function AccountRow({
     }
   });
   const primaryMutation = useMutation({
-    meta: { errorTitle: t("primaryFailed", { username: account.username }) },
+    meta: { errorTitle: t("primaryFailed", { username: account.username }), errorRow: () => account.id },
     mutationFn: () => adminService.setSocialAccountPrimary(userId, account.id),
     onSuccess: (user) => {
       invalidate();

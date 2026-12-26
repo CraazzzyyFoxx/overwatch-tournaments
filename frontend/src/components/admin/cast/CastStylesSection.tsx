@@ -16,6 +16,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { ApiError } from "@/lib/api/error";
 import { castQueryKeys } from "@/lib/cast/query-keys";
 import { castPanelPath } from "@/lib/cast/scenes";
+import { WordedError } from "@/lib/worded-error";
 import { notify } from "@craazzzyyfoxx/admin-kit/kit/notify";
 import castService from "@/services/cast.service";
 import type { CastAsset, CastStyleSummary } from "@/types/cast.types";
@@ -26,6 +27,8 @@ import { StyleFormDialog, type StyleForm } from "./StyleFormDialog";
 import { hasErrorCode } from "./useCastAssets";
 
 type Doomed = { kind: "style"; style: CastStyleSummary } | { kind: "file"; asset: CastAsset };
+
+const rowOf = (target: Doomed) => (target.kind === "style" ? `style:${target.style.id}` : `file:${target.asset.id}`);
 
 /** The styles that still use a file: the refusal has one detail for each, named in `field`. */
 const stylesInRefusal = (error: unknown) =>
@@ -51,7 +54,7 @@ export function CastStylesSection({ workspaceId }: Readonly<{ workspaceId: numbe
       target.kind === "style"
         ? castService.deleteStyle(workspaceId, target.style.id)
         : castService.deleteAsset(workspaceId, target.asset.id),
-    meta: { suppressErrorToast: true, errorTitle: t("deleteFailed") },
+    meta: { suppressErrorToast: true, errorTitle: t("deleteFailed"), errorRow: rowOf },
     onSuccess: async (_, target) => {
       if (target.kind === "style") {
         dropDraft(workspaceId, target.style.id);
@@ -70,11 +73,13 @@ export function CastStylesSection({ workspaceId }: Readonly<{ workspaceId: numbe
       });
     },
     onError: (error, target) => {
+      const failure = { title: t("deleteFailed"), row: rowOf(target) };
       if (target.kind === "file" && hasErrorCode(error, "cast_asset_in_use")) {
-        notify.error(t("files.inUse", { name: target.asset.name }), {
+        notify.apiError(new WordedError(t("files.inUse", { name: target.asset.name })), {
+          ...failure,
           description: t("files.inUseBy", { styles: stylesInRefusal(error) })
         });
-      } else notify.apiError(error, { title: t("deleteFailed") });
+      } else notify.apiError(error, failure);
     },
     onSettled: () => setDoomed(null)
   });

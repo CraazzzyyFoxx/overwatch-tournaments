@@ -126,20 +126,23 @@ export function RegistrationNotesPanel({
     onSettled: refresh
   });
   const updateMutation = useMutation({
-    meta: { errorTitle: t("saveFailed") },
+    meta: { errorTitle: t("saveFailed"), errorRow: ({ id }: { id: number }) => id },
     mutationFn: (input: { id: number; body: string }) =>
       registrationNoteService.update(tournamentId, input.id, input.body.trim()),
     onSuccess: () => setEditing(null),
     onSettled: refresh
   });
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteFailed") },
+    meta: { errorTitle: t("deleteFailed"), errorRow: (noteId: number) => noteId },
     mutationFn: (noteId: number) => registrationNoteService.remove(tournamentId, noteId),
     onSuccess: () => setPendingDelete(null),
     onSettled: refresh
   });
   const attachMutation = useMutation({
-    meta: { errorTitle: ({ file }: { file: File }) => t("attachFailed", { name: file.name }) },
+    meta: {
+      errorTitle: ({ file }: { file: File }) => t("attachFailed", { name: file.name }),
+      errorRow: ({ noteId }: { noteId: number }) => noteId
+    },
     mutationFn: (input: { noteId: number; file: File }) =>
       registrationNoteService.uploadAttachment(tournamentId, input.noteId, input.file),
     onSettled: refresh

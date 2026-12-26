@@ -75,7 +75,7 @@ export function AccountsBrowser() {
   const openIndex = openRow ? pageRows.indexOf(openRow) : -1;
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: ta("deleteError") },
+    meta: { errorTitle: ta("deleteError"), errorRow: (userId: number) => userId },
     mutationFn: (userId: number) => rbacService.deleteUser(userId),
     onSuccess: async () => {
       const removed = pendingDelete;

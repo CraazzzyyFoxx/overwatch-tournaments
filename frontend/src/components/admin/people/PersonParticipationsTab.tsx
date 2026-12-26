@@ -233,7 +233,7 @@ export function PersonParticipationsTab({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("removeError") },
+    meta: { errorTitle: t("removeError"), errorRow: (playerId: number) => playerId },
     mutationFn: (playerId: number) => adminService.deletePlayer(playerId),
     onSuccess: () => {
       invalidate();

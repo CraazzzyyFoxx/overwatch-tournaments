@@ -44,12 +44,13 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
 
   const checkIn = useMutation({
     mutationFn: () => registrationService.checkInMyRegistration(tournamentId as number, registrationNodeId as number),
-    ...failure(tCommon("checkInFailed")),
+    ...failure<void>(tCommon("checkInFailed"), () => registrationNodeId as number),
     onSuccess: () => onResolved("checkedIn")
   });
+  const thisInvite = () => inviteId as number;
   const answerFailed = {
-    accepted: failure(tTeams("offers.acceptFailed")),
-    declined: failure(tTeams("accept.declineFailed"))
+    accepted: failure(tTeams("offers.acceptFailed"), thisInvite),
+    declined: failure(tTeams("accept.declineFailed"), thisInvite)
   };
   const answerInvite = useMutation({
     mutationFn: async (answer: "accepted" | "declined") => {
@@ -59,10 +60,11 @@ export function NotificationActions({ item, done, onResolved, className }: Notif
     },
     meta: {
       suppressErrorToast: true,
-      errorTitle: (answer: keyof typeof answerFailed) => answerFailed[answer].meta.errorTitle
+      errorTitle: (answer: keyof typeof answerFailed) => answerFailed[answer].meta.errorTitle,
+      errorRow: thisInvite
     },
     onSuccess: (answer) => onResolved(answer),
-    onError: (error, answer) => answerFailed[answer].onError(error)
+    onError: (error, answer) => answerFailed[answer].onError(error, answer)
   });
 
   if (done) {

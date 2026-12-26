@@ -51,6 +51,6 @@ export function useRevokeAccountSession() {
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ACCOUNT_SESSIONS_QUERY_KEY });
     },
-    meta: { errorTitle: t("revokeFailed"), errorRow: (id: number) => id, retrySafe: true },
+    meta: { errorTitle: t("revokeFailed"), errorRow: (id: string) => id, retrySafe: true },
   });
 }

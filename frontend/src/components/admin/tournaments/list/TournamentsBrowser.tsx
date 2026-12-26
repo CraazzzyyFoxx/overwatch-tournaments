@@ -114,7 +114,7 @@ export function TournamentsBrowser() {
   const rows = isLifecycle(lifecycle) ? tournaments.filter(LIFECYCLE[lifecycle]) : tournaments;
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteError") },
+    meta: { errorTitle: t("deleteError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => adminService.deleteTournament(id),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: tournamentQueryKeys.list() });

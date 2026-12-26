@@ -115,7 +115,7 @@ export function StatusesBrowser({ workspaceId }: Readonly<{ workspaceId: number 
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("errors.delete") },
+    meta: { errorTitle: t("errors.delete"), errorRow: (statusId: number) => statusId },
     mutationFn: (statusId: number) =>
       balancerAdminService.deleteCustomStatus(workspaceId, statusId),
     onSuccess: async () => {

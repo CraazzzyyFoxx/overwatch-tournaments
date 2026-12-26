@@ -70,7 +70,7 @@ export function DraftHistoryPanel({
   };
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("history.deleteFailed") },
+    meta: { errorTitle: t("history.deleteFailed"), errorRow: (sessionId: number) => sessionId },
     mutationFn: (sessionId: number) => draftService.deleteSession(tournamentId, sessionId),
     onSuccess: async (_result, sessionId) => {
       setPendingDelete(null);
@@ -81,7 +81,7 @@ export function DraftHistoryPanel({
   });
 
   const exportMutation = useMutation({
-    meta: { errorTitle: t("exportFailed") },
+    meta: { errorTitle: t("exportFailed"), errorRow: (sessionId: number) => sessionId },
     mutationFn: (sessionId: number) => draftService.exportDraft(tournamentId, sessionId),
     onSuccess: async (result) => {
       const advisories = result.advisories;
@@ -96,7 +96,7 @@ export function DraftHistoryPanel({
   // Corrective, non-destructive counterpart to Export: the exported teams (and
   // any bracket on them) stay, only the player ranks are refreshed.
   const exportRanksMutation = useMutation({
-    meta: { errorTitle: t("exportRanksFailed") },
+    meta: { errorTitle: t("exportRanksFailed"), errorRow: (sessionId: number) => sessionId },
     mutationFn: (sessionId: number) => draftService.exportRanks(tournamentId, sessionId),
     onSuccess: async (result) => {
       notify.success(t("actions.exportRanksDone", { count: result.updated_players }));

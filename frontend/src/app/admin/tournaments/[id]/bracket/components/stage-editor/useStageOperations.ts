@@ -53,7 +53,7 @@ export function useStageOperations({
   // Every lifecycle move is one `NODE_TRANSITIONS.stage` step of the stage's node; the server runs its side effects.
   const transitionMutation = useMutation({
     // `onError` toasts it with the steps to take first; the title takes that toast away once the move works.
-    meta: { suppressErrorToast: true, errorTitle: transitionTitle },
+    meta: { suppressErrorToast: true, errorTitle: transitionTitle, errorRow: () => stage.id },
     mutationFn: (target: StageNodeStatus) => adminService.transitionNode(stage.node_id, target),
     onSuccess: (_node, target) => {
       setPendingOp(null);
@@ -65,12 +65,12 @@ export function useStageOperations({
       // A refused start names one blocked step; the plan lists every move it waits on, in order.
       const steps =
         error instanceof ApiError && error.status === 409 ? flowPath.prerequisites(stage.node_id, target) : null;
-      notify.apiError(error, { title: transitionTitle(target), description: steps ?? undefined });
+      notify.apiError(error, { title: transitionTitle(target), row: stage.id, description: steps ?? undefined });
     }
   });
 
   const generateMutation = useMutation({
-    meta: { errorTitle: t("generateError") },
+    meta: { errorTitle: t("generateError"), errorRow: () => stage.id },
     mutationFn: (operation: "generate" | "regenerate") =>
       operation === "regenerate" ? adminService.regenerateStage(stage.id) : adminService.generateBracket(stage.id),
     onSuccess: () => {
@@ -80,7 +80,7 @@ export function useStageOperations({
   });
 
   const applyBestOfMutation = useMutation({
-    meta: { errorTitle: t("applyBestOfError") },
+    meta: { errorTitle: t("applyBestOfError"), errorRow: () => stage.id },
     mutationFn: () => adminService.applyStageBestOf(stage.id),
     onSuccess: ({ updated }) => {
       notify.success(t("updatedBestOf", { count: updated }));
@@ -89,7 +89,7 @@ export function useStageOperations({
   });
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: t("deleteStageError") },
+    meta: { errorTitle: t("deleteStageError"), errorRow: () => stage.id },
     mutationFn: () => adminService.deleteStage(stage.id),
     onSuccess: () => {
       setPendingOp(null);
@@ -113,7 +113,7 @@ export function useStageOperations({
   });
 
   const seedMutation = useMutation({
-    meta: { errorTitle: t("seedError") },
+    meta: { errorTitle: t("seedError"), errorRow: () => stage.id },
     mutationFn: (mode: "snake_sr" | "captain_rank") =>
       adminService.seedTeams(stage.id, {
         team_ids: teams.map((team) => team.id),
@@ -126,7 +126,7 @@ export function useStageOperations({
   });
 
   const deleteItemMutation = useMutation({
-    meta: { errorTitle: t("deleteItemError") },
+    meta: { errorTitle: t("deleteItemError"), errorRow: (stageItemId: number) => stageItemId },
     mutationFn: (stageItemId: number) => adminService.deleteStageItem(stageItemId),
     onSuccess: () => {
       setPendingOp(null);
@@ -135,7 +135,7 @@ export function useStageOperations({
   });
 
   const removeInputMutation = useMutation({
-    meta: { errorTitle: t("removeSlotError") },
+    meta: { errorTitle: t("removeSlotError"), errorRow: (inputId: number) => inputId },
     mutationFn: (inputId: number) => adminService.deleteStageItemInput(inputId),
     onSuccess: () => {
       setPendingOp(null);

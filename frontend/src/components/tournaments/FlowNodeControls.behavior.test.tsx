@@ -150,7 +150,7 @@ describe("FlowNodeControls", () => {
 
     await click(document.querySelector("button"));
     await click([...document.querySelectorAll("button")].filter((button) => button.textContent?.trim() === "Reopen").at(-1));
-    expect(apiError).toHaveBeenCalledExactlyOnceWith(refusal, { title: "Could not move the node" });
+    expect(apiError).toHaveBeenCalledExactlyOnceWith(refusal, { title: "Could not move the node", row: 21 });
   });
 
   it("limits itself to the given node", async () => {
@@ -196,12 +196,13 @@ describe("FlowNodeControls", () => {
     await click(document.querySelector("button"));
     expect(apiError).toHaveBeenCalledExactlyOnceWith(refusal, {
       title: "Could not move the node",
+      row: 22,
       description: "First:\n1. Close registration “Main intake”"
     });
 
     const outage = new ApiError(503, [{ code: "error", msg: "rpc unavailable" }]);
     transitionNode.mockRejectedValue(outage);
     await click(document.querySelector("button"));
-    expect(apiError).toHaveBeenLastCalledWith(outage, { title: "Could not move the node" });
+    expect(apiError).toHaveBeenLastCalledWith(outage, { title: "Could not move the node", row: 22 });
   });
 });

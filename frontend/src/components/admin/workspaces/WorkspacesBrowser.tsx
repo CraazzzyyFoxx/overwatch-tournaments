@@ -56,7 +56,7 @@ export function WorkspacesBrowser() {
   };
 
   const deleteMutation = useMutation({
-    meta: { errorTitle: tw("deleteError") },
+    meta: { errorTitle: tw("deleteError"), errorRow: (id: number) => id },
     mutationFn: (id: number) => workspaceService.delete(id),
     onSuccess: () => {
       const removed = pendingDelete;
