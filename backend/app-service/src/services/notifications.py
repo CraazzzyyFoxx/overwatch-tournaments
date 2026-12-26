@@ -307,16 +307,17 @@ async def _refused_dms(
     linked = await load_provider_user_ids(session, auth_user_ids=[auth_user_id], oauth_provider="discord")
     targets = (linked.get(auth_user_id) or [])[:1]
     rows = await discord_messages.repository.recent_for_targets(session, channel="discord_dm", targets=targets, limit=1)
-    if not rows:
+    newest = next(iter(rows), None)
+    if newest is None:
         return None
     refused = await discord_messages.repository.refusals(
         session,
         channel="discord_dm",
-        target=rows[0].target,
+        target=newest.target,
         refusal=discord_messages.DM_CLOSED_ERROR,
         limit=DISCORD_DM_REFUSALS_READ,
     )
-    return (rows[0], refused) if refused else None
+    return (newest, refused) if refused else None
 
 
 async def _deliverable_dm(

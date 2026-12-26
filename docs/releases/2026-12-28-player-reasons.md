@@ -15,7 +15,8 @@ write to them. The public schedule names every stage, with or without a time.
 
 1. Deploy when no organizer is reviewing entries or forming teams. While old and new containers run side by side, a new
    tournament-service can send a kind that an old app-service or bot does not know. That one Discord message is then
-   lost; the notification on the site stays.
+   lost; the notification on the site stays. Where the services are updated one by one, the order is the bot,
+   app-service, tournament-service.
 2. The migration `regreason01` adds one empty nullable column. It is instant and gives up after three seconds if the
    table is busy: run the deploy again then.
 
