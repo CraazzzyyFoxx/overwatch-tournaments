@@ -1,6 +1,8 @@
 name: Labels
 on:
-  pull_request_target:
+  # Not pull_request_target: GitHub refuses that event on public repositories by default since December 2026, and every
+  # run ended as a startup failure. Pull requests here come from the repository's own branches, whose token may label.
+  pull_request:
     types:
       - opened
       - synchronize
