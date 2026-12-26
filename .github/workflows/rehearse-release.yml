@@ -151,8 +151,10 @@ jobs:
           wait "$traffic" || lost=$?
           { echo "### $OLD -> $NEW"; echo '```'; cat /tmp/traffic.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
           if [ "$lost" -ne 0 ] && [ "$nginx" != "$(docker inspect -f '{{.Id}}' owt-nginx-1)" ]; then
-            jq -e '[.[].failures[].at[:19] + "Z" | fromdate] | max - min <= 1' /tmp/failures.json && lost=0
-            echo "nginx was recreated; all the failures within one second: $([ "$lost" -eq 0 ] && echo yes || echo no)" |
+            started=$(docker inspect -f '{{.State.StartedAt}}' owt-nginx-1)
+            jq -e --argjson up "$(date -d "$started" +%s)" \
+              'all(.[].failures[].at[:19] + "Z" | fromdate; . >= $up - 3 and . <= $up + 1)' /tmp/failures.json && lost=0
+            echo "nginx was recreated at $started; every failure belongs to it: $([ "$lost" -eq 0 ] && echo yes || echo no)" |
               tee -a "$GITHUB_STEP_SUMMARY"
           fi
           exit $((rolled || lost))

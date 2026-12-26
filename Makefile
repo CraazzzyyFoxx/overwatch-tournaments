@@ -174,7 +174,6 @@ prod-up:
 prod-rollout:
 	@test -n "$(PROD_SCALE)" || (echo "unknown PROD_SIZE=$(PROD_SIZE) (want small|medium|large)"; exit 1)
 	ops/deploy/rollout.sh $(PROD_SCALE)
-	@$(MAKE) --no-print-directory prod-up
 
 prod-down:
 	$(PROD_COMPOSE) down --remove-orphans

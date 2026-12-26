@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Moves the running stack to the checked-out release without an API outage. Run it as `make prod-rollout`, which
-# exports the config hashes, passes the replica counts and starts everything else afterwards; the images must be
-# pulled and the migrations applied (ops/deploy/remote-deploy.sh does both).
+# exports the config hashes and passes the replica counts; the images must be pulled and the migrations applied
+# (ops/deploy/remote-deploy.sh does both).
 #
 #   ops/deploy/rollout.sh tournament-svc=2 frontend=2      a service not named runs one copy
 #
@@ -72,11 +72,13 @@ unpin() {
 # Whatever stops the script: copies that never took over go first, only then may the service name serve again.
 starting='' old=()
 abort() {
-    local copy
+    local copy list
     if [ -n "$starting" ]; then
         echo "$starting: removing the new copies, the old ones keep serving" >&2
-        for copy in $(names "$starting"); do
-            [[ " ${old[*]} " == *" $copy "* ]] || docker rm --force "$copy" >/dev/null
+        # Without the list nobody knows what is left: the pins stay and keep the traffic on the old copies.
+        list=$(names "$starting") || return 0
+        for copy in $list; do
+            [[ " ${old[*]} " == *" $copy "* ]] || docker rm --force "$copy" >/dev/null || return 0
         done
     fi
     unpin
@@ -96,12 +98,27 @@ all_ready() {
     for copy in "$@"; do ready "$service" "$copy" || { echo "$copy"; return 1; }; done
 }
 
-roll() {
-    local service=$1 list hash copy late new=() serving=() count deadline
-    compose rm --force "$service" >/dev/null 2>&1 # stopped leftovers; `up` would start them again
+# Fills `old` with the running copies. What an interrupted run left behind goes: stopped copies, which `up` would start
+# again, and those that never got ready, as long as another one serves.
+survey() {
+    local service=$1 list copy serving=() dead=()
+    old=()
+    compose rm --force "$service" >/dev/null 2>&1
     list=$(names "$service") # its own line: a failure here must stop the script, not look like "no copies"
-    [ -n "$list" ] || return 0 # not running yet: `prod-up` starts it
+    [ -n "$list" ] || return 0
     mapfile -t old <<<"$list"
+    for copy in "${old[@]}"; do if ready "$service" "$copy"; then serving+=("$copy"); else dead+=("$copy"); fi; done
+    if [ ${#serving[@]} -gt 0 ] && [ ${#dead[@]} -gt 0 ]; then
+        docker stop "${dead[@]}" >/dev/null
+        docker rm "${dead[@]}" >/dev/null
+        old=("${serving[@]}")
+    fi
+}
+
+roll() {
+    local service=$1 list hash copy late new=() count deadline
+    survey "$service"
+    [ ${#old[@]} -gt 0 ] || return 0 # not running yet: `prod-up` starts it
     hash=$(compose config --hash "$service")
     if [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.config-hash"}}' "${old[@]}" | sort -u)" = "${hash##* }" ] &&
         [ ${#old[@]} -eq "$(wanted "$service")" ] && all_ready "$service" "${old[@]}" >/dev/null; then
@@ -109,9 +126,7 @@ roll() {
         return 0
     fi
 
-    # An interrupted run can leave copies that never got ready: they are replaced too, but take no traffic.
-    for copy in "${old[@]}"; do if ready "$service" "$copy"; then serving+=("$copy"); fi; done
-    [ ${#serving[@]} -eq 0 ] || pin "$service" "${serving[@]}"
+    pin "$service" "${old[@]}"
     count=$(wanted "$service")
     starting=$service
     compose up -d --no-deps --no-recreate --scale "$service=$((${#old[@]} + count))" "$service"
@@ -128,17 +143,26 @@ roll() {
         sleep 1
     done
     pin "$service" "${new[@]}"
+    # nginx's old workers still take requests on the connections they hold, and send them to the old copies.
+    case $service in gateway | frontend) sleep 11 ;; esac # keepalive_min_timeout in nginx.conf, plus one
+    if ! late=$(all_ready "$service" "${new[@]}"); then
+        echo "$late stopped answering as it took over" >&2
+        pin "$service" "${old[@]}"
+        exit 1
+    fi
     starting=''
     docker stop "${old[@]}" >/dev/null
     docker rm "${old[@]}" >/dev/null
     echo "$service: ${old[*]} -> ${new[*]}"
 }
 
+survey gateway
+# nginx's healthcheck goes through the gateway: without one, waiting for nginx below would never end well.
+[ ${#old[@]} -gt 0 ] || compose up -d --no-deps gateway
+survey frontend
+
 compose up -d --no-deps --wait "${SINGLETONS[@]}"
 for service in "${ROLLED[@]}"; do roll "$service"; done
-# nginx's healthcheck goes through the gateway: without one, `--wait` below would never end well.
-gateway=$(names gateway)
-[ -n "$gateway" ] || compose up -d --no-deps gateway
 # Recreated only when its config or image changed, about one release in forty. A stopping nginx refuses new connections
 # while it waits for the open ones, WebSockets included: one second, which HAProxy's retries bridge, instead of Docker's
 # ten. A request still running after that second is lost.
@@ -150,10 +174,14 @@ unpin
 # Compose numbers new copies upwards forever; runbooks and the metrics' `instance` label expect 1..N.
 for service in "${ROLLED[@]}" gateway frontend; do
     number=0
-    for name in $(names "$service"); do
+    list=$(names "$service")
+    for name in $list; do
         number=$((number + 1))
         base=${name%-*}
         base=${base#[0-9a-f]*_} # an interrupted recreate leaves Compose's temporary "<id>_" in front
         [ "$name" = "$base-$number" ] || docker rename "$name" "$base-$number"
     done
 done
+
+# Whatever is not running yet or changed besides (the telemetry agent), still under the lock.
+make --no-print-directory prod-up PROD_SCALE="${SCALE[*]}"
