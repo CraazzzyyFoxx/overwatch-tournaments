@@ -188,6 +188,10 @@ class CastService:
             crew = {member.user_id: member for member in await self._crew(session, state.workspace_id)}
         # The panel knows an account by its picture: one that has changed it since comes back as a mere name.
         pictures = {caster["name"]: caster["avatar_url"] for caster in state.casters}
+        # A guest who has the name of somebody beside him does not get his face.
+        for caster in casters:
+            if caster.user_id in crew:
+                pictures.pop(crew[caster.user_id].name, None)
         named = []
         for index, caster in enumerate(casters):
             if caster.user_id is not None and caster.user_id not in crew:

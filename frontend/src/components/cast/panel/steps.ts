@@ -1,11 +1,18 @@
-import { OBS_LEVEL } from "@/lib/cast/obs";
 import { castEnding } from "@/lib/cast/result";
 import type { CastGame } from "@/lib/cast/series";
 import type { CastObs, CastSceneKey, CastState, CastUpdate } from "@/types/cast.types";
 import type { Encounter } from "@/types/encounter.types";
 import type { PickBanKind } from "@/types/tournament.types";
 
-import { sceneBlock, shownScene, type AirMatch, type MatchGroup, type MatchOption, type MatchStage } from "./model";
+import {
+  sceneBlock,
+  shownScene,
+  tellsScene,
+  type AirMatch,
+  type MatchGroup,
+  type MatchOption,
+  type MatchStage
+} from "./model";
 
 const BREAK_MINUTES = 5;
 
@@ -215,9 +222,6 @@ function airStep(match: AirMatch, { state, obs, stage, encounter, resultsShown }
     }
   }
 }
-
-/** Whether an OBS says what viewers see. Otherwise the scene is only what was asked for last. */
-export const tellsScene = (obs: CastObs | null): obs is CastObs => obs !== null && obs.level >= OBS_LEVEL.readUser;
 
 /** The map before the one in play; `undefined` on the first map and once the series is over. */
 export function endedGame({ games }: AirMatch): CastGame | undefined {

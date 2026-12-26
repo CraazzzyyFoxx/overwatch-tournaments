@@ -700,6 +700,9 @@ class CastDbTest(CastDbCase):
         self.assertEqual(
             [caster.model_dump() for caster in kept.casters], [both[1], {"name": "Newcomer", "avatar_url": None}]
         )
+        # A guest of the same name beside the account is somebody else.
+        namesakes = await self._patch(casters=[{"user_id": anna}, {"name": f"Anna-{self.tag}"}])
+        self.assertEqual([caster.avatar_url for caster in namesakes.casters], ["https://a.test/anna", None])
 
         for nobody in (None, []):
             await self._patch(casters=[{"name": "Guest"}])

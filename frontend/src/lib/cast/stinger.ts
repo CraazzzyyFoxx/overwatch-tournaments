@@ -1,13 +1,17 @@
 import { loadCanvasImage } from "@/lib/canvas-image";
+import { paintTransition } from "@/lib/cast/backdrop";
 import type { CastShades } from "@/lib/cast/palette";
 import { CAST_HEIGHT, CAST_WIDTH } from "@/lib/cast/scenes";
-import type { CastAsset, CastStyleDocument } from "@/types/cast.types";
+import type { CastAsset, CastStyleDocument, CastThemeKey } from "@/types/cast.types";
 
 /** The doors, in seconds: they are shut, OBS changes the scene behind them, they start to open, they are gone. */
 const SHUT = 0.25;
 const CHANGE = 0.75;
 const OPEN = 1.25;
 export const DOORS_END = 1.5;
+/** A theme's own transition covers the screen slower and leaves it sooner; the scene still changes at `CHANGE`. */
+const COVERED = 0.45;
+const LEAVES = 1;
 const FPS = 60;
 
 /** Their edges follow the site's diagonal, one across for every five down: half of that on each side of the middle. */
@@ -23,7 +27,9 @@ export const stingerAsset = ({ document, assets }: Style): CastAsset | null =>
 
 /** Milliseconds from the start of the transition: OBS changes the scene, and the new one comes into sight. */
 export function stingerMoments(style: Style): { change: number; reveal: number } {
-  if (stingerAsset(style)?.kind !== "video") return { change: CHANGE * 1000, reveal: OPEN * 1000 };
+  if (stingerAsset(style)?.kind !== "video") {
+    return { change: CHANGE * 1000, reveal: (style.document.theme === null ? OPEN : LEAVES) * 1000 };
+  }
   // When a video uncovers the scene only its author knows; it is not before the change.
   const change = style.document.transition.switch_ms;
   return { change, reveal: change };
@@ -36,7 +42,9 @@ export function stingerMoments(style: Style): { change: number; reveal: number }
 export function stingerFileName(slug: string, style: Style, shades: CastShades, logoUrl: string | null): string {
   const asset = stingerAsset(style);
   const { plate, dark, fill } = shades;
-  const content = asset?.kind === "video" ? asset.url : [plate, dark, fill, asset?.url ?? logoUrl].join();
+  const { theme } = style.document;
+  const content =
+    asset?.kind === "video" ? asset.url : [plate, dark, fill, asset?.url ?? logoUrl, ...(theme ? [theme] : [])].join();
   let hash = 5381;
   for (const char of content) hash = (hash * 33) ^ char.codePointAt(0)!;
   return `owt-${slug}-transition-${(hash >>> 0).toString(36)}.webm`;
@@ -63,14 +71,28 @@ export async function loadDoorPicture(
 
 const span = (t: number, from: number, to: number) => Math.min(1, Math.max(0, (t - from) / (to - from)));
 
-/** The doors `t` seconds in, on a canvas of a scene's size. What they do not cover stays see-through. */
-export function drawDoors(
-  context: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
-  t: number,
-  shades: CastShades,
-  picture: DoorPicture | null
-): void {
+type Context2d = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
+/** What a transition is painted with. */
+export interface TransitionLook {
+  /** Its own way over the screen; the platform's two doors without one. */
+  theme: CastThemeKey | null;
+  shades: CastShades;
+  picture: DoorPicture | null;
+}
+
+/** The transition `t` seconds in, on a canvas of a scene's size. What it does not cover stays see-through. */
+export function drawTransition(context: Context2d, t: number, { theme, shades, picture }: TransitionLook): void {
   context.clearRect(0, 0, CAST_WIDTH, CAST_HEIGHT);
+  const cover = t < LEAVES ? span(t, 0, COVERED) : 1 + span(t, LEAVES, DOORS_END);
+  // Its own clock: a file for OBS and the page show the same.
+  const themed = theme !== null && paintTransition(context, theme, shades, t, cover);
+  if (!themed) drawDoors(context, t, shades);
+  if (picture) drawPicture(context, t, picture, themed ? [0.42, 0.56, 0.9, 1.02] : [0.35, 0.53, 1.03, 1.22]);
+}
+
+/** Where the graphics card draws nothing, a theme changes scenes with these too. */
+function drawDoors(context: Context2d, t: number, shades: CastShades): void {
   // Fast at first when they shut, slow at first when they open.
   const open = t < OPEN ? (1 - span(t, 0, SHUT)) ** 3 : span(t, OPEN, DOORS_END) ** 3;
   // Shut, they overlap: two smooth edges that only touch let the scene shine through.
@@ -91,11 +113,19 @@ export function drawDoors(
     context.lineTo(left - SLOPE, CAST_HEIGHT);
     context.fill();
   }
+}
 
-  const shown = Math.min(span(t, 0.35, 0.53), 1 - span(t, 1.03, 1.22));
-  if (!picture || shown === 0) return;
+/** The picture between the doors: it comes from the first to the second moment and goes from the third to the last. */
+function drawPicture(
+  context: Context2d,
+  t: number,
+  picture: DoorPicture,
+  [comes, there, goes, gone]: readonly [number, number, number, number]
+): void {
+  const shown = Math.min(span(t, comes, there), 1 - span(t, goes, gone));
+  if (shown === 0) return;
   const { naturalWidth, naturalHeight } = picture.image;
-  const grown = 0.92 + 0.08 * (1 - (1 - span(t, 0.35, 0.65)) ** 3);
+  const grown = 0.92 + 0.08 * (1 - (1 - span(t, comes, comes + 0.3)) ** 3);
   const scale = grown * Math.min(PICTURE.w / naturalWidth, PICTURE.h / naturalHeight, PICTURE.enlarged);
   const [w, h] = [naturalWidth * scale, naturalHeight * scale];
   const [x, y] = [(CAST_WIDTH - w) / 2, (CAST_HEIGHT - h) / 2];
@@ -126,8 +156,9 @@ export async function makeStinger(style: Style, shades: CastShades, logoUrl: str
   const frames = new CanvasSource(canvas, { codec: "vp9", quality: QUALITY_VERY_HIGH, alpha: "keep" });
   output.addVideoTrack(frames, { frameRate: FPS });
   await output.start();
+  const look = { theme: style.document.theme, shades, picture };
   for (let frame = 0; frame <= DOORS_END * FPS; frame += 1) {
-    drawDoors(context, frame / FPS, shades, picture);
+    drawTransition(context, frame / FPS, look);
     await frames.add(frame / FPS, 1 / FPS);
   }
   await output.finalize();

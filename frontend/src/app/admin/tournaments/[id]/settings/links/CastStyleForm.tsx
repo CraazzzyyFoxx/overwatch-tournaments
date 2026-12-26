@@ -20,6 +20,7 @@ import { SettingGroup, SettingRow, SettingsGrid } from "@/components/kit/Setting
 import { useUnsavedReporter } from "@/components/kit/SettingsContinuation";
 import { useScopedSettingsForm } from "@/components/kit/useScopedSettingsForm";
 import { castQueryKeys } from "@/lib/cast/query-keys";
+import { CAST_THEME_KEYS } from "@/lib/cast/themes";
 import castService from "@/services/cast.service";
 import type { CastTournamentStyleWrite } from "@/types/cast.types";
 
@@ -27,12 +28,13 @@ const INHERIT = "inherit";
 const TEMPLATE = "template";
 const FIELD = "settings-cast-style";
 
-/** Which of the community's styles this tournament is broadcast in. */
+/** Which theme or which of the community's styles this tournament is broadcast in. */
 export function CastStyleForm({
   workspaceId,
   tournamentId
 }: Readonly<{ workspaceId: number; tournamentId: number }>) {
   const t = useTranslations("cast.styles.tournament");
+  const tTheme = useTranslations("cast.themes");
   const reportUnsaved = useUnsavedReporter();
   const queryClient = useQueryClient();
   const styleKey = castQueryKeys.tournamentStyle(workspaceId, tournamentId);
@@ -50,7 +52,7 @@ export function CastStyleForm({
   const baseline = useMemo(
     () =>
       chosen
-        ? { style: chosen.choice === "style" ? String(chosen.style_id) : chosen.choice }
+        ? { style: chosen.choice === "style" ? String(chosen.style_id) : (chosen.theme ?? chosen.choice) }
         : null,
     [chosen]
   );
@@ -58,10 +60,13 @@ export function CastStyleForm({
     baseline,
     toPayload: (current, base) => (current.style === base.style ? {} : current),
     submit: async (_, { style }) => {
+      const theme = CAST_THEME_KEYS.find((key) => key === style);
       const choice: CastTournamentStyleWrite =
         style === INHERIT || style === TEMPLATE
           ? { choice: style }
-          : { choice: "style", style_id: Number(style) };
+          : theme
+            ? { choice: "theme", theme }
+            : { choice: "style", style_id: Number(style) };
       queryClient.setQueryData(
         styleKey,
         await castService.setTournamentStyle(workspaceId, tournamentId, choice)
@@ -79,11 +84,13 @@ export function CastStyleForm({
   const failed = stylesQuery.isError || chosenQuery.isError;
   // What the previous tournament gives is only told while it is the choice in force.
   const inherited =
-    chosen?.choice === INHERIT
-      ? chosen.effective_style_id === null
-        ? t("template")
-        : styles?.find((style) => style.id === chosen.effective_style_id)?.name
-      : undefined;
+    chosen?.choice !== INHERIT
+      ? undefined
+      : chosen.effective_style_id !== null
+        ? styles?.find((style) => style.id === chosen.effective_style_id)?.name
+        : chosen.effective_theme
+          ? tTheme(chosen.effective_theme)
+          : t("template");
 
   return (
     // Its own box: the save bar sticks to the card it saves, not over the next form's bar.
@@ -116,6 +123,11 @@ export function CastStyleForm({
                     {inherited ? t("inheritNamed", { name: inherited }) : t("inherit")}
                   </SelectItem>
                   <SelectItem value={TEMPLATE}>{t("template")}</SelectItem>
+                  {CAST_THEME_KEYS.map((theme) => (
+                    <SelectItem key={theme} value={theme}>
+                      {t("theme", { name: tTheme(theme) })}
+                    </SelectItem>
+                  ))}
                   {styles.map((style) => (
                     <SelectItem key={style.id} value={String(style.id)}>
                       {style.name}

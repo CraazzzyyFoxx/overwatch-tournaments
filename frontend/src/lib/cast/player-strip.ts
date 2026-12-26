@@ -98,6 +98,7 @@ export function stripScene({ own, rival, label, value, caption }: StripPicture):
   const plate = createLayer("shape", { id: "plate", x: 0, y: 0, ...STRIP_SIZE });
   return {
     background: null,
+    backdrop: null,
     layers: [
       { ...plate, box: { ...plate.box, fill: "event-plate", fill_to: "#0c0d12", radius: 10 } },
       text("own", own, [20, 8, 212, 48], "event", { size: 28 }, true),

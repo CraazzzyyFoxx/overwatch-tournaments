@@ -182,7 +182,7 @@ function SwitchRow({
 }
 
 /** A part that can be hidden: its colour while it is there, and the switch. */
-function PartRow({
+export function PartRow({
   label,
   value,
   initial,

@@ -2,21 +2,24 @@ A community can broadcast its tournament from OBS with ready-made scenes. The sc
 
 ## What you get
 
-Seven scenes appear in OBS:
+You add one layer to OBS. It lies over the game and shows the right scene by itself:
 
 | Scene | What is on it |
 | --- | --- |
+| **Starting soon** | A countdown to the start and the first match. |
+| **Casters** | Who casts. |
+| **Teams** | Every team of the tournament with its players. |
 | **Match** | The game, with the team names, the score, the maps of the series and the bans over it. |
-| **Rosters** | The players of both teams, their roles, ranks and heroes. |
+| **Rosters** | The players of both teams and their heroes. |
 | **Maps and bans** | Every map of the match, the bans and whose turn it is. |
 | **Results** | Who won the map or the series, the best player and the statistics. |
 | **Bracket** | The tournament bracket, the same as on the site, with the match on air at the top. In groups and Swiss it is a table instead. |
 | **Draft** | Who has just been picked, the latest picks and whose turn is next. |
 | **Break** | A timer and the next match. |
 
-One panel controls the scenes. It suggests which scene to show next. Open it inside OBS, in a browser or on a phone.
+One panel controls the scenes. It suggests which scene to show next, and during a match it can change them by itself. Open it inside OBS, in a browser or on a phone.
 
-You can change how the scenes look. If you do not, the platform's own scenes go on air.
+There are three ready themes: **Sunset**, **Poster** and **Arena**. Each has its own live background, font and transition between scenes. The colour and the logo of your community are put in by themselves. You can change any scene in the editor.
 
 ## Who can run the broadcast
 
@@ -33,50 +36,62 @@ To open the panel, go to the page of any tournament of the community and press *
 ## Set up OBS once
 
 1. Open the panel in a regular browser and press **OBS setup**. Everything you need below is there.
-2. Press **Download the scene file** and **Download the transition**. Save both files in one folder.
-3. In the OBS menu open **Scene Collection → Import Scene Collection** and choose the scene file. Then pick the new collection in the same menu. Your old scenes stay in their own collection.
-4. If you show Overwatch, move the game interface down. How to do it is described below.
-5. Add the panel to OBS. Open **Docks → Custom Browser Docks...**, type any name and paste the address from **OBS setup**.
-6. Sign in to the site inside this panel. OBS does not know that you are signed in in your regular browser.
-7. Wait about 20 seconds. **OBS is connected** appears at the top of the panel.
-8. Add your webcam and the commentators' names. These are ordinary OBS sources, put them over our scenes.
+2. Open the scene with the game in OBS. Press the **Drag me into OBS** button in the panel, keep holding the mouse and carry it onto the picture in OBS. A source called **Kacheli** appears, as large as the screen.
+3. Watch the sample broadcast. The layer shows it the first time, so that you see that everything works. It goes away when you choose a scene in the panel or start streaming.
+4. Choose a theme. You can look at each of them in the setup. The owner, the admins and anyone allowed to change styles can turn a theme on.
+5. If you show Overwatch, move the game interface down. How to do it is described below.
+6. Add the panel to OBS. Open **Docks → Custom Browser Docks...**, type any name and paste the address from **OBS setup**.
+7. Sign in to the site inside this panel. OBS does not know that you are signed in in your regular browser.
+8. Add your webcam. It has to be above our layer in the list of sources in OBS.
 
-Do not rename the scenes in OBS. The panel finds them by name: **Kacheli Match**, **Kacheli Rosters**, **Kacheli Maps and bans**, **Kacheli Results**, **Kacheli Bracket**, **Kacheli Draft**, **Kacheli Break**.
+The button does not drag if OBS runs as administrator. Then open **Dragging does not work?** under it and add a Browser source with the address and the size from there.
 
-If you downloaded the scene file earlier and it has no **Results** and **Draft** scenes, download and import it again. The old scenes keep working too.
+The layer needs no permissions in OBS. Only the **Save the moment** button does, see below.
 
-### The transition between scenes
-
-When the scene changes, two doors in the colour of your style cover the screen for a second, with the community's logo between them. This is a video on your computer. Do not delete or move it, OBS opens it at every start.
-
-If you have our scenes in OBS already, you do not need to import them again. Add only the transition:
-
-1. In the panel open **OBS setup** and press **Download the transition**.
-2. In OBS press **+** in the **Scene Transitions** dock and choose **Stinger**.
-3. Paste the name from **OBS setup**. The scenes know our transition by it.
-4. Choose the file. Set **Transition Point Type** to **Time** and take the transition point from **OBS setup**.
-
-The transition in OBS does not update by itself. If you changed the style, its colour, the logo or the moment the scene changes, download the transition again. Then choose the new file in OBS and set the transition point from **OBS setup**.
+You do not need to set the layer up again for every tournament: it shows whatever is on air.
 
 ### The Overwatch interface
 
-Without this setting the player cards in Overwatch end up under our graphics. It takes one line in a file of the game, on the computer that streams.
+Without this setting the player cards in Overwatch end up under our graphics. It is needed on the computer that streams.
 
 1. Close the game.
-2. Open the file `Documents\Overwatch\Settings\Settings_v0.ini`.
-3. Find the `[Render.13]` section and add this line to it:
+2. In **OBS setup** press **Move the interface down** and choose the file `Documents\Overwatch\Settings\Settings_v0.ini`. The site changes one line in it.
+3. Start the game.
+
+**Put it back** undoes the change.
+
+Both buttons work on a computer in Chrome and Edge. In another browser and in the panel inside OBS add the line yourself. Open this file, find the `[Render.13]` section and add to it:
 
 ```ini
 BroadcastMarginTop = "0.500000"
 ```
 
-4. Save the file and start the game.
+### Separate scenes instead of the layer
 
-### If you build your own scenes
+The layer suits almost everybody. Separate scenes are for those who want to switch them in OBS themselves or have the broadcast set up this way already. Everything for them is in **OBS setup**, under **Separate scenes instead of the layer**.
 
-You can add any of our scenes to your own collection.
+1. Press **Download the scene file** and **Download the transition**. Save both files in one folder.
+2. In the OBS menu open **Scene Collection → Import Scene Collection** and choose the scene file. Then pick the new collection in the same menu. Your old scenes stay in their own collection.
+3. Wait about 20 seconds. **OBS is connected** appears at the top of the panel.
 
-1. Add a Browser source, size 1920x1080. The addresses of the scenes are in **OBS setup**, step **If you build your own scenes**.
+Do not keep the layer and separate scenes together. While the layer is open in OBS, the panel changes scenes only in it.
+
+Do not rename the scenes in OBS, the panel finds them by name. All of them start with **Kacheli**: for example, **Kacheli Match** or **Kacheli Bracket**.
+
+An older file has no **Starting soon**, **Casters** and **Teams**. To get them, download and import it again. The old scenes keep working too.
+
+**The transition between scenes.** For separate scenes the transition is a video file on your computer. Do not delete or move it, OBS opens it at every start. If you have our scenes in OBS already, you do not need to import them again, add only the transition:
+
+1. Press **Download the transition**.
+2. In OBS press **+** in the **Scene Transitions** dock and choose **Stinger**.
+3. Paste the name from **OBS setup**. The scenes know our transition by it.
+4. Choose the file. Set **Transition Point Type** to **Time** and take the transition point from **OBS setup**.
+
+The transition in OBS does not update by itself. If you changed the theme, the style, its colour, the logo or the moment the scene changes, download the transition again. Then choose the new file in OBS and set the transition point from **OBS setup**.
+
+**Your own scenes.** You can add any of our scenes to your own collection.
+
+1. Add a Browser source, size 1920x1080. The addresses of the scenes are there too, in the step **If you build your own scenes**.
 2. In the source's properties choose **Advanced access to OBS**. Without it OBS does not let the panel switch scenes. In our scene file it is already chosen.
 3. Name the scene in OBS as written next to the address.
 
@@ -87,8 +102,9 @@ If you need only the score or only the bracket and not a whole scene, see “One
 ## Run a match
 
 1. **Choose the tournament.** A hidden tournament is not on the list.
-2. **Press the big button at the top.** The panel offers a match, and then every next step.
-3. **Join the game lobby and press “I'm in the lobby”.** Until then the teams wait for you and do not start the map.
+2. **Turn on “Starting soon”.** If the first match has a time, the countdown runs to it. If it has none, the countdown takes the length of the break, which is chosen beside the scene buttons.
+3. **Press the big button at the top.** The panel offers a match, and then every next step.
+4. **Join the game lobby and press “I'm in the lobby”.** Until then the teams wait for you and do not start the map.
 
 This is what the big button offers:
 
@@ -101,13 +117,28 @@ This is what the big button offers:
 | A map is over | **Show the map results** |
 | The series is over | **Show the results**, then **Show the bracket**, then **End the match and go to a break** |
 
-Scenes never switch by themselves: until you press, the screen stays as it was. If the right scene is already on, there is no button.
+While the autopilot is off, scenes do not switch by themselves. If the right scene is already on, there is no button.
 
-You do not have to follow the hint. The buttons under **Scene in OBS** turn on any scene. **Choose another match** opens the list of matches. The panel first offers teams that have not been on air today.
+You do not have to follow the hint. The buttons under **Scene in OBS** turn on any scene. **Clear the screen** leaves the viewers the game alone. **Choose another match** opens the list of matches. The panel first offers teams that have not been on air today.
 
 You can choose the next match in advance, while the current one is on. Open **Next match** in the panel.
 
 After you end the match, the **Match**, **Rosters**, **Maps and bans** and **Results** scenes keep the last picture until you put another match on air or change the tournament.
+
+### Autopilot
+
+There is an **Autopilot** switch under the big button. With it the panel changes the scenes during a match by itself: it shows the bans, the game, the map results.
+
+- The button counts down for five seconds before a change. **Not now** cancels this one.
+- Only you can put a match on air and end it.
+- A scene you turn on yourself stays until the next step of the match.
+- The panel has to be open: in OBS, in a browser or on a phone.
+
+Your choice is remembered on this device.
+
+### Who is casting
+
+Under **Who is casting** choose people of the community or type the name of a guest. They appear on the **Casters** scene. It has room for four people.
 
 ### The “Results” scene
 
@@ -197,7 +228,7 @@ Press **Save the moment** when something interesting has happened. Two things fo
 - The moment appears in the broadcast recording on the page of the match.
 - OBS saves the last seconds to a video file, if its replay buffer is on.
 
-You turn the replay buffer on once: in OBS open **Settings → Output → Replay Buffer**. Before every broadcast press **Start Replay Buffer** in OBS.
+You turn the replay buffer on once: in OBS open **Settings → Output → Replay Buffer**. Allow the layer to save it, once too: in the properties of the **Kacheli** source choose **Basic access to OBS**. Before every broadcast press **Start Replay Buffer** in OBS.
 
 ### Broadcast recording
 
@@ -215,14 +246,16 @@ You can end the match and put another one on air during the break, the timer kee
 
 ## Make your own style
 
-A style sets the look of all seven scenes. You can have as many styles as you like. The owner, the admins and anyone you gave this permission with a custom role can change them. A caster cannot.
+A style sets the look of all scenes. You need one if a ready theme is not enough. You can have as many styles as you like. The owner, the admins and anyone you gave this permission with a custom role can change them. A caster cannot.
 
 ### Create a style
 
 1. In the admin, open **Settings → Broadcast styles** and press **New style**.
 2. Type a name.
-3. Choose what to start from: **The platform’s sample**, **Empty scenes** or a copy of a style you have.
+3. Choose what to start from: one of the themes, **The platform’s sample**, **Empty scenes** or a copy of a style you have.
 4. Press **Create**. The editor opens.
+
+If you start from a theme, the style keeps only the scenes you have changed. The rest come from the theme and get better with it.
 
 The editor works only on a computer, in a window wider than 1100 pixels.
 
@@ -232,10 +265,11 @@ The editor works only on a computer, in a window wider than 1100 pixels.
 - On the left, **Add** offers **Picture**, **Video**, **Text** and **Data**. The site fills data in by itself: team names, the score, bans, rosters, map results, the best player, the latest draft picks, the bracket, sponsors.
 - Move and resize layers with the mouse. Any layer can be hidden or deleted.
 - The properties of the selected layer are on the right. With no layer selected, the scene background and the style colours are there.
+- A background can move: sun and smoke, dots or stage lights. Choose it in **Live background**.
 
 Team colours come from the captains' heroes by default. You can set your own instead.
 
-Facts, kill streaks and your own text appear in the **Pop-up banner** layer. Every scene of the platform’s sample has one. Add it yourself to empty scenes and to styles saved earlier: **Data → Pop-up banner**. Without this layer the scene shows no banners. Put it where it covers nothing important.
+Facts, kill streaks and your own text appear in the **Pop-up banner** layer. Every scene of the platform’s sample and of the themes has one. Add it yourself to empty scenes and to styles saved earlier: **Data → Pop-up banner**. Without this layer the scene shows no banners. Put it where it covers nothing important.
 
 The score, the maps and the rosters change smoothly, and after a change of scenes the parts come in one after another. To have everything in place at once, deselect the layer and turn off **Motion** on the right.
 
@@ -244,11 +278,11 @@ The score, the maps and the rosters change smoothly, and after a change of scene
 Deselect the layer. The block **Transition between scenes** is at the bottom on the right.
 
 - **Picture in the middle** takes the place of the community's logo. A PNG without a background works best.
-- **Own video** replaces the doors altogether. It has to be a WebM with a transparent background, 1920x1080. If it has sound, OBS plays it.
+- **Own video** replaces the transition altogether. It has to be a WebM with a transparent background, 1920x1080. In the layer it plays without sound, with separate scenes OBS plays the sound too.
 
-For a video of your own set **Scene change**: at which millisecond OBS switches the scene. At that moment the video has to cover the whole screen. This frame is shown above the settings.
+For a video of your own set **Scene change**: at which millisecond the scene changes. At that moment the video has to cover the whole screen. This frame is shown above the settings.
 
-**Play** shows the transition. Once you save the style, the caster can download the new transition in **OBS setup**.
+**Play** shows the transition. Once you save the style, the layer takes the new transition at once. For separate scenes the caster downloads it again in **OBS setup**.
 
 ### Restyle the bracket
 
@@ -297,15 +331,17 @@ One file can be up to 10 MB, all files of the community together up to 500 MB. A
 
 If a font has no Russian letters, the editor warns you. The Onest font draws those letters.
 
-### Choose a style for a tournament
+### Choose a theme or a style for a tournament
 
 A new style does not go on air by itself. Choose it in the tournament.
 
 1. In the admin, open the tournament, then **Settings → Links**.
-2. In the **Broadcast in OBS** block choose the **Scene style**.
+2. In the **Broadcast in OBS** block choose the **Scene style**: a theme or a style of your own.
 3. Save the changes.
 
-The next tournament takes the same style, so you do not have to choose it again. This is the option **Same as the previous tournament**. If no style was ever chosen, the platform's sample is used.
+You can also turn a theme on right in the panel, in **OBS setup**.
+
+The next tournament takes the same, so you do not have to choose again. This is the option **Same as the previous tournament**. If nothing was ever chosen, the platform's sample is used.
 
 ## One part of a scene by itself
 
@@ -313,7 +349,7 @@ Every part of a scene has its own address: the score, a team name, the bracket. 
 
 There are two places to get an address:
 
-- **In the panel.** Open **OBS setup**, step **If you need one part of a scene**. It lists every part with tournament data in the style on air.
+- **In the panel.** Open **OBS setup**, block **If you need one part of a scene**. It lists every part with tournament data in the style on air.
 - **In the style editor.** Select a layer, its address is under the scene. This way you can take any layer, even a picture.
 
 How to put a part into OBS:
@@ -329,7 +365,7 @@ Good to know:
 - The address shows what is on air now and changes with the broadcast.
 - The look is the style of the tournament on air. Changes you have not saved are not visible there.
 - A layer hidden in the scene is still visible at its own address. So you can take a part out of the scene and place it separately.
-- Such a source does not switch scenes, and the panel does not see it. For the panel to say **OBS is connected**, OBS needs at least one whole scene of ours.
+- Such a source does not switch scenes, and the panel does not see it. For the panel to say **OBS is connected**, OBS needs the layer or at least one whole scene of ours.
 
 ### Your own CSS in OBS
 
@@ -382,15 +418,18 @@ A hidden tournament, or one of a hidden community, is not visible at this addres
 
 | What happened | What to do |
 | --- | --- |
-| The panel says **OBS is not connected** | Start OBS and choose the collection with the broadcast scenes. Wait 20 seconds. |
-| **OBS does not let this panel switch scenes** | Open the properties of the Browser source with our scene. Choose **Advanced access to OBS**. |
-| The panel says your OBS does not have a scene | Give the scene its old name back, or import the scene file again. |
-| The scene buttons do not work and you are live | Switch scenes in OBS itself. The score and the match in the panel keep working. |
+| The panel says **OBS is not connected** | Start OBS. Check that it has the layer or our scenes. Wait 20 seconds. |
+| The layer is in OBS and the screen is empty | Check that the layer lies in the OBS scene the viewers see. Press any scene in the panel. When OBS starts, the layer does not turn on a scene that was chosen more than six hours ago. |
+| The layer covers the webcam | In the list of sources in OBS move the webcam above the **Kacheli** source. |
+| The background of a scene stands still, or the stream lags | In OBS open **Settings → Advanced** and tick **Enable Browser Source Hardware Acceleration**. If the graphics card still has a hard time, turn off the live background in the style. |
+| **OBS does not let this panel switch scenes** | Add the layer, it needs no permission. If you stay with separate scenes, open the properties of the Browser source with our scene and choose **Advanced access to OBS**. |
+| The panel says your OBS does not have a scene | Add the layer, it has every scene. If you stay with separate scenes, give the scene its old name back or import the scene file again. |
+| The scene buttons do not work and you are live | If you have separate scenes, switch them in OBS itself. The score and the match in the panel keep working. |
 | OBS shows **Missing Files** | OBS did not find the video of the transition. Show it in that window where the file is, or download it again in **OBS setup**. On a Mac OBS asks about it after the import. |
-| Scenes change without the doors | In OBS choose **Kacheli Transition** in the **Scene Transitions** dock. |
+| Separate scenes change without a transition | In OBS choose **Kacheli Transition** in the **Scene Transitions** dock. |
 | The transition does not download | Open the panel on a computer in Chrome or Edge. |
 | **Match**, **Rosters** or **Maps and bans** is empty | Check that a match is on air and the tournament is not hidden. These scenes are empty until you put the first match on air. They are also empty after a restart of OBS when no match is on air. |
-| The game is not visible on the **Match** scene | Run the game full screen. The **Game capture** source in our scene takes only that. |
+| The game is not visible on the separate **Match** scene | Run the game full screen. The **Game capture** source in our scene takes only that. |
 | A part of a scene is empty at its own address | Parts of **Match**, **Rosters** and **Maps and bans** are visible while a match is on air. Check that the whole address was pasted. |
 | The bracket on your site is empty | Check that the tournament is not hidden. |
 | A match is on air and the scene is still empty | In the properties of the Browser source press **Refresh cache of current page**. |
@@ -399,7 +438,7 @@ A hidden tournament, or one of a hidden community, is not visible at this addres
 | The score does not change after a map | Score the map yourself with **+1 map**. A log that arrives later does not change your mark. |
 | The **Results** scene has no statistics | The log of this map has not been uploaded yet. Upload it: [Match logs](/docs/organizers/logs). |
 | The **Draft** scene is empty | This tournament has no draft, or it has not started yet. |
-| The panel says the replay will not be saved | Turn on the replay buffer in OBS: **Settings → Output → Replay Buffer**, then **Start Replay Buffer**. |
+| The panel says the replay will not be saved | Turn on the replay buffer in OBS: **Settings → Output → Replay Buffer**, then **Start Replay Buffer**. In the properties of the **Kacheli** source choose **Basic access to OBS**. |
 | The score is wrong | Take your mark back with **Undo**. If the official result is wrong, an organizer corrects it: [Running matches](/docs/organizers/matches). |
 | The match you need is not on the list | Check that the right tournament is chosen and at least one team of the match is known. |
 | The panel says **You can't run this broadcast** | Ask the owner or an admin to give you the **Caster** role. |
@@ -410,7 +449,7 @@ A hidden tournament, or one of a hidden community, is not visible at this addres
 - Every single kill. Only streaks of three or more are shown, and only when the game log is connected.
 - Matches with more than two teams.
 - Two broadcasts at once. A community has one broadcast: two casters who open the panel control the same one.
-- Your webcam and the commentators' names. You add them in OBS yourself.
+- Your webcam. You add it in OBS yourself.
 
 ## See also
 

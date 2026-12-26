@@ -139,10 +139,10 @@ vi.mock("@/lib/realtime/background-interval", async (original) => {
 const getInvite = vi.fn();
 const getCastState = vi.fn();
 vi.mock("@/services/cast.service", () => ({
-  default: {
-    getInvite: (...args: unknown[]) => getInvite(...args),
-    getState: (...args: unknown[]) => getCastState(...args)
-  }
+  default: { getState: (...args: unknown[]) => getCastState(...args) }
+}));
+vi.mock("@/services/cast-match.service", () => ({
+  default: { getInvite: (...args: unknown[]) => getInvite(...args) }
 }));
 // The room now mounts `RoomChat` beside every phase. These cases are about the
 // phases, so the viewer is a spectator here (403 -> `null`) and the panel keeps

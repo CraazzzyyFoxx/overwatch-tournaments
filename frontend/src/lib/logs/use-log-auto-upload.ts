@@ -9,7 +9,7 @@ import { ApiError } from "@/lib/api/error";
 import { notify } from "@/lib/notify";
 import { backgroundInterval } from "@/lib/realtime/background-interval";
 import adminService from "@/services/admin.service";
-import castService from "@/services/cast.service";
+import castMatchService from "@/services/cast-match.service";
 import { useAuthProfileStore } from "@/stores/auth-profile.store";
 import type { LogUploadScope } from "@/types/admin.types";
 import type { CastLiveReport } from "@/types/cast.types";
@@ -187,7 +187,7 @@ export function useLogAutoUpload({
       async function tell(match: LiveMatch, report: CastLiveReport) {
         for (let attempt = 1; !refused && !signal.aborted; attempt += 1) {
           try {
-            return await castService.reportLive(match.workspaceId, match.encounterId, report);
+            return await castMatchService.reportLive(match.workspaceId, match.encounterId, report);
           } catch (cause) {
             if (cause instanceof ApiError && cause.status < 500) {
               refused = cause.status === 409;

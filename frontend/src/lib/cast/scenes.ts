@@ -12,6 +12,9 @@ export const CAST_SCENE_KEYS = [
   "result",
   "bracket",
   "draft",
+  "casters",
+  "teams",
+  "soon",
   "pause"
 ] as const satisfies readonly CastSceneKey[];
 
@@ -32,6 +35,9 @@ export const OBS_SCENE_NAMES: Record<"ru" | "en", Record<CastSceneKey, string>> 
     result: "Kacheli Итоги",
     bracket: "Kacheli Сетка",
     draft: "Kacheli Драфт",
+    casters: "Kacheli Кастеры",
+    teams: "Kacheli Команды",
+    soon: "Kacheli Скоро начнём",
     pause: "Kacheli Пауза"
   },
   en: {
@@ -41,6 +47,9 @@ export const OBS_SCENE_NAMES: Record<"ru" | "en", Record<CastSceneKey, string>> 
     result: "Kacheli Results",
     bracket: "Kacheli Bracket",
     draft: "Kacheli Draft",
+    casters: "Kacheli Casters",
+    teams: "Kacheli Teams",
+    soon: "Kacheli Starting soon",
     pause: "Kacheli Break"
   }
 };
@@ -66,6 +75,9 @@ export const castPanelPath = (slug: string) => `/cast/${slug}`;
  * resolves only for members while the community is not listed.
  */
 export const castScenePath = (workspaceId: number, scene: CastSceneKey) => `/cast/${workspaceId}/${scene}`;
+
+/** The one layer with every scene in it, for a streamer's own scene in OBS. */
+export const castLivePath = (workspaceId: number) => `/cast/${workspaceId}/live`;
 
 /** The player's own match for their stream, whoever casts it. */
 export const playerStripPath = (playerId: number) => `/cast/player/${playerId}`;

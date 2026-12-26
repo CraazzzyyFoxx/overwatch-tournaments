@@ -9,21 +9,23 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { castSourceOf, useCastData, type CastNeed } from "@/hooks/cast/useCastData";
 import { useCastState, type ReceivedCastState } from "@/hooks/cast/useCastState";
 import { useAuthProfile } from "@/hooks/useAuthProfile";
+import { useLocalStorageState } from "@/hooks/useLocalStorageState";
 import { usePermissions } from "@/hooks/usePermissions";
 import { getCurrentPathForAuthRedirect } from "@/lib/auth/redirect";
 import { useAuthModalStore } from "@/stores/auth-modal.store";
 import type { CastObs, CastUpdate } from "@/types/cast.types";
 
 import { AirPressContext, isFocusLost, targetClass } from "./CastButton";
+import { Casters } from "./Casters";
 import { Facts } from "./Facts";
 import { useAirEncounter, useCastCrew, useCastObs, useHasDraft } from "./hooks";
 import { LiveLog } from "./LiveLog";
 import { findMatch, MatchPicker, NextMatchFold } from "./MatchPicker";
-import { isOver, panelAccess } from "./model";
+import { isOver, panelAccess, shownScene, tellsScene } from "./model";
 import { ObsSetup } from "./ObsSetup";
 import { EndMatch, MatchTeams, OnAirMatch } from "./OnAirMatch";
 import { SceneControls } from "./SceneControls";
-import { endedGame, nextStep, offerMatch, tellsScene } from "./steps";
+import { endedGame, nextStep, offerMatch } from "./steps";
 import { useCastMatches } from "./useCastMatches";
 
 const NEEDS: readonly CastNeed[] = ["series"];
@@ -97,7 +99,7 @@ function Broadcast({ community }: Readonly<{ community: CastCommunity }>) {
           )
         }
       />
-      {setup ? <ObsSetup community={community} state={state} onBack={() => setSetup(false)} /> : null}
+      {setup ? <ObsSetup community={community} state={state} obs={obs} onBack={() => setSetup(false)} /> : null}
       {state && !isPending ? (
         // Which matches were on air comes with OBS: an offer made before it could be one of them.
         // Only hidden under the setup: the log of the map in play is being followed here.
@@ -135,7 +137,7 @@ function Controls({
   const ended = onAir && endedGame(onAir);
   const endedKey = ended ? `${onAirId}:${ended.position}:${ended.winner}` : null;
   const [shownKey, setShownKey] = useState<string | null>(null);
-  const onScreen = tellsScene(obs) && obs.scene === "result";
+  const onScreen = tellsScene(obs) && shownScene(obs, state) === "result";
   const nextShownKey = onAir === null ? shownKey : onScreen || shownKey === endedKey ? endedKey : null;
   if (nextShownKey !== shownKey) setShownKey(nextShownKey);
 
@@ -149,6 +151,9 @@ function Controls({
     offer,
     open: matches.open
   });
+  // Kept here and not beside the button: with a storage that refuses, the choice still outlives one match.
+  const [autopilotOn, turnAutopilot] = useLocalStorageState(`owt-cast-autopilot:${workspaceId}`, false);
+  const autopilot = { on: autopilotOn, turn: turnAutopilot };
 
   const root = useRef<HTMLDivElement>(null);
   const airPress = useRef<CastUpdate | null>(null);
@@ -163,7 +168,7 @@ function Controls({
     <AirPressContext value={airPress}>
       <div ref={root} className="space-y-6">
         {onAirId === null ? (
-          <MatchPicker state={state} matches={matches} offer={offer} step={step}>
+          <MatchPicker state={state} matches={matches} offer={offer} step={step} autopilot={autopilot}>
             {match ? <MatchTeams state={state} match={match} brand={brand} /> : null}
           </MatchPicker>
         ) : (
@@ -175,11 +180,19 @@ function Controls({
               brand={brand}
               finished={matches.finished.some((finished) => finished.id === onAirId)}
               step={step}
+              autopilot={autopilot}
             />
             <LiveLog state={state} encounterId={onAirId} discipline={encounter?.discipline} />
           </>
         )}
-        <SceneControls state={state} pauseUntil={source.pauseUntil} obs={obs} hasDraft={hasDraft} />
+        <SceneControls
+          state={state}
+          pauseUntil={source.pauseUntil}
+          startsAt={matches.startsAt}
+          obs={obs}
+          hasDraft={hasDraft}
+        />
+        <Casters state={state} />
         {/* The server shows no plate without a tournament: the caster's words would go nowhere. */}
         {tournamentId === null ? null : <Facts state={state} />}
         {onAirId === null ? null : (

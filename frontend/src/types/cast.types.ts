@@ -9,7 +9,20 @@
  */
 
 /** In the order the panel and the editor list them. */
-export type CastSceneKey = "match" | "rosters" | "bans" | "result" | "bracket" | "draft" | "pause";
+export type CastSceneKey =
+  | "match"
+  | "rosters"
+  | "bans"
+  | "result"
+  | "bracket"
+  | "draft"
+  | "casters"
+  | "teams"
+  | "soon"
+  | "pause";
+
+/** A look the platform has ready for every scene. */
+export type CastThemeKey = "sunset" | "poster" | "arena";
 
 /** Side of the screen, not a team: `a` is left, `b` is right. */
 export type CastSide = "a" | "b";
@@ -23,6 +36,12 @@ export interface CastMark {
 
 /** What the caster tells the teams of a picked match: he is in their game lobby, or they start without him. */
 export type CastLobbyState = "joined" | "released";
+
+/** Somebody who casts, as the scenes name him. */
+export interface CastCaster {
+  name: string;
+  avatar_url: string | null;
+}
 
 /** The plate over the scenes, on screen until `until`. */
 export interface CastBanner {
@@ -49,6 +68,7 @@ export interface CastState {
   tournament_id: number | null;
   encounter_id: number | null;
   next_encounter_id: number | null;
+  /** The scene last asked for; `null` once the caster took everything off the screen. */
   scene: CastSceneKey | null;
   /** Number of the last scene request; asking for the same scene twice is two requests. */
   scene_command: number;
@@ -64,9 +84,13 @@ export interface CastState {
   /** The caster makes the game lobby and invites the teams, not the other way round. */
   caster_hosts: boolean;
   banner: CastBanner | null;
+  /** Who casts now, in the order they are shown. At most four. */
+  casters: CastCaster[];
   /** Grows with every request to save OBS's replay buffer. */
   replay_command: number;
-  /** `null` is the platform's template. */
+  /** The theme the tournament wears as it is; it has no style of its own then. */
+  theme: CastThemeKey | null;
+  /** `null` is the theme, and without one the platform's template. */
   style_id: number | null;
   style_revision: number | null;
   /** The server's clock when it answered: a broadcasting PC's own may be minutes off. */
@@ -83,6 +107,8 @@ export interface CastObsReport {
   replay: boolean;
   /** Page permission level obs-browser granted (0..5); switching scenes needs 4. */
   level: number;
+  /** One layer with every scene in it: it changes them itself, whatever OBS lets it do. */
+  live: boolean;
 }
 
 /** Payload of `cast.obs` on `workspace:{id}:cast`. */
@@ -98,6 +124,11 @@ export interface CastLobbyPlayer {
   battletag: string | null;
 }
 
+/** Somebody of the community who may run its broadcast. */
+export interface CastCrewMember extends CastCaster {
+  user_id: number;
+}
+
 export interface CastControl {
   state: CastState;
   /** `null` when no scene page has reported for a minute. */
@@ -108,6 +139,8 @@ export interface CastControl {
   aired: number[];
   /** Both rosters of the match on air, else of the next one; empty unless the caster makes the lobby himself. */
   players: CastLobbyPlayer[];
+  /** Whom the caster can name as casting. */
+  crew: CastCrewMember[];
 }
 
 /** One press of a panel button: only the fields that are sent change, `null` clears. */
@@ -117,9 +150,14 @@ export interface CastUpdate {
   encounter_id?: number | null;
   /** The match that was on air when the caster pressed: another one there by now answers 409. */
   seen_encounter_id?: number | null;
-  scene?: CastSceneKey;
+  /** `null` takes the scene off the screen of the one layer. */
+  scene?: CastSceneKey | null;
   /** 0 ends the break. */
   pause_minutes?: number;
+  /** When the clock runs out, where the moment is known: the start of the first match. Instead of `pause_minutes`. */
+  pause_until?: string;
+  /** Who casts from now on; an empty list is nobody. A guest without an account is only a name. */
+  casters?: ({ user_id: number } | { name: string })[];
   swapped?: boolean;
   /** `team_id: null` takes the mark back. `encounter_id` is the match the caster sees: a late press answers 409. */
   mark?: { encounter_id: number; position: number; team_id: number | null };
@@ -172,17 +210,18 @@ export interface TournamentCast {
 
 // ── style document ────────────────────────────────────────────────────────
 
-type CastShade = "" | "-body" | "-soft" | "-fill" | "-dark" | "-plate";
+type CastShade = "" | "-body" | "-soft" | "-fill" | "-dark" | "-plate" | "-ink";
 
 /**
  * `#rrggbb`, `#rrggbbaa` or a shade of one of the document's three colours.
  * `focus` is the team the scene is about: who won on "Results", who has just
- * picked on "Draft"; elsewhere it is `event`.
+ * picked on "Draft"; elsewhere it is `event`. `-ink` is dark or white, whatever
+ * reads on the same colour's `-fill`.
  */
 export type CastColor = `#${string}` | `${"a" | "b" | "event" | "focus"}${CastShade}` | "transparent";
 
-/** `onest`, `inter` or an uploaded font by asset id. */
-export type CastFont = "onest" | "inter" | `asset:${number}`;
+/** A font of the site, one of the themes' (`wide`, `slim`: one weight each) or an uploaded one by asset id. */
+export type CastFont = "onest" | "inter" | "wide" | "slim" | `asset:${number}`;
 
 export interface CastBox {
   fill: CastColor | null;
@@ -195,6 +234,8 @@ export interface CastBox {
   /** The side the layer dissolves towards, over `fade_size` percent of its width or height. */
   fade: "none" | "left" | "right" | "top" | "bottom";
   fade_size: number;
+  /** The layer stands on a glossy floor: a fading reflection under it. */
+  mirror: boolean;
 }
 
 export interface CastTextStyle {
@@ -208,6 +249,8 @@ export interface CastTextStyle {
   spacing: number;
   lean: boolean;
   shadow: boolean;
+  /** A halo in the event's colour. */
+  glow: boolean;
   /** What happens to a value that is wider than its box. */
   fit: "shrink" | "cut";
 }
@@ -297,6 +340,14 @@ export interface CastSeriesLayer extends CastLayerBase {
 export interface CastRosterLayer extends CastLayerBase {
   type: "roster";
   side: CastSide;
+  /** A row per player, or a portrait of his hero for each: side by side, or cut along the diagonal. */
+  look: "rows" | "tiles" | "slants";
+  /** Between the portraits. */
+  gap: number;
+  /** Behind a name under a portrait; `null` for none. */
+  row: CastColor | null;
+  /** Portraits as a black and white print. */
+  gray: boolean;
   style: CastTextStyle;
   captain_color: CastColor;
   show_role: boolean;
@@ -395,6 +446,31 @@ export interface CastPicksLayer extends CastLayerBase {
   row: CastColor;
 }
 
+/** Who casts, a frame for each: the avatar until somebody puts a camera over it in OBS. */
+export interface CastCastersLayer extends CastLayerBase {
+  type: "casters";
+  look: "frames" | "print" | "slants";
+  gap: number;
+  /** The name. */
+  style: CastTextStyle;
+  /** Behind the name; `null` for none. */
+  row: CastColor | null;
+}
+
+/** Every team of the tournament with its players. What does not fit comes page after page. */
+export interface CastTeamsLayer extends CastLayerBase {
+  type: "teams";
+  /** Cards with a row per player, large names with the players in a line, hanging flags, or the names alone in a running line. */
+  look: "cards" | "list" | "flags" | "ticker";
+  gap: number;
+  /** The team's name. */
+  style: CastTextStyle;
+  /** Behind a player on a card, the flag itself, or the line over a name of the list; `null` for none. */
+  row: CastColor | null;
+  /** The players' names. */
+  row_color: CastColor;
+}
+
 export type CastLayer =
   | CastTextLayer
   | CastShapeLayer
@@ -409,11 +485,31 @@ export type CastLayer =
   | CastBannerLayer
   | CastResultLayer
   | CastMvpLayer
-  | CastPicksLayer;
+  | CastPicksLayer
+  | CastCastersLayer
+  | CastTeamsLayer;
+
+/**
+ * A background that moves, drawn by the graphics card in the scene's colours:
+ * a sun behind smoke (`dusk` is a dimmer one, for a scene with much on it),
+ * printed dots on the event's colour, on ink, on paper or from one into the
+ * other, and stage lights, in the event's colour or a team's on each side.
+ */
+export type CastBackdrop =
+  | "sun"
+  | "dusk"
+  | "dots"
+  | "dots-ink"
+  | "dots-paper"
+  | "dots-split"
+  | "beams"
+  | "beams-teams";
 
 export interface CastScene {
   /** `null` leaves the scene see-through, so the game stays visible under it. */
   background: CastColor | null;
+  /** Over the background, which is all there is where the graphics card cannot draw it. */
+  backdrop: CastBackdrop | null;
   /** Bottom to top. */
   layers: CastLayer[];
 }
@@ -439,6 +535,8 @@ export interface CastTransition {
 
 export interface CastStyleDocument {
   version: 1;
+  /** Whose scenes a style without its own wears, and whose transition; `null` is the platform's sample. */
+  theme: CastThemeKey | null;
   colors: CastColors;
   /** Whatever changes on a scene moves into place instead of being swapped at once. */
   motion: boolean;
@@ -446,14 +544,12 @@ export interface CastStyleDocument {
   scenes: Record<CastSceneKey, CastScene>;
 }
 
-/** As the server keeps it: a style saved before a scene existed has none. `completeDocument` fills it in. */
-export type StoredCastStyleDocument = Omit<CastStyleDocument, "motion" | "transition" | "scenes"> & {
+/** As the server keeps it: without the scenes it takes from its theme as they are. `completeDocument` fills them in. */
+export type StoredCastStyleDocument = Omit<CastStyleDocument, "theme" | "motion" | "transition" | "scenes"> & {
+  theme?: CastThemeKey | null;
   motion?: boolean;
   transition?: CastTransition;
-  scenes: Record<Exclude<CastSceneKey, "result" | "draft">, CastScene> & {
-    result?: CastScene | null;
-    draft?: CastScene | null;
-  };
+  scenes: Partial<Record<CastSceneKey, CastScene | null>>;
 };
 
 export type CastAssetKind = "image" | "video" | "font";
@@ -469,6 +565,7 @@ export interface CastAsset {
 }
 
 export interface CastStyle {
+  /** 0 for a theme a tournament wears as it is: nobody saved it. */
   id: number;
   workspace_id: number;
   name: string;
@@ -491,13 +588,17 @@ export interface CastStyleSummary {
 
 export interface CastTournamentStyle {
   /** `inherit` is the style of the community's previous tournament; `template` the platform's own look. */
-  choice: "inherit" | "template" | "style";
+  choice: "inherit" | "template" | "theme" | "style";
   /** The chosen style; `null` unless `choice` is `style`. */
   style_id: number | null;
-  /** What the scenes render; `null` is the platform's template. */
+  /** The chosen theme; `null` unless `choice` is `theme`. */
+  theme: CastThemeKey | null;
+  /** What the scenes render; both `null` is the platform's template. */
   effective_style_id: number | null;
+  effective_theme: CastThemeKey | null;
 }
 
 export type CastTournamentStyleWrite =
   | { choice: "inherit" | "template" }
+  | { choice: "theme"; theme: CastThemeKey }
   | { choice: "style"; style_id: number };

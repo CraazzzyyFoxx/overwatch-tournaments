@@ -9,13 +9,13 @@ import type { CastShades } from "@/lib/cast/palette";
 import { CAST_WIDTH } from "@/lib/cast/scenes";
 import {
   DOORS_END,
-  drawDoors,
+  drawTransition,
   loadDoorPicture,
   stingerAsset,
   stingerMoments,
   type DoorPicture
 } from "@/lib/cast/stinger";
-import type { CastAsset, CastStyleDocument, CastTransition } from "@/types/cast.types";
+import type { CastAsset, CastStyleDocument, CastThemeKey, CastTransition } from "@/types/cast.types";
 import { FieldGroup, NumberField } from "./fields";
 import { FileRow } from "./FileRow";
 
@@ -60,7 +60,7 @@ export function TransitionProperties({
       {video ? (
         <VideoPreview key={video.id} url={video.url} still={still} />
       ) : (
-        <DoorsPreview picture={picture} logoUrl={logoUrl} shades={shades} still={still} />
+        <DoorsPreview theme={document.theme} picture={picture} logoUrl={logoUrl} shades={shades} still={still} />
       )}
       <FileRow label={t("picture")} kind="image" assetId={picture?.id ?? null} {...file} />
       <FileRow label={t("video")} kind="video" assetId={video?.id ?? null} {...file} />
@@ -97,11 +97,18 @@ function Preview({ onPlay, children }: Readonly<{ onPlay: () => void; children: 
 }
 
 function DoorsPreview({
+  theme,
   picture: asset,
   logoUrl,
   shades,
   still
-}: Readonly<{ picture: CastAsset | null; logoUrl: string | null; shades: CastShades; still: number }>) {
+}: Readonly<{
+  theme: CastThemeKey | null;
+  picture: CastAsset | null;
+  logoUrl: string | null;
+  shades: CastShades;
+  still: number;
+}>) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const frame = useRef(0);
   const [picture, setPicture] = useState<DoorPicture | null>(null);
@@ -119,9 +126,9 @@ function DoorsPreview({
       if (!context) return;
       const scale = context.canvas.width / CAST_WIDTH;
       context.setTransform(scale, 0, 0, scale, 0, 0);
-      drawDoors(context, t, shades, picture);
+      drawTransition(context, t, { theme, shades, picture });
     },
-    [shades, picture]
+    [theme, shades, picture]
   );
   useEffect(() => {
     draw(still);

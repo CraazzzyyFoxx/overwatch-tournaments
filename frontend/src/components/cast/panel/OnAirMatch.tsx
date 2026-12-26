@@ -16,6 +16,7 @@ import { LobbyCall } from "./LobbyCall";
 import { isOver, lastMarked, markFor, type AirMatch } from "./model";
 import { NextStep } from "./NextStep";
 import type { Step } from "./steps";
+import type { AutopilotChoice } from "./useAutopilot";
 
 const SIDES = ["a", "b"] as const satisfies readonly CastSide[];
 
@@ -29,11 +30,13 @@ export function MatchTeams({
   const tRender = useTranslations("cast.render");
   const style = useCastStyle(state);
   const { teams, score } = match;
-  const palette = castPalette((style?.document ?? TEMPLATE_DOCUMENT).colors, {
-    a: teams.a.captainHeroColor,
-    b: teams.b.captainHeroColor,
-    event: brand
-  });
+  const { colors, theme } = style?.document ?? TEMPLATE_DOCUMENT;
+  const palette = castPalette(
+    colors,
+    { a: teams.a.captainHeroColor, b: teams.b.captainHeroColor, event: brand },
+    null,
+    theme
+  );
   const current = match.games.find((game) => game.state === "current");
   const facts = [match.round, castFormat(match.bestOf, tRender)];
   if (!match.upNext) facts.push(current ? t("onAir.map", { map: current.position }) : t("onAir.over"), current?.mapName ?? "");
@@ -71,7 +74,8 @@ export function OnAirMatch({
   match,
   brand,
   finished,
-  step
+  step,
+  autopilot
 }: Readonly<{
   state: ReceivedCastState;
   /** `null` until it is read. */
@@ -79,6 +83,7 @@ export function OnAirMatch({
   brand: CastData["workspace"]["color"];
   finished: boolean;
   step: Step;
+  autopilot: AutopilotChoice;
 }>) {
   const t = useTranslations("cast.panel.onAir");
   const workspaceId = state.workspace_id;
@@ -92,7 +97,7 @@ export function OnAirMatch({
   return (
     <section aria-label={t("score", { a: teams.a.name, scoreA: score.a, b: teams.b.name, scoreB: score.b })}>
       <MatchTeams state={state} match={match} brand={brand} />
-      <NextStep workspaceId={workspaceId} onAirId={match.encounterId} step={step} className="mt-4" />
+      <NextStep state={state} onAirId={match.encounterId} step={step} autopilot={autopilot} className="mt-4" />
       {over ? null : (
         <div className="mt-3 grid grid-cols-2 gap-2">
           {SIDES.map((side) => {

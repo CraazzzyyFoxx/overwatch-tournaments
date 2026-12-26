@@ -22,6 +22,7 @@ export const DATA_TEXTS = {
   stage: "{round}, {format}",
   tournament_name: "{tournament}",
   timer: "{timer}",
+  countdown: "{countdown}",
   next_match: "{next_team_a} – {next_team_b}",
   winner: "{winner}",
   result_title: "{result_title}",
@@ -63,7 +64,9 @@ export type DataKey =
   | "banner"
   | "result"
   | "mvp"
-  | "picks";
+  | "picks"
+  | "casters"
+  | "teams";
 
 const keyOf = <K extends string, V>(table: Record<K, V>, value: V) =>
   (Object.keys(table) as K[]).find((key) => table[key] === value);

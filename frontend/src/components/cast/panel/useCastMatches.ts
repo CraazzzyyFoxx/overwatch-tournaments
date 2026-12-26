@@ -13,7 +13,7 @@ import adminService from "@/services/admin.service";
 import encounterService from "@/services/encounter.service";
 import type { PregameRoomRow } from "@/types/admin.types";
 
-import { groupMatches } from "./model";
+import { groupMatches, plannedStart } from "./model";
 
 /** The rooms have no topic of their own: this poll is the live update of all but the watched match. */
 const ROOMS_POLL_MS = 10_000;
@@ -61,8 +61,10 @@ export function useCastMatches(workspaceId: number, tournamentId: number | null,
         : { open: [], finished: [] },
     [encounters.data, roomRows, roundLabel]
   );
+  const startsAt = useMemo(() => plannedStart(encounters.data?.results ?? []), [encounters.data]);
   return {
     ...groups,
+    startsAt,
     isReady: encounters.data !== undefined && roomRows !== undefined,
     isError: encounters.isLoadingError || (seesRooms && rooms.isLoadingError),
     refetch: () => Promise.all([encounters.refetch(), seesRooms ? rooms.refetch() : null])

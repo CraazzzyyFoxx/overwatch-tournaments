@@ -5,14 +5,23 @@ import { useQueries, useQuery, useQueryClient, type UseQueryResult } from "@tans
 import { useTranslations } from "next-intl";
 
 import { buildLayout, type BracketLayout } from "@/components/bracket/layout";
-import { activePlayers, encounterQuery, heroCardQuery, inTime, MINUTE, ON_AIR, settled } from "@/hooks/cast/reads";
+import {
+  activePlayers,
+  encounterQuery,
+  heroCardQuery,
+  inTime,
+  MINUTE,
+  ON_AIR,
+  settled,
+  workspaceQuery
+} from "@/hooks/cast/reads";
 import { useCastDraft } from "@/hooks/cast/useCastDraft";
 import { useCastResult } from "@/hooks/cast/useCastResult";
 import type { ReceivedCastState } from "@/hooks/cast/useCastState";
+import { useCommunityColor } from "@/hooks/cast/useCommunityColor";
 import type { OnAirMatches } from "@/hooks/cast/useTournamentCast";
 import { useBracketRoundLabel } from "@/hooks/useBracketRoundLabel";
 import { useRealtimeTopic } from "@/hooks/useRealtimeTopic";
-import { adminQueryKeys } from "@/lib/admin/query-keys";
 import { BRACKET_STAGE_TYPES, GROUP_STAGE_TYPES } from "@/lib/bracket/projection";
 import { UNKNOWN_ROUND_SHAPE } from "@/lib/bracket/round-name";
 import { bracketRoundShape } from "@/lib/bracket/view";
@@ -38,12 +47,13 @@ import { pickCurrentStage } from "@/lib/tournament/stages";
 import disciplineService from "@/services/discipline.service";
 import encounterService from "@/services/encounter.service";
 import pickBanService from "@/services/pickBan.service";
+import teamService from "@/services/team.service";
 import tournamentService from "@/services/tournament.service";
-import workspaceService from "@/services/workspace.service";
-import type { CastMark, CastScene, CastSide } from "@/types/cast.types";
+import type { CastCaster, CastMark, CastScene, CastSide } from "@/types/cast.types";
 import type { CatalogEntityRead } from "@/types/catalog.types";
 import type { DisciplineMetadata } from "@/types/discipline.types";
 import type { Encounter, EncounterTeam } from "@/types/encounter.types";
+import type { Team } from "@/types/team.types";
 import type { PickBanKind, PickBanState, StageSummary, Standings } from "@/types/tournament.types";
 import type { UserDraftCard } from "@/types/user.types";
 import type { DivisionGridVersion, Workspace } from "@/types/workspace.types";
@@ -74,6 +84,13 @@ export interface CastTeam {
   /** `#rrggbb` of the captain's most played hero. */
   captainHeroColor: string | null;
   players: CastPlayer[];
+}
+
+/** A team of the tournament, as the scene of all of them names it. */
+export interface CastEntrant {
+  id: number;
+  name: string;
+  players: Pick<CastPlayer, "id" | "name" | "roleIconUrl">[];
 }
 
 export interface CastTurn {
@@ -137,8 +154,9 @@ export interface CastData {
     /** Per side: what it is choosing now, or what it chose last for the map in play. */
     actions: Record<CastSide, string | null>;
   } | null;
-  /** The match the caster chose as next; without one, the match on air while its series goes on. */
+  /** The match the caster chose as next; without one, the match on air while its series goes on (`now`). */
   next: {
+    now: boolean;
     round: string;
     bestOf: number;
     teams: Record<CastSide, { name: string; logoUrl: string | null }>;
@@ -148,6 +166,10 @@ export interface CastData {
   result: CastResult | null;
   /** `null` for a tournament without a draft. */
   draft: CastDraft | null;
+  /** Who casts now. */
+  casters: CastCaster[];
+  /** Every team of the tournament by name; empty unless a layer draws them. */
+  teams: CastEntrant[];
   /** Milliseconds, already in this computer's clock. */
   pauseUntil: number | null;
 }
@@ -165,6 +187,7 @@ export interface CastSource {
   pauseUntil: number | null;
   /** This computer's clock minus the server's, for the pick/ban deadlines. 0 when absent. */
   clockOffset?: number;
+  casters?: CastCaster[];
 }
 
 /** What is on air as `useCastData` reads it. */
@@ -178,7 +201,8 @@ export function castSourceOf(state: ReceivedCastState): CastSource {
     swapped: state.swapped,
     marks: state.marks,
     pauseUntil: state.pause_until === null ? null : Date.parse(state.pause_until) + clockOffset,
-    clockOffset
+    clockOffset,
+    casters: state.casters
   };
 }
 
@@ -187,12 +211,14 @@ export function castSourceOf(state: ReceivedCastState): CastSource {
  * bans, whose turn). `rosters`: every player's heroes and the role dictionary.
  * `bracket`: the stage's matches or table. `next`: the match after this one.
  * `result`: the players of the last map. `draft`: the tournament's draft.
+ * `teams`: every team of the tournament.
  */
-export type CastNeed = "series" | "rosters" | "bracket" | "next" | "result" | "draft";
-export const ALL_CAST_NEEDS: readonly CastNeed[] = ["series", "rosters", "bracket", "next", "result", "draft"];
+export type CastNeed = "series" | "rosters" | "bracket" | "next" | "result" | "draft" | "teams";
+export const ALL_CAST_NEEDS: readonly CastNeed[] = ["series", "rosters", "bracket", "next", "result", "draft", "teams"];
 
 const SERIES_TEXT = /\{(map|map_number|mode|score_[ab]|turn(_time)?(_[ab])?|last_[ab])\}/;
-const NEXT_TEXT = /\{next_/;
+const NEXT_TEXT = /\{(next|first)_/;
+const TEAMS_TEXT = /\{teams_/;
 const RESULT_TEXT = /\{(winner|result_[a-z]+)\}/;
 const DRAFT_TEXT = /\{draft_/;
 
@@ -206,6 +232,7 @@ export function castNeeds(scene: CastScene): readonly CastNeed[] {
       if (NEXT_TEXT.test(layer.text)) needs.add("next");
       if (RESULT_TEXT.test(layer.text)) needs.add("result");
       if (DRAFT_TEXT.test(layer.text)) needs.add("draft");
+      if (TEAMS_TEXT.test(layer.text)) needs.add("teams");
     } else if (layer.type === "bans" || layer.type === "series" || layer.type === "board") needs.add("series");
     else if (layer.type === "picture" && layer.source === "map") needs.add("series");
     else if (layer.type === "roster") needs.add("rosters");
@@ -214,6 +241,7 @@ export function castNeeds(scene: CastScene): readonly CastNeed[] {
     else if (layer.type === "result") needs.add("result").add("rosters");
     else if (layer.type === "mvp") needs.add("result");
     else if (layer.type === "picture" && layer.source === "result_map") needs.add("result");
+    else if (layer.type === "teams") needs.add("teams");
     else if (layer.type === "picks") needs.add("draft");
     else if (layer.type === "picture" && layer.source.startsWith("pick_")) needs.add("draft");
   }
@@ -266,6 +294,25 @@ function combineCards(results: UseQueryResult<{ userId: number; card: UserDraftC
 const byId = (page: { results: CatalogEntityRead[] } | undefined) =>
   new Map((page?.results ?? []).map((entity) => [entity.id, entity]));
 
+/** The game's icon of a player's role; `null` without a role, or before the game's dictionary is read. */
+function roleIcon(player: Team["players"][number], metadata: DisciplineMetadata | null): string | null {
+  const role = metadata && findRole(metadata, player.role);
+  return role ? rolePresentation(metadata.roles, role.id).icon : null;
+}
+
+const toEntrants = (teams: readonly Team[], metadata: DisciplineMetadata | null): CastEntrant[] =>
+  teams
+    .map((team) => ({
+      id: team.id,
+      name: team.name,
+      players: sortTeamPlayers(activePlayers({ team }), metadata).map((player) => ({
+        id: player.id,
+        name: player.display.name,
+        roleIconUrl: roleIcon(player, metadata)
+      }))
+    }))
+    .sort((left, right) => left.name.localeCompare(right.name));
+
 function toTeam(
   seat: EncounterTeam,
   heroes: HeroCards,
@@ -281,19 +328,16 @@ function toTeam(
     logoUrl: seat.team?.image_url ?? null,
     captainHeroUrl: captainHero?.url ?? null,
     captainHeroColor: captainHero?.color ?? null,
-    players: sortTeamPlayers(activePlayers(seat), metadata).map((player) => {
-      const role = metadata && findRole(metadata, player.role);
-      return {
-        id: player.id,
-        name: player.display.name,
-        captain: player.user_id === captainId,
-        role: player.role?.role ?? null,
-        roleIconUrl: role ? rolePresentation(metadata.roles, role.id).icon : null,
-        rank: player.rank,
-        rankIconUrl: grid && getDivisionIconSrc(grid, player.division),
-        heroUrls: (heroes[player.user_id] ?? []).flatMap((hero) => hero.url ?? [])
-      };
-    })
+    players: sortTeamPlayers(activePlayers(seat), metadata).map((player) => ({
+      id: player.id,
+      name: player.display.name,
+      captain: player.user_id === captainId,
+      role: player.role?.role ?? null,
+      roleIconUrl: roleIcon(player, metadata),
+      rank: player.rank,
+      rankIconUrl: grid && getDivisionIconSrc(grid, player.division),
+      heroUrls: (heroes[player.user_id] ?? []).flatMap((hero) => hero.url ?? [])
+    }))
   };
 }
 
@@ -330,6 +374,7 @@ function toGroups(
 }
 
 const NO_GROUPS: CastTableGroup[] = [];
+const NO_CASTERS: CastCaster[] = [];
 /** One read per captain: a stage of a hundred teams would ask the server for all of them at once. */
 const MAX_PORTRAITS = 40;
 
@@ -346,8 +391,9 @@ export function useCastData(
   needs: readonly CastNeed[] = ALL_CAST_NEEDS
 ): { data: CastData | null } {
   const { workspaceId, tournamentId, encounterId, upNext = false, swapped, marks, pauseUntil, clockOffset = 0 } = source;
-  const [needSeries, needRosters, needBracket, needNext, needResult, needDraft] = ALL_CAST_NEEDS.map((need) =>
-    needs.includes(need)
+  const { casters = NO_CASTERS } = source;
+  const [needSeries, needRosters, needBracket, needNext, needResult, needDraft, needTeams] = ALL_CAST_NEEDS.map(
+    (need) => needs.includes(need)
   );
   // Neither read nor waited for by a scene that does not name it: a slow read of it must not hold the score back.
   const chosenNextId = source.nextEncounterId;
@@ -360,12 +406,11 @@ export function useCastData(
   const columnLabel = useBracketRoundLabel({ bareUpper: true });
   const queryClient = useQueryClient();
 
-  const workspace = useQuery({
-    ...ON_AIR,
-    queryKey: adminQueryKeys.workspace(workspaceId),
-    queryFn: inTime(() => workspaceService.getById(workspaceId)),
-    staleTime: 5 * MINUTE
-  }).data;
+  const workspace = useQuery(workspaceQuery(workspaceId)).data;
+  const brand = useCommunityColor(
+    workspace?.branding_enabled ? workspace.brand_primary : null,
+    workspace?.icon_url ?? null
+  );
   const tournament = useQuery({
     ...ON_AIR,
     queryKey: tournamentQueryKeys.detail(tournamentId ?? 0),
@@ -386,12 +431,21 @@ export function useCastData(
     ...ON_AIR,
     enabled: needSeries && discipline !== ""
   });
+  // All the teams are there before the first match is on air.
+  const rolesOf = discipline || ((needTeams && tournament?.discipline) || "");
   const metadata = useQuery({
     ...ON_AIR,
-    queryKey: disciplineQueryKeys.metadata(workspaceId, discipline),
-    queryFn: inTime(() => disciplineService.metadata(workspaceId, discipline)),
-    enabled: needRosters && discipline !== "",
+    queryKey: disciplineQueryKeys.metadata(workspaceId, rolesOf),
+    queryFn: inTime(() => disciplineService.metadata(workspaceId, rolesOf)),
+    enabled: (needRosters || needTeams) && rolesOf !== "",
     staleTime: 5 * MINUTE
+  });
+  const teams = useQuery({
+    ...ON_AIR,
+    queryKey: tournamentQueryKeys.teams(tournamentId ?? 0, workspaceId),
+    queryFn: inTime(() => teamService.getAll({ tournamentId: tournamentId!, workspaceId })),
+    enabled: needTeams && tournamentId !== null,
+    refetchInterval: 5 * MINUTE
   });
 
   const cardUserIds = [
@@ -518,7 +572,9 @@ export function useCastData(
   // ── the picture ──
   const complete =
     workspace !== undefined &&
+    brand.settled &&
     (tournamentId === null || tournament !== undefined) &&
+    (!teams.isEnabled || (settled(teams) && settled(metadata))) &&
     (encounterId === null ||
       (encounter !== undefined &&
         cards.settled &&
@@ -601,11 +657,12 @@ export function useCastData(
     });
     let upcoming: CastData["next"] = null;
     if (next.data && nextA && nextB) {
-      upcoming = { round: roundOf(next.data), bestOf: next.data.best_of, teams: { a: nextA, b: nextB } };
+      upcoming = { now: false, round: roundOf(next.data), bestOf: next.data.best_of, teams: { a: nextA, b: nextB } };
     } else if (needNext && nextEncounterId === null && match?.games.some((game) => game.state === "current")) {
       // The next match goes on air while the break is still on the screen; a break inside a series returns to it.
       const { a, b } = match.teams;
       upcoming = {
+        now: true,
         round: match.round,
         bestOf: match.bestOf,
         teams: { a: { name: a.name, logoUrl: a.logoUrl }, b: { name: b.name, logoUrl: b.logoUrl } }
@@ -624,7 +681,7 @@ export function useCastData(
         id: workspace.id,
         name: workspace.name,
         logoUrl: workspace.icon_url,
-        color: workspace.branding_enabled ? workspace.brand_primary : null
+        color: brand.color
       },
       tournament: tournament
         ? {
@@ -657,11 +714,16 @@ export function useCastData(
               groups: pictured
             }
           : null,
+      casters,
+      teams: toEntrants(teams.data?.results ?? [], metadata.data ?? null),
       pauseUntil
     };
   }, [
     complete,
     workspace,
+    brand.color,
+    casters,
+    teams.data,
     tournament,
     encounter,
     encounterId,
@@ -737,11 +799,16 @@ export function useSampleCastData(workspace: Workspace | null = null): { data: C
     staleTime: 5 * MINUTE
   }).data;
   const [until] = useState(() => Date.now() + 5 * MINUTE);
+  const { color } = useCommunityColor(
+    workspace?.branding_enabled ? workspace.brand_primary : null,
+    workspace?.icon_url ?? null
+  );
   const data = useMemo(
     () =>
       maps && heroes
         ? buildSampleCastData({
             workspace,
+            color,
             maps: maps.results,
             heroes: heroes.results,
             metadata: metadata ?? null,
@@ -751,7 +818,7 @@ export function useSampleCastData(workspace: Workspace | null = null): { data: C
             roundLabel
           })
         : null,
-    [workspace, maps, heroes, metadata, discipline, until, t, roundLabel]
+    [workspace, color, maps, heroes, metadata, discipline, until, t, roundLabel]
   );
   return { data };
 }

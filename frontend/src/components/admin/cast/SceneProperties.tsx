@@ -4,28 +4,43 @@ import { useTranslations } from "next-intl";
 
 import { ColorSwatch } from "@/components/ui/color-swatch";
 import type { CastPalette } from "@/lib/cast/palette";
-import type { CastColor, CastColors } from "@/types/cast.types";
+import type { CastBackdrop, CastColor, CastColors } from "@/types/cast.types";
 import { ColorField, FieldGroup, HexInput, SelectField, SwitchField } from "./fields";
 
 const OWNERS = ["a", "b", "event"] as const;
+const BACKDROPS = [
+  "none",
+  "sun",
+  "dusk",
+  "dots",
+  "dots-ink",
+  "dots-paper",
+  "dots-split",
+  "beams",
+  "beams-teams"
+] as const satisfies readonly (CastBackdrop | "none")[];
 
 /** Nothing is selected: the scene's background, then what the whole style shares: its three colours and its motion. */
 export function SceneProperties({
   title,
   background,
+  backdrop,
   colors,
   motion,
   palette,
   onBackground,
+  onBackdrop,
   onColors,
   onMotion
 }: Readonly<{
   title: string;
   background: CastColor | null;
+  backdrop: CastBackdrop | null;
   colors: CastColors;
   motion: boolean;
   palette: CastPalette;
   onBackground: (background: CastColor | null) => void;
+  onBackdrop: (backdrop: CastBackdrop | null) => void;
   onColors: (colors: Partial<CastColors>, field: string) => void;
   onMotion: (motion: boolean) => void;
 }>) {
@@ -50,6 +65,15 @@ export function SceneProperties({
             palette={palette}
             onChange={onBackground}
           />
+        ) : null}
+        <SelectField
+          label={t("scene.backdrop")}
+          value={backdrop ?? "none"}
+          options={BACKDROPS.map((value) => ({ value, label: t(`backdrop.${value}`) }))}
+          onChange={(kind) => onBackdrop(kind === "none" ? null : kind)}
+        />
+        {backdrop !== null ? (
+          <p className="text-caption text-[color:var(--aqt-fg-dim)]">{t("scene.backdropHint")}</p>
         ) : null}
       </FieldGroup>
       <FieldGroup title={t("scene.colors")}>

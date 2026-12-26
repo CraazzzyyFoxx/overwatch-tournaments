@@ -16558,6 +16558,11 @@
     "none": "No tournaments yet"
   },
   "cast": {
+    "themes": {
+      "sunset": "Sunset",
+      "poster": "Poster",
+      "arena": "Arena"
+    },
     "scenes": {
       "match": "Match",
       "rosters": "Rosters",
@@ -16565,6 +16570,9 @@
       "result": "Results",
       "bracket": "Bracket",
       "draft": "Draft",
+      "casters": "Casters",
+      "teams": "Teams",
+      "soon": "Starting soon",
       "pause": "Break"
     },
     "render": {
@@ -16575,6 +16583,13 @@
       "backSoon": "Back soon",
       "nextUp": "Next: {round}, {format}",
       "upNext": "Next: {round}",
+      "pair": "{a} vs {b}",
+      "firstMatch": "First match",
+      "nextMatch": "Next match",
+      "nowMatch": "On air now",
+      "soon": "Starting soon",
+      "castersTitle": "{count, plural, =1 {Caster} other {Casters}}",
+      "teamsTitle": "{count, plural, one {# team} other {# teams}}",
       "turn": "{action, select, hero_ban {{team} is banning a hero} hero_pick {{team} is picking a hero} hero_protect {{team} is protecting a hero} map_ban {{team} is banning a map} map_pick {{team} is picking a map} side {{team} is picking a side} other {{team} is choosing}}",
       "turnBoth": "{action, select, hero_ban {Both teams are banning heroes} hero_pick {Both teams are picking heroes} hero_protect {Both teams are protecting heroes} map_ban {Both teams are banning maps} map_pick {Both teams are picking maps} other {Both teams are choosing}}",
       "last": "{action, select, ban {{team}: banned {item}} pick {{team}: picked {item}} other {{team}: protected {item}}}",
@@ -16643,10 +16658,18 @@
         "last_b": "Right team's last choice",
         "back_in": "\"Back in\" or \"Back soon\"",
         "timer": "Break timer",
+        "countdown": "Countdown to the start",
         "next_up": "What is next: round and format",
         "next_team_a": "Next match: left team",
         "next_team_b": "Next match: right team",
         "next_round": "Next match: round",
+        "next_pair": "Next match: both teams",
+        "next_label": "\"Next match\" or \"On air now\"",
+        "first_label": "\"First match\"",
+        "community": "Community name",
+        "soon": "\"Starting soon\"",
+        "casters_title": "\"Caster\" or \"Casters\"",
+        "teams_title": "How many teams",
         "winner": "Winner",
         "result_title": "What has just ended: a map or the series",
         "result_score": "Final score",
@@ -16889,16 +16912,38 @@
           "endTimer": "End the match and start the break timer"
         }
       },
+      "autopilot": {
+        "switch": "Autopilot",
+        "hint": "Changes the scenes by itself during a match. Only you can put a match on air and end it.",
+        "in": "in {seconds} s",
+        "soon": "The autopilot will press the button soon.",
+        "skip": "Not now"
+      },
       "moment": {
         "action": "Save the moment",
         "saved": "Moment saved",
-        "noReplay": "OBS will not save the replay: turn on its replay buffer."
+        "noReplay": "OBS will not save the replay: turn on its replay buffer.",
+        "noAccess": "OBS will not save the replay: choose “Basic access to OBS” in the properties of the layer and turn on the replay buffer."
+      },
+      "casters": {
+        "title": "Who is casting",
+        "nobody": "Nobody is named, so the “Casters” scene will be empty",
+        "add": "Add from the community",
+        "guest": "Guest name",
+        "addGuest": "Add",
+        "remove": "Remove",
+        "removeFor": "Remove: {name}",
+        "full": "The scene has room for four people."
       },
       "scene": {
         "title": "Scene in OBS",
-        "offline": "OBS is not connected, so scenes can't be switched from here. Start OBS and choose the collection with the broadcast scenes.",
-        "access": "OBS does not let this panel switch scenes. Open the properties of the Browser source with our scene and choose “Advanced access to OBS”.",
-        "missing": "Your OBS does not have {count, plural, one {this scene} other {these scenes}}: {scenes}. Import the scene file, it is in “OBS setup”.",
+        "offline": "OBS is not connected, so scenes can't be switched from here. Start OBS. If our layer is not in it yet, add it in “OBS setup”.",
+        "access": "OBS does not let this panel switch scenes. Add the layer in “OBS setup”, it needs no permission. Or choose “Advanced access to OBS” in the properties of the Browser source with our scene.",
+        "missing": "Your OBS does not have {count, plural, one {this scene} other {these scenes}}: {scenes}. The layer has them all, add it in “OBS setup”. Or download a new scene file there.",
+        "soonAt": "“Starting soon” counts down to the first match, which is at {time}.",
+        "startsIn": "Starts in {time}",
+        "endCountdown": "Remove the countdown",
+        "clear": "Clear the screen",
         "minutesLabel": "Break length",
         "minutes": "{count, plural, one {# minute} other {# minutes}}",
         "pauseLeft": "Break ends in {time}",
@@ -16930,19 +16975,60 @@
           "point": "Transition point, ms"
         },
         "game": {
-          "title": "Overwatch only: move the game interface down",
-          "text": "Move the Overwatch interface down so it does not end up under our graphics. Close the game, open the file {file} and add this line to the {section} section:",
+          "title": "Move the Overwatch interface down",
+          "why": "Otherwise the player cards end up under our graphics.",
+          "text": "Close the game, open the file {file} and add this line to the {section} section:",
           "path": "Documents\\Overwatch\\Settings\\Settings_v0.ini",
-          "line": "line for Overwatch"
+          "line": "line for Overwatch",
+          "auto": "Close the game, press the button and choose the file {file}. We will change one line in it.",
+          "apply": "Move the interface down",
+          "restore": "Put it back",
+          "manual": "Do it by hand",
+          "status": {
+            "applied": "Done, you can start the game.",
+            "restored": "Everything is back as it was, you can start the game.",
+            "alreadyApplied": "The interface is already down, there is nothing to change.",
+            "alreadyRestored": "Our line is not in the file, there is nothing to change.",
+            "wrongFile": "This is a different file. Please choose {file}.",
+            "permission": "The browser did not allow the change. Press the button again and allow it to save the changes.",
+            "busy": "Could not change the file. Close Overwatch and try again.",
+            "unreadable": "Could not read the settings in this file, so we did not change it. Please add the line by hand."
+          }
         },
         "dock": {
           "title": "Add this panel to OBS",
           "text": "In the OBS menu open “Docks → Custom Browser Docks...”, type any name and paste the address:",
           "address": "panel address"
         },
+        "layer": {
+          "title": "Drag the layer into OBS",
+          "text": "Open the scene with the game in OBS and this page in a regular browser. Drag the button onto the picture in OBS. The layer lies over the game and changes scenes by itself when you press buttons in the panel.",
+          "drag": "Drag me into OBS",
+          "dragHint": "Hold the button with the mouse and drag it into the OBS window.",
+          "on": "The layer is connected. The first time it shows a sample broadcast until you choose a scene or start streaming.",
+          "waiting": "The layer is not in OBS yet.",
+          "byHand": "Dragging does not work?",
+          "byHandText": "This happens when OBS runs as administrator. Add a Browser source in OBS, paste the address and set the size to 1920x1080.",
+          "address": "layer address"
+        },
+        "look": {
+          "title": "Choose the look",
+          "text": "The colour and the logo of the community are put in by themselves. This is a sample broadcast.",
+          "choose": "Theme",
+          "apply": "Use “{theme}”",
+          "isOn": "“{theme}” is on",
+          "own": "The tournament has a style of its own now. If you turn a theme on, you can bring the style back in the tournament settings.",
+          "noTournament": "To turn a theme on, go back to the broadcast and choose a tournament.",
+          "forbidden": "An administrator of the community turns themes on.",
+          "failed": "Could not turn the theme on"
+        },
         "own": {
-          "title": "Add your webcam and commentator names",
-          "text": "These are your own sources: put them over our scenes in OBS."
+          "title": "Add your webcam",
+          "text": "Put it over our layer in OBS."
+        },
+        "separate": {
+          "title": "Separate scenes instead of the layer",
+          "text": "For those who want to change scenes in OBS themselves or have the broadcast set up this way already."
         },
         "custom": {
           "title": "If you build your own scenes",
@@ -16987,6 +17073,7 @@
         "name": "Name",
         "source": "Start from",
         "fromTemplate": "The platform’s sample",
+        "fromTheme": "“{name}” theme",
         "fromBlank": "Empty scenes",
         "fromStyle": "A copy of “{name}”",
         "copyName": "{name}, copy",
@@ -17026,6 +17113,7 @@
         "inherit": "Same as the previous tournament",
         "inheritNamed": "Same as the previous tournament ({name})",
         "template": "The platform’s sample",
+        "theme": "“{name}” theme",
         "manage": "Broadcast styles"
       }
     },
@@ -17056,6 +17144,9 @@
         "community_logo": "Community logo",
         "sponsors": "Sponsors",
         "timer": "Break timer",
+        "countdown": "Countdown to start",
+        "casters": "Casters",
+        "teams": "All teams",
         "next_match": "Next match",
         "shape": "Plate",
         "winner": "Winner",
@@ -17076,6 +17167,7 @@
       },
       "parts": {
         "tournament": "Tournament name",
+        "community": "Community",
         "stage": "Stage",
         "round": "Round",
         "format": "Wins needed",
@@ -17096,10 +17188,17 @@
         "last_b": "Right last turn",
         "back_in": "Break heading",
         "timer": "Break timer",
+        "countdown": "Countdown to start",
         "next_up": "Next: round",
         "next_team_a": "Next: left",
         "next_team_b": "Next: right",
         "next_round": "Following round",
+        "next_pair": "Next: both teams",
+        "next_label": "Next: label",
+        "first_label": "First match: label",
+        "soon": "Starting soon",
+        "casters_title": "Casters heading",
+        "teams_title": "How many teams",
         "winner": "Winner",
         "result_title": "What has ended",
         "result_score": "Final score",
@@ -17224,6 +17323,8 @@
         "title": "Scene “{name}”",
         "background": "Scene background",
         "backgroundKind": "What is under the layers",
+        "backdrop": "Live background",
+        "backdropHint": "The graphics card draws it. Where it cannot, the plain background is left.",
         "none": "See-through, the game shows",
         "color": "Colour",
         "colors": "Style colours",
@@ -17236,7 +17337,7 @@
       },
       "transition": {
         "title": "Transition between scenes",
-        "hint": "Covers the change of scenes in OBS. The caster downloads it in “OBS setup”. After an edit it has to be downloaded again.",
+        "hint": "Covers the change of scenes. In the broadcast layer it is updated by itself. With separate scenes in OBS, download it again in “OBS setup”.",
         "play": "Play",
         "picture": "Picture in the middle",
         "pictureHint": "A PNG without a background works best. Without a picture it is the community’s logo.",
@@ -17273,7 +17374,8 @@
           "soft": "muted",
           "fill": "rich",
           "dark": "dark",
-          "plate": "near black"
+          "plate": "near black",
+          "ink": "text on rich"
         },
         "own": "Own colour",
         "pick": "Pick a colour",
@@ -17328,6 +17430,7 @@
         "uppercase": "Capitals",
         "lean": "Slant",
         "shadow": "Shadow",
+        "glow": "Glow",
         "wrap": "Wrap lines",
         "box": "Background and shape",
         "fill": "Background",
@@ -17335,6 +17438,10 @@
         "fillTo": "Second colour",
         "angle": "Angle",
         "radius": "Rounding",
+        "mirror": "Reflection below",
+        "look": "Look",
+        "nameRow": "Plate under the name",
+        "players": "Players’ colour",
         "leanSides": "Slanted sides",
         "fade": "Soft edge",
         "fadeSize": "How far, %",
@@ -17351,6 +17458,38 @@
       "side": {
         "a": "Left",
         "b": "Right"
+      },
+      "rosterLook": {
+        "rows": "List",
+        "tiles": "Portraits",
+        "slants": "Slanted portraits"
+      },
+      "castersLook": {
+        "frames": "Frames",
+        "print": "Black and white print",
+        "slants": "Slanted"
+      },
+      "teamsLook": {
+        "cards": "Cards",
+        "list": "Large list",
+        "flags": "Flags",
+        "ticker": "Running line"
+      },
+      "teamsRow": {
+        "cards": "Player rows",
+        "list": "Line over the name",
+        "flags": "Flag colour"
+      },
+      "backdrop": {
+        "none": "None",
+        "sun": "Sun and smoke",
+        "dusk": "Sun and smoke, darker",
+        "dots": "Dots on the event’s colour",
+        "dots-ink": "Dots on black",
+        "dots-paper": "Dots on white",
+        "dots-split": "Dots, colour and black",
+        "beams": "Stage lights",
+        "beams-teams": "Stage lights of two teams"
       },
       "align": {
         "left": "Left",
