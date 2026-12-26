@@ -305,8 +305,12 @@ async def _refused_dms(
     Read for the account DMs go to: the earliest-linked Discord, as ``NotificationDeliveryService`` picks it.
     """
     linked = await load_provider_user_ids(session, auth_user_ids=[auth_user_id], oauth_provider="discord")
-    targets = (linked.get(auth_user_id) or [])[:1]
-    rows = await discord_messages.repository.recent_for_targets(session, channel="discord_dm", targets=targets, limit=1)
+    accounts = linked.get(auth_user_id)
+    if not accounts:
+        return None
+    rows = await discord_messages.repository.recent_for_targets(
+        session, channel="discord_dm", targets=[accounts[0]], limit=1
+    )
     newest = next(iter(rows), None)
     if newest is None:
         return None
