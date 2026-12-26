@@ -1,9 +1,13 @@
 import type { Page } from "@playwright/test";
 import { expect, openPage, test } from "../support/fixtures";
 import {
+  addStage,
   balanceAndExport,
-  createStage,
+  formTeams,
+  seedStage,
+  seedTeams,
   startStage,
+  type Stage,
   listEncounters,
   OW_FORM,
   openRegistration,
@@ -109,7 +113,10 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
   });
 
   let teamIds: number[] = [];
+  let stage: Stage;
   await test.step("teams exported: Teams opens before play, competition stays locked", async () => {
+    // The bracket is planned but not started: play is still ahead while teams are formed.
+    stage = await addStage(adminApi, t.id, { stageType: "single_elimination", name: "Final" });
     // The formation starts only once its input, the registration, is closed.
     await transitionNode(adminApi, registrationNodeId, "closed");
     const formation = await nodeOf(adminApi, t.id, "formation");
@@ -130,7 +137,7 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
   });
 
   await test.step("LIVE: rail reorders, bracket opens with team names and the result", async () => {
-    const stage = await createStage(adminApi, t.id, teamIds, { stageType: "single_elimination", name: "Final" });
+    await seedStage(adminApi, stage, teamIds);
     await startStage(adminApi, stage);
 
     await openPage(anon, url);
@@ -155,6 +162,17 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
     await expect(anon.getByText(home.name).first()).toBeVisible();
   });
   await anonContext.close();
+});
+
+test("a tournament whose teams are formed before it has a stage is not shown as over", async ({ page, adminApi }) => {
+  test.fixme(true, "with no stage in the flow the finished formation is its last step, so the tournament derives `completed`");
+  const ws = await createWorkspace(adminApi);
+  const t = await createTournament(adminApi, ws.id);
+  await seedTeams(adminApi, t.id, 2, { players: false });
+  await formTeams(adminApi, t.id);
+  await openPage(page, `/tournaments/${t.slug}`);
+  await expect(header(page)).toContainText(t.name);
+  await expect(header(page)).not.toContainText("Completed");
 });
 
 test("public round-robin standings render in table order with points", async ({ page, adminApi }) => {
@@ -203,24 +221,29 @@ test("admin hub: checklist, phase strip and the header's node controls", async (
   await expect(stateOf("Registration form"), "checklist reflects the saved form").toHaveAccessibleName("Done");
   const registration = page.getByRole("group", { name: "Registration", exact: true });
   const teams = page.getByRole("group", { name: "Teams", exact: true });
+  /** The phase beside the tournament's name; the API's own status is just `live` from the first opened node on. */
+  const phase = page.getByRole("heading", { level: 1, name: t.name }).locator("xpath=following-sibling::*[1]");
+  await expect(phase).toHaveText("Announced");
   const confirm = page.getByRole("alertdialog").or(page.getByRole("dialog"));
   await registration.getByRole("button", { name: "Open", exact: true }).click();
   await expect(confirm).toContainText("Players can sign up right away");
   await confirm.getByRole("button", { name: "Open", exact: true }).click();
   await expect(registration.getByRole("button", { name: "Start check-in" })).toBeVisible();
-  await expect.poll(async () => (await adminApi.get(`/api/v1/tournaments/${t.id}`)).status).toBe("registration");
+  await expect(phase).toHaveText("Registration");
+  expect((await nodeOf(adminApi, t.id, "registration")).status).toBe("open");
 
   await registration.getByRole("button", { name: "Start check-in" }).click();
   await confirm.getByRole("button", { name: "Start check-in" }).click();
-  await expect.poll(async () => (await adminApi.get(`/api/v1/tournaments/${t.id}`)).status).toBe("check_in");
+  await expect(phase).toHaveText("Check-in");
+  expect((await nodeOf(adminApi, t.id, "registration")).status).toBe("check_in");
 
-  // A closed intake hands over to the formation, and the tournament derives `live`.
+  // A closed intake hands over to the formation.
   await registration.getByRole("button", { name: "Close", exact: true }).click();
   await confirm.getByRole("button", { name: "Close", exact: true }).click();
   await expect(registration.getByRole("button", { name: "Reopen" })).toBeVisible();
   await teams.getByRole("button", { name: "Start forming" }).click();
   await expect(teams.getByRole("button", { name: "Complete" }), "the balancer formation is forming").toBeVisible();
-  await expect.poll(async () => (await adminApi.get(`/api/v1/tournaments/${t.id}`)).status).toBe("live");
+  await expect(phase).toHaveText("Starting soon");
 });
 
 test("public LIVE tournament page on a phone @mobile", async ({ page, adminApi }) => {

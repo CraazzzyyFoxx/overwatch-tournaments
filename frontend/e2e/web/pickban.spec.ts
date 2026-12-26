@@ -231,7 +231,7 @@ test("the docked room chat leaves the room's own controls clickable @mobile", as
 
   const first = actingSeat(room, await readyBoth(room));
   if (first !== room.a) await act(first.captain, room.encounterId, "map", room.maps[4].id, "ban");
-  await expect(bar(page)).toContainText("Your turn");
+  await expect(now(page)).toContainText("Your turn");
   // Keyboard selection: a tap could land on the dock, which is what is under test.
   await tile(page, room.maps[0]).press("Enter");
   const ban = bar(page).getByRole("button", { name: `Ban ${room.maps[0].name}` });
@@ -250,7 +250,7 @@ test("captain room on a phone @mobile", async ({ adminApi, makeUser, pageAs }) =
   const first = actingSeat(room, await waitForSession(a.api, room.encounterId, "map"));
   if (first !== room.a) await act(first.captain, room.encounterId, "map", room.maps[4].id, "ban");
 
-  await expect(bar(pa)).toContainText("Your turn");
+  await expect(now(pa)).toContainText("Your turn");
   await tile(pa, room.maps[0]).click();
   const ban = bar(pa).getByRole("button", { name: `Ban ${room.maps[0].name}` });
   await expect(ban).toBeInViewport();

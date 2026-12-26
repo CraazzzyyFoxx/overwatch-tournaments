@@ -345,13 +345,10 @@ export type Encounter = {
   teams: EncounterTeam[];
 };
 
-/** Seed the stage's built-in bracket branches or create `groups` groups before seeding. */
-export async function createStage(
-  api: Api,
-  tournamentId: number,
-  teamIds: number[],
-  opts: { stageType?: StageType; name?: string; bestOf?: number; groups?: number; order?: number; extra?: Record<string, unknown> } = {}
-): Promise<Stage> {
+type StageOptions = { stageType?: StageType; name?: string; bestOf?: number; groups?: number; order?: number; extra?: Record<string, unknown> };
+
+/** A `draft` stage with its built-in bracket branches, or with `groups` groups; nobody is seated yet. */
+export async function addStage(api: Api, tournamentId: number, opts: StageOptions = {}): Promise<Stage> {
   const stageType = opts.stageType ?? "round_robin";
   const stage = await api.post<Stage>(
     `/api/v1/admin/stages/tournament/${tournamentId}`,
@@ -367,7 +364,16 @@ export async function createStage(
       201
     );
   }
+  return stage;
+}
+
+/** Seats the teams by their rating. */
+export async function seedStage(api: Api, stage: Pick<Stage, "id">, teamIds: number[]): Promise<Stage> {
   return api.post<Stage>(`/api/v1/admin/stages/${stage.id}/seed-teams`, { team_ids: teamIds, mode: "snake_sr" });
+}
+
+export async function createStage(api: Api, tournamentId: number, teamIds: number[], opts: StageOptions = {}): Promise<Stage> {
+  return seedStage(api, await addStage(api, tournamentId, opts), teamIds);
 }
 
 /** Polls a tournament computation job (bracket generation, standings) to a terminal state; fails on `failed`. */
