@@ -101,14 +101,11 @@ test("public tournament page follows the lifecycle (anon + player)", async ({ ad
     await expect(header(playerPage)).toContainText("Check-in");
     // The check-in notice floats over the header's corner until it is closed.
     await playerPage.getByRole("button", { name: "Hide until the next visit" }).click();
-    // The header names the entry's state and links to the participants page, where "Your Registration" lives.
-    await playerPage.getByRole("link", { name: "Approved" }).click();
-    await expect(playerPage).toHaveURL(/\/participants/);
-    await expect(
-      playerPage.getByText("Check-in is open — confirm your participation now."),
-      "approved player is invited to check in during CHECK_IN"
-    ).toBeVisible();
-    await player.api.post(`/api/v1/tournaments/${t.id}/registration/me/check-in`);
+    // The Overview's next-step card asks an approved player to check in and does it on the spot.
+    await playerPage.getByRole("main").getByRole("button", { name: "Check in", exact: true }).click();
+    const confirm = playerPage.getByRole("alertdialog", { name: "Confirm check-in?" });
+    await confirm.getByRole("button", { name: "Check-in", exact: true }).click();
+    await expect(confirm).toHaveCount(0);
     await openPage(playerPage, `${url}/participants`);
     await expect(playerPage.getByText("You have confirmed your participation!")).toBeVisible();
   });
