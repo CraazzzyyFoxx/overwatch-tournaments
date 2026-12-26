@@ -11,18 +11,21 @@ import { createMix, draftBoard, pickFirstSafe, seedDraft, seedMembers, type Draf
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** The captain picks an available player through the pool card and its confirm dialog; returns the tag. */
+/** The room names people without the BattleTag's number. */
+const nameOf = (handle: string) => handle.split("#")[0];
+
+/** The captain picks an available player through the pool card and its confirm dialog; returns the player's name. */
 async function pickFromPool(page: Page, board: DraftBoard) {
   const player = board.players.find((p) => p.status === "available")!;
-  const tag = player.identity!.handle;
+  const name = nameOf(player.identity!.handle);
   const role = player.primary_role!.role;
-  await page.getByRole("button", { name: `Select ${tag} as ${role[0].toUpperCase()}${role.slice(1)}`, exact: true }).first().click();
-  await page.getByRole("dialog", { name: tag }).getByRole("button", { name: `Pick ${tag} as ${role}`, exact: true }).click();
-  return tag;
+  await page.getByRole("button", { name: `Select ${name} as ${role[0].toUpperCase()}${role.slice(1)}`, exact: true }).first().click();
+  await page.getByRole("dialog", { name }).getByRole("button", { name: `Pick ${name} as ${role}`, exact: true }).click();
+  return name;
 }
 
-const rosterSeat = (page: Page, tag: string) =>
-  page.getByRole("list", { name: "Team rosters" }).getByRole("button", { name: new RegExp(`^${escapeRe(tag)} · `) });
+const rosterSeat = (page: Page, name: string) =>
+  page.getByRole("list", { name: "Team rosters" }).getByRole("button", { name: new RegExp(`^${escapeRe(name)} · `) });
 
 test("live draft: admin starts it, each captain sees the other's pick without reloading", async ({ adminApi, makeUser, page, pageAs }) => {
   const d = await seedDraft(adminApi, makeUser);
@@ -63,8 +66,11 @@ test("@mobile a spectator follows a live draft on a phone", async ({ adminApi, m
   await expect(page.getByRole("timer")).toBeVisible();
   const board = await draftBoard(adminApi, d.session.id);
   const safe = await pickFirstSafe(d.captains[0].api, board.current_pick!.id);
-  const tag = board.players.find((p) => p.id === safe.player_id)!.identity!.handle;
-  await expect(page.getByRole("button", { name: new RegExp(`^Select ${escapeRe(tag)} as`) }), "the drafted player leaves the pool live").toHaveCount(0);
+  const select = (player: DraftBoard["players"][number]) =>
+    page.getByRole("button", { name: new RegExp(`^Select ${escapeRe(nameOf(player.identity!.handle))} as`) }).first();
+  const left = board.players.find((p) => p.status === "available" && p.id !== safe.player_id)!;
+  await expect(select(left), "the pool lists who is left").toBeVisible();
+  await expect(select(board.players.find((p) => p.id === safe.player_id)!), "the drafted player leaves the pool live").toHaveCount(0);
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, "no horizontal scroll on a phone").toBeLessThanOrEqual(1);
 });

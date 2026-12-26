@@ -58,7 +58,8 @@ export function useFlowEditor(tournamentId: number) {
   }, [changes]);
 
   const dryRun = useQuery({
-    queryKey: [...flowKey, "validate", debounced],
+    // `read` asks again after somebody else's change.
+    queryKey: adminQueryKeys.flowDryRun(tournamentId, read, debounced),
     queryFn: () => flowService.validate(tournamentId, debounced as FlowChanges),
     enabled: dirty && debounced !== null,
     placeholderData: keepPreviousData

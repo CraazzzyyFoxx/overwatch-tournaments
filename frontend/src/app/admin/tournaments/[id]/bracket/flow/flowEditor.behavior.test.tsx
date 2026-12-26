@@ -138,6 +138,17 @@ describe("Flow tab", () => {
     expect(button("Save flow")).toBeUndefined();
   });
 
+  it("Save does not validate the saved draft once more: the nodes it deletes are gone by then", async () => {
+    await mount();
+    await act(async () => button("Add Filter").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    validate.mockClear();
+    await act(async () => button("Save flow").click());
+    await wait(VALIDATE_DEBOUNCE_MS + 50);
+    expect(applyChanges).toHaveBeenCalled();
+    expect(validate).not.toHaveBeenCalled();
+  });
+
   it("lists a server issue in its own words under the node's name, and the row brings that node into view", async () => {
     adminRead = { ...adminRead, issues: [{ code: "missing_input", severity: "warning", message: "formation node has no input", node_id: 2, edge_id: null }] };
     await mount();

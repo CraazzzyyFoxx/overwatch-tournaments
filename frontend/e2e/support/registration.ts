@@ -1,6 +1,6 @@
 import type { Api } from "./api";
 import { battleTag, openRegistration, type FormField, type FormSchema, type Registration, type FlowNodeScheduleEntry } from "./flows";
-import { createTournament, createWorkspace, uniq, type Tournament, type Workspace } from "./seed";
+import { configureNode, createTournament, createWorkspace, uniq, type Tournament, type Workspace } from "./seed";
 import type { TestUser } from "./users";
 
 /**
@@ -76,19 +76,22 @@ export type AdminRegistration = Registration & {
 
 export type ReadyTournament = { ws: Workspace; t: Tournament; version: number; registrationNodeId: number };
 
-/** A fresh workspace + tournament with registration open now (form saved, the registration node `open`). */
+/** A fresh workspace + tournament with registration open now (form saved, the registration node `open`); `intake` overrides that node's settings. */
 export async function openTournament(
   api: Api,
-  opts: { form?: FormSchema; teamFormation?: string; schedule?: FlowNodeScheduleEntry[]; formExtra?: Record<string, unknown> } = {}
+  opts: { form?: FormSchema; formation?: "registered"; schedule?: FlowNodeScheduleEntry[]; intake?: Record<string, unknown> } = {}
 ): Promise<ReadyTournament> {
   const ws = await createWorkspace(api);
-  const t = await createTournament(api, ws.id, opts.teamFormation ? { team_formation: opts.teamFormation } : {});
+  const t = await createTournament(api, ws.id, { formation: opts.formation });
   const { versionId: version, registrationNodeId } = await openRegistration(api, t.id, { form: opts.form, schedule: opts.schedule });
-  if (opts.formExtra) {
-    const form = await api.get<PublicForm>(`/api/v1/admin/balancer/tournaments/${t.id}/registration-form`);
-    await api.put(`/api/v1/admin/balancer/tournaments/${t.id}/registration-form`, { form_schema: form.form_schema, ...opts.formExtra });
-  }
+  if (opts.intake) await configureNode(api, t.id, "registration", opts.intake);
   return { ws, t, version, registrationNodeId };
+}
+
+/** The organizer's registrations table. */
+export async function listRegistrations(api: Api, tournamentId: number, query?: Record<string, string | boolean>): Promise<AdminRegistration[]> {
+  const table = await api.get<{ registrations: AdminRegistration[] }>(`/api/v1/admin/balancer/tournaments/${tournamentId}/registrations`, query);
+  return table.registrations;
 }
 
 /** Answers for TEAM_FORM / OW_FORM: the user's own BattleTag, `role` primary. */

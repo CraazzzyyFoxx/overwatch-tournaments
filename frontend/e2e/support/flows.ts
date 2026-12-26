@@ -345,13 +345,10 @@ export type Encounter = {
   teams: EncounterTeam[];
 };
 
-/** Seed the stage's built-in bracket branches or create `groups` groups before seeding. */
-export async function createStage(
-  api: Api,
-  tournamentId: number,
-  teamIds: number[],
-  opts: { stageType?: StageType; name?: string; bestOf?: number; groups?: number; order?: number; extra?: Record<string, unknown> } = {}
-): Promise<Stage> {
+type StageOptions = { stageType?: StageType; name?: string; bestOf?: number; groups?: number; order?: number; extra?: Record<string, unknown> };
+
+/** A `draft` stage with its built-in bracket branches, or with `groups` groups; nobody is seated yet. */
+export async function addStage(api: Api, tournamentId: number, opts: StageOptions = {}): Promise<Stage> {
   const stageType = opts.stageType ?? "round_robin";
   const stage = await api.post<Stage>(
     `/api/v1/admin/stages/tournament/${tournamentId}`,
@@ -367,7 +364,16 @@ export async function createStage(
       201
     );
   }
+  return stage;
+}
+
+/** Seats the teams by their rating. */
+export async function seedStage(api: Api, stage: Pick<Stage, "id">, teamIds: number[]): Promise<Stage> {
   return api.post<Stage>(`/api/v1/admin/stages/${stage.id}/seed-teams`, { team_ids: teamIds, mode: "snake_sr" });
+}
+
+export async function createStage(api: Api, tournamentId: number, teamIds: number[], opts: StageOptions = {}): Promise<Stage> {
+  return seedStage(api, await addStage(api, tournamentId, opts), teamIds);
 }
 
 /** Polls a tournament computation job (bracket generation, standings) to a terminal state; fails on `failed`. */
@@ -395,8 +401,9 @@ export async function startStage(api: Api, stage: Pick<Stage, "node_id">): Promi
   for (const status of ["ready", "live"]) await transitionNode(api, stage.node_id, status);
 }
 
-/** Completes the stage nodes still `live` (the standings job closes most on its own); the tournament then derives `completed`. */
+/** Completes the stage nodes the standings job leaves `live` (it closes most on its own); the tournament then derives `completed`. */
 export async function completeStages(api: Api, tournamentId: number): Promise<void> {
+  await settleStandings(api, tournamentId);
   for (const node of await flowNodes(api, tournamentId)) {
     if (node.kind === "stage" && node.status === "live") await transitionNode(api, node.id, "completed");
   }
@@ -438,9 +445,22 @@ export type StandingRow = {
   points: number;
 };
 
+/**
+ * Recalculates the standings and waits until they count every result entered so far. A job already running may have read
+ * them before the last result: the request joins it, and it queues the follow-up as it finishes.
+ */
+export async function settleStandings(api: Api, tournamentId: number): Promise<void> {
+  let job: TournamentJob | undefined = await api.post<TournamentJob>(`/api/v1/admin/standings/recalculate/${tournamentId}`, undefined, 202);
+  while (job) {
+    await waitForJob(api, job);
+    const active: TournamentJob[] = await api.get<TournamentJob[]>("/api/v1/admin/tournament-jobs", { tournament_id: tournamentId, active_only: true });
+    job = active.find((candidate) => candidate.kind === "standings");
+  }
+}
+
 /** Recalculate (202 + job) and read the public standings, ordered by position. */
 export async function recalcStandings(api: Api, tournamentId: number): Promise<StandingRow[]> {
-  await waitForJob(api, await api.post<TournamentJob>(`/api/v1/admin/standings/recalculate/${tournamentId}`, undefined, 202));
+  await settleStandings(api, tournamentId);
   const rows = await api.get<StandingRow[]>(`/api/v1/tournaments/${tournamentId}/standings`);
   return rows.sort((a, b) => a.stage_id - b.stage_id || a.stage_item_id - b.stage_item_id || a.position - b.position);
 }
@@ -466,7 +486,7 @@ export async function seedBracket(
     captains?: TestUser[];
     bestOf?: number;
     players?: boolean;
-    tournament?: Partial<{ name: string; team_formation: string; is_hidden: boolean }>;
+    tournament?: Parameters<typeof createTournament>[2];
     stage?: Record<string, unknown>;
   } = {}
 ): Promise<BracketSeed> {

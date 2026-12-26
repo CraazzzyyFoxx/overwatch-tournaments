@@ -21,10 +21,10 @@ export function nodeNamed(flow: AdminFlow, kind: string, name: string): FlowNode
   return node;
 }
 
-/** The Flow tab's Presets dialog: pick `preset` by its name, fill the league's numbers, apply and save the graph. */
+/** The Flow tab's preset dialog, offered while the flow is still the starter pair: pick `preset` by its name, fill the league's numbers, apply and save the graph. */
 export async function applyPreset(page: Page, tournamentId: number, preset: string, params?: { days: number; best: number }) {
   await openPage(page, `/admin/tournaments/${tournamentId}/bracket/flow`);
-  await page.getByRole("button", { name: "Presets", exact: true }).click();
+  await page.getByRole("button", { name: "Choose a preset" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: preset, exact: true }).click();
   if (params) {
