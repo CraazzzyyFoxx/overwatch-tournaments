@@ -152,6 +152,8 @@ for service in "${ROLLED[@]}" gateway frontend; do
     number=0
     for name in $(names "$service"); do
         number=$((number + 1))
-        [ "$name" = "${name%-*}-$number" ] || docker rename "$name" "${name%-*}-$number"
+        base=${name%-*}
+        base=${base#[0-9a-f]*_} # an interrupted recreate leaves Compose's temporary "<id>_" in front
+        [ "$name" = "$base-$number" ] || docker rename "$name" "$base-$number"
     done
 done

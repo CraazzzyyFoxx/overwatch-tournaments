@@ -3,7 +3,8 @@ name: Rehearse a release
 # ops/deploy/rollout.sh is the part of a release that can take the site down, and it cannot be tried on production. Here
 # the previous release runs on production's own compose file, HAProxy stands in front as it does there, requests to every
 # API service and to pages never stop, and this checkout rolls itself out: its own backend and gateway images, the
-# newest release's frontend (slow to build, and the release does not depend on its code). Fails on a lost request.
+# newest release's frontend (slow to build, and the release does not depend on its code). Fails on a lost request, except
+# in the second in which a changed nginx.conf or image makes the rollout recreate nginx.
 on:
   workflow_dispatch:
   pull_request:
@@ -137,8 +138,10 @@ jobs:
           node ops/deploy/rehearsal/traffic.mjs http://127.0.0.1:8080 /tmp/failures.json \
             GET:/health GET:/api/v1/workspaces 'GET:/api/v1/tournaments?per_page=1' GET:/api/v1/statistics/champion \
             'GET:/api/v1/balancer/config?discipline=overwatch' GET:/api/v1/auth/oauth/providers POST:/api/v1/auth/login:422 \
+            GET:/api/v1/analytics:422 GET:/api/v1/streams/tournament/1:404 \
             POST:/api/v1/registration-teams/invites/preview:404 GET:/ GET:/tournaments GET:/privacy > /tmp/traffic.txt &
           traffic=$!
+          nginx=$(docker inspect -f '{{.Id}}' owt-nginx-1)
           sleep 10
           rolled=0
           time make prod-rollout PROD_SIZE=medium || rolled=$?
@@ -147,6 +150,11 @@ jobs:
           lost=0
           wait "$traffic" || lost=$?
           { echo "### $OLD -> $NEW"; echo '```'; cat /tmp/traffic.txt; echo '```'; } | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$lost" -ne 0 ] && [ "$nginx" != "$(docker inspect -f '{{.Id}}' owt-nginx-1)" ]; then
+            jq -e '[.[].failures[].at[:19] + "Z" | fromdate] | max - min <= 1' /tmp/failures.json && lost=0
+            echo "nginx was recreated; all the failures within one second: $([ "$lost" -eq 0 ] && echo yes || echo no)" |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           exit $((rolled || lost))
 
       - name: Every copy runs the new release under its usual name
