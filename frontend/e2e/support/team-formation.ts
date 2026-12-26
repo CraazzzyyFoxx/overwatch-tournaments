@@ -107,7 +107,7 @@ export async function seedDraft(
   opts: { pickTimeSeconds?: number; start?: boolean } = {}
 ): Promise<DraftSetup> {
   const workspace = await createWorkspace(api);
-  const tournament = await createTournament(api, workspace.id, { team_formation: "draft" });
+  const tournament = await createTournament(api, workspace.id, { formation: "draft" });
   // The pool is registered while the intake is open; the draft starts once it is closed and the formation is forming.
   const registration = await nodeOf(api, tournament.id, "registration");
   const formation = await nodeOf(api, tournament.id, "formation");

@@ -6,12 +6,13 @@ import {
   HOUR,
   ROLE,
   at,
+  listRegistrations,
   openTournament,
   type AdminRegistration,
   type MyRegistration,
   type PublicForm,
 } from "../support/registration";
-import { createTournament, createWorkspace, flowNodes, nodeOf, transitionNode, uniq } from "../support/seed";
+import { configureNode, createTournament, createWorkspace, flowNodes, nodeOf, transitionNode, uniq } from "../support/seed";
 
 // Individual registration after schemasplit01 moved it into the `registration`
 // schema: organizer form + templates + status catalog, the player's own
@@ -154,10 +155,10 @@ test.describe("organizer: balancer status catalog", () => {
       balancer_status: "bench",
     });
     expect(res).toEqual({ updated: 1, skipped: 0 });
-    const [row] = await adminApi.get<AdminRegistration[]>(adminRegs(t.id));
+    const [row] = await listRegistrations(adminApi, t.id);
     expect(row.balancer_status).toBe("bench");
     expect(row.balancer_status_meta).toMatchObject({ name: "Bench warmers", excludes_from_balancer: true });
-    const excluded = await adminApi.get<AdminRegistration[]>(adminRegs(t.id), { inclusion_filter: "excluded" });
+    const excluded = await listRegistrations(adminApi, t.id, { inclusion_filter: "excluded" });
     expect(excluded.map((r) => r.id), "a status that excludes from the balancer filters as excluded").toEqual([reg.id]);
 
     const unknown = await adminApi.raw("PATCH", `${adminReg(reg.id)}/balancer-status`, { body: { balancer_status: "no_such_status" } });
@@ -259,7 +260,7 @@ test.describe("player: self-service registration", () => {
     });
     const reg = await player.api.post<MyRegistration>(pub(t.id), body, 201);
     expect(reg.submitted_late).toBe(true);
-    const [row] = await adminApi.get<AdminRegistration[]>(adminRegs(t.id));
+    const [row] = await listRegistrations(adminApi, t.id);
     expect(row.submitted_late).toBe(true);
   });
 
@@ -279,11 +280,12 @@ test.describe("player: self-service registration", () => {
     );
     for (const r of list.registrations) expect(r.answers, "organizers-only answer on the public list").not.toHaveProperty("staff_note");
     expect(list.role_counts).toEqual({ tank: 1, damage: 1 });
-    const adminRows = await adminApi.get<AdminRegistration[]>(adminRegs(t.id));
+    const adminRows = await listRegistrations(adminApi, t.id);
     expect(adminRows.find((r) => r.primary_handle === answersA.identity_battlenet[0])?.answers.staff_note, "the organizer sees it").toBe("secret");
 
     const form = await adminApi.get<PublicForm>(adminForm(t.id));
-    await adminApi.put(adminForm(t.id), { form_schema: form.form_schema, hide_registrations: true, max_participants: 10 });
+    await adminApi.put(adminForm(t.id), { form_schema: form.form_schema, hide_registrations: true });
+    await configureNode(adminApi, t.id, "registration", { max_participants: 10 });
     // Eventually consistent through the gateway's 30 s response-cache TTL; the
     // immediate eviction is pinned separately below.
     const hidden = await poll(
@@ -316,16 +318,16 @@ test.describe("organizer: review queue", () => {
     const users = [await makeUser("rq"), await makeUser("rq"), await makeUser("rq"), await makeUser("rq")];
     const [a, b, c, d] = await Promise.all(users.map((u, i) => registerSelf(u, t.id, registrationNodeId, version, { roles: [["tank", "damage", "support", "damage"][i]] })));
 
-    const pending = await adminApi.get<AdminRegistration[]>(adminRegs(t.id), { status_filter: "pending" });
+    const pending = await listRegistrations(adminApi, t.id, { status_filter: "pending" });
     expect(pending.map((r) => r.id).sort()).toEqual([a.id, b.id, c.id, d.id].sort());
 
     const approved = await adminApi.patch<AdminRegistration>(`${adminReg(a.id)}/approve`);
     expect(approved.status).toBe("approved");
     expect.soft(approved.reviewed_by_username, "approve response names the reviewer").toBe(admin.username);
-    const reviewed = (await adminApi.get<AdminRegistration[]>(adminRegs(t.id))).find((r) => r.id === a.id);
+    const reviewed = (await listRegistrations(adminApi, t.id)).find((r) => r.id === a.id);
     expect(reviewed?.reviewed_by_username, "the review queue names the reviewer").toBe(admin.username);
     expect((await adminApi.patch<AdminRegistration>(`${adminReg(b.id)}/reject`)).status).toBe("rejected");
-    expect((await adminApi.get<AdminRegistration[]>(adminRegs(t.id), { status_filter: "rejected" })).map((r) => r.id)).toEqual([b.id]);
+    expect((await listRegistrations(adminApi, t.id, { status_filter: "rejected" })).map((r) => r.id)).toEqual([b.id]);
 
     const bulk = await adminApi.post<{ approved: number; skipped: number }>(`${adminRegs(t.id)}/bulk-approve`, {
       registration_ids: [a.id, c.id, d.id],
@@ -345,7 +347,7 @@ test.describe("organizer: review queue", () => {
       exclude_reason: "no mic",
     });
     expect(excluded).toMatchObject({ balancer_status: "excluded", exclude_reason: "no mic" });
-    const included = await adminApi.get<AdminRegistration[]>(adminRegs(t.id), { inclusion_filter: "included" });
+    const included = await listRegistrations(adminApi, t.id, { inclusion_filter: "included" });
     expect(included.map((r) => r.id)).toEqual([d.id]);
 
     const bulkAdd = await adminApi.post<{ updated: number; skipped: number }>(`${adminRegs(t.id)}/bulk-add-to-balancer`, {
@@ -364,26 +366,37 @@ test.describe("organizer: review queue", () => {
     const checked = await adminApi.patch<AdminRegistration>(`${adminReg(d.id)}/check-in`, { checked_in: true });
     expect(checked.checked_in, "organizer check-in is not gated by the CHECK_IN phase").toBe(true);
     expect.soft(checked.checked_in_by_username, "check-in response names who checked in").toBe(admin.username);
-    const checkedRow = (await adminApi.get<AdminRegistration[]>(adminRegs(t.id))).find((r) => r.id === d.id);
+    const checkedRow = (await listRegistrations(adminApi, t.id)).find((r) => r.id === d.id);
     expect(checkedRow?.checked_in_by_username, "the review queue names who checked in").toBe(admin.username);
     const unchecked = await adminApi.patch<AdminRegistration>(`${adminReg(d.id)}/check-in`, { checked_in: false });
     expect(unchecked).toMatchObject({ checked_in: false, checked_in_by_username: null });
 
     await adminApi.delete(adminReg(c.id), 204);
-    expect((await adminApi.get<AdminRegistration[]>(adminRegs(t.id))).map((r) => r.id)).not.toContain(c.id);
-    const withDeleted = await adminApi.get<AdminRegistration[]>(adminRegs(t.id), { include_deleted: true });
+    expect((await listRegistrations(adminApi, t.id)).map((r) => r.id)).not.toContain(c.id);
+    const withDeleted = await listRegistrations(adminApi, t.id, { include_deleted: true });
     expect(withDeleted.find((r) => r.id === c.id)?.deleted_at, "soft-deleted rows stay readable on request").toBeTruthy();
     const mine = await users[2].api.get<MyRegistration | null>(`${pub(t.id)}/me`);
     expect(mine, "a deleted registration is gone from the player's own card").toBeNull();
   });
 
-  test("a plain user cannot read or act on the review queue", async ({ adminApi, makeUser }) => {
+  test("a registered player cannot act on the review queue", async ({ adminApi, makeUser }) => {
     const { t, version, registrationNodeId } = await openTournament(adminApi);
     const player = await makeUser("nr");
     const reg = await registerSelf(player, t.id, registrationNodeId, version, { roles: ["tank"] });
-    expect((await player.api.raw("GET", adminRegs(t.id))).status()).toBe(403);
     expect((await player.api.raw("PATCH", `${adminReg(reg.id)}/approve`)).status()).toBe(403);
-    expect((await player.api.raw("GET", adminForm(t.id))).status()).toBe(403);
+  });
+
+  test("a registered player cannot read the review queue or the organizer's form", async ({ adminApi, makeUser }) => {
+    const { t, version } = await openTournament(adminApi, { form: FULL_FORM });
+    const [other, player] = [await makeUser("nr"), await makeUser("nr")];
+    await other.api.post(pub(t.id), { form_version_id: version, answers: fullAnswers(other.username, { staff_note: "secret" }) }, 201);
+    await player.api.post(pub(t.id), { form_version_id: version, answers: fullAnswers(player.username) }, 201);
+    for (const url of [adminRegs(t.id), adminForm(t.id)]) {
+      const res = await player.api.raw("GET", url);
+      const body = await res.text();
+      expect.soft(body, `GET ${url}: another player's organizers-only answer`).not.toContain("secret");
+      expect.soft(res.status(), `GET ${url}`).toBe(403);
+    }
   });
 
   test("rank autofill preview/apply keeps organizer ranks; rank history reads past registrations of one game", async ({ adminApi, makeUser }) => {
@@ -401,7 +414,7 @@ test.describe("organizer: review queue", () => {
     expect(preview.players.map((p) => p.registration_id)).toEqual([reg.id]);
     const applied = await adminApi.post<Autofill>(`${adminRegs(t.id)}/rank-autofill/apply`, { overwrite_existing: false });
     expect(applied.applied_registrations, "nothing parsed in this stack, nothing applied").toBe(0);
-    const [row] = await adminApi.get<AdminRegistration[]>(adminRegs(t.id));
+    const [row] = await listRegistrations(adminApi, t.id);
     expect(row.roles.map((r) => [r.role.role, r.rank_value])).toEqual([
       ["tank", 3100],
       ["support", 2600],
@@ -480,8 +493,7 @@ test.describe("subscription gate (Boosty challenge code)", () => {
     expect(boosty?.enabled).toBe(true);
     expect(JSON.stringify(boosty), "the stored code is never echoed back").not.toContain(code);
 
-    const form = await adminApi.get<PublicForm>(adminForm(t.id));
-    await adminApi.put(adminForm(t.id), { form_schema: form.form_schema, require_subscription: true, subscription_stage: "check_in" });
+    await configureNode(adminApi, t.id, "registration", { require_subscription: true, subscription_stage: "check_in" });
 
     const [payer, freeloader] = [await makeUser("sub"), await makeUser("sub")];
     const regs = [await registerSelf(payer, t.id, registrationNodeId, version, { roles: ["tank"] }), await registerSelf(freeloader, t.id, registrationNodeId, version, { roles: ["damage"] })];

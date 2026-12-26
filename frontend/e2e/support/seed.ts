@@ -23,9 +23,9 @@ export type Tournament = { id: number; slug: string; name: string; status: strin
 export async function createTournament(
   api: Api,
   workspaceId: number,
-  overrides: Partial<{ discipline: Discipline; name: string; team_formation: string; is_hidden: boolean }> = {}
+  { formation, ...overrides }: Partial<{ discipline: Discipline; name: string; is_hidden: boolean; formation: "draft" | "registered" }> = {}
 ): Promise<Tournament> {
-  return api.post<Tournament>(
+  const tournament = await api.post<Tournament>(
     "/api/v1/admin/tournaments",
     {
       workspace_id: workspaceId,
@@ -39,6 +39,10 @@ export async function createTournament(
     },
     201
   );
+  // The flow owns how teams are made; a new tournament's formation node balances a solo intake.
+  if (formation) await configureNode(api, tournament.id, "formation", { mode: formation });
+  if (formation === "registered") await configureNode(api, tournament.id, "registration", { intake: "team" });
+  return tournament;
 }
 
 export type FlowNodeSchedule = { phase: string; starts_at: string; ends_at: string | null };
@@ -64,6 +68,14 @@ export async function nodeOf(api: Api, tournamentId: number, kind: "registration
   if (!node) throw new Error(`tournament ${tournamentId} has no ${kind} node`);
   rememberNodes(tournamentId, { [kind]: node.id });
   return node;
+}
+
+/** Changes some settings of a tournament's first node of a kind; the graph save replaces the config whole. */
+export async function configureNode(api: Api, tournamentId: number, kind: "registration" | "formation", config: Record<string, unknown>) {
+  const node = await nodeOf(api, tournamentId, kind);
+  await api.put(`/api/v1/admin/tournaments/${tournamentId}/flow`, {
+    nodes: [{ id: node.id, kind: node.kind, name: node.name, config: { ...node.config, ...config } }],
+  });
 }
 
 /** One lifecycle move of a node (`POST /admin/flow-nodes/{id}/transition`); the server refuses an illegal one. */

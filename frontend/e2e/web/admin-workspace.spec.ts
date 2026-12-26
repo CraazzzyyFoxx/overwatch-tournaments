@@ -103,18 +103,18 @@ test("an API key is listed, works as a bearer token, and stops working once revo
   await keyApi.dispose();
 });
 
-const TOURNAMENT_SECTIONS = ["general", "registration", "roster", "pre-game", "scoring", "schedule", "rules", "preview", "admission", "report-form", "links", "danger"];
+const TOURNAMENT_SECTIONS = ["general", "registration", "roster", "pre-game", "prizes", "schedule", "rules", "preview", "admission", "report-form", "links", "danger"];
 
 test("every tournament settings section opens for the organizer", async ({ page, context, adminApi }) => {
   const ws = await createWorkspace(adminApi);
   const t = await createTournament(adminApi, ws.id);
-  const draft = await createTournament(adminApi, ws.id, { team_formation: "draft" });
+  const draft = await createTournament(adminApi, ws.id, { formation: "draft" });
   await selectWorkspace(context, ws.id);
   for (const section of TOURNAMENT_SECTIONS) {
     await openPage(page, `/admin/tournaments/${t.id}/settings/${section}`);
-    await expect(page.getByText("Not permitted"), section).toHaveCount(0);
+    await expect(page.getByText(/^(Not permitted|Page not found)$/), section).toHaveCount(0);
   }
-  await openPage(page, `/admin/tournaments/${draft.id}/settings/draft`);
+  await openPage(page, `/admin/tournaments/${draft.id}/teams/draft`);
   await expect(page.getByText("Not permitted")).toHaveCount(0);
 
   // Rules: a saved document round-trips through the save bar, twice.

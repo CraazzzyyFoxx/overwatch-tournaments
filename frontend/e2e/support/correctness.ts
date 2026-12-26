@@ -7,11 +7,10 @@ import {
   listEncounters,
   seedTeams,
   setResult,
-  waitForJob,
+  settleStandings,
   type Encounter,
   type Stage,
   type StandingRow,
-  type TournamentJob,
 } from "./flows";
 import { setPoints } from "./results";
 import { nodeNamed, waitNode, type AdminFlow } from "./flow";
@@ -68,7 +67,7 @@ export type TableStanding = StandingRow & {
 
 /** Recalculates and returns one stage's rows. Tournament-wide recalculation, stage-filtered read. */
 export async function stageStandings(api: Api, tournamentId: number, stageId: number): Promise<TableStanding[]> {
-  await waitForJob(api, await api.post<TournamentJob>(`/api/v1/admin/standings/recalculate/${tournamentId}`, undefined, 202));
+  await settleStandings(api, tournamentId);
   const rows = await api.get<TableStanding[]>(`/api/v1/tournaments/${tournamentId}/standings`);
   return rows.filter((r) => r.stage_id === stageId).sort((a, b) => a.stage_item_id - b.stage_item_id || a.position - b.position);
 }

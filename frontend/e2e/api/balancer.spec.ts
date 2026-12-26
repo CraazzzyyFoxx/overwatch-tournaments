@@ -121,13 +121,10 @@ test("tournament balance: config → async job → save → export creates teams
     .toBe(moved.assigned_rating);
   expect((await listTeams(adminApi, t.id)).map((x) => x.id).sort(), "rank-only export keeps the teams").toEqual(teams.map((x) => x.id).sort());
 
-  // No registered (captain-formed) teams: the registered-teams export imports nothing and leaves the balancer's teams alone.
-  const registered = await adminApi.call<{ imported_teams: number; removed_teams: number }>(
-    "POST",
-    `/api/v1/balancer/tournaments/${t.id}/registered-teams/export`,
-    { body: {}, query: formation }
-  );
-  expect(registered).toMatchObject({ imported_teams: 0, removed_teams: 0 });
+  // The formation's mode decides who makes its teams: the registered-teams export is refused and leaves the balancer's teams alone.
+  const registered = await adminApi.raw("POST", `/api/v1/balancer/tournaments/${t.id}/registered-teams/export`, { body: {}, query: formation });
+  expect(registered.status()).toBe(409);
+  expect(await registered.json()).toMatchObject({ fields: [expect.objectContaining({ code: "formation_wrong_mode" })] });
   expect((await listTeams(adminApi, t.id)).map((x) => x.id).sort()).toEqual(teams.map((x) => x.id).sort());
 });
 

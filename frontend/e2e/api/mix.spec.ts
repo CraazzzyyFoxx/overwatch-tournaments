@@ -218,6 +218,7 @@ test("self-service seat: unlinked accounts get the blocker, a seated player may 
     role_settings: null,
     hero_ban_presets: {},
     formation_defaults: {},
+    mix_rules: null,
   };
   expect(await player.api.put("/api/v1/balancer/me/mix-preferences", prefs)).toMatchObject(prefs);
   expect(await player.api.get("/api/v1/balancer/me/mix-preferences")).toMatchObject(prefs);

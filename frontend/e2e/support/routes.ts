@@ -12,7 +12,7 @@ export type TournamentCase = (typeof TOURNAMENT_CASES)[number];
 export type SmokeData = {
   workspace: Ref;
   tournaments: Record<TournamentCase, Ref>;
-  /** `team_formation: "draft"` tournament with a draft session. */
+  /** Tournament whose teams are drafted, with a draft session. */
   draft: Ref;
   /** Team of the live tournament. */
   teamId: number;
@@ -24,6 +24,8 @@ export type SmokeData = {
   achievementRuleId: number;
   divisionVersionId: number;
   mixId: number;
+  /** A broadcast style of the workspace. */
+  castStyleId: number;
   scrimToken: string;
 };
 
@@ -42,13 +44,15 @@ export type PageRoute = {
   url: (d: SmokeData) => string;
   /** Viewers who must get the not-found page (by design, or because the seed cannot create the entity). */
   notFoundFor?: ViewerKind[];
+  /** A picture for OBS: it draws nothing while no broadcast is on, so only a crash or a 404 is wrong. */
+  blank?: boolean;
 };
 
 /** An id no table reaches (int4 max). */
 export const MISSING_ID = 2_147_483_647;
 
 /** Public tournament tabs ("" = overview). */
-export const TOURNAMENT_TABS = ["", "rules", "participants", "maps", "teams", "bracket", "matches", "stats", "stream", "table"] as const;
+export const TOURNAMENT_TABS = ["", "rules", "participants", "maps", "teams", "bracket", "matches", "ranking", "stats", "stream", "table", "predictions"] as const;
 
 const site = (file: string, url: PageRoute["url"], extra: Partial<PageRoute> = {}): PageRoute => ({
   file: `(site)/${file}/page.tsx`,
@@ -73,11 +77,10 @@ const ADMIN_TOURNAMENT_PAGES = [
   "settings/registration",
   "settings/roster",
   "settings/pre-game",
-  "settings/scoring",
+  "settings/prizes",
   "settings/schedule",
   "settings/rules",
   "settings/preview",
-  "settings/draft",
   "settings/challonge",
   "settings/admission",
   "settings/discord",
@@ -153,6 +156,15 @@ export const ROUTES: PageRoute[] = [
   { file: "balancer/mix/[gameId]/lobby/[letter]/page.tsx", access: "public", url: (d) => `/balancer/mix/${d.mixId}/lobby/a` },
   { file: "(site)/draft/[id]/page.tsx", access: "public", url: (d) => `/draft/${d.draft.id}` },
 
+  // ── broadcast and recap ───────────────────────────────────────────────
+  { file: "cast/[community]/page.tsx", access: "public", url: (d) => `/cast/${d.workspace.slug}` },
+  { file: "cast/[community]/live/page.tsx", access: "public", url: (d) => `/cast/${d.workspace.id}/live`, blank: true },
+  { file: "cast/[community]/[scene]/page.tsx", access: "public", url: (d) => `/cast/${d.workspace.id}/match`, blank: true },
+  { file: "cast/player/[id]/page.tsx", access: "public", url: (d) => `/cast/player/${d.player.id}`, blank: true },
+  { file: "recap/[year]/page.tsx", access: "public", url: () => "/recap/2026" },
+  // A card is published from a finished year's recap, which this stack has no games for.
+  { file: "recap/card/[token]/page.tsx", access: "public", url: () => "/recap/card/e2e-nonexistent", notFoundFor: ["admin", "user", "anon"] },
+
   // ── admin ─────────────────────────────────────────────────────────────
   admin("", () => "/admin"),
   admin("tournaments", () => "/admin/tournaments"),
@@ -193,10 +205,12 @@ export const ROUTES: PageRoute[] = [
     "quota",
     "subscriptions",
     "sub-roles",
+    "cast",
     "registration-forms",
     "divisions",
     "divisions/import",
   ].map((sub) => admin(`settings/${sub}`, () => `/admin/settings/${sub}`)),
+  admin("settings/cast/[styleId]", (d) => `/admin/settings/cast/${d.castStyleId}`),
   admin("settings/divisions/v/[versionId]", (d) => `/admin/settings/divisions/v/${d.divisionVersionId}`),
   admin("workspaces", () => "/admin/workspaces"),
   admin("workspaces/new", () => "/admin/workspaces/new"),

@@ -47,7 +47,7 @@ async function seedSmoke(api: Api, owner: TestUser): Promise<SmokeData> {
     createTournament(api, workspace.id, { is_hidden: true }),
     createTournament(api, workspace.id, { discipline: "lol" }),
     createTournament(api, workspace.id, { discipline: "deadlock" }),
-    createTournament(api, workspace.id, { team_formation: "draft" }),
+    createTournament(api, workspace.id, { formation: "draft" }),
   ]);
   await openRegistration(api, registration.id);
 
@@ -76,11 +76,8 @@ async function seedSmoke(api: Api, owner: TestUser): Promise<SmokeData> {
   const { registrationNodeId } = await openRegistration(api, draft.id);
   await transitionNode(api, registrationNodeId, "closed");
   const formation = await nodeOf(api, draft.id, "formation");
-  await api.put(`/api/v1/admin/tournaments/${draft.id}/flow`, {
-    nodes: [{ id: formation.id, kind: formation.kind, name: formation.name, config: { ...formation.config, mode: "draft" } }],
-  });
   await transitionNode(api, formation.id, "forming");
-  await api.post(`/api/v1/balancer/draft/tournaments/${draft.id}/sessions`, {});
+  await api.post(`/api/v1/balancer/draft/tournaments/${draft.id}/sessions`, { formation_node_id: formation.id });
 
   await api.post(`/api/v1/admin/ws/${workspace.id}/achievements/rules/seed?discipline=overwatch`);
   const rules = await api.get<{ results: { id: number }[] }>(`/api/v1/admin/ws/${workspace.id}/achievements/rules`);
@@ -95,6 +92,11 @@ async function seedSmoke(api: Api, owner: TestUser): Promise<SmokeData> {
   const mix = await api.post<{ id: number }>(`/api/v1/balancer/workspaces/${workspace.id}/custom-games`, {
     name: uniq("Smoke mix"),
     discipline: "overwatch",
+  });
+
+  const castStyle = await api.post<{ id: number }>(`/api/v1/streams/cast/${workspace.id}/styles`, {
+    name: uniq("Smoke style"),
+    document: { version: 1, theme: "sunset", scenes: {} },
   });
 
   // A scrim room needs a map pool; the catalog starts empty, so one mode + map
@@ -154,6 +156,7 @@ async function seedSmoke(api: Api, owner: TestUser): Promise<SmokeData> {
     achievementRuleId: rules.results[0].id,
     divisionVersionId: ws.default_division_grid_versions.overwatch,
     mixId: mix.id,
+    castStyleId: castStyle.id,
     scrimToken: scrim.token,
   };
 }
@@ -229,6 +232,10 @@ async function visit(page: Page, route: PageRoute, smoke: SmokeData, viewer: Vie
   if (notFound || denied) {
     await (notFound ? expectNotFound(page, url) : expectDenied(page, url));
     errors.splice(0, errors.length, ...errors.filter((error) => !REFUSED.test(error)));
+    return;
+  }
+  if (route.blank) {
+    await expect(page.getByText(NOT_FOUND_TITLE), `${url}: unexpected not-found page`).toHaveCount(0);
     return;
   }
   await expectContent(page, url);

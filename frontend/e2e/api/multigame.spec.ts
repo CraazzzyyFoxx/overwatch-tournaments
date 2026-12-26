@@ -26,7 +26,7 @@ for (const { game, role, foreignRole } of GAMES) {
     const detail = await anonApi.get(`/api/v1/tournaments/${t.id}`);
     expect(detail.division_grid_version_id, "pinned to the game's default grid").toBe(enabled.default_division_grid_versions[game]);
 
-    const version = await openRegistration(adminApi, t.id, { form: ROLES_FORM });
+    const { versionId: version } = await openRegistration(adminApi, t.id, { form: ROLES_FORM });
     const form = await anonApi.get(`/api/v1/tournaments/${t.id}/registration/form`);
     expect(Object.keys(form.subrole_catalog ?? {}), "the form's role vocabulary is the game's").toContain(role);
     const player = await makeUser(game);

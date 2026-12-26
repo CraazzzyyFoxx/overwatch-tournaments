@@ -1,6 +1,6 @@
 import { expect, openPage, test } from "../support/fixtures";
 import { battleTag, registerSelf } from "../support/flows";
-import { FULL_FORM, openTournament, type AdminRegistration, type MyRegistration } from "../support/registration";
+import { FULL_FORM, openTournament, listRegistrations, type MyRegistration } from "../support/registration";
 import { transitionNode, uniq } from "../support/seed";
 import { selectWorkspace } from "../support/workspace";
 
@@ -95,7 +95,7 @@ test("organizer approves from the row menu and bulk-approves the rest on Registr
   await page.getByRole("button", { name: "Approve 2" }).click();
   await expect(page.getByText("2 approved, 0 skipped")).toBeVisible();
 
-  const rows = await adminApi.get<AdminRegistration[]>(`/api/v1/admin/balancer/tournaments/${t.id}/registrations`);
+  const rows = await listRegistrations(adminApi, t.id);
   expect(rows.map((r) => r.status)).toEqual(["approved", "approved", "approved"]);
 });
 

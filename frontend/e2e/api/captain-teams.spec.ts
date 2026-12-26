@@ -14,7 +14,7 @@ import {
 } from "../support/registration";
 import { transitionNode } from "../support/seed";
 
-// Team registration (team_formation = "registration"): a captain founds a team
+// Team registration (a team intake, `registered` formation): a captain founds a team
 // with their own sign-up, fills the 5v5 role-queue roster by invites, and the
 // organizer moderates it. Every slot decision runs in the `registration` schema.
 
@@ -22,8 +22,8 @@ const teamsOf = (tid: number) => `/api/v1/tournaments/${tid}/registration-teams`
 const adminTeams = (tid: number) => `/api/v1/admin/balancer/tournaments/${tid}/registration-teams`;
 const regTeam = (teamId: number) => `/api/v1/registration-teams/${teamId}`;
 
-async function teamTournament(adminApi: Api, formExtra?: Record<string, unknown>) {
-  return openTournament(adminApi, { form: TEAM_FORM, teamFormation: "registration", formExtra });
+async function teamTournament(adminApi: Api, intake?: Record<string, unknown>) {
+  return openTournament(adminApi, { form: TEAM_FORM, formation: "registered", intake });
 }
 
 test("captain founds a team; name rules; a free agent is invited, sees the offer and accepts", async ({ adminApi, anonApi, makeUser }) => {
@@ -213,10 +213,14 @@ test("complete roster locks; organizer unlocks; team check-in needs CHECK_IN and
 
   const ids = team.members.map((m) => m.registration_id);
   await transitionNode(adminApi, registrationNodeId, "check_in");
-  const unapproved = await captain.api.raw("POST", `${regTeam(team.id)}/check-in`, { body: {} });
+  const checkIn = { registration_node_id: registrationNodeId };
+  const unapproved = await captain.api.raw("POST", `${regTeam(team.id)}/check-in`, { body: {}, query: checkIn });
   expect(unapproved.status(), "every member must be approved first").toBe(409);
   await adminApi.post(`/api/v1/admin/balancer/tournaments/${t.id}/registrations/bulk-approve`, { registration_ids: ids });
-  const checked = await captain.api.post<RegTeam>(`${regTeam(team.id)}/check-in`, { exclude_registration_ids: [ids[4]] });
+  const checked = await captain.api.call<RegTeam>("POST", `${regTeam(team.id)}/check-in`, {
+    body: { exclude_registration_ids: [ids[4]] },
+    query: checkIn,
+  });
   expect(checked.checked_in_count).toBe(4);
   expect(checked.check_in_total).toBe(5);
   expect(member(checked, ids[4])?.checked_in, "an excluded member is left for later").toBe(false);
