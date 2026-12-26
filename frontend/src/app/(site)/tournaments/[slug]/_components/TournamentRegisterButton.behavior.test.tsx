@@ -155,6 +155,19 @@ describe("the register button of an open registration node", () => {
     expect(container.textContent).toBe(en.registration.button.register);
   });
 
+  it("holds its place unseen until it is known who asks", async () => {
+    const open = { ...makeTournament("live"), flow_nodes: [openNode(21, "Registration")] };
+    auth = { status: "idle", user: undefined };
+    await mount(open);
+    expect(container.querySelector("button")?.classList.contains("invisible")).toBe(true);
+
+    auth = { status: "anonymous", user: undefined };
+    await mount(open);
+    const button = container.querySelector("button");
+    expect(button?.textContent).toBe(en.registration.button.loginToRegister);
+    expect(button?.classList.contains("invisible")).toBe(false);
+  });
+
   it("names the node when the tournament has several", async () => {
     auth = { status: "authenticated", user: { id: 1 } };
     await mount({ ...makeTournament("live"), flow_nodes: [openNode(21, "Day 1"), openNode(22, "Day 3")] });

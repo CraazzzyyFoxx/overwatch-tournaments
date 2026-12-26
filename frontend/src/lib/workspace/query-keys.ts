@@ -7,6 +7,8 @@ import type { KeyPart } from "@/lib/query-keys";
  */
 export const workspaceQueryKeys = {
   members: (workspaceId: KeyPart) => ["workspace", "members", workspaceId] as const,
+  /** The public directory's row of a tournament's community, seeded by the tournament layout. */
+  publicRow: (workspaceId: KeyPart) => ["workspace", workspaceId, "public"] as const,
   discordChannels: (workspaceId: KeyPart) =>
     ["workspace", workspaceId, "discord", "channels"] as const,
   discordGuild: (workspaceId: KeyPart) => ["workspace", workspaceId, "discord", "guild"] as const,

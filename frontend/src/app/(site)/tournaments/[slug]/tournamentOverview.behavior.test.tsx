@@ -14,6 +14,7 @@ import pickBanService from "@/services/pickBan.service";
 import registrationService from "@/services/registration.service";
 import streamService from "@/services/stream.service";
 import tournamentService from "@/services/tournament.service";
+import workspaceService from "@/services/workspace.service";
 import type { StageSummary, Tournament } from "@/types/tournament.types";
 
 import TournamentOverviewBoundary from "./TournamentOverviewBoundary";
@@ -88,6 +89,7 @@ function deferred<T>() {
 }
 
 beforeEach(() => {
+  vi.spyOn(workspaceService, "getAll").mockResolvedValue([]);
   vi.spyOn(registrationService, "getForm").mockResolvedValue(null);
   vi.spyOn(pickBanService, "listPublicConfigs").mockResolvedValue({ configs: [] });
   vi.spyOn(streamService, "getTournamentStreams").mockResolvedValue({

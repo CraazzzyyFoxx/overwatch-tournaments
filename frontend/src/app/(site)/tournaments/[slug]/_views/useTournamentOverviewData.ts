@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 import { bracketRoundShape, buildRoundGroups, orderEliminationRounds } from "@/lib/bracket/view";
 import { useTournamentQuery } from "@/hooks/useTournamentClientData";
@@ -9,19 +9,21 @@ import { FFA_STAGE_TYPES } from "@/lib/bracket/projection";
 import { UNKNOWN_ROUND_SHAPE, type BracketRoundShape } from "@/lib/bracket/round-name";
 import { getPublicPageQueryPresentation } from "@/lib/public-page-query-presentation";
 import { tournamentCharacterPlaytimeQueryOptions } from "@/lib/tournament/character-playtime-query";
-import { listedRegistrationNode } from "@/lib/tournament/flow-nodes";
-import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
+import { tournamentRegistrationsQueryOptions } from "@/lib/tournament/registrations-query";
 import { pickCurrentStage } from "@/lib/tournament/stages";
-import encounterService from "@/services/encounter.service";
-import registrationService from "@/services/registration.service";
-import teamService from "@/services/team.service";
-import tournamentService from "@/services/tournament.service";
+import { tournamentStandingsQueryOptions } from "@/lib/tournament/standings-query";
+import { tournamentTeamsQueryOptions } from "@/lib/tournament/teams-query";
 
 import { useFfaStageLobbies } from "../_hooks/useFfaStageLobbies";
 import { useTournamentStreamsQuery } from "../_hooks/useTournamentStreams";
-import { getBracketRefetchInterval } from "../bracket/bracketData";
+import { bracketEncountersQueryOptions } from "../bracket/bracketData";
 import { buildLiveTeamStreams } from "../bracket/bracketLiveStreams";
-import { ELIMINATION_TYPES, GROUP_TYPES, overviewVariant } from "./tournamentOverview.model";
+import {
+  ELIMINATION_TYPES,
+  GROUP_TYPES,
+  overviewVariant,
+  podiumNeedsStandings as needsStandings
+} from "./tournamentOverview.model";
 
 /**
  * Everything the overview reads, in one place: the six queries the three
@@ -29,13 +31,22 @@ import { ELIMINATION_TYPES, GROUP_TYPES, overviewVariant } from "./tournamentOve
  *
  * Every key and fetcher below is deliberately the same as the page that owns
  * the tab it belongs to, so the overview reuses those cache entries instead of
- * paying for a second copy of the roster, the bracket or the standings.
+ * paying for a second copy of the roster, the bracket or the standings. The
+ * route reads the same options on the server (`prefetchOverview`): a read added
+ * here for the first screens belongs there too.
  */
 export function useTournamentOverviewData(tournamentId: number, slug: string) {
   const tournamentQuery = useTournamentQuery(slug);
   const tournament = tournamentQuery.data;
   const variant = tournament ? overviewVariant(tournament) : null;
-  const workspaceId = tournament?.workspace_id;
+  // Without the overview every read below is off, so the stand-in scope is never asked for.
+  const scope = {
+    id: tournamentId,
+    workspace_id: tournament?.workspace_id ?? 0,
+    discipline: tournament?.discipline ?? "",
+    status: tournament?.status ?? "announcement",
+    flow_nodes: tournament?.flow_nodes
+  } as const;
 
   // Memoised for its identity, not its cost: `stageId`/`stageType` below are
   // read off this object and feed the `stageEncounters`/`roundGroups`
@@ -52,44 +63,30 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
   const showsFfaTable =
     variant !== "registration" && stage !== null && FFA_STAGE_TYPES.includes(stage.stage_type);
 
-  // Same key and fetcher as `TournamentParticipantsPage` (`tournamentRegistrationsQueryOptions`), so the two
-  // sections share one cache entry instead of each paying for the roster.
-  const registrationNodeId = listedRegistrationNode(tournament)?.id ?? null;
+  // `TournamentParticipantsPage`'s own list, so the two sections share one cache entry instead of each paying for
+  // the roster.
   const registrationsQuery = useQuery({
-    queryKey: tournamentQueryKeys.registrationsList(workspaceId ?? 0, tournamentId, registrationNodeId ?? 0),
-    queryFn:
-      registrationNodeId == null
-        ? skipToken
-        : () => registrationService.listRegistrations(tournamentId, registrationNodeId),
+    ...tournamentRegistrationsQueryOptions(scope),
     enabled: tournament !== undefined && variant === "registration"
   });
 
-  // Same key as the bracket's own plan (`bracketData.createBracketQueryPlan`).
   const encountersQuery = useQuery({
-    queryKey: tournamentQueryKeys.encounters(tournamentId, workspaceId),
-    queryFn: () =>
-      encounterService.getAll(1, "", tournamentId, -1, undefined, undefined, workspaceId),
-    enabled: tournament !== undefined && variant !== "registration",
-    refetchInterval: tournament ? getBracketRefetchInterval(tournament.status) : false,
-    refetchIntervalInBackground: false
+    ...bracketEncountersQueryOptions(scope),
+    enabled: tournament !== undefined && variant !== "registration"
   });
 
-  const podiumNeedsStandings = variant === "completed" && (
-    !(tournament?.stages ?? []).some((item) => ELIMINATION_TYPES[item.stage_type] === true) ||
-    encountersQuery.data?.results.some((match) => match.stage_id === stage?.id && match.is_third_place) === true
-  );
-  // Same key as `TournamentStandingsPage`.
+  const podiumNeedsStandings =
+    variant === "completed" &&
+    needsStandings(tournament?.stages ?? [], stage, encountersQuery.data?.results ?? []);
   const standingsQuery = useQuery({
-    queryKey: tournamentQueryKeys.standings(tournamentId, workspaceId),
-    queryFn: () => tournamentService.getStandings(tournamentId, workspaceId ?? null),
+    ...tournamentStandingsQueryOptions(scope),
     enabled: tournament !== undefined && (showsGroupTable || podiumNeedsStandings)
   });
 
-  // Same key as `TournamentTeamsPage` — the champion's battletags come off the
-  // roster entity, which the encounters read does not carry.
+  // The champion's battletags come off the roster entity, which the encounters
+  // read does not carry.
   const teamsQuery = useQuery({
-    queryKey: tournamentQueryKeys.teams(tournamentId, workspaceId),
-    queryFn: () => teamService.getAll({ tournamentId, workspaceId }),
+    ...tournamentTeamsQueryOptions(scope),
     enabled: tournament !== undefined && variant === "completed"
   });
 
@@ -98,10 +95,8 @@ export function useTournamentOverviewData(tournamentId: number, slug: string) {
   // answers a lobby.
   const ffa = useFfaStageLobbies(tournament, variant !== null && variant !== "registration");
 
-  // Same key and read as the statistics section (`tournamentCharacterPlaytimeQueryOptions`).
   const heroesQuery = useQuery({
-    queryKey: tournamentQueryKeys.characterPlaytime(tournamentId),
-    queryFn: tournament ? tournamentCharacterPlaytimeQueryOptions(tournament).queryFn : skipToken,
+    ...tournamentCharacterPlaytimeQueryOptions(scope),
     enabled: variant === "completed"
   });
 
