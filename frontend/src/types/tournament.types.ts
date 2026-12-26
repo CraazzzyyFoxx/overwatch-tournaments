@@ -384,6 +384,8 @@ export interface Standings {
   /** A Swiss threshold's verdict, computed by the server (it counts byes, which
    *  `win` does not); `null` = undecided or no threshold. Never derive it here. */
   swiss_status: "qualified" | "eliminated" | null;
+  /** The Swiss rounds this team sat out, ascending; empty outside a Swiss stage. */
+  bye_rounds?: number[];
   tb: number | null;
   score_differential: number | null;
   ranking_context: Record<string, string | number | null> | null;
