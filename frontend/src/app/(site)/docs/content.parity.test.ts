@@ -13,9 +13,9 @@ const articles = readdirSync(CONTENT, { recursive: true, encoding: "utf8" })
   .filter((path) => path.endsWith(".mdx"))
   .map((path) => ({ path, source: readFileSync(join(CONTENT, path), "utf8") }));
 
-/** Read the same on a Russian screen: products, formats, a letter on a match card. */
+/** Read the same on a Russian screen: products, formats, a letter on a match card, our source in OBS. */
 const SAME_IN_RUSSIAN = new Set(
-  "5v5 role queue,A,F,L,W,Battle.net,BattleTag,Boosty,CSS,Discord,EN,FFA,MVP,OpenSkill + ML,RU,Riot ID,Steam,Twitch,VK,YouTube".split(",")
+  "5v5 role queue,A,F,L,W,Battle.net,BattleTag,Boosty,CSS,Discord,EN,FFA,Kacheli,MVP,OpenSkill + ML,RU,Riot ID,Steam,Twitch,VK,YouTube".split(",")
 );
 
 /** The message under a dotted key, or null when it is missing, a group, or needs values an article cannot give. */
