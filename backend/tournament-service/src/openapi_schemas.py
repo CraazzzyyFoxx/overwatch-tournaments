@@ -208,6 +208,11 @@ OPERATIONS: dict[str, Op] = {
     "rpc.tournament.regteam_image_upload": Op(response=reg_team_schemas.RegistrationTeamRead),
     "rpc.tournament.regteam_image_delete": Op(response=reg_team_schemas.RegistrationTeamRead),
     # ── bespoke: tournament archive ────────────────────────────────────────
+    "rpc.tournament.tournament_copy_sources": Op(
+        response=schemas.TournamentCopySource,
+        response_array=True,
+        query_params=(_WS_REQUIRED, QueryParam("discipline", required=True, description="Explicit discipline code.")),
+    ),
     "rpc.tournament.tournament_archive": Op(request=schemas.TournamentArchiveSet, response=schemas.TournamentRead),
     # ── bespoke: voice channels ────────────────────────────────────────────
     "rpc.tournament.voice_get": Op(response=voice_schemas.VoiceStatus),

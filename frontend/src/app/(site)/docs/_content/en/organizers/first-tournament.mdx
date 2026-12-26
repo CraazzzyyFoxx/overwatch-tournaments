@@ -9,12 +9,34 @@ Creating a tournament requires the matching permission in the workspace — see 
 Open **Control panel → Tournaments** and press **Create tournament**. The **New tournament** dialog asks only for what a tournament cannot exist without:
 
 - **Game** — the game the tournament is played in. It defaults to the game the list is filtered by. The game cannot be changed after creation.
-- **Source** — **Manual**, or **Import from Challonge**: a Challonge bracket with group stages enabled, whose stages are all created automatically.
+- **Source** — **Manual**; **From a past tournament**: the setup of one you already ran, see below; or **Import from Challonge**: a Challonge bracket with group stages enabled, whose stages are all created automatically.
 - **Name** — required. A Challonge import asks for **Challonge URL or slug** instead.
 - **Date range** — start and end date. Required.
-- **Starting format** — the stages the tournament starts with: **Single stage**, **Groups → playoff**, **Groups → re-formation → playoff**, **Individual Swiss → draft → playoff** or **League season (N days, best K)**. It is a preset: after creation you change the stages in **Bracket** and, for advanced shapes, the graph in **Bracket → Flow**. A Challonge import has no such choice, because its stages come from the bracket.
+- **Starting format** — the stages the tournament starts with: **Single stage**, **Groups → playoff**, **Groups → re-formation → playoff**, **Individual Swiss → draft → playoff** or **League season (N days, best K)**. It is a preset: after creation you change the stages in **Bracket** and, for advanced shapes, the graph in **Bracket → Flow**. A Challonge import and a copy of a past tournament have no such choice: they bring their own stages.
 
 **Create tournament** creates it hidden and opens its **Overview**. Everything else — the public URL slug, description, division grid, scoring, schedule and registration — is set in the tournament's settings, and the readiness checklist below points at each of them.
+
+### Start from a past tournament
+
+For the next event of a series choose **From a past tournament**. **Based on** lists this workspace's tournaments of the chosen game, newest first. If the name ends in a number, the next one is suggested: "Funny Cup #13" gives "Funny Cup #14".
+
+**Taken:**
+
+- the description, rules, links (except VODs and the bracket) and Discord settings;
+- team composition and divisions;
+- the sign-up form and admission requirements;
+- stages and the way teams are formed;
+- maps, bans and the match report form;
+- the schedule, moved by as many days as the start date.
+
+**Starts from zero:** entries, teams and matches; the cover and the logo; prizes and sponsors; the Challonge link and the log channel.
+
+The past tournament does not change, and edits of the new one never reach it. Check before you publish:
+
+- **Settings → General** — the description may still name old dates.
+- **Settings → Schedule** — a window that would already have started on the new dates is not carried over: set it by hand.
+- **Settings → Discord** — choose the channel the match logs come from.
+- **Settings → Prizes and sponsors** — enter the prizes and sponsors of this event.
 
 ## Step 2. Tournament settings
 

@@ -8745,11 +8745,33 @@ export interface paths {
         put?: never;
         /**
          * Create tournament
-         * @description Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves.
+         * @description Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves. With `copy_from_id` the new tournament takes the setup of a past one, in one transaction, instead of the starter registration → formation pair: texts and switches (of those the request can carry, a sent one wins), team format, division grid (the workspace default when it is a newer version of the same grid), sign-up form, active links except VOD and bracket, stages and the flow graph with every status reset, balancer settings, pick-ban rules, report form and voice settings. The schedule moves by whole days with `start_date` on the workspace's clock; a window that would already have started is dropped. Entries, teams, matches, images, prizes, sponsors, the log channel and the Challonge link are not taken. Without `is_hidden` the copy is created hidden. The source may be hidden or finished: 404 when it is not in the same workspace or the caller may not see it, 422 `copy_source_wrong_discipline` when it is another game's.
          *
          *     RPC subject: `rpc.tournament.admin.create`
          */
         post: operations["post__api_v1_admin_tournaments"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tournaments/copy-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tournaments to copy from
+         * @description Permission: workspace `tournament.create`. The workspace's tournaments of one game that `copy_from_id` of tournament creation may name, newest first: only those the caller may see, hidden ones included, never the container of scrim rooms.
+         *
+         *     RPC subject: `rpc.tournament.tournament_copy_sources`
+         */
+        get: operations["get__api_v1_admin_tournaments_copy_sources"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -36233,6 +36255,18 @@ export interface components {
             /** Updated At */
             updated_at: string | null;
         };
+        /**
+         * TournamentCopySource
+         * @description One tournament ``copy_from_id`` may name.
+         */
+        "tournament.TournamentCopySource": {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Start Date */
+            start_date: string | null;
+        };
         /** TournamentCreate */
         "tournament.TournamentCreate": {
             /**
@@ -36240,6 +36274,11 @@ export interface components {
              * @default true
              */
             auto_transitions_enabled: boolean;
+            /**
+             * Copy From Id
+             * @default null
+             */
+            copy_from_id: number | null;
             /**
              * Description
              * @default null
@@ -70251,6 +70290,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["tournament.TournamentRead"];
+                };
+            };
+            /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not authorized (`forbidden`). Authenticated, but the credential lacks the permission, workspace, or scope. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found (`not_found`). Unknown id, or an id outside this credential's workspace (no existence leak). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Validation error (`unprocessable`). JSON parsed but failed schema or business validation. See `fields` / `error.details.fields`. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited (`rate_limited`). Wait `retry_after` seconds (also sent as `Retry-After`). */
+            429: {
+                headers: {
+                    /** @description Seconds to wait before retrying. Mirrors `retry_after` in the body. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Internal error (`internal`). Unexpected failure. Do not retry blindly on writes. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    get__api_v1_admin_tournaments_copy_sources: {
+        parameters: {
+            query: {
+                workspace_id: number;
+                discipline: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["tournament.TournamentCopySource"][];
                 };
             };
             /** @description Not authenticated (`unauthorized`). Missing, invalid, or expired bearer. Session-only `/api/v1/auth` routes also return this for an API key. */

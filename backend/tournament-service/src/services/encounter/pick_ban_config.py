@@ -21,6 +21,7 @@ import hashlib
 import json
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
+from copy import deepcopy
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -50,15 +51,14 @@ from shared.models.tournament.pick_ban import (
     PickBanConfigSlot,
     PickBanConfigSlotItem,
 )
-from shared.models.tournament.scrim import ScrimRoom
 from shared.models.tournament.stage import Stage
 from shared.models.tournament.tournament import Tournament
 from shared.repository import PickBanConfigRepository, StageRepository, TournamentRepository
 from shared.repository.pick_ban import CONFIG_POOL_LOAD
 from shared.services.scrim_scope import is_scrim_container
 from shared.services.team_format import tournament_slot_shape
-from shared.services.tournament.visibility import visible_tournaments_predicate
 from src.services.encounter.veto_session import SLOT_CANDIDATE_FLOOR
+from src.services.tournament.sources import list_past_tournaments
 
 #: ``detail["code"]`` of the 422 a ruleset with validation errors raises. The
 #: constructor branches on it to paint the offending fields.
@@ -591,6 +591,48 @@ def _new_config(tournament_id: int, spec: ConfigSpec) -> PickBanConfig:
     )
 
 
+def clone_config(
+    source: PickBanConfig,
+    *,
+    tournament_id: int,
+    stage_id: int | None,
+    round: int | None = None,
+    third_place: bool = False,
+) -> PickBanConfig:
+    """A copy of ``source`` (pool loaded) for another place, not in any session.
+
+    Its level is the caller's, never the source's: a scrim room plays the rules of a round as its stage's, so an
+    omitted ``round`` is none. The ruleset document is deep-copied: two rows pointing at one dict would let an edit to
+    either rewrite both.
+    """
+    return PickBanConfig(
+        tournament_id=tournament_id,
+        kind=source.kind,
+        stage_id=stage_id,
+        round=round,
+        third_place=third_place,
+        mode=source.mode,
+        first_pick_rule=source.first_pick_rule,
+        first_ban_rotation=source.first_ban_rotation,
+        ruleset_json=deepcopy(source.ruleset_json),
+        items=[
+            PickBanConfigItem(item_id=item.item_id, sort_order=item.sort_order)
+            for item in sorted(source.items, key=lambda item: item.sort_order)
+        ],
+        slots=[
+            PickBanConfigSlot(
+                position=slot.position,
+                reserve_item_id=slot.reserve_item_id,
+                items=[
+                    PickBanConfigSlotItem(item_id=item.item_id, sort_order=item.sort_order)
+                    for item in sorted(slot.items, key=lambda item: item.sort_order)
+                ],
+            )
+            for slot in sorted(source.slots, key=lambda slot: slot.position)
+        ],
+    )
+
+
 def draft_config(spec: ConfigSpec, *, known: Collection[int]) -> PickBanConfig:
     """``spec`` as an unsaved row the preview can play: only its ``known`` items, as a room reads them (a map pool's
     mode items are no maps), and its ruleset as sent, since one the engine refuses is a problem to report."""
@@ -685,18 +727,14 @@ class PickBanConfigService:
         viewer: AuthUser | None,
     ) -> list[dict]:
         """The workspace's other tournaments of this game with rules to copy, newest first, as far as ``viewer`` may
-        list them. Never the scrim container: its configs belong to single rooms, not to a tournament."""
-        rows = await session.execute(
-            select(Tournament.id, Tournament.name, Tournament.start_date)
-            .where(
-                Tournament.workspace_id == workspace_id,
-                Tournament.discipline == discipline,
-                Tournament.id != tournament_id,
-                visible_tournaments_predicate(viewer),
-                exists().where(PickBanConfig.tournament_id == Tournament.id),
-                ~exists().where(ScrimRoom.tournament_id == Tournament.id),
-            )
-            .order_by(Tournament.start_date.desc().nulls_last(), Tournament.id.desc())
+        list them."""
+        rows = await list_past_tournaments(
+            session,
+            Tournament.id != tournament_id,
+            exists().where(PickBanConfig.tournament_id == Tournament.id),
+            workspace_id=workspace_id,
+            discipline=discipline,
+            viewer=viewer,
         )
         return [
             {
@@ -704,7 +742,7 @@ class PickBanConfigService:
                 "name": row.name,
                 "start_date": row.start_date.isoformat() if row.start_date is not None else None,
             }
-            for row in rows.all()
+            for row in rows
         ]
 
     async def rules_document(
@@ -872,6 +910,7 @@ __all__ = (
     "PickBanConfigService",
     "SlotSpec",
     "assert_pool_in_discipline",
+    "clone_config",
     "draft_config",
     "group_vocabulary",
     "normalized_ruleset",

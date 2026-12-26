@@ -155,7 +155,19 @@ DOCS: dict[str, dict] = {
     # ── generic CRUD engine: tournament ────────────────────────────────────
     "rpc.tournament.admin.create#tournament": {
         "summary": "Create tournament",
-        "description": "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves.",
+        "description": (
+            "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that "
+            "a tournament holds or a slug redirect still serves. With `copy_from_id` the new tournament takes the "
+            "setup of a past one, in one transaction, instead of the starter registration → formation pair: texts "
+            "and switches (of those the request can carry, a sent one wins), team format, division grid (the workspace default when "
+            "it is a newer version of the same grid), sign-up form, active links except VOD and bracket, stages and "
+            "the flow graph with every status reset, balancer settings, pick-ban rules, report form and voice "
+            "settings. The schedule moves by whole days with `start_date` on the workspace's clock; a window that "
+            "would already have started is dropped. Entries, teams, matches, images, prizes, sponsors, the log "
+            "channel and the Challonge link are not taken. Without `is_hidden` "
+            "the copy is created hidden. The source may be hidden or finished: 404 when it is not in the same "
+            "workspace or the caller may not see it, 422 `copy_source_wrong_discipline` when it is another game's."
+        ),
     },
     "rpc.tournament.admin.get#tournament": {
         "summary": "Get tournament (admin)",
@@ -521,6 +533,11 @@ DOCS: dict[str, dict] = {
     "rpc.tournament.sponsors.logo_delete": {
         "summary": "Delete tournament sponsor logo",
         "description": "Permission: workspace `tournament.update` on the tournament's workspace. Clears a sponsor's logo URL, commits, then removes its objects from S3; a failed S3 delete is logged and the request still succeeds.",
+    },
+    # ── bespoke: sources of a new tournament ───────────────────────────────
+    "rpc.tournament.tournament_copy_sources": {
+        "summary": "List tournaments to copy from",
+        "description": "Permission: workspace `tournament.create`. The workspace's tournaments of one game that `copy_from_id` of tournament creation may name, newest first: only those the caller may see, hidden ones included, never the container of scrim rooms.",
     },
     # ── bespoke: tournament archive ────────────────────────────────────────
     "rpc.tournament.tournament_archive": {

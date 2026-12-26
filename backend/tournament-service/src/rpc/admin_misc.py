@@ -22,6 +22,7 @@ from faststream.rabbit.annotations import RabbitMessage
 from shared import models
 from shared.core import http_status as status
 from shared.core.errors import BaseAPIException as HTTPException
+from shared.rpc.common import require_query_int
 from shared.rpc.identity import ensure_workspace_permission
 from shared.rpc.query import build_query_model
 from shared.services.audit import record_admin_audit
@@ -55,6 +56,7 @@ from src.services.encounter.captain import ReportResultIn, captain_service
 from src.services.encounter.report_form import report_form_service
 from src.services.flow.corrections import assert_encounter_correction_allowed
 from src.services.tournament import flows as tournament_flows
+from src.services.tournament.sources import list_past_tournaments
 
 
 async def _serialize_result(session: Any, encounter: models.Encounter) -> dict:
@@ -297,6 +299,19 @@ def register(broker: Any, logger: Any) -> None:
         return await _run(logger, op)
 
     # ── tournaments ───────────────────────────────────────────────────────
+
+    @broker.subscriber("rpc.tournament.tournament_copy_sources")
+    async def _tournament_copy_sources(data: dict, msg: RabbitMessage) -> dict:
+        async def op(session: Any) -> Any:
+            user = _identity(data)
+            workspace_id = require_query_int(data, "workspace_id")
+            ensure_workspace_permission(user, workspace_id, "tournament", "create")
+            rows = await list_past_tournaments(
+                session, workspace_id=workspace_id, discipline=_require_q1(data, "discipline"), viewer=user
+            )
+            return [_dump(schemas.TournamentCopySource.model_validate(row, from_attributes=True)) for row in rows]
+
+        return await _run(logger, op)
 
     @broker.subscriber("rpc.tournament.tournament_archive")
     async def _tournament_archive(data: dict, msg: RabbitMessage) -> dict:

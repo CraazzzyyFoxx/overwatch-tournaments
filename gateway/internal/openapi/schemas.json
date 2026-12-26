@@ -8164,7 +8164,7 @@
       "summary": "Create team"
     },
     "rpc.tournament.admin.create#tournament": {
-      "description": "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves.",
+      "description": "Permission: workspace `tournament.create`. Creates a tournament. A generated slug never takes one that a tournament holds or a slug redirect still serves. With `copy_from_id` the new tournament takes the setup of a past one, in one transaction, instead of the starter registration \u2192 formation pair: texts and switches (of those the request can carry, a sent one wins), team format, division grid (the workspace default when it is a newer version of the same grid), sign-up form, active links except VOD and bracket, stages and the flow graph with every status reset, balancer settings, pick-ban rules, report form and voice settings. The schedule moves by whole days with `start_date` on the workspace's clock; a window that would already have started is dropped. Entries, teams, matches, images, prizes, sponsors, the log channel and the Challonge link are not taken. Without `is_hidden` the copy is created hidden. The source may be hidden or finished: 404 when it is not in the same workspace or the caller may not see it, 422 `copy_source_wrong_discipline` when it is another game's.",
       "request": {
         "array": false,
         "ref": "tournament.TournamentCreate"
@@ -12860,6 +12860,31 @@
         "ref": "tournament.TournamentRead"
       },
       "summary": "Archive or unarchive a tournament"
+    },
+    "rpc.tournament.tournament_copy_sources": {
+      "description": "Permission: workspace `tournament.create`. The workspace's tournaments of one game that `copy_from_id` of tournament creation may name, newest first: only those the caller may see, hidden ones included, never the container of scrim rooms.",
+      "query_params": [
+        {
+          "name": "workspace_id",
+          "required": true,
+          "schema": {
+            "type": "integer"
+          }
+        },
+        {
+          "name": "discipline",
+          "required": true,
+          "schema": {
+            "description": "Explicit discipline code.",
+            "type": "string"
+          }
+        }
+      ],
+      "response": {
+        "array": true,
+        "ref": "tournament.TournamentCopySource"
+      },
+      "summary": "List tournaments to copy from"
     },
     "rpc.tournament.tournament_readiness": {
       "description": "Permission: workspace `tournament.read` or `team.read` on the tournament's own workspace. Returns the living readiness checklist for one tournament, telling its organisers what is still missing before it can run: schedule/grid/stage-slot configuration, bracket, duel log coverage and pending standings recalculation (`tournament.read`); the registration, pool, balance and draft state (`team.read`); the overdue, pending-confirmation and disputed results (`match.read`); and the achievement evaluation status (`achievement.read`). Each group of fields is masked to null when the caller lacks the permission that gates it, so a partial reader sees no-access rather than zeros. 403 without `tournament.read` or `team.read`, 404 if the tournament is unknown; hidden tournaments of the caller's own workspace are visible.",
@@ -68784,12 +68809,56 @@
       "title": "TournamentComputationJobRead",
       "type": "object"
     },
+    "tournament.TournamentCopySource": {
+      "description": "One tournament ``copy_from_id`` may name.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "integer"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "start_date": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Start Date"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "start_date"
+      ],
+      "title": "TournamentCopySource",
+      "type": "object"
+    },
     "tournament.TournamentCreate": {
       "properties": {
         "auto_transitions_enabled": {
           "default": true,
           "title": "Auto Transitions Enabled",
           "type": "boolean"
+        },
+        "copy_from_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Copy From Id"
         },
         "description": {
           "anyOf": [
