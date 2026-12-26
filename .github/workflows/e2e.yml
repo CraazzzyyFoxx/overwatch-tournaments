@@ -44,7 +44,9 @@ jobs:
           - suite: api
             projects: --project=api
           - suite: web
-            projects: --project=web --project=mobile
+            projects: --project=web --project=mobile --grep-invert=pages.smoke
+          - suite: pages
+            projects: --project=web --grep=pages.smoke
     env:
       E2E_COMPOSE: docker compose -p owt-e2e -f docker-compose.yml -f docker-compose.e2e.yml
     steps:
@@ -70,6 +72,7 @@ jobs:
           oauth_key=$(openssl rand -base64 32 | tr '+/' '-_' | tr -d '=')
           sed -i "s|^OAUTH_TOKEN_ENCRYPTION_KEY=.*|OAUTH_TOKEN_ENCRYPTION_KEY=$oauth_key|" \
             backend/env/auth.env backend/env/stats.env backend/env/tournament.env
+          sed -i 's|^PROXY_IP=.*|PROXY_IP=proxy|; s|^PROXY_PORT=.*|PROXY_PORT=1080|' backend/env/stats.env
           # The broker credentials of backend/env/common.env.example.
           printf 'RABBITMQ_DEFAULT_USER=admin\nRABBITMQ_DEFAULT_PASS=secure_password\n' > .env
           # Nothing in the suite may reach the outside through the proxy.
