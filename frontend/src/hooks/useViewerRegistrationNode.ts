@@ -3,30 +3,57 @@
 import { useQueries } from "@tanstack/react-query";
 
 import { useAuthProfile } from "@/hooks/useAuthProfile";
-import { currentRegistrationNode, nodesOfKind } from "@/lib/tournament/flow-nodes";
+import { currentRegistrationNode, isCheckInOpen, nodesOfKind } from "@/lib/tournament/flow-nodes";
 import { tournamentQueryKeys } from "@/lib/tournament/query-keys";
 import registrationService from "@/services/registration.service";
 import type { TournamentFlowNode } from "@/types/flow.types";
 import type { Tournament } from "@/types/tournament.types";
 
+type NodeTournament = Pick<Tournament, "id" | "workspace_id" | "flow_nodes">;
+
 /**
- * The registration node the viewer's own entry, check-in and team panel bind to: `currentRegistrationNode`, but with the
- * signed-in viewer's entries in `check_in` nodes taken into account, so a Day 1 entrant still checks in while Day 2 is
- * `open`. A tournament with one registration node needs no lookup. The probes share the my-registration cache keys.
+ * The registration node the viewer's own entry, check-in and team panel bind to, for each tournament in order:
+ * `currentRegistrationNode`, but with the signed-in viewer's entries in `check_in` nodes taken into account, so a Day 1
+ * entrant still checks in while Day 2 is `open`. Of several nodes in check-in, the one still waiting for the viewer goes
+ * first. A tournament with one registration node needs no lookup. The probes share the my-registration cache keys.
  */
-export function useViewerRegistrationNode(
-  tournament: Pick<Tournament, "id" | "workspace_id" | "flow_nodes">
-): TournamentFlowNode | null {
+export function useViewerRegistrationNodes(
+  tournaments: readonly NodeTournament[]
+): (TournamentFlowNode | null)[] {
   const { user, status } = useAuthProfile();
   const authenticated = status === "authenticated" && user !== null;
-  const nodes = nodesOfKind(tournament, "registration");
-  const probed = authenticated && nodes.length > 1 ? nodes.filter((node) => node.status === "check_in") : [];
+  const probes = tournaments.flatMap((tournament) => {
+    const nodes = nodesOfKind(tournament, "registration");
+    return authenticated && nodes.length > 1
+      ? nodes.filter((node) => node.status === "check_in").map((node) => ({ tournament, node }))
+      : [];
+  });
   const entries = useQueries({
-    queries: probed.map((node) => ({
+    queries: probes.map(({ tournament, node }) => ({
       queryKey: tournamentQueryKeys.registration(tournament.workspace_id, tournament.id, node.id),
       queryFn: () => registrationService.getMyRegistration(tournament.id, node.id)
     }))
   });
-  const entryNodeIds = probed.filter((_node, index) => entries[index]?.data).map((node) => node.id);
-  return currentRegistrationNode(tournament, entryNodeIds);
+
+  return tournaments.map((tournament) => {
+    const probed = probes
+      .map(({ tournament: owner, node }, index) => ({ owner, node, entry: entries[index] }))
+      .filter(({ owner }) => owner === tournament);
+    // Decided once, on all the answers: a node picked off the first one could change under an open dialog.
+    if (probed.some(({ entry }) => entry.isPending)) return currentRegistrationNode(tournament);
+    const waiting = probed.find(
+      ({ node, entry }) =>
+        entry.data?.status === "approved" && entry.data.checked_in !== true && isCheckInOpen(node)
+    );
+    return currentRegistrationNode(
+      tournament,
+      waiting
+        ? [waiting.node.id]
+        : probed.filter(({ entry }) => entry.data).map(({ node }) => node.id)
+    );
+  });
+}
+
+export function useViewerRegistrationNode(tournament: NodeTournament): TournamentFlowNode | null {
+  return useViewerRegistrationNodes([tournament])[0];
 }
